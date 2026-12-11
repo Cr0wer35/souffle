@@ -16,7 +16,7 @@ verifiable without him, and what needs his voice is listed for his return.
 ## Decisions
 - Small V1 items (formatting model, history text) land in PR #7; V1.1 lands in its own PR on `main`, opened as a draft after #7 (Claude, 2026-12-11).
 - Formatting defaults to `claude-haiku-5-5`, effort low, with a Opus/Haiku choice in Réglages; Haiku has no server-side fallback, so the `fallbacks` field and beta header are sent only to models that take them (Claude, 2026-12-11, while Mathis was away; reversible in Réglages).
-- History keeps the dictated text only if the user turns it on (off by default), local file only (Claude, 2026-12-11, while Mathis was away).
+- History keeps the dictated text by default, local file only, toggle in Confidentialité; the dictated text stays in the clipboard after the paste, toggle in Réglages (Mathis, 2026-12-11: "pourquoi je ne vois pas ce que j'ai dit… mettre dans le presse-papier le texte"; replaces the earlier off-by-default choice).
 - Terminals and code editors get the raw transcript, with no Claude call: verbatim is what they need, and it saves the formatting delay (Claude, 2026-12-11).
 - Spoken commands ("nouvelle ligne", "nouveau paragraphe") are applied by code, not left to the prompt, so they behave the same every time (Claude, 2026-12-11).
 - The personal dictionary stays on the Mac (UserDefaults), never in the Keychain; it is sent to Claude, and to ElevenLabs only if Scribe realtime takes key terms (Claude, 2026-12-11).

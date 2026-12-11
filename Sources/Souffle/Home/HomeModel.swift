@@ -49,6 +49,9 @@ final class HomeModel {
     var formattingModel = Preferences.formattingModel {
         didSet { Preferences.formattingModel = formattingModel }
     }
+    var keepsDictationInClipboard = Preferences.keepsDictationInClipboard {
+        didSet { Preferences.keepsDictationInClipboard = keepsDictationInClipboard }
+    }
     var formatsWithClaude = Preferences.formatsWithClaude {
         didSet { Preferences.formatsWithClaude = formatsWithClaude }
     }

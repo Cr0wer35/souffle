@@ -36,7 +36,7 @@ struct DictationPipeline {
                 : try await dictation(transcript, context: context)
             timeline.markFormatted()
 
-            await PasteInserter.insert(text)
+            await PasteInserter.insert(text, keepingInClipboard: Preferences.keepsDictationInClipboard)
             timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
             // Les Insights comptent les mots dits, pas ceux collés (texte écrit par Claude, snippets).

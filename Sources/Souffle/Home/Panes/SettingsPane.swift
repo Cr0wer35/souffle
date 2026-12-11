@@ -33,6 +33,14 @@ struct SettingsContent: View {
                             .frame(width: 200, alignment: .trailing)
                         }
                         SettingDivider()
+                        SettingRow(title: "Garder la dictée dans le presse-papier",
+                                   detail: "Après le collage, le texte reste prêt à être recollé ailleurs avec ⌘V.") {
+                            Toggle("Garder la dictée dans le presse-papier", isOn: $model.keepsDictationInClipboard)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .tint(Theme.lime600)
+                        }
+                        SettingDivider()
                         SettingRow(title: "Raccourcis",
                                    detail: "fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\nfn + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
                             EmptyView()

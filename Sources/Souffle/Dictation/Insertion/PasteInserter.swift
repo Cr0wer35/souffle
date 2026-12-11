@@ -15,18 +15,23 @@ enum PasteInserter {
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
 
-    static func insert(_ text: String) async {
+    /// `keepingInClipboard` : le texte reste dans le presse-papier (et dans l'historique d'un gestionnaire de
+    /// presse-papier) ; sinon il y est marqué temporaire et le presse-papier d'avant est restauré.
+    static func insert(_ text: String, keepingInClipboard: Bool) async {
         let pasteboard = NSPasteboard.general
-        let snapshot = snapshotItems(of: pasteboard)
+        let snapshot = keepingInClipboard ? [] : snapshotItems(of: pasteboard)
 
         pasteboard.clearContents()
-        pasteboard.declareTypes([.string, transientType], owner: nil)
+        pasteboard.declareTypes(keepingInClipboard ? [.string] : [.string, transientType], owner: nil)
         pasteboard.setString(text, forType: .string)
-        pasteboard.setData(Data(), forType: transientType)
+        if !keepingInClipboard {
+            pasteboard.setData(Data(), forType: transientType)
+        }
         let ourChangeCount = pasteboard.changeCount
 
         await waitForModifiersReleased()
         postShortcut(character: "v")
+        guard !keepingInClipboard else { return }
 
         // Le texte est collé : on rend la main tout de suite (coche, délai mesuré) et on restaure
         // le presse-papier plus tard, quand l'app a lu son contenu.

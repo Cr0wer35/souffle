@@ -20,8 +20,8 @@ final class HistoryStore {
         }
     }
 
-    /// Garder le texte collé, pour le retrouver et le recopier. Désactivé par défaut ;
-    /// le désactiver efface les textes déjà gardés.
+    /// Garder le texte collé, pour le retrouver et le recopier depuis l'Accueil. Activé par défaut (Mathis,
+    /// 2026-12-11) ; le désactiver efface les textes déjà gardés.
     var keepsText: Bool {
         didSet {
             defaults.set(keepsText, forKey: Self.keepsTextKey)
@@ -36,7 +36,7 @@ final class HistoryStore {
         fileURL = directory.appendingPathComponent("history.json")
         self.defaults = defaults
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
-        keepsText = defaults.bool(forKey: Self.keepsTextKey)
+        keepsText = defaults.object(forKey: Self.keepsTextKey) as? Bool ?? true
         records = load()
         // Textes restés sur disque alors que l'option est coupée (écriture d'effacement échouée) : on les retire.
         if !keepsText { eraseTexts() }

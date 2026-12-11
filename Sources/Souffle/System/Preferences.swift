@@ -15,6 +15,13 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "formatsWithClaude") }
     }
 
+    /// Laisser le texte dicté dans le presse-papier après le collage, pour le recoller ailleurs.
+    /// Sans cette option, le presse-papier d'avant la dictée est restauré.
+    static var keepsDictationInClipboard: Bool {
+        get { UserDefaults.standard.object(forKey: "keepsDictationInClipboard") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "keepsDictationInClipboard") }
+    }
+
     /// Dictionnaire personnel : mots à écrire exactement (noms propres, jargon). Reste sur ce Mac.
     static var dictionary: [String] {
         get { UserDefaults.standard.stringArray(forKey: "dictionary") ?? [] }
