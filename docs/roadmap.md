@@ -1,0 +1,103 @@
+# Souffle roadmap
+
+Where Souffle goes, step by step. One step = one chantier = one plan in `tasks/<name>/plan.md` = one PR on `main`.
+A step starts only when the one before it is merged and checked live.
+
+Decided with Mathis on 2026-12-11:
+- **Local first.** Native Swift on macOS. Everything (history, snippets, meeting notes) is stored on the Mac.
+- **Ready to scale, not built for it yet.** The repo is laid out as a monorepo so that a server (accounts, roles,
+  billing, sync) and a Windows app can be added later without moving the Mac app again.
+- **Bring your own keys** until a server exists.
+
+## How we work
+
+1. **Plan.** `tasks/<name>/plan.md`: goal, decisions, phases, and for each phase the command that proves it works.
+2. **Build.** One branch `feature/<name>` from `main`, one commit per subject, tests where a mistake costs.
+3. **Review.** An independent code review on the diff; every finding fixed or answered.
+4. **Live check.** Mathis runs the short checklist in the PR; Claude reads the logs (`log stream --predicate 'subsystem == "com.cr0wer35.souffle"'`).
+5. **Merge.** Mathis merges. Plans go to `validated: yes` only with his agreement.
+
+Rules that never bend: Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac
+on 2026-12-11); nothing is read from or dictated into a password field; no content in logs.
+
+## Step 0 — Ship V1.1 (now)
+
+| | |
+|---|---|
+| Goal | What is built works on Mathis's Mac and is merged. |
+| Content | PR #7 (V1 hardening) then PR #8 (styles, command mode, snippets, dictionary, insights, scratchpad, Inter). |
+| Done when | Live checklist in #8 passes; CI green on #8; both merged in order #7 → #8; DMG rebuilt from `main`. |
+| Size | Half a day, mostly Mathis's checks. |
+
+## Step 1 — Souffle feels alive and instant
+
+| | |
+|---|---|
+| Goal | The app feels fast and delightful, like a product, not a prototype. |
+| Content | **Living icons**: sidebar icons bounce on selection, the pill's check draws itself, Insights numbers count up, onboarding steps animate in (SF Symbols effects, `PhaseAnimator`, reduced-motion respected). **Speed**: formatting with Haiku without extended thinking (measure: `format=` under 400 ms). **One Keychain prompt**: both keys in one Keychain item (migration from the two current items). |
+| Done when | Screens rendered and reviewed; `format=` median measured on 10 dictations; one Keychain prompt after a rebuild. |
+| Size | 1 to 2 days. Lands in PR #8 too, since #8 is not merged yet. |
+
+## Step 2 — Monorepo layout and design package
+
+| | |
+|---|---|
+| Goal | The structure that lets Souffle grow without rework. |
+| Layout | `apps/macos/` (the Swift package moved as is), `packages/design/` (colours, type scale, radii, motion durations as `tokens.json`, generated into Swift `Theme`), `docs/`, `tasks/`, `scripts/`. Reserved, empty until needed: `server/`, `apps/windows/`. |
+| Content | Move without behaviour change; token generator script; storage behind small protocols (`HistoryStore`, `SnippetStore`, later `MeetingStore`) so a sync backend can replace local files later; CI paths updated; `docs/architecture.md` rewritten for the monorepo. |
+| Done when | `./scripts/test.sh`, release build and DMG work from the new layout; the app looks identical (screens compared). |
+| Size | 1 day. Only after #7 and #8 are merged (otherwise every file conflicts). |
+
+## Step 3 — Caret mode: live correction while typing
+
+| | |
+|---|---|
+| Goal | While Mathis types anywhere, Souffle suggests corrections next to the cursor (ghost text), accepted with Tab. The original idea, which Wispr does not have. |
+| Source | Port the engine of the `caret` repo (block correction, ghost text window, accept by paste), already built over 8 milestones. |
+| Hard part | Accepting with Tab needs to swallow the Tab key, which needs an active event tap. Caret runs it on the main run loop, the exact pattern that froze the Mac. Design: tap on its own thread, callback that only reads a flag and returns in microseconds, automatic disable on timeout, kill switch; or a different accept gesture that needs no interception. Decided in the plan, proven by a stress test before anything else. |
+| Phases | 1. Safe key capture (stress-tested). 2. Typed-text buffer from Accessibility. 3. Correction requests (Haiku, debounced, cancelled on keystroke). 4. Ghost text overlay. 5. Accept and dismiss. 6. Per-app on/off, pause, settings tab. |
+| Done when | Typing 10 minutes in Notes, Slack, Mail and Orca with Caret on: no lag, no lost key, corrections accepted with Tab; `CGGetEventTapList` shows the tap healthy. |
+| Size | 1 to 2 weeks. |
+
+## Step 4 — Notetaker, local
+
+| | |
+|---|---|
+| Goal | Record and transcribe meetings (Meet, Zoom, Teams, Slack Huddle), then get notes and actions. Stored on the Mac. |
+| Content | **Capture**: microphone + system audio (Core Audio process tap, macOS 14.4+), one permission step in onboarding. **Detection**: a call starts (app and browser tab via Accessibility) → the pill offers "Prendre des notes". **Transcription**: streaming, speaker turns where the provider gives them. **Notes**: summary, decisions, actions by Claude at the end of the meeting. **Storage**: local database (SQLite) behind `MeetingStore`; a "Réunions" tab to read, search, copy and delete. **Consent**: a clear indicator while recording; nothing recorded without a click. |
+| Done when | A 30-minute call recorded, transcribed and summarised; audio and notes stay on the Mac; deleting a meeting deletes its files. |
+| Size | 2 to 3 weeks. |
+
+## Step 5 — Share it properly
+
+| | |
+|---|---|
+| Goal | Friends install and update Souffle without friction. |
+| Content | Apple Developer ID (99 $/year) and notarisation: no Gatekeeper warning, no Keychain prompt after updates. Sparkle: the app checks a small feed on GitHub Releases and updates itself. A landing page. |
+| Done when | A friend installs from the DMG in under 2 minutes, and gets the next version without downloading it. |
+| Size | 2 days, plus Apple's account approval. |
+
+## Step 6 — Scale (only when needed)
+
+Triggers: friends want Souffle without their own keys, Mathis wants his data on Mac and PC, or Souffle is sold.
+
+| Piece | Stack | Role |
+|---|---|---|
+| `server/` | Rust (Axum), PostgreSQL, on Mathis's VPS | Accounts, roles, billing, key relay (Souffle pays the APIs), sync of dictionary, snippets, history and meetings. |
+| `apps/windows/` | Tauri (Rust core, web UI using `packages/design`) | The same features on Windows, with native Windows hooks for hotkey, context and paste. |
+| `packages/design/` | Tokens shared by every app | One art direction everywhere. |
+
+The Mac app stays native Swift: the hard parts of dictation (fn key, Accessibility, paste, audio) are native on every
+platform anyway; Wispr Flow itself ships a native Swift helper inside its Electron app.
+
+## Order and rough calendar
+
+| Step | Depends on | Estimate |
+|---|---|---|
+| 0. Ship V1.1 | — | ½ day |
+| 1. Alive and instant | 0 | 1–2 days |
+| 2. Monorepo and design package | 0 | 1 day |
+| 3. Caret mode | 2 | 1–2 weeks |
+| 4. Notetaker | 2 | 2–3 weeks |
+| 5. Share it properly | 1 | 2 days + Apple |
+| 6. Scale | a trigger above | — |
