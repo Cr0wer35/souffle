@@ -38,5 +38,5 @@ if [[ -n "${DEVELOPER_ID:-}" ]]; then
   fi
   echo "Signed DMG: $DMG"
 else
-  echo "Ad-hoc DMG (Gatekeeper will warn): $DMG"
+  echo "DMG not notarised (friends follow docs/install.md): $DMG"
 fi
