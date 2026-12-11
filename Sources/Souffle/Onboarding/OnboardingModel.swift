@@ -136,13 +136,17 @@ final class OnboardingModel {
         Permissions.repairAccessibility()
     }
 
-    func saveKeys() {
-        Credentials.set(transcriptionKey, for: .transcription)
-        Credentials.set(anthropicKey, for: .anthropic)
+    /// Renvoie false si le Trousseau a refusé l'enregistrement (le message est alors affiché).
+    @discardableResult
+    func saveKeys() -> Bool {
+        let saved = Credentials.set(transcriptionKey, for: .transcription)
+            && Credentials.set(anthropicKey, for: .anthropic)
+        if !saved { pasteFeedback = "Impossible d’enregistrer les clés dans le Trousseau. Réessayez." }
+        return saved
     }
 
     func next() {
-        if step == .keys { saveKeys() }
+        if step == .keys, !saveKeys() { return }
         if let following = Step(rawValue: step.rawValue + 1) {
             step = following
         } else {
@@ -151,7 +155,7 @@ final class OnboardingModel {
     }
 
     func finish() {
-        saveKeys()
+        guard saveKeys() else { return }
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         stopPolling()
         onFinish()

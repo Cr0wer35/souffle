@@ -23,13 +23,15 @@ private final class SettingsForm {
     var model = Preferences.formattingModel
     var accessibilityGranted = Permissions.isAccessibilityTrusted
     var saved = false
+    var saveFailed = false
 
     func save() {
-        Credentials.set(transcriptionKey, for: .transcription)
-        Credentials.set(anthropicKey, for: .anthropic)
+        let keysSaved = Credentials.set(transcriptionKey, for: .transcription)
+            && Credentials.set(anthropicKey, for: .anthropic)
         Preferences.languageCode = languageCode
         Preferences.formattingModel = model.trimmingCharacters(in: .whitespaces)
-        saved = true
+        saved = keysSaved
+        saveFailed = !keysSaved
     }
 }
 
@@ -75,6 +77,7 @@ private struct SettingsView: View {
 
             HStack {
                 if form.saved { Text("Enregistré").foregroundStyle(Theme.lime700) }
+                if form.saveFailed { Text("Clés non enregistrées : le Trousseau a refusé.").foregroundStyle(.red) }
                 Spacer()
                 Button("Enregistrer") { form.save() }.keyboardShortcut(.defaultAction)
             }

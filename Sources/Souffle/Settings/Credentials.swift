@@ -6,55 +6,95 @@ import Security
 /// Lues une fois puis gardées en mémoire : chaque lecture du Trousseau peut afficher une demande
 /// d'autorisation macOS et bloquer le thread principal. `preload()` au lancement fait que cette demande,
 /// si elle a lieu, arrive au démarrage et jamais au milieu d'une dictée.
+///
+/// Seuls deux résultats sont mémorisés : clé trouvée, ou clé absente. Un refus ou une annulation de la
+/// demande macOS n'est pas mémorisé : la lecture sera retentée à l'usage suivant.
 @MainActor
 enum Credentials {
-    enum Key: String {
+    enum Key: String, CaseIterable {
         case transcription = "elevenlabs-api-key"
         case anthropic = "anthropic-api-key"
     }
 
     private static let service = "com.cr0wer35.souffle"
-
-    private static var cache: [Key: String] = [:]
-    private static var loaded: Set<Key> = []
+    private static var cache: [Key: String?] = [:]
 
     static var isComplete: Bool {
-        !(get(.transcription) ?? "").isEmpty && !(get(.anthropic) ?? "").isEmpty
+        Key.allCases.allSatisfy { !(get($0) ?? "").isEmpty }
     }
 
     static func preload() {
-        _ = get(.transcription)
-        _ = get(.anthropic)
+        Key.allCases.forEach { _ = get($0) }
     }
 
     static func get(_ key: Key) -> String? {
-        if loaded.contains(key) { return cache[key] }
-        let value = readFromKeychain(key)
-        cache[key] = value
-        loaded.insert(key)
-        return value
+        if let cached = cache[key] { return cached }
+        switch read(key) {
+        case .found(let value):
+            cache[key] = .some(value)
+            return value
+        case .missing:
+            cache[key] = .some(nil)
+            return nil
+        case .failed(let status):
+            Log.credentials.error("Keychain read failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
+            return nil
+        }
     }
 
-    private static func readFromKeychain(_ key: Key) -> String? {
+    /// Enregistre la clé (ou la supprime si `value` est vide). Renvoie false si le Trousseau a refusé :
+    /// l'appelant doit alors le dire, la clé n'est pas gardée en mémoire.
+    @discardableResult
+    static func set(_ value: String, for key: Key) -> Bool {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let status = trimmed.isEmpty ? delete(key) : write(trimmed, for: key)
+        guard status == errSecSuccess else {
+            Log.credentials.error("Keychain write failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
+            return false
+        }
+        cache[key] = .some(trimmed.isEmpty ? nil : trimmed)
+        return true
+    }
+
+    // MARK: - Trousseau
+
+    private enum ReadResult {
+        case found(String)
+        case missing
+        case failed(OSStatus)
+    }
+
+    private static func read(_ key: Key) -> ReadResult {
         var query = baseQuery(key)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
-              let data = result as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        switch status {
+        case errSecSuccess:
+            guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else { return .failed(status) }
+            return .found(value)
+        case errSecItemNotFound:
+            return .missing
+        default:
+            return .failed(status)
+        }
     }
 
-    static func set(_ value: String, for key: Key) {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        cache[key] = trimmed.isEmpty ? nil : trimmed
-        loaded.insert(key)
-        SecItemDelete(baseQuery(key) as CFDictionary)
-        guard !trimmed.isEmpty else { return }
+    /// Met à jour l'élément s'il existe, sinon le crée.
+    private static func write(_ value: String, for key: Key) -> OSStatus {
+        let data = Data(value.utf8)
+        let update = SecItemUpdate(baseQuery(key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard update == errSecItemNotFound else { return update }
         var item = baseQuery(key)
-        item[kSecValueData as String] = Data(trimmed.utf8)
+        item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(item as CFDictionary, nil)
+        return SecItemAdd(item as CFDictionary, nil)
+    }
+
+    private static func delete(_ key: Key) -> OSStatus {
+        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+        return status == errSecItemNotFound ? errSecSuccess : status
     }
 
     private static func baseQuery(_ key: Key) -> [String: Any] {
