@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.applicationIconImage = LogoImage.appIcon()
+        NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
 
         let controller = DictationController(openSettings: { [weak self] in self?.openSettings() })
