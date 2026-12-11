@@ -4,8 +4,11 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var controller: DictationController?
-    private let settingsWindow = SettingsWindowController()
+    private let history = HistoryStore()
     private let onboardingWindow = OnboardingWindowController()
+    private lazy var homeWindow = HomeWindowController(history: history) { [weak self] in
+        self?.onboardingWindow.show()
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
@@ -13,8 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
         Credentials.preload()
+        onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
-        let controller = DictationController(openSettings: { [weak self] in self?.openSettings() })
+        let controller = DictationController(history: history, openSettings: { [weak self] in self?.openSettings() })
         controller.start()
         self.controller = controller
 
@@ -28,6 +32,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller?.stop()
     }
 
+    /// Clic sur l'icône Souffle dans le Dock ou le Finder : la fenêtre principale.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag { homeWindow.show() }
+        return true
+    }
+
     private func setUpStatusItem() {
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = LogoImage.menuBarTemplate()
@@ -36,11 +46,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: "Maintenez fn pour dicter", action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Ouvrir Souffle", action: #selector(openHome), keyEquivalent: "o").target = self
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Configuration guidée…", action: #selector(openOnboarding), keyEquivalent: "").target = self
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+    }
+
+    @objc private func openHome() {
+        homeWindow.show(.home)
     }
 
     @objc private func openOnboarding() {
@@ -51,12 +67,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         openSettings()
     }
 
-    /// Sans clés ni permissions, la configuration guidée est plus utile que les réglages bruts.
+    /// Sans clés ni permissions, la configuration guidée est plus utile que les réglages.
     private func openSettings() {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
         } else {
-            settingsWindow.show()
+            homeWindow.show(.settings)
         }
     }
 }

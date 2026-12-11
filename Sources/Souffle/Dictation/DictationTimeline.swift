@@ -18,12 +18,21 @@ struct DictationTimeline: Sendable {
     mutating func markFormatted() { formatted = clock.now }
     mutating func markPasted() { pasted = clock.now }
 
+    /// Relâchement de fn → texte collé, en millisecondes : le délai que l'utilisateur ressent.
+    var afterReleaseMs: Int? {
+        guard let released, let pasted else { return nil }
+        return Self.milliseconds(pasted - released)
+    }
+
+    private static func milliseconds(_ duration: Duration) -> Int {
+        Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
+    }
+
     /// « hold=2140 transcript=+310 format=+720 paste=+540 afterRelease=1570 » (millisecondes).
     var summary: String {
         func ms(_ from: ContinuousClock.Instant?, _ to: ContinuousClock.Instant?) -> String {
             guard let from, let to else { return "-" }
-            let duration = to - from
-            return String(Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000))
+            return String(Self.milliseconds(to - from))
         }
         return [
             "hold=\(ms(started, released))",

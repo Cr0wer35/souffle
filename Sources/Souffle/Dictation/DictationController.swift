@@ -15,6 +15,7 @@ final class DictationController {
     private static let pillDelay: Duration = .milliseconds(120)
 
     private let openSettings: () -> Void
+    private let history: HistoryStore
     private let pill = PillPanel()
     private lazy var hotkey = FnKeyMonitor { [weak self] actions in self?.handle(actions) }
     private var trustWatchdog: Task<Void, Never>?
@@ -31,7 +32,8 @@ final class DictationController {
         var timeline = DictationTimeline()
     }
 
-    init(openSettings: @escaping () -> Void) {
+    init(history: HistoryStore, openSettings: @escaping () -> Void) {
+        self.history = history
         self.openSettings = openSettings
     }
 
@@ -237,6 +239,7 @@ final class DictationController {
             await PasteInserter.insert(text)
             timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
+            history.append(DictationRecord(date: Date(), appName: context.appName, words: words, latencyMs: timeline.afterReleaseMs))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             pill.flash(.inserted(words: words), for: .seconds(1.2))
         } catch {

@@ -34,8 +34,12 @@ final class OnboardingModel {
     var step: Step = .microphone
     var microphoneGranted = false
     var accessibilityGranted = false
-    var transcriptionKey = Credentials.get(.transcription) ?? ""
-    var anthropicKey = Credentials.get(.anthropic) ?? ""
+    /// Saisie des clés, partagée avec les Réglages.
+    let keys: APIKeysForm
+
+    init(keys: APIKeysForm = APIKeysForm()) {
+        self.keys = keys
+    }
     var tryText = ""
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
@@ -55,36 +59,6 @@ final class OnboardingModel {
             || !Permissions.isAccessibilityTrusted
             || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized
             || !Credentials.isComplete
-    }
-
-    /// Message après un collage : quelle clé a été reconnue, ou pourquoi rien n'a été collé.
-    var pasteFeedback: String?
-
-    var transcriptionKeyValid: Bool { APIKeyKind(recognizing: transcriptionKey) == .transcription }
-    var anthropicKeyValid: Bool { APIKeyKind(recognizing: anthropicKey) == .anthropic }
-    var keysComplete: Bool { transcriptionKeyValid && anthropicKeyValid }
-
-    /// Colle la clé du presse-papiers dans le bon champ, quel que soit l'ordre choisi par l'utilisateur.
-    func pasteKeyFromClipboard() {
-        let key = NSPasteboard.general.string(forType: .string)?.trimmed ?? ""
-        switch APIKeyKind(recognizing: key) {
-        case .transcription:
-            transcriptionKey = key
-            pasteFeedback = "Clé ElevenLabs ajoutée."
-        case .anthropic:
-            anthropicKey = key
-            pasteFeedback = "Clé Anthropic ajoutée."
-        case nil:
-            pasteFeedback = "Le presse-papiers ne contient pas de clé ElevenLabs (sk_…) ni Anthropic (sk-ant-…)."
-        }
-    }
-
-    func openCreationPage(for kind: APIKeyKind) {
-        let url = switch kind {
-        case .transcription: URL(string: "https://elevenlabs.io/app/developers/api-keys")!
-        case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
-        }
-        NSWorkspace.shared.open(url)
     }
 
     func isDone(_ step: Step) -> Bool {
@@ -136,17 +110,8 @@ final class OnboardingModel {
         Permissions.repairAccessibility()
     }
 
-    /// Renvoie false si le Trousseau a refusé l'enregistrement (le message est alors affiché).
-    @discardableResult
-    func saveKeys() -> Bool {
-        let saved = Credentials.set(transcriptionKey, for: .transcription)
-            && Credentials.set(anthropicKey, for: .anthropic)
-        if !saved { pasteFeedback = "Impossible d’enregistrer les clés dans le Trousseau. Réessayez." }
-        return saved
-    }
-
     func next() {
-        if step == .keys, !saveKeys() { return }
+        if step == .keys, !keys.save() { return }
         if let following = Step(rawValue: step.rawValue + 1) {
             step = following
         } else {
@@ -155,7 +120,7 @@ final class OnboardingModel {
     }
 
     func finish() {
-        guard saveKeys() else { return }
+        guard keys.save() else { return }
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         stopPolling()
         onFinish()
@@ -206,8 +171,4 @@ final class OnboardingModel {
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
-}
-
-private extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

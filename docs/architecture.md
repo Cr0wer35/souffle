@@ -25,6 +25,9 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/` |
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
 | `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
-| `Souffle/Settings/` | Settings window |
+| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Réglages, Confidentialité |
+| `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
+| `Souffle/Keys/` | API key entry shared by onboarding and settings |
+| `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |
 
 Rule of thumb: a stage of the pipeline never imports the UI; the UI reads state from models, never from a stage directly.

@@ -1,0 +1,20 @@
+import AppKit
+
+@MainActor
+final class HomeWindowController {
+    private let model: HomeModel
+    private var window: AppWindow?
+
+    init(history: HistoryStore, openOnboarding: @escaping () -> Void) {
+        model = HomeModel(history: history)
+        model.openOnboarding = openOnboarding
+    }
+
+    func show(_ tab: HomeModel.Tab = .home) {
+        model.tab = tab
+        if window == nil {
+            window = AppWindow(title: "Souffle", transparentTitlebar: true, rootView: HomeView(model: model))
+        }
+        window?.show()
+    }
+}
