@@ -31,24 +31,11 @@ public struct DictationInsights: Equatable, Sendable {
         wordsPerMinute = speakingMinutes > 0 ? Int((timedWords / speakingMinutes).rounded()) : nil
         minutesSaved = max(0, Int((timedWords / Self.typingWordsPerMinute - speakingMinutes).rounded()))
 
-        streakDays = Self.streak(records.map(\.date), now: now, calendar: calendar)
+        streakDays = Streak.days(Set(records.map { DayKey($0.date, calendar: calendar) }), now: now, calendar: calendar)
         topApps = Dictionary(grouping: records, by: { $0.appName ?? "App inconnue" })
             .map { AppShare(name: $0.key, words: $0.value.reduce(0) { $0 + $1.words }) }
             .sorted { $0.words != $1.words ? $0.words > $1.words : $0.name < $1.name }
             .prefix(5)
             .map { $0 }
-    }
-
-    private static func streak(_ dates: [Date], now: Date, calendar: Calendar) -> Int {
-        let days = Set(dates.map { calendar.startOfDay(for: $0) })
-        var day = calendar.startOfDay(for: now)
-        if !days.contains(day), let yesterday = calendar.date(byAdding: .day, value: -1, to: day) { day = yesterday }
-        var count = 0
-        while days.contains(day) {
-            count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: day) else { break }
-            day = previous
-        }
-        return count
     }
 }

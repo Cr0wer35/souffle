@@ -1,0 +1,123 @@
+import Foundation
+import SouffleCore
+import Testing
+
+private func calendar(_ zone: String) -> Calendar {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: zone)!
+    return calendar
+}
+
+private func date(_ text: String, _ zone: String = "Europe/Paris") -> Date {
+    let formatter = ISO8601DateFormatter()
+    formatter.timeZone = TimeZone(identifier: zone)
+    formatter.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withDashSeparatorInDate]
+    return formatter.date(from: text)!
+}
+
+@Suite("Streak and days")
+struct StreakTests {
+    let paris = calendar("Europe/Paris")
+
+    @Test("A dictation at 23:59 and one at 00:01 are two days in a row")
+    func midnight() {
+        var progress = ProgressSnapshot()
+        progress.record(words: 5, appName: "Notes", at: date("2026-12-10T23:59:00"), calendar: paris)
+        progress.record(words: 5, appName: "Notes", at: date("2026-12-11T00:01:00"), calendar: paris)
+        #expect(progress.streak(now: date("2026-12-11T09:00:00"), calendar: paris) == 2)
+    }
+
+    @Test("Yesterday's streak still counts until today ends, and the mascot waits")
+    func waiting() {
+        var progress = ProgressSnapshot()
+        progress.record(words: 5, appName: nil, at: date("2026-12-09T10:00:00"), calendar: paris)
+        progress.record(words: 5, appName: nil, at: date("2026-12-10T10:00:00"), calendar: paris)
+        let now = date("2026-12-11T18:00:00")
+        #expect(progress.streak(now: now, calendar: paris) == 2)
+        #expect(Streak.isWaiting(progress.activeDays, now: now, calendar: paris))
+        #expect(progress.streak(now: date("2026-12-12T08:00:00"), calendar: paris) == 0)
+    }
+
+    @Test("Across the spring daylight-saving change, days stay consecutive")
+    func daylightSaving() {
+        var progress = ProgressSnapshot()
+        for day in ["2027-03-27", "2027-03-28", "2027-03-29"] {
+            progress.record(words: 1, appName: nil, at: date("\(day)T12:00:00"), calendar: paris)
+        }
+        #expect(progress.streak(now: date("2027-03-29T20:00:00"), calendar: paris) == 3)
+    }
+
+    @Test("A day recorded in Paris keeps its date after moving to New York")
+    func timeZoneChange() {
+        var progress = ProgressSnapshot()
+        progress.record(words: 1, appName: nil, at: date("2026-12-10T22:00:00"), calendar: paris)
+        // 22:00 à Paris le 10 = 16:00 à New York le 10 ; le lendemain à New York, la série continue.
+        let newYork = calendar("America/New_York")
+        progress.record(words: 1, appName: nil, at: date("2026-12-11T10:00:00", "America/New_York"), calendar: newYork)
+        #expect(progress.streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
+    }
+
+    @Test("Day keys survive a JSON round trip")
+    func coding() throws {
+        var progress = ProgressSnapshot()
+        let change = progress.record(words: 12, appName: "Mail", at: date("2026-12-11T07:30:00"), calendar: paris)
+        #expect(change.newAchievements == [.firstBreath, .earlyBird])
+        let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: JSONEncoder().encode(progress))
+        #expect(decoded == progress)
+    }
+}
+
+@Suite("Goal, level and achievements")
+struct GameTests {
+    let paris = calendar("Europe/Paris")
+
+    @Test("The goal is announced once, when it is crossed")
+    func goalOnce() {
+        var progress = ProgressSnapshot()
+        let noon = date("2026-12-11T12:00:00")
+        #expect(!progress.record(words: 200, appName: nil, at: noon, calendar: paris).goalJustReached)
+        #expect(progress.record(words: 150, appName: nil, at: noon, calendar: paris).goalJustReached)
+        #expect(!progress.record(words: 50, appName: nil, at: noon, calendar: paris).goalJustReached)
+        #expect(progress.wordsToday(now: noon, calendar: paris) == 400)
+        // Le lendemain, on repart de zéro.
+        #expect(progress.wordsToday(now: date("2026-12-12T09:00:00"), calendar: paris) == 0)
+    }
+
+    @Test("Levels follow the thresholds; the last level is full")
+    func levels() {
+        #expect(Level(totalWords: 0).number == 1)
+        #expect(Level(totalWords: 499).number == 1)
+        #expect(Level(totalWords: 500).number == 2)
+        #expect(Level(totalWords: 1_000).fraction == 0.5)
+        #expect(Level(totalWords: 10_000_000).fraction == 1)
+        #expect(Level(totalWords: -3).number == 1)
+    }
+
+    @Test("Each achievement unlocks once, at the dictation that earns it")
+    func unlockOnce() {
+        var progress = ProgressSnapshot()
+        let noon = date("2026-12-11T12:00:00")
+        #expect(progress.record(words: 9_990, appName: "Slack", at: noon, calendar: paris).newAchievements == [.firstBreath])
+        #expect(progress.record(words: 10, appName: "Slack", at: noon, calendar: paris).newAchievements == [.chatterbox])
+        #expect(progress.record(words: 10, appName: "Slack", at: noon, calendar: paris).newAchievements.isEmpty)
+    }
+
+    @Test("Ten different apps make a Tour de France; empty names do not count")
+    func tourDeFrance() {
+        var progress = ProgressSnapshot()
+        let noon = date("2026-12-11T12:00:00")
+        for index in 0..<9 { progress.record(words: 1, appName: "App \(index)", at: noon, calendar: paris) }
+        #expect(progress.record(words: 1, appName: "", at: noon, calendar: paris).newAchievements.isEmpty)
+        #expect(progress.record(words: 1, appName: "App 9", at: noon, calendar: paris).newAchievements == [.tourDeFrance])
+    }
+
+    @Test("Only the last seven days of words are kept")
+    func pruning() {
+        var progress = ProgressSnapshot()
+        for day in 1...10 {
+            progress.record(words: 1, appName: nil, at: date(String(format: "2026-12-%02dT12:00:00", day)), calendar: paris)
+        }
+        #expect(progress.wordsByDay.count == 7)
+        #expect(progress.activeDays.count == 10)
+    }
+}
