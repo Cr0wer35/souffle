@@ -28,7 +28,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         // La taille vient du contenu SwiftUI : on l'applique avant de centrer, sinon la fenêtre
         // est centrée à sa taille initiale puis s'agrandit vers la droite et le bas.
-        window.setContentSize(hosting.view.fittingSize)
+        // Sans sizingOptions, `view.fittingSize` vaut zéro : on demande la taille à SwiftUI.
+        window.setContentSize(hosting.sizeThatFits(in: CGSize(width: 10_000, height: 10_000)))
     }
 
     func show() {

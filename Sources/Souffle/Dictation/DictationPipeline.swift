@@ -19,7 +19,10 @@ struct DictationPipeline {
         do {
             let transcript = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
             timeline.markTranscribed()
-            guard !transcript.isEmpty else { return .nothingHeard }
+            guard !transcript.isEmpty else {
+                Log.dictation.notice("Nothing heard — \(timeline.summary, privacy: .public)")
+                return .nothingHeard
+            }
 
             let context = await session.context.value
             guard await !SecureFieldGuard.isSecure(context) else {
