@@ -4,8 +4,9 @@ import SouffleCore
 /// Réagit aux actions de fn et montre l'état dans la pastille.
 /// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
 ///
-/// Rien n'est montré ni envoyé avant `confirm` (maintien au-delà d'un tap, ou mains libres) :
-/// un tap sur Globe ou fn+Suppr ne fait apparaître ni pastille ni alerte, et aucun audio ne sort.
+/// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
+/// Le micro et la connexion démarrent quand même à l'appui, pour la rapidité : sur un tap Globe ou
+/// fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)

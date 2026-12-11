@@ -23,7 +23,7 @@ shareable as a DMG.
 - API keys are read from the Keychain once at launch and kept in memory (Claude, 2026-12-11).
 - The whole chantier ships as one PR (#7), one commit per subject; Claude works autonomously while Mathis is away and leaves runtime checks for his return (Mathis, 2026-12-11).
 - Nothing is dictated into a secure field: no audio is sent, nothing is formatted or pasted (Claude, 2026-12-11).
-- Nothing is shown or sent before a press is confirmed as a dictation (fn held past a tap, or hands-free): a Globe tap or fn+Delete leaves no trace (Claude, 2026-12-11, review of #7).
+- Nothing is shown and no audio is sent before a press is confirmed as a dictation (fn held past a tap, or hands-free). The microphone and the connection still start at the press for speed, so the macOS mic indicator flashes briefly on a Globe tap or fn+arrow (Claude, 2026-12-11, review of #7).
 - The main window shows only what exists: Accueil, Réglages, Confidentialité; history stores metadata only until Mathis decides otherwise (Claude, 2026-12-11).
 
 ## Hypotheses
@@ -59,7 +59,7 @@ Coded on the branch, not verified yet (boxes ticked only once the Verification l
 - [ ] Short French error messages; HTTP status and full error in the logs.
 - [ ] Measure CPU while listening and while processing; keep under 15 % on an M-series Mac.
 States: listening: bars follow the voice, breathing when silent; processing: travelling wave, no text; success: check, 1.2 s; error: orange mark + short message, 3 s.
-Verification: `./scripts/test.sh` passes (19 tests); three dictations in Notes show bars → wave → check; with a wrong ElevenLabs key the pill says "Clé ElevenLabs refusée" and the log shows HTTP 401; `ps -o %cpu` during listening < 15 %.
+Verification: `./scripts/test.sh` passes; three dictations in Notes show bars → wave → check; with a revoked ElevenLabs key the pill says "Clé ElevenLabs refusée" and the log shows the `auth_error` server message; `ps -o %cpu` during listening < 15 %.
 
 ### Phase 3: the stages of a dictation are measured, and nothing slow blocks the pill
 Coded in PR #7, runtime verification pending (Mathis away). Boxes stay unticked until it runs.
@@ -124,6 +124,7 @@ Each phase is one PR: revert it. Phase 1 must not be reverted (it removes the ke
 
 ## Open questions
 - Hands-free: keep double-tap fn? — recommended: yes, fn+space needs an active tap, the exact thing that froze the Mac (Mathis)
+- Microphone at fn press: keep it (fast start, mic indicator flashes on fn+arrow and Globe taps), open only the connection at confirm, or also start the mic at confirm (no flash, risks clipping the first ~250 ms)? — recommended: open the connection at confirm, keep the mic at press; decide after the live check (Mathis)
 - History in the main window: keep the dictated text on this Mac, or only metadata (date, app, words, timings)? — recommended: metadata only by default, text as an opt-in, because it is personal data (Mathis)
 - Formatting model: `claude-opus-5-5` at effort low, or `claude-haiku-5-5` for speed? — recommended: decide after phase 3 measures the formatting stage (Mathis)
 - Download Inter from the official `rsms/inter` GitHub release (≈ 10 MB zip, OFL)? — recommended: yes, the mock-ups are drawn with it (Mathis)

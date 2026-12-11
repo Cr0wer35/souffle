@@ -7,7 +7,7 @@
 ///
 /// `start` arrive dès l'appui (pour ouvrir la connexion tôt), `confirm` seulement quand l'appui est
 /// sûr d'être une dictée : fn tenu au-delà d'un tap, ou mains libres verrouillé. Avant `confirm`,
-/// l'appelant ne doit rien montrer ni rien envoyer : un tap sur Globe ou fn+Suppr ne laisse aucune trace.
+/// l'appelant ne doit rien montrer ni rien envoyer.
 public struct FnStateMachine: Sendable {
     public enum Action: Equatable, Sendable {
         /// Préparer la capture (dès l'appui, pour ouvrir la connexion au plus tôt), sans rien envoyer.
