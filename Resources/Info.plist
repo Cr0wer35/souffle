@@ -8,6 +8,8 @@
 	<string>Souffle</string>
 	<key>CFBundleDisplayName</key>
 	<string>Souffle</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleExecutable</key>
 	<string>Souffle</string>
 	<key>CFBundlePackageType</key>

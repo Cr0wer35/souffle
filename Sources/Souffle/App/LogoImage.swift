@@ -33,8 +33,12 @@ enum LogoImage {
         }
     }
 
+    /// Le symbole s'étend de x = 19,8 à 55 sur la grille de 64 : on le décale pour le centrer.
+    private static let horizontalCentering: CGFloat = 32 - (19.8 + 55) / 2
+
     private static func drawMark(scale: CGFloat, strokeWidth: CGFloat, stroke: NSColor, caret: NSColor) {
-        let transform = AffineTransform(scale: scale)
+        var transform = AffineTransform(scale: scale)
+        transform.prepend(AffineTransform(translationByX: horizontalCentering, byY: 0))
 
         let path = NSBezierPath()
         path.move(to: NSPoint(x: 41, y: 19))
