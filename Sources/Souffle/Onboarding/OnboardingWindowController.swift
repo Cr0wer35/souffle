@@ -18,7 +18,6 @@ final class OnboardingWindowController {
             model.onFinish = { [weak window] in window?.close() }
             self.window = window
         }
-        NSApp.activate()
-        window?.makeKeyAndOrderFront(nil)
+        window?.bringToFront()
     }
 }
