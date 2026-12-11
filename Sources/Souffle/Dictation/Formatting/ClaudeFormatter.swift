@@ -6,7 +6,8 @@ struct ClaudeFormatter: Sendable {
     let apiKey: String
     let model: FormattingModel
 
-    func format(transcript: String, context: FocusedTextContext, style: AppStyle, dictionary: [String]) async throws -> String {
+    func format(transcript: String, context: FocusedTextContext, style: AppStyle, tone: Tone?,
+                dictionary: [String], snippetTriggers: [String]) async throws -> String {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
 
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
@@ -18,7 +19,9 @@ struct ClaudeFormatter: Sendable {
         if model.acceptsServerFallback {
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         }
-        let message = userMessage(transcript: transcript, context: context, style: style, dictionary: dictionary)
+        let styleText = [style.instruction, tone?.instruction].compactMap { $0 }.joined(separator: " ")
+        let message = userMessage(transcript: transcript, context: context, style: styleText,
+                                  dictionary: dictionary, snippetTriggers: snippetTriggers)
         request.httpBody = try JSONSerialization.data(withJSONObject: body(userMessage: message))
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -55,11 +58,13 @@ struct ClaudeFormatter: Sendable {
         return body
     }
 
-    private func userMessage(transcript: String, context: FocusedTextContext, style: AppStyle, dictionary: [String]) -> String {
+    private func userMessage(transcript: String, context: FocusedTextContext, style: String,
+                             dictionary: [String], snippetTriggers: [String]) -> String {
         """
         <app name="\(context.appName ?? "unknown")" bundle_id="\(context.bundleID ?? "unknown")" />
-        <style>\(style.instruction)</style>
+        <style>\(style)</style>
         <dictionary>\(dictionary.joined(separator: ", "))</dictionary>
+        <snippet_triggers>\(snippetTriggers.joined(separator: " | "))</snippet_triggers>
         <text_before_cursor>\(context.textBefore)</text_before_cursor>
         <selected_text>\(context.selectedText)</selected_text>
         <text_after_cursor>\(context.textAfter)</text_after_cursor>
@@ -81,6 +86,7 @@ struct ClaudeFormatter: Sendable {
     - Write the words listed in the dictionary exactly as listed whenever the speaker says them or something \
     that sounds like them.
     - Keep the line breaks already in the transcript: they come from the speaker's spoken commands.
+    - Leave the snippet triggers exactly as said, words and order: they are replaced by saved text afterwards.
     - Use the text around the cursor to continue naturally: no capital letter mid-sentence, no duplicated words.
 
     Reply with the formatted text only, nothing before or after it.

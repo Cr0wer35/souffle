@@ -42,6 +42,7 @@ enum ScreenRenderer {
                 appName: apps[index % apps.count],
                 words: [12, 48, 7, 31, 22, 64, 15][index % 7],
                 latencyMs: [620, 840, 710, 1_050, 560][index % 5],
+                speakingMs: [5_000, 19_000, 3_500, 12_000, 9_000, 25_000, 6_000][index % 7],
                 text: ["Je te renvoie le devis signé demain matin.", "On décale le point à jeudi 14 h ?",
                        "Penser à relancer Claire pour la maquette.", "Merci, c’est parfait de mon côté."][index % 4]
             )

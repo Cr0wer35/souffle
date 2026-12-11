@@ -8,15 +8,19 @@ public struct DictationRecord: Codable, Equatable, Sendable, Identifiable {
     public let words: Int
     /// Délai entre le relâchement de fn et le collage, en millisecondes.
     public let latencyMs: Int?
+    /// Durée de parole (fn maintenu ou mains libres), en millisecondes : sert aux mots par minute.
+    public let speakingMs: Int?
     /// Texte collé, gardé seulement sur option.
     public private(set) var text: String?
 
-    public init(id: UUID = UUID(), date: Date, appName: String?, words: Int, latencyMs: Int?, text: String? = nil) {
+    public init(id: UUID = UUID(), date: Date, appName: String?, words: Int, latencyMs: Int?,
+                speakingMs: Int? = nil, text: String? = nil) {
         self.id = id
         self.date = date
         self.appName = appName
         self.words = words
         self.latencyMs = latencyMs
+        self.speakingMs = speakingMs
         self.text = text
     }
 

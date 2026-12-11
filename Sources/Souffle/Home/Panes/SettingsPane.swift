@@ -61,21 +61,6 @@ struct SettingsContent: View {
                         }
                     }
                 }
-                section("Dictionnaire") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
-                            .textFieldStyle(.plain)
-                            .font(AppFont.font(14))
-                            .lineLimit(2...4)
-                            .padding(12)
-                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
-                        Text("Noms propres et jargon, séparés par des virgules, écrits exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude.")
-                            .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(18)
-                    .surfaceCard()
-                }
                 section("Permissions") {
                     SettingGroup {
                         let granted = Permissions.isAccessibilityTrusted

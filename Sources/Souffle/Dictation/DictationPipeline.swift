@@ -33,13 +33,14 @@ struct DictationPipeline {
 
             let formatted = try await format(SpokenCommands.apply(transcript), context: context)
             timeline.markFormatted()
-            let text = Typography.fit(formatted, after: context.textBefore)
+            let expanded = SnippetExpander.expand(formatted, with: Preferences.snippets)
+            let text = Typography.fit(expanded, after: context.textBefore)
 
             await PasteInserter.insert(text)
             timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
             history.append(DictationRecord(date: Date(), appName: context.appName, words: words,
-                                           latencyMs: timeline.afterReleaseMs, text: text))
+                                           latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             return .pasted(words: words)
         } catch {
@@ -53,11 +54,14 @@ struct DictationPipeline {
     private func format(_ transcript: String, context: FocusedTextContext) async throws -> String {
         guard Preferences.formatsWithClaude else { return transcript }
         let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
+        let style = AppStyle.forApp(bundleID: context.bundleID)
         return try await formatter.format(
             transcript: transcript,
             context: context,
-            style: AppStyle.forApp(bundleID: context.bundleID),
-            dictionary: Preferences.dictionary
+            style: style,
+            tone: style.toneFamily.map(Preferences.tone(for:)),
+            dictionary: Preferences.dictionary,
+            snippetTriggers: Preferences.snippets.map(\.trigger)
         )
     }
 }

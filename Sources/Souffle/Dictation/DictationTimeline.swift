@@ -24,6 +24,11 @@ struct DictationTimeline: Sendable {
         return Self.milliseconds(pasted - released)
     }
 
+    /// Appui → relâchement, en millisecondes : le temps de parole.
+    var speakingMs: Int? {
+        released.map { Self.milliseconds($0 - started) }
+    }
+
     private static func milliseconds(_ duration: Duration) -> Int {
         Int(duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
     }
