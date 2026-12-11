@@ -8,7 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let onboardingWindow = OnboardingWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        AppFont.registerBundledFonts()
         NSApp.applicationIconImage = LogoImage.appIcon()
+        NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
 
         let controller = DictationController(openSettings: { [weak self] in self?.openSettings() })

@@ -14,6 +14,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Souffle"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
+if compgen -G "$ROOT/Resources/Fonts/*.ttf" >/dev/null; then
+  mkdir -p "$APP/Contents/Resources/Fonts"
+  cp "$ROOT"/Resources/Fonts/*.ttf "$APP/Contents/Resources/Fonts/"
+fi
 
 # App icon, drawn by the app itself from the logo.
 ICONSET="$(mktemp -d)/AppIcon.iconset"
@@ -21,7 +25,13 @@ ICONSET="$(mktemp -d)/AppIcon.iconset"
 iconutil --convert icns --output "$APP/Contents/Resources/AppIcon.icns" "$ICONSET"
 rm -rf "$(dirname "$ICONSET")"
 
-# Ad-hoc signature with the hardened runtime, as the notarised build will have.
-# macOS ties the Accessibility grant to the signature, so each rebuild asks again.
-codesign --force --options runtime --entitlements "$ROOT/Resources/Souffle.entitlements" --sign - "$APP"
+# Signature with the hardened runtime, as the notarised build will have.
+# macOS ties the Accessibility grant to the signature: with an ad-hoc signature it is lost on every
+# rebuild, with a stable certificate it is kept. Default: the local "Souffle Dev" certificate if present.
+IDENTITY="${SIGN_IDENTITY:-Souffle Dev}"
+if ! security find-identity -p codesigning | grep -q "\"$IDENTITY\""; then
+  echo "No \"$IDENTITY\" certificate: ad-hoc signature (Accessibility will be asked again after each build)."
+  IDENTITY="-"
+fi
+codesign --force --options runtime --entitlements "$ROOT/Resources/Souffle.entitlements" --sign "$IDENTITY" "$APP"
 echo "Built $APP"

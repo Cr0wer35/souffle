@@ -38,6 +38,8 @@ final class OnboardingModel {
     var tryText = ""
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
+    /// Dernière étape validée, pour l'animation de réussite.
+    var lastCompleted: Step?
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored var onFinish: () -> Void = {}
@@ -49,9 +51,47 @@ final class OnboardingModel {
             || !Credentials.isComplete
     }
 
-    var keysComplete: Bool {
-        !transcriptionKey.trimmingCharacters(in: .whitespaces).isEmpty
-            && !anthropicKey.trimmingCharacters(in: .whitespaces).isEmpty
+    enum KeyKind {
+        case transcription, anthropic
+
+        /// Page où l'utilisateur crée cette clé.
+        var creationURL: URL {
+            switch self {
+            case .transcription: URL(string: "https://elevenlabs.io/app/developers/api-keys")!
+            case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
+            }
+        }
+
+        /// Reconnaît une clé à son préfixe : `sk-ant-` pour Anthropic, `sk_` pour ElevenLabs.
+        init?(recognizing key: String) {
+            if key.hasPrefix("sk-ant-") { self = .anthropic } else if key.hasPrefix("sk_") { self = .transcription } else { return nil }
+        }
+    }
+
+    /// Message après un collage : quelle clé a été reconnue, ou pourquoi rien n'a été collé.
+    var pasteFeedback: String?
+
+    var transcriptionKeyValid: Bool { KeyKind(recognizing: transcriptionKey.trimmed) == .transcription }
+    var anthropicKeyValid: Bool { KeyKind(recognizing: anthropicKey.trimmed) == .anthropic }
+    var keysComplete: Bool { transcriptionKeyValid && anthropicKeyValid }
+
+    /// Colle la clé du presse-papiers dans le bon champ, quel que soit l'ordre choisi par l'utilisateur.
+    func pasteKeyFromClipboard() {
+        let key = NSPasteboard.general.string(forType: .string)?.trimmed ?? ""
+        switch KeyKind(recognizing: key) {
+        case .transcription:
+            transcriptionKey = key
+            pasteFeedback = "Clé ElevenLabs ajoutée."
+        case .anthropic:
+            anthropicKey = key
+            pasteFeedback = "Clé Anthropic ajoutée."
+        case nil:
+            pasteFeedback = "Le presse-papiers ne contient pas de clé ElevenLabs (sk_…) ni Anthropic (sk-ant-…)."
+        }
+    }
+
+    func openCreationPage(for kind: KeyKind) {
+        NSWorkspace.shared.open(kind.creationURL)
     }
 
     func isDone(_ step: Step) -> Bool {
@@ -114,9 +154,24 @@ final class OnboardingModel {
     }
 
     private func refresh() {
+        let microphoneWasGranted = microphoneGranted
+        let accessibilityWasGranted = accessibilityGranted
         microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
         accessibilityGranted = Permissions.isAccessibilityTrusted
         globeWarning = Self.globeKeyWarning()
+
+        // Une permission vient d'être accordée sur l'étape affichée : on célèbre puis on avance seul.
+        if !microphoneWasGranted, microphoneGranted, step == .microphone { completeAndAdvance(.microphone) }
+        if !accessibilityWasGranted, accessibilityGranted, step == .accessibility { completeAndAdvance(.accessibility) }
+    }
+
+    private func completeAndAdvance(_ completed: Step) {
+        lastCompleted = completed
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(900))
+            guard let self, self.step == completed else { return }
+            self.next()
+        }
     }
 
     /// AppleFnUsageType : 0 = ne rien faire. Toute autre valeur fait aussi réagir macOS à la touche fn/Globe.
@@ -125,4 +180,8 @@ final class OnboardingModel {
         guard let usage, usage != 0 else { return nil }
         return "La touche fn/Globe déclenche aussi une action macOS. Réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier."
     }
+}
+
+private extension String {
+    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }
