@@ -1,4 +1,5 @@
 import Foundation
+import SouffleCore
 
 /// Réglages non secrets, dans UserDefaults.
 enum Preferences {
@@ -8,8 +9,8 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "languageCode") }
     }
 
-    static var formattingModel: String {
-        get { UserDefaults.standard.string(forKey: "formattingModel") ?? "claude-opus-5-5" }
-        set { UserDefaults.standard.set(newValue, forKey: "formattingModel") }
+    static var formattingModel: FormattingModel {
+        get { FormattingModel(storedValue: UserDefaults.standard.string(forKey: "formattingModel")) }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "formattingModel") }
     }
 }

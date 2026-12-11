@@ -33,7 +33,7 @@ final class HomeModel {
         didSet { Preferences.languageCode = languageCode }
     }
     var formattingModel = Preferences.formattingModel {
-        didSet { Preferences.formattingModel = formattingModel.trimmingCharacters(in: .whitespaces) }
+        didSet { Preferences.formattingModel = formattingModel }
     }
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}

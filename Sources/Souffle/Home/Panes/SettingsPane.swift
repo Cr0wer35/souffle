@@ -1,3 +1,4 @@
+import SouffleCore
 import SwiftUI
 
 /// Réglages : clés, langue, modèle, raccourci, permissions.
@@ -27,9 +28,10 @@ struct SettingsContent: View {
                         Text("Détection automatique").tag("")
                     }
                     .frame(maxWidth: 360)
-                    TextField("Modèle de mise en forme", text: $model.formattingModel)
-                        .textFieldStyle(.roundedBorder)
-                        .frame(maxWidth: 360)
+                    Picker("Mise en forme", selection: $model.formattingModel) {
+                        ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
+                    }
+                    .frame(maxWidth: 360)
                     Text("fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer.")
                         .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 }

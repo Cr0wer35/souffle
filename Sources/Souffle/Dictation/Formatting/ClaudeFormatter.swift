@@ -1,9 +1,10 @@
 import Foundation
+import SouffleCore
 
 /// Met en forme la transcription brute avec Claude (API Messages, HTTP direct : pas de SDK Swift officiel).
 struct ClaudeFormatter: Sendable {
     let apiKey: String
-    var model = "claude-opus-5-5"
+    let model: FormattingModel
 
     func format(transcript: String, context: FocusedTextContext) async throws -> String {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
@@ -14,7 +15,9 @@ struct ClaudeFormatter: Sendable {
         request.setValue("application/json", forHTTPHeaderField: "content-type")
         request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
         request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        if model.acceptsServerFallback {
+            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        }
         request.httpBody = try JSONSerialization.data(withJSONObject: body(transcript: transcript, context: context))
 
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -40,14 +43,15 @@ struct ClaudeFormatter: Sendable {
     }
 
     private func body(transcript: String, context: FocusedTextContext) -> [String: Any] {
-        [
-            "model": model,
+        var body: [String: Any] = [
+            "model": model.rawValue,
             "max_tokens": 8000,
             "output_config": ["effort": "low"],
-            "fallbacks": "default",
             "system": Self.systemPrompt,
             "messages": [["role": "user", "content": userMessage(transcript: transcript, context: context)]],
         ]
+        if model.acceptsServerFallback { body["fallbacks"] = "default" }
+        return body
     }
 
     private func userMessage(transcript: String, context: FocusedTextContext) -> String {
