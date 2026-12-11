@@ -5,5 +5,10 @@
 	<!-- Hardened runtime: the microphone stays blocked without this entitlement. -->
 	<key>com.apple.security.device.audio-input</key>
 	<true/>
+	<!-- Lottie.framework is embedded and signed with the same self-signed "Souffle Dev" certificate, which has no
+	     Team ID: library validation refuses it ("different Team IDs"). Remove once signed with a Developer ID
+	     (roadmap step 5), where the framework and the app share the team. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
 </dict>
 </plist>
