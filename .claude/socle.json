@@ -1,0 +1,23 @@
+{
+  "tasks_dir": "tasks",
+  "base": "origin/main",
+  "services": [
+    {
+      "name": "app",
+      "dir": ".",
+      "test": "./scripts/test.sh --filter '{pattern}'",
+      "ci": "./scripts/test.sh && swift build --build-system native -c release",
+      "sensitive": [
+        "Sources/Souffle/Hotkey/**",
+        "Sources/SouffleCore/FnStateMachine.swift",
+        "Sources/Souffle/Settings/Credentials.swift",
+        "Sources/Souffle/Insertion/**",
+        "Sources/Souffle/Context/**",
+        "Sources/Souffle/App/Permissions.swift",
+        "Resources/Souffle.entitlements",
+        "scripts/bundle.sh",
+        "scripts/make-dmg.sh"
+      ]
+    }
+  ]
+}

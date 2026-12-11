@@ -1,0 +1,101 @@
+---
+validated: no
+branch: fix/safe-hotkey (phase 1), feature/pill-motion (phase 2), one branch per later phase
+services: app
+track: full
+---
+
+# v1-hardening: a V1 that never gets in the way, then that a friend can install
+
+## Context
+The first real install (2026-12-11) froze all keyboard input on Mathis's Mac; a restart was needed.
+fn was read through an active event tap on the main run loop, re-enabled without limit on timeout.
+Around it, the install was a fight: window behind other apps, ⌘V dead, Accessibility lost on every
+rebuild, Keychain prompts during dictation, raw system errors in the pill. Dictation itself works
+(dictations pasted in Notes and Slack). Goal: Souffle is smooth, simple and never frustrating, then
+shareable as a DMG.
+
+## Decisions
+- Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors (Claude, 2026-12-11; incident).
+- Hands-free is double-tap fn; fn+space would need an active tap to swallow the space (Claude, 2026-12-11; to confirm by Mathis, see Open questions).
+- Pure logic lives in the `SouffleCore` library and is tested with Swift Testing; `scripts/test.sh` runs it with the Command Line Tools only (Claude, 2026-12-11).
+- Builds are signed with the local "Souffle Dev" certificate so Accessibility and Keychain grants survive rebuilds (Mathis, 2026-12-11).
+- One PR per phase, always on `main`; no stacked PRs (Claude, 2026-12-11, after #4 landed outside main).
+- API keys are read from the Keychain once at launch and kept in memory (Claude, 2026-12-11).
+
+## Hypotheses
+- `NSEvent` global monitors on `.flagsChanged` need Accessibility only, not Input Monitoring: hotkey installed and dictations pasted with Accessibility alone — validated (Claude, 2026-12-11)
+- The ElevenLabs key restricted to "Transcription" covers the realtime WebSocket: dictations at 16:49 succeeded — validated (Claude, 2026-12-11)
+- The "Socket is not connected" failures at 16:55 came from the Keychain prompt shown at fn press, not from the key: the new HTTP status logging will tell — to validate
+- After "Always Allow" once, Keychain no longer prompts across rebuilds signed with "Souffle Dev" — to validate
+
+## Tried and failed
+- Active `flagsChanged` + `keyDown` event tap on the main run loop, re-enabled without limit on timeout — showed: system-wide keyboard freeze on the first real install, restart needed — retry only if: never.
+- Stacked PRs (#3 → #4) — showed: #4 merged into its base branch, three commits missed `main` — retry only if: never; one PR per phase on `main`.
+
+## Phases
+
+### Phase 1: typing anywhere is never affected by Souffle — done, PR #6
+Services: app
+Sensitive: yes
+Structure: `SouffleCore/FnStateMachine` (pure decisions), `Hotkey/FnKeyMonitor` (passive monitors only, depends on the core), `App/Log` (os.Logger, no content).
+Interfaces: `FnStateMachine.fnDown/fnUp/tick/reset -> [Action]`; `DictationController.stop()` on quit.
+- [x] Passive fn detection, double-tap hands-free, monitors removed on quit and when Accessibility is revoked.
+- [x] `SouffleCore` + Swift Testing suite; capitalisation bug found and fixed.
+- [x] Onboarding: repair button; main-thread load fixed.
+Verification: `./scripts/test.sh` → 16 tests pass; with Souffle running, `CGGetEventTapList` shows 0 taps owned by its pid; the log shows "Hotkey monitors removed" on quit. Done 2026-12-11.
+
+### Phase 2: dictating feels instant and every failure says why — in progress, branch feature/pill-motion
+Services: app
+Sensitive: yes (Credentials)
+Structure: `SouffleCore/AudioLevel` (perceptual level, envelope; pure); `Pill/PillView` draws bars in one `Canvas`; error enums map HTTP status to short messages.
+Interfaces: `PillModel.push(level:)`, `displayLevel(at:)`, `peakLevel`; `Credentials.preload()`; `TranscriptionError.connection(status:)`; `FormattingError(status:message:)`.
+- [x] Voice bars at display rate with attack/release smoothing, bell shape; morph into a loading wave on release; check mark on paste.
+- [x] Keys read once at launch, cached in memory.
+- [x] Short French error messages; HTTP status in the logs.
+- [ ] Measure CPU while listening and while processing; keep under 15 % on an M-series Mac.
+States: listening: bars follow the voice, breathing when silent; processing: travelling wave, no text; success: check, 1.2 s; error: orange mark + short message, 3 s.
+Verification: `./scripts/test.sh` passes (19 tests); three dictations in Notes show bars → wave → check; with a wrong ElevenLabs key the pill says "Clé ElevenLabs refusée" and the log shows HTTP 401; `ps -o %cpu` during listening < 15 %.
+
+### Phase 3: the stages of a dictation are measured, and nothing slow blocks the pill
+Services: app
+Sensitive: yes (Context, Insertion)
+Structure: `Dictation/StageTimer` (timestamps per stage, logged as numbers); Accessibility read moved off the main thread with a 300 ms budget.
+Interfaces: `FocusedTextReader.read() async -> FocusedTextContext` (was synchronous).
+- [ ] Log per dictation: press → socket open → first chunk → transcript → formatted → pasted, in ms.
+- [ ] Context read off main, budget 300 ms, dictation starts without context when exceeded.
+- [ ] Restart capture on audio device change; clear message when the microphone permission is missing.
+- [ ] Never paste into a secure field or under secure input.
+Verification: `log stream --predicate 'subsystem == "com.cr0wer35.souffle"' --level info` shows the stage timings for 5 dictations; switching AirPods ↔ built-in mic mid-dictation keeps working; dictating into a password field pastes nothing and says why.
+
+### Phase 4: every PR is built and tested automatically
+Services: app
+Sensitive: no
+Structure: `.github/workflows/ci.yml`.
+Interfaces: none
+- [ ] GitHub Actions on `macos-latest`: `./scripts/test.sh` and a release build.
+Verification: PR shows a green check; a deliberately failing test turns it red.
+
+### Phase 5: a friend installs Souffle from a DMG in under two minutes
+Services: app
+Sensitive: yes (bundle and DMG scripts)
+Structure: `Resources/Fonts` (Inter), README "Install" section for friends.
+Interfaces: none
+- [ ] Inter bundled (official `rsms/inter` release, OFL) — needs Mathis's OK to download.
+- [ ] Onboarding run end to end on a fresh macOS user account, timed, frictions fixed.
+- [ ] `make-dmg.sh` output tested on that account, "Open Anyway" steps written for friends.
+States: onboarding steps as in the mock-ups; every permission step shows its state live.
+Verification: on a new macOS user account, from the DMG to a first pasted dictation in under 2 minutes, without help.
+
+## Out of scope
+- Dictionary, styles per app, history, correction mode (ghost text) and polish: next chantiers, once this one is shipped.
+- Developer ID signing and notarisation: when Souffle is shared beyond a few friends (99 $/year).
+
+## Rollback
+Each phase is one PR: revert it. Phase 1 must not be reverted (it removes the keyboard freeze).
+`defaults write com.cr0wer35.souffle hotkeyDisabled -bool true` turns fn detection off without a rebuild.
+
+## Open questions
+- Hands-free: keep double-tap fn? — recommended: yes, fn+space needs an active tap, the exact thing that froze the Mac (Mathis)
+- Formatting model: `claude-opus-5-5` at effort low, or `claude-haiku-5-5` for speed? — recommended: decide after phase 3 measures the formatting stage (Mathis)
+- Download Inter from the official `rsms/inter` GitHub release (≈ 10 MB zip, OFL)? — recommended: yes, the mock-ups are drawn with it (Mathis)

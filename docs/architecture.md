@@ -8,7 +8,7 @@
 4. **Formatting with Claude.** One streaming request once the transcript is final: punctuation, tone per app category, personal dictionary. Deterministic fixes (spacing and capitalisation against the text around the cursor) are done locally in Swift, not by the model.
 5. **Context through Accessibility.** On key press: frontmost app, focused element, up to 500 characters before and after the cursor. Secure text fields and secure input mode are never read.
 6. **Insertion by paste.** Snapshot the pasteboard, write the text marked `org.nspasteboard.TransientType`, post `Cmd+V` with the key code resolved for the current keyboard layout, restore the pasteboard after about 500 ms.
-7. **Input safety.** Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors on `flagsChanged`, removed when Accessibility is revoked or the app quits. An active tap froze all keyboard input on 2026-12-11 (see `docs/plans/v1-hardening.md`).
+7. **Input safety.** Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors on `flagsChanged`, removed when Accessibility is revoked or the app quits. An active tap froze all keyboard input on 2026-12-11 (see `tasks/v1-hardening/plan.md`).
 8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default.
 
 ## Modules
