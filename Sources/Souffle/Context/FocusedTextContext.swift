@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import os
 
 /// Ce qui entoure le curseur au moment où la dictée commence.
 struct FocusedTextContext: Sendable {
@@ -9,27 +10,62 @@ struct FocusedTextContext: Sendable {
     var textBefore = ""
     var selectedText = ""
     var textAfter = ""
-
-    static let empty = FocusedTextContext()
+    /// Champ mot de passe ou saisie sécurisée active : on n'y lit rien et on n'y colle rien.
+    var isSecure = false
 }
 
-/// Lit le champ focalisé via l'API d'accessibilité. Ne lit jamais un champ sécurisé.
-@MainActor
+/// Lit le champ focalisé via l'API d'accessibilité, hors du thread principal et dans un budget de temps :
+/// une app lente à répondre ne retarde jamais la dictée, qui part alors sans contexte.
 enum FocusedTextReader {
     private static let maxCharacters = 500
+    private static let messagingTimeout: Float = 0.25
 
-    static func read() -> FocusedTextContext {
+    @MainActor
+    static func read(budget: Duration = .milliseconds(300)) async -> FocusedTextContext {
         let app = NSWorkspace.shared.frontmostApplication
-        var context = FocusedTextContext(appName: app?.localizedName, bundleID: app?.bundleIdentifier)
+        let base = FocusedTextContext(appName: app?.localizedName, bundleID: app?.bundleIdentifier)
+        guard AXIsProcessTrusted() else { return base }
+        let pid = app?.processIdentifier
 
-        guard AXIsProcessTrusted(), !IsSecureEventInputEnabled() else { return context }
-        guard let element = focusedElement(pid: app?.processIdentifier), !isSecure(element) else { return context }
+        return await withCheckedContinuation { continuation in
+            let resumed = OSAllocatedUnfairLock(initialState: false)
+            // Le premier arrivé (lecture ou délai) répond ; l'autre est ignoré.
+            let finish: @Sendable (FocusedTextContext) -> Bool = { context in
+                let first = resumed.withLock { done in
+                    defer { done = true }
+                    return !done
+                }
+                if first { continuation.resume(returning: context) }
+                return first
+            }
+            Task.detached(priority: .userInitiated) { _ = finish(readText(into: base, pid: pid)) }
+            Task.detached {
+                try? await Task.sleep(for: budget)
+                if finish(base) {
+                    Log.dictation.notice("Context read over budget: dictation continues without context")
+                }
+            }
+        }
+    }
+
+    // MARK: - Lecture AX (thread quelconque)
+
+    private static func readText(into base: FocusedTextContext, pid: pid_t?) -> FocusedTextContext {
+        var context = base
+        if IsSecureEventInputEnabled() {
+            context.isSecure = true
+            return context
+        }
+        guard let element = focusedElement(pid: pid) else { return context }
+        if isSecure(element) {
+            context.isSecure = true
+            return context
+        }
         guard let value = stringAttribute(element, kAXValueAttribute), let range = selectedRange(element) else { return context }
 
         let text = value as NSString
         let location = min(max(range.location, 0), text.length)
         let length = min(max(range.length, 0), text.length - location)
-
         let beforeStart = max(0, location - maxCharacters)
         let afterEnd = min(text.length, location + length + maxCharacters)
         context.textBefore = text.substring(with: NSRange(location: beforeStart, length: location - beforeStart))
@@ -40,14 +76,14 @@ enum FocusedTextReader {
 
     private static func focusedElement(pid: pid_t?) -> AXUIElement? {
         let systemWide = AXUIElementCreateSystemWide()
-        AXUIElementSetMessagingTimeout(systemWide, 0.25)
+        AXUIElementSetMessagingTimeout(systemWide, messagingTimeout)
         if let element = elementAttribute(systemWide, kAXFocusedUIElementAttribute) {
             return element
         }
         // Repli : l'app au premier plan, utile quand le system-wide ne répond pas.
         guard let pid else { return nil }
         let appElement = AXUIElementCreateApplication(pid)
-        AXUIElementSetMessagingTimeout(appElement, 0.25)
+        AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
         return elementAttribute(appElement, kAXFocusedUIElementAttribute)
     }
 

@@ -1,8 +1,12 @@
 import AVFoundation
 import SouffleCore
+import os
 
 /// Capture le micro et le convertit en PCM 16 kHz mono 16 bits, prêt pour le streaming.
-/// Les rappels arrivent sur le thread audio.
+///
+/// Les morceaux arrivent sur le thread audio. Si le micro change pendant la capture (AirPods branchés,
+/// micro externe débranché), AVAudioEngine s'arrête et poste `AVAudioEngineConfigurationChange` :
+/// la capture est relancée avec le format du nouveau micro, sans interrompre la dictée.
 final class AudioCapture: @unchecked Sendable {
     struct Chunk: Sendable {
         let pcm: Data
@@ -10,55 +14,86 @@ final class AudioCapture: @unchecked Sendable {
         let level: Float
     }
 
+    /// ~21 ms par morceau à 48 kHz : l'onde suit la voix sans retard visible.
+    private static let bufferSize: AVAudioFrameCount = 1024
+
     private let engine = AVAudioEngine()
     private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
-    private var converter: AVAudioConverter?
+    /// Lu sur le thread audio, remplacé au changement de micro : protégé par un verrou.
+    private let converter = OSAllocatedUnfairLock<AVAudioConverter?>(uncheckedState: nil)
+    private var onChunk: (@Sendable (Chunk) -> Void)?
+    private var configurationObserver: NSObjectProtocol?
 
     func start(onChunk: @escaping @Sendable (Chunk) -> Void) throws {
+        self.onChunk = onChunk
+        try startEngine()
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+        ) { [weak self] _ in
+            self?.restartAfterConfigurationChange()
+        }
+    }
+
+    func stop() {
+        if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
+        configurationObserver = nil
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        converter.withLockUnchecked { $0 = nil }
+        onChunk = nil
+    }
+
+    private func startEngine() throws {
         let input = engine.inputNode
         let inputFormat = input.outputFormat(forBus: 0)
-        guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
+        guard inputFormat.sampleRate > 0, let newConverter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
             throw AudioCaptureError.unsupportedInputFormat
         }
-        self.converter = converter
-
-        // ~21 ms par morceau à 48 kHz : l'onde suit la voix sans retard visible.
-        input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
+        converter.withLockUnchecked { $0 = newConverter }
+        input.installTap(onBus: 0, bufferSize: Self.bufferSize, format: inputFormat) { [weak self] buffer, _ in
             guard let self, let chunk = self.convert(buffer) else { return }
-            onChunk(chunk)
+            self.onChunk?(chunk)
         }
         engine.prepare()
         try engine.start()
     }
 
-    func stop() {
+    private func restartAfterConfigurationChange() {
+        guard onChunk != nil else { return }
+        Log.audio.notice("Audio configuration changed: restarting capture")
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        converter = nil
+        do {
+            try startEngine()
+        } catch {
+            Log.audio.error("Capture restart failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func convert(_ buffer: AVAudioPCMBuffer) -> Chunk? {
-        guard let converter else { return nil }
-        let ratio = outputFormat.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
-        guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
+        converter.withLockUnchecked { converter -> Chunk? in
+            guard let converter else { return nil }
+            let ratio = outputFormat.sampleRate / buffer.format.sampleRate
+            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
+            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
 
-        var consumed = false
-        var error: NSError?
-        converter.convert(to: output, error: &error) { _, status in
-            if consumed {
-                status.pointee = .noDataNow
-                return nil
+            var consumed = false
+            var error: NSError?
+            converter.convert(to: output, error: &error) { _, status in
+                if consumed {
+                    status.pointee = .noDataNow
+                    return nil
+                }
+                consumed = true
+                status.pointee = .haveData
+                return buffer
             }
-            consumed = true
-            status.pointee = .haveData
-            return buffer
-        }
-        guard error == nil, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return nil }
+            guard error == nil, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return nil }
 
-        let count = Int(output.frameLength)
-        let data = Data(bytes: samples, count: count * MemoryLayout<Int16>.size)
-        return Chunk(pcm: data, level: AudioLevel.perceptual(rms: Self.rms(samples, count: count)))
+            let count = Int(output.frameLength)
+            let data = Data(bytes: samples, count: count * MemoryLayout<Int16>.size)
+            return Chunk(pcm: data, level: AudioLevel.perceptual(rms: Self.rms(samples, count: count)))
+        }
     }
 
     private static func rms(_ samples: UnsafePointer<Int16>, count: Int) -> Float {

@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 import SouffleCore
 
 /// Orchestration d'une dictée : fn → micro + contexte + transcription en streaming → Claude → collage.
@@ -22,10 +23,12 @@ final class DictationController {
     /// Une dictée en cours. L'audio passe par un AsyncStream pour garder l'ordre des morceaux.
     private struct Session {
         let id = UUID()
-        let context: FocusedTextContext
+        /// Lu en arrière-plan pendant que l'utilisateur parle ; attendu seulement à la mise en forme.
+        let context: Task<FocusedTextContext, Never>
         let audio: AudioCapture
         let continuation: AsyncStream<Data>.Continuation
         let transcription: Task<String, Error>
+        var timeline = DictationTimeline()
     }
 
     init(openSettings: @escaping () -> Void) {
@@ -88,7 +91,14 @@ final class DictationController {
             return
         }
 
-        let context = FocusedTextReader.read()
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
+            hotkey.endSession()
+            pill.flash(.warning("Autorisez le micro"), for: .seconds(2))
+            openSettings()
+            return
+        }
+
+        let context = Task { await FocusedTextReader.read() }
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let transcriber = ElevenLabsTranscriber(
             apiKey: Credentials.get(.transcription) ?? "",
@@ -108,6 +118,7 @@ final class DictationController {
             Log.audio.error("Microphone start failed: \(error.localizedDescription, privacy: .public)")
             continuation.finish()
             transcription.cancel()
+            context.cancel()
             hotkey.endSession()
             pill.flash(.warning("Micro indisponible"), for: .seconds(2))
             return
@@ -158,13 +169,15 @@ final class DictationController {
     private func cancel() {
         guard let session = takeSession() else { return }
         session.transcription.cancel()
+        session.context.cancel()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
     }
 
     /// Arrête la capture et traite ce qui a été dit.
     private func end() {
-        guard let session = takeSession() else { return }
+        guard var session = takeSession() else { return }
+        session.timeline.markReleased()
         pill.show(.processing)
         Task { @MainActor in
             await finish(session)
@@ -180,19 +193,30 @@ final class DictationController {
     }
 
     private func finish(_ session: Session) async {
+        var timeline = session.timeline
         do {
             let transcript = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            timeline.markTranscribed()
             guard !transcript.isEmpty else {
                 pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
                 return
             }
+            // Champ mot de passe au départ, ou saisie sécurisée maintenant : rien ne part chez Claude, rien n'est collé.
+            let context = await session.context.value
+            guard !context.isSecure, !PasteInserter.isSecureInputActive else {
+                Log.dictation.notice("Secure field: nothing formatted or pasted")
+                pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
+                return
+            }
             let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
-            let formatted = try await formatter.format(transcript: transcript, context: session.context)
-            let text = Typography.fit(formatted, after: session.context.textBefore)
+            let formatted = try await formatter.format(transcript: transcript, context: context)
+            timeline.markFormatted()
+            let text = Typography.fit(formatted, after: context.textBefore)
 
             await PasteInserter.insert(text)
+            timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
-            Log.dictation.info("Dictation pasted (\(words, privacy: .public) words)")
+            Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             pill.flash(.inserted(words: words), for: .seconds(1.2))
         } catch {
             // Détail complet (cas et cause) dans les logs ; message court dans la pastille.

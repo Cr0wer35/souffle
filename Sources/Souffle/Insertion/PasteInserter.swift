@@ -8,6 +8,9 @@ enum PasteInserter {
     /// détection de fn ignore son propre Cmd+V au lieu de le prendre pour une frappe de l'utilisateur.
     static let syntheticEventMarker: Int64 = 0x534F_5546 // « SOUF »
 
+    /// Saisie sécurisée active (champ mot de passe, fenêtre de verrouillage) : ne jamais coller.
+    static var isSecureInputActive: Bool { IsSecureEventInputEnabled() }
+
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
 
