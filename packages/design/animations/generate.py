@@ -31,6 +31,7 @@ from lottie import (
 OUT = os.path.join(os.path.dirname(__file__), "..", "..", "..", "apps", "macos", "Resources", "Animations")
 
 LIME_200 = hex_color("D6FA9C")
+LIME_300 = hex_color("B9F363")
 LIME_400 = hex_color("9DE833")
 LIME_600 = hex_color("64AB0C")
 LIME_950 = hex_color("192E05")
@@ -52,92 +53,69 @@ FEET = (
 
 
 def body():
-    """A soft gumdrop with a little speech-bubble tail: a breath that talks."""
-    drop = path(
-        [[0, -70], [60, -4], [0, 48], [-60, -4]],
-        [[-38, 0], [0, -38], [44, 0], [0, 30]],
-        [[38, 0], [0, 30], [-44, 0], [0, -38]],
-        closed=True,
-    )
-    tail = path(
-        [[-34, 34], [-58, 52], [-14, 44]],
-        [[0, 0], [8, -2], [-10, 4]],
-        [[-6, 10], [10, 4], [0, 0]],
-        closed=True,
-    )
-    # Separate fills: in one group the opposite windings of the two paths leave a hole where they overlap.
-    return group([group([tail, fill(LIME_400)]), group([drop, fill(LIME_400)])], shape_transform(position=(0, -50)))
+    """The text cursor itself, standing: a tall lime capsule. It is where the dictated text appears."""
+    return group([rect((64, 150), (0, -75), radius=32), fill(LIME_400)])
 
 
 def highlight():
     """Light from the top left: volume without drawing a muzzle."""
-    return group([ellipse((30, 16)), fill(WHITE, 45)], shape_transform(position=(-26, -100), rotation=-24))
+    return group([ellipse((12, 26)), fill(WHITE, 45)], shape_transform(position=(-16, -124)))
 
 
-def breeze(phase_start):
-    """Two lines of wind beside the head, drawn on then off: what makes it a breath, not a ball."""
+def puffs(phase_start):
+    """Three little puffs of air leave the mouth and fade: what makes it a breath, not a bar."""
 
-    def line(y, length, delay):
-        curve = path(
-            [[0, 0], [length, 0], [length + 10, -10]],
-            [[0, 0], [-length / 3, 0], [0, 6]],
-            [[length / 3, 0], [8, 0], [0, 0]],
-        )
-        draw = animated([(phase_start + delay, 0), (phase_start + delay + 40, 100)], EASE_OUT)
-        erase = animated([(phase_start + delay + 60, 0), (phase_start + delay + 100, 100)], EASE_OUT)
-        return group([curve, trim(draw, erase), stroke(LIME_600, 5)], shape_transform(position=(54, y)))
+    def puff(delay, size, rise):
+        t0 = phase_start + delay
+        position = animated([(t0, [36, -84]), (t0 + 50, [64, -84 - rise])], EASE_OUT)
+        scale = animated([(t0, [40, 40]), (t0 + 50, [120, 120])], EASE_OUT)
+        opacity = animated([(t0, 0), (t0 + 12, 100), (t0 + 50, 0)])
+        return group([ellipse((size, size)), fill(LIME_300)], shape_transform(position=position, scale=scale, opacity=opacity))
 
-    return group([line(-112, 26, 0), line(-96, 18, 14)])
-
-
-def cheeks():
-    def cheek(x):
-        return group([ellipse((14, 8)), fill(LIME_600, 35)], shape_transform(position=(x, -44)))
-
-    return group([cheek(-34), cheek(34)])
+    return group([puff(0, 12, 14), puff(18, 16, 6), puff(36, 10, 20)])
 
 
 def open_eyes(blink_scale=None):
     def eye(x):
         return group(
-            [group([ellipse((14, 19)), fill(INK)]), group([ellipse((5, 5), (3, -4)), fill(WHITE)])],
-            shape_transform(position=(x, -60), scale=blink_scale or (100, 100)),
+            [group([ellipse((13, 18)), fill(INK)]), group([ellipse((4.6, 4.6), (2, -4)), fill(WHITE)])],
+            shape_transform(position=(x, -100), scale=blink_scale or (100, 100)),
         )
 
-    return [eye(-20), eye(20)]
+    return [eye(-12), eye(12)]
 
 
 def happy_eyes():
     def arc(x):
         return group(
-            [path([[-7, 3], [0, -4], [7, 3]], [[0, 0], [-4, 0], [0, 0]], [[0, 0], [4, 0], [0, 0]]), stroke(INK, 4.5)],
-            shape_transform(position=(x, -60)),
+            [path([[-6, 3], [0, -4], [6, 3]], [[0, 0], [-4, 0], [0, 0]], [[0, 0], [4, 0], [0, 0]]), stroke(INK, 4.5)],
+            shape_transform(position=(x, -100)),
         )
 
-    return [arc(-20), arc(20)]
+    return [arc(-12), arc(12)]
 
 
 def closed_eyes():
     def line(x):
         return group(
-            [path([[-7, 0], [7, 0]], [[0, 0], [-3, 3]], [[3, 3], [0, 0]]), stroke(INK, 4)],
-            shape_transform(position=(x, -56)),
+            [path([[-6, 0], [6, 0]], [[0, 0], [-3, 3]], [[3, 3], [0, 0]]), stroke(INK, 4)],
+            shape_transform(position=(x, -98)),
         )
 
-    return [line(-20), line(20)]
+    return [line(-12), line(12)]
 
 
 def smile(width=8, depth=6):
     return group(
         [path([[-width, 0], [width, 0]], [[0, 0], [-width / 2, depth]], [[width / 2, depth], [0, 0]]), stroke(INK, 4)],
-        shape_transform(position=(0, -40)),
+        shape_transform(position=(0, -80)),
     )
 
 
 def shadow(scale):
     return shape_layer(
         "shadow",
-        [group([ellipse((96, 12)), fill(LIME_950, 10)])],
+        [group([ellipse((70, 10)), fill(LIME_950, 10)])],
         transform(position=(100, 176), scale=scale),
         index=99,
     )
@@ -177,7 +155,7 @@ def mascot_idle():
         [(0, [100, 100]), (150, [100, 100]), (154, [100, 10]), (158, [100, 100])]
     )
     layers = [rig(breath, float_y)]
-    layers += mascot_layers([*open_eyes(blink), smile(), cheeks()], extras=[breeze(20)])
+    layers += mascot_layers([*open_eyes(blink), smile(6, 5)], extras=[puffs(20), puffs(140)])
     layers.append(
         shadow(animated([(0, [100, 100]), (120, [94, 94]), (240, [100, 100])]))
     )
@@ -218,7 +196,7 @@ def mascot_happy():
         [
             (0, [100, 100]),
             (8, [112, 86]),
-            (18, [92, 110]),
+            (18, [94, 106]),
             (34, [100, 100]),
             (44, [108, 92]),
             (54, [100, 100]),
@@ -229,12 +207,12 @@ def mascot_happy():
         [
             (0, list(FEET)),
             (8, list(FEET)),
-            (26, [FEET[0], FEET[1] - 38]),
+            (26, [FEET[0], FEET[1] - 16]),
             (42, list(FEET)),
         ]
     )
     layers = [rig(scale, jump, rotation=animated([(8, 0), (26, -6), (42, 0)]))]
-    layers += mascot_layers([*happy_eyes(), smile(10, 9), cheeks()], extras=[breeze(0)])
+    layers += mascot_layers([*happy_eyes(), smile(8, 9)], extras=[puffs(0)])
     layers.insert(
         1,
         shape_layer(
@@ -255,7 +233,7 @@ def mascot_happy():
 
 def floating_z(x, delay, size):
     letter = path([[-size, -size], [size, -size], [-size, size], [size, size]])
-    position = animated([(delay, [x, -104]), (delay + 90, [x + 22, -150])])
+    position = animated([(delay, [x, -128]), (delay + 90, [x + 18, -150])])
     opacity = animated(
         [(delay, 0), (delay + 15, 90), (delay + 70, 90), (delay + 90, 0)]
     )
@@ -269,18 +247,18 @@ def mascot_sleepy():
     """Eyes closed, slow breath, a few z float up: the streak is waiting for today's dictation."""
     frames = 240
     breath = animated([(0, [100, 100]), (120, [103, 96]), (240, [100, 100])])
-    layers = [rig(breath, list(FEET))]
+    layers = [rig(breath, list(FEET), rotation=-8)]
     layers.insert(
         1,
         shape_layer(
             "z",
-            [floating_z(48, 0, 7), floating_z(56, 80, 5), floating_z(44, 160, 6)],
+            [floating_z(54, 0, 7), floating_z(60, 80, 5), floating_z(50, 160, 6)],
             transform(),
             index=5,
             parent=1,
         ),
     )
-    layers += mascot_layers([*closed_eyes(), smile(5, 3), cheeks()])
+    layers += mascot_layers([*closed_eyes(), smile(4, 2)])
     layers.append(shadow(static([100, 100])))
     return animation("mascot-sleepy", SIZE, SIZE, frames, layers)
 
