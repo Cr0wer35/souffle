@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 
 FRAMEWORKS=/Library/Developer/CommandLineTools/Library/Developer/Frameworks
 LIBS=/Library/Developer/CommandLineTools/Library/Developer/usr/lib
-if [[ -d "$FRAMEWORKS/Testing.framework" ]]; then
+# Only when the active toolchain is the Command Line Tools: with Xcode selected (CI), Xcode's own
+# Testing module must be used, never the CLT copy built for another compiler version.
+if [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools* && -d "$FRAMEWORKS/Testing.framework" ]]; then
   swift test --build-system native \
     -Xswiftc "-F$FRAMEWORKS" -Xlinker "-F$FRAMEWORKS" \
     -Xlinker -rpath -Xlinker "$FRAMEWORKS" -Xlinker -rpath -Xlinker "$LIBS" "$@"

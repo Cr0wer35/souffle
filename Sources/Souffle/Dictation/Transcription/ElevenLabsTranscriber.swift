@@ -28,34 +28,44 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
             throw TranscriptionError.connection(status: status)
         }
 
-        let commitSent = OSAllocatedUnfairLock(initialState: false)
-        return try await withThrowingTaskGroup(of: String?.self) { group in
-            group.addTask {
-                for await pcm in audio {
-                    try await socket.send(.string(Self.chunkMessage(pcm, commit: false)))
+        // Une coupure réseau en pleine dictée remonte en erreur système brute : on la ramène à un message court.
+        do {
+            let commitSent = OSAllocatedUnfairLock(initialState: false)
+            return try await withThrowingTaskGroup(of: String?.self) { group in
+                group.addTask {
+                    for await pcm in audio {
+                        try await socket.send(.string(Self.chunkMessage(pcm, commit: false)))
+                    }
+                    try await socket.send(.string(Self.chunkMessage(Data(), commit: true)))
+                    commitSent.withLock { $0 = true }
+                    return nil
                 }
-                try await socket.send(.string(Self.chunkMessage(Data(), commit: true)))
-                commitSent.withLock { $0 = true }
-                return nil
-            }
-            group.addTask {
-                try await Self.receiveFinalTranscript(socket, commitSent: commitSent)
-            }
-            group.addTask { [finalTimeout] in
-                // Le délai ne court qu'une fois le commit envoyé : la dictée peut durer.
-                while !commitSent.withLock({ $0 }) {
-                    try await Task.sleep(for: .milliseconds(100))
+                group.addTask {
+                    try await Self.receiveFinalTranscript(socket, commitSent: commitSent)
                 }
-                try await Task.sleep(for: finalTimeout)
-                throw TranscriptionError.timedOut
-            }
+                group.addTask { [finalTimeout] in
+                    // Le délai ne court qu'une fois le commit envoyé : la dictée peut durer.
+                    while !commitSent.withLock({ $0 }) {
+                        try await Task.sleep(for: .milliseconds(100))
+                    }
+                    try await Task.sleep(for: finalTimeout)
+                    throw TranscriptionError.timedOut
+                }
 
-            while let result = try await group.next() {
-                if let text = result {
-                    group.cancelAll()
-                    return text
+                while let result = try await group.next() {
+                    if let text = result {
+                        group.cancelAll()
+                        return text
+                    }
                 }
+                throw TranscriptionError.unexpectedClose
             }
+        } catch let error as TranscriptionError {
+            throw error
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            Log.dictation.error("Transcription connection lost: \(error.localizedDescription, privacy: .public)")
             throw TranscriptionError.unexpectedClose
         }
     }
@@ -80,8 +90,7 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
             let message = try Self.decode(try await socket.receive())
             switch message.type {
             case "session_started": return
-            case let type where type.hasSuffix("error"): throw TranscriptionError.server(message.errorText)
-            default: continue
+            default: if let failure = Self.failure(for: message) { throw failure }
             }
         }
     }
@@ -99,11 +108,25 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
                 if commitSent.withLock({ $0 }) {
                     return committed.joined(separator: " ")
                 }
-            case let type where type.hasSuffix("error"):
-                throw TranscriptionError.server(message.errorText)
             default:
-                continue
+                if let failure = failure(for: message) { throw failure }
             }
+        }
+    }
+
+    /// ElevenLabs signale ses refus par un message avant de fermer la connexion (pas par un code HTTP) :
+    /// on en tire le message court affiché à l'utilisateur. `nil` pour un message normal.
+    private static func failure(for message: ServerMessage) -> TranscriptionError? {
+        switch message.type {
+        case "auth_error":
+            return .keyRejected
+        case "quota_exceeded", "rate_limited":
+            return .quotaReached
+        case let type where type.hasSuffix("_error") || type == "unaccepted_terms" || type.hasSuffix("_limit_exceeded"):
+            Log.dictation.error("Transcription server message \(type, privacy: .public): \(message.errorText, privacy: .public)")
+            return .server(type)
+        default:
+            return nil
         }
     }
 

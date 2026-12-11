@@ -16,16 +16,22 @@ final class AudioCapture: @unchecked Sendable {
 
     /// ~21 ms par morceau à 48 kHz : l'onde suit la voix sans retard visible.
     private static let bufferSize: AVAudioFrameCount = 1024
+    /// Un micro qui se connecte (AirPods) annonce souvent un format vide pendant quelques centaines de ms.
+    private static let restartAttempts = 3
+    private static let restartDelay: Duration = .milliseconds(300)
 
     private let engine = AVAudioEngine()
     private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
     /// Lu sur le thread audio, remplacé au changement de micro : protégé par un verrou.
     private let converter = OSAllocatedUnfairLock<AVAudioConverter?>(uncheckedState: nil)
     private var onChunk: (@Sendable (Chunk) -> Void)?
+    private var onFailure: (@Sendable () -> Void)?
     private var configurationObserver: NSObjectProtocol?
 
-    func start(onChunk: @escaping @Sendable (Chunk) -> Void) throws {
+    /// `onFailure` : le micro a changé et n'a pas pu être relancé après plusieurs tentatives.
+    func start(onChunk: @escaping @Sendable (Chunk) -> Void, onFailure: @escaping @Sendable () -> Void) throws {
         self.onChunk = onChunk
+        self.onFailure = onFailure
         try startEngine()
         configurationObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
@@ -41,6 +47,7 @@ final class AudioCapture: @unchecked Sendable {
         engine.stop()
         converter.withLockUnchecked { $0 = nil }
         onChunk = nil
+        onFailure = nil
     }
 
     private func startEngine() throws {
@@ -63,10 +70,18 @@ final class AudioCapture: @unchecked Sendable {
         Log.audio.notice("Audio configuration changed: restarting capture")
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        do {
-            try startEngine()
-        } catch {
-            Log.audio.error("Capture restart failed: \(error.localizedDescription, privacy: .public)")
+        Task { @MainActor [weak self] in
+            for attempt in 1...Self.restartAttempts {
+                guard let self, self.onChunk != nil else { return } // capture arrêtée entre-temps
+                do {
+                    try self.startEngine()
+                    return
+                } catch {
+                    Log.audio.error("Capture restart \(attempt, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+                    try? await Task.sleep(for: Self.restartDelay)
+                }
+            }
+            self?.onFailure?()
         }
     }
 
