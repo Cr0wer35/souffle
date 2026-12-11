@@ -22,7 +22,7 @@ struct DictationPipeline {
             guard !transcript.isEmpty else { return .nothingHeard }
 
             let context = await session.context.value
-            guard await !isSecure(context) else {
+            guard await !SecureFieldGuard.isSecure(context) else {
                 Log.dictation.notice("Secure field: nothing formatted or pasted")
                 return .secureField
             }
@@ -43,15 +43,5 @@ struct DictationPipeline {
             Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
             return .failed(error)
         }
-    }
-
-    /// Champ mot de passe au départ, saisie sécurisée maintenant, ou — si la lecture de départ a manqué de
-    /// temps — champ sécurisé au moment de coller.
-    private func isSecure(_ context: FocusedTextContext) async -> Bool {
-        if context.isSecure || PasteInserter.isSecureInputActive { return true }
-        guard context.readTimedOut else { return false }
-        let recheck = await FocusedTextReader.focusedFieldIsSecure()
-        if recheck == nil { Log.dictation.notice("Secure-field recheck timed out: pasting") }
-        return recheck ?? false
     }
 }

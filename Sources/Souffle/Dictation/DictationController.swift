@@ -118,7 +118,7 @@ final class DictationController {
     /// pour un champ mot de passe, la dictée est annulée sans qu'aucun audio n'ait quitté le Mac.
     private func openGateUnlessFieldIsSecure(_ session: DictationSession) {
         Task { @MainActor in
-            let isSecure = await session.context.value.isSecure
+            let isSecure = await SecureFieldGuard.isSecure(session.context.value)
             guard self.session?.id == session.id else { return }
             if isSecure {
                 cancel()
@@ -183,7 +183,7 @@ final class DictationController {
         pill.show(.processing)
         Task { @MainActor in
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
-            guard await !session.context.value.isSecure else {
+            guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()
                 show(.secureField)
                 return

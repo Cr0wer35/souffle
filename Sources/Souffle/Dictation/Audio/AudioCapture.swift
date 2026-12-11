@@ -87,7 +87,8 @@ final class AudioCapture: @unchecked Sendable {
                     try? await Task.sleep(for: Self.restartDelay)
                 }
             }
-            self?.onFailure?()
+            guard let self, !Task.isCancelled, self.onChunk != nil else { return } // remplacée ou arrêtée
+            self.onFailure?()
         }
     }
 

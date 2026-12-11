@@ -27,10 +27,14 @@ public struct FnStateMachine: Sendable {
         public var tapMaximum: Double
         /// Délai maximal entre la fin du premier tap et le second appui.
         public var doubleTapWindow: Double
+        /// Une touche pressée avant ce délai après l'appui sur fn est un raccourci (Globe+E, fn+flèche) ;
+        /// après, l'utilisateur dicte et une frappe accidentelle ne doit rien jeter.
+        public var chordWindow: Double
 
-        public init(tapMaximum: Double = 0.25, doubleTapWindow: Double = 0.35) {
+        public init(tapMaximum: Double = 0.25, doubleTapWindow: Double = 0.35, chordWindow: Double = 1.0) {
             self.tapMaximum = tapMaximum
             self.doubleTapWindow = doubleTapWindow
+            self.chordWindow = chordWindow
         }
     }
 
@@ -106,15 +110,15 @@ public struct FnStateMachine: Sendable {
         }
     }
 
-    /// Une autre touche est pressée. fn tenu depuis moins qu'un tap : c'est un modificateur (fn+Suppr,
-    /// fn+flèche), pas un appui pour Souffle. Juste après un tap : l'utilisateur tape, il ne fait pas de
-    /// double appui. Dictée déjà confirmée ou mains libres : une frappe ne doit pas jeter ce qui a été dit.
-    public mutating func otherKeyPressed() -> [Action] {
+    /// Une autre touche est pressée. fn tenu depuis moins de `chordWindow` : c'est un raccourci (fn+Suppr,
+    /// Globe+E), pas une dictée. Juste après un tap : l'utilisateur tape, il ne fait pas de double appui.
+    /// Dictée en cours depuis plus longtemps, ou mains libres : une frappe ne jette pas ce qui a été dit.
+    public mutating func otherKeyPressed(at time: Double) -> [Action] {
         switch state {
-        case .pressed(_, confirmed: false):
+        case .pressed(let since, _) where time - since < timing.chordWindow:
             state = .awaitingRelease
             return [.cancel]
-        case .pressed(_, confirmed: true):
+        case .pressed:
             return []
         case .awaitingSecondTap:
             state = .idle

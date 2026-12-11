@@ -4,7 +4,7 @@ import Testing
 @Suite("FnStateMachine")
 struct FnStateMachineTests {
     private func machine() -> FnStateMachine {
-        FnStateMachine(timing: .init(tapMaximum: 0.25, doubleTapWindow: 0.35))
+        FnStateMachine(timing: .init(tapMaximum: 0.25, doubleTapWindow: 0.35, chordWindow: 1.0))
     }
 
     @Test("Holding fn starts on press and finishes on release")
@@ -81,11 +81,11 @@ struct FnStateMachineTests {
     func chordIsNotATap() {
         var fn = machine()
         #expect(fn.fnDown(at: 0) == [.start])
-        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.otherKeyPressed(at: 0.05) == [.cancel])
         #expect(fn.fnUp(at: 0.1).isEmpty)
         // Second chord right after: no hands-free.
         #expect(fn.fnDown(at: 0.2) == [.start])
-        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.otherKeyPressed(at: 0.25) == [.cancel])
         #expect(fn.fnUp(at: 0.3).isEmpty)
         #expect(!fn.isCapturing)
     }
@@ -95,7 +95,7 @@ struct FnStateMachineTests {
         var fn = machine()
         _ = fn.fnDown(at: 0)
         _ = fn.fnUp(at: 0.1)
-        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.otherKeyPressed(at: 0.15) == [.cancel])
         #expect(fn.fnDown(at: 0.2) == [.start]) // a new press starts normally, not hands-free
     }
 
@@ -105,16 +105,26 @@ struct FnStateMachineTests {
         _ = fn.fnDown(at: 0)
         _ = fn.fnUp(at: 0.1)
         _ = fn.fnDown(at: 0.2)
-        #expect(fn.otherKeyPressed().isEmpty)
+        #expect(fn.otherKeyPressed(at: 3).isEmpty)
         #expect(fn.isCapturing)
     }
 
-    @Test("A key pressed during a confirmed dictation does not throw it away")
-    func keyDuringConfirmedDictation() {
+    @Test("A key pressed after a second of dictation does not throw it away")
+    func keyDuringLongDictation() {
         var fn = machine()
         _ = fn.fnDown(at: 0)
         #expect(fn.tick(at: 0.3) == [.confirm])
-        #expect(fn.otherKeyPressed().isEmpty)
+        #expect(fn.otherKeyPressed(at: 4).isEmpty)
         #expect(fn.fnUp(at: 5) == [.finish])
+    }
+
+    @Test("Globe held past a tap then E (emoji) is still a shortcut, not a dictation")
+    func heldChordIsAShortcut() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.tick(at: 0.3) == [.confirm])
+        #expect(fn.otherKeyPressed(at: 0.4) == [.cancel])
+        #expect(fn.fnUp(at: 0.6).isEmpty)
+        #expect(!fn.isCapturing)
     }
 }

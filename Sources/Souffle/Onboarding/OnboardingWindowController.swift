@@ -13,6 +13,7 @@ final class OnboardingWindowController {
     }
 
     func show() {
+        if !(window?.isVisible ?? false) { keys.reload() }
         if window == nil {
             let model = OnboardingModel(keys: keys)
             let window = AppWindow(title: "Bienvenue dans Souffle", transparentTitlebar: true, rootView: OnboardingView(model: model))

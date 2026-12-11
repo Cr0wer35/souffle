@@ -44,6 +44,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
         NSApp.activate()
     }
 
+    var isVisible: Bool { window.isVisible }
+
     func close() {
         window.close()
     }

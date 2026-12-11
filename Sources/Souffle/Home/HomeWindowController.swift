@@ -12,6 +12,7 @@ final class HomeWindowController {
 
     func show(_ tab: HomeModel.Tab = .home) {
         model.tab = tab
+        if !(window?.isVisible ?? false) { model.keys.reload() }
         if window == nil {
             window = AppWindow(title: "Souffle", transparentTitlebar: true, rootView: HomeView(model: model))
         }
