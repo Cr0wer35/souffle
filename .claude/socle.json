@@ -8,12 +8,12 @@
       "test": "./scripts/test.sh --filter '{pattern}'",
       "ci": "./scripts/test.sh && swift build --build-system native -c release",
       "sensitive": [
-        "Sources/Souffle/Hotkey/**",
+        "Sources/Souffle/Dictation/Hotkey/**",
         "Sources/SouffleCore/FnStateMachine.swift",
-        "Sources/Souffle/Settings/Credentials.swift",
-        "Sources/Souffle/Insertion/**",
-        "Sources/Souffle/Context/**",
-        "Sources/Souffle/App/Permissions.swift",
+        "Sources/Souffle/System/Credentials.swift",
+        "Sources/Souffle/System/Permissions.swift",
+        "Sources/Souffle/Dictation/Insertion/**",
+        "Sources/Souffle/Dictation/Context/**",
         "Resources/Souffle.entitlements",
         "scripts/bundle.sh",
         "scripts/make-dmg.sh"

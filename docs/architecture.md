@@ -13,13 +13,18 @@
 
 ## Modules
 
-| Module | Responsibility |
+Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, never the reverse.
+
+| Folder | Responsibility |
 |---|---|
-| `Hotkey` | `fn` observed with passive `NSEvent` monitors (never an active event tap); decisions in `SouffleCore.FnStateMachine` |
-| `Audio` | Microphone capture, 40 ms PCM chunks, silent-mic detection |
-| `Transcription` | Provider protocol + streaming client |
-| `Formatting` | Claude request, local typography rules |
-| `Context` | Accessibility reads around the cursor |
-| `Insertion` | Pasteboard snapshot, paste, restore |
-| `Pill` | Non-activating panel at the bottom of the active screen |
-| `Settings` | Main window, keys, dictionary, styles, correction options |
+| `SouffleCore/` | Pure logic, no AppKit, tested (`./scripts/test.sh`): fn state machine, API key recognition, text fitting, audio level |
+| `Souffle/App/` | Launch, menus, window plumbing |
+| `Souffle/Brand/` | Logo, app icon, colours, font |
+| `Souffle/System/` | Permissions, Keychain, preferences, logs |
+| `Souffle/DesignSystem/` | Shared UI pieces: buttons, cards, key field, decoration |
+| `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/` |
+| `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
+| `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
+| `Souffle/Settings/` | Settings window |
+
+Rule of thumb: a stage of the pipeline never imports the UI; the UI reads state from models, never from a stage directly.
