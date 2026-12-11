@@ -1,6 +1,6 @@
 ---
 validated: no
-branch: feature/pill-motion
+branch: feature/v1-hardening
 services: app
 track: full
 ---
@@ -21,6 +21,8 @@ shareable as a DMG.
 - Builds are signed with the local "Souffle Dev" certificate so Accessibility and Keychain grants survive rebuilds (Mathis, 2026-12-11).
 - One PR per phase, always on `main`; no stacked PRs (Claude, 2026-12-11, after #4 landed outside main).
 - API keys are read from the Keychain once at launch and kept in memory (Claude, 2026-12-11).
+- The whole chantier ships as one PR (#7), one commit per subject; Claude works autonomously while Mathis is away and leaves runtime checks for his return (Mathis, 2026-12-11).
+- Nothing is dictated into a secure field: no audio is sent, nothing is formatted or pasted (Claude, 2026-12-11).
 
 ## Hypotheses
 - `NSEvent` global monitors on `.flagsChanged` need Accessibility only, not Input Monitoring: hotkey installed and dictations pasted with Accessibility alone — validated (Claude, 2026-12-11)
@@ -58,14 +60,15 @@ States: listening: bars follow the voice, breathing when silent; processing: tra
 Verification: `./scripts/test.sh` passes (19 tests); three dictations in Notes show bars → wave → check; with a wrong ElevenLabs key the pill says "Clé ElevenLabs refusée" and the log shows HTTP 401; `ps -o %cpu` during listening < 15 %.
 
 ### Phase 3: the stages of a dictation are measured, and nothing slow blocks the pill
+Coded in PR #7, runtime verification pending (Mathis away). Boxes stay unticked until it runs.
 Services: app
 Sensitive: yes (Context, Insertion)
 Structure: `Dictation/StageTimer` (timestamps per stage, logged as numbers); Accessibility read moved off the main thread with a 300 ms budget.
 Interfaces: `FocusedTextReader.read() async -> FocusedTextContext` (was synchronous).
-- [ ] Log per dictation: press → socket open → first chunk → transcript → formatted → pasted, in ms.
+- [ ] Log per dictation: hold, transcript, format, paste and total after release, in ms (`DictationTimeline`).
 - [ ] Context read off main, budget 300 ms, dictation starts without context when exceeded.
 - [ ] Restart capture on audio device change; clear message when the microphone permission is missing.
-- [ ] Never paste into a secure field or under secure input.
+- [ ] Never dictate into a secure field: refused at fn press under secure input, cancelled as soon as the context reports a secure field, never formatted or pasted.
 Verification: `log stream --predicate 'subsystem == "com.cr0wer35.souffle"' --level info` shows the stage timings for 5 dictations; switching AirPods ↔ built-in mic mid-dictation keeps working; dictating into a password field pastes nothing and says why.
 
 ### Phase 4: every PR is built and tested automatically
@@ -75,6 +78,16 @@ Structure: `.github/workflows/ci.yml`.
 Interfaces: none
 - [ ] GitHub Actions on `macos-latest`: `./scripts/test.sh` and a release build.
 Verification: PR shows a green check; a deliberately failing test turns it red.
+
+### Phase 4b: the code is organised by domain, with a shared design system
+Services: app
+Sensitive: no (moves only; sensitive files moved, not changed)
+Structure: `App/`, `Brand/`, `System/`, `DesignSystem/`, `Dictation/` (+ its stages), `Pill/`, `Onboarding/{Steps,Components}`; see `docs/architecture.md`.
+Interfaces: none (`surfaceCard()` modifier added to the design system)
+- [x] Domain folders; pipeline stages grouped under `Dictation/`.
+- [x] `OnboardingView.swift` (~450 lines) split into steps and components; shared pieces in `DesignSystem/`.
+- [x] One `surfaceCard` modifier instead of three copies.
+Verification: `swift build` and `./scripts/test.sh` pass with no change of behaviour (22 tests); the commit contains moves and the split only. Ran 2026-12-11.
 
 ### Phase 5: a friend installs Souffle from a DMG in under two minutes
 Services: app
@@ -97,5 +110,6 @@ Each phase is one PR: revert it. Phase 1 must not be reverted (it removes the ke
 
 ## Open questions
 - Hands-free: keep double-tap fn? — recommended: yes, fn+space needs an active tap, the exact thing that froze the Mac (Mathis)
+- History in the main window: keep the dictated text on this Mac, or only metadata (date, app, words, timings)? — recommended: metadata only by default, text as an opt-in, because it is personal data (Mathis)
 - Formatting model: `claude-opus-5-5` at effort low, or `claude-haiku-5-5` for speed? — recommended: decide after phase 3 measures the formatting stage (Mathis)
 - Download Inter from the official `rsms/inter` GitHub release (≈ 10 MB zip, OFL)? — recommended: yes, the mock-ups are drawn with it (Mathis)
