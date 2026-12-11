@@ -42,8 +42,6 @@ private final class SettingsForm {
 private struct SettingsView: View {
     @Bindable var form: SettingsForm
 
-    private let lime = Color(red: 0.39, green: 0.67, blue: 0.05)
-
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             Text("Réglages").font(.system(size: 24, weight: .bold))
@@ -72,17 +70,17 @@ private struct SettingsView: View {
             }
 
             HStack(spacing: 10) {
-                Circle().fill(form.accessibilityGranted ? lime : .orange).frame(width: 8, height: 8)
+                Circle().fill(form.accessibilityGranted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
                 Text(form.accessibilityGranted ? "Accessibilité accordée" : "Accessibilité requise pour écrire dans vos apps")
                     .font(.callout)
                 Spacer()
                 if !form.accessibilityGranted {
-                    Button("Ouvrir Réglages Système") { Permissions.openAccessibilitySettings() }
+                    Button("Autoriser l’Accessibilité") { Permissions.requestAccessibility() }
                 }
             }
 
             HStack {
-                if form.saved { Text("Enregistré").foregroundStyle(lime) }
+                if form.saved { Text("Enregistré").foregroundStyle(Theme.lime700) }
                 Spacer()
                 Button("Enregistrer") { form.save() }.keyboardShortcut(.defaultAction)
             }

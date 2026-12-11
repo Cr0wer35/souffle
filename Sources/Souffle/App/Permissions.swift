@@ -1,5 +1,4 @@
 import AppKit
-import AVFoundation
 import ApplicationServices
 
 /// Seules permissions demandées : Micro et Accessibilité.
@@ -9,19 +8,14 @@ enum Permissions {
         AXIsProcessTrusted()
     }
 
-    static func promptAccessibilityIfNeeded() {
+    /// Demande système : inscrit Souffle dans la liste Accessibilité et propose d'ouvrir Réglages Système.
+    /// Si l'app y est déjà (refusée), on ouvre directement le bon panneau.
+    static func requestAccessibility() {
         guard !AXIsProcessTrusted() else { return }
         // Valeur de kAXTrustedCheckOptionPrompt, écrite en dur : la constante C n'est pas concurrency-safe en Swift 6.
-        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-    }
-
-    static func requestMicrophone() {
-        guard AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined else { return }
-        AVCaptureDevice.requestAccess(for: .audio) { _ in }
-    }
-
-    static func openAccessibilitySettings() {
-        let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
-        NSWorkspace.shared.open(url)
+        if !AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary) {
+            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+            NSWorkspace.shared.open(url)
+        }
     }
 }
