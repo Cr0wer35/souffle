@@ -26,6 +26,7 @@ struct HomeView: View {
             .padding(.bottom, 32)
             .transition(.opacity)
             .id(model.tab)
+            .task(id: model.tab) { await model.replayReveal() }
         }
         .frame(width: 1000, height: 660)
         .background(Color.white)

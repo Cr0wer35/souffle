@@ -15,20 +15,23 @@ struct PaneHeader: View {
     }
 }
 
-/// Grand chiffre dans une carte, avec son libellé.
+/// Grand chiffre dans une carte, avec son libellé. Le chiffre défile depuis zéro quand `shown` devient vrai.
 struct StatCard: View {
     let label: String
-    let value: String
+    let number: Int?
+    var format: (Int) -> String = { $0.formatted() }
     let caption: String
     var highlighted = false
+    var shown = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(label).font(AppFont.font(13, .medium))
                 .foregroundStyle(highlighted ? Theme.lime950.opacity(0.75) : Theme.secondaryText)
             Spacer(minLength: 12)
-            Text(value).headline(34).foregroundStyle(highlighted ? Theme.lime950 : Theme.ink)
+            Text(number.map { format(shown ? $0 : 0) } ?? "–").headline(34).foregroundStyle(highlighted ? Theme.lime950 : Theme.ink)
                 .contentTransition(.numericText())
+                .animation(Motion.count, value: shown)
             // Hauteur de deux lignes réservée : les chiffres restent alignés d'une carte à l'autre.
             Text(caption).font(AppFont.font(12))
                 .foregroundStyle(highlighted ? Theme.lime950.opacity(0.75) : Theme.secondaryText)

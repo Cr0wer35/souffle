@@ -6,10 +6,12 @@ struct SnippetsPane: View {
     @Bindable var model: HomeModel
 
     var body: some View {
+        let shown = model.revealedTab == .snippets
         VStack(alignment: .leading, spacing: 20) {
             PaneHeader(title: "Snippets",
                        subtitle: "Dites « mon LinkedIn » : Souffle colle l’adresse complète. Pour un e-mail, une signature, un prompt que vous tapez souvent.")
-            newSnippet
+                .reveal(shown)
+            newSnippet.reveal(shown, order: 1)
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(model.snippets) { snippet in
@@ -19,6 +21,8 @@ struct SnippetsPane: View {
                 }
                 .surfaceCard()
                 .opacity(model.snippets.isEmpty ? 0 : 1)
+                .animation(Motion.reveal, value: model.snippets)
+                .reveal(shown, order: 2)
             }
             .scrollIndicators(.never)
         }

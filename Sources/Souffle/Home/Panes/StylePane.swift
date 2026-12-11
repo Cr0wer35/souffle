@@ -6,10 +6,12 @@ struct StylePane: View {
     let model: HomeModel
 
     var body: some View {
+        let shown = model.revealedTab == .style
         VStack(alignment: .leading, spacing: 22) {
             PaneHeader(title: "Style",
                        subtitle: "Souffle reconnaît l’app où vous écrivez et adapte le ton. Dans le terminal, l’éditeur de code et les assistants IA, il garde vos mots techniques tels quels.")
-            ForEach(AppStyle.tonable, id: \.self) { style in
+                .reveal(shown)
+            ForEach(Array(AppStyle.tonable.enumerated()), id: \.element) { index, style in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(style.title).font(AppFont.font(15, .semibold))
                     HStack(spacing: 10) {
@@ -18,6 +20,7 @@ struct StylePane: View {
                         }
                     }
                 }
+                .reveal(shown, order: index + 1)
             }
         }
     }
@@ -40,6 +43,14 @@ private struct ToneCard: View {
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .background(RoundedRectangle(cornerRadius: 16).fill(selected ? Theme.lime50 : .white))
             .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.lime400 : Theme.border, lineWidth: selected ? 1.5 : 1))
+            .overlay(alignment: .topTrailing) {
+                if selected {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 15)).foregroundStyle(Theme.lime600)
+                        .padding(10)
+                        .transition(.scale(scale: 0.3).combined(with: .opacity))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

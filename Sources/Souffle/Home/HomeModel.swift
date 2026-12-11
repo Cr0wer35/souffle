@@ -41,6 +41,10 @@ final class HomeModel {
     }
 
     var tab: Tab = .home
+    /// Onglet dont le contenu est révélé (animation d'arrivée) ; nil le temps de rejouer l'animation.
+    var revealedTab: Tab?
+    /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
+    @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
     let keys: APIKeysForm
     var languageCode = Preferences.languageCode {
@@ -81,6 +85,17 @@ final class HomeModel {
 
     var stats: DictationStats {
         DictationStats(records: history.records, now: Date())
+    }
+
+    /// Rejoue l'arrivée du contenu de l'onglet courant (changement d'onglet, réouverture de la fenêtre).
+    func replayReveal() async {
+        guard animatesReveal else {
+            revealedTab = tab
+            return
+        }
+        revealedTab = nil
+        try? await Task.sleep(for: .milliseconds(40))
+        revealedTab = tab
     }
 
     var insights: DictationInsights {

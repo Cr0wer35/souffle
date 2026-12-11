@@ -7,17 +7,23 @@ struct InsightsPane: View {
 
     var body: some View {
         let insights = model.insights
+        let shown = model.revealedTab == .insights
         VStack(alignment: .leading, spacing: 24) {
-            PaneHeader(title: "Insights", subtitle: "Depuis votre première dictée.")
+            PaneHeader(title: "Insights", subtitle: "Depuis votre première dictée.").reveal(shown)
             HStack(spacing: 14) {
-                StatCard(label: "Temps gagné", value: Self.duration(insights.minutesSaved),
-                         caption: "par rapport à la frappe (40 mots/min)", highlighted: true)
-                StatCard(label: "Vitesse", value: insights.wordsPerMinute.map { "\($0)" } ?? "–", caption: "mots par minute de parole")
-                StatCard(label: "Série", value: "\(insights.streakDays)", caption: insights.streakDays > 1 ? "jours d’affilée" : "jour d’affilée")
-                StatCard(label: "Total", value: insights.totalWords.formatted(), caption: "mots en \(insights.totalDictations) dictées")
+                StatCard(label: "Temps gagné", number: insights.minutesSaved, format: Self.duration,
+                         caption: "par rapport à la frappe (40 mots/min)", highlighted: true, shown: shown)
+                    .reveal(shown, order: 1)
+                StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute de parole", shown: shown)
+                    .reveal(shown, order: 2)
+                StatCard(label: "Série", number: insights.streakDays,
+                         caption: insights.streakDays > 1 ? "jours d’affilée" : "jour d’affilée", shown: shown)
+                    .reveal(shown, order: 3)
+                StatCard(label: "Total", number: insights.totalWords, caption: "mots en \(insights.totalDictations) dictées", shown: shown)
+                    .reveal(shown, order: 4)
             }
             .frame(height: 150)
-            TopApps(apps: insights.topApps)
+            TopApps(apps: insights.topApps, shown: shown).reveal(shown, order: 5)
         }
     }
 
@@ -28,6 +34,7 @@ struct InsightsPane: View {
 
 private struct TopApps: View {
     let apps: [DictationInsights.AppShare]
+    let shown: Bool
 
     var body: some View {
         let maximum = max(apps.first?.words ?? 1, 1)
@@ -37,12 +44,13 @@ private struct TopApps: View {
                 Text("Vos apps apparaîtront ici après quelques dictées.")
                     .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
             }
-            ForEach(apps, id: \.name) { app in
+            ForEach(Array(apps.enumerated()), id: \.element.name) { index, app in
                 HStack(spacing: 14) {
                     Text(app.name).font(AppFont.font(13, .medium)).frame(width: 130, alignment: .leading).lineLimit(1)
                     GeometryReader { proxy in
                         Capsule().fill(Theme.lime400)
-                            .frame(width: max(8, proxy.size.width * CGFloat(app.words) / CGFloat(maximum)))
+                            .frame(width: shown ? max(8, proxy.size.width * CGFloat(app.words) / CGFloat(maximum)) : 8)
+                            .animation(Motion.reveal.delay(0.35 + Double(index) * 0.06), value: shown)
                     }
                     .frame(height: 10)
                     Text(app.words.formatted()).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)

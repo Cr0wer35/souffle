@@ -16,6 +16,8 @@ final class HomeWindowController {
         if window == nil {
             window = AppWindow(title: "Souffle", transparentTitlebar: true, rootView: HomeView(model: model))
         }
+        let wasVisible = window?.isVisible ?? false
         window?.show()
+        if !wasVisible { Task { await model.replayReveal() } }
     }
 }

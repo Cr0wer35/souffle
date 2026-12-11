@@ -21,8 +21,10 @@ enum ScreenRenderer {
         sampleRecords().forEach(history.append)
 
         let home = HomeModel(history: history, keys: keys)
+        home.animatesReveal = false
         for tab in HomeModel.Tab.allCases {
             home.tab = tab
+            home.revealedTab = tab
             try write(HomeView(model: home), name: "home-\(tab)", to: directory)
         }
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
