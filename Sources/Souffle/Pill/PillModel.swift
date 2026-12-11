@@ -1,4 +1,6 @@
+import Foundation
 import Observation
+import SouffleCore
 
 @MainActor
 @Observable
@@ -11,18 +13,32 @@ final class PillModel {
         case warning(String)
     }
 
-    static let barCount = 16
+    var phase: Phase = .hidden {
+        didSet {
+            if phase == .processing, oldValue != .processing { processingStartedAt = Self.now }
+        }
+    }
 
-    var phase: Phase = .hidden
-    /// Derniers niveaux du micro, du plus ancien au plus récent, entre 0 et 1.
-    private(set) var levels = [Float](repeating: 0, count: barCount)
+    // Lu à chaque image par l'onde, sans passer par l'observation : sinon chaque mesure du micro
+    // (≈ 50 par seconde) redéclencherait le calcul de toute la vue.
+    @ObservationIgnored private var envelope = LevelEnvelope()
+    @ObservationIgnored private(set) var peakLevel: Float = 0
+    @ObservationIgnored private(set) var processingStartedAt: Double = 0
+
+    /// Horloge commune à la mesure et à l'affichage.
+    static var now: Double { ProcessInfo.processInfo.systemUptime }
 
     func push(level: Float) {
-        levels.removeFirst()
-        levels.append(level)
+        envelope.update(level, at: Self.now)
+        peakLevel = max(peakLevel, level)
+    }
+
+    func displayLevel(at time: Double) -> Float {
+        envelope.value(at: time)
     }
 
     func resetLevels() {
-        levels = [Float](repeating: 0, count: Self.barCount)
+        envelope = LevelEnvelope()
+        peakLevel = 0
     }
 }

@@ -22,8 +22,9 @@ struct ClaudeFormatter: Sendable {
         let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
 
         guard status == 200 else {
-            let error = (object["error"] as? [String: Any])?["message"] as? String
-            throw FormattingError.server(status: status, message: error ?? "erreur inconnue")
+            let message = (object["error"] as? [String: Any])?["message"] as? String ?? ""
+            Log.dictation.error("Formatting failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
+            throw FormattingError(status: status, message: message)
         }
         // Un refus n'est pas une erreur pour l'utilisateur : on colle la transcription brute.
         if object["stop_reason"] as? String == "refusal" {
@@ -77,14 +78,30 @@ struct ClaudeFormatter: Sendable {
     """
 }
 
+/// Messages courts, affichés dans la pastille. Le détail technique part dans les logs.
 enum FormattingError: LocalizedError {
     case missingAPIKey
-    case server(status: Int, message: String)
+    case keyRejected
+    case noCredit
+    case overloaded
+    case server(status: Int)
+
+    init(status: Int, message: String) {
+        switch status {
+        case 401, 403: self = .keyRejected
+        case 400 where message.localizedCaseInsensitiveContains("credit"): self = .noCredit
+        case 429, 529: self = .overloaded
+        default: self = .server(status: status)
+        }
+    }
 
     var errorDescription: String? {
         switch self {
-        case .missingAPIKey: "Clé Anthropic manquante."
-        case .server(let status, let message): "Mise en forme (\(status)) : \(message)"
+        case .missingAPIKey: "Clé Anthropic manquante"
+        case .keyRejected: "Clé Anthropic refusée"
+        case .noCredit: "Crédit Anthropic épuisé"
+        case .overloaded: "Claude surchargé, réessayez"
+        case .server: "Erreur de mise en forme"
         }
     }
 }

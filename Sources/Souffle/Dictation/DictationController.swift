@@ -5,7 +5,8 @@ import SouffleCore
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
-    private static let silenceThreshold: Float = 0.01
+    /// Sur l'échelle perçue de AudioLevel : en dessous, le micro n'a rien capté.
+    private static let silenceThreshold: Float = 0.05
     /// Filet de sécurité si un relâchement de fn n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
     /// fn utilisé avec une autre touche est annulé en quelques dizaines de ms : la pastille n'apparaît
@@ -134,7 +135,7 @@ final class DictationController {
         Task { @MainActor in
             try? await Task.sleep(for: Self.silenceCheckDelay)
             guard session?.id == sessionID else { return }
-            if pill.model.levels.allSatisfy({ $0 < Self.silenceThreshold }) {
+            if pill.model.peakLevel < Self.silenceThreshold {
                 Log.audio.notice("Microphone silent after 1.5 s")
                 pill.show(.warning("Micro silencieux"))
             }
@@ -194,7 +195,8 @@ final class DictationController {
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words)")
             pill.flash(.inserted(words: words), for: .seconds(1.2))
         } catch {
-            Log.dictation.error("Dictation failed: \(error.localizedDescription, privacy: .public)")
+            // Détail complet (cas et cause) dans les logs ; message court dans la pastille.
+            Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
             pill.flash(.warning(error.localizedDescription), for: .seconds(3))
         }
     }

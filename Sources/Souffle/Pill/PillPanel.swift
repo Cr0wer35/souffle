@@ -24,7 +24,10 @@ final class PillPanel {
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = NSHostingView(rootView: PillView(model: model))
+        let hosting = NSHostingView(rootView: PillView(model: model))
+        // Taille fixe : pas de mise en page de la fenêtre à chaque image de l'onde.
+        hosting.sizingOptions = []
+        panel.contentView = hosting
     }
 
     func show(_ phase: PillModel.Phase) {

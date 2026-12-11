@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.applicationIconImage = LogoImage.appIcon()
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
+        Credentials.preload()
 
         let controller = DictationController(openSettings: { [weak self] in self?.openSettings() })
         controller.start()

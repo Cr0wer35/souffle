@@ -17,7 +17,16 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
         socket.resume()
         defer { socket.cancel(with: .normalClosure, reason: nil) }
 
-        try await waitForSessionStart(socket)
+        do {
+            try await waitForSessionStart(socket)
+        } catch let error as TranscriptionError {
+            throw error
+        } catch {
+            // Poignée de main refusée : le code HTTP dit pourquoi (clé, quota…), le message système non.
+            let status = (socket.response as? HTTPURLResponse)?.statusCode
+            Log.dictation.error("Transcription connection failed, HTTP \(status ?? 0, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            throw TranscriptionError.connection(status: status)
+        }
 
         let commitSent = OSAllocatedUnfairLock(initialState: false)
         return try await withThrowingTaskGroup(of: String?.self) { group in

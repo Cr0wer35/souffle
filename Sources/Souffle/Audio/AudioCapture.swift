@@ -1,11 +1,12 @@
 import AVFoundation
+import SouffleCore
 
 /// Capture le micro et le convertit en PCM 16 kHz mono 16 bits, prêt pour le streaming.
 /// Les rappels arrivent sur le thread audio.
 final class AudioCapture: @unchecked Sendable {
     struct Chunk: Sendable {
         let pcm: Data
-        /// Niveau RMS normalisé entre 0 et 1.
+        /// Niveau perçu, entre 0 (silence) et 1 (voix forte).
         let level: Float
     }
 
@@ -21,7 +22,8 @@ final class AudioCapture: @unchecked Sendable {
         }
         self.converter = converter
 
-        input.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
+        // ~21 ms par morceau à 48 kHz : l'onde suit la voix sans retard visible.
+        input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
             guard let self, let chunk = self.convert(buffer) else { return }
             onChunk(chunk)
         }
@@ -56,7 +58,7 @@ final class AudioCapture: @unchecked Sendable {
 
         let count = Int(output.frameLength)
         let data = Data(bytes: samples, count: count * MemoryLayout<Int16>.size)
-        return Chunk(pcm: data, level: Self.rms(samples, count: count))
+        return Chunk(pcm: data, level: AudioLevel.perceptual(rms: Self.rms(samples, count: count)))
     }
 
     private static func rms(_ samples: UnsafePointer<Int16>, count: Int) -> Float {
@@ -65,7 +67,7 @@ final class AudioCapture: @unchecked Sendable {
             let value = Float(samples[index]) / Float(Int16.max)
             sum += value * value
         }
-        return min(1, (sum / Float(max(count, 1))).squareRoot() * 4)
+        return (sum / Float(max(count, 1))).squareRoot()
     }
 }
 
