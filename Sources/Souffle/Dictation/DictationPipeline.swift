@@ -39,7 +39,9 @@ struct DictationPipeline {
             await PasteInserter.insert(text)
             timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
-            history.append(DictationRecord(date: Date(), appName: context.appName, words: words,
+            // Les Insights comptent les mots dits, pas ceux collés (texte écrit par Claude, snippets).
+            let spokenWords = transcript.split(whereSeparator: { $0.isWhitespace }).count
+            history.append(DictationRecord(date: Date(), appName: context.appName, words: spokenWords,
                                            latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             return .pasted(words: words)
@@ -67,8 +69,8 @@ struct DictationPipeline {
             )
             formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
         }
-        let expanded = SnippetExpander.expand(formatted, with: Preferences.snippets)
-        return Typography.fit(expanded, after: context.textBefore)
+        // Raccord d'abord, snippets ensuite : le texte d'un snippet est collé tel quel, majuscules comprises.
+        return SnippetExpander.expand(Typography.fit(formatted, after: context.textBefore), with: Preferences.snippets)
     }
 
     /// Mode commande : Claude applique la consigne à la sélection, qui est remplacée au collage ;
@@ -77,7 +79,8 @@ struct DictationPipeline {
         var context = original
         // L'app n'a rien exposé du champ (ni texte ni sélection) : la sélection se lit par une copie.
         // Quand le champ est lisible et la sélection vide, il n'y a vraiment rien de sélectionné.
-        if context.selectedText.isEmpty, context.textBefore.isEmpty, context.textAfter.isEmpty {
+        if context.selectedText.isEmpty, context.textBefore.isEmpty, context.textAfter.isEmpty,
+           !AppStyle.copiesLineWithoutSelection(bundleID: context.bundleID) {
             context.selectedText = await PasteInserter.copySelection()
         }
         let style = AppStyle.forApp(bundleID: context.bundleID)

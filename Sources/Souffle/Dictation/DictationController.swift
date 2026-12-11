@@ -185,6 +185,8 @@ final class DictationController {
             return
         }
         guard var session else { return }
+        // ctrl ajouté pendant le maintien, après la confirmation : c'est quand même une commande.
+        if Self.controlIsDown { session.isCommand = true }
         self.session = nil
         session.stopCapture()
         pill.show(.processing)

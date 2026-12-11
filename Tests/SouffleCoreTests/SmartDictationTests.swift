@@ -106,3 +106,12 @@ struct TypographyLineBreakTests {
         #expect(Typography.fit("\nBonjour", after: "Salut.") == "\nBonjour")
     }
 }
+
+@Suite("AppStyle selection fallback")
+struct SelectionFallbackTests {
+    @Test("Code editors are excluded from the copy fallback, terminals are not")
+    func editors() {
+        #expect(AppStyle.copiesLineWithoutSelection(bundleID: "com.microsoft.VSCode"))
+        #expect(!AppStyle.copiesLineWithoutSelection(bundleID: "com.apple.Terminal"))
+    }
+}

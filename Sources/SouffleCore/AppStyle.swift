@@ -16,6 +16,14 @@ public enum AppStyle: String, Sendable {
         return table.first { prefixes in prefixes.value.contains { bundleID.hasPrefix($0) } }?.key ?? .neutral
     }
 
+    /// Éditeurs de code dont Cmd+C sans sélection copie la ligne courante : on ne peut pas y lire la sélection
+    /// par une copie sans risquer de prendre cette ligne pour une sélection.
+    public static func copiesLineWithoutSelection(bundleID: String?) -> Bool {
+        guard let bundleID = bundleID?.lowercased() else { return false }
+        return ["com.microsoft.vscode", "com.todesktop.", "com.google.antigravity", "dev.zed.", "com.jetbrains.",
+                "com.sublimetext.", "com.apple.dt.xcode", "com.exafunction.windsurf"].contains { bundleID.hasPrefix($0) }
+    }
+
     /// Consigne donnée à Claude pour ce style.
     public var instruction: String {
         switch self {

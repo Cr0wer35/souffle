@@ -50,16 +50,30 @@ enum PasteInserter {
 
         await waitForModifiersReleased()
         postShortcut(character: "c")
-        for _ in 0..<15 where pasteboard.changeCount == before {
+        for _ in 0..<25 where pasteboard.changeCount == before {
             try? await Task.sleep(for: .milliseconds(20))
         }
-        guard pasteboard.changeCount != before else { return "" }
+        guard pasteboard.changeCount != before else {
+            restoreAfterLateCopy(snapshot, changeCountBefore: before)
+            return ""
+        }
         let copied = pasteboard.string(forType: .string) ?? ""
         pasteboard.clearContents()
         if !snapshot.isEmpty {
             pasteboard.writeObjects(snapshot)
         }
         return copied
+    }
+
+    /// Une app lente peut copier après le délai : si c'est la seule copie survenue, on rend le presse-papier d'avant.
+    private static func restoreAfterLateCopy(_ snapshot: [NSPasteboardItem], changeCountBefore: Int) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            let pasteboard = NSPasteboard.general
+            guard pasteboard.changeCount == changeCountBefore + 1 else { return }
+            pasteboard.clearContents()
+            if !snapshot.isEmpty { pasteboard.writeObjects(snapshot) }
+        }
     }
 
     private static func snapshotItems(of pasteboard: NSPasteboard) -> [NSPasteboardItem] {

@@ -75,3 +75,41 @@ struct DictationInsightsTests {
         #expect(insights.wordsPerMinute == nil)
     }
 }
+
+@Suite("SnippetExpander, review cases")
+struct SnippetExpanderReviewTests {
+    let linkedIn = Snippet(trigger: "mon LinkedIn", expansion: "URL")
+
+    @Test("Unpaired quotes and paragraphs around a trigger stay", arguments: [
+        ("mon LinkedIn \"officiel\".", "URL \"officiel\"."),
+        ("« le lien vers mon LinkedIn » ici", "« le lien vers URL » ici"),
+        ("Il a dit \"oui\"\n\nmon LinkedIn est ici", "Il a dit \"oui\"\n\nURL est ici"),
+        ("Voici « mon LinkedIn ».", "Voici URL."),
+    ])
+    func quotes(input: String, expected: String) {
+        #expect(SnippetExpander.expand(input, with: [linkedIn]) == expected)
+    }
+
+    @Test("An expansion is never expanded again")
+    func noCascade() {
+        let angel = Snippet(trigger: "angel", expansion: "Angel Start")
+        let mail = Snippet(trigger: "mon mail pro", expansion: "m@angel.com")
+        let signature = Snippet(trigger: "ma signature", expansion: "Mathis, mon LinkedIn")
+        #expect(SnippetExpander.expand("Écris à mon mail pro.", with: [angel, mail]) == "Écris à m@angel.com.")
+        #expect(SnippetExpander.expand("Merci, ma signature", with: [signature, linkedIn]) == "Merci, Mathis, mon LinkedIn")
+    }
+
+    @Test("Accents, curly apostrophes and double spaces don't matter")
+    func folding() {
+        let number = Snippet(trigger: "mon numero", expansion: "06")
+        let address = Snippet(trigger: "l'adresse", expansion: "1 rue X")
+        #expect(SnippetExpander.expand("Appelle mon numéro.", with: [number]) == "Appelle 06.")
+        #expect(SnippetExpander.expand("Envoie l’adresse.", with: [address]) == "Envoie 1 rue X.")
+        #expect(SnippetExpander.expand("Mon  LinkedIn !", with: [linkedIn]) == "URL")
+    }
+
+    @Test("A whole-dictation snippet keeps the leading space added by Typography")
+    func leadingSpace() {
+        #expect(SnippetExpander.expand(" mon LinkedIn.", with: [linkedIn]) == " URL")
+    }
+}
