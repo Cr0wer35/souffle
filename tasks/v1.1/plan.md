@@ -77,6 +77,21 @@ Interfaces: none
 - [ ] Install steps for friends, "Ouvrir quand même" included.
 Verification: `make-dmg.sh`, `hdiutil attach`, `codesign -dv` on the mounted app; fresh-account test waits for Mathis.
 
+### Phase 6: what Wispr Flow offers, in Souffle's own design
+Services: app
+Sensitive: yes (Formatting, Insertion)
+Structure: `SouffleCore/{Snippets,Tone,DictationInsights}` (pure, tested); `Home/Panes/{Insights,Dictionary,Snippets,Style,Scratchpad}Pane`; `Home/Components/{SettingRow,PaneHeader}`; command mode in `DictationPipeline` + `ClaudeFormatter.command`.
+Interfaces: `SnippetExpander.expand(_:with:)`, `Tone`, `AppStyle.toneFamily`, `DictationInsights(records:now:)`, `DictationRecord.speakingMs`, `DictationSession.isCommand`, `PasteInserter.copySelection()`.
+Mathis asked (2026-12-11) for Wispr Flow's features. From the reverse-engineering notes (`wispr-flow-re/02-pipeline-reseau.md`): snippets and replacements are applied locally by regex after the LLM; command mode sends the selection and the spoken instruction; the scratchpad is a panel.
+- [x] Snippets tab: trigger said → saved text, applied after Claude, triggers sent to Claude to keep them verbatim.
+- [x] Style tab: tone (soigné, naturel, très décontracté) per family (messageries, e-mails, notes et autres).
+- [x] Insights tab: time saved against typing at 40 wpm, words per minute, streak, top apps.
+- [x] Dictionary tab (moved out of Réglages), Bloc-notes tab.
+- [x] Command mode (Wispr's "Transforms"): fn + ctrl; with a selection Claude rewrites it, without one it writes at the cursor. When the app exposes nothing to Accessibility, the selection is read by a synthetic Cmd+C and the clipboard restored.
+- [ ] Notetaker (meetings, system audio): not started, a chantier of its own.
+Known risk: in an app that exposes nothing to Accessibility and copies the current line on Cmd+C with no selection (VS Code), a command without selection rewrites that line and inserts it.
+Verification: `./scripts/test.sh` (50 tests) and `--render-screens` images reviewed — ran 2026-12-11; live: a snippet, a tone change in Slack, fn+ctrl on a selection in Notes and in Slack — pending.
+
 ## Out of scope
 - Caret mode (ghost text, polish of a selection), local transcription, Sparkle updates: separate chantiers.
 - Inter: waiting for Mathis's yes to download it.
