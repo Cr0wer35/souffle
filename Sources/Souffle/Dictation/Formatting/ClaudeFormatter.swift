@@ -6,7 +6,7 @@ struct ClaudeFormatter: Sendable {
     let apiKey: String
     let model: FormattingModel
 
-    func format(transcript: String, context: FocusedTextContext) async throws -> String {
+    func format(transcript: String, context: FocusedTextContext, style: AppStyle, dictionary: [String]) async throws -> String {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
 
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
@@ -18,7 +18,8 @@ struct ClaudeFormatter: Sendable {
         if model.acceptsServerFallback {
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body(transcript: transcript, context: context))
+        let message = userMessage(transcript: transcript, context: context, style: style, dictionary: dictionary)
+        request.httpBody = try JSONSerialization.data(withJSONObject: body(userMessage: message))
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -42,21 +43,23 @@ struct ClaudeFormatter: Sendable {
         return text.isEmpty ? transcript : text
     }
 
-    private func body(transcript: String, context: FocusedTextContext) -> [String: Any] {
+    private func body(userMessage: String) -> [String: Any] {
         var body: [String: Any] = [
             "model": model.rawValue,
             "max_tokens": 8000,
             "output_config": ["effort": "low"],
             "system": Self.systemPrompt,
-            "messages": [["role": "user", "content": userMessage(transcript: transcript, context: context)]],
+            "messages": [["role": "user", "content": userMessage]],
         ]
         if model.acceptsServerFallback { body["fallbacks"] = "default" }
         return body
     }
 
-    private func userMessage(transcript: String, context: FocusedTextContext) -> String {
+    private func userMessage(transcript: String, context: FocusedTextContext, style: AppStyle, dictionary: [String]) -> String {
         """
         <app name="\(context.appName ?? "unknown")" bundle_id="\(context.bundleID ?? "unknown")" />
+        <style>\(style.instruction)</style>
+        <dictionary>\(dictionary.joined(separator: ", "))</dictionary>
         <text_before_cursor>\(context.textBefore)</text_before_cursor>
         <selected_text>\(context.selectedText)</selected_text>
         <text_after_cursor>\(context.textAfter)</text_after_cursor>
@@ -74,8 +77,10 @@ struct ClaudeFormatter: Sendable {
     - Fix punctuation, capitalisation and obvious transcription errors.
     - Remove filler words and false starts. When the speaker corrects themselves ("no, Thursday"), keep only the correction.
     - Turn spoken lists into lists only when the speaker clearly enumerates items.
-    - Match the tone to the app: casual for personal messaging, neutral for work chat, polished for e-mail, \
-    verbatim for code editors and AI chats.
+    - Follow the style given for the app.
+    - Write the words listed in the dictionary exactly as listed whenever the speaker says them or something \
+    that sounds like them.
+    - Keep the line breaks already in the transcript: they come from the speaker's spoken commands.
     - Use the text around the cursor to continue naturally: no capital letter mid-sentence, no duplicated words.
 
     Reply with the formatted text only, nothing before or after it.

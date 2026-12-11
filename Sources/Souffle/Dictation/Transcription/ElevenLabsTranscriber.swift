@@ -7,6 +7,10 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
     let apiKey: String
     /// Code langue ISO (« fr », « en »…) ; nil = détection automatique.
     let languageCode: String?
+    /// Mots du dictionnaire personnel vers lesquels orienter la transcription (facturés en plus s'il y en a).
+    var keyterms: [String] = []
+    /// Retirer hésitations et faux départs côté ElevenLabs, quand Claude ne repasse pas derrière.
+    var removesFillers = false
     var modelID = "scribe_v3_live"
     var finalTimeout: Duration = .seconds(10)
 
@@ -78,6 +82,10 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
         ]
         if let languageCode {
             items.append(URLQueryItem(name: "language_code", value: languageCode))
+        }
+        items += keyterms.map { URLQueryItem(name: "keyterms", value: $0) }
+        if removesFillers {
+            items.append(URLQueryItem(name: "no_verbatim", value: "true"))
         }
         components.queryItems = items
         var request = URLRequest(url: components.url!)

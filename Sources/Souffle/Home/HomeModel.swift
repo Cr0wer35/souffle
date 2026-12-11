@@ -35,6 +35,13 @@ final class HomeModel {
     var formattingModel = Preferences.formattingModel {
         didSet { Preferences.formattingModel = formattingModel }
     }
+    var formatsWithClaude = Preferences.formatsWithClaude {
+        didSet { Preferences.formatsWithClaude = formatsWithClaude }
+    }
+    /// Saisie libre du dictionnaire ; la liste enregistrée en est tirée à chaque frappe.
+    var dictionaryText = Preferences.dictionary.joined(separator: ", ") {
+        didSet { Preferences.dictionary = PersonalDictionary.parse(dictionaryText) }
+    }
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 

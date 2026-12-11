@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import SouffleCore
 
 /// Une capture en cours : micro, porte audio, transcription en streaming, contexte lu en arrière-plan.
 /// La connexion de transcription s'ouvre dès l'appui ; l'audio n'y part qu'à l'ouverture de la porte.
@@ -61,7 +62,9 @@ struct DictationSession {
 
         let transcriber = ElevenLabsTranscriber(
             apiKey: Credentials.get(.transcription) ?? "",
-            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode
+            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
+            keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary),
+            removesFillers: !Preferences.formatsWithClaude
         )
         return .success(DictationSession(
             context: Task { await FocusedTextReader.read() },

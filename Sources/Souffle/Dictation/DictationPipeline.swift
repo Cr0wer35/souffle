@@ -1,7 +1,8 @@
 import Foundation
 import SouffleCore
 
-/// Transforme une capture terminée en texte collé : transcription → contrôle du champ → Claude → collage.
+/// Transforme une capture terminée en texte collé :
+/// transcription → contrôle du champ → commandes vocales → Claude (selon le style de l'app) → collage.
 /// Ne touche pas à l'interface : renvoie un résultat que le contrôleur affiche.
 @MainActor
 struct DictationPipeline {
@@ -30,8 +31,7 @@ struct DictationPipeline {
                 return .secureField
             }
 
-            let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
-            let formatted = try await formatter.format(transcript: transcript, context: context)
+            let formatted = try await format(SpokenCommands.apply(transcript), context: context)
             timeline.markFormatted()
             let text = Typography.fit(formatted, after: context.textBefore)
 
@@ -47,5 +47,17 @@ struct DictationPipeline {
             Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
             return .failed(error)
         }
+    }
+
+    /// Mise en forme par Claude, au style de l'app ; sans elle, la transcription telle quelle.
+    private func format(_ transcript: String, context: FocusedTextContext) async throws -> String {
+        guard Preferences.formatsWithClaude else { return transcript }
+        let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
+        return try await formatter.format(
+            transcript: transcript,
+            context: context,
+            style: AppStyle.forApp(bundleID: context.bundleID),
+            dictionary: Preferences.dictionary
+        )
     }
 }

@@ -28,11 +28,30 @@ struct SettingsContent: View {
                         Text("Détection automatique").tag("")
                     }
                     .frame(maxWidth: 360)
-                    Picker("Mise en forme", selection: $model.formattingModel) {
+                    Text("fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.")
+                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                }
+                section("Mise en forme") {
+                    Toggle("Mettre en forme avec Claude", isOn: $model.formatsWithClaude)
+                        .toggleStyle(.switch)
+                        .tint(Theme.lime600)
+                    Picker("Modèle", selection: $model.formattingModel) {
                         ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
                     }
                     .frame(maxWidth: 360)
-                    Text("fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer.")
+                    .disabled(!model.formatsWithClaude)
+                    Text(model.formatsWithClaude
+                         ? "Ponctuation, hésitations retirées, ton adapté à l’app : direct dans Slack, soigné dans Mail, fidèle dans le terminal."
+                         : "Le texte est collé tel que transcrit, sans passer par Claude : plus rapide, moins soigné.")
+                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                section("Dictionnaire") {
+                    TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
+                        .textFieldStyle(.roundedBorder)
+                        .lineLimit(2...4)
+                        .frame(maxWidth: 520)
+                    Text("Noms propres et jargon, séparés par des virgules : écrits exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude.")
                         .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 }
                 section("Permissions") {
