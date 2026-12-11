@@ -23,6 +23,8 @@ shareable as a DMG.
 - API keys are read from the Keychain once at launch and kept in memory (Claude, 2026-12-11).
 - The whole chantier ships as one PR (#7), one commit per subject; Claude works autonomously while Mathis is away and leaves runtime checks for his return (Mathis, 2026-12-11).
 - Nothing is dictated into a secure field: no audio is sent, nothing is formatted or pasted (Claude, 2026-12-11).
+- Nothing is shown or sent before a press is confirmed as a dictation (fn held past a tap, or hands-free): a Globe tap or fn+Delete leaves no trace (Claude, 2026-12-11, review of #7).
+- The main window shows only what exists: Accueil, Réglages, Confidentialité; history stores metadata only until Mathis decides otherwise (Claude, 2026-12-11).
 
 ## Hypotheses
 - `NSEvent` global monitors on `.flagsChanged` need Accessibility only, not Input Monitoring: hotkey installed and dictations pasted with Accessibility alone — validated (Claude, 2026-12-11)
@@ -88,6 +90,18 @@ Interfaces: none (`surfaceCard()` modifier added to the design system)
 - [x] `OnboardingView.swift` (~450 lines) split into steps and components; shared pieces in `DesignSystem/`.
 - [x] One `surfaceCard` modifier instead of three copies.
 Verification: `swift build` and `./scripts/test.sh` pass with no change of behaviour (22 tests); the commit contains moves and the split only. Ran 2026-12-11.
+
+### Phase 4c: Souffle has a real main window
+Services: app
+Sensitive: no
+Structure: `Home/` (model, window, `Panes/`, `Components/`), `History/HistoryStore`, `Keys/APIKeysForm` (shared with onboarding), `SouffleCore/DictationStats` + `DictationRecord`.
+Interfaces: `HistoryStore.append(_:)`, `.records`, `.clear()`, `.isEnabled`; `DictationStats(records:now:calendar:)`; `HomeWindowController.show(_ tab:)`; dev tool `Souffle --render-screens <dir>`.
+- [x] Accueil: week words and dictations, per-day bars, median release-to-paste delay, last six dictations, empty state.
+- [x] Réglages (replaces the bare settings window) and Confidentialité (what goes where, history toggle and clear).
+- [x] History as metadata only, local JSON, last 500.
+- [ ] Checked live: open from the menu bar and the Dock, keys saved from Réglages, history filled by real dictations.
+States: empty history: explanation of fn; Keychain refusal: message under the buttons; history off: nothing recorded, list cleared.
+Verification: `./scripts/test.sh` (stats tests) and `Souffle --render-screens` images reviewed — ran 2026-12-11; live check pending Mathis.
 
 ### Phase 5: a friend installs Souffle from a DMG in under two minutes
 Services: app
