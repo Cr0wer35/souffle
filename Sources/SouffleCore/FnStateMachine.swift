@@ -106,14 +106,16 @@ public struct FnStateMachine: Sendable {
         }
     }
 
-    /// Une autre touche est pressée. fn tenu : c'est un modificateur (fn+Suppr, fn+flèche), pas un appui
-    /// pour Souffle. Juste après un tap : l'utilisateur tape, il ne fait pas de double appui.
-    /// En mains libres, taper au clavier ne change rien.
+    /// Une autre touche est pressée. fn tenu depuis moins qu'un tap : c'est un modificateur (fn+Suppr,
+    /// fn+flèche), pas un appui pour Souffle. Juste après un tap : l'utilisateur tape, il ne fait pas de
+    /// double appui. Dictée déjà confirmée ou mains libres : une frappe ne doit pas jeter ce qui a été dit.
     public mutating func otherKeyPressed() -> [Action] {
         switch state {
-        case .pressed:
+        case .pressed(_, confirmed: false):
             state = .awaitingRelease
             return [.cancel]
+        case .pressed(_, confirmed: true):
+            return []
         case .awaitingSecondTap:
             state = .idle
             return [.cancel]

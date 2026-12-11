@@ -5,8 +5,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var controller: DictationController?
     private let history = HistoryStore()
-    private let onboardingWindow = OnboardingWindowController()
-    private lazy var homeWindow = HomeWindowController(history: history) { [weak self] in
+    /// Une seule saisie des clés pour l'onboarding et les Réglages : l'une ne réécrit jamais une clé
+    /// changée dans l'autre. Créée au premier usage, après `Credentials.preload()`.
+    private lazy var keys = APIKeysForm()
+    private lazy var onboardingWindow = OnboardingWindowController(keys: keys)
+    private lazy var homeWindow = HomeWindowController(history: history, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
 

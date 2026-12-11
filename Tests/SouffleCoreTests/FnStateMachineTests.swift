@@ -108,4 +108,13 @@ struct FnStateMachineTests {
         #expect(fn.otherKeyPressed().isEmpty)
         #expect(fn.isCapturing)
     }
+
+    @Test("A key pressed during a confirmed dictation does not throw it away")
+    func keyDuringConfirmedDictation() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.tick(at: 0.3) == [.confirm])
+        #expect(fn.otherKeyPressed().isEmpty)
+        #expect(fn.fnUp(at: 5) == [.finish])
+    }
 }

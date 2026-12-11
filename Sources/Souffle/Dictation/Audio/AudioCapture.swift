@@ -27,6 +27,7 @@ final class AudioCapture: @unchecked Sendable {
     private var onChunk: (@Sendable (Chunk) -> Void)?
     private var onFailure: (@Sendable () -> Void)?
     private var configurationObserver: NSObjectProtocol?
+    private var restartTask: Task<Void, Never>?
 
     /// `onFailure` : le micro a changé et n'a pas pu être relancé après plusieurs tentatives.
     func start(onChunk: @escaping @Sendable (Chunk) -> Void, onFailure: @escaping @Sendable () -> Void) throws {
@@ -41,6 +42,7 @@ final class AudioCapture: @unchecked Sendable {
     }
 
     func stop() {
+        restartTask?.cancel()
         if let configurationObserver { NotificationCenter.default.removeObserver(configurationObserver) }
         configurationObserver = nil
         engine.inputNode.removeTap(onBus: 0)
@@ -52,6 +54,9 @@ final class AudioCapture: @unchecked Sendable {
 
     private func startEngine() throws {
         let input = engine.inputNode
+        // Une tentative précédente a pu poser la capture puis échouer au démarrage : AVFoundation lève
+        // une exception si on en pose une seconde sur le même bus.
+        input.removeTap(onBus: 0)
         let inputFormat = input.outputFormat(forBus: 0)
         guard inputFormat.sampleRate > 0, let newConverter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
             throw AudioCaptureError.unsupportedInputFormat
@@ -70,9 +75,10 @@ final class AudioCapture: @unchecked Sendable {
         Log.audio.notice("Audio configuration changed: restarting capture")
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        Task { @MainActor [weak self] in
+        restartTask?.cancel() // deux notifications rapprochées : une seule relance
+        restartTask = Task { @MainActor [weak self] in
             for attempt in 1...Self.restartAttempts {
-                guard let self, self.onChunk != nil else { return } // capture arrêtée entre-temps
+                guard let self, self.onChunk != nil, !Task.isCancelled else { return } // arrêtée ou remplacée
                 do {
                     try self.startEngine()
                     return

@@ -83,12 +83,16 @@ struct DictationSession {
         gate.open()
     }
 
-    /// Fin de la parole : plus de micro, l'audio déjà capturé est envoyé.
+    /// Fin de la parole : plus de micro. L'audio retenu ne part pas encore (voir `sendRemainingAudio`).
     mutating func stopCapture() {
         audio.stop()
+        timeline.markReleased()
+    }
+
+    /// Envoie l'audio retenu et clôt le flux. À n'appeler qu'une fois le champ vérifié non sécurisé.
+    func sendRemainingAudio() {
         gate.open()
         gate.finish()
-        timeline.markReleased()
     }
 
     /// Abandon : plus de micro, rien de ce qui a été retenu n'est envoyé.

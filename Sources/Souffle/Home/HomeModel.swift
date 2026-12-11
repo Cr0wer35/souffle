@@ -38,7 +38,7 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, keys: APIKeysForm = APIKeysForm()) {
+    init(history: HistoryStore, keys: APIKeysForm) {
         self.history = history
         self.keys = keys
     }

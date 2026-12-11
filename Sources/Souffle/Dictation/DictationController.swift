@@ -181,6 +181,13 @@ final class DictationController {
         session.stopCapture()
         pill.show(.processing)
         Task { @MainActor in
+            // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
+            guard await !session.context.value.isSecure else {
+                session.discard()
+                show(.secureField)
+                return
+            }
+            session.sendRemainingAudio()
             show(await pipeline.process(session))
         }
     }

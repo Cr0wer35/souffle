@@ -37,7 +37,7 @@ final class OnboardingModel {
     /// Saisie des clés, partagée avec les Réglages.
     let keys: APIKeysForm
 
-    init(keys: APIKeysForm = APIKeysForm()) {
+    init(keys: APIKeysForm) {
         self.keys = keys
     }
     var tryText = ""
