@@ -27,10 +27,15 @@ Details: [`docs/architecture.md`](docs/architecture.md). Background research: [`
 Requires the Xcode Command Line Tools (Swift 6) on macOS 26 or later. No Xcode project.
 
 ```sh
-swift build -c release
-./scripts/bundle.sh        # assembles dist/Souffle.app
+./scripts/bundle.sh        # release build + dist/Souffle.app, ad-hoc signed
 open dist/Souffle.app
 ```
+
+On first launch: grant Microphone and Accessibility, then paste an ElevenLabs key (transcription) and an Anthropic key (formatting) in Settings. Keys stay in the Keychain.
+
+Notes:
+- The Command Line Tools ship no SwiftUI macro plugin, so the code avoids `@State` and uses Observation (`@Observable` + `@Bindable`) instead.
+- The ad-hoc signature changes on every build, and macOS asks for Accessibility again after each rebuild.
 
 ## License
 
