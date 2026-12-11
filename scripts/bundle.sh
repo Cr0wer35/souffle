@@ -17,6 +17,8 @@ cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 if compgen -G "$ROOT/Resources/Fonts/*.ttf" >/dev/null; then
   mkdir -p "$APP/Contents/Resources/Fonts"
   cp "$ROOT"/Resources/Fonts/*.ttf "$APP/Contents/Resources/Fonts/"
+  # Licence OFL : elle accompagne la police partout où elle est distribuée.
+  cp "$ROOT"/Resources/Fonts/*.txt "$APP/Contents/Resources/Fonts/"
 fi
 
 # App icon, drawn by the app itself from the logo.

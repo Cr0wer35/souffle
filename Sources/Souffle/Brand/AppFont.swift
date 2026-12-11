@@ -2,10 +2,11 @@ import AppKit
 import CoreText
 import SwiftUI
 
-/// Police de l'interface : Inter, comme dans les maquettes, embarquée dans Resources/Fonts.
-/// Si elle est absente du bundle, on retombe sur la police système sans rien casser.
+/// Police de l'interface : Inter 4 (variable, toutes graisses), comme dans les maquettes, embarquée dans
+/// Resources/Fonts. Si elle est absente du bundle, on retombe sur la police système sans rien casser.
 enum AppFont {
-    private static let family = "Inter"
+    /// La version variable s'appelle « Inter Variable » ; « Inter » couvre une installation des fichiers statiques.
+    private static let families = ["Inter Variable", "Inter"]
 
     /// Enregistre les polices du bundle pour ce processus. À appeler une fois au lancement.
     static func registerBundledFonts() {
@@ -15,10 +16,15 @@ enum AppFont {
 
     /// Calculé une seule fois, au premier usage (après registerBundledFonts au lancement) :
     /// availableFontFamilies est coûteux et était appelé à chaque texte affiché.
-    static let isAvailable: Bool = NSFontManager.shared.availableFontFamilies.contains(family)
+    private static let family: String? = {
+        let available = Set(NSFontManager.shared.availableFontFamilies)
+        return families.first(where: available.contains)
+    }()
+
+    static var isAvailable: Bool { family != nil }
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
-        isAvailable ? .custom(family, size: size).weight(weight) : .system(size: size, weight: weight)
+        family.map { .custom($0, size: size).weight(weight) } ?? .system(size: size, weight: weight)
     }
 }
 
