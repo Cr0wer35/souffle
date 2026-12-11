@@ -61,6 +61,14 @@ final class OnboardingModel {
             || !Credentials.isComplete
     }
 
+    /// Première étape encore à faire : rouvrir la configuration ne refait pas ce qui est déjà accordé.
+    static var firstPendingStep: Step {
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return .microphone }
+        if !Permissions.isAccessibilityTrusted { return .accessibility }
+        if !Credentials.isComplete { return .keys }
+        return .tryIt
+    }
+
     func isDone(_ step: Step) -> Bool {
         switch step {
         case .microphone: microphoneGranted

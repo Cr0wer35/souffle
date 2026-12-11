@@ -17,6 +17,7 @@ struct AccessibilityStep: View {
                             .font(AppFont.font(15, .semibold))
                             .foregroundStyle(Theme.lime700)
                             .symbolEffect(.bounce, value: model.accessibilityGranted)
+                        Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
                     } else {
                         Button("Autoriser l’Accessibilité", action: model.requestAccessibility)
                             .buttonStyle(PrimaryButtonStyle())
