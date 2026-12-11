@@ -2,6 +2,7 @@
 
 Date: 2026-12-11 · Services: app (Souffle, worktree `souffle-caret`), plus the source repo `~/perso/caret` (read only) · Files read: 38
 
+The feature is named live correction (« Correction en direct » in the interface); "caret" below always means the source repo, or the text cursor.
 Paths without a prefix are relative to the Souffle package root (they move under `apps/macos/` with
 the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 
@@ -19,7 +20,7 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 - Per-app denylist: `caret:Shell/Denylist.swift:29-45` (password managers, terminals); pause `caret:Shell/PauseState.swift`; pause hotkey through passive `NSEvent` monitors `caret:Shell/GlobalShortcutMonitor.swift:46-61`.
 - Known app behaviour: `~/perso/caret/docs/04-dev/m2-app-matrix.md:15-25`, `~/perso/caret/docs/02-architecture/input-pipeline.md:41-53`.
 
-### In Souffle (what Caret mode can reuse)
+### In Souffle (what live correction can reuse)
 - Passive keyboard observation, Accessibility only, no interception: `Sources/Souffle/Dictation/Hotkey/FnKeyMonitor.swift:42-54` (global + local monitors on `.flagsChanged`, `.keyDown`); ignores its own synthetic events `:84`; kill switch by user default `:13`, `:36-39`. Validated in `tasks/v1-hardening/plan.md:30`.
 - Clock-injected pure state machine pattern, tested: `Sources/SouffleCore/FnStateMachine.swift:11-151`, tests in `Tests/SouffleCoreTests/FnStateMachineTests.swift`.
 - AX read off the main thread within a time budget, with messaging timeout and secure-input check: `Sources/Souffle/Dictation/Context/FocusedTextContext.swift:26-36` (budgeted read), `:51-67` (race helper), `:73-81` (secure input + secure subrole), `:95-106` (focused element with 0.25 s messaging timeout and app fallback). Window fixed at 500 characters each side `:22`; no caret rect, no full value.
@@ -34,11 +35,11 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 ## What depends on it
 
 - Architecture decision 7, `docs/architecture.md:15`: "Souffle never intercepts the keyboard: no active event tap". Same in `tasks/v1-hardening/plan.md:19`, and in its "Tried and failed" `:36` ("retry only if: never"). The roadmap's rule is narrower: "never intercepts the keyboard on the main thread" (`docs/roadmap.md:20`), and step 3 allows a tap on its own thread (`docs/roadmap.md:57`). Any active tap reopens a written decision.
-- `FnKeyMonitor` treats every keyDown not carrying `PasteInserter.syntheticEventMarker` as a user keystroke (`FnKeyMonitor.swift:84-86`). Any synthetic key Caret posts (a replayed Tab, a paste) must carry the marker, or it disturbs dictation.
+- `FnKeyMonitor` treats every keyDown not carrying `PasteInserter.syntheticEventMarker` as a user keystroke (`FnKeyMonitor.swift:84-86`). Any synthetic key live correction posts (a replayed Tab, a paste) must carry the marker, or it disturbs dictation.
 - `PasteInserter.insert` is shared with dictation; changing its signature touches `DictationPipeline`.
 - `ClaudeFormatter` is used by dictation and command mode; extracting its HTTP part touches both.
-- `AppStyle.forApp` drives formatting style; reusing its table for Caret rules couples Caret's per-app defaults to formatting styles.
-- `.claude/socle.json` sensitive globs cover `Dictation/Hotkey/**`, `Context/**`, `Insertion/**`; a new `Caret/` folder is not covered.
+- `AppStyle.forApp` drives formatting style; reusing its table for live-correction rules couples their per-app defaults to formatting styles.
+- `.claude/socle.json` sensitive globs cover `Dictation/Hotkey/**`, `Context/**`, `Insertion/**`; a new `LiveCorrection/` folder is not covered.
 - CI and `scripts/test.sh` run `SouffleCoreTests` only: anything not in `SouffleCore` is untested by design.
 
 ## Constraints
@@ -53,7 +54,7 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 ## Known traps
 
 1. Tap source on the main run loop: `caret:Pipeline/InputCoordinator.swift:74`. Any main-thread stall delays every keystroke of the session: the pattern of the 2026-12-11 freeze.
-2. Tap always enabled, on keyDown and keyUp, for the app's whole life: `InputCoordinator.swift:56-58`, `:75`. Every keystroke of the Mac transits through Caret even when nothing is shown.
+2. Tap always enabled, on keyDown and keyUp, for the app's whole life: `InputCoordinator.swift:56-58`, `:75`. Every keystroke of the Mac transits through caret's process even when nothing is shown.
 3. Re-enable after a timeout goes through the main actor and has no limit: `InputCoordinator.swift:255-257`, `:92-96`. If main is stuck, the tap is never re-enabled; if the callback is slow, it is re-enabled forever (the v1 freeze condition).
 4. Logging inside the callback on every plain Tab: `InputCoordinator.swift:270`.
 5. A main-actor `Task` and a full AX capture per keyUp: `InputCoordinator.swift:279`, `:218-243`. Dozens of AX round trips per second while typing.
@@ -93,7 +94,7 @@ To avoid:
 | Piece | Verdict | Why |
 |---|---|---|
 | `BlockExtractor` | Port into `SouffleCore`, with tests | Pure; only `nonisolated` to drop. |
-| `CorrectionPrompt` | Port with edits | Rename "Caret" to Souffle's voice, keep JSON contract and French examples; version it. |
+| `CorrectionPrompt` | Port with edits | Replace the "Caret" persona by Souffle's voice, keep JSON contract and French examples; version it. |
 | `CorrectionResponse` | Port into `SouffleCore` | Pure Codable; add tolerant parsing (code fences, empty). |
 | Denylist data | Port as data into the per-app rules | The list is useful; the global `current()` reader is not. |
 | Placement maths | Redo as a pure function | Logic is right (AX top-left to AppKit flip, screen clamp) but buried in a main-actor controller with AX calls. |
@@ -119,6 +120,6 @@ To avoid:
 
 ## Questions for the user
 
-- Is reopening architecture decision 7 acceptable for a tap that is off except while a suggestion is shown, or must Caret never intercept a key?
+- Is reopening architecture decision 7 acceptable for a tap that is off except while a suggestion is shown, or must live correction never intercept a key?
 - Slack and Orca in the done-when: Slack gives no text to AX today; Orca is classed as a technical app. Keep them as targets, or judge on Notes, Mail, Safari, Messages?
 - Which accept gesture without interception would Mathis use daily (right Option tap, a click on the suggestion, other)?
