@@ -1,6 +1,6 @@
 ---
 validated: no
-branch: fix/safe-hotkey (phase 1), feature/pill-motion (phase 2), one branch per later phase
+branch: feature/pill-motion
 services: app
 track: full
 ---
@@ -17,7 +17,6 @@ shareable as a DMG.
 
 ## Decisions
 - Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors (Claude, 2026-12-11; incident).
-- Hands-free is double-tap fn; fn+space would need an active tap to swallow the space (Claude, 2026-12-11; to confirm by Mathis, see Open questions).
 - Pure logic lives in the `SouffleCore` library and is tested with Swift Testing; `scripts/test.sh` runs it with the Command Line Tools only (Claude, 2026-12-11).
 - Builds are signed with the local "Souffle Dev" certificate so Accessibility and Keychain grants survive rebuilds (Mathis, 2026-12-11).
 - One PR per phase, always on `main`; no stacked PRs (Claude, 2026-12-11, after #4 landed outside main).
@@ -35,7 +34,7 @@ shareable as a DMG.
 
 ## Phases
 
-### Phase 1: typing anywhere is never affected by Souffle — done, PR #6
+### Phase 1: typing anywhere is never affected by Souffle
 Services: app
 Sensitive: yes
 Structure: `SouffleCore/FnStateMachine` (pure decisions), `Hotkey/FnKeyMonitor` (passive monitors only, depends on the core), `App/Log` (os.Logger, no content).
@@ -43,16 +42,17 @@ Interfaces: `FnStateMachine.fnDown/fnUp/tick/reset -> [Action]`; `DictationContr
 - [x] Passive fn detection, double-tap hands-free, monitors removed on quit and when Accessibility is revoked.
 - [x] `SouffleCore` + Swift Testing suite; capitalisation bug found and fixed.
 - [x] Onboarding: repair button; main-thread load fixed.
-Verification: `./scripts/test.sh` → 16 tests pass; with Souffle running, `CGGetEventTapList` shows 0 taps owned by its pid; the log shows "Hotkey monitors removed" on quit. Done 2026-12-11.
+Verification: `./scripts/test.sh` → 16 tests pass; with Souffle running, `CGGetEventTapList` shows 0 taps owned by its pid; the log shows "Hotkey monitors removed" on quit. Ran 2026-12-11, PR #6; fresh-context review pending before merge.
 
-### Phase 2: dictating feels instant and every failure says why — in progress, branch feature/pill-motion
+### Phase 2: dictating feels instant and every failure says why
 Services: app
 Sensitive: yes (Credentials)
 Structure: `SouffleCore/AudioLevel` (perceptual level, envelope; pure); `Pill/PillView` draws bars in one `Canvas`; error enums map HTTP status to short messages.
 Interfaces: `PillModel.push(level:)`, `displayLevel(at:)`, `peakLevel`; `Credentials.preload()`; `TranscriptionError.connection(status:)`; `FormattingError(status:message:)`.
-- [x] Voice bars at display rate with attack/release smoothing, bell shape; morph into a loading wave on release; check mark on paste.
-- [x] Keys read once at launch, cached in memory.
-- [x] Short French error messages; HTTP status in the logs.
+Coded on the branch, not verified yet (boxes ticked only once the Verification line has run):
+- [ ] Voice bars at display rate with attack/release smoothing, bell shape; morph into a loading wave on release; check mark on paste.
+- [ ] Keys read once at launch and cached; a refused or cancelled Keychain prompt is never cached; every write checked.
+- [ ] Short French error messages; HTTP status and full error in the logs.
 - [ ] Measure CPU while listening and while processing; keep under 15 % on an M-series Mac.
 States: listening: bars follow the voice, breathing when silent; processing: travelling wave, no text; success: check, 1.2 s; error: orange mark + short message, 3 s.
 Verification: `./scripts/test.sh` passes (19 tests); three dictations in Notes show bars → wave → check; with a wrong ElevenLabs key the pill says "Clé ElevenLabs refusée" and the log shows HTTP 401; `ps -o %cpu` during listening < 15 %.
