@@ -44,7 +44,7 @@ On first launch: grant Microphone and Accessibility, then paste an ElevenLabs ke
 
 Notes:
 - The Command Line Tools ship no SwiftUI macro plugin, so the code avoids `@State` and uses Observation (`@Observable` + `@Bindable`) instead.
-- The ad-hoc signature changes on every build, and macOS asks for Accessibility again after each rebuild.
+- Run `./scripts/create-dev-certificate.sh` once: builds are then signed with a stable local certificate and macOS keeps the Accessibility grant across rebuilds. Without it, the signature is ad hoc and Accessibility is asked again after every build.
 
 ## License
 
