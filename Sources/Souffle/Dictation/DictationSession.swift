@@ -11,6 +11,8 @@ struct DictationSession {
     let context: Task<FocusedTextContext, Never>
     let transcription: Task<String, Error>
     var timeline = DictationTimeline()
+    /// fn + ctrl : la parole est une consigne pour Claude (réécrire la sélection, ou écrire à la place).
+    var isCommand = false
     private let audio: AudioCapture
     private let gate: AudioGate
 

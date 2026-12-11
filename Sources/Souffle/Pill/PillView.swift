@@ -8,11 +8,19 @@ struct PillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if case .listening(handsFree: true) = model.phase {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.lime400)
-                    .transition(.scale.combined(with: .opacity))
+            if case .listening(let handsFree, let command) = model.phase {
+                if command {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.lime400)
+                        .transition(.scale.combined(with: .opacity))
+                }
+                if handsFree {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.lime400)
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
             if showsBars {
                 VoiceBars(model: model)

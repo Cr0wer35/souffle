@@ -31,10 +31,10 @@ struct DictationPipeline {
                 return .secureField
             }
 
-            let formatted = try await format(SpokenCommands.apply(transcript), context: context)
+            let text = session.isCommand
+                ? try await command(transcript, context: context)
+                : try await dictation(transcript, context: context)
             timeline.markFormatted()
-            let expanded = SnippetExpander.expand(formatted, with: Preferences.snippets)
-            let text = Typography.fit(expanded, after: context.textBefore)
 
             await PasteInserter.insert(text)
             timeline.markPasted()
@@ -50,18 +50,47 @@ struct DictationPipeline {
         }
     }
 
-    /// Mise en forme par Claude, au style de l'app ; sans elle, la transcription telle quelle.
-    private func format(_ transcript: String, context: FocusedTextContext) async throws -> String {
-        guard Preferences.formatsWithClaude else { return transcript }
-        let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
+    /// Dictée : commandes vocales, mise en forme par Claude au style de l'app (sauf si l'utilisateur l'a coupée),
+    /// snippets, raccord avec le texte avant le curseur.
+    private func dictation(_ transcript: String, context: FocusedTextContext) async throws -> String {
+        let spoken = SpokenCommands.apply(transcript)
+        var formatted = spoken
+        if Preferences.formatsWithClaude {
+            let style = AppStyle.forApp(bundleID: context.bundleID)
+            formatted = try await formatter.format(
+                transcript: spoken,
+                context: context,
+                style: style,
+                tone: style.toneFamily.map(Preferences.tone(for:)),
+                dictionary: Preferences.dictionary,
+                snippetTriggers: Preferences.snippets.map(\.trigger)
+            )
+        }
+        let expanded = SnippetExpander.expand(formatted, with: Preferences.snippets)
+        return Typography.fit(expanded, after: context.textBefore)
+    }
+
+    /// Mode commande : Claude applique la consigne à la sélection, qui est remplacée au collage ;
+    /// sans sélection, il écrit le texte demandé au curseur.
+    private func command(_ instruction: String, context original: FocusedTextContext) async throws -> String {
+        var context = original
+        // L'app n'a rien exposé du champ (ni texte ni sélection) : la sélection se lit par une copie.
+        // Quand le champ est lisible et la sélection vide, il n'y a vraiment rien de sélectionné.
+        if context.selectedText.isEmpty, context.textBefore.isEmpty, context.textAfter.isEmpty {
+            context.selectedText = await PasteInserter.copySelection()
+        }
         let style = AppStyle.forApp(bundleID: context.bundleID)
-        return try await formatter.format(
-            transcript: transcript,
+        guard let result = try await formatter.command(
+            instruction: instruction,
             context: context,
             style: style,
             tone: style.toneFamily.map(Preferences.tone(for:)),
-            dictionary: Preferences.dictionary,
-            snippetTriggers: Preferences.snippets.map(\.trigger)
-        )
+            dictionary: Preferences.dictionary
+        ) else { throw FormattingError.declined }
+        return context.selectedText.isEmpty ? Typography.fit(result, after: context.textBefore) : result
+    }
+
+    private var formatter: ClaudeFormatter {
+        ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
     }
 }
