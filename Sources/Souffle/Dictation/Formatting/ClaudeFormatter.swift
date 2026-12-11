@@ -80,6 +80,7 @@ struct ClaudeFormatter: Sendable {
             "messages": [["role": "user", "content": userMessage]],
         ]
         if model.acceptsServerFallback { body["fallbacks"] = "default" }
+        if model.allowsDisablingThinking { body["thinking"] = ["type": "disabled"] }
         return body
     }
 

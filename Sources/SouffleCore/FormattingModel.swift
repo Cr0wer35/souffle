@@ -17,6 +17,12 @@ public enum FormattingModel: String, CaseIterable, Sendable {
         self == .careful
     }
 
+    /// Haiku accepte de ne pas réfléchir avant de répondre (effort bas) : pour réécrire une phrase dictée,
+    /// la réflexion coûte du temps sans gain visible. Opus refuse de la couper.
+    public var allowsDisablingThinking: Bool {
+        self == .fast
+    }
+
     public var label: String {
         switch self {
         case .fast: "Rapide (Haiku)"

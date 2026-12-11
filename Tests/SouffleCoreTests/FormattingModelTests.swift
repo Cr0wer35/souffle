@@ -16,3 +16,12 @@ struct FormattingModelTests {
         #expect(FormattingModel.careful.acceptsServerFallback)
     }
 }
+
+@Suite("FormattingModel thinking")
+struct FormattingModelThinkingTests {
+    @Test("Thinking is turned off only for Haiku, which accepts it at low effort")
+    func thinking() {
+        #expect(FormattingModel.fast.allowsDisablingThinking)
+        #expect(!FormattingModel.careful.allowsDisablingThinking)
+    }
+}
