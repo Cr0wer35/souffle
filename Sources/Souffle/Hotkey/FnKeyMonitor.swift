@@ -12,12 +12,17 @@ final class FnKeyMonitor {
     /// Réglage de secours : `defaults write com.cr0wer35.souffle hotkeyDisabled -bool true`
     private static let disabledKey = "hotkeyDisabled"
     private static let pollInterval: Duration = .milliseconds(50)
+    /// Un relâchement de fn n'est « manqué » qu'après ce délai sans événement : avant, il peut simplement
+    /// être en attente derrière un thread principal occupé.
+    private static let missedReleaseGrace: Double = 0.3
 
     private let onActions: ([FnStateMachine.Action]) -> Void
     private var machine = FnStateMachine()
     private var monitors: [Any] = []
     private var fnDown = false
     private var watchTask: Task<Void, Never>?
+    /// Premier instant où fn a été vu relâché par l'état réel du clavier sans événement reçu.
+    private var releaseSeenAt: Double?
 
     init(onActions: @escaping ([FnStateMachine.Action]) -> Void) {
         self.onActions = onActions
@@ -75,6 +80,8 @@ final class FnKeyMonitor {
         case .flagsChanged where event.keyCode == Self.functionKeyCode:
             setFn(down: event.modifierFlags.contains(.function), at: event.timestamp)
         case .keyDown:
+            // Le Cmd+V envoyé par Souffle pour coller n'est pas une frappe de l'utilisateur.
+            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == PasteInserter.syntheticEventMarker { return }
             // fn utilisé comme modificateur (fn+Suppr, fn+flèche) ou frappe juste après un tap.
             emit(machine.otherKeyPressed())
             watchIfNeeded()
@@ -84,6 +91,7 @@ final class FnKeyMonitor {
     }
 
     private func setFn(down: Bool, at time: Double) {
+        releaseSeenAt = nil
         guard down != fnDown else { return }
         fnDown = down
         emit(down ? machine.fnDown(at: time) : machine.fnUp(at: time))
@@ -103,9 +111,16 @@ final class FnKeyMonitor {
                 // Même horloge que NSEvent.timestamp : secondes depuis le démarrage du Mac.
                 let now = ProcessInfo.processInfo.systemUptime
                 if self.fnDown, !NSEvent.modifierFlags.contains(.function) {
-                    Log.hotkey.notice("fn release not received, recovered from the modifier state")
-                    self.setFn(down: false, at: now)
-                    return
+                    let seenAt = self.releaseSeenAt ?? now
+                    self.releaseSeenAt = seenAt
+                    if now - seenAt >= Self.missedReleaseGrace {
+                        Log.hotkey.notice("fn release not received, recovered from the modifier state")
+                        // Daté au moment où le relâchement a été observé, pas à la fin du délai.
+                        self.setFn(down: false, at: seenAt)
+                        return
+                    }
+                } else {
+                    self.releaseSeenAt = nil
                 }
                 self.emit(self.machine.tick(at: now))
             }
@@ -114,6 +129,7 @@ final class FnKeyMonitor {
 
     private func resetTracking() {
         fnDown = false
+        releaseSeenAt = nil
         watchTask?.cancel()
         watchTask = nil
     }

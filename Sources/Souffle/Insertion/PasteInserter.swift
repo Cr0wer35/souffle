@@ -4,6 +4,10 @@ import Carbon
 /// Insère du texte au curseur : presse-papier + Cmd+V synthétique, puis restauration du presse-papier.
 @MainActor
 enum PasteInserter {
+    /// Signe les événements clavier envoyés par Souffle (champ `eventSourceUserData`), pour que la
+    /// détection de fn ignore son propre Cmd+V au lieu de le prendre pour une frappe de l'utilisateur.
+    static let syntheticEventMarker: Int64 = 0x534F_5546 // « SOUF »
+
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
 
@@ -57,6 +61,8 @@ enum PasteInserter {
         let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         down?.flags = .maskCommand
         up?.flags = .maskCommand
+        down?.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        up?.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
         down?.post(tap: .cgAnnotatedSessionEventTap)
         up?.post(tap: .cgAnnotatedSessionEventTap)
     }
