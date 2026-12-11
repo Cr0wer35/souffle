@@ -3,18 +3,13 @@ import SwiftUI
 
 @MainActor
 final class SettingsWindowController {
-    private var window: NSWindow?
+    private var window: AppWindow?
 
     func show() {
         if window == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(form: SettingsForm())))
-            window.title = "Souffle"
-            window.styleMask = [.titled, .closable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            self.window = window
+            window = AppWindow(title: "Souffle", rootView: SettingsView(form: SettingsForm()))
         }
-        window?.bringToFront()
+        window?.show()
     }
 }
 

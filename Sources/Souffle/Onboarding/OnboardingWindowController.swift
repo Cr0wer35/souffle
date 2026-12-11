@@ -1,23 +1,16 @@
 import AppKit
-import SwiftUI
 
 @MainActor
 final class OnboardingWindowController {
-    private var window: NSWindow?
+    private var window: AppWindow?
 
     func show() {
         if window == nil {
             let model = OnboardingModel()
-            let window = NSWindow(contentViewController: NSHostingController(rootView: OnboardingView(model: model)))
-            window.title = "Bienvenue dans Souffle"
-            window.styleMask = [.titled, .closable, .fullSizeContentView]
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.isReleasedWhenClosed = false
-            window.center()
+            let window = AppWindow(title: "Bienvenue dans Souffle", transparentTitlebar: true, rootView: OnboardingView(model: model))
             model.onFinish = { [weak window] in window?.close() }
             self.window = window
         }
-        window?.bringToFront()
+        window?.show()
     }
 }

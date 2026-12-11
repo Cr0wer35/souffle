@@ -1,0 +1,55 @@
+import AppKit
+import SwiftUI
+
+/// Fenêtre de Souffle (onboarding, réglages).
+/// Souffle vit dans la barre des menus ; tant qu'une de ses fenêtres est ouverte, il apparaît
+/// aussi dans le Dock et dans ⌘Tab, puis y disparaît à la fermeture.
+@MainActor
+final class AppWindow: NSObject, NSWindowDelegate {
+    private let window: NSWindow
+    private var hasBeenPositioned = false
+
+    init<Content: View>(title: String, transparentTitlebar: Bool = false, rootView: Content) {
+        let hosting = NSHostingController(rootView: rootView)
+        hosting.sizingOptions = .preferredContentSize
+        window = NSWindow(contentViewController: hosting)
+        super.init()
+
+        window.title = title
+        window.styleMask = [.titled, .closable]
+        if transparentTitlebar {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        window.isReleasedWhenClosed = false
+        window.delegate = self
+        // La taille vient du contenu SwiftUI : on l'applique avant de centrer, sinon la fenêtre
+        // est centrée à sa taille initiale puis s'agrandit vers la droite et le bas.
+        window.setContentSize(hosting.view.fittingSize)
+    }
+
+    func show() {
+        NSApp.setActivationPolicy(.regular)
+        if !hasBeenPositioned {
+            window.center()
+            hasBeenPositioned = true
+        }
+        // Depuis macOS 14, une app lancée sans clic de l'utilisateur ne passe pas au premier plan
+        // avec activate() seul : orderFrontRegardless() place quand même la fenêtre devant.
+        window.orderFrontRegardless()
+        window.makeKey()
+        NSApp.activate()
+    }
+
+    func close() {
+        window.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        let othersVisible = NSApp.windows.contains { $0 !== window && $0.isVisible && $0.canBecomeMain }
+        if !othersVisible {
+            NSApp.setActivationPolicy(.accessory)
+        }
+    }
+}
