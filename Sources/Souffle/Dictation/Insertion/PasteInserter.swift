@@ -28,12 +28,16 @@ enum PasteInserter {
         await waitForModifiersReleased()
         postShortcut(character: "v")
 
-        try? await Task.sleep(for: restoreDelay)
-        // On ne restaure que si personne n'a copié autre chose entre-temps.
-        guard pasteboard.changeCount == ourChangeCount else { return }
-        pasteboard.clearContents()
-        if !snapshot.isEmpty {
-            pasteboard.writeObjects(snapshot)
+        // Le texte est collé : on rend la main tout de suite (coche, délai mesuré) et on restaure
+        // le presse-papier plus tard, quand l'app a lu son contenu.
+        Task { @MainActor in
+            try? await Task.sleep(for: restoreDelay)
+            // On ne restaure que si personne n'a copié autre chose entre-temps.
+            guard pasteboard.changeCount == ourChangeCount else { return }
+            pasteboard.clearContents()
+            if !snapshot.isEmpty {
+                pasteboard.writeObjects(snapshot)
+            }
         }
     }
 
