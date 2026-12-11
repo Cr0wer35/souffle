@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    # macos-latest = macOS 26 on Apple Silicon, Xcode 26.x by default (Swift Testing included).
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: swift --version
+
+      - name: Test (SouffleCore)
+        run: ./scripts/test.sh
+
+      - name: Release build
+        run: swift build --build-system native -c release
