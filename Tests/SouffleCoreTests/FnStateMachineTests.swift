@@ -11,8 +11,18 @@ struct FnStateMachineTests {
     func pushToTalk() {
         var fn = machine()
         #expect(fn.fnDown(at: 0) == [.start])
+        #expect(fn.tick(at: 0.1).isEmpty) // encore un tap possible : rien de visible
+        #expect(fn.tick(at: 0.3) == [.confirm]) // tenu au-delà d'un tap : c'est une dictée
+        #expect(fn.tick(at: 0.5).isEmpty) // confirmé une seule fois
         #expect(fn.fnUp(at: 1.2) == [.finish])
         #expect(!fn.isCapturing)
+    }
+
+    @Test("A hold released before any tick is confirmed and finished together")
+    func holdWithoutTick() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.fnUp(at: 1.2) == [.confirm, .finish])
     }
 
     @Test("A lone short tap cancels once the double-tap window expires")
@@ -20,7 +30,7 @@ struct FnStateMachineTests {
         var fn = machine()
         #expect(fn.fnDown(at: 0) == [.start])
         #expect(fn.fnUp(at: 0.1).isEmpty)
-        #expect(fn.isAwaitingSecondTap)
+        #expect(fn.needsTick)
         #expect(fn.tick(at: 0.3).isEmpty)
         #expect(fn.tick(at: 0.5) == [.cancel])
         #expect(!fn.isCapturing)
@@ -31,7 +41,7 @@ struct FnStateMachineTests {
         var fn = machine()
         #expect(fn.fnDown(at: 0) == [.start])
         #expect(fn.fnUp(at: 0.1).isEmpty)
-        #expect(fn.fnDown(at: 0.3) == [.lockHandsFree])
+        #expect(fn.fnDown(at: 0.3) == [.confirm, .lockHandsFree])
         #expect(fn.fnUp(at: 0.4).isEmpty)
         #expect(fn.isCapturing)
         #expect(fn.fnDown(at: 12) == [.finish])
@@ -47,7 +57,7 @@ struct FnStateMachineTests {
         _ = fn.fnDown(at: 0)
         _ = fn.fnUp(at: 0.1)
         #expect(fn.fnDown(at: 2) == [.cancel, .start])
-        #expect(fn.fnUp(at: 3) == [.finish])
+        #expect(fn.fnUp(at: 3) == [.confirm, .finish])
     }
 
     @Test("Duplicate events are ignored")

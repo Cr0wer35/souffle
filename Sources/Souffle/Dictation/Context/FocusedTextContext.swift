@@ -12,6 +12,8 @@ struct FocusedTextContext: Sendable {
     var textAfter = ""
     /// Champ mot de passe ou saisie sécurisée active : on n'y lit rien et on n'y colle rien.
     var isSecure = false
+    /// La lecture a dépassé son budget : on ne sait pas si le champ est sécurisé, il faudra revérifier.
+    var readTimedOut = false
 }
 
 /// Lit le champ focalisé via l'API d'accessibilité, hors du thread principal et dans un budget de temps :
@@ -26,24 +28,40 @@ enum FocusedTextReader {
         let base = FocusedTextContext(appName: app?.localizedName, bundleID: app?.bundleIdentifier)
         guard AXIsProcessTrusted() else { return base }
         let pid = app?.processIdentifier
+        var timedOut = base
+        timedOut.readTimedOut = true
+        let context = await race(budget: budget, fallback: timedOut) { readText(into: base, pid: pid) }
+        if context.readTimedOut { Log.dictation.notice("Context read over budget: dictation continues without context") }
+        return context
+    }
 
-        return await withCheckedContinuation { continuation in
+    /// Le champ focalisé est-il sécurisé ? `nil` si l'app n'a pas répondu dans le budget.
+    @MainActor
+    static func focusedFieldIsSecure(budget: Duration = .milliseconds(300)) async -> Bool? {
+        guard AXIsProcessTrusted() else { return nil }
+        let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        return await race(budget: budget, fallback: nil) { () -> Bool? in
+            if IsSecureEventInputEnabled() { return true }
+            return focusedElement(pid: pid).map(isSecure) ?? false
+        }
+    }
+
+    /// Lance `work` hors du thread principal et rend son résultat, ou `fallback` si le budget est dépassé.
+    /// L'appel AX qui traîne finit seul en arrière-plan (borné par le timeout de messagerie) ; son résultat est ignoré.
+    private static func race<T: Sendable>(budget: Duration, fallback: T, work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { continuation in
             let resumed = OSAllocatedUnfairLock(initialState: false)
-            // Le premier arrivé (lecture ou délai) répond ; l'autre est ignoré.
-            let finish: @Sendable (FocusedTextContext) -> Bool = { context in
+            let finish: @Sendable (T) -> Void = { value in
                 let first = resumed.withLock { done in
                     defer { done = true }
                     return !done
                 }
-                if first { continuation.resume(returning: context) }
-                return first
+                if first { continuation.resume(returning: value) }
             }
-            Task.detached(priority: .userInitiated) { _ = finish(readText(into: base, pid: pid)) }
+            Task.detached(priority: .userInitiated) { finish(work()) }
             Task.detached {
                 try? await Task.sleep(for: budget)
-                if finish(base) {
-                    Log.dictation.notice("Context read over budget: dictation continues without context")
-                }
+                finish(fallback)
             }
         }
     }

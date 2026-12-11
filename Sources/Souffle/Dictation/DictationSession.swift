@@ -1,0 +1,101 @@
+import AVFoundation
+import Foundation
+
+/// Une capture en cours : micro, porte audio, transcription en streaming, contexte lu en arrière-plan.
+/// La connexion de transcription s'ouvre dès l'appui ; l'audio n'y part qu'à l'ouverture de la porte.
+@MainActor
+struct DictationSession {
+    let id = UUID()
+    /// Lu en arrière-plan pendant que l'utilisateur parle ; attendu seulement à la mise en forme.
+    let context: Task<FocusedTextContext, Never>
+    let transcription: Task<String, Error>
+    var timeline = DictationTimeline()
+    private let audio: AudioCapture
+    private let gate: AudioGate
+
+    /// Raisons de ne pas démarrer, connues dès l'appui ; affichées seulement si l'appui est confirmé.
+    enum Refusal: Error {
+        case missingKeys, microphoneDenied, secureInput, microphoneUnavailable
+
+        var message: String {
+            switch self {
+            case .missingKeys: "Ajoutez vos clés API"
+            case .microphoneDenied: "Autorisez le micro"
+            case .secureInput: "Champ protégé : dictée désactivée"
+            case .microphoneUnavailable: "Micro indisponible"
+            }
+        }
+
+        /// La configuration guidée sait réparer ce cas.
+        var opensSetup: Bool { self == .missingKeys || self == .microphoneDenied }
+    }
+
+    /// Démarre la capture, ou dit pourquoi c'est impossible.
+    /// - `onLevel` : niveau du micro, appelé sur le thread audio.
+    /// - `onMicrophoneLost` : le micro a disparu et n'a pas pu être relancé.
+    static func start(
+        onLevel: @escaping @Sendable (Float) -> Void,
+        onMicrophoneLost: @escaping @Sendable () -> Void
+    ) -> Result<DictationSession, Refusal> {
+        guard Credentials.isComplete else { return .failure(.missingKeys) }
+        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return .failure(.microphoneDenied) }
+        // Saisie sécurisée active (champ mot de passe) : on n'ouvre ni le micro ni la connexion.
+        guard !PasteInserter.isSecureInputActive else { return .failure(.secureInput) }
+
+        let (stream, continuation) = AsyncStream<Data>.makeStream()
+        let gate = AudioGate(continuation: continuation)
+        let audio = AudioCapture()
+        do {
+            try audio.start(
+                onChunk: { chunk in
+                    gate.send(chunk.pcm)
+                    onLevel(chunk.level)
+                },
+                onFailure: onMicrophoneLost
+            )
+        } catch {
+            Log.audio.error("Microphone start failed: \(error.localizedDescription, privacy: .public)")
+            gate.finish()
+            return .failure(.microphoneUnavailable)
+        }
+
+        let transcriber = ElevenLabsTranscriber(
+            apiKey: Credentials.get(.transcription) ?? "",
+            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode
+        )
+        return .success(DictationSession(
+            context: Task { await FocusedTextReader.read() },
+            transcription: Task { try await transcriber.transcribe(audio: stream) },
+            audio: audio,
+            gate: gate
+        ))
+    }
+
+    private init(context: Task<FocusedTextContext, Never>, transcription: Task<String, Error>, audio: AudioCapture, gate: AudioGate) {
+        self.context = context
+        self.transcription = transcription
+        self.audio = audio
+        self.gate = gate
+    }
+
+    /// L'appui est une vraie dictée : l'audio retenu part, puis la suite en direct.
+    func confirm() {
+        gate.open()
+    }
+
+    /// Fin de la parole : plus de micro, l'audio déjà capturé est envoyé.
+    mutating func stopCapture() {
+        audio.stop()
+        gate.open()
+        gate.finish()
+        timeline.markReleased()
+    }
+
+    /// Abandon : plus de micro, rien de ce qui a été retenu n'est envoyé.
+    func discard() {
+        audio.stop()
+        gate.finish()
+        transcription.cancel()
+        context.cancel()
+    }
+}

@@ -98,16 +98,16 @@ final class FnKeyMonitor {
         watchIfNeeded()
     }
 
-    /// Tant que fn est tenu ou qu'un second tap est attendu, on vérifie toutes les 50 ms :
+    /// Tant que fn est tenu ou que la machine attend (maintien à confirmer, second tap), on vérifie toutes les 50 ms :
     /// - l'expiration de la fenêtre du double appui ;
     /// - l'état réel de fn, au cas où un relâchement n'a pas été reçu (saisie sécurisée, app qui capte tout).
     private func watchIfNeeded() {
         watchTask?.cancel()
-        guard fnDown || machine.isAwaitingSecondTap else { return }
+        guard fnDown || machine.needsTick else { return }
         watchTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pollInterval)
-                guard let self, self.fnDown || self.machine.isAwaitingSecondTap else { return }
+                guard let self, self.fnDown || self.machine.needsTick else { return }
                 // Même horloge que NSEvent.timestamp : secondes depuis le démarrage du Mac.
                 let now = ProcessInfo.processInfo.systemUptime
                 if self.fnDown, !NSEvent.modifierFlags.contains(.function) {

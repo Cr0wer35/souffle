@@ -1,8 +1,11 @@
 import AppKit
-import AVFoundation
 import SouffleCore
 
-/// Orchestration d'une dictée : fn → micro + contexte + transcription en streaming → Claude → collage.
+/// Réagit aux actions de fn et montre l'état dans la pastille.
+/// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
+///
+/// Rien n'est montré ni envoyé avant `confirm` (maintien au-delà d'un tap, ou mains libres) :
+/// un tap sur Globe ou fn+Suppr ne fait apparaître ni pastille ni alerte, et aucun audio ne sort.
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
@@ -10,30 +13,19 @@ final class DictationController {
     private static let silenceThreshold: Float = 0.05
     /// Filet de sécurité si un relâchement de fn n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
-    /// fn utilisé avec une autre touche est annulé en quelques dizaines de ms : la pastille n'apparaît
-    /// qu'après ce délai, pour ne pas clignoter à chaque fn+Suppr.
-    private static let pillDelay: Duration = .milliseconds(120)
 
     private let openSettings: () -> Void
-    private let history: HistoryStore
+    private let pipeline: DictationPipeline
     private let pill = PillPanel()
     private lazy var hotkey = FnKeyMonitor { [weak self] actions in self?.handle(actions) }
     private var trustWatchdog: Task<Void, Never>?
-    private var session: Session?
 
-    /// Une dictée en cours. L'audio passe par un AsyncStream pour garder l'ordre des morceaux.
-    private struct Session {
-        let id = UUID()
-        /// Lu en arrière-plan pendant que l'utilisateur parle ; attendu seulement à la mise en forme.
-        let context: Task<FocusedTextContext, Never>
-        let audio: AudioCapture
-        let continuation: AsyncStream<Data>.Continuation
-        let transcription: Task<String, Error>
-        var timeline = DictationTimeline()
-    }
+    /// Capture préparée à l'appui, ou raison du refus, en attente de confirmation.
+    private var session: DictationSession?
+    private var refusal: DictationSession.Refusal?
 
     init(history: HistoryStore, openSettings: @escaping () -> Void) {
-        self.history = history
+        pipeline = DictationPipeline(history: history)
         self.openSettings = openSettings
     }
 
@@ -68,100 +60,71 @@ final class DictationController {
     private func handle(_ actions: [FnStateMachine.Action]) {
         for action in actions {
             switch action {
-            case .start: begin()
-            case .lockHandsFree:
-                // Pas de dictée en cours (clés absentes, micro indisponible) : rien à verrouiller.
-                guard session != nil else {
-                    hotkey.endSession()
-                    return
-                }
-                pill.show(.listening(handsFree: true))
-            case .finish: end()
+            case .start: prepare()
+            case .confirm: confirm()
+            case .lockHandsFree: if session != nil { pill.show(.listening(handsFree: true)) }
+            case .finish: finish()
             case .cancel: cancel()
             }
         }
     }
 
-    // MARK: - Début
+    // MARK: - Appui
 
-    private func begin() {
-        guard session == nil else { return }
-        guard Credentials.isComplete else {
-            hotkey.endSession()
-            pill.flash(.warning("Ajoutez vos clés API"), for: .seconds(2))
-            openSettings()
-            return
-        }
-
-        guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-            hotkey.endSession()
-            pill.flash(.warning("Autorisez le micro"), for: .seconds(2))
-            openSettings()
-            return
-        }
-
-        // Saisie sécurisée active (champ mot de passe) : on n'ouvre ni le micro ni la connexion.
-        guard !PasteInserter.isSecureInputActive else {
-            hotkey.endSession()
-            Log.dictation.notice("Secure input on: dictation refused")
-            pill.flash(.warning("Champ protégé : dictée désactivée"), for: .seconds(2.5))
-            return
-        }
-
-        let context = Task { await FocusedTextReader.read() }
-        let (stream, continuation) = AsyncStream<Data>.makeStream()
-        let transcriber = ElevenLabsTranscriber(
-            apiKey: Credentials.get(.transcription) ?? "",
-            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode
-        )
-        // La connexion s'ouvre dès l'appui, en parallèle du micro.
-        let transcription = Task { try await transcriber.transcribe(audio: stream) }
-
-        let audio = AudioCapture()
+    /// Dès l'appui : on prépare tout, sans rien montrer ni envoyer.
+    private func prepare() {
+        guard session == nil, refusal == nil else { return }
         let pillModel = pill.model
-        do {
-            try audio.start { chunk in
-                continuation.yield(chunk.pcm)
-                Task { @MainActor in pillModel.push(level: chunk.level) }
-            }
-        } catch {
-            Log.audio.error("Microphone start failed: \(error.localizedDescription, privacy: .public)")
-            continuation.finish()
-            transcription.cancel()
-            context.cancel()
-            hotkey.endSession()
-            pill.flash(.warning("Micro indisponible"), for: .seconds(2))
+        let result = DictationSession.start(
+            onLevel: { level in Task { @MainActor in pillModel.push(level: level) } },
+            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } }
+        )
+        switch result {
+        case .success(let started):
+            session = started
+            pill.model.resetLevels()
+            Log.dictation.info("Dictation prepared")
+        case .failure(let reason):
+            refusal = reason
+        }
+    }
+
+    /// L'appui est une dictée : l'audio part, la pastille apparaît ; ou le refus est enfin expliqué.
+    private func confirm() {
+        if let refusal {
+            explain(refusal)
             return
         }
-
-        let session = Session(context: context, audio: audio, continuation: continuation, transcription: transcription)
-        self.session = session
+        guard let session else { return }
+        pill.show(.listening(handsFree: false))
         Log.dictation.info("Dictation started")
-        pill.model.resetLevels()
-        showPillIfStillListening(sessionID: session.id)
-        stopIfFieldIsSecure(sessionID: session.id, context: context)
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
+        openGateUnlessFieldIsSecure(session)
     }
 
-    private func showPillIfStillListening(sessionID: UUID) {
-        Task { @MainActor in
-            try? await Task.sleep(for: Self.pillDelay)
-            guard session?.id == sessionID else { return }
-            if case .listening = pill.model.phase { return } // déjà affichée (mains libres)
-            pill.show(.listening(handsFree: false))
-        }
+    private func explain(_ reason: DictationSession.Refusal) {
+        refusal = nil
+        hotkey.endSession()
+        Log.dictation.notice("Dictation refused: \(String(describing: reason), privacy: .public)")
+        pill.flash(.warning(reason.message), for: .seconds(2.5))
+        if reason.opensSetup { openSettings() }
     }
 
-    /// Le contexte (lu en arrière-plan) révèle un champ mot de passe : on coupe tout de suite,
-    /// avant que plus d'audio ne parte chez le fournisseur de transcription.
-    private func stopIfFieldIsSecure(sessionID: UUID, context: Task<FocusedTextContext, Never>) {
+    // MARK: - Pendant la dictée
+
+    /// L'audio ne part qu'une fois le contexte lu (300 ms au plus, l'audio est retenu entre-temps) :
+    /// pour un champ mot de passe, la dictée est annulée sans qu'aucun audio n'ait quitté le Mac.
+    private func openGateUnlessFieldIsSecure(_ session: DictationSession) {
         Task { @MainActor in
-            guard await context.value.isSecure, session?.id == sessionID else { return }
-            Log.dictation.notice("Secure field detected: dictation stopped")
-            cancel()
-            hotkey.endSession()
-            pill.flash(.warning("Champ protégé : dictée désactivée"), for: .seconds(2.5))
+            let isSecure = await session.context.value.isSecure
+            guard self.session?.id == session.id else { return }
+            if isSecure {
+                cancel()
+                explain(.secureInput)
+            } else {
+                session.confirm()
+            }
         }
     }
 
@@ -181,71 +144,53 @@ final class DictationController {
             try? await Task.sleep(for: Self.maximumSession)
             guard session?.id == sessionID else { return }
             Log.dictation.notice("Dictation stopped at the maximum duration")
-            end()
+            finish()
             hotkey.endSession()
         }
     }
 
+    /// Le micro a changé et n'a pas pu être relancé : on traite ce qui a été dit, et on le signale.
+    private func microphoneLost() {
+        guard session != nil else { return }
+        Log.audio.error("Microphone lost during dictation")
+        finish()
+        hotkey.endSession()
+        pill.flash(.warning("Micro déconnecté"), for: .seconds(2.5))
+    }
+
     // MARK: - Fin
 
-    /// Arrête la capture et jette tout (appui trop court, permission retirée, arrêt de l'app).
+    /// Abandon (tap isolé, fn+Suppr, permission retirée) : rien de ce qui a été retenu ne part.
     private func cancel() {
-        guard let session = takeSession() else { return }
-        session.transcription.cancel()
-        session.context.cancel()
+        refusal = nil
+        guard let session else { return }
+        self.session = nil
+        session.discard()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
     }
 
-    /// Arrête la capture et traite ce qui a été dit.
-    private func end() {
-        guard var session = takeSession() else { return }
-        session.timeline.markReleased()
+    /// Fin de la parole : on traite ce qui a été dit.
+    private func finish() {
+        if let refusal {
+            explain(refusal)
+            return
+        }
+        guard var session else { return }
+        self.session = nil
+        session.stopCapture()
         pill.show(.processing)
         Task { @MainActor in
-            await finish(session)
+            show(await pipeline.process(session))
         }
     }
 
-    private func takeSession() -> Session? {
-        guard let session else { return nil }
-        self.session = nil
-        session.audio.stop()
-        session.continuation.finish()
-        return session
-    }
-
-    private func finish(_ session: Session) async {
-        var timeline = session.timeline
-        do {
-            let transcript = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            timeline.markTranscribed()
-            guard !transcript.isEmpty else {
-                pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
-                return
-            }
-            // Champ mot de passe au départ, ou saisie sécurisée maintenant : rien ne part chez Claude, rien n'est collé.
-            let context = await session.context.value
-            guard !context.isSecure, !PasteInserter.isSecureInputActive else {
-                Log.dictation.notice("Secure field: nothing formatted or pasted")
-                pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
-                return
-            }
-            let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
-            let formatted = try await formatter.format(transcript: transcript, context: context)
-            timeline.markFormatted()
-            let text = Typography.fit(formatted, after: context.textBefore)
-
-            await PasteInserter.insert(text)
-            timeline.markPasted()
-            let words = text.split(whereSeparator: { $0.isWhitespace }).count
-            history.append(DictationRecord(date: Date(), appName: context.appName, words: words, latencyMs: timeline.afterReleaseMs))
-            Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
-            pill.flash(.inserted(words: words), for: .seconds(1.2))
-        } catch {
-            // Détail complet (cas et cause) dans les logs ; message court dans la pastille.
-            Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
-            pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+    private func show(_ outcome: DictationPipeline.Outcome) {
+        switch outcome {
+        case .pasted(let words): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
+        case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
+        case .failed(let error): pill.flash(.warning(error.localizedDescription), for: .seconds(3))
         }
     }
 }

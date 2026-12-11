@@ -4,10 +4,16 @@
 /// - Maintien : la dictée démarre à l'appui, se termine au relâchement (push-to-talk).
 /// - Appui court puis nouvel appui dans la fenêtre : mains libres ; l'appui suivant termine.
 /// - Appui court isolé : la dictée démarrée par précaution est annulée.
+///
+/// `start` arrive dès l'appui (pour ouvrir la connexion tôt), `confirm` seulement quand l'appui est
+/// sûr d'être une dictée : fn tenu au-delà d'un tap, ou mains libres verrouillé. Avant `confirm`,
+/// l'appelant ne doit rien montrer ni rien envoyer : un tap sur Globe ou fn+Suppr ne laisse aucune trace.
 public struct FnStateMachine: Sendable {
     public enum Action: Equatable, Sendable {
-        /// Démarrer la capture (dès l'appui, pour ouvrir la connexion au plus tôt).
+        /// Préparer la capture (dès l'appui, pour ouvrir la connexion au plus tôt), sans rien envoyer.
         case start
+        /// L'appui est une vraie dictée (maintien au-delà d'un tap) : montrer et envoyer.
+        case confirm
         /// Arrêter la capture et traiter ce qui a été dit.
         case finish
         /// Arrêter la capture et tout jeter.
@@ -30,7 +36,7 @@ public struct FnStateMachine: Sendable {
 
     enum State: Equatable {
         case idle
-        case pressed(since: Double)
+        case pressed(since: Double, confirmed: Bool)
         case awaitingSecondTap(releasedAt: Double)
         case handsFree
         /// Mains libres terminé par un appui : on ignore le relâchement qui suit.
@@ -44,10 +50,14 @@ public struct FnStateMachine: Sendable {
         self.timing = timing
     }
 
-    /// Vrai tant qu'un second tap est attendu : l'appelant doit alors appeler `tick` régulièrement.
-    public var isAwaitingSecondTap: Bool {
-        if case .awaitingSecondTap = state { return true }
-        return false
+    /// Vrai tant que le temps fait évoluer l'état (maintien à confirmer, second tap attendu) :
+    /// l'appelant doit alors appeler `tick` régulièrement.
+    public var needsTick: Bool {
+        switch state {
+        case .pressed(_, let confirmed): !confirmed
+        case .awaitingSecondTap: true
+        case .idle, .handsFree, .awaitingRelease: false
+        }
     }
 
     /// Une capture est en cours (quel que soit le mode).
@@ -61,15 +71,15 @@ public struct FnStateMachine: Sendable {
     public mutating func fnDown(at time: Double) -> [Action] {
         switch state {
         case .idle:
-            state = .pressed(since: time)
+            state = .pressed(since: time, confirmed: false)
             return [.start]
         case .awaitingSecondTap(let releasedAt):
             if time - releasedAt <= timing.doubleTapWindow {
                 state = .handsFree
-                return [.lockHandsFree]
+                return [.confirm, .lockHandsFree]
             }
             // Fenêtre dépassée sans tick : le premier tap est perdu, ce nouvel appui est un départ.
-            state = .pressed(since: time)
+            state = .pressed(since: time, confirmed: false)
             return [.cancel, .start]
         case .handsFree:
             state = .awaitingRelease
@@ -81,13 +91,13 @@ public struct FnStateMachine: Sendable {
 
     public mutating func fnUp(at time: Double) -> [Action] {
         switch state {
-        case .pressed(let since):
-            if time - since < timing.tapMaximum {
+        case .pressed(let since, let confirmed):
+            if !confirmed, time - since < timing.tapMaximum {
                 state = .awaitingSecondTap(releasedAt: time)
                 return []
             }
             state = .idle
-            return [.finish]
+            return confirmed ? [.finish] : [.confirm, .finish]
         case .awaitingRelease:
             state = .idle
             return []
@@ -112,13 +122,18 @@ public struct FnStateMachine: Sendable {
         }
     }
 
-    /// Fait expirer l'attente d'un second tap.
+    /// Confirme un maintien qui dépasse un tap, fait expirer l'attente d'un second tap.
     public mutating func tick(at time: Double) -> [Action] {
-        guard case .awaitingSecondTap(let releasedAt) = state, time - releasedAt > timing.doubleTapWindow else {
+        switch state {
+        case .pressed(let since, false) where time - since >= timing.tapMaximum:
+            state = .pressed(since: since, confirmed: true)
+            return [.confirm]
+        case .awaitingSecondTap(let releasedAt) where time - releasedAt > timing.doubleTapWindow:
+            state = .idle
+            return [.cancel]
+        default:
             return []
         }
-        state = .idle
-        return [.cancel]
     }
 
     /// Le suivi de fn s'arrête (permission retirée, arrêt de l'app) : toute capture en cours est annulée.
