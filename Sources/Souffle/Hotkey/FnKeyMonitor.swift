@@ -1,102 +1,88 @@
 import AppKit
-import CoreGraphics
+import SouffleCore
 
-/// Détecte fn maintenu (push-to-talk) et fn + espace (mains libres) via un CGEventTap.
-/// Le tap est ajouté à la run loop principale : ses rappels arrivent sur le main thread.
+/// Observe la touche fn sans jamais intercepter le clavier.
+///
+/// Moniteurs NSEvent passifs (global + local) sur `.flagsChanged` : macOS leur remet une copie des
+/// événements, de façon asynchrone. Un Souffle lent, bloqué ou arrêté ne peut donc pas retarder la
+/// frappe dans les autres apps. Pas de CGEventTap actif : c'est ce qui avait figé le clavier.
+/// Voir docs/plans/v1-hardening.md.
 @MainActor
 final class FnKeyMonitor {
-    enum Event {
-        case pressed
-        case released
-        case handsFreeLocked
-    }
+    private static let functionKeyCode: UInt16 = 63
+    /// Réglage de secours : `defaults write com.cr0wer35.souffle hotkeyDisabled -bool true`
+    private static let disabledKey = "hotkeyDisabled"
 
-    private static let functionKeyCode: Int64 = 63
-    private static let spaceKeyCode: Int64 = 49
-
-    private let onEvent: (Event) -> Void
-    private var tap: CFMachPort?
+    private let onActions: ([FnStateMachine.Action]) -> Void
+    private var machine = FnStateMachine()
+    private var globalMonitor: Any?
+    private var localMonitor: Any?
     private var fnDown = false
-    private var handsFree = false
+    private var tickTask: Task<Void, Never>?
 
-    init(onEvent: @escaping (Event) -> Void) {
-        self.onEvent = onEvent
+    init(onActions: @escaping ([FnStateMachine.Action]) -> Void) {
+        self.onActions = onActions
     }
 
-    /// Renvoie false si le tap n'a pas pu être créé (Accessibilité pas encore accordée).
-    @discardableResult
-    func start() -> Bool {
-        guard tap == nil else { return true }
-        let mask = (1 << CGEventType.flagsChanged.rawValue) | (1 << CGEventType.keyDown.rawValue)
-        let callback: CGEventTapCallBack = { _, type, event, refcon in
-            guard let refcon else { return Unmanaged.passUnretained(event) }
-            let monitor = Unmanaged<FnKeyMonitor>.fromOpaque(refcon).takeUnretainedValue()
-            // CGEvent n'est pas Sendable : on n'en passe que des valeurs au code isolé sur le main actor.
-            let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
-            let flags = event.flags
-            let swallow = MainActor.assumeIsolated { monitor.handle(type: type, keyCode: keyCode, flags: flags) }
-            return swallow ? nil : Unmanaged.passUnretained(event)
+    var isRunning: Bool { globalMonitor != nil }
+
+    /// Installe les moniteurs. Sans Accessibilité, macOS ne transmet pas les événements clavier : on n'installe rien.
+    func start() {
+        guard !isRunning else { return }
+        guard !UserDefaults.standard.bool(forKey: Self.disabledKey) else {
+            Log.hotkey.notice("Hotkey disabled by user default")
+            return
         }
-        guard let tap = CGEvent.tapCreate(
-            tap: .cgSessionEventTap,
-            place: .headInsertEventTap,
-            options: .defaultTap,
-            eventsOfInterest: CGEventMask(mask),
-            callback: callback,
-            userInfo: Unmanaged.passUnretained(self).toOpaque()
-        ) else { return false }
+        guard AXIsProcessTrusted() else { return }
 
-        let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
-        CGEvent.tapEnable(tap: tap, enable: true)
-        self.tap = tap
-        return true
-    }
-
-    /// Termine une dictée mains libres lancée par fn + espace.
-    func endHandsFree() {
-        handsFree = false
-    }
-
-    /// Renvoie true si l'événement doit être avalé (ne pas atteindre l'app cible).
-    private func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
-        switch type {
-        case .tapDisabledByTimeout, .tapDisabledByUserInput:
-            // macOS coupe un tap trop lent : on le réactive aussitôt.
-            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
-            return false
-        case .flagsChanged:
-            handleFlagsChanged(keyCode: keyCode, flags: flags)
-            return false
-        case .keyDown:
-            return handleKeyDown(keyCode: keyCode)
-        default:
-            return false
+        globalMonitor = NSEvent.addGlobalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
         }
+        // Le moniteur global ne voit pas les événements destinés à Souffle lui-même (onboarding, réglages).
+        localMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+            return event
+        }
+        Log.hotkey.info("Hotkey monitors installed")
     }
 
-    private func handleFlagsChanged(keyCode: Int64, flags: CGEventFlags) {
-        guard keyCode == Self.functionKeyCode else { return }
-        let isDown = flags.contains(.maskSecondaryFn)
+    /// Retire les moniteurs ; une dictée en cours est annulée.
+    func stop() {
+        guard isRunning else { return }
+        if let globalMonitor { NSEvent.removeMonitor(globalMonitor) }
+        if let localMonitor { NSEvent.removeMonitor(localMonitor) }
+        globalMonitor = nil
+        localMonitor = nil
+        fnDown = false
+        tickTask?.cancel()
+        emit(machine.reset())
+        Log.hotkey.info("Hotkey monitors removed")
+    }
+
+    private func handle(_ event: NSEvent) {
+        guard event.keyCode == Self.functionKeyCode else { return }
+        let isDown = event.modifierFlags.contains(.function)
         guard isDown != fnDown else { return }
         fnDown = isDown
+        emit(isDown ? machine.fnDown(at: event.timestamp) : machine.fnUp(at: event.timestamp))
+        scheduleTickIfNeeded()
+    }
 
-        if isDown {
-            if handsFree {
-                handsFree = false
-                onEvent(.released)
-            } else {
-                onEvent(.pressed)
+    /// Tant qu'un second tap est attendu, on vérifie l'expiration de la fenêtre.
+    private func scheduleTickIfNeeded() {
+        tickTask?.cancel()
+        guard machine.isAwaitingSecondTap else { return }
+        tickTask = Task { @MainActor [weak self] in
+            while let self, self.machine.isAwaitingSecondTap, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+                // Même horloge que NSEvent.timestamp : secondes depuis le démarrage du Mac.
+                self.emit(self.machine.tick(at: ProcessInfo.processInfo.systemUptime))
             }
-        } else if !handsFree {
-            onEvent(.released)
         }
     }
 
-    private func handleKeyDown(keyCode: Int64) -> Bool {
-        guard fnDown, !handsFree, keyCode == Self.spaceKeyCode else { return false }
-        handsFree = true
-        onEvent(.handsFreeLocked)
-        return true // l'espace ne doit pas arriver dans l'app cible
+    private func emit(_ actions: [FnStateMachine.Action]) {
+        guard !actions.isEmpty else { return }
+        onActions(actions)
     }
 }

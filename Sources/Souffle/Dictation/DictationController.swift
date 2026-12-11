@@ -1,49 +1,69 @@
 import AppKit
+import SouffleCore
 
 /// Orchestration d'une dictée : fn → micro + contexte + transcription en streaming → Claude → collage.
 @MainActor
 final class DictationController {
-    private static let minimumPress: Duration = .milliseconds(250)
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
     private static let silenceThreshold: Float = 0.01
+    /// Filet de sécurité si un relâchement de fn n'arrive jamais.
+    private static let maximumSession: Duration = .seconds(600)
 
     private let openSettings: () -> Void
     private let pill = PillPanel()
-    private lazy var hotkey = FnKeyMonitor { [weak self] event in self?.handle(event) }
-
+    private lazy var hotkey = FnKeyMonitor { [weak self] actions in self?.handle(actions) }
+    private var trustWatchdog: Task<Void, Never>?
     private var session: Session?
 
     /// Une dictée en cours. L'audio passe par un AsyncStream pour garder l'ordre des morceaux.
     private struct Session {
         let id = UUID()
-        let startedAt = ContinuousClock.now
         let context: FocusedTextContext
         let audio: AudioCapture
         let continuation: AsyncStream<Data>.Continuation
         let transcription: Task<String, Error>
-        var peakLevel: Float = 0
     }
 
     init(openSettings: @escaping () -> Void) {
         self.openSettings = openSettings
     }
 
+    /// Démarre l'écoute de fn, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
-        if !hotkey.start() {
-            // Le tap ne se crée qu'une fois l'Accessibilité accordée : on réessaie en silence.
-            Task { @MainActor in
-                while !hotkey.start() {
-                    try? await Task.sleep(for: .seconds(1))
-                }
+        hotkey.start()
+        trustWatchdog = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.syncHotkeyWithTrust()
             }
         }
     }
 
-    private func handle(_ event: FnKeyMonitor.Event) {
-        switch event {
-        case .pressed: begin()
-        case .handsFreeLocked: pill.show(.listening(handsFree: true))
-        case .released: end()
+    /// À l'arrêt de l'app : plus aucun moniteur, plus aucune capture.
+    func stop() {
+        trustWatchdog?.cancel()
+        hotkey.stop()
+        cancel()
+    }
+
+    private func syncHotkeyWithTrust() {
+        let trusted = Permissions.isAccessibilityTrusted
+        if trusted, !hotkey.isRunning {
+            hotkey.start()
+        } else if !trusted, hotkey.isRunning {
+            Log.permissions.notice("Accessibility no longer trusted: removing hotkey monitors")
+            hotkey.stop()
+        }
+    }
+
+    private func handle(_ actions: [FnStateMachine.Action]) {
+        for action in actions {
+            switch action {
+            case .start: begin()
+            case .lockHandsFree: pill.show(.listening(handsFree: true))
+            case .finish: end()
+            case .cancel: cancel()
+            }
         }
     }
 
@@ -74,6 +94,7 @@ final class DictationController {
                 Task { @MainActor in pillModel.push(level: chunk.level) }
             }
         } catch {
+            Log.audio.error("Microphone start failed: \(error.localizedDescription, privacy: .public)")
             continuation.finish()
             transcription.cancel()
             pill.flash(.warning("Micro indisponible"), for: .seconds(2))
@@ -82,9 +103,11 @@ final class DictationController {
 
         let session = Session(context: context, audio: audio, continuation: continuation, transcription: transcription)
         self.session = session
+        Log.dictation.info("Dictation started")
         pill.model.resetLevels()
         pill.show(.listening(handsFree: false))
         watchForSilentMicrophone(sessionID: session.id)
+        enforceMaximumDuration(sessionID: session.id)
     }
 
     private func watchForSilentMicrophone(sessionID: UUID) {
@@ -92,30 +115,46 @@ final class DictationController {
             try? await Task.sleep(for: Self.silenceCheckDelay)
             guard session?.id == sessionID else { return }
             if pill.model.levels.allSatisfy({ $0 < Self.silenceThreshold }) {
+                Log.audio.notice("Microphone silent after 1.5 s")
                 pill.show(.warning("Micro silencieux"))
             }
         }
     }
 
+    private func enforceMaximumDuration(sessionID: UUID) {
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.maximumSession)
+            guard session?.id == sessionID else { return }
+            Log.dictation.notice("Dictation stopped at the maximum duration")
+            end()
+        }
+    }
+
     // MARK: - Fin
 
+    /// Arrête la capture et jette tout (appui trop court, permission retirée, arrêt de l'app).
+    private func cancel() {
+        guard let session = takeSession() else { return }
+        session.transcription.cancel()
+        Log.dictation.info("Dictation cancelled")
+        pill.show(.hidden)
+    }
+
+    /// Arrête la capture et traite ce qui a été dit.
     private func end() {
-        guard let session else { return }
-        self.session = nil
-        hotkey.endHandsFree()
-        session.audio.stop()
-        session.continuation.finish()
-
-        if ContinuousClock.now - session.startedAt < Self.minimumPress {
-            session.transcription.cancel()
-            pill.show(.hidden)
-            return
-        }
-
+        guard let session = takeSession() else { return }
         pill.show(.processing)
         Task { @MainActor in
             await finish(session)
         }
+    }
+
+    private func takeSession() -> Session? {
+        guard let session else { return nil }
+        self.session = nil
+        session.audio.stop()
+        session.continuation.finish()
+        return session
     }
 
     private func finish(_ session: Session) async {
@@ -130,9 +169,11 @@ final class DictationController {
             let text = Typography.fit(formatted, after: session.context.textBefore)
 
             await PasteInserter.insert(text)
-            let words = text.split(whereSeparator: \.isWhitespace).count
+            let words = text.split(whereSeparator: { $0.isWhitespace }).count
+            Log.dictation.info("Dictation pasted (\(words, privacy: .public) words)")
             pill.flash(.inserted(words: words), for: .seconds(1.2))
         } catch {
+            Log.dictation.error("Dictation failed: \(error.localizedDescription, privacy: .public)")
             pill.flash(.warning(error.localizedDescription), for: .seconds(3))
         }
     }

@@ -13,9 +13,9 @@ enum AppFont {
         CTFontManagerRegisterFontURLs(urls as CFArray, .process, true, nil)
     }
 
-    static var isAvailable: Bool {
-        NSFontManager.shared.availableFontFamilies.contains(family)
-    }
+    /// Calculé une seule fois, au premier usage (après registerBundledFonts au lancement) :
+    /// availableFontFamilies est coûteux et était appelé à chaque texte affiché.
+    static let isAvailable: Bool = NSFontManager.shared.availableFontFamilies.contains(family)
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         isAvailable ? .custom(family, size: size).weight(weight) : .system(size: size, weight: weight)

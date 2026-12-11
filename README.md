@@ -1,6 +1,6 @@
 # Souffle
 
-Voice typing for macOS. Hold `fn`, speak, release: the text is formatted for the app you are in and pasted at the cursor.
+Voice typing for macOS. Hold `fn`, speak, release: the text is formatted for the app you are in and pasted at the cursor. Double-tap `fn` for hands-free, press it once more to finish.
 Optional correction mode for what you type on the keyboard: ghost-text suggestions accepted with `Tab`, and an on-demand polish of a selection.
 
 Status: V1 in progress. Codename, may change.
@@ -13,7 +13,7 @@ Mock-ups (Claude Design canvas): https://claude.ai/artifact/KbwC7KK16FmENcbZyvb3
 
 | Step | Choice |
 |---|---|
-| Trigger | `fn` held = push-to-talk, `fn` + `space` = hands-free (CGEventTap) |
+| Trigger | `fn` held = push-to-talk, double-tap `fn` = hands-free. Passive `NSEvent` monitors: Souffle never intercepts the keyboard |
 | Audio | AVAudioEngine, 16 kHz mono PCM, streamed while you speak |
 | Transcription | Cloud, streaming, bring-your-own-key |
 | Formatting | Claude (Anthropic API, bring-your-own-key), tone per app category |
@@ -32,6 +32,12 @@ open dist/Souffle.app
 ```
 
 On first launch: grant Microphone and Accessibility, then paste an ElevenLabs key (transcription) and an Anthropic key (formatting) in Settings. Keys stay in the Keychain.
+
+## Test
+
+```sh
+./scripts/test.sh          # Swift Testing suites (SouffleCore), Command Line Tools only
+```
 
 ## Share it
 

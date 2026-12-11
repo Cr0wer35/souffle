@@ -18,4 +18,21 @@ enum Permissions {
             NSWorkspace.shared.open(url)
         }
     }
+
+    /// Efface l'entrée Accessibilité de Souffle puis la redemande. Sert quand l'interrupteur est activé
+    /// dans Réglages mais ne s'applique pas : l'entrée a été créée pour une version signée autrement.
+    /// Sans risque : Souffle n'intercepte pas le clavier, il ne fait qu'écouter fn.
+    static func repairAccessibility() {
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", Bundle.main.bundleIdentifier ?? "com.cr0wer35.souffle"]
+        do {
+            try reset.run()
+            reset.waitUntilExit()
+            Log.permissions.notice("Accessibility entry reset (status \(reset.terminationStatus, privacy: .public))")
+        } catch {
+            Log.permissions.error("tccutil failed: \(error.localizedDescription, privacy: .public)")
+        }
+        requestAccessibility()
+    }
 }

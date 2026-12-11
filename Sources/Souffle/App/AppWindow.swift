@@ -11,7 +11,9 @@ final class AppWindow: NSObject, NSWindowDelegate {
 
     init<Content: View>(title: String, transparentTitlebar: Bool = false, rootView: Content) {
         let hosting = NSHostingController(rootView: rootView)
-        hosting.sizingOptions = .preferredContentSize
+        // Taille fixe, calculée une fois : suivre la taille préférée du contenu relançait une mise en page
+        // de toute la fenêtre à chaque image d'animation (jusqu'à 120 par seconde).
+        hosting.sizingOptions = []
         window = NSWindow(contentViewController: hosting)
         super.init()
 

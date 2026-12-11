@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Observation
+import SouffleCore
 
 /// État de l'onboarding. Les permissions sont relues chaque seconde : pas besoin de relancer l'app.
 @MainActor
@@ -23,7 +24,7 @@ final class OnboardingModel {
             case .microphone: "Pour entendre votre voix"
             case .accessibility: "Pour écrire partout"
             case .keys: "Transcription et mise en forme"
-            case .tryIt: "fn maintenu"
+            case .tryIt: "fn maintenu ou double appui"
             }
         }
     }
@@ -38,6 +39,11 @@ final class OnboardingModel {
     var tryText = ""
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
+    /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.
+    var showAccessibilityRepair = false
+    @ObservationIgnored private var accessibilityRequestedAt: Date?
+    private static let repairDelay: TimeInterval = 8
+
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
 
@@ -51,34 +57,17 @@ final class OnboardingModel {
             || !Credentials.isComplete
     }
 
-    enum KeyKind {
-        case transcription, anthropic
-
-        /// Page où l'utilisateur crée cette clé.
-        var creationURL: URL {
-            switch self {
-            case .transcription: URL(string: "https://elevenlabs.io/app/developers/api-keys")!
-            case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
-            }
-        }
-
-        /// Reconnaît une clé à son préfixe : `sk-ant-` pour Anthropic, `sk_` pour ElevenLabs.
-        init?(recognizing key: String) {
-            if key.hasPrefix("sk-ant-") { self = .anthropic } else if key.hasPrefix("sk_") { self = .transcription } else { return nil }
-        }
-    }
-
     /// Message après un collage : quelle clé a été reconnue, ou pourquoi rien n'a été collé.
     var pasteFeedback: String?
 
-    var transcriptionKeyValid: Bool { KeyKind(recognizing: transcriptionKey.trimmed) == .transcription }
-    var anthropicKeyValid: Bool { KeyKind(recognizing: anthropicKey.trimmed) == .anthropic }
+    var transcriptionKeyValid: Bool { APIKeyKind(recognizing: transcriptionKey) == .transcription }
+    var anthropicKeyValid: Bool { APIKeyKind(recognizing: anthropicKey) == .anthropic }
     var keysComplete: Bool { transcriptionKeyValid && anthropicKeyValid }
 
     /// Colle la clé du presse-papiers dans le bon champ, quel que soit l'ordre choisi par l'utilisateur.
     func pasteKeyFromClipboard() {
         let key = NSPasteboard.general.string(forType: .string)?.trimmed ?? ""
-        switch KeyKind(recognizing: key) {
+        switch APIKeyKind(recognizing: key) {
         case .transcription:
             transcriptionKey = key
             pasteFeedback = "Clé ElevenLabs ajoutée."
@@ -90,8 +79,12 @@ final class OnboardingModel {
         }
     }
 
-    func openCreationPage(for kind: KeyKind) {
-        NSWorkspace.shared.open(kind.creationURL)
+    func openCreationPage(for kind: APIKeyKind) {
+        let url = switch kind {
+        case .transcription: URL(string: "https://elevenlabs.io/app/developers/api-keys")!
+        case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
+        }
+        NSWorkspace.shared.open(url)
     }
 
     func isDone(_ step: Step) -> Bool {
@@ -132,6 +125,17 @@ final class OnboardingModel {
         }
     }
 
+    func requestAccessibility() {
+        accessibilityRequestedAt = Date()
+        Permissions.requestAccessibility()
+    }
+
+    func repairAccessibility() {
+        accessibilityRequestedAt = Date()
+        showAccessibilityRepair = false
+        Permissions.repairAccessibility()
+    }
+
     func saveKeys() {
         Credentials.set(transcriptionKey, for: .transcription)
         Credentials.set(anthropicKey, for: .anthropic)
@@ -156,9 +160,18 @@ final class OnboardingModel {
     private func refresh() {
         let microphoneWasGranted = microphoneGranted
         let accessibilityWasGranted = accessibilityGranted
-        microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        accessibilityGranted = Permissions.isAccessibilityTrusted
-        globeWarning = Self.globeKeyWarning()
+        // N'affecter que ce qui change : @Observable notifie même à valeur égale,
+        // et l'onboarding entier se redessinait chaque seconde.
+        let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let accessibility = Permissions.isAccessibilityTrusted
+        let globe = Self.globeKeyWarning()
+        if microphone != microphoneGranted { microphoneGranted = microphone }
+        if accessibility != accessibilityGranted { accessibilityGranted = accessibility }
+        if globe != globeWarning { globeWarning = globe }
+
+        let needsRepair = !accessibility
+            && (accessibilityRequestedAt.map { Date().timeIntervalSince($0) > Self.repairDelay } ?? false)
+        if needsRepair != showAccessibilityRepair { showAccessibilityRepair = needsRepair }
 
         // Une permission vient d'être accordée sur l'étape affichée : on célèbre puis on avance seul.
         if !microphoneWasGranted, microphoneGranted, step == .microphone { completeAndAdvance(.microphone) }

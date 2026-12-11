@@ -78,6 +78,7 @@ private struct AccessibilityStep: View {
                        text: "Pour lire le texte autour du curseur et y coller le résultat. Un clic, puis activez Souffle dans la liste.")
             HStack(alignment: .top, spacing: 28) {
                 SettingsIllustration(granted: model.accessibilityGranted)
+                    .animation(.spring(duration: 0.4), value: model.showAccessibilityRepair)
                 VStack(alignment: .leading, spacing: 16) {
                     if model.accessibilityGranted {
                         Label("Accessibilité accordée", systemImage: "checkmark.circle.fill")
@@ -85,8 +86,17 @@ private struct AccessibilityStep: View {
                             .foregroundStyle(Theme.lime700)
                             .symbolEffect(.bounce, value: model.accessibilityGranted)
                     } else {
-                        Button("Autoriser l’Accessibilité") { Permissions.requestAccessibility() }
+                        Button("Autoriser l’Accessibilité", action: model.requestAccessibility)
                             .buttonStyle(PrimaryButtonStyle())
+                        if model.showAccessibilityRepair {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text("Souffle est activé mais macOS ne l’applique pas encore ?")
+                                    .font(AppFont.font(13, .semibold))
+                                Button("Réparer l’autorisation", action: model.repairAccessibility)
+                                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                            }
+                            .transition(.move(edge: .top).combined(with: .opacity))
+                        }
                         Text("Souffle n’apparaît pas dans la liste ? Glissez-le dedans :")
                             .font(AppFont.font(13))
                             .foregroundStyle(Theme.secondaryText)
@@ -147,7 +157,7 @@ private struct TryStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             StepHeader(step: .tryIt, title: "Maintenez fn et parlez",
-                       text: "Relâchez quand vous avez fini : le texte arrive là où se trouve le curseur. Pour une dictée longue, fn + espace verrouille l’écoute.")
+                       text: "Relâchez quand vous avez fini : le texte arrive là où se trouve le curseur. Pour une dictée longue, appuyez deux fois sur fn, puis une fois pour terminer.")
             HStack(spacing: 20) {
                 PressingKeycap()
                 PillPreview()
@@ -440,7 +450,8 @@ private struct PressingKeycap: View {
 /// Aperçu de la pastille en écoute : barres animées en continu.
 private struct PillPreview: View {
     var body: some View {
-        TimelineView(.animation) { context in
+        // 30 images par seconde suffisent pour ces barres ; le rythme de l'écran (jusqu'à 120) coûte pour rien.
+        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
             let time = context.date.timeIntervalSinceReferenceDate
             HStack(spacing: 3) {
                 ForEach(0..<14, id: \.self) { index in
