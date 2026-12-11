@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SouffleCore
 
 /// Met en forme la transcription brute avec Claude (API Messages, HTTP direct : pas de SDK Swift officiel).
@@ -34,8 +35,23 @@ struct ClaudeFormatter: Sendable {
         [style.instruction, tone?.instruction].compactMap { $0 }.joined(separator: " ")
     }
 
+    /// L'API a refusé une requête sans réflexion : on ne la coupe plus jusqu'au prochain lancement.
+    private static let thinkingCannotBeDisabled = OSAllocatedUnfairLock(initialState: false)
+
     /// Envoie la requête ; renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
     private func send(system: String, userMessage: String) async throws -> String? {
+        let disablesThinking = model.allowsDisablingThinking && !Self.thinkingCannotBeDisabled.withLock { $0 }
+        do {
+            return try await send(system: system, userMessage: userMessage, disablesThinking: disablesThinking)
+        } catch let error as FormattingError where disablesThinking && error.mentionsThinking {
+            // Filet de sécurité : un réglage refusé par l'API ne doit jamais bloquer la dictée.
+            Log.dictation.error("Thinking cannot be disabled for this model, retrying with it")
+            Self.thinkingCannotBeDisabled.withLock { $0 = true }
+            return try await send(system: system, userMessage: userMessage, disablesThinking: false)
+        }
+    }
+
+    private func send(system: String, userMessage: String, disablesThinking: Bool) async throws -> String? {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
 
         var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
@@ -47,7 +63,9 @@ struct ClaudeFormatter: Sendable {
         if model.acceptsServerFallback {
             request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body(system: system, userMessage: userMessage))
+        request.httpBody = try JSONSerialization.data(
+            withJSONObject: body(system: system, userMessage: userMessage, disablesThinking: disablesThinking)
+        )
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -71,7 +89,7 @@ struct ClaudeFormatter: Sendable {
         return text.isEmpty ? nil : text
     }
 
-    private func body(system: String, userMessage: String) -> [String: Any] {
+    private func body(system: String, userMessage: String, disablesThinking: Bool) -> [String: Any] {
         var body: [String: Any] = [
             "model": model.rawValue,
             "max_tokens": 8000,
@@ -80,7 +98,7 @@ struct ClaudeFormatter: Sendable {
             "messages": [["role": "user", "content": userMessage]],
         ]
         if model.acceptsServerFallback { body["fallbacks"] = "default" }
-        if model.allowsDisablingThinking { body["thinking"] = ["type": "disabled"] }
+        if disablesThinking { body["thinking"] = ["type": "disabled"] }
         return body
     }
 
@@ -140,9 +158,11 @@ enum FormattingError: LocalizedError {
     case overloaded
     case declined
     case server(status: Int)
+    case invalidRequest(message: String)
 
     init(status: Int, message: String) {
         switch status {
+        case 400 where message.localizedCaseInsensitiveContains("thinking"): self = .invalidRequest(message: message)
         case 401, 403: self = .keyRejected
         case 400 where message.localizedCaseInsensitiveContains("credit"): self = .noCredit
         case 429, 529: self = .overloaded
@@ -157,7 +177,15 @@ enum FormattingError: LocalizedError {
         case .noCredit: "Crédit Anthropic épuisé"
         case .overloaded: "Claude surchargé, réessayez"
         case .declined: "Claude n’a pas suivi cette consigne"
-        case .server: "Erreur de mise en forme"
+        case .server, .invalidRequest: "Erreur de mise en forme"
         }
+    }
+}
+
+extension FormattingError {
+    /// Requête refusée à cause du réglage de réflexion.
+    var mentionsThinking: Bool {
+        if case .invalidRequest = self { return true }
+        return false
     }
 }
