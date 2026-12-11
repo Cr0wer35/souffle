@@ -98,6 +98,14 @@ final class DictationController {
             return
         }
 
+        // Saisie sécurisée active (champ mot de passe) : on n'ouvre ni le micro ni la connexion.
+        guard !PasteInserter.isSecureInputActive else {
+            hotkey.endSession()
+            Log.dictation.notice("Secure input on: dictation refused")
+            pill.flash(.warning("Champ protégé : dictée désactivée"), for: .seconds(2.5))
+            return
+        }
+
         let context = Task { await FocusedTextReader.read() }
         let (stream, continuation) = AsyncStream<Data>.makeStream()
         let transcriber = ElevenLabsTranscriber(
@@ -129,6 +137,7 @@ final class DictationController {
         Log.dictation.info("Dictation started")
         pill.model.resetLevels()
         showPillIfStillListening(sessionID: session.id)
+        stopIfFieldIsSecure(sessionID: session.id, context: context)
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
     }
@@ -139,6 +148,18 @@ final class DictationController {
             guard session?.id == sessionID else { return }
             if case .listening = pill.model.phase { return } // déjà affichée (mains libres)
             pill.show(.listening(handsFree: false))
+        }
+    }
+
+    /// Le contexte (lu en arrière-plan) révèle un champ mot de passe : on coupe tout de suite,
+    /// avant que plus d'audio ne parte chez le fournisseur de transcription.
+    private func stopIfFieldIsSecure(sessionID: UUID, context: Task<FocusedTextContext, Never>) {
+        Task { @MainActor in
+            guard await context.value.isSecure, session?.id == sessionID else { return }
+            Log.dictation.notice("Secure field detected: dictation stopped")
+            cancel()
+            hotkey.endSession()
+            pill.flash(.warning("Champ protégé : dictée désactivée"), for: .seconds(2.5))
         }
     }
 
