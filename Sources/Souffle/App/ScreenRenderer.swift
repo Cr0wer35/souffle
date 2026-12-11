@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 enum ScreenRenderer {
     static func render(to directory: URL) throws {
+        Credentials.disableKeychainForTools()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let keys = APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "")
         // Fichier et réglages jetables : le rendu ne touche jamais l'historique ni les préférences réels.
