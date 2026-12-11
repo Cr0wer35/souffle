@@ -8,6 +8,9 @@ final class DictationController {
     private static let silenceThreshold: Float = 0.01
     /// Filet de sécurité si un relâchement de fn n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
+    /// fn utilisé avec une autre touche est annulé en quelques dizaines de ms : la pastille n'apparaît
+    /// qu'après ce délai, pour ne pas clignoter à chaque fn+Suppr.
+    private static let pillDelay: Duration = .milliseconds(120)
 
     private let openSettings: () -> Void
     private let pill = PillPanel()
@@ -60,7 +63,13 @@ final class DictationController {
         for action in actions {
             switch action {
             case .start: begin()
-            case .lockHandsFree: pill.show(.listening(handsFree: true))
+            case .lockHandsFree:
+                // Pas de dictée en cours (clés absentes, micro indisponible) : rien à verrouiller.
+                guard session != nil else {
+                    hotkey.endSession()
+                    return
+                }
+                pill.show(.listening(handsFree: true))
             case .finish: end()
             case .cancel: cancel()
             }
@@ -72,6 +81,7 @@ final class DictationController {
     private func begin() {
         guard session == nil else { return }
         guard Credentials.isComplete else {
+            hotkey.endSession()
             pill.flash(.warning("Ajoutez vos clés API"), for: .seconds(2))
             openSettings()
             return
@@ -97,6 +107,7 @@ final class DictationController {
             Log.audio.error("Microphone start failed: \(error.localizedDescription, privacy: .public)")
             continuation.finish()
             transcription.cancel()
+            hotkey.endSession()
             pill.flash(.warning("Micro indisponible"), for: .seconds(2))
             return
         }
@@ -105,9 +116,18 @@ final class DictationController {
         self.session = session
         Log.dictation.info("Dictation started")
         pill.model.resetLevels()
-        pill.show(.listening(handsFree: false))
+        showPillIfStillListening(sessionID: session.id)
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
+    }
+
+    private func showPillIfStillListening(sessionID: UUID) {
+        Task { @MainActor in
+            try? await Task.sleep(for: Self.pillDelay)
+            guard session?.id == sessionID else { return }
+            if case .listening = pill.model.phase { return } // déjà affichée (mains libres)
+            pill.show(.listening(handsFree: false))
+        }
     }
 
     private func watchForSilentMicrophone(sessionID: UUID) {
@@ -127,6 +147,7 @@ final class DictationController {
             guard session?.id == sessionID else { return }
             Log.dictation.notice("Dictation stopped at the maximum duration")
             end()
+            hotkey.endSession()
         }
     }
 

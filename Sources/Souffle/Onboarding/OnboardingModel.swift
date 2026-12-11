@@ -187,11 +187,20 @@ final class OnboardingModel {
         }
     }
 
-    /// AppleFnUsageType : 0 = ne rien faire. Toute autre valeur fait aussi réagir macOS à la touche fn/Globe.
+    /// Conflits possibles avec les raccourcis de macOS, que Souffle ne peut pas bloquer (il n'intercepte rien) :
+    /// - AppleFnUsageType ≠ 0 : un appui sur fn/Globe déclenche aussi une action macOS ;
+    /// - Dictée macOS activée : si son raccourci est « appuyer deux fois sur fn », elle démarre avec le mode mains libres.
     private static func globeKeyWarning() -> String? {
         let usage = UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int
-        guard let usage, usage != 0 else { return nil }
-        return "La touche fn/Globe déclenche aussi une action macOS. Réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier."
+        let dictation = UserDefaults(suiteName: "com.apple.assistant.support")?.bool(forKey: "Dictation Enabled") ?? false
+        var lines: [String] = []
+        if let usage, usage != 0 {
+            lines.append("La touche fn/Globe déclenche aussi une action macOS : réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier.")
+        }
+        if dictation {
+            lines.append("Si la Dictée de macOS se lance en même temps que Souffle, changez son raccourci dans Réglages Système › Clavier › Dictée.")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }
 

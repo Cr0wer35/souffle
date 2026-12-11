@@ -66,4 +66,36 @@ struct FnStateMachineTests {
         #expect(fn.reset() == [.cancel])
         #expect(!fn.isCapturing)
     }
+
+    @Test("fn used as a modifier (fn+Delete) cancels and is not counted as a tap")
+    func chordIsNotATap() {
+        var fn = machine()
+        #expect(fn.fnDown(at: 0) == [.start])
+        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.fnUp(at: 0.1).isEmpty)
+        // Second chord right after: no hands-free.
+        #expect(fn.fnDown(at: 0.2) == [.start])
+        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.fnUp(at: 0.3).isEmpty)
+        #expect(!fn.isCapturing)
+    }
+
+    @Test("Typing right after a short tap cancels the pending double tap")
+    func typingAfterTapCancels() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        _ = fn.fnUp(at: 0.1)
+        #expect(fn.otherKeyPressed() == [.cancel])
+        #expect(fn.fnDown(at: 0.2) == [.start]) // a new press starts normally, not hands-free
+    }
+
+    @Test("Typing during hands-free changes nothing")
+    func typingDuringHandsFree() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        _ = fn.fnUp(at: 0.1)
+        _ = fn.fnDown(at: 0.2)
+        #expect(fn.otherKeyPressed().isEmpty)
+        #expect(fn.isCapturing)
+    }
 }

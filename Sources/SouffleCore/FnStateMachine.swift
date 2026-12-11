@@ -96,6 +96,22 @@ public struct FnStateMachine: Sendable {
         }
     }
 
+    /// Une autre touche est pressée. fn tenu : c'est un modificateur (fn+Suppr, fn+flèche), pas un appui
+    /// pour Souffle. Juste après un tap : l'utilisateur tape, il ne fait pas de double appui.
+    /// En mains libres, taper au clavier ne change rien.
+    public mutating func otherKeyPressed() -> [Action] {
+        switch state {
+        case .pressed:
+            state = .awaitingRelease
+            return [.cancel]
+        case .awaitingSecondTap:
+            state = .idle
+            return [.cancel]
+        case .idle, .handsFree, .awaitingRelease:
+            return []
+        }
+    }
+
     /// Fait expirer l'attente d'un second tap.
     public mutating func tick(at time: Double) -> [Action] {
         guard case .awaitingSecondTap(let releasedAt) = state, time - releasedAt > timing.doubleTapWindow else {
