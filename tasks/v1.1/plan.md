@@ -1,0 +1,89 @@
+---
+validated: no
+branch: feature/v1.1-smart-dictation
+services: app
+track: full
+---
+
+# v1.1: Souffle writes like you, in every app, without waiting
+
+## Context
+V1 (PR #7) dictates reliably: fn held or double-tapped, text pasted at the cursor, about 1.9 s after
+release, 1.2 s of it in Claude formatting with Opus. Mathis asked (2026-12-11) for the roadmap to be
+run autonomously: the smartest, smoothest dictation app possible. He is away: everything here must be
+verifiable without him, and what needs his voice is listed for his return.
+
+## Decisions
+- Small V1 items (formatting model, history text) land in PR #7; V1.1 lands in its own PR on `main`, opened as a draft after #7 (Claude, 2026-12-11).
+- Formatting defaults to `claude-haiku-5-5`, effort low, with a Opus/Haiku choice in Réglages; Haiku has no server-side fallback, so the `fallbacks` field and beta header are sent only to models that take them (Claude, 2026-12-11, while Mathis was away; reversible in Réglages).
+- History keeps the dictated text only if the user turns it on (off by default), local file only (Claude, 2026-12-11, while Mathis was away).
+- Terminals and code editors get the raw transcript, with no Claude call: verbatim is what they need, and it saves the formatting delay (Claude, 2026-12-11).
+- Spoken commands ("nouvelle ligne", "nouveau paragraphe") are applied by code, not left to the prompt, so they behave the same every time (Claude, 2026-12-11).
+- The personal dictionary stays on the Mac (UserDefaults), never in the Keychain; it is sent to Claude, and to ElevenLabs only if Scribe realtime takes key terms (Claude, 2026-12-11).
+- Kept as is until Mathis's live check: double-tap fn for hands-free, microphone started at the press (Claude, 2026-12-11).
+- Not in this chantier: Inter (download needs Mathis's yes), the Caret mode, local transcription, Sparkle; each is a project of its own.
+
+## Hypotheses
+- Haiku 5.5 at effort low formats a dictation in well under 0.5 s — to validate at Mathis's next dictations (stage timings in the log)
+- After one "Always Allow", the Keychain no longer prompts across rebuilds signed with "Souffle Dev" (designated requirement is `certificate leaf`, checked 2026-12-11) — to validate at the next rebuild
+
+## Tried and failed
+- (none yet)
+
+## Phases
+
+### Phase 1: formatting is fast, and the user chooses its model
+Services: app
+Sensitive: yes (Formatting)
+Structure: `Formatting/ClaudeFormatter` builds the request per model family; `System/Preferences.formattingModel`.
+Interfaces: `FormattingModel` (haiku, opus) in Preferences; Réglages picker.
+- [ ] Haiku default, effort low, no `fallbacks` for Haiku; Opus keeps fallbacks.
+- [ ] Picker in Réglages.
+Verification: `./scripts/test.sh`; a request body test per model; live: stage `format=` in the log at Mathis's next dictation.
+
+### Phase 2: history can keep the text, and give it back
+Services: app
+Sensitive: yes (personal data on disk)
+Structure: `DictationRecord.text` optional; `HistoryStore.keepsText`; Accueil rows copy the text.
+Interfaces: `HistoryStore.keepsText`, `DictationRecord.text`.
+- [ ] Opt-in toggle in Confidentialité, off by default; turning it off erases stored texts.
+- [ ] Copy a past dictation from Accueil.
+Verification: `./scripts/test.sh` (record decoding with and without text); `--render-screens` images.
+
+### Phase 3: Souffle adapts to the app
+Services: app
+Sensitive: yes (Formatting, Insertion)
+Structure: `SouffleCore/AppStyle` (bundle ID → style, pure, tested); the prompt receives the style; raw style skips Claude.
+Interfaces: `AppStyle.for(bundleID:) -> AppStyle`.
+- [ ] Styles: raw (terminals, code editors), message (Slack, Messages, WhatsApp…), mail (Mail, Outlook…), default.
+- [ ] Raw style pastes the transcript with the spoken commands applied and no Claude call.
+Verification: unit tests on the mapping; live: dictate in Terminal, Slack, Mail.
+
+### Phase 4: spoken commands and the personal dictionary
+Services: app
+Sensitive: yes (Transcription, Formatting)
+Structure: `SouffleCore/SpokenCommands` (pure, tested); `SouffleCore/Dictionary` normalisation; Réglages section to edit the words.
+Interfaces: `SpokenCommands.apply(_:) -> String`; `Preferences.dictionary: [String]`.
+- [ ] "nouvelle ligne", "à la ligne", "nouveau paragraphe" (and English equivalents) applied by code.
+- [ ] Dictionary edited in Réglages, sent to Claude (and to ElevenLabs if supported).
+Verification: unit tests on commands and dictionary parsing; live: dictate a name from the dictionary.
+
+### Phase 5: a friend can install from the DMG
+Services: app
+Sensitive: yes (bundle and DMG scripts)
+Structure: `scripts/make-dmg.sh`; `docs/install.md` for friends.
+Interfaces: none
+- [ ] DMG built, mounted, app signature checked inside.
+- [ ] Install steps for friends, "Ouvrir quand même" included.
+Verification: `make-dmg.sh`, `hdiutil attach`, `codesign -dv` on the mounted app; fresh-account test waits for Mathis.
+
+## Out of scope
+- Caret mode (ghost text, polish of a selection), local transcription, Sparkle updates: separate chantiers.
+- Inter: waiting for Mathis's yes to download it.
+
+## Rollback
+Revert the V1.1 PR. `defaults write com.cr0wer35.souffle formattingModel claude-opus-5-5` restores Opus without a rebuild.
+
+## Open questions
+- Keep the dictated text in history by default? — recommended: no, opt-in (Mathis)
+- Haiku or Opus by default after measuring? — recommended: Haiku if the formatting quality holds on real dictations (Mathis)
