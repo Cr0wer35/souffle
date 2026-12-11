@@ -5,6 +5,7 @@ struct PrivacyPane: View {
     @Bindable var model: HomeModel
 
     var body: some View {
+        let history = Bindable(model.history)
         VStack(alignment: .leading, spacing: 24) {
             Text("Confidentialité").headline(30)
             HStack(alignment: .top, spacing: 16) {
@@ -19,7 +20,9 @@ struct PrivacyPane: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui reste sur ce Mac").font(AppFont.font(15, .semibold))
-                    Text("Vos clés, dans le Trousseau. L’historique : date, app, nombre de mots et délai de chaque dictée, jamais le texte. Aucune télémétrie.")
+                    Text(model.history.keepsText
+                         ? "Vos clés, dans le Trousseau. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Aucune télémétrie."
+                         : "Vos clés, dans le Trousseau. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Aucune télémétrie.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineSpacing(3)
                 }
                 .padding(22)
@@ -28,13 +31,19 @@ struct PrivacyPane: View {
             }
             .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 16) {
-                Toggle("Garder l’historique des dictées", isOn: Bindable(model.history).isEnabled)
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 16) {
+                    Toggle("Garder l’historique des dictées", isOn: history.isEnabled)
+                        .toggleStyle(.switch)
+                        .tint(Theme.lime600)
+                    Spacer()
+                    Button("Effacer l’historique") { model.history.clear() }
+                        .disabled(model.history.records.isEmpty)
+                }
+                Toggle("Garder aussi le texte, pour le retrouver et le recopier depuis l’Accueil", isOn: history.keepsText)
                     .toggleStyle(.switch)
                     .tint(Theme.lime600)
-                Spacer()
-                Button("Effacer l’historique") { model.history.clear() }
-                    .disabled(model.history.records.isEmpty)
+                    .disabled(!model.history.isEnabled)
             }
             .padding(18)
             .surfaceCard()

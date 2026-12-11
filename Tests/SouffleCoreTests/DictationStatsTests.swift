@@ -42,3 +42,22 @@ struct DictationStatsTests {
         #expect(DictationStats(records: even, now: date(11, 15), calendar: calendar).medianLatencyMs == 800)
     }
 }
+
+@Suite("DictationRecord")
+struct DictationRecordTests {
+    @Test("Records saved before text was kept still decode")
+    func decodesWithoutText() throws {
+        let json = #"[{"id":"7E3F7C4A-2B1D-4C8E-9F00-1A2B3C4D5E6F","date":0,"appName":"Notes","words":3,"latencyMs":900}]"#
+        let records = try JSONDecoder().decode([DictationRecord].self, from: Data(json.utf8))
+        #expect(records.first?.text == nil)
+        #expect(records.first?.words == 3)
+    }
+
+    @Test("withoutText keeps everything but the text")
+    func strip() {
+        let record = DictationRecord(date: Date(timeIntervalSince1970: 0), appName: "Mail", words: 2, latencyMs: 500, text: "Bonjour Paul")
+        let stripped = record.withoutText()
+        #expect(stripped.text == nil)
+        #expect(stripped.id == record.id && stripped.words == 2 && stripped.appName == "Mail")
+    }
+}

@@ -1,7 +1,8 @@
+import AppKit
 import SouffleCore
 import SwiftUI
 
-/// Accueil : la semaine en chiffres et les dernières dictées (métadonnées seulement, jamais le texte).
+/// Accueil : la semaine en chiffres et les dernières dictées (avec leur texte si l'utilisateur le garde).
 struct HomePane: View {
     let model: HomeModel
 
@@ -105,15 +106,41 @@ private struct RecentList: View {
                         .font(AppFont.font(12, .semibold)).foregroundStyle(Theme.lime950)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(Theme.lime100))
-                    Text(record.words == 1 ? "1 mot" : "\(record.words) mots").font(AppFont.font(14))
-                    Spacer()
+                    if let text = record.text {
+                        Text(text).font(AppFont.font(14)).lineLimit(1).truncationMode(.tail)
+                            .help(text)
+                    } else {
+                        Text(record.words == 1 ? "1 mot" : "\(record.words) mots").font(AppFont.font(14))
+                    }
+                    Spacer(minLength: 12)
                     Text(record.latencyMs.map(LatencyFormat.seconds) ?? "")
                         .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
+                    if let text = record.text {
+                        CopyButton(text: text)
+                    }
                 }
                 .padding(.vertical, 10)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
             }
         }
+    }
+}
+
+/// Recopie le texte d'une dictée dans le presse-papiers.
+private struct CopyButton: View {
+    let text: String
+
+    var body: some View {
+        Button {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        } label: {
+            Image(systemName: "doc.on.doc")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .buttonStyle(.plain)
+        .help("Copier le texte")
     }
 }
 

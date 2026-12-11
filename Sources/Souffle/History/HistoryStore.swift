@@ -2,34 +2,47 @@ import Foundation
 import Observation
 import SouffleCore
 
-/// Historique local des dictées : métadonnées uniquement (date, app, mots, délai), jamais le texte.
+/// Historique local des dictées : date, app, mots, délai ; le texte collé seulement si l'utilisateur l'active.
 /// Fichier JSON dans ~/Library/Application Support/Souffle/, les 500 dernières dictées.
 @MainActor
 @Observable
 final class HistoryStore {
     private static let limit = 500
     private static let enabledKey = "historyEnabled"
+    private static let keepsTextKey = "historyKeepsText"
 
     private(set) var records: [DictationRecord] = []
 
     var isEnabled: Bool {
         didSet {
-            UserDefaults.standard.set(isEnabled, forKey: Self.enabledKey)
+            defaults.set(isEnabled, forKey: Self.enabledKey)
             if !isEnabled { clear() }
         }
     }
 
-    @ObservationIgnored private let fileURL: URL
+    /// Garder le texte collé, pour le retrouver et le recopier. Désactivé par défaut ;
+    /// le désactiver efface les textes déjà gardés.
+    var keepsText: Bool {
+        didSet {
+            defaults.set(keepsText, forKey: Self.keepsTextKey)
+            if !keepsText { eraseTexts() }
+        }
+    }
 
-    init(directory: URL = HistoryStore.defaultDirectory) {
+    @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private let defaults: UserDefaults
+
+    init(directory: URL = HistoryStore.defaultDirectory, defaults: UserDefaults = .standard) {
         fileURL = directory.appendingPathComponent("history.json")
-        isEnabled = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        self.defaults = defaults
+        isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
+        keepsText = defaults.bool(forKey: Self.keepsTextKey)
         records = load()
     }
 
     func append(_ record: DictationRecord) {
         guard isEnabled else { return }
-        records.append(record)
+        records.append(keepsText ? record : record.withoutText())
         if records.count > Self.limit { records.removeFirst(records.count - Self.limit) }
         save()
     }
@@ -38,6 +51,13 @@ final class HistoryStore {
         records.removeAll()
         try? FileManager.default.removeItem(at: fileURL)
         Log.history.info("History cleared")
+    }
+
+    private func eraseTexts() {
+        guard records.contains(where: { $0.text != nil }) else { return }
+        records = records.map { $0.withoutText() }
+        save()
+        Log.history.info("History texts erased")
     }
 
     // MARK: - Fichier

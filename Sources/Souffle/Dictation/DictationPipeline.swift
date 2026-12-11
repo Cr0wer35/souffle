@@ -38,7 +38,8 @@ struct DictationPipeline {
             await PasteInserter.insert(text)
             timeline.markPasted()
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
-            history.append(DictationRecord(date: Date(), appName: context.appName, words: words, latencyMs: timeline.afterReleaseMs))
+            history.append(DictationRecord(date: Date(), appName: context.appName, words: words,
+                                           latencyMs: timeline.afterReleaseMs, text: text))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             return .pasted(words: words)
         } catch {
