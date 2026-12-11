@@ -1,23 +1,23 @@
 import AppKit
-import AVFoundation
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var controller: DictationController?
     private let settingsWindow = SettingsWindowController()
+    private let onboardingWindow = OnboardingWindowController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSApp.applicationIconImage = LogoImage.appIcon()
         setUpStatusItem()
-        Permissions.requestMicrophone()
-        Permissions.promptAccessibilityIfNeeded()
 
         let controller = DictationController(openSettings: { [weak self] in self?.openSettings() })
         controller.start()
         self.controller = controller
 
-        if !Credentials.isComplete {
-            openSettings()
+        // L'onboarding demande lui-même les permissions, au bon moment et avec une explication.
+        if OnboardingModel.isNeeded {
+            onboardingWindow.show()
         }
     }
 
@@ -30,16 +30,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Maintenez fn pour dicter", action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(.separator())
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Configuration guidée…", action: #selector(openOnboarding), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
         statusItem = item
+    }
+
+    @objc private func openOnboarding() {
+        onboardingWindow.show()
     }
 
     @objc private func openSettingsFromMenu() {
         openSettings()
     }
 
+    /// Sans clés ni permissions, la configuration guidée est plus utile que les réglages bruts.
     private func openSettings() {
-        settingsWindow.show()
+        if OnboardingModel.isNeeded {
+            onboardingWindow.show()
+        } else {
+            settingsWindow.show()
+        }
     }
 }

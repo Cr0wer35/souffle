@@ -15,6 +15,13 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/Souffle"
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 
-# Ad-hoc signature: macOS ties the Accessibility grant to it, so each rebuild asks again.
-codesign --force --sign - "$APP"
+# App icon, drawn by the app itself from the logo.
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+"$BIN" --render-iconset "$ICONSET"
+iconutil --convert icns --output "$APP/Contents/Resources/AppIcon.icns" "$ICONSET"
+rm -rf "$(dirname "$ICONSET")"
+
+# Ad-hoc signature with the hardened runtime, as the notarised build will have.
+# macOS ties the Accessibility grant to the signature, so each rebuild asks again.
+codesign --force --options runtime --entitlements "$ROOT/Resources/Souffle.entitlements" --sign - "$APP"
 echo "Built $APP"

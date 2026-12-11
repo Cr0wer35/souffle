@@ -33,6 +33,15 @@ open dist/Souffle.app
 
 On first launch: grant Microphone and Accessibility, then paste an ElevenLabs key (transcription) and an Anthropic key (formatting) in Settings. Keys stay in the Keychain.
 
+## Share it
+
+```sh
+./scripts/make-dmg.sh      # dist/Souffle-<version>.dmg
+```
+
+- Default: ad-hoc signed. Friends open it once from System Settings › Privacy & Security › "Open Anyway".
+- With an Apple Developer account: set `DEVELOPER_ID` and `NOTARY_PROFILE` (see the script header) to get a signed, notarised DMG that opens without warning. `notarytool` ships with the Command Line Tools.
+
 Notes:
 - The Command Line Tools ship no SwiftUI macro plugin, so the code avoids `@State` and uses Observation (`@Observable` + `@Bindable`) instead.
 - The ad-hoc signature changes on every build, and macOS asks for Accessibility again after each rebuild.
