@@ -75,3 +75,34 @@ struct PersonalDictionaryTests {
         #expect(terms.allSatisfy { $0.count <= PersonalDictionary.maxKeytermLength })
     }
 }
+
+@Suite("SpokenCommands, chained and edges")
+struct SpokenCommandsChainTests {
+    @Test("Chained commands all apply", arguments: [
+        ("Merci. Nouveau paragraphe. Nouvelle ligne. Ok", "Merci.\n\n\nOk"),
+        ("Bonjour. Nouvelle ligne. Nouveau paragraphe. Salut", "Bonjour.\n\n\nSalut"),
+        ("A. Nouvelle ligne. Nouvelle ligne. B", "A.\n\nB"),
+    ])
+    func chained(input: String, expected: String) {
+        #expect(SpokenCommands.apply(input) == expected)
+    }
+
+    @Test("A technical sentence with « newline » as a word stays text")
+    func newlineWord() {
+        #expect(SpokenCommands.apply("Split on comma, newline and tab.") == "Split on comma, newline and tab.")
+    }
+
+    @Test("Edge line breaks dictated by the user survive Claude's trimming")
+    func edgeBreaks() {
+        #expect(SpokenCommands.restoringEdgeBreaks(of: "Liste\n", in: "Liste des courses.") == "Liste des courses.\n")
+        #expect(SpokenCommands.restoringEdgeBreaks(of: "\nBonjour", in: "Bonjour.\n") == "\nBonjour.")
+    }
+}
+
+@Suite("Typography with line breaks")
+struct TypographyLineBreakTests {
+    @Test("No space before a text that starts with a line break")
+    func noSpaceBeforeBreak() {
+        #expect(Typography.fit("\nBonjour", after: "Salut.") == "\nBonjour")
+    }
+}

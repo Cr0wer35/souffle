@@ -88,6 +88,8 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
             items.append(URLQueryItem(name: "no_verbatim", value: "true"))
         }
         components.queryItems = items
+        // URLComponents laisse « + » tel quel ; côté serveur il se lit comme une espace (« C++ » → « C  »).
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
         var request = URLRequest(url: components.url!)
         request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
         return request

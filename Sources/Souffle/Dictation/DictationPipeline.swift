@@ -57,7 +57,7 @@ struct DictationPipeline {
         var formatted = spoken
         if Preferences.formatsWithClaude {
             let style = AppStyle.forApp(bundleID: context.bundleID)
-            formatted = try await formatter.format(
+            let claude = try await formatter.format(
                 transcript: spoken,
                 context: context,
                 style: style,
@@ -65,6 +65,7 @@ struct DictationPipeline {
                 dictionary: Preferences.dictionary,
                 snippetTriggers: Preferences.snippets.map(\.trigger)
             )
+            formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
         }
         let expanded = SnippetExpander.expand(formatted, with: Preferences.snippets)
         return Typography.fit(expanded, after: context.textBefore)

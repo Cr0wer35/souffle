@@ -38,6 +38,8 @@ final class HistoryStore {
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         keepsText = defaults.bool(forKey: Self.keepsTextKey)
         records = load()
+        // Textes restés sur disque alors que l'option est coupée (écriture d'effacement échouée) : on les retire.
+        if !keepsText { eraseTexts() }
     }
 
     func append(_ record: DictationRecord) {
