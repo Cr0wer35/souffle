@@ -16,7 +16,11 @@ let package = Package(
             name: "Souffle",
             dependencies: ["SouffleCore", .product(name: "Lottie", package: "lottie-spm")],
             path: "Sources/Souffle",
-            linkerSettings: [.linkedFramework("Carbon")]
+            linkerSettings: [
+                .linkedFramework("Carbon"),
+                // Lottie.framework est embarqué dans Contents/Frameworks par scripts/bundle.sh.
+                .unsafeFlags(["-Xlinker", "-rpath", "-Xlinker", "@executable_path/../Frameworks"]),
+            ]
         ),
         .testTarget(name: "SouffleCoreTests", dependencies: ["SouffleCore"], path: "Tests/SouffleCoreTests"),
     ]
