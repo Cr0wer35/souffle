@@ -22,46 +22,70 @@ struct SettingsContent: View {
                 Text("Réglages").headline(30)
                 keysSection
                 section("Dictée") {
-                    Picker("Langue", selection: $model.languageCode) {
-                        Text("Français").tag("fr")
-                        Text("Anglais").tag("en")
-                        Text("Détection automatique").tag("")
+                    SettingGroup {
+                        SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
+                            Picker("Langue", selection: $model.languageCode) {
+                                Text("Français").tag("fr")
+                                Text("Anglais").tag("en")
+                                Text("Détection automatique").tag("")
+                            }
+                            .labelsHidden()
+                            .frame(width: 200, alignment: .trailing)
+                        }
+                        SettingDivider()
+                        SettingRow(title: "Raccourcis",
+                                   detail: "fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.") {
+                            EmptyView()
+                        }
                     }
-                    .frame(maxWidth: 360)
-                    Text("fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.")
-                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 }
                 section("Mise en forme") {
-                    Toggle("Mettre en forme avec Claude", isOn: $model.formatsWithClaude)
-                        .toggleStyle(.switch)
-                        .tint(Theme.lime600)
-                    Picker("Modèle", selection: $model.formattingModel) {
-                        ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
+                    SettingGroup {
+                        SettingRow(title: "Mettre en forme avec Claude",
+                                   detail: model.formatsWithClaude
+                                       ? "Ponctuation, hésitations retirées, ton adapté à l’app : direct dans Slack, soigné dans Mail, fidèle dans le terminal."
+                                       : "Le texte est collé tel que transcrit, sans passer par Claude : plus rapide, moins soigné.") {
+                            Toggle("Mettre en forme avec Claude", isOn: $model.formatsWithClaude)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .tint(Theme.lime600)
+                        }
+                        SettingDivider()
+                        SettingRow(title: "Modèle", detail: "Haiku répond en quelques centaines de millisecondes ; Opus soigne davantage les textes longs.") {
+                            Picker("Modèle", selection: $model.formattingModel) {
+                                ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
+                            }
+                            .labelsHidden()
+                            .frame(width: 200, alignment: .trailing)
+                            .disabled(!model.formatsWithClaude)
+                        }
                     }
-                    .frame(maxWidth: 360)
-                    .disabled(!model.formatsWithClaude)
-                    Text(model.formatsWithClaude
-                         ? "Ponctuation, hésitations retirées, ton adapté à l’app : direct dans Slack, soigné dans Mail, fidèle dans le terminal."
-                         : "Le texte est collé tel que transcrit, sans passer par Claude : plus rapide, moins soigné.")
-                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 section("Dictionnaire") {
-                    TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(2...4)
-                        .frame(maxWidth: 520)
-                    Text("Noms propres et jargon, séparés par des virgules : écrits exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude.")
-                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                    VStack(alignment: .leading, spacing: 10) {
+                        TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .font(AppFont.font(14))
+                            .lineLimit(2...4)
+                            .padding(12)
+                            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+                        Text("Noms propres et jargon, séparés par des virgules, écrits exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude.")
+                            .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(18)
+                    .surfaceCard()
                 }
                 section("Permissions") {
-                    HStack(spacing: 10) {
+                    SettingGroup {
                         let granted = Permissions.isAccessibilityTrusted
-                        Circle().fill(granted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
-                        Text(granted ? "Micro et Accessibilité : réglés" : "Accessibilité requise pour écrire dans vos apps")
-                            .font(AppFont.font(14))
-                        Spacer()
-                        Button("Configuration guidée…", action: model.openOnboarding)
+                        SettingRow(title: granted ? "Micro et Accessibilité réglés" : "Accessibilité requise",
+                                   detail: granted ? nil : "Souffle en a besoin pour écrire dans vos apps.") {
+                            HStack(spacing: 12) {
+                                Circle().fill(granted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
+                                Button("Configuration guidée…", action: model.openOnboarding)
+                            }
+                        }
                     }
                 }
             }
