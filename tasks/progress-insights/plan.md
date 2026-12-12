@@ -37,3 +37,14 @@ Interfaces: `ProgressSnapshot.record(words:appName:style:at:calendar:goal:)` (st
 - [x] `UsageByStyle` with tests (rounding to 100 %, empty).
 - [x] Pipeline and store pass the style (`AppStyle.forApp(bundleID:)` already computed in `DictationPipeline`).
 Verification: `make test` from the repo root.
+
+### Phase 2: the new Progression page
+Services: macos
+Sensitive: no
+Structure: `Progress/ActivityCalendarCard.swift`, `Progress/UsageCard.swift`; `ProgressPane` scrolls, its content
+(`ProgressContent`) is rendered apart for `--render-screens`; `ProgressStore` exposes the longest streak, the calendar and
+the usage.
+Interfaces: `ProgressStore.longestStreak()`, `ProgressStore.activity(weeks:)`, `ProgressStore.usage`.
+- [x] Level and streak with the record; 26-week activity calendar (month and weekday labels, legend, day tooltips);
+  usage by kind of app; the four stats; badges.
+Verification: `--render-screens` (home-progress-content); live: a dictation lights today's square.

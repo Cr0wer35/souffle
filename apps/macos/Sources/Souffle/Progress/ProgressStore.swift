@@ -63,6 +63,11 @@ final class ProgressStore {
     var level: Level { Level(totalWords: snapshot.words) }
     func goal(now: Date = Date()) -> DailyGoal { DailyGoal(wordsToday: snapshot.wordsToday(now: now, calendar: calendar)) }
     func streak(now: Date = Date()) -> Int { snapshot.streak(now: now, calendar: calendar) }
+    func longestStreak() -> Int { Streak.longest(snapshot.activeDays, calendar: calendar) }
+    func activity(weeks: Int, now: Date = Date()) -> ActivityCalendar {
+        ActivityCalendar(words: snapshot.wordsByDay, weeks: weeks, now: now, calendar: calendar)
+    }
+    var usage: UsageByStyle { UsageByStyle(counts: snapshot.dictationsByStyle) }
     func isStreakWaiting(now: Date = Date()) -> Bool { Streak.isWaiting(snapshot.activeDays, now: now, calendar: calendar) }
 
     // MARK: - Fichier
