@@ -29,7 +29,7 @@ public enum AnthropicError: Error, Equatable, Sendable {
     }
 
     /// Requête refusée à cause du réglage de réflexion.
-    public var mentionsThinking: Bool {
+    var mentionsThinking: Bool {
         if case .invalidRequest = self { return true }
         return false
     }

@@ -47,7 +47,6 @@ struct AnthropicResponseTests {
     func badRequest() throws {
         let thinking = "thinking.type: disabled is not supported for this model"
         #expect(try apiError(400, thinking) == .failed(.invalidRequest(message: thinking), apiMessage: thinking))
-        #expect(try apiError(400, thinking).error?.mentionsThinking == true)
         let credit = "Your credit balance is too low"
         #expect(try apiError(400, credit) == .failed(.noCredit, apiMessage: credit))
         #expect(try apiError(400, "max_tokens too large") == .failed(.server(status: 400), apiMessage: "max_tokens too large"))
@@ -65,6 +64,5 @@ struct AnthropicResponseTests {
         #expect(AnthropicError(timedOut) == .timeout(timedOut))
         let offline = URLError(.notConnectedToInternet)
         #expect(AnthropicError(offline) == .offline(offline))
-        #expect(!AnthropicError(offline).mentionsThinking)
     }
 }

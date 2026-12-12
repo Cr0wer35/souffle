@@ -13,13 +13,14 @@ struct AnthropicClient: Sendable {
     /// Renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
     func send(system: String, userMessage: String, model: FormattingModel, maxTokens: Int, timeout: Duration,
               log: Logger) async throws(AnthropicError) -> String? {
-        let disablesThinking = model.allowsDisablingThinking && !Self.thinkingCannotBeDisabled.withLock { $0 }
+        let disablesThinking = AnthropicThinking.disablesThinking(
+            model: model, refusedBefore: Self.thinkingCannotBeDisabled.withLock { $0 }
+        )
         let request = Request(system: system, userMessage: userMessage, model: model, maxTokens: maxTokens,
                               timeout: timeout, log: log)
         do {
             return try await send(request, disablesThinking: disablesThinking)
-        } catch where disablesThinking && error.mentionsThinking {
-            // Filet de sécurité : un réglage refusé par l'API ne doit jamais bloquer la requête.
+        } catch where AnthropicThinking.retriesWithThinking(after: error, disabledThinking: disablesThinking) {
             log.error("Thinking cannot be disabled for this model, retrying with it")
             Self.thinkingCannotBeDisabled.withLock { $0 = true }
             return try await send(request, disablesThinking: false)
