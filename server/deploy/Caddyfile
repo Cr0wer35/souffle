@@ -1,0 +1,9 @@
+# Public entry on the VPS (wired in phase 5): automatic TLS, then the api container.
+# No `log` directive on purpose: access logs would keep the sign-in tokens of /auth/open?token=….
+# Caddy appends the client IP to X-Forwarded-For; the api reads that last entry only
+# (SOUFFLE_TRUST_FORWARDED_FOR=true behind Caddy, never when the api is reachable directly).
+
+{$SOUFFLE_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy api:8080
+}

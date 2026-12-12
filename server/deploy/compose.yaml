@@ -1,0 +1,47 @@
+# Local run: `docker compose -f server/deploy/compose.yaml up --build`, then http://localhost:8080.
+# The console mailer prints the sign-in e-mail in the api logs. The VPS (phase 5) sets
+# SOUFFLE_MAILER=brevo, its secrets and a real POSTGRES_PASSWORD in an untracked .env next to this file.
+# Rolling back = `SOUFFLE_API_TAG=<previous> docker compose up -d api` (migrations are fixed forward).
+
+name: souffle
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: souffle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local}
+      POSTGRES_DB: souffle
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U souffle -d souffle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: souffle-api:${SOUFFLE_API_TAG:-local}
+    environment:
+      DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
+      SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
+      SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
+      SOUFFLE_TRUST_FORWARDED_FOR: ${SOUFFLE_TRUST_FORWARDED_FOR:-false}
+      SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
+      BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
+      SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}
+      RUST_LOG: ${RUST_LOG:-info}
+    ports:
+      # Loopback only: on the VPS, Caddy is the only way in.
+      - "127.0.0.1:${SOUFFLE_API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
