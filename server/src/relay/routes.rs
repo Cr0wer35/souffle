@@ -12,12 +12,15 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::RelayState;
-use super::allowlist;
+use super::allowlist::{self, AllowedRequest};
 use super::anthropic::AnswerUsage;
 use super::elevenlabs::TOKEN_LIFETIME;
 use super::error::RelayError;
+use crate::auth::account;
 use crate::auth::session::SignedIn;
-use crate::usage::record::{self, Kind, MessagesUsage, Report, Status};
+use crate::usage::quota::{self, Access, Today};
+use crate::usage::record::{self, MessagesUsage, Report, Status, Stream};
+use crate::usage::today;
 
 pub fn api(state: RelayState) -> Router {
     Router::new()
@@ -27,35 +30,17 @@ pub fn api(state: RelayState) -> Router {
         .with_state(state)
 }
 
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Purpose {
-    Dictation,
-    MeetingMic,
-    MeetingSystem,
-}
-
-impl Purpose {
-    /// A dictation is short; a meeting socket must outlast the meeting so the cap never forces a reconnection.
-    fn max_seconds(self) -> u32 {
-        match self {
-            Self::Dictation => 600,
-            Self::MeetingMic | Self::MeetingSystem => 4 * 3600,
-        }
-    }
-
-    fn kind(self) -> Kind {
-        match self {
-            Self::Dictation => Kind::Dictation,
-            Self::MeetingMic => Kind::MeetingMic,
-            Self::MeetingSystem => Kind::MeetingSystem,
-        }
+/// A dictation is short; a meeting socket must outlast the meeting so the cap never forces a reconnection.
+fn socket_cap(stream: Stream) -> u32 {
+    match stream {
+        Stream::Dictation => 600,
+        Stream::MeetingMic | Stream::MeetingSystem => 4 * 3600,
     }
 }
 
 #[derive(Deserialize)]
 struct TokenRequest {
-    purpose: Purpose,
+    purpose: Stream,
 }
 
 #[derive(Serialize)]
@@ -72,9 +57,18 @@ async fn transcription_token(
     signed_in: SignedIn,
     payload: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Result<Json<TokenAnswer>, RelayError> {
-    let Json(request) = payload?;
-    let max_seconds = request.purpose.max_seconds();
-    let expires_at = OffsetDateTime::now_utc() + TOKEN_LIFETIME;
+    let Json(TokenRequest { purpose: stream }) = payload?;
+    let account_id = signed_in.account_id;
+    let now = OffsetDateTime::now_utc();
+    let (access, today) = standing(&state, account_id, now).await?;
+    let allowed = quota::transcription_seconds(access, &today, &state.quotas, stream, socket_cap(stream), now);
+    let max_seconds = match allowed {
+        Ok(seconds) => seconds,
+        Err(refusal) => {
+            record::transcription_token(&state.pool, account_id, stream, None, Status::from(&refusal)).await?;
+            return Err(RelayError::Refused(refusal));
+        }
+    };
     // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
     let minted = state.elevenlabs.mint_realtime_token(max_seconds).await;
     let status = if minted.is_ok() {
@@ -83,20 +77,23 @@ async fn transcription_token(
         Status::UpstreamUnavailable
     };
     let seconds_allowed = i32::try_from(max_seconds).expect("caps fit in i32");
-    let token_id = record::transcription_token(
-        &state.pool,
-        signed_in.account_id,
-        request.purpose.kind(),
-        seconds_allowed,
-        status,
-    )
-    .await?;
+    let token_id = record::transcription_token(&state.pool, account_id, stream, Some(seconds_allowed), status).await?;
     Ok(Json(TokenAnswer {
         token_id,
         token: minted.map_err(RelayError::UpstreamUnavailable)?,
-        expires_at,
+        expires_at: now + TOKEN_LIFETIME,
         max_seconds,
     }))
+}
+
+/// The plan and today's usage of the account, read before any provider call.
+async fn standing(state: &RelayState, account_id: Uuid, now: OffsetDateTime) -> Result<(Access, Today), RelayError> {
+    // La session vient d'être lue et part avec le compte : un compte absent ici est une erreur interne.
+    let account = account::find(&state.pool, account_id)
+        .await?
+        .ok_or(sqlx::Error::RowNotFound)?;
+    let today = today::read(&state.pool, account_id, now).await?;
+    Ok((Access::of(&account.plan, account.trial_ends_at), today))
 }
 
 #[derive(Deserialize)]
@@ -149,11 +146,29 @@ async fn messages(
             return Err(RelayError::InvalidRequest(reason));
         }
     };
-    match state.anthropic.forward(&allowed).await {
+    let now = OffsetDateTime::now_utc();
+    let (access, today) = standing(&state, account_id, now).await?;
+    if let Err(refusal) = quota::messages(access, &today, &state.quotas, now) {
+        let status = Status::from(&refusal);
+        record_messages(
+            &state,
+            account_id,
+            Some(&allowed.model),
+            &AnswerUsage::default(),
+            status,
+        )
+        .await?;
+        return Err(RelayError::Refused(refusal));
+    }
+    forward(&state, account_id, &allowed).await
+}
+
+async fn forward(state: &RelayState, account_id: Uuid, allowed: &AllowedRequest) -> Result<Response, RelayError> {
+    match state.anthropic.forward(allowed).await {
         Ok(answer) => {
             let usage = AnswerUsage::of(&answer);
             // La réponse est déjà payée : elle part même si sa ligne d'usage ne s'écrit pas.
-            if let Err(error) = record_messages(&state, account_id, Some(&allowed.model), &usage, Status::Ok).await {
+            if let Err(error) = record_messages(state, account_id, Some(&allowed.model), &usage, Status::Ok).await {
                 tracing::error!(error = %error, "usage row lost for an answer already paid for");
             }
             Ok(([(header::CONTENT_TYPE, "application/json")], answer).into_response())
@@ -164,14 +179,7 @@ async fn messages(
             } else {
                 Status::UpstreamUnavailable
             };
-            record_messages(
-                &state,
-                account_id,
-                Some(&allowed.model),
-                &AnswerUsage::default(),
-                status,
-            )
-            .await?;
+            record_messages(state, account_id, Some(&allowed.model), &AnswerUsage::default(), status).await?;
             Err(failure.into())
         }
     }

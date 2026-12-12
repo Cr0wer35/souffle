@@ -86,8 +86,14 @@ async fn a_dictation_token_is_minted_with_our_key_and_a_600_second_cap(pool: PgP
 
 #[sqlx::test]
 async fn a_meeting_token_outlasts_a_meeting(pool: PgPool) {
-    let api = Api::new(pool).await;
+    let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
+    // Sans limite du jour (plan friend), seul le plafond de 4 h de la socket compte ; un essai est plafonné à
+    // ce qui reste de ses 3 h (`http::tests::quota`).
+    sqlx::query("UPDATE accounts SET plan = 'friend'")
+        .execute(&pool)
+        .await
+        .unwrap();
 
     let body = json!({ "purpose": "meeting_system" });
     let answer = api

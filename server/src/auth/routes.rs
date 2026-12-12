@@ -14,6 +14,9 @@ use super::rate_limit::ClientIp;
 use super::session::{self, NewSession, SignedIn};
 use super::{AuthState, open_page, secret};
 use crate::email::sign_in::sign_in_email;
+use crate::usage::quota::{self, Access, Summary};
+use crate::usage::today;
+use time::OffsetDateTime;
 
 pub fn api(state: AuthState) -> Router {
     Router::new()
@@ -123,9 +126,24 @@ fn bounded<'a>(value: &'a str, field: &str, max_chars: usize) -> Result<&'a str,
     Ok(value)
 }
 
-async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<Account>, AuthError> {
-    let account = account::find(&state.pool, signed_in.account_id).await?;
-    account.map(Json).ok_or(AuthError::SignedOut)
+#[derive(Serialize)]
+struct Me {
+    #[serde(flatten)]
+    account: Account,
+    #[serde(flatten)]
+    usage: Summary,
+}
+
+/// The account, its trial and today's usage against the allowances in force (read from the configuration).
+async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<Me>, AuthError> {
+    let account = account::find(&state.pool, signed_in.account_id)
+        .await?
+        .ok_or(AuthError::SignedOut)?;
+    let now = OffsetDateTime::now_utc();
+    let today = today::read(&state.pool, account.id, now).await?;
+    let access = Access::of(&account.plan, account.trial_ends_at);
+    let usage = quota::summary(access, &today, &state.quotas, now);
+    Ok(Json(Me { account, usage }))
 }
 
 async fn sign_out(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {

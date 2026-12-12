@@ -1,32 +1,41 @@
 //! One `usage_events` row per relayed call. Never a text, a prompt or an audio: the table has no column for them.
 
+use serde::Deserialize;
 use sqlx::PgPool;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind {
+use super::quota::Refusal;
+
+/// A transcription socket, as the app asks for it. Each one has its own daily allowance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stream {
     Dictation,
     MeetingMic,
     MeetingSystem,
-    Messages,
 }
 
-impl Kind {
-    fn as_str(self) -> &'static str {
+impl Stream {
+    /// Also the `kind` of its rows; the messages relay writes `messages`.
+    pub fn as_str(self) -> &'static str {
         match self {
             Self::Dictation => "dictation",
             Self::MeetingMic => "meeting_mic",
             Self::MeetingSystem => "meeting_system",
-            Self::Messages => "messages",
         }
     }
 }
+
+const MESSAGES_KIND: &str = "messages";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Ok,
     InvalidRequest,
     UpstreamUnavailable,
+    TrialOver,
+    DailyLimitReached,
+    RateLimited,
 }
 
 impl Status {
@@ -35,22 +44,36 @@ impl Status {
             Self::Ok => "ok",
             Self::InvalidRequest => "invalid_request",
             Self::UpstreamUnavailable => "upstream_unavailable",
+            Self::TrialOver => "trial_over",
+            Self::DailyLimitReached => "daily_limit_reached",
+            Self::RateLimited => "rate_limited",
         }
     }
 }
 
-/// A transcription token handed out (or refused). Its id is the `token_id` the app reports against.
+impl From<&Refusal> for Status {
+    fn from(refusal: &Refusal) -> Self {
+        match refusal {
+            Refusal::TrialOver => Self::TrialOver,
+            Refusal::DailyLimitReached { .. } => Self::DailyLimitReached,
+            Refusal::TooManyActiveMeetings => Self::RateLimited,
+        }
+    }
+}
+
+/// A transcription token handed out (or refused, then without `seconds_allowed`). Its id is the `token_id` the app
+/// reports against.
 pub async fn transcription_token(
     pool: &PgPool,
     account_id: Uuid,
-    kind: Kind,
-    seconds_allowed: i32,
+    stream: Stream,
+    seconds_allowed: Option<i32>,
     status: Status,
 ) -> Result<Uuid, sqlx::Error> {
     sqlx::query_scalar!(
         "INSERT INTO usage_events (account_id, kind, seconds_allowed, status) VALUES ($1, $2, $3, $4) RETURNING id",
         account_id,
-        kind.as_str(),
+        stream.as_str(),
         seconds_allowed,
         status.as_str()
     )
@@ -104,7 +127,7 @@ pub async fn messages(pool: &PgPool, account_id: Uuid, usage: MessagesUsage<'_>)
         "INSERT INTO usage_events (account_id, kind, model, input_tokens, output_tokens, status)
          VALUES ($1, $2, $3, $4, $5, $6)",
         account_id,
-        Kind::Messages.as_str(),
+        MESSAGES_KIND,
         usage.model,
         usage.input_tokens,
         usage.output_tokens,

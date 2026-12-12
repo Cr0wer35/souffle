@@ -38,6 +38,29 @@ pub async fn close(pool: &PgPool, token: &str) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// A session ends after 90 days without use; each use pushes the end back.
+pub const IDLE_LIFETIME_DAYS: i32 = 90;
+
+/// The account of a live session, or `None` (unknown, signed out, or unused for 90 days).
+/// `last_seen_at` is written at most once an hour: most requests only read.
+pub async fn account_for(pool: &PgPool, token: &str) -> Result<Option<Uuid>, sqlx::Error> {
+    let live = sqlx::query!(
+        r#"SELECT id, account_id, last_seen_at < now() - interval '1 hour' AS "stale!"
+           FROM sessions WHERE token_hash = $1 AND last_seen_at > now() - make_interval(days => $2)"#,
+        secret::digest(token),
+        IDLE_LIFETIME_DAYS
+    )
+    .fetch_optional(pool)
+    .await?;
+    let Some(live) = live else { return Ok(None) };
+    if live.stale {
+        sqlx::query!("UPDATE sessions SET last_seen_at = now() WHERE id = $1", live.id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(Some(live.account_id))
+}
+
 /// A request carrying a live session (`Authorization: Bearer …`); otherwise `signed_out`.
 pub struct SignedIn {
     pub account_id: Uuid,
@@ -60,13 +83,9 @@ where
             .filter(|token| secret::is_token(token))
             .ok_or(AuthError::SignedOut)?
             .to_owned();
-        let account_id = sqlx::query_scalar!(
-            "UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 RETURNING account_id",
-            secret::digest(&token)
-        )
-        .fetch_optional(&PgPool::from_ref(state))
-        .await?
-        .ok_or(AuthError::SignedOut)?;
+        let account_id = account_for(&PgPool::from_ref(state), &token)
+            .await?
+            .ok_or(AuthError::SignedOut)?;
         // Le journal de la requête porte l'id du compte, jamais l'e-mail.
         tracing::Span::current().record("account_id", tracing::field::display(account_id));
         Ok(Self { account_id, token })

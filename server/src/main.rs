@@ -34,8 +34,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
 
+    let quotas = Arc::new(config.quotas);
     let relay = RelayState {
         pool: pool.clone(),
+        quotas: quotas.clone(),
         elevenlabs: Arc::new(ElevenLabs::new(
             config.elevenlabs.base_url,
             upstream_key("ElevenLabs", config.elevenlabs.api_key),
@@ -49,6 +51,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool,
         mailer: mailer(config.mailer)?,
         public_url: config.public_url.into(),
+        quotas,
         limits: Arc::new(SignInLimits::new(
             config.links_per_email_per_hour,
             config.links_per_ip_per_hour,

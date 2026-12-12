@@ -1,6 +1,8 @@
 use axum::extract::rejection::JsonRejection;
 use reqwest::StatusCode;
 
+use crate::usage::quota::Refusal;
+
 /// Why a provider call did not give an answer. Logged by kind and status only, never with a body.
 #[derive(Debug, thiserror::Error)]
 pub enum UpstreamFailure {
@@ -30,6 +32,8 @@ pub enum RelayError {
     InvalidRequest(String),
     #[error("provider unavailable: {0}")]
     UpstreamUnavailable(UpstreamFailure),
+    #[error("refused by the plan or today's allowance: {0:?}")]
+    Refused(Refusal),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 }

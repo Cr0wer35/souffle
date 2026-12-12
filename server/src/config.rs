@@ -5,6 +5,8 @@
 use std::env;
 use std::net::SocketAddr;
 
+use crate::usage::quota::Limits;
+
 pub struct Config {
     pub bind_addr: SocketAddr,
     pub database_url: String,
@@ -19,6 +21,7 @@ pub struct Config {
     pub links_per_ip_per_hour: u32,
     pub elevenlabs: UpstreamConfig,
     pub anthropic: UpstreamConfig,
+    pub quotas: Limits,
 }
 
 /// A provider the server relays to. Without a key the server still starts; its routes answer
@@ -64,6 +67,7 @@ impl Config {
             links_per_ip_per_hour: parsed("SOUFFLE_LINKS_PER_IP_PER_HOUR", "20")?,
             elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
             anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
+            quotas: quotas()?,
         })
     }
 }
@@ -82,6 +86,19 @@ fn mailer() -> Result<MailerConfig, ConfigError> {
         )),
         None => Err(ConfigError::Missing("SOUFFLE_MAILER")),
     }
+}
+
+/// Daily allowances of a trial (and of `paid`); `friend` has none.
+fn quotas() -> Result<Limits, ConfigError> {
+    let dictation_minutes: u32 = parsed("SOUFFLE_DAILY_DICTATION_MINUTES", "60")?;
+    let meeting_minutes: u32 = parsed("SOUFFLE_DAILY_MEETING_MINUTES", "180")?;
+    Ok(Limits {
+        dictation_seconds: dictation_minutes.saturating_mul(60),
+        meeting_seconds: meeting_minutes.saturating_mul(60),
+        text_microdollars: parsed("SOUFFLE_DAILY_TEXT_MICRODOLLARS", "500000")?,
+        transcription_tokens: parsed("SOUFFLE_DAILY_TRANSCRIPTION_TOKENS", "300")?,
+        active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
+    })
 }
 
 /// `<PREFIX>_BASE_URL` (tests point it at a local fake) and `<PREFIX>_API_KEY` or `_FILE`.

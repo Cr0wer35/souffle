@@ -5,9 +5,11 @@ use axum::Json;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
+use time::OffsetDateTime;
 
 use crate::auth::error::AuthError;
 use crate::relay::error::RelayError;
+use crate::usage::quota::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -19,6 +21,11 @@ pub enum ErrorCode {
     SignedOut,
     UpgradeRequired,
     UpstreamUnavailable,
+    TrialOver,
+    /// The body also carries `resets_at`, the next midnight in Europe/Paris.
+    DailyLimitReached {
+        resets_at: OffsetDateTime,
+    },
     Internal,
 }
 
@@ -33,6 +40,8 @@ impl ErrorCode {
             Self::SignedOut => "signed_out",
             Self::UpgradeRequired => "upgrade_required",
             Self::UpstreamUnavailable => "upstream_unavailable",
+            Self::TrialOver => "trial_over",
+            Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::Internal => "internal",
         }
     }
@@ -40,7 +49,8 @@ impl ErrorCode {
     fn status(self) -> StatusCode {
         match self {
             Self::InvalidRequest | Self::InvalidLink | Self::ExpiredLink | Self::InvalidCode => StatusCode::BAD_REQUEST,
-            Self::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited | Self::DailyLimitReached { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::UpgradeRequired => StatusCode::UPGRADE_REQUIRED,
             Self::UpstreamUnavailable => StatusCode::SERVICE_UNAVAILABLE,
@@ -84,13 +94,20 @@ impl ApiError {
 struct ErrorBody<'a> {
     code: &'static str,
     message: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::serde::rfc3339::option")]
+    resets_at: Option<OffsetDateTime>,
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let resets_at = match self.code {
+            ErrorCode::DailyLimitReached { resets_at } => Some(resets_at),
+            _ => None,
+        };
         let body = ErrorBody {
             code: self.code.as_str(),
             message: &self.message,
+            resets_at,
         };
         (self.code.status(), Json(body)).into_response()
     }
@@ -123,6 +140,11 @@ impl From<RelayError> for ApiError {
         let code = match &error {
             RelayError::InvalidRequest(_) => ErrorCode::InvalidRequest,
             RelayError::UpstreamUnavailable(_) => ErrorCode::UpstreamUnavailable,
+            RelayError::Refused(Refusal::TrialOver) => ErrorCode::TrialOver,
+            RelayError::Refused(Refusal::DailyLimitReached { resets_at }) => {
+                ErrorCode::DailyLimitReached { resets_at: *resets_at }
+            }
+            RelayError::Refused(Refusal::TooManyActiveMeetings) => ErrorCode::RateLimited,
             RelayError::Database(_) => ErrorCode::Internal,
         };
         Self::logged(code, &error)

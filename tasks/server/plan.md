@@ -243,13 +243,13 @@ terminé » sheet.
 Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}, limits}`; relay answers
 `{code: trial_over}` or `{code: daily_limit_reached, resets_at}`; plans in the database: `trial`, `expired`, `paid` (set by
 `billing` later), `friend` (set by hand, no limit).
-- [ ] Tests first: day boundaries in Europe/Paris, trial end exactly at 15 days, minted `max_seconds` never above the
+- [x] Tests first: day boundaries in Europe/Paris, trial end exactly at 15 days, minted `max_seconds` never above the
       remaining allowance, reported seconds capped by the allowed ones, an unreported token counted in full after 15
       min, at most 300 tokens a day and 3 active meeting tokens per account, Opus counted at its price.
-- [ ] Limits as configuration, not code (recommended values in Open questions). Quotas count only `usage_events`
+- [x] Limits as configuration, not code (recommended values in Open questions). Quotas count only `usage_events`
       rows with `status = 'ok'`: refusals and provider failures are recorded, never counted (Claude for Mathis,
       2026-12-12).
-- [ ] Sessions expire after 90 days without use (sliding), checked on each request; `last_seen` updated at most once
+- [x] Sessions expire after 90 days without use (sliding), checked on each request; `last_seen` updated at most once
       an hour.
 - [ ] App: « Il vous reste N jours d'essai », quota message in the pill, « Essai terminé » with two exits: « Être
       prévenu de l'abonnement » (records the wish) and « Utiliser mes propres clés ».
@@ -292,3 +292,14 @@ nightly dump is for disaster recovery only (it loses what happened since). Signi
 - Domain for the API and the e-mails, VPS details (OS, RAM, what already runs), off-VPS backup target: needed at
   phase 5 (Mathis).
 - E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
+- Phase 4 as built on the server, to confirm (Claude, 2026-12-12):
+  - Default daily text budget 0.50 $ (`SOUFFLE_DAILY_TEXT_MICRODOLLARS=500000`), text counted at Anthropic's price
+    (Haiku 0.10/0.50 $, Opus 4/20 $ per million tokens); the plan gave no value.
+  - The 3 h of meetings apply to each stream (microphone, system audio): a 3 h meeting uses 3 h of each.
+  - `GET /v1/me` adds `trial_days_left` (null outside a trial), `today: {dictation_seconds, meeting_seconds,
+    text_microdollars, resets_at}` and `limits: {dictation_seconds, meeting_seconds, text_microdollars}` (null for
+    `friend`), instead of `today: {audio_seconds, tokens}`.
+  - A token not reported yet counts in full from the moment it is minted, not only after 15 min: tokens minted in
+    parallel cannot exceed the day. The app reports a closed socket before asking for the next token.
+  - `trial_over` is 402; `daily_limit_reached` is 429 with `resets_at`; too many active meeting tokens is
+    `rate_limited`. A trial account's meeting token lasts what is left of the day's 3 h, not 4 h.

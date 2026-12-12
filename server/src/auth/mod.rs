@@ -19,6 +19,7 @@ use axum::extract::FromRef;
 use sqlx::PgPool;
 
 use crate::email::Mailer;
+use crate::usage::quota::Limits;
 use rate_limit::SignInLimits;
 
 #[derive(Clone)]
@@ -28,6 +29,8 @@ pub struct AuthState {
     /// Base of the link written in the e-mail, without a trailing slash.
     pub public_url: Arc<str>,
     pub limits: Arc<SignInLimits>,
+    /// Shown by `GET /v1/me`.
+    pub quotas: Arc<Limits>,
 }
 
 impl FromRef<AuthState> for PgPool {

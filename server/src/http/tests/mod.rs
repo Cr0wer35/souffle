@@ -3,6 +3,7 @@
 
 mod auth;
 mod logs;
+mod quota;
 mod relay;
 mod upstream;
 
@@ -27,6 +28,7 @@ use crate::email::{Email, MailError, Mailer};
 use crate::relay::RelayState;
 use crate::relay::anthropic::Anthropic;
 use crate::relay::elevenlabs::ElevenLabs;
+use crate::usage::quota::Limits;
 use upstream::FakeUpstream;
 
 const VERSION: &str = "0.2.0";
@@ -84,8 +86,10 @@ impl Api {
             ),
             ProviderKeys::Missing => (None, None),
         };
+        let quotas = Arc::new(test_quotas());
         let relay = RelayState {
             pool: pool.clone(),
+            quotas: quotas.clone(),
             elevenlabs: Arc::new(ElevenLabs::new(upstream.base_url(), elevenlabs_key).unwrap()),
             anthropic: Arc::new(Anthropic::new(upstream.base_url(), anthropic_key).unwrap()),
         };
@@ -95,6 +99,7 @@ impl Api {
             mailer: mailer.clone(),
             public_url: "https://api.test".into(),
             limits: Arc::new(limits),
+            quotas,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
         let router = router(auth, relay, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
@@ -168,6 +173,17 @@ impl Api {
         let answer = self.call(Method::POST, "/v1/auth/session", None, Some(body)).await;
         assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
         answer.body["session"].as_str().unwrap().to_owned()
+    }
+}
+
+/// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day.
+fn test_quotas() -> Limits {
+    Limits {
+        dictation_seconds: 3600,
+        meeting_seconds: 3 * 3600,
+        text_microdollars: 500_000,
+        transcription_tokens: 300,
+        active_meeting_tokens: 3,
     }
 }
 

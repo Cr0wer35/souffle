@@ -16,6 +16,7 @@ use std::sync::Arc;
 use axum::extract::FromRef;
 use sqlx::PgPool;
 
+use crate::usage::quota::Limits;
 use anthropic::Anthropic;
 use elevenlabs::ElevenLabs;
 
@@ -24,6 +25,7 @@ pub struct RelayState {
     pub pool: PgPool,
     pub elevenlabs: Arc<ElevenLabs>,
     pub anthropic: Arc<Anthropic>,
+    pub quotas: Arc<Limits>,
 }
 
 impl FromRef<RelayState> for PgPool {
