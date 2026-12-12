@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import Carbon
 import os
+import SouffleCore
 
 /// Ce qui entoure le curseur au moment où la dictée commence.
 struct FocusedTextContext: Sendable {
@@ -109,6 +110,10 @@ enum FocusedTextReader {
         stringAttribute(element, kAXSubroleAttribute) == (kAXSecureTextFieldSubrole as String)
     }
 
+    private static func isSearchField(_ element: AXUIElement) -> Bool {
+        stringAttribute(element, kAXSubroleAttribute) == (kAXSearchFieldSubrole as String)
+    }
+
     private static func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
@@ -123,11 +128,92 @@ enum FocusedTextReader {
     }
 
     private static func selectedRange(_ element: AXUIElement) -> CFRange? {
-        var value: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, &value) == .success,
-              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var range = CFRange()
-        guard AXValueGetValue(value as! AXValue, .cfRange, &range) else { return nil }
+        guard let value = axValueAttribute(element, kAXSelectedTextRangeAttribute),
+              AXValueGetValue(value, .cfRange, &range) else { return nil }
         return range
+    }
+
+    private static func axValueAttribute(_ element: AXUIElement, _ attribute: String) -> AXValue? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        return (value as! AXValue)
+    }
+}
+
+/// Le champ lu pour la correction en direct : une fenêtre de texte autour du curseur, et où poser la suggestion.
+/// Rectangles en coordonnées d'accessibilité (origine en haut à gauche de l'écran principal).
+struct CorrectionField: Sendable {
+    var snapshot: FieldSnapshot
+    var caretRect: CGRect?
+    var elementFrame: CGRect?
+}
+
+extension FocusedTextReader {
+    /// Lit le champ focalisé pour la correction en direct, avec les mêmes garanties que la lecture de la dictée
+    /// (hors du thread principal, budget, timeout de messagerie). nil : pas de champ texte, champ mot de passe,
+    /// saisie sécurisée, champ de recherche, champ d'une autre app que celle au premier plan, ou budget dépassé.
+    @MainActor
+    static func readField(window: Int = 2000, budget: Duration = .milliseconds(300)) async -> CorrectionField? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let pid = app.processIdentifier
+        let bundleID = app.bundleIdentifier
+        return await race(budget: budget, fallback: nil) { readCorrectionField(pid: pid, bundleID: bundleID, window: window) }
+    }
+
+    // MARK: - Lecture AX (thread quelconque)
+
+    private static func readCorrectionField(pid: pid_t, bundleID: String?, window: Int) -> CorrectionField? {
+        // Saisie sécurisée et champ mot de passe d'abord : rien d'autre n'est lu.
+        guard !IsSecureEventInputEnabled(), let element = focusedElement(pid: pid), !isSecure(element) else { return nil }
+        // Le focus peut être dans le panneau d'une autre app (gestionnaire de mots de passe) : les règles par app
+        // ont été vérifiées sur l'app au premier plan, seul son champ est lu.
+        guard processID(of: element) == pid, !isSearchField(element) else { return nil }
+        guard let value = stringAttribute(element, kAXValueAttribute), let selection = selectedRange(element) else { return nil }
+
+        let snapshot = FieldSnapshot(bundleID: bundleID, fieldID: Int(bitPattern: CFHash(element)), value: value,
+                                     cursorUTF16: selection.location, window: window)
+        return CorrectionField(snapshot: snapshot,
+                               caretRect: caretRect(element, selection: selection, length: (value as NSString).length),
+                               elementFrame: frame(of: element))
+    }
+
+    private static func processID(of element: AXUIElement) -> pid_t? {
+        var pid: pid_t = 0
+        return AXUIElementGetPid(element, &pid) == .success ? pid : nil
+    }
+
+    /// L'accessibilité refuse souvent une plage vide : la sélection si elle existe, sinon le caractère qui suit le
+    /// curseur, sinon celui qui le précède (curseur en fin de texte).
+    private static func caretRect(_ element: AXUIElement, selection: CFRange, length: Int) -> CGRect? {
+        if selection.length > 0 { return bounds(element, selection) }
+        if selection.location < length, let next = bounds(element, CFRange(location: selection.location, length: 1)) {
+            return next
+        }
+        guard selection.location > 0 else { return nil }
+        return bounds(element, CFRange(location: min(selection.location, length) - 1, length: 1))
+    }
+
+    private static func bounds(_ element: AXUIElement, _ range: CFRange) -> CGRect? {
+        var range = range
+        guard let parameter = AXValueCreate(.cfRange, &range) else { return nil }
+        var value: CFTypeRef?
+        guard AXUIElementCopyParameterizedAttributeValue(element, kAXBoundsForRangeParameterizedAttribute as CFString,
+                                                         parameter, &value) == .success,
+              let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+        var rect = CGRect.zero
+        guard AXValueGetValue(value as! AXValue, .cgRect, &rect) else { return nil }
+        return rect
+    }
+
+    private static func frame(of element: AXUIElement) -> CGRect? {
+        var origin = CGPoint.zero
+        var size = CGSize.zero
+        guard let position = axValueAttribute(element, kAXPositionAttribute), AXValueGetValue(position, .cgPoint, &origin),
+              let extent = axValueAttribute(element, kAXSizeAttribute), AXValueGetValue(extent, .cgSize, &size) else {
+            return nil
+        }
+        return CGRect(origin: origin, size: size)
     }
 }

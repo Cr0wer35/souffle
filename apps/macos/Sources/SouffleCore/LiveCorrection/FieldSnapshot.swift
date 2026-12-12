@@ -25,6 +25,20 @@ public struct FieldSnapshot: Equatable, Sendable {
         self.cursorUTF16 = cursorUTF16
     }
 
+    /// La fenêtre de `window` unités UTF-16 de part et d'autre du curseur, prise dans la valeur entière du champ.
+    /// Ses bords sont élargis pour ne jamais couper un caractère (paire UTF-16, emoji composé) : un caractère coupé
+    /// deviendrait un caractère de remplacement et décalerait tous les décalages.
+    public init(bundleID: String?, fieldID: Int?, value: String, cursorUTF16: Int, window: Int) {
+        let field = value as NSString
+        let cursor = min(max(cursorUTF16, 0), field.length)
+        let start = max(0, cursor - window)
+        let end = min(field.length, cursor + window)
+        let range = field.rangeOfComposedCharacterSequences(for: NSRange(location: start, length: end - start))
+        self.init(bundleID: bundleID, fieldID: fieldID, text: field.substring(with: range),
+                  textStartUTF16: range.location, isClippedBefore: range.location > 0,
+                  isClippedAfter: NSMaxRange(range) < field.length, cursorUTF16: cursor)
+    }
+
     /// Position du curseur dans `text`, ou nil s'il est hors de la fenêtre.
     var cursorInWindow: Int? {
         let local = cursorUTF16 - textStartUTF16
