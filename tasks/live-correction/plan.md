@@ -199,7 +199,7 @@ Mathis, 2026-12-12, on the boards « Correction · quatre façons » and « la b
 Souffle's style (no black), « vraiment épuré ».
 Services: macos
 Sensitive: yes (what is read and sent, the accept gesture)
-Structure: core `CorrectionMode` (the four modes, `discreet` by default; `automatic` behaves as `discreet` until Phase 6),
+Structure: core `CorrectionMode` (the four modes, `discreet` by default; `automatic` behaves as `discreet` until Phase 6, and is not offered until then),
 `CorrectionSpan` (what is underlined, the category per span, the hover hit test, the underline rectangle rules),
 `CorrectionGesture` (the passive key: never the dictation key), `CorrectionReply.changes`, the machine taking a mode;
 `apps/macos/Sources/Souffle/LiveCorrection/Underline/UnderlineOverlay.swift` (transparent, click-through, never-key
@@ -273,11 +273,37 @@ at least 5 corrections accepted, `taplist` shows Souffle's tap `avg` ≤ 250 µs
 
 ### Phase 6: `automatic`, only for what is sure
 Services: macos
-Sensitive: yes
-- [ ] At the end of a sentence, only changes whose category is « accent », « typographie » or an obvious
-  « accord » are applied on their own; the corrected words flash; ⌘Z gives the text back and the word is then
-  never auto-corrected again in that app. Everything else falls back to `discreet` underlines.
+Sensitive: yes (text changed without a gesture)
+Structure (Claude for Mathis, 2026-12-12): core `CorrectionAutomatic` (pure, table-tested): from a suggestion, the
+sure changes, the paragraph with only those applied (`CorrectionFilter.rebuild`, shared, not copied) and the
+suggestion for the rest (`CorrectionDiff(original: partial, corrected: full)`, same token). Sure, to begin with
+(lead, 2026-12-12): the model's category is « accent » or « typographie » and the change's shape confirms it, the
+category alone never decides, an unknown category is never sure: accents only (same letters once accents are folded),
+the typographic apostrophe, non-breaking spaces, a capital at the start of a sentence. No comma added alone, no
+« accord » (an agreement can change the meaning, it stays underlined). Only changes wholly before the last `.`, `!`,
+`?` or `…` that precedes the cursor; the sentence being typed is never touched. Words of the app's « not alone » list
+are never sure. The machine in `automatic`: on the reply, the sure changes go through the accept path (`.apply`, a
+keystroke cancels before the paste), then `.flash` on them and, once the flash is over, the rest as `discreet`
+underlines (armed only after `shown`); with no sure change, `discreet` as is. A refused selection copies nothing.
+⌘Z (⌘ alone, recognised by its character, not its key code: on AZERTY key code 6 is W) as the first key after an
+automatic paste, in the same app, within 30 s: the app's own undo gives the text back (Souffle types nothing), the
+paragraph is not asked again, the rest leaves without counting as ignored, and every typed word of that paste joins
+the app's « not alone » list. `LearnedWords` gets that third list (per app, 200 entries at most, oldest out, erased
+with the history or its texts). The observer reports ⌘Z (`UndoKeyRule`, core); the controller keeps the list in the
+machine. The « Automatique » card and per-app choice come back last, when all of this is green, with « Fautes sûres
+corrigées seules, ⌘Z rend votre texte. »
+Interfaces: `CorrectionAutomatic.split(_ suggestion: LiveCorrectionMachine.Suggestion, neverAlone: [String]) -> Split?`
+(`Split.alone: Suggestion`, block → partial paragraph; `Split.rest: Suggestion?`); `LiveCorrectionMachine.neverAlone:
+[String]`, `.applyFinished(token:outcome:at:)`, `.undo(at:)`, `Action.correctedAlone(Suggestion)`,
+`Action.undoneAlone(Suggestion)`, `Timing.flash` (1 s), `Timing.undoWindow` (30 s); `UndoKeyRule.isUndo(characters:
+flags:)`; `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`; `CorrectionMode.offered` gains `.automatic`.
+- [ ] At the end of a sentence, only sure changes (above) are applied on their own; the corrected words flash; ⌘Z
+  gives the text back and the words are then never auto-corrected again in that app. Everything else falls back to
+  `discreet` underlines.
 - [ ] Live: 10 minutes in Notes, no wrong automatic change.
+Verification: `make test`; live, with Mathis's grouped checks: 10 minutes in Notes, no wrong automatic change; ⌘Z
+gives the text back in Notes, Mail and Safari (one undo step); an automatic paste while typing continuously never
+loses or misplaces a character (lead, 2026-12-12, the risk of a paste without a gesture).
 
 ## Out of scope
 - Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are
