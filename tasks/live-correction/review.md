@@ -42,3 +42,26 @@ Reviewer: s:reviewer (Opus), fresh context. First-review findings: Tab and focus
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-12 (live fixes)
+
+Reviewer: s:reviewer (Opus), fresh context, `git diff c21e91c..HEAD -- apps/macos` (58b8488, 49be68d, 2195fca, 99a7394, 03afe89, b0ceab4). Second-pass findings: AX writes after focus left closed (every `field.select` in `CorrectionInserter.swift` at 69, 99, 119 and 131 checks `focusMovedAway` in the same off-main pass); Backspace after the paste now leaves the caret and logs `edited after paste`, both windows written in the plan; Tab that reached the app starts no read; test title fixed. 2195fca only adds counters. Undo caret restore: same app (`allowsAccept`), same field (`fieldID`), `readEditableField` refuses secure input and secure fields, `focusMovedAway` on every poll, AX off main, logs carry no text. Nothing uncommitted.
+
+### FINDINGS
+
+- [critical] `CorrectionDiff.swift:50,68`: `keepsLineBreaks` compares only the list of separators (how many, which kind), not where they sit, so a reply that moves a line break passes, gets shown, and the accept pastes it. Checked by compiling `CorrectionDiff.swift` on its own: « Courses pour ce\nsoir acheter du pian » → « Courses pour ce soir\nacheter du pain » gives `keepsLineBreaks` true, ratio 0.29 (under 0.5), covering 15..<36 → `" soir\nacheter du pain"`, and the field ends up « Courses pour ce soir\nacheter du pain »; « abc def\nghi » → « abc\ndef ghi » the same. Several places claim this cannot happen: the commit title (99a7394), the suite header of `CorrectionLineBreakTests.swift` (« n'ajoute, n'enlève ni ne déplace jamais »), the comment above the covering build at line 68 (« mêmes sauts de ligne ») and the requirement ("a reply whose line structure differs is refused"). The prompt asking the model to keep breaks is not a guard. `CorrectionLineBreakTests.diff()` looks for `\n` only in `changes`, never checks where `covering` puts the break, so it does not catch this.
+- [major] `CorrectionInserter.swift:65-68` + `ApplyCancelRule.swift` `restoreStep` (first line): after Cmd+V, a focus query that fails is read as « focus moved ». `focusedElement` returns nil when the app does not answer within 0.25 s (`FocusedTextContext.swift:24,96-106`), which makes `focusMovedAway` true. `restoreStep` checks that first, so the restore stops with `.leave(.focusMoved)` → `cancelledAfterPaste`. Scenario: the value read succeeds, then the app is busy with the paste (a long Notes note, an Electron app) for more than 250 ms during the focus query; the caret stays at the end of the replacement, mid-paragraph, and the next keys land there. Before this diff, a polling round that got no answer simply waited. Stopping here buys no safety, since `.wait` writes nothing either; only `.put` needs the focus to be known.
+- [minor] `LiveCorrectionMachine.swift:354-364`, `plan.md:232`: ⌘Z after an automatic paste also restores the caret (commit 03afe89 and `Timing.undoWindow` say "accepted or automatic", and so does the brief), but the plan line names only the accept. Write the automatic case into the plan. Weakened tests (`LiveCorrectionAutomaticTests.swift:111,129`): not weakened. The counts went from 3 to 4 and from 1 to 2, so the old implementation fails the new tests. The only new thing they accept is the new action. Its contents are checked on the accept path (`LiveCorrectionMachineTests.undoAfterAccept`).
+- [minor] `CorrectionInserter.swift:58-109`: `restoreCursor` and `restoreCaretAfterUndo` contain the same polling loop (read off main, rule, write on `.put`, sleep on `.wait`); one helper that takes the rule would do.
+
+### UNVERIFIED
+- Neither fix has been re-checked live yet (`plan.md:231-232`).
+- Whether Mail, Safari and Chrome report the selection as `end..<end` right after Cmd+V: if they do not, the caret is never restored (`caretMoved`, logged).
+- Whether `CFHash` of the focused element stays stable between the read and the ⌘Z in Safari and Electron apps: if it does not, the undo restore is always skipped (safe).
+- A key typed during the single AX round trip between reading the undo state and writing the caret goes into the restored span, then the caret moves to `cursorBefore`. This is the known keys-after-paste race. The window is too short to test without the live protocol.
+- How often the focus query fails transiently right after Cmd+V (the major above): live only.
+- No `quality` section in `.claude/socle.json`: duplicates were checked by grep.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
