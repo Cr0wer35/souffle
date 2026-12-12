@@ -117,13 +117,13 @@ enum FocusedTextReader {
         return (value as! AXUIElement)
     }
 
-    private static func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
+    fileprivate static func stringAttribute(_ element: AXUIElement, _ attribute: String) -> String? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success else { return nil }
         return value as? String
     }
 
-    private static func selectedRange(_ element: AXUIElement) -> CFRange? {
+    fileprivate static func selectedRange(_ element: AXUIElement) -> CFRange? {
         var range = CFRange()
         guard let value = axValueAttribute(element, kAXSelectedTextRangeAttribute),
               AXValueGetValue(value, .cfRange, &range) else { return nil }
@@ -158,20 +158,49 @@ extension FocusedTextReader {
         return await race(budget: budget, fallback: nil) { readCorrectionField(pid: pid, bundleID: bundleID, window: window) }
     }
 
+    /// Relit le champ focalisé pour y appliquer une correction, avec les mêmes contrôles que `readField` :
+    /// sa fenêtre de texte, sa longueur, et de quoi y poser la sélection.
+    @MainActor
+    static func readEditableField(window: Int = 2000, budget: Duration = .milliseconds(300)) async -> EditableField? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return nil }
+        let pid = app.processIdentifier
+        let bundleID = app.bundleIdentifier
+        return await race(budget: budget, fallback: nil) { () -> EditableField? in
+            guard let field = readableField(pid: pid) else { return nil }
+            return EditableField(snapshot: field.snapshot(bundleID: bundleID, window: window),
+                                 length: (field.value as NSString).length, element: field.element)
+        }
+    }
+
     // MARK: - Lecture AX (thread quelconque)
 
-    private static func readCorrectionField(pid: pid_t, bundleID: String?, window: Int) -> CorrectionField? {
+    /// Un champ que la correction en direct a le droit de lire, lu.
+    private struct ReadableField {
+        let element: AXUIElement
+        let value: String
+        let selection: CFRange
+
+        func snapshot(bundleID: String?, window: Int) -> FieldSnapshot {
+            FieldSnapshot(bundleID: bundleID, fieldID: Int(bitPattern: CFHash(element)), value: value,
+                          cursorUTF16: selection.location, window: window)
+        }
+    }
+
+    private static func readableField(pid: pid_t) -> ReadableField? {
         // Saisie sécurisée d'abord ; puis le type du champ et son app, avant d'en lire le texte.
         guard !IsSecureEventInputEnabled(), let element = focusedElement(pid: pid),
               FocusedFieldRule.allowsReading(subrole: stringAttribute(element, kAXSubroleAttribute),
                                              elementPID: processID(of: element), frontmostPID: pid) else { return nil }
         guard let value = stringAttribute(element, kAXValueAttribute), let selection = selectedRange(element) else { return nil }
+        return ReadableField(element: element, value: value, selection: selection)
+    }
 
-        let snapshot = FieldSnapshot(bundleID: bundleID, fieldID: Int(bitPattern: CFHash(element)), value: value,
-                                     cursorUTF16: selection.location, window: window)
-        return CorrectionField(snapshot: snapshot,
-                               caretRect: caretRect(element, selection: selection, length: (value as NSString).length),
-                               elementFrame: frame(of: element))
+    private static func readCorrectionField(pid: pid_t, bundleID: String?, window: Int) -> CorrectionField? {
+        guard let field = readableField(pid: pid) else { return nil }
+        return CorrectionField(snapshot: field.snapshot(bundleID: bundleID, window: window),
+                               caretRect: caretRect(field.element, selection: field.selection,
+                                                    length: (field.value as NSString).length),
+                               elementFrame: frame(of: field.element))
     }
 
     private static func processID(of element: AXUIElement) -> pid_t? {
@@ -206,5 +235,29 @@ extension FocusedTextReader {
             return nil
         }
         return CGRect(origin: origin, size: size)
+    }
+}
+
+/// Le champ focalisé, relu au moment d'appliquer une correction. Chaque appel AX est borné par le timeout de
+/// messagerie : à faire hors du thread principal.
+/// `@unchecked Sendable` : un élément d'accessibilité s'utilise depuis n'importe quel thread.
+struct EditableField: @unchecked Sendable {
+    let snapshot: FieldSnapshot
+    /// Longueur UTF-16 du champ entier.
+    let length: Int
+    fileprivate let element: AXUIElement
+
+    /// Pose la sélection, puis la relit : faux si l'app l'a refusée ou placée ailleurs.
+    func select(_ range: Range<Int>) -> Bool {
+        var wanted = CFRange(location: range.lowerBound, length: range.count)
+        guard let value = AXValueCreate(.cfRange, &wanted),
+              AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
+              let selection = FocusedTextReader.selectedRange(element) else { return false }
+        return selection.location == wanted.location && selection.length == wanted.length
+    }
+
+    /// La valeur entière du champ, ou nil si l'app ne répond pas.
+    func value() -> String? {
+        FocusedTextReader.stringAttribute(element, kAXValueAttribute)
     }
 }

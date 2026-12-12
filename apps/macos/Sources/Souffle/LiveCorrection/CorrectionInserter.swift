@@ -1,0 +1,54 @@
+import Foundation
+import SouffleCore
+
+/// Applique une correction acceptée : seulement la partie changée, jamais tout le paragraphe.
+/// Relit le champ, vérifie que le paragraphe n'a pas bougé, sélectionne la plage changée par l'accessibilité,
+/// colle le remplacement (presse-papier temporaire, celui d'avant restauré), puis remet le curseur où il était.
+@MainActor
+enum CorrectionInserter {
+    /// Le collage arrive dans l'app de façon asynchrone : on attend de le voir avant de déplacer le curseur.
+    private static let pastePolls = 25
+    private static let pastePollInterval: Duration = .milliseconds(20)
+
+    /// `isCancelled` devient vrai dès que l'utilisateur tape : rien n'est collé après.
+    static func apply(_ edit: TextEdit, expected: TextBlock, cursorAfter: Int,
+                      isCancelled: @Sendable () -> Bool) async -> LiveCorrectionMachine.ApplyOutcome {
+        guard let field = await FocusedTextReader.readEditableField(), expected.isUnchanged(in: field.snapshot) else {
+            return .stale
+        }
+        // Les modificateurs d'abord : la sélection posée, la fenêtre avant Cmd+V doit être la plus courte possible,
+        // car une touche tapée entre-temps remplacerait la sélection.
+        await PasteInserter.waitForModifiersReleased()
+        if isCancelled() { return .cancelled }
+        guard await offMain({ field.select(edit.utf16Range) }) else {
+            // L'app refuse la sélection : on remet le curseur d'avant, le paragraphe corrigé ira au presse-papier.
+            _ = await offMain { field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16) }
+            return .refused
+        }
+        guard await PasteInserter.insert(edit.replacement, keepingInClipboard: false, shouldPaste: { !isCancelled() }) else {
+            return .cancelled
+        }
+        await restoreCursor(cursorAfter, after: edit, in: field, isCancelled: isCancelled)
+        return .applied
+    }
+
+    /// Le curseur ne revient qu'une fois le collage visible dans le champ ; sinon, ou si l'utilisateur tape déjà,
+    /// il reste en fin de remplacement, là où le collage le laisse.
+    private static func restoreCursor(_ cursor: Int, after edit: TextEdit, in field: EditableField,
+                                      isCancelled: @Sendable () -> Bool) async {
+        for _ in 0..<pastePolls where !isCancelled() {
+            let applied = await offMain { field.value().map { edit.isApplied(in: $0, fieldLengthBefore: field.length) } ?? false }
+            if applied {
+                _ = await offMain { field.select(cursor..<cursor) }
+                return
+            }
+            try? await Task.sleep(for: pastePollInterval)
+        }
+        Log.liveCorrection.notice("correction cursor not restored: paste not seen in the field, or the user typed")
+    }
+
+    /// Un appel AX peut attendre la réponse de l'app (timeout de messagerie) : jamais sur le thread principal.
+    private static func offMain<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await Task.detached(priority: .userInitiated, operation: work).value
+    }
+}
