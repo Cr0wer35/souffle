@@ -52,7 +52,9 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
 - The Claude request is shared, not duplicated: its body and headers move into a pure, tested `SouffleCore/AnthropicRequest` (test written first, passing before and after `ClaudeFormatter` switches to it), then the HTTP part moves into `System/AnthropicClient` in Phase 2; caret's providers, SSE parser and error type are not ported (Claude, 2026-12-11; architect review).
 - The synthetic event marker moves from `PasteInserter.swift:10` into `SouffleCore/SyntheticEvent` so pure rules can compare it; `PasteInserter` and `FnKeyMonitor` use it from there (architect review, 2026-12-12).
 - A key Souffle replays or pastes is posted at the annotated-session level with the marker, after session taps, so the live-correction tap never sees it; the stress probe posts at the HID level so its keys go through the tap like real ones (Claude, 2026-12-11).
-- The passive observer ignores plain Tab entirely: when Tab is swallowed, the only path into the machine is the tap's accept signal, so a monitor copy of the same Tab cannot dismiss the suggestion it accepts. The observer still counts the plain Tabs it sees while armed, for S2 (Claude, 2026-12-11; architect review).
+- ~~The passive observer ignores plain Tab entirely~~ (review of 2026-12-12: a Tab during an apply moved focus, possibly to a password field, and the paste landed there). The observer now passes every plain Tab with its instant; the machine drops only the one the armed tap swallowed (`ApplyCancelRule.plainTabReachedApp`: a tap exists, not a repeat, before the lease end, which the accepting Tab resets to its own instant) and treats any other as a keystroke, so it cancels an apply and dismisses a suggestion. The observer still counts the plain Tabs it sees while armed, for S2 (lead, 2026-12-12).
+- Right before Cmd+V, the focused element must still be the field that was read (`CFEqual`), not a password or search field, and secure input off (`ApplyCancelRule.cancelsBeforePaste`); otherwise nothing is pasted and the clipboard is restored. The AX reads run off the main thread just before the paste guard, which then combines their answer with the cancel flag: the guard itself never waits on another app (lead, 2026-12-12).
+- Once the selection is set and Cmd+V has left, the cursor is always put back, even if a key cancels in between; one timestamp records the last key seen (letters, Tab, Escape, ⌘Z), the pause is measured from it, and nothing is accepted if it follows the read (lead, 2026-12-12).
 - Time: every decision uses `CLOCK_UPTIME_RAW` (read with `clock_gettime_nsec_np` in the tap) or `NSEvent.timestamp` / `ProcessInfo.systemUptime` (same clock: read side by side they differ by under 1 µs on macOS 27.0.1). `CGEvent.timestamp` is never used for a decision, only for a diagnostic arrival bucket; raw `mach_absolute_time` is never used (its ticks are not nanoseconds on Apple silicon) (Claude, 2026-12-11; architect review).
 - The tap's whole life (create, enable, disable, stop, re-enable) happens on its own thread; main only posts requests to that thread's run loop. A timer on that thread disables the tap when the lease expires, so a stuck main leaves no armed tap. Re-enable only if still armed (architect review, 2026-12-12).
 - Giving up the tap persists `liveCorrectionKeyTapDisabled = true` and shows it in the menu bar ("Touche Tab coupée — réactiver"); `CGEvent.tapCreate` returning nil also falls back to right ⌥ only (architect review, 2026-12-12).
@@ -106,14 +108,14 @@ and absolute in the field.
 `LiveCorrectionMachine` (one machine for debounce, request, suggestion and accept, so the states cannot
 disagree):
 - `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5; maxRewriteRatio = 0.5 }`. Instants are seconds since boot.
-- States: `idle`, `typing(lastKeyAt)`, `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
+- States: `idle`, `typing` (the pause is measured from the machine's single `lastKeyAt`), `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
 - `struct Suggestion { token: UInt64; block: TextBlock; corrected: String; diff: CorrectionDiff; cursorUTF16: Int }`.
-- Events, each `-> [Action]` (an instant only where the rule uses it): `keystroke(at:)` (any key but plain Tab), `focusChanged()`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:)`, `acceptGesture(swallowedAt: Double?)` (nil for the passive gesture), `dismissGesture()`, `applyFinished(token:, outcome: ApplyOutcome)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.
+- Events, each `-> [Action]` (an instant only where the rule uses it): `keystroke(at:)` (any key but plain Tab), `focusChanged()`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:)`, `acceptGesture(swallowedAt: Double?)` (nil for the passive gesture), `plainTab(at:swallowable:)`, `escape(at:)`, `dismissGesture()`, `applyFinished(token:, outcome: ApplyOutcome)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.
 - `enum Action { readField(token), request(token, TextBlock), cancelRequest(token), show(Suggestion), hide, arm(untilSeconds: Double), disarm, apply(token, edit: TextEdit, expected: TextBlock, cursorAfter: Int), cancelApply(token), copyFallback(String), replayAcceptKey }`; `edit.utf16Range` is absolute in the field; `cursorAfter` is the original cursor shifted by the length change when it was after the span, the end of the replacement when it was inside.
 - `enum ApplyOutcome { applied, stale, refused, cancelled }`.
 - Debounce: `idle` after the last keystroke → `readField`. New words are counted at `fieldRead`, against the last read of the same field (`bundleID` + `fieldID`): a request needs at least `minNewWords` new words or a sentence end just before the cursor. A field never read before counts from zero; after `resume` (dictation) the next read is a baseline only, so dictated text is never sent.
 - Rules it owns: one request in flight, cancelled by a keystroke; a reply for an old token is dropped; a request older than `requestTimeout` is cancelled; cursor at 0 in a non-empty field is an unreliable read (Electron) and skipped; nothing shown when `!shouldCorrect`, diff empty or ratio over `maxRewriteRatio`; a dismissed or ignored paragraph is remembered (bounded set of its text) and not requested again until its text changes; `arm` refreshed on `tick` while showing; hidden after `suggestionLifetime`.
-- Accept and its races: a keystroke during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale` or `refused`, → `replayAcceptKey` only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
+- Accept and its races: a keystroke, a plain Tab that reached the app or Escape during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale` or `refused`, → `replayAcceptKey` only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
 - `var needsTick: Bool`.
 - Tests as a transition table, one test per row (as `FnStateMachineTests`), including: "Tab then a letter within 100 ms", "a keystroke right after an accept", "reply for an old token", "dictation in the middle of a request", "window not starting at 0".
 
@@ -300,8 +302,10 @@ Interfaces: `CorrectionAutomatic.split(_ suggestion: LiveCorrectionMachine.Sugge
 (`Split.alone: Suggestion`, block → partial paragraph; `Split.rest: Suggestion?`); `LiveCorrectionMachine.neverAlone:
 [String]`, `.applyFinished(token:outcome:at:)`, `.undo(at:)`, `Action.undoneAlone(Suggestion)`, `Timing.flash` (1 s), `Timing.undoWindow` (30 s); `UndoKeyRule.isUndo(characters:
 flags:)`; `CorrectionAutomatic.undoneWords(_:)` (the words ⌘Z records are the ones `split` checks: for a space or an insertion,
-the word before it); `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`; « Automatique » is shown again from
-`CorrectionMode.allCases` (the list of offered modes goes).
+the word before it); `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`. « Automatique » is not offered: the review of
+2026-12-12 found keys typed during an apply could land mid-paragraph, worst without a gesture. It stays out of
+`CorrectionMode.offered` (a stored `automatic` reads as « Discrète ») until the live checks below pass; its code and
+tests stay (lead, 2026-12-12).
 - [x] At the end of a sentence, only sure changes (above) are applied on their own; the corrected words flash; ⌘Z
   gives the text back and the words are then never auto-corrected again in that app. Everything else falls back to
   `discreet` underlines.
@@ -309,6 +313,9 @@ the word before it); `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`
 Verification: `make test`; live, with Mathis's grouped checks: 10 minutes in Notes, no wrong automatic change; ⌘Z
 gives the text back in Notes, Mail and Safari (one undo step); an automatic paste while typing continuously never
 loses or misplaces a character (lead, 2026-12-12, the risk of a paste without a gesture).
+Known race, not fixed (holding keys back with the tap is a structural choice for Mathis): a key can reach the app
+before the passive monitor sees it, so between the AX selection and Cmd+V it may replace the selected span; check
+it live by typing without pause through Tab accepts, right-⌥ accepts and automatic pastes.
 
 ## Out of scope
 - Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are

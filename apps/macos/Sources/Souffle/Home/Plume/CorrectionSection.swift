@@ -52,7 +52,7 @@ struct CorrectionContent: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Par défaut").font(AppFont.font(15, .semibold))
             HStack(spacing: 10) {
-                ForEach(CorrectionMode.allCases, id: \.self) { mode in
+                ForEach(CorrectionMode.offered, id: \.self) { mode in
                     ChoiceCard(title: mode.title, detail: mode.detail(gesture: gesture),
                                selected: model.correctionRules.defaultMode == mode) {
                         model.setCorrectionDefaultMode(mode)

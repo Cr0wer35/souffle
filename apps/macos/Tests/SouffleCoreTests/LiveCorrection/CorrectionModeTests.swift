@@ -18,9 +18,12 @@ struct CorrectionModeTests {
         #expect(CorrectionMode(storedValue: "onDemand") == .onDemand)
     }
 
-    @Test("Every mode, Automatique included, reads back as stored, by default and per app")
-    func everyModeOffered() {
-        for mode in CorrectionMode.allCases {
+    @Test("Automatique is not offered until its live checks pass: stored, it reads as Discrète, by default and per app")
+    func notOffered() {
+        #expect(!CorrectionMode.offered.contains(.automatic))
+        #expect(CorrectionMode(storedValue: "automatic") == .discreet)
+        #expect(AppChoice(storedValue: "automatic") == .mode(.discreet))
+        for mode in CorrectionMode.offered {
             #expect(CorrectionMode(storedValue: mode.rawValue) == mode)
             #expect(AppChoice(storedValue: mode.rawValue) == .mode(mode))
         }

@@ -30,5 +30,5 @@ extension AppChoice {
         }
     }
 
-    static let all: [AppChoice] = CorrectionMode.allCases.map(AppChoice.mode) + [.never]
+    static let all: [AppChoice] = CorrectionMode.offered.map(AppChoice.mode) + [.never]
 }
