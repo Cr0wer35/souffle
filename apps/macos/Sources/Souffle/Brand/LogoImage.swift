@@ -14,16 +14,24 @@ enum LogoImage {
         return image
     }
 
-    /// Icône d'app : fond vert profond, curseur citron aux yeux sombres.
+    /// Icône d'app : fond clair (blanc vers citron très pâle), le curseur citron debout, son ombre au sol.
     static func appIcon(size: CGFloat = 512) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             let corner = rect.width * 0.225
-            deepGreen.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner).fill()
+            let tile = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+            NSGradient(starting: .white, ending: lime50)?.draw(in: tile, angle: 90)
+            lime200.setStroke()
+            tile.lineWidth = max(1, rect.width / 256)
+            tile.stroke()
 
-            // La capsule occupe les deux tiers de la hauteur, centrée.
-            let scale = rect.height * 0.66 / grid.height
-            let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: (rect.height - grid.height * scale) / 2)
+            // La capsule occupe 62 % de la hauteur, un peu au-dessus du centre pour laisser place à l'ombre.
+            let scale = rect.height * 0.62 / grid.height
+            let markHeight = grid.height * scale
+            let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: (rect.height - markHeight) / 2 - rect.height * 0.03)
+            let shadowWidth = grid.width * scale * 1.1
+            deepGreen.withAlphaComponent(0.12).setFill()
+            NSBezierPath(ovalIn: NSRect(x: (rect.width - shadowWidth) / 2, y: origin.y + markHeight - rect.height * 0.015,
+                                        width: shadowWidth, height: rect.height * 0.05)).fill()
             drawMark(origin: origin, scale: scale, body: lime, eyes: deepGreen, eyeScale: 1)
             return true
         }
@@ -32,6 +40,8 @@ enum LogoImage {
     private static let grid = CGSize(width: 40, height: 88)
     private static let deepGreen = NSColor(srgbRed: 0.098, green: 0.180, blue: 0.020, alpha: 1)
     private static let lime = NSColor(srgbRed: 0.616, green: 0.910, blue: 0.200, alpha: 1)
+    private static let lime50 = NSColor(srgbRed: 0.965, green: 0.996, blue: 0.906, alpha: 1)
+    private static let lime200 = NSColor(srgbRed: 0.839, green: 0.980, blue: 0.612, alpha: 1)
 
     /// Capsule de 36 × 84 (rayon 18) dans la grille 40 × 88 ; yeux à 26 du haut, écartés de 14.
     private static func drawMark(origin: CGPoint, scale: CGFloat, body: NSColor, eyes: NSColor, eyeScale: CGFloat) {
