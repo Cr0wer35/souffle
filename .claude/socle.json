@@ -20,6 +20,13 @@
         "scripts/bundle.sh",
         "scripts/make-dmg.sh"
       ]
+    },
+    {
+      "name": "design",
+      "dir": "packages/design",
+      "remote": "Cr0wer35/souffle",
+      "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift",
+      "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift"
     }
   ]
 }
