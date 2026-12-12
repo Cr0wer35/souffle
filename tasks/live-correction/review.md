@@ -95,3 +95,61 @@ Closed. The focus major: `ApplyCancelRule.focus` tells three states apart (`onRe
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-12 (line-break guard rebuilt)
+
+Reviewer: s:reviewer (Opus), fresh context, `git diff 0d3b00d..HEAD` (49f0668, 4099b86). Nothing uncommitted besides this section.
+
+Closed. Every failure case from fix pass 2 is now refused. I checked this by compiling `CorrectionDiff.swift` on its own and applying `covering`. The cases: list markers « - » « • » « > » « 1. », a two-space indent, punctuation at the line edge in both directions, an unchanged line between (`\n \n`, `\r\n\r\n`), the mid-line move, the exact move « abc def\nghi » and the respelled move « ce\nsior acheter du pian ». All give `keepsLineBreaks` false and `covering` nil, with a ratio of 0.5 or less, so only the new rule refuses them.
+
+Why the rule works. An exact move is always caught. A word that leaves line A lowers its count there and raises it on line B. Each line is diffed against its own line, so the word must show up in A's removed words and in B's added words (rule 1, case ignored). A respelled move is caught whenever A's net word count drops and B's rises, because some hunk then loses words and another gains them (rule 2).
+
+The previous minor is closed too: « allé\nplage » → « allé à\nla plage » is offered. Callers are unchanged and still right:
+- `LiveCorrectionMachine.replyArrived:208` refuses before any of the four modes, « Sur demande » included.
+- `CorrectionFilter.apply:14` returns a refused reply as it is. A subset of per-line changes cannot add a move.
+- `CorrectionAutomatic.split:31-43` rebuilds from per-line changes and re-diffs.
+- `LiveCorrectionController.swift:428-430` logs `linebreaks`.
+
+Weakened tests: none. `moved()` and `kept()` now take parameters and assert on `covering` and the pasted text. `typosAroundBreak` checks the exact edit. The `\n` variant moved to `wordsStay` with `pasted == reply`. `oneLine` and `diff()` are absorbed with stricter assertions. The filter test adds the list case.
+
+### FINDINGS
+
+- [major] `CorrectionDiff.swift:104-111`: a moved word that is also respelled still changes line, in more forms than the one declared.
+  - The rule misses any move where one of the two lines has no hunk that changes its word count.
+  - I checked by compiling on my own and dumping `hunksByLine`. Each case below gives `keepsLineBreaks` true, a ratio of 0.5 or less, and pasted text equal to the reply.
+    - The declared case: « Courses pour ce ce\nsior acheter du pain » → « Courses pour ce soir\nacheter du pain ».
+    - Its mirror, where an added word fills the old line: « Courses pour ce\nsior pain » → « Courses pour ce soir\ndu pain » (L0 +soir, L1 −sior +du).
+    - A contraction that frees a slot: « Je vais à le\nmarshé demain » → « Je vais au marché\ndemain » (ratio exactly 0.50).
+    - Token splits and merges: « Il faut acheter\n3pommes » → « Il faut acheter 3\npommes », and « Courses pour ce\nsior acheter » → « Courses pour cesoir\nacheter ».
+    - An alignment pairing: « Le chat dor\nsur le canapé (vert) » → « Le chat\ndort sur canapé (vert) ». The LCS matches spaces, so L1 becomes −sur +dort and −le +sur. The moved word replaces nothing; an unrelated deletion on the same line hides it.
+  - Failure scenario: the break ends up after another word. In « Sur demande » this is pasted with no preview. In « Discrète », the default mode, the underlines do not show where the break will land, and the hover card shows the changes, not the break, so the user accepts with Tab without seeing it. ⌘Z undoes it. « Automatique » is not offered.
+  - Why major and not blocking: every case needs four things together:
+    - a break typed in the middle of a phrase;
+    - a model that ignores the prompt's keep-the-breaks rule;
+    - a respelled word;
+    - a second change that balances the count.
+
+    Nothing is lost and nothing touches the sensitive scope.
+  - Direction, not a fix: a third sign. Refuse when a word removed on one line nearly matches a word added on another line, for example edit distance ≤ 2 at length ≥ 3, or one word being a prefix or suffix of the other.
+    - Run as is in the scratchpad, it flags 6 of the 7 holes above; it misses « cesoir ». It also refuses one correct reply: the same typo fixed on two lines (« pomes\n… pomes » → « pommes\n… pommes »).
+    - With an exclusion, it flags 5 of the 7 and misses « 3pommes » and « cesoir ». The exclusion: ignore the pair when either word is matched by a similar word on its own line. It then keeps all 12 correct replies tried: the `wordsStay` cases, « demain\nmidi » → « demain\nà midi », « serai\nla » → « serai\nlà », « enfant…\nparti » → « enfants…\npartis » and the « pomes » pair.
+    - Neither version closes split and merge.
+- [major] `CorrectionDiff.swift:102-103`, `plan.md:245`, the body of 49f0668, and the test title `CorrectionLineBreakTests.swift` `moved` ("A reply that moves a word to another line is refused"): these sentences understate the hole.
+  - The comment and the plan give the limit as « il y prend la place d'un autre » on the new line. The mirror, the contraction, the split and merge, and the LCS pairing above are not that.
+  - « rien ne le distingue de deux corrections sans lien » is false. Word similarity separates them (previous finding).
+  - The commit says rule 2 "covers a moved word that is also respelled", and the test title makes a general claim.
+  - Write the limit as it really is: either line keeps its word count in every changed hunk. Or close it.
+- [minor] `CorrectionDiff.swift:100-101`, `plan.md:245`: one safe-side cost is not listed. `Hunk` counts « c est » → « c'est » (and « aujourd hui » → « aujourd'hui ») as a lost word. Together with a word added on another line, the reply is refused. Checked: « Je pense que c est bien\nOn part demain » → « Je pense que c'est bien.\nOn part demain matin » gives `keepsLineBreaks` false. A suggestion is lost; nothing is pasted wrongly.
+
+### UNVERIFIED
+- The brief gave no `sensitive` globs and no `weakened_tests` list. I read every edited test against its old version.
+- `socle-quality` refuses to run: there is no `quality` section in `.claude/socle.json`. I checked for duplicates by reading: `LineWords` and `movesWord` have no equivalent in `LiveCorrection/`.
+- How often a model moves a word across a typed break: the guard has not been checked live yet (`plan.md:245`).
+- The similarity direction was tried in the scratchpad only, on 19 pairs (7 holes, 12 correct replies). That is not a false-refusal rate.
+
+### ALREADY SEEN
+- `trap-structure-check-counts-only`: the guard now reasons on words. The residue is the third form of the same trap: a signal that stands in for "the word moved" (a word count per hunk) is satisfied by a reply that keeps the count.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
