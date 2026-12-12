@@ -47,6 +47,9 @@ public struct LiveCorrectionMachine: Sendable {
         case copyFallback(String)
         /// Le Tab avalé n'a rien accepté : le rendre à l'app.
         case replayAcceptKey
+        /// Une suggestion vue puis laissée sans être acceptée (Échap, expiration, frappe, clic, autre app, autre mode) :
+        /// de quoi apprendre les mots que l'on ne veut pas voir corrigés.
+        case ignored(Suggestion)
         /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
         /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
         case flash(ranges: [Range<Int>], in: TextBlock)
@@ -66,7 +69,7 @@ public struct LiveCorrectionMachine: Sendable {
     private static let maxSettled = 50
 
     private(set) var state: State = .idle
-    public let mode: CorrectionMode
+    public private(set) var mode: CorrectionMode
     private let timing: Timing
     private var debounce: TypingDebounce
     private var lastToken: UInt64 = 0
@@ -122,7 +125,7 @@ public struct LiveCorrectionMachine: Sendable {
             guard time - shownAt < timing.suggestionLifetime else {
                 settle(suggestion.block.text)
                 state = .idle
-                return [.hide, .disarm]
+                return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
             }
             return onScreen ? [.arm(untilSeconds: time + timing.armLease)] : []
         default:
@@ -177,6 +180,15 @@ public struct LiveCorrectionMachine: Sendable {
         return []
     }
 
+    /// L'app au premier plan a un autre mode : ce qui était en cours s'arrête, le nouveau mode s'applique.
+    public mutating func setMode(_ mode: CorrectionMode) -> [Action] {
+        guard mode != self.mode else { return [] }
+        let actions = state == .suspended ? [] : leave(keyAt: nil)
+        if state != .suspended { state = .idle }
+        self.mode = mode
+        return actions
+    }
+
     /// Tab avalé par le tap (`swallowedAt`, même horloge), ou geste passif (nil).
     /// Sur demande, le geste passif lance la lecture du paragraphe.
     public mutating func acceptGesture(swallowedAt: Double?) -> [Action] {
@@ -193,10 +205,10 @@ public struct LiveCorrectionMachine: Sendable {
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
     public mutating func dismissGesture() -> [Action] {
         switch state {
-        case .showing(let suggestion, _, _):
+        case .showing(let suggestion, _, let onScreen):
             settle(suggestion.block.text)
             state = .idle
-            return [.hide, .disarm]
+            return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
         case .requesting(let token, let block, _, _):
             settle(block.text)
             state = .idle
@@ -260,9 +272,9 @@ public struct LiveCorrectionMachine: Sendable {
         switch state {
         case .requesting(let token, _, _, _):
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, _, _):
+        case .showing(let suggestion, _, let onScreen):
             settle(suggestion.block.text)
-            return [.hide, .disarm]
+            return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
             return [.cancelApply(token: suggestion.token)] + (keyPrecedesTab ? [.replayAcceptKey] : [])

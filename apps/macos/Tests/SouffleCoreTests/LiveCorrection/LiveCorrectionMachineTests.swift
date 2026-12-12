@@ -4,6 +4,12 @@ import Testing
 /// Une ligne du tableau d'états par test : état de départ, événement, actions attendues, état d'arrivée.
 @Suite("LiveCorrectionMachine")
 struct LiveCorrectionMachineTests {
+    /// Une suggestion vue s'en va sans être acceptée : cachée, tap désarmé, signalée ignorée.
+    static func hidesAndIgnores(_ actions: [LiveCorrectionMachine.Action]) -> Bool {
+        guard actions.count == 3, Array(actions.prefix(2)) == [.hide, .disarm], case .ignored = actions[2] else { return false }
+        return true
+    }
+
     typealias Machine = LiveCorrectionMachine
 
     static let typed = "Bon ben la je suis en train de bossé sur le projet."
@@ -160,14 +166,14 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         _ = Self.showing(&machine)
         #expect(machine.tick(at: 3) == [.arm(untilSeconds: 3.5)])
-        #expect(machine.tick(at: 17) == [.hide, .disarm])
+        #expect(Self.hidesAndIgnores(machine.tick(at: 17)))
     }
 
     @Test("showing × keystroke → hide and disarm; the ignored paragraph is not asked again")
     func keystrokeHides() {
         var machine = Machine()
         let token = Self.showing(&machine)
-        #expect(machine.keystroke(at: 3) == [.hide, .disarm])
+        #expect(Self.hidesAndIgnores(machine.keystroke(at: 3)))
         _ = machine.tick(at: 4)
         #expect(machine.fieldRead(Self.field(fieldID: 9), token: token + 1, at: 4.1).isEmpty)
     }
@@ -176,10 +182,10 @@ struct LiveCorrectionMachineTests {
     func dismiss() {
         var machine = Machine()
         _ = Self.showing(&machine)
-        #expect(machine.dismissGesture() == [.hide, .disarm])
+        #expect(Self.hidesAndIgnores(machine.dismissGesture()))
         var other = Machine()
         _ = Self.showing(&other)
-        #expect(other.focusChanged() == [.hide, .disarm])
+        #expect(Self.hidesAndIgnores(other.focusChanged()))
     }
 
     @Test("A dismissed paragraph is not asked again until its text changes")
@@ -307,7 +313,7 @@ struct LiveCorrectionMachineTests {
     func suspendWhileShowing() {
         var machine = Machine()
         _ = Self.showing(&machine)
-        #expect(machine.suspend() == [.hide, .disarm])
+        #expect(Self.hidesAndIgnores(machine.suspend()))
     }
 
     @Test("After resume, the first read is a baseline: dictated text is never sent")

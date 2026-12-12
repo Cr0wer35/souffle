@@ -123,4 +123,48 @@ struct CorrectionModeTests {
         #expect(machine.keystroke(at: 1.5) == [.cancelRequest(token: 1)])
         #expect(!machine.needsTick)
     }
+
+    // MARK: changement de mode et suggestions ignorées
+
+    @Test("setMode × showing → hidden, reported ignored, then the new mode applies")
+    func setMode() {
+        var machine = Self.shownDiscreet()
+        _ = machine.shown(token: 1, at: 2.1)
+        let actions = machine.setMode(.onDemand)
+        #expect(actions.contains(.hide) && actions.contains(.disarm))
+        #expect(actions.contains { if case .ignored = $0 { true } else { false } })
+        #expect(machine.mode == .onDemand)
+        #expect(machine.keystroke(at: 5).isEmpty)
+        #expect(!machine.needsTick)
+    }
+
+    @Test("A suggestion seen and left without accepting is ignored: Esc, expiry, typing, click")
+    func ignored() {
+        func seen() -> Machine {
+            var machine = Self.shownDiscreet()
+            _ = machine.shown(token: 1, at: 2.1)
+            return machine
+        }
+        func isIgnored(_ actions: [LiveCorrectionMachine.Action]) -> Bool {
+            actions.contains { if case .ignored(let suggestion) = $0 { suggestion.token == 1 } else { false } }
+        }
+        var esc = seen()
+        #expect(isIgnored(esc.dismissGesture()))
+        var expired = seen()
+        #expect(isIgnored(expired.tick(at: 30)))
+        var typed = seen()
+        #expect(isIgnored(typed.keystroke(at: 3)))
+        var clicked = seen()
+        #expect(isIgnored(clicked.focusChanged()))
+    }
+
+    @Test("Not ignored: never seen (underlines not placed yet), or accepted")
+    func notIgnored() {
+        var unseen = Self.shownDiscreet()
+        #expect(!unseen.keystroke(at: 3).contains { if case .ignored = $0 { true } else { false } })
+        var accepted = Self.shownDiscreet()
+        _ = accepted.shown(token: 1, at: 2.1)
+        let actions = accepted.acceptGesture(swallowedAt: 2.2)
+        #expect(!actions.contains { if case .ignored = $0 { true } else { false } })
+    }
 }

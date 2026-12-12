@@ -198,6 +198,8 @@ final class LiveCorrectionController {
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
+            // Appris à l'étape suivante (mots ignorés, retrait par app).
+            case .ignored: break
             }
         }
         updateTicking()
