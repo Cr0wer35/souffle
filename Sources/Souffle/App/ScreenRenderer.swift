@@ -1,0 +1,59 @@
+import AppKit
+import SouffleCore
+import SwiftUI
+
+/// Outil de développement : `Souffle --render-screens <dossier>` dessine les écrans principaux en PNG,
+/// avec des données d'exemple, sans lire le Trousseau ni demander de permission.
+/// Sert à vérifier la mise en page sans lancer l'app.
+@MainActor
+enum ScreenRenderer {
+    static func render(to directory: URL) throws {
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let keys = APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "")
+        // Fichier et réglages jetables : le rendu ne touche jamais l'historique ni les préférences réels.
+        let suite = "souffle-render-\(UUID())"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let history = HistoryStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite), defaults: defaults)
+        history.keepsText = true
+        sampleRecords().forEach(history.append)
+
+        let home = HomeModel(history: history, keys: keys)
+        for tab in HomeModel.Tab.allCases {
+            home.tab = tab
+            try write(HomeView(model: home), name: "home-\(tab)", to: directory)
+        }
+        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
+        try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
+        let onboarding = OnboardingModel(keys: keys)
+        for step in OnboardingModel.Step.allCases {
+            onboarding.step = step
+            try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
+        }
+    }
+
+    private static func sampleRecords() -> [DictationRecord] {
+        let apps = ["Mail", "Slack", "Notes", "Messages", "Notion"]
+        // Du plus ancien au plus récent, comme l'historique réel.
+        return (0..<24).reversed().map { index in
+            DictationRecord(
+                date: Date().addingTimeInterval(-Double(index) * 9_000),
+                appName: apps[index % apps.count],
+                words: [12, 48, 7, 31, 22, 64, 15][index % 7],
+                latencyMs: [620, 840, 710, 1_050, 560][index % 5],
+                text: ["Je te renvoie le devis signé demain matin.", "On décale le point à jeudi 14 h ?",
+                       "Penser à relancer Claire pour la maquette.", "Merci, c’est parfait de mon côté."][index % 4]
+            )
+        }
+    }
+
+    private static func write<V: View>(_ view: V, name: String, to directory: URL) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try png.write(to: directory.appendingPathComponent("\(name).png"))
+    }
+}

@@ -1,0 +1,50 @@
+import SwiftUI
+
+struct HomeSidebar: View {
+    @Bindable var model: HomeModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            HStack(spacing: 10) {
+                Image(nsImage: LogoImage.appIcon(size: 64)).resizable().frame(width: 34, height: 34)
+                Text("souffle").headline(21)
+            }
+            .padding(.top, 40)
+            .padding(.horizontal, 6)
+
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(HomeModel.Tab.allCases, id: \.self) { tab in
+                    tabButton(tab)
+                }
+            }
+            Spacer()
+            HStack(spacing: 8) {
+                Image(systemName: "keyboard").foregroundStyle(Theme.secondaryText)
+                Text("Maintenez fn pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
+            }
+            .padding(.horizontal, 6)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 24)
+        .frame(width: 240)
+        .frame(maxHeight: .infinity)
+        .background(Theme.surface)
+    }
+
+    private func tabButton(_ tab: HomeModel.Tab) -> some View {
+        let selected = model.tab == tab
+        return Button {
+            model.tab = tab
+        } label: {
+            Label(tab.title, systemImage: tab.symbol)
+                .font(AppFont.font(14, selected ? .semibold : .medium))
+                .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 12)
+                .frame(height: 40)
+                .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Color.white : .clear))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}

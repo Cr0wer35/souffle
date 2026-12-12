@@ -1,139 +1,204 @@
 import AppKit
+import SouffleCore
 
-/// Orchestration d'une dictée : fn → micro + contexte + transcription en streaming → Claude → collage.
+/// Réagit aux actions de fn et montre l'état dans la pastille.
+/// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
+///
+/// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
+/// Le micro et la connexion démarrent quand même à l'appui, pour la rapidité : sur un tap Globe ou
+/// fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
 @MainActor
 final class DictationController {
-    private static let minimumPress: Duration = .milliseconds(250)
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
-    private static let silenceThreshold: Float = 0.01
+    /// Sur l'échelle perçue de AudioLevel : en dessous, le micro n'a rien capté.
+    private static let silenceThreshold: Float = 0.05
+    /// Filet de sécurité si un relâchement de fn n'arrive jamais.
+    private static let maximumSession: Duration = .seconds(600)
 
     private let openSettings: () -> Void
+    private let pipeline: DictationPipeline
     private let pill = PillPanel()
-    private lazy var hotkey = FnKeyMonitor { [weak self] event in self?.handle(event) }
+    private lazy var hotkey = FnKeyMonitor { [weak self] actions in self?.handle(actions) }
+    private var trustWatchdog: Task<Void, Never>?
 
-    private var session: Session?
+    /// Capture préparée à l'appui, ou raison du refus, en attente de confirmation.
+    private var session: DictationSession?
+    private var refusal: DictationSession.Refusal?
 
-    /// Une dictée en cours. L'audio passe par un AsyncStream pour garder l'ordre des morceaux.
-    private struct Session {
-        let id = UUID()
-        let startedAt = ContinuousClock.now
-        let context: FocusedTextContext
-        let audio: AudioCapture
-        let continuation: AsyncStream<Data>.Continuation
-        let transcription: Task<String, Error>
-        var peakLevel: Float = 0
-    }
-
-    init(openSettings: @escaping () -> Void) {
+    init(history: HistoryStore, openSettings: @escaping () -> Void) {
+        pipeline = DictationPipeline(history: history)
         self.openSettings = openSettings
     }
 
+    /// Démarre l'écoute de fn, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
-        if !hotkey.start() {
-            // Le tap ne se crée qu'une fois l'Accessibilité accordée : on réessaie en silence.
-            Task { @MainActor in
-                while !hotkey.start() {
-                    try? await Task.sleep(for: .seconds(1))
-                }
+        hotkey.start()
+        trustWatchdog = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                self?.syncHotkeyWithTrust()
             }
         }
     }
 
-    private func handle(_ event: FnKeyMonitor.Event) {
-        switch event {
-        case .pressed: begin()
-        case .handsFreeLocked: pill.show(.listening(handsFree: true))
-        case .released: end()
+    /// À l'arrêt de l'app : plus aucun moniteur, plus aucune capture.
+    func stop() {
+        trustWatchdog?.cancel()
+        hotkey.stop()
+        cancel()
+    }
+
+    private func syncHotkeyWithTrust() {
+        let trusted = Permissions.isAccessibilityTrusted
+        if trusted, !hotkey.isRunning {
+            hotkey.start()
+        } else if !trusted, hotkey.isRunning {
+            Log.permissions.notice("Accessibility no longer trusted: removing hotkey monitors")
+            hotkey.stop()
         }
     }
 
-    // MARK: - Début
-
-    private func begin() {
-        guard session == nil else { return }
-        guard Credentials.isComplete else {
-            pill.flash(.warning("Ajoutez vos clés API"), for: .seconds(2))
-            openSettings()
-            return
+    private func handle(_ actions: [FnStateMachine.Action]) {
+        for action in actions {
+            switch action {
+            case .start: prepare()
+            case .confirm: confirm()
+            case .lockHandsFree: if session != nil { pill.show(.listening(handsFree: true)) }
+            case .finish: finish()
+            case .cancel: cancel()
+            }
         }
+    }
 
-        let context = FocusedTextReader.read()
-        let (stream, continuation) = AsyncStream<Data>.makeStream()
-        let transcriber = ElevenLabsTranscriber(
-            apiKey: Credentials.get(.transcription) ?? "",
-            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode
-        )
-        // La connexion s'ouvre dès l'appui, en parallèle du micro.
-        let transcription = Task { try await transcriber.transcribe(audio: stream) }
+    // MARK: - Appui
 
-        let audio = AudioCapture()
+    /// Dès l'appui : on prépare tout, sans rien montrer ni envoyer.
+    private func prepare() {
+        guard session == nil, refusal == nil else { return }
         let pillModel = pill.model
-        do {
-            try audio.start { chunk in
-                continuation.yield(chunk.pcm)
-                Task { @MainActor in pillModel.push(level: chunk.level) }
-            }
-        } catch {
-            continuation.finish()
-            transcription.cancel()
-            pill.flash(.warning("Micro indisponible"), for: .seconds(2))
+        let result = DictationSession.start(
+            onLevel: { level in Task { @MainActor in pillModel.push(level: level) } },
+            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } }
+        )
+        switch result {
+        case .success(let started):
+            session = started
+            pill.model.resetLevels()
+            Log.dictation.info("Dictation prepared")
+        case .failure(let reason):
+            refusal = reason
+        }
+    }
+
+    /// L'appui est une dictée : l'audio part, la pastille apparaît ; ou le refus est enfin expliqué.
+    private func confirm() {
+        if let refusal {
+            explain(refusal)
             return
         }
-
-        let session = Session(context: context, audio: audio, continuation: continuation, transcription: transcription)
-        self.session = session
-        pill.model.resetLevels()
+        guard let session else { return }
         pill.show(.listening(handsFree: false))
+        Log.dictation.info("Dictation started")
         watchForSilentMicrophone(sessionID: session.id)
+        enforceMaximumDuration(sessionID: session.id)
+        openGateUnlessFieldIsSecure(session)
+    }
+
+    private func explain(_ reason: DictationSession.Refusal) {
+        refusal = nil
+        hotkey.endSession()
+        Log.dictation.notice("Dictation refused: \(String(describing: reason), privacy: .public)")
+        pill.flash(.warning(reason.message), for: .seconds(2.5))
+        if reason.opensSetup { openSettings() }
+    }
+
+    // MARK: - Pendant la dictée
+
+    /// L'audio ne part qu'une fois le contexte lu (300 ms au plus, l'audio est retenu entre-temps) :
+    /// pour un champ mot de passe, la dictée est annulée sans qu'aucun audio n'ait quitté le Mac.
+    private func openGateUnlessFieldIsSecure(_ session: DictationSession) {
+        Task { @MainActor in
+            let isSecure = await SecureFieldGuard.isSecure(session.context.value)
+            guard self.session?.id == session.id else { return }
+            if isSecure {
+                cancel()
+                explain(.secureInput)
+            } else {
+                session.confirm()
+            }
+        }
     }
 
     private func watchForSilentMicrophone(sessionID: UUID) {
         Task { @MainActor in
             try? await Task.sleep(for: Self.silenceCheckDelay)
             guard session?.id == sessionID else { return }
-            if pill.model.levels.allSatisfy({ $0 < Self.silenceThreshold }) {
+            if pill.model.peakLevel < Self.silenceThreshold {
+                Log.audio.notice("Microphone silent after 1.5 s")
                 pill.show(.warning("Micro silencieux"))
             }
         }
     }
 
-    // MARK: - Fin
-
-    private func end() {
-        guard let session else { return }
-        self.session = nil
-        hotkey.endHandsFree()
-        session.audio.stop()
-        session.continuation.finish()
-
-        if ContinuousClock.now - session.startedAt < Self.minimumPress {
-            session.transcription.cancel()
-            pill.show(.hidden)
-            return
-        }
-
-        pill.show(.processing)
+    private func enforceMaximumDuration(sessionID: UUID) {
         Task { @MainActor in
-            await finish(session)
+            try? await Task.sleep(for: Self.maximumSession)
+            guard session?.id == sessionID else { return }
+            Log.dictation.notice("Dictation stopped at the maximum duration")
+            finish()
+            hotkey.endSession()
         }
     }
 
-    private func finish(_ session: Session) async {
-        do {
-            let transcript = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !transcript.isEmpty else {
-                pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
+    /// Le micro a changé et n'a pas pu être relancé : on traite ce qui a été dit, et on le signale.
+    private func microphoneLost() {
+        guard session != nil else { return }
+        Log.audio.error("Microphone lost during dictation")
+        finish()
+        hotkey.endSession()
+        pill.flash(.warning("Micro déconnecté"), for: .seconds(2.5))
+    }
+
+    // MARK: - Fin
+
+    /// Abandon (tap isolé, fn+Suppr, permission retirée) : rien de ce qui a été retenu ne part.
+    private func cancel() {
+        refusal = nil
+        guard let session else { return }
+        self.session = nil
+        session.discard()
+        Log.dictation.info("Dictation cancelled")
+        pill.show(.hidden)
+    }
+
+    /// Fin de la parole : on traite ce qui a été dit.
+    private func finish() {
+        if let refusal {
+            explain(refusal)
+            return
+        }
+        guard var session else { return }
+        self.session = nil
+        session.stopCapture()
+        pill.show(.processing)
+        Task { @MainActor in
+            // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
+            guard await !SecureFieldGuard.isSecure(session.context.value) else {
+                session.discard()
+                show(.secureField)
                 return
             }
-            let formatter = ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
-            let formatted = try await formatter.format(transcript: transcript, context: session.context)
-            let text = Typography.fit(formatted, after: session.context.textBefore)
+            session.sendRemainingAudio()
+            show(await pipeline.process(session))
+        }
+    }
 
-            await PasteInserter.insert(text)
-            let words = text.split(whereSeparator: \.isWhitespace).count
-            pill.flash(.inserted(words: words), for: .seconds(1.2))
-        } catch {
-            pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+    private func show(_ outcome: DictationPipeline.Outcome) {
+        switch outcome {
+        case .pasted(let words): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
+        case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
+        case .failed(let error): pill.flash(.warning(error.localizedDescription), for: .seconds(3))
         }
     }
 }

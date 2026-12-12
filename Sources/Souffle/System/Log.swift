@@ -1,0 +1,14 @@
+import os
+
+/// Journaux de Souffle. Jamais de contenu : ni texte dicté, ni contexte, ni touches, ni clés.
+/// Lecture : `log stream --predicate 'subsystem == "com.cr0wer35.souffle"' --level info`
+enum Log {
+    private static let subsystem = "com.cr0wer35.souffle"
+
+    static let hotkey = Logger(subsystem: subsystem, category: "hotkey")
+    static let dictation = Logger(subsystem: subsystem, category: "dictation")
+    static let audio = Logger(subsystem: subsystem, category: "audio")
+    static let permissions = Logger(subsystem: subsystem, category: "permissions")
+    static let credentials = Logger(subsystem: subsystem, category: "credentials")
+    static let history = Logger(subsystem: subsystem, category: "history")
+}

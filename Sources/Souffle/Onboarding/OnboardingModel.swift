@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import Observation
+import SouffleCore
 
 /// État de l'onboarding. Les permissions sont relues chaque seconde : pas besoin de relancer l'app.
 @MainActor
@@ -23,7 +24,7 @@ final class OnboardingModel {
             case .microphone: "Pour entendre votre voix"
             case .accessibility: "Pour écrire partout"
             case .keys: "Transcription et mise en forme"
-            case .tryIt: "fn maintenu"
+            case .tryIt: "fn maintenu ou double appui"
             }
         }
     }
@@ -33,11 +34,20 @@ final class OnboardingModel {
     var step: Step = .microphone
     var microphoneGranted = false
     var accessibilityGranted = false
-    var transcriptionKey = Credentials.get(.transcription) ?? ""
-    var anthropicKey = Credentials.get(.anthropic) ?? ""
+    /// Saisie des clés, partagée avec les Réglages.
+    let keys: APIKeysForm
+
+    init(keys: APIKeysForm) {
+        self.keys = keys
+    }
     var tryText = ""
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
+    /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.
+    var showAccessibilityRepair = false
+    @ObservationIgnored private var accessibilityRequestedAt: Date?
+    private static let repairDelay: TimeInterval = 8
+
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
 
@@ -51,47 +61,12 @@ final class OnboardingModel {
             || !Credentials.isComplete
     }
 
-    enum KeyKind {
-        case transcription, anthropic
-
-        /// Page où l'utilisateur crée cette clé.
-        var creationURL: URL {
-            switch self {
-            case .transcription: URL(string: "https://elevenlabs.io/app/developers/api-keys")!
-            case .anthropic: URL(string: "https://platform.claude.com/settings/keys")!
-            }
-        }
-
-        /// Reconnaît une clé à son préfixe : `sk-ant-` pour Anthropic, `sk_` pour ElevenLabs.
-        init?(recognizing key: String) {
-            if key.hasPrefix("sk-ant-") { self = .anthropic } else if key.hasPrefix("sk_") { self = .transcription } else { return nil }
-        }
-    }
-
-    /// Message après un collage : quelle clé a été reconnue, ou pourquoi rien n'a été collé.
-    var pasteFeedback: String?
-
-    var transcriptionKeyValid: Bool { KeyKind(recognizing: transcriptionKey.trimmed) == .transcription }
-    var anthropicKeyValid: Bool { KeyKind(recognizing: anthropicKey.trimmed) == .anthropic }
-    var keysComplete: Bool { transcriptionKeyValid && anthropicKeyValid }
-
-    /// Colle la clé du presse-papiers dans le bon champ, quel que soit l'ordre choisi par l'utilisateur.
-    func pasteKeyFromClipboard() {
-        let key = NSPasteboard.general.string(forType: .string)?.trimmed ?? ""
-        switch KeyKind(recognizing: key) {
-        case .transcription:
-            transcriptionKey = key
-            pasteFeedback = "Clé ElevenLabs ajoutée."
-        case .anthropic:
-            anthropicKey = key
-            pasteFeedback = "Clé Anthropic ajoutée."
-        case nil:
-            pasteFeedback = "Le presse-papiers ne contient pas de clé ElevenLabs (sk_…) ni Anthropic (sk-ant-…)."
-        }
-    }
-
-    func openCreationPage(for kind: KeyKind) {
-        NSWorkspace.shared.open(kind.creationURL)
+    /// Première étape encore à faire : rouvrir la configuration ne refait pas ce qui est déjà accordé.
+    static var firstPendingStep: Step {
+        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return .microphone }
+        if !Permissions.isAccessibilityTrusted { return .accessibility }
+        if !Credentials.isComplete { return .keys }
+        return .tryIt
     }
 
     func isDone(_ step: Step) -> Bool {
@@ -132,13 +107,19 @@ final class OnboardingModel {
         }
     }
 
-    func saveKeys() {
-        Credentials.set(transcriptionKey, for: .transcription)
-        Credentials.set(anthropicKey, for: .anthropic)
+    func requestAccessibility() {
+        accessibilityRequestedAt = Date()
+        Permissions.requestAccessibility()
+    }
+
+    func repairAccessibility() {
+        accessibilityRequestedAt = Date()
+        showAccessibilityRepair = false
+        Permissions.repairAccessibility()
     }
 
     func next() {
-        if step == .keys { saveKeys() }
+        if step == .keys, !keys.save() { return }
         if let following = Step(rawValue: step.rawValue + 1) {
             step = following
         } else {
@@ -147,7 +128,7 @@ final class OnboardingModel {
     }
 
     func finish() {
-        saveKeys()
+        guard keys.save() else { return }
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         stopPolling()
         onFinish()
@@ -156,9 +137,18 @@ final class OnboardingModel {
     private func refresh() {
         let microphoneWasGranted = microphoneGranted
         let accessibilityWasGranted = accessibilityGranted
-        microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        accessibilityGranted = Permissions.isAccessibilityTrusted
-        globeWarning = Self.globeKeyWarning()
+        // N'affecter que ce qui change : @Observable notifie même à valeur égale,
+        // et l'onboarding entier se redessinait chaque seconde.
+        let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+        let accessibility = Permissions.isAccessibilityTrusted
+        let globe = Self.globeKeyWarning()
+        if microphone != microphoneGranted { microphoneGranted = microphone }
+        if accessibility != accessibilityGranted { accessibilityGranted = accessibility }
+        if globe != globeWarning { globeWarning = globe }
+
+        let needsRepair = !accessibility
+            && (accessibilityRequestedAt.map { Date().timeIntervalSince($0) > Self.repairDelay } ?? false)
+        if needsRepair != showAccessibilityRepair { showAccessibilityRepair = needsRepair }
 
         // Une permission vient d'être accordée sur l'étape affichée : on célèbre puis on avance seul.
         if !microphoneWasGranted, microphoneGranted, step == .microphone { completeAndAdvance(.microphone) }
@@ -174,14 +164,19 @@ final class OnboardingModel {
         }
     }
 
-    /// AppleFnUsageType : 0 = ne rien faire. Toute autre valeur fait aussi réagir macOS à la touche fn/Globe.
+    /// Conflits possibles avec les raccourcis de macOS, que Souffle ne peut pas bloquer (il n'intercepte rien) :
+    /// - AppleFnUsageType ≠ 0 : un appui sur fn/Globe déclenche aussi une action macOS ;
+    /// - Dictée macOS activée : si son raccourci est « appuyer deux fois sur fn », elle démarre avec le mode mains libres.
     private static func globeKeyWarning() -> String? {
         let usage = UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int
-        guard let usage, usage != 0 else { return nil }
-        return "La touche fn/Globe déclenche aussi une action macOS. Réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier."
+        let dictation = UserDefaults(suiteName: "com.apple.assistant.support")?.bool(forKey: "Dictation Enabled") ?? false
+        var lines: [String] = []
+        if let usage, usage != 0 {
+            lines.append("La touche fn/Globe déclenche aussi une action macOS : réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier.")
+        }
+        if dictation {
+            lines.append("Si la Dictée de macOS se lance en même temps que Souffle, changez son raccourci dans Réglages Système › Clavier › Dictée.")
+        }
+        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
-}
-
-private extension String {
-    var trimmed: String { trimmingCharacters(in: .whitespacesAndNewlines) }
 }

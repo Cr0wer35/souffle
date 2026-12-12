@@ -8,17 +8,26 @@
 4. **Formatting with Claude.** One streaming request once the transcript is final: punctuation, tone per app category, personal dictionary. Deterministic fixes (spacing and capitalisation against the text around the cursor) are done locally in Swift, not by the model.
 5. **Context through Accessibility.** On key press: frontmost app, focused element, up to 500 characters before and after the cursor. Secure text fields and secure input mode are never read.
 6. **Insertion by paste.** Snapshot the pasteboard, write the text marked `org.nspasteboard.TransientType`, post `Cmd+V` with the key code resolved for the current keyboard layout, restore the pasteboard after about 500 ms.
-7. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default.
+7. **Input safety.** Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors on `flagsChanged`, removed when Accessibility is revoked or the app quits. An active tap froze all keyboard input on 2026-12-11 (see `tasks/v1-hardening/plan.md`).
+8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default.
 
 ## Modules
 
-| Module | Responsibility |
+Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, never the reverse.
+
+| Folder | Responsibility |
 |---|---|
-| `Hotkey` | `fn` / `fn+space` detection, event tap lifecycle and re-enable on timeout |
-| `Audio` | Microphone capture, 40 ms PCM chunks, silent-mic detection |
-| `Transcription` | Provider protocol + streaming client |
-| `Formatting` | Claude request, local typography rules |
-| `Context` | Accessibility reads around the cursor |
-| `Insertion` | Pasteboard snapshot, paste, restore |
-| `Pill` | Non-activating panel at the bottom of the active screen |
-| `Settings` | Main window, keys, dictionary, styles, correction options |
+| `SouffleCore/` | Pure logic, no AppKit, tested (`./scripts/test.sh`): fn state machine, API key recognition, text fitting, audio level |
+| `Souffle/App/` | Launch, menus, window plumbing |
+| `Souffle/Brand/` | Logo, app icon, colours, font |
+| `Souffle/System/` | Permissions, Keychain, preferences, logs |
+| `Souffle/DesignSystem/` | Shared UI pieces: buttons, cards, key field, decoration |
+| `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/` |
+| `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
+| `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
+| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Réglages, Confidentialité |
+| `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
+| `Souffle/Keys/` | API key entry shared by onboarding and settings |
+| `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |
+
+Rule of thumb: a stage of the pipeline never imports the UI; the UI reads state from models, never from a stage directly.

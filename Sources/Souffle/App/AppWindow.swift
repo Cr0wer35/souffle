@@ -11,11 +11,16 @@ final class AppWindow: NSObject, NSWindowDelegate {
 
     init<Content: View>(title: String, transparentTitlebar: Bool = false, rootView: Content) {
         let hosting = NSHostingController(rootView: rootView)
-        hosting.sizingOptions = .preferredContentSize
+        // Taille fixe, calculée une fois : suivre la taille préférée du contenu relançait une mise en page
+        // de toute la fenêtre à chaque image d'animation (jusqu'à 120 par seconde).
+        hosting.sizingOptions = []
         window = NSWindow(contentViewController: hosting)
         super.init()
 
         window.title = title
+        // Les écrans sont dessinés pour le thème clair : en mode sombre, les textes sans couleur
+        // explicite passaient en blanc sur fond blanc.
+        window.appearance = NSAppearance(named: .aqua)
         window.styleMask = [.titled, .closable]
         if transparentTitlebar {
             window.styleMask.insert(.fullSizeContentView)
@@ -26,7 +31,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         // La taille vient du contenu SwiftUI : on l'applique avant de centrer, sinon la fenêtre
         // est centrée à sa taille initiale puis s'agrandit vers la droite et le bas.
-        window.setContentSize(hosting.view.fittingSize)
+        // Sans sizingOptions, `view.fittingSize` vaut zéro : on demande la taille à SwiftUI.
+        window.setContentSize(hosting.sizeThatFits(in: CGSize(width: 10_000, height: 10_000)))
     }
 
     func show() {
@@ -41,6 +47,8 @@ final class AppWindow: NSObject, NSWindowDelegate {
         window.makeKey()
         NSApp.activate()
     }
+
+    var isVisible: Bool { window.isVisible }
 
     func close() {
         window.close()
