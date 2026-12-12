@@ -192,7 +192,8 @@ public struct LiveCorrectionMachine: Sendable {
             return []
         }
         let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
-        guard !diff.isEmpty, diff.changedWordRatio <= timing.maxRewriteRatio else {
+        // Une réponse qui ajoute, retire ou remplace un saut de ligne n'est jamais montrée : rien à coller sans lui.
+        guard !diff.isEmpty, diff.keepsLineBreaks, diff.changedWordRatio <= timing.maxRewriteRatio else {
             settle(block.text)
             return []
         }

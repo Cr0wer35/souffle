@@ -406,15 +406,15 @@ final class LiveCorrectionController {
     }
 
     /// La machine ne dit pas pourquoi elle ne montre rien : sans suggestion, une réponse illisible est une erreur,
-    /// une réponse sans changement est propre, et le reste a été écarté comme réécriture.
+    /// une réponse sans changement est propre, une réponse qui touche aux sauts de ligne est refusée (`linebreaks`),
+    /// et le reste a été écarté comme réécriture.
     private static func outcome(of reply: CorrectionReply?, for block: TextBlock, actions: [Action]) -> String {
         if actions.contains(where: { if case .show = $0 { true } else { false } }) { return "shown" }
         if actions.contains(where: { if case .apply = $0 { true } else { false } }) { return "applied" }
         guard let reply else { return "error" }
-        if !reply.shouldCorrect || CorrectionDiff(original: block.text, corrected: reply.corrected).isEmpty {
-            return "clean"
-        }
-        return "rewrite"
+        let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
+        if !reply.shouldCorrect || diff.isEmpty { return "clean" }
+        return diff.keepsLineBreaks ? "rewrite" : "linebreaks"
     }
 
     private func show(_ suggestion: LiveCorrectionMachine.Suggestion) {
