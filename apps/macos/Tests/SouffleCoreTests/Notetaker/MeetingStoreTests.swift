@@ -78,6 +78,13 @@ struct MeetingStoreTests {
         try await store.deleteAll()
         #expect(try await store.list().isEmpty)
     }
+
+    @Test func deleteAllSparesARecordingInProgress() async throws {
+        let recording = meeting("En cours", hoursAgo: 0, status: .recording)
+        let store = InMemoryMeetingStore([recording, meeting("Finie", hoursAgo: 2)])
+        try await store.deleteAll()
+        #expect(try await store.list().map(\.id) == [recording.id])
+    }
 }
 
 @Suite("RetentionPolicy")

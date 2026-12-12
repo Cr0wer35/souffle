@@ -20,6 +20,8 @@ public protocol MeetingStore: Sendable {
     func search(_ query: String) async throws -> [MeetingSummary]
     /// Supprime pour de bon : rien de la réunion ne doit rester lisible.
     func delete(_ id: UUID) async throws
+    /// Toutes les réunions sauf celles qu'on enregistre (statut `recording`) : la garde tient même si l'interface
+    /// se trompe.
     func deleteAll() async throws
 
     // Modifications ciblées : chacune ne réécrit que ce qu'elle change, jamais la transcription.
@@ -90,7 +92,7 @@ public actor InMemoryMeetingStore: MeetingStore {
     }
 
     public func deleteAll() {
-        records.removeAll()
+        records = records.filter { $0.value.status == .recording }
     }
 
     public func rename(_ id: UUID, to title: String) throws {

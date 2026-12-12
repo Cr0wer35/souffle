@@ -106,30 +106,48 @@ struct SQLiteMeetingStoreDeletionTests {
         #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
     }
 
-    /// Supprimée pendant l'enregistrement (corbeille) ou sa fermeture (« Supprimer toutes les réunions ») : l'écriture
-    /// finale de l'enregistreur ne recrée rien, ni ligne, ni segment, ni index.
+    /// Supprimée par sa corbeille pendant l'enregistrement : l'écriture finale de l'enregistreur ne recrée rien, ni
+    /// ligne, ni segment, ni index. (« Supprimer toutes les réunions », lui, épargne une réunion en cours.)
     @Test func finishingADeletedRecordingRecreatesNothing() async throws {
-        for deleteAll in [false, true] {
-            let database = try TemporaryDatabase()
-            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
-            var recording = Self.secret(status: .recording)
-            recording.notes = nil
-            try await store.save(recording)
-            try await store.append([Self.secretSegment], gaps: [], to: recording.id)
-            if deleteAll { try await store.deleteAll() } else { try await store.delete(recording.id) }
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        var recording = Self.secret(status: .recording)
+        recording.notes = nil
+        try await store.save(recording)
+        try await store.append([Self.secretSegment], gaps: [], to: recording.id)
+        try await store.delete(recording.id)
 
-            var final = recording
-            final.status = .transcribed
-            final.segments = [Self.secretSegment]
-            await #expect(throws: MeetingStoreError.notFound(recording.id)) { try await store.finishRecording(final) }
-            #expect(try await store.list().isEmpty)
-            for table in ["meetings", "segments", "gaps", "segments_fts", "notes_fts"] {
-                #expect(try count("SELECT count(*) FROM \(table)", in: database) == 0, "\(table) after finishing")
-            }
-            for marker in ["zxtitlemark", "qxsegmentmark"] {
-                #expect(try database.contains(marker) == false, "\(marker) readable after finishing")
-            }
+        var final = recording
+        final.status = .transcribed
+        final.segments = [Self.secretSegment]
+        await #expect(throws: MeetingStoreError.notFound(recording.id)) { try await store.finishRecording(final) }
+        #expect(try await store.list().isEmpty)
+        for table in ["meetings", "segments", "gaps", "segments_fts", "notes_fts"] {
+            #expect(try count("SELECT count(*) FROM \(table)", in: database) == 0, "\(table) after finishing")
         }
+        for marker in ["zxtitlemark", "qxsegmentmark"] {
+            #expect(try database.contains(marker) == false, "\(marker) readable after finishing")
+        }
+    }
+
+    /// « Supprimer toutes les réunions » ne touche jamais une réunion qu'on enregistre, même si l'interface se trompe :
+    /// elle survit entière, et le nombre supprimé est celui des autres.
+    @Test func deletingEverythingSparesARecordingInProgress() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let finished = Self.secret()
+        let recording = Meetings.record("En cours", hoursAgo: 0.5, status: .recording, text: "toujours là")
+        try await store.save(finished)
+        try await store.save(recording)
+        try await store.append([TranscriptSegment(source: .microphone, startMs: 2_000, endMs: 3_000, text: "suite")],
+                               gaps: [], to: recording.id)
+        try await store.deleteAll()
+
+        #expect(try await store.list().map(\.id) == [recording.id])
+        #expect(try await store.load(recording.id)?.segments.count == 2)
+        #expect(try await store.search("toujours").map(\.id) == [recording.id])
+        for marker in ["zxtitlemark", "wxnotesmark"] { #expect(try database.contains(marker) == false, "\(marker) still readable") }
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
     }
 
     @Test func deletingAnUnknownMeetingRecordsNothing() async throws {

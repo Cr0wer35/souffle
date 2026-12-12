@@ -125,12 +125,15 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func deleteAll() throws {
+        // Une réunion qu'on enregistre reste : son écriture finale l'attend.
+        let recording = MeetingStatus.recording.rawValue
         try connection.transaction {
-            try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) SELECT id, ? FROM meetings",
-                               [StorageFormat.milliseconds(Date())])
-            for table in Self.contentTables + ["meetings"] {
-                try connection.execute("DELETE FROM \(table)")
+            try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) SELECT id, ? FROM meetings WHERE status <> ?",
+                               [StorageFormat.milliseconds(Date()), recording])
+            for table in Self.contentTables {
+                try connection.run("DELETE FROM \(table) WHERE meeting_id IN (SELECT id FROM meetings WHERE status <> ?)", [recording])
             }
+            try connection.run("DELETE FROM meetings WHERE status <> ?", [recording])
         }
         try connection.checkpointTruncate()
     }

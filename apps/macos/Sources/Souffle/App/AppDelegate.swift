@@ -57,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
         Credentials.preload()
+        storedMeetings.markInterruptedAtLaunch()
         if Preferences.notetakerEnabled {
             setNotetaker(enabled: true)
         } else {

@@ -7,6 +7,7 @@ import SouffleCore
 @MainActor
 @Observable
 final class StoredMeetings {
+    /// Réunions terminées : ce que « Supprimer toutes les réunions » efface (jamais une réunion en cours).
     private(set) var count = 0
     /// La dernière suppression qui a échoué, montrée dans Confidentialité jusqu'à ce qu'une suivante réussisse.
     private(set) var failure: Failure?
@@ -59,9 +60,23 @@ final class StoredMeetings {
         return stored
     }
 
+    /// Au lancement seulement, Notetaker allumé ou non : une réunion restée « en cours » a été coupée par un plantage
+    /// ou un arrêt forcé. Marquée interrompue, « Supprimer toutes les réunions » peut l'effacer (il épargne les
+    /// réunions en cours).
+    func markInterruptedAtLaunch() {
+        Task {
+            do {
+                let count = try await openStore().markInterruptedRecordings()
+                if count > 0 { Log.meetings.notice("\(count, privacy: .public) recordings marked interrupted at launch") }
+            } catch {
+                Log.meetings.error("Meeting store unavailable at launch: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
     func refresh() async {
         do {
-            count = try await openStore().list().count
+            count = try await openStore().list().filter { $0.status != .recording }.count
         } catch {
             Log.meetings.error("Meeting store unreadable: \(error.localizedDescription, privacy: .public)")
         }
@@ -118,7 +133,7 @@ final class StoredMeetings {
     private func purge() async -> PurgeResult {
         do {
             let result = try await Preferences.meetingRetention.purge(try openStore(), now: Date())
-            count = result.remaining
+            await refresh()
             if result.deleted > 0 {
                 Log.meetings.notice("\(result.deleted, privacy: .public) meetings deleted by the retention setting")
                 await onDelete()

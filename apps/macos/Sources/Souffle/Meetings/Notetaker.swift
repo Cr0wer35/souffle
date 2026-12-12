@@ -45,7 +45,6 @@ final class Notetaker {
         watchCalls()
         addMenuItems()
         followRecorder()
-        markInterruptedRecordings()
     }
 
     /// Le drapeau s'éteint : plus de détection, plus de carte, plus d'entrée de menu. Les Réglages n'éteignent pas
@@ -62,20 +61,6 @@ final class Notetaker {
     /// Relu à chaque ouverture du menu.
     func refreshMenu() {
         menuItems.first?.title = Self.recordTitle(recording: recorder.isRecording)
-    }
-
-    // MARK: - Lancement
-
-    /// Une réunion restée « en cours » au lancement a été coupée par un plantage ou un arrêt forcé.
-    private func markInterruptedRecordings() {
-        Task {
-            do {
-                let count = try await openStore().markInterruptedRecordings()
-                if count > 0 { Log.meetings.notice("\(count, privacy: .public) recordings marked interrupted at launch") }
-            } catch {
-                Log.meetings.error("Meeting store unavailable at launch: \(error.localizedDescription, privacy: .public)")
-            }
-        }
     }
 
     // MARK: - Enregistrement
