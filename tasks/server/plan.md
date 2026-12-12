@@ -59,6 +59,12 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   - The notetaker adopts the shared `AnthropicClient` before phase 2 (already asked, 2026-12-12).
 - Split (proposed by Claude, 2026-12-12): Stripe → chantier `billing`; back office → chantier `admin`; synchronisation
   between devices → chantier `sync`. This keeps this chantier at 5 phases that each ship.
+- Account created on the first successful `POST /v1/auth/session`; `login_tokens` keyed by normalised e-mail, no FK;
+  `DELETE /v1/me` also deletes that e-mail's pending tokens; the 202 of `POST /v1/auth/link` is identical and takes the
+  same path in every case (Claude for Mathis, 2026-12-12).
+- `invalid_code` and `internal` complete the closed list of error codes (Claude for Mathis, 2026-12-12).
+- `X-Souffle-Version` is checked on `/v1/*` only: `/health` and `/auth/open` take no version; a missing or unreadable
+  header answers `upgrade_required` (Claude for Mathis, 2026-12-12).
 
 ### Where data lives (analysis asked by Mathis, 2026-12-12)
 
@@ -232,6 +238,8 @@ Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}
       remaining allowance, reported seconds capped by the allowed ones, an unreported token counted in full after 15
       min, at most 300 tokens a day and 3 active meeting tokens per account, Opus counted at its price.
 - [ ] Limits as configuration, not code (recommended values in Open questions).
+- [ ] Sessions expire after 90 days without use (sliding), checked on each request; `last_seen` updated at most once
+      an hour.
 - [ ] App: « Il vous reste N jours d'essai », quota message in the pill, « Essai terminé » with two exits: « Être
       prévenu de l'abonnement » (records the wish) and « Utiliser mes propres clés ».
 Verification: `cargo test` covers the rules; with an account whose `trial_ends_at` is set to yesterday by SQL, a
@@ -250,6 +258,7 @@ and tokens per day, estimated cost in €, errors by code; no e-mail in the answ
 - [ ] Backups: nightly `pg_dump -Fc` kept 14 days on the VPS and copied off the VPS (target chosen by Mathis).
 - [ ] Spend caps set at the providers: Anthropic workspace limit, ElevenLabs alert; documented in the runbook.
 - [ ] The app's server URL becomes `https://<domain>` in release builds.
+- [ ] Purge of expired `login_tokens` (daily).
 Verification: `curl https://<domain>/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
 no keys works through the VPS; a restore of last night's dump into a scratch database gives the same account count;
 `/v1/admin/stats` refuses without the admin token and answers with it.
