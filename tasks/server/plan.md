@@ -141,13 +141,13 @@ Interfaces:
 - Errors: `{code, message}` with `code` in a closed list (`invalid_link`, `expired_link`, `rate_limited`,
   `signed_out`, `upgrade_required`, `invalid_request`, …), mapped once in `SouffleAPIError` to French strings.
 - Info.plist gains `CFBundleURLTypes` `souffle`; `AppDelegate` handles the open-URL event.
-- [ ] Add the `server` service to `.claude/socle.json` (test, ci, sensitive: `src/auth/**`, `src/relay/**`,
+- [x] Add the `server` service to `.claude/socle.json` (test, ci, sensitive: `src/auth/**`, `src/relay/**`,
       `src/usage/**`, `migrations/**`), `rust-toolchain.toml`, and a `server` job in `.github/workflows/ci.yml`
       (fmt, clippy, `cargo sqlx prepare --check`, tests against a Postgres service).
 - [x] Migrations: `accounts`, `login_tokens` (hash, purpose, expires, used_at), `sessions` (hash, device, last_seen),
       all `ON DELETE CASCADE` from `accounts`. The migrator ignores migrations it does not know, and a test proves
       the previous image starts on the newer schema (fix-forward rollback).
-- [ ] CI: a Linux job with a Postgres service and `DATABASE_URL`, apart from the macOS job.
+- [x] CI: a Linux job with a Postgres service and `DATABASE_URL`, apart from the macOS job.
 - [x] Sign-in rules with tests first: expired, reused, wrong code, 5 wrong codes lock the token, rate limits.
 - [x] Brevo mailer and the French e-mail (vouvoiement, typography), with a console mailer for local runs.
 - [ ] App: URL scheme, `AccountClient` on `SouffleAPIRequest`, Réglages › Compte (e-mail field, « Recevoir le lien »,
