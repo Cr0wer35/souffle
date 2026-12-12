@@ -153,7 +153,7 @@ enum ScreenRenderer {
 
     /// La recherche partout dans ses trois états : à l'ouverture, avec des résultats, sans rien trouvé.
     private static func renderPalette(history: HistoryStore, to directory: URL) throws {
-        let palette = PaletteModel(history: history) { nil }
+        let palette = PaletteModel(history: history, tabs: { HomeModel.Tab.available(notetaker: false) }) { nil }
         let frame = { (model: PaletteModel) in
             PaletteView(model: model).padding(40).background(Color(hex: 0xDCE3EB))
         }

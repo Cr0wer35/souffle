@@ -12,6 +12,12 @@ final class HomeModel {
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
 
+        /// Les onglets qui existent : Réunions seulement Notetaker allumé. Seule source pour la barre latérale et la
+        /// palette (⌘K), jamais `allCases`.
+        static func available(notetaker: Bool) -> [Tab] {
+            allCases.filter { $0 != .meetings || notetaker }
+        }
+
         var title: String {
             switch self {
             case .home: "Accueil"
@@ -151,7 +157,7 @@ final class HomeModel {
 
     /// Onglets du haut de la barre latérale : Réunions seulement quand le Notetaker est allumé.
     var visibleTabs: [Tab] {
-        Tab.allCases.filter { !Tab.secondary.contains($0) && ($0 != .meetings || meetings != nil) }
+        Tab.available(notetaker: meetings != nil).filter { !Tab.secondary.contains($0) }
     }
 
     var stats: DictationStats {

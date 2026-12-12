@@ -40,7 +40,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var searchIndex: SouffleSearch?
     /// La recherche partout.
     private lazy var palette: PaletteController = {
-        let model = PaletteModel(history: history) { [weak self] in self?.openSearchIndex() }
+        let model = PaletteModel(history: history, tabs: { [weak self] in
+            HomeModel.Tab.available(notetaker: self?.notetaker != nil)
+        }) { [weak self] in self?.openSearchIndex() }
         model.onOpen = { [weak self] target in
             NSApp.activate()
             self?.homeWindow.open(target)
