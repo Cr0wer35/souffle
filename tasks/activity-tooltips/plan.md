@@ -15,4 +15,4 @@ que ça veut dire. »
 ## Verification
 
 - [x] `make test` (dictations per day, old file), render of the progress page with a hovered day.
-- [ ] Mathis, live: hover today's square in Progression.
+- [x] Mathis, live (2026-12-12): hover today's square in Progression.
