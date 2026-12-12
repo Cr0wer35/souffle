@@ -296,7 +296,7 @@ read-only aggregates, for a signed-in account whose e-mail is in `SOUFFLE_ADMIN_
 Interfaces: `GET /v1/admin/stats?from&to` (Europe/Paris days, both included) → accounts created, active per day,
 trials started and ended, audio hours and tokens per day, estimated cost in €, errors by code; numbers only, never an
 e-mail. Without a session `signed_out`; signed in but not an admin `forbidden` (403).
-- [ ] Runbook: first deploy, update (pull, `compose up -d`, migrations at start), restore from a dump (tested once).
+- [x] Runbook: first deploy, update (pull, `compose up -d`, migrations at start), restore from a dump (tested once).
 - [ ] Backups: nightly `pg_dump -Fc` kept 14 days on the VPS and copied off the VPS (target chosen by Mathis).
 - [ ] Spend caps set at the providers: Anthropic workspace limit, ElevenLabs alert; documented in the runbook.
 - [ ] The app's server URL becomes `https://<domain>` in release builds.
