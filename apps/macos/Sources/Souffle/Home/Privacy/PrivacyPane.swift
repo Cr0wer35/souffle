@@ -34,6 +34,9 @@ struct PrivacyContent: View {
                 }
             }
             section("Vos données sur ce Mac") {
+                if !model.history.isSaved {
+                    SettingWarning(message: "L’historique enregistré sur ce Mac n’a pas pu être ouvert : les dictées affichées sont celles de cette session, et l’effacement ne peut pas l’atteindre. Quittez puis relancez Souffle.")
+                }
                 SettingGroup {
                     historyRow
                     SettingDivider()
@@ -82,7 +85,7 @@ struct PrivacyContent: View {
             }
         )
         return SettingRow(title: "Garder l’historique des dictées",
-                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées.") {
+                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches \(model.searchShortcut.label)").") {
             Toggle("Garder l’historique des dictées", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
         }
     }
@@ -120,6 +123,17 @@ struct PrivacyContent: View {
         }
     }
 
+    /// Les recherches récentes peuvent contenir des mots dictés : elles partent avec l'historique, et avec les textes.
+    private func clearHistory() {
+        model.history.clear()
+        RecentSearches.clear()
+    }
+
+    private func eraseTexts() {
+        model.history.eraseTexts()
+        RecentSearches.clear()
+    }
+
     // MARK: - Confirmations
 
     private var promptShown: Binding<Bool> {
@@ -134,15 +148,15 @@ struct PrivacyContent: View {
             Button("Arrêter, garder les \(PrivacyPrompt.dictations(count))") { history.isEnabled = false }
             Button("Arrêter et effacer les \(PrivacyPrompt.dictations(count))", role: .destructive) {
                 history.isEnabled = false
-                history.clear()
+                clearHistory()
             }
         case .clearHistory(let count):
-            Button("Effacer \(PrivacyPrompt.dictations(count))", role: .destructive) { history.clear() }
+            Button("Effacer \(PrivacyPrompt.dictations(count))", role: .destructive) { clearHistory() }
         case .stopTexts(let count):
             Button("Arrêter, garder les textes déjà enregistrés") { history.keepsText = false }
             Button("Arrêter et effacer le texte des \(PrivacyPrompt.dictations(count))", role: .destructive) {
                 history.keepsText = false
-                history.eraseTexts()
+                eraseTexts()
             }
         case .resetProgress:
             Button("Remettre à zéro", role: .destructive) { model.progress.reset() }

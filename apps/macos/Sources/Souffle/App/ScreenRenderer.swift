@@ -1,5 +1,6 @@
 import AppKit
 import SouffleCore
+import SouffleStorage
 import SwiftUI
 
 /// Outil de développement : `Souffle --render-screens <dossier>` dessine les écrans principaux en PNG,
@@ -58,6 +59,7 @@ enum ScreenRenderer {
         home.hoveredActivityDay = nil
         try renderRecordingTab(to: directory)
         try renderMeetings(history: history, progress: progress, keys: keys, to: directory)
+        try renderPalette(history: history, to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
@@ -119,6 +121,25 @@ enum ScreenRenderer {
                 .background(Color(white: 0.86))
             try write(view, name: "recording-tab-\(state.name)", to: directory)
         }
+    }
+
+    /// La recherche partout dans ses trois états : à l'ouverture, avec des résultats, sans rien trouvé.
+    private static func renderPalette(history: HistoryStore, to directory: URL) throws {
+        let palette = PaletteModel(history: history) { nil }
+        let frame = { (model: PaletteModel) in
+            PaletteView(model: model).padding(40).background(Color(hex: 0xDCE3EB))
+        }
+        palette.freeze(query: "", sections: palette.emptySections())
+        try write(frame(palette), name: "palette-empty", to: directory)
+        let hits = history.records.suffix(3).reversed().map { record in
+            SearchHit(target: .dictation(record.id), excerpt: SearchExcerpt(parts: [
+                .init("Je te renvoie le "), .init("devis", isHighlighted: true), .init(" signé demain matin."),
+            ]))
+        }
+        palette.freeze(query: "devis", sections: palette.resultSections(SearchResults(dictations: Array(hits)), query: "devis"))
+        try write(frame(palette), name: "palette-results", to: directory)
+        palette.freeze(query: "facture janvier", sections: [])
+        try write(frame(palette), name: "palette-nothing", to: directory)
     }
 
     private static func sampleRecords() -> [DictationRecord] {

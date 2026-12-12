@@ -84,7 +84,7 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 
 - Opening from any app uses a registered hot key (`RegisterEventHotKey`), never an event tap: the rule against
   intercepting the keyboard holds.
-- Not ⌘K globally: Slack, browsers and Notion use it. Default **⌥ Espace**, changeable in Réglages; if macOS refuses
+- Superseded by Mathis (2026-12-12): ⌘K globally, see Phase 3. Was: not ⌘K globally (Slack, browsers and Notion use it), default ⌥ Espace; if macOS refuses
   the registration (taken by another app), Réglages says so and offers another.
 - The palette is a floating panel over the current app; Esc or a click outside closes it and gives focus back.
 
@@ -106,12 +106,25 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 - Input never read as FTS5 syntax (same rule as meetings). Tests on accents, prefixes, quotes, empty input.
 
 ### Phase 3: the palette
-- ⌘K in Souffle's window, and the global shortcut (⌥ Espace by default) from any app, open a centred pop-up (Raycast and Linear as references): big field, results by
-  group, ↑↓ and ↩, Esc closes, recent searches when empty.
-- ↩ opens the result in place: the dictation in History, scrolled and highlighted; the meeting at the passage;
-  the setting's row.
-- The in-page fields (#25) move to ⌘F.
-- `--render-screens` renders the palette empty, with results, and with no result.
+Mathis, 2026-12-12: piste A of the board « Recherche partout » (a card in the centre, Raycast and Linear as references)
+and ⌘K as the global shortcut, from any app (Mathis, 2026-12-12: « ⌘+K pour la recherche rapide »). ⌥ Espace is not
+used: it types the French non-breaking space. Known cost: while Souffle runs, ⌘K no longer reaches Slack, browsers,
+Notion or Linear; the presets let the user pick another.
+- [x] `System/GlobalHotKey`: the shortcut is registered with macOS (`RegisterEventHotKey`), never an event tap. Three
+  presets in Réglages (⌘K by default, ⇧⌘ Espace, ⌃⌥ Espace); when macOS refuses one (another app holds it),
+  Réglages says so and the others stay available.
+- [x] `Palette/`: a non-activating panel centred on the screen with the mouse; the app you came from stays in front,
+  Échap or a click outside closes it. Only ↩ on a result activates Souffle.
+- [x] Empty: recent searches, then « Aller à » built from the window's tabs. Results: dictations (excerpt with the
+  found words in lime, app and date), then pages. Nothing found: the mascot and one concrete tip.
+- [x] ↑↓ choose, ↩ opens (a dictation: History, filter cleared, scrolled to it and highlighted), ⌘↩ copies a
+  dictation's text. No hint is shown for a key that does nothing.
+- [ ] Meetings join the results when the Réunions tab exists (Notetaker Phase 5), with ↩ to the passage.
+- [x] Searches run off the main thread, debounced; an older answer never replaces a newer one.
+- [x] Recent searches can hold dictated words: « Effacer l'historique » clears them and Confidentialité lists them.
+- [x] The in-page fields move to ⌘F.
+- [x] `--render-screens` renders the palette empty, with results, and with nothing found.
+- [ ] Live, at the end with Mathis: the shortcut from Notes, Safari and a full-screen app; Échap returns to the app.
 
 ## Questions for Mathis
 
@@ -127,3 +140,19 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 - [ ] Phase 1: `make test`; on Mathis's Mac, History shows the same dictations after the import.
 - [x] Phase 2: `make test` (search tests).
 - [ ] Phase 3: render; Mathis, live: ⌘K, type, ↩ lands on the right item.
+## Review (2026-12-12), fixed before the PR
+
+- An erase confirmed while `souffle.db` could not be opened touched nothing yet logged success: it now removes the old
+  copies and fails (`HistoryErase.Failure.databaseUnavailable`, tested), and Confidentialité says the saved history
+  could not be opened.
+- Writes became asynchronous: quitting now waits for them, 3 s at most (`applicationShouldTerminate`).
+- An erased dictation came back from an old `history.json` whose removal failed: the import skips `deleted_dictations`
+  (tested, failed before the fix).
+- The search index opened once and silently stayed `nil`: it retries at the next search and logs; a failed search logs
+  without detail (an FTS5 error can quote the query).
+- One opener for the three stores (`SQLiteConnection.prepared`).
+- Recent searches are kept only while the history keeps texts, cleared with the texts, and labelled with the chosen
+  shortcut.
+- Deferred, not done: settings rows (« clé ElevenLabs », « touche de dictée ») in the palette's in-memory search; only
+  tabs and Plume parts are searched for now.
+

@@ -24,6 +24,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                                                        meetings: meetings) { [weak self] in
         self?.onboardingWindow.show()
     }
+    /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
+    private var searchIndex: SouffleSearch?
+    /// La recherche partout.
+    private lazy var palette: PaletteController = {
+        let model = PaletteModel(history: history) { [weak self] in self?.openSearchIndex() }
+        model.onOpen = { [weak self] target in
+            NSApp.activate()
+            self?.homeWindow.open(target)
+        }
+        return PaletteController(model: model)
+    }()
+    private lazy var searchHotKey = GlobalHotKey { [weak self] in self?.palette.toggle() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
@@ -34,6 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if Preferences.notetakerEnabled { setUpMeetings() }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
+        let accepted = searchHotKey.register(.stored)
+        homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0) ?? false }, refused: !accepted)
+
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.start()
         self.controller = controller
@@ -42,6 +57,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
         }
+    }
+
+    /// Un échec (fichier verrouillé un instant) est réessayé à la recherche suivante, et journalisé.
+    private func openSearchIndex() -> SouffleSearch? {
+        if let searchIndex { return searchIndex }
+        do {
+            searchIndex = try SouffleDatabase.search()
+        } catch {
+            Log.search.error("Search index unavailable: \(error.localizedDescription, privacy: .public)")
+        }
+        return searchIndex
+    }
+
+    /// Quitter attend les écritures de l'historique en cours (au plus 3 s) : un effacement confirmé juste avant ⌘Q
+    /// ne doit pas revenir au lancement suivant.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = TerminateReply()
+        Task { [history] in
+            await history.flush()
+            reply.send()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            reply.send()
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -190,5 +231,17 @@ extension AppDelegate: NSMenuDelegate {
         menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
         recordItem?.title = Self.recordTitle(recording: recorder?.isRecording ?? false)
+    }
+}
+
+/// Répond une seule fois à `applicationShouldTerminate`, au premier des deux : écritures finies ou délai écoulé.
+@MainActor
+private final class TerminateReply {
+    private var sent = false
+
+    func send() {
+        guard !sent else { return }
+        sent = true
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 }

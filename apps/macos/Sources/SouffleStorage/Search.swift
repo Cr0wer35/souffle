@@ -36,6 +36,11 @@ public struct SearchExcerpt: Equatable, Sendable {
 public struct SearchHit: Equatable, Sendable {
     public let target: SearchTarget
     public let excerpt: SearchExcerpt
+
+    public init(target: SearchTarget, excerpt: SearchExcerpt) {
+        self.target = target
+        self.excerpt = excerpt
+    }
 }
 
 /// Résultats groupés par nature ; dans chaque groupe, le plus pertinent d'abord (`bm25`). Deux index différents ne
@@ -50,6 +55,12 @@ public struct SearchResults: Equatable, Sendable {
     public var isEmpty: Bool {
         dictations.isEmpty && meetings.isEmpty && notes.isEmpty
     }
+
+    public init(dictations: [SearchHit] = [], meetings: [SearchHit] = [], notes: [SearchHit] = []) {
+        self.dictations = dictations
+        self.meetings = meetings
+        self.notes = notes
+    }
 }
 
 /// La recherche de la palette dans `souffle.db` : dictées et réunions, sur les index plein texte. Lecture seule,
@@ -60,10 +71,7 @@ public actor SouffleSearch {
 
     /// Ouvre le fichier (créé au besoin, avec son dossier) et l'amène à la dernière version du format.
     public init(fileURL: URL) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let connection = try SQLiteConnection(fileURL: fileURL)
-        try Schema.prepare(connection)
-        self.connection = connection
+        connection = try SQLiteConnection.prepared(fileURL)
     }
 
     /// Au plus `limit` résultats par groupe. Saisie vide ou sans aucun mot : aucun résultat.

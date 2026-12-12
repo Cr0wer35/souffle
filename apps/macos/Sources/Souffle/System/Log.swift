@@ -14,4 +14,5 @@ enum Log {
     static let ui = Logger(subsystem: subsystem, category: "ui")
     /// Réunions : états, durées et nombres seulement ; jamais un titre, un nom ou du texte transcrit.
     static let meetings = Logger(subsystem: subsystem, category: "meetings")
+    static let search = Logger(subsystem: subsystem, category: "search")
 }

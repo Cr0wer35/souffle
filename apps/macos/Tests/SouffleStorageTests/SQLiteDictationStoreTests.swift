@@ -88,6 +88,21 @@ struct SQLiteDictationStoreImportTests {
         #expect(try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM dictations_fts") { $0.int(0) } == [4])
     }
 
+    /// Une dictée effacée par l'utilisateur ne revient jamais, même si l'ancien fichier qui la contenait est encore là
+    /// (sa suppression a échoué) et relu au lancement suivant.
+    @Test func anErasedDictationIsNeverImportedAgain() async throws {
+        let database = try TemporaryDatabase()
+        let records = (0..<3).map { Dictations.record($0, text: "vxerased \($0)") }
+        let opening = try open(database)
+        for record in records { try await opening.store.insert(record) }
+        try await opening.store.deleteAll()
+        try Dictations.writeLegacy(records, in: database.directory)
+
+        let reopened = try open(database)
+        #expect(reopened.records.isEmpty)
+        #expect(try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM dictations_fts") { $0.int(0) } == [0])
+    }
+
     /// Le renommage échoue (dossier de l'ancien historique en lecture seule) : l'ouverture réussit quand même, et le
     /// fichier resté en place est relu au lancement suivant sans doublon.
     @Test func aFailedRenameAfterTheImportKeepsTheHistoryUsable() throws {
@@ -271,10 +286,17 @@ struct HistoryEraseTests {
         #expect(try await store.records().map(\.text) == [nil, nil])
     }
 
-    @Test func withoutADatabaseTheOldCopiesAreStillRemoved() async throws {
+    /// Sans base ouverte, l'effacement retire quand même les anciennes copies, puis échoue : rien ne doit annoncer
+    /// un effacement qui n'a pas touché `souffle.db`.
+    @Test func withoutADatabaseTheOldCopiesAreRemovedAndTheEraseFails() async throws {
         let database = try TemporaryDatabase()
         try Dictations.writeLegacy([Dictations.record(1, text: "vxlegacymark")], in: database.directory)
-        try await HistoryErase.everything(in: nil, legacyDirectory: database.directory)
+        await #expect(throws: HistoryErase.Failure.databaseUnavailable) {
+            try await HistoryErase.everything(in: nil, legacyDirectory: database.directory)
+        }
         #expect(try FileManager.default.contentsOfDirectory(atPath: database.directory.path).isEmpty)
+        await #expect(throws: HistoryErase.Failure.databaseUnavailable) {
+            try await HistoryErase.texts(in: nil, legacyDirectory: database.directory)
+        }
     }
 }
