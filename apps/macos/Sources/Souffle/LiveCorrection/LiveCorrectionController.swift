@@ -140,14 +140,16 @@ final class LiveCorrectionController {
     }
 
     /// Les règles par app passent avant toute lecture : une app exclue n'est jamais lue.
+    /// Vérifiées dans la tâche, juste avant la lecture : `readField` prend l'app au premier plan dans le même tour
+    /// du thread principal, sans laisser une activation (un gestionnaire de mots de passe) se glisser entre les deux.
     private func readField(token: UInt64) {
-        guard rules.isEnabled(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
-            execute(machine.fieldRead(nil, token: token, at: Self.now))
-            return
-        }
         Task { [weak self] in
-            let field = await FocusedTextReader.readField()
-            self?.fieldArrived(field, token: token)
+            guard let self else { return }
+            guard rules.isEnabled(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
+                fieldArrived(nil, token: token)
+                return
+            }
+            fieldArrived(await FocusedTextReader.readField(), token: token)
         }
     }
 
