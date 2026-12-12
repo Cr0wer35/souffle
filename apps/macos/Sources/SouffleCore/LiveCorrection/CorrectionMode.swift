@@ -11,9 +11,19 @@ public enum CorrectionMode: String, CaseIterable, Sendable {
 
     public static let `default`: CorrectionMode = .discreet
 
+    /// Les modes proposés dans l'interface. « Automatique » n'y est pas tant qu'il ne fait rien de plus que
+    /// « Discrète » : on n'affiche rien qui ne fait pas ce qu'il annonce.
+    public static let offered: [CorrectionMode] = [.onDemand, .discreet, .suggestion]
+
     /// Lit une préférence enregistrée ; une valeur inconnue revient au mode par défaut.
     public init(storedValue: String?) {
-        self = storedValue.flatMap(CorrectionMode.init(rawValue:)) ?? .default
+        self = storedValue.flatMap(CorrectionMode.init(offeredValue:)) ?? .default
+    }
+
+    /// Un mode enregistré mais plus proposé se lit comme le mode par défaut : jamais de menu vide.
+    init?(offeredValue: String) {
+        guard let mode = CorrectionMode(rawValue: offeredValue) else { return nil }
+        self = Self.offered.contains(mode) ? mode : .default
     }
 
     /// Le mode attend-il une pause de frappe pour lire le champ ? Sinon, seul le geste le déclenche.

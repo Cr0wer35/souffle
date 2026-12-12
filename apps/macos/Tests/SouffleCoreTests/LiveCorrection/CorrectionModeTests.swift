@@ -18,6 +18,16 @@ struct CorrectionModeTests {
         #expect(CorrectionMode(storedValue: "onDemand") == .onDemand)
     }
 
+    @Test("A stored mode that is not offered reads as Discrète, by default and per app: no empty menu")
+    func notOffered() {
+        #expect(!CorrectionMode.offered.contains(.automatic))
+        #expect(CorrectionMode(storedValue: "automatic") == .discreet)
+        #expect(AppChoice(storedValue: "automatic") == .mode(.discreet))
+        for mode in CorrectionMode.offered {
+            #expect(CorrectionMode(storedValue: mode.rawValue) == mode)
+        }
+    }
+
     @Test("discreet and automatic read after the pause like suggestion; only suggestion arms with the reply")
     func pauseModes() {
         for mode in [CorrectionMode.discreet, .automatic, .suggestion] {
