@@ -227,6 +227,8 @@ to "validated" or into "Tried and failed".
 - [ ] AirPods connected mid-call: log "Capture <source> restarted after N ms without audio", one `connection` gap of about that length.
 - [ ] fn dictation during the recording works, and its words show as « Moi » in the meeting.
 - [ ] Force-quit during a second recording, relaunch: `interrupted`, segments kept.
+- [ ] After « Arrêter », the tab says « Fin de la réunion… », then « Réunion enregistrée » once written; during the recording and until then, the meeting's trash, « Supprimer toutes les réunions » and the Notetaker switch are disabled, each saying why.
+- [ ] Rename a meeting during its recording: the new title survives « Arrêter » (Claude's title replaces only the default one).
 - [ ] `log show --last 15m --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "meetings"'`: states and counts, never a word of the meeting.
 - [ ] A real call with 2 to 4 French speakers: the voices are told apart usably.
 - [ ] One 60-minute run: the session holds, no gap other than real network cuts.
@@ -247,6 +249,7 @@ to "validated" or into "Tried and failed".
 - [ ] Retention 30 days, a meeting aged 40 days, relaunch: gone at launch, listed in `deleted_meetings`.
 - [ ] Turn the Notetaker off: the tab, the call offer and the menu item disappear without a relaunch; Confidentialité still shows « Vos réunions » and « Supprimer toutes les réunions » with the count; a meeting aged past the retention, relaunch with the flag off: it is purged.
 - [ ] « Supprimer toutes les réunions »: the confirmation names the count; afterwards the block disappears (flag off) and `select count(*) from meetings` is 0.
+- [ ] ⌘K with the Notetaker off: no « Réunions » under « Aller à », nor when typing « réu ».
 - [ ] If a macOS 14.4 Mac is at hand: the FTS5 `secure-delete` behaviour of the store holds with that system SQLite (Phase 2 hypothesis).
 
 ## Out of scope
