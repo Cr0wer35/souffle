@@ -140,7 +140,7 @@ Structure: `Sources/Souffle/Meetings/Transcription/`: `MeetingTranscriber.swift`
 Interfaces: `protocol MeetingTranscriber: Sendable { func outputs(audio: AsyncStream<Data>, source: TranscriptSource) -> AsyncThrowingStream<TranscriberOutput, Error> }`; `MeetingRecorder.start(platform: CallPlatform?)`, `stop()`, `state` (observable); `TranscriptionError.init(_: ScribeFailure)` replaces `ElevenLabsTranscriber.failure(for:)`; menu bar item "Enregistrer une réunion" / "Arrêter l'enregistrement" when the flag is on; status icon with a red dot while recording; `Log.meetings`; `markInterruptedRecordings()` at launch, flag on only. `RecorderMachine`: events `pause(at:)`, `resume(at:)`; state `paused`; actions `pauseCapture`, `resumeCapture`, `markPause(from:to:)` (monotonic seconds, turned into a pause gap by the recorder); `RecorderIndicator.paused`; `recordedSeconds(at:)`; `stop` and `callEnded` while paused finish the meeting, `tick` while paused never does.
 - [x] `RecorderMachine` pause, table-tested: pause, resume, stop or call end while paused, 3 h of recorded time.
 - [x] Recording tab (`RecordingPanel`, `RecordingTabModel`, `RecordingTabView`) and its three renders (rest, hover, paused).
-- [ ] `ElevenLabsRequest` shared, `ScribeLiveSession` with reconnects, replay buffer, gaps.
+- [x] `ElevenLabsRequest` shared, `ScribeLiveSession` with reconnects, replay buffer, gaps.
 - [ ] `MeetingRecorder`: meeting saved at start as `recording`, segments appended every 5 s, closed as `transcribed` or `interrupted`; maximum 3 h.
 - [ ] Tab and menu bar wired to `MeetingRecorder`, independent of the dictation pill (T3); fn dictation keeps working (T4).
 - [ ] Echo filter in `TranscriptAssembler`, only if the Phase 3 probe showed echo (T8).

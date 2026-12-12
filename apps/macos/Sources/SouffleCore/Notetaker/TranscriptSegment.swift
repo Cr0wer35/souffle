@@ -65,15 +65,25 @@ public struct SpeakerTurn: Equatable, Sendable {
     }
 }
 
-/// Passage de la réunion resté sans transcription pour une source (connexion perdue trop longtemps).
+/// Passage de la réunion resté sans transcription pour une source.
 public struct TranscriptGap: Codable, Equatable, Sendable {
+    /// Pourquoi. Valeur brute courte : elle est écrite telle quelle sur disque.
+    public enum Kind: String, Codable, Sendable {
+        /// Connexion perdue plus longtemps que l'audio retenu pour la reprise.
+        case connection
+        /// Pause demandée : rien n'a été capté ni envoyé.
+        case pause
+    }
+
     public var source: TranscriptSource
     public var startMs: Int
     public var endMs: Int
+    public var kind: Kind
 
-    public init(source: TranscriptSource, startMs: Int, endMs: Int) {
+    public init(source: TranscriptSource, startMs: Int, endMs: Int, kind: Kind = .connection) {
         self.source = source
         self.startMs = startMs
         self.endMs = endMs
+        self.kind = kind
     }
 }

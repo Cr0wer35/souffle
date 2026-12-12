@@ -39,9 +39,9 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
             return try await withThrowingTaskGroup(of: String?.self) { group in
                 group.addTask {
                     for await pcm in audio {
-                        try await socket.send(.string(Self.chunkMessage(pcm, commit: false)))
+                        try await socket.send(.string(ElevenLabsRequest.audioMessage(pcm, commit: false)))
                     }
-                    try await socket.send(.string(Self.chunkMessage(Data(), commit: true)))
+                    try await socket.send(.string(ElevenLabsRequest.audioMessage(Data(), commit: true)))
                     commitSent.withLock { $0 = true }
                     return nil
                 }
@@ -76,24 +76,8 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
     }
 
     private func makeRequest() -> URLRequest {
-        var components = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")!
-        var items = [
-            URLQueryItem(name: "model_id", value: modelID),
-            URLQueryItem(name: "audio_format", value: "pcm_16000"),
-        ]
-        if let languageCode {
-            items.append(URLQueryItem(name: "language_code", value: languageCode))
-        }
-        items += keyterms.map { URLQueryItem(name: "keyterms", value: $0) }
-        if removesFillers {
-            items.append(URLQueryItem(name: "no_verbatim", value: "true"))
-        }
-        components.queryItems = items
-        // URLComponents laisse « + » tel quel ; côté serveur il se lit comme une espace (« C++ » → « C  »).
-        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
-        var request = URLRequest(url: components.url!)
-        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
-        return request
+        ElevenLabsRequest(purpose: .dictation, languageCode: languageCode, keyterms: keyterms,
+                          removesFillers: removesFillers, modelID: modelID).urlRequest(apiKey: apiKey)
     }
 
     private func waitForSessionStart(_ socket: URLSessionWebSocketTask) async throws {
@@ -135,18 +119,8 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
         return TranscriptionError(failure)
     }
 
-    private static func chunkMessage(_ pcm: Data, commit: Bool) -> String {
-        let payload: [String: Any] = [
-            "message_type": "input_audio_chunk",
-            "audio_base_64": pcm.base64EncodedString(),
-            "commit": commit,
-            "sample_rate": 16_000,
-        ]
-        let data = try! JSONSerialization.data(withJSONObject: payload)
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    private static func event(_ message: URLSessionWebSocketTask.Message) throws -> ScribeEvent {
+    /// Message reçu → événement de Scribe. Partagé avec les réunions (`ScribeLiveSession`).
+    static func event(_ message: URLSessionWebSocketTask.Message) throws -> ScribeEvent {
         switch message {
         case .string(let string): ScribeEventDecoder.decode(Data(string.utf8))
         case .data(let bytes): ScribeEventDecoder.decode(bytes)
