@@ -109,7 +109,7 @@ Mathis asked (2026-12-11): Lottie, "gamifié à la Duolingo avec notre épuré",
 - [x] Three mascot and logo directions on a Claude Design board: Mathis chose C, the cursor (2026-12-12).
 - [x] Own animated sidebar icons (line + lime piece that pops in), light app icon, cursor logo and menu bar icon.
 - [x] Pages: Progression replaces Insights; Raccourcis (French) replaces Snippets; the scratchpad is removed (Mathis: "le bloc-notes sert à rien").
-- [ ] Live check by Mathis: a dictation counts, the goal ring fills, a badge celebrates, the icons animate.
+- [x] Live check by Mathis (2026-12-12): a dictation counts, the goal ring fills, a badge celebrates, the icons animate.
 Verification: `./scripts/test.sh`; `Souffle --render-animations` frames reviewed; bundled app render mode runs; live check by Mathis.
 
 ## Out of scope
