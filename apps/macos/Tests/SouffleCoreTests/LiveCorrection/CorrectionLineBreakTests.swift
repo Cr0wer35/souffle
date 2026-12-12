@@ -32,6 +32,30 @@ struct CorrectionLineBreakTests {
         #expect(!Self.shows(Self.replyArrived("Courses pour ce soir\nacheter du pain\net des pommes")))
     }
 
+    @Test("A reply that moves a line break across a word is refused, even with as many lines and the same separators")
+    func moved() {
+        // Relecture du 2026-12-12 : « soir » passe d'une ligne à l'autre, le saut de ligne avec lui.
+        #expect(!Self.shows(Self.replyArrived("Courses pour ce soir\nacheter du pain",
+                                              typed: "Courses pour ce\nsoir acheter du pian")))
+        let moved = CorrectionDiff(original: "Courses pour ce\nsoir acheter du pian",
+                                   corrected: "Courses pour ce soir\nacheter du pain")
+        #expect(!moved.keepsLineBreaks)
+        #expect(moved.covering == nil)
+        let back = CorrectionDiff(original: "abc def\nghi", corrected: "abc\ndef ghi")
+        #expect(!back.keepsLineBreaks)
+        #expect(back.covering == nil)
+    }
+
+    @Test("A typo right at each side of a line break is fine as long as no word crosses it")
+    func typosAroundBreak() {
+        let typed = "Courses pour ce sior\nachter du pain"
+        let diff = CorrectionDiff(original: typed, corrected: "Courses pour ce soir\nacheter du pain")
+        #expect(diff.keepsLineBreaks)
+        guard let covering = diff.covering else { Issue.record("no covering"); return }
+        #expect(covering.replacement == "soir\nacheter")
+        #expect(Self.shows(Self.replyArrived("Courses pour ce soir\nacheter du pain", typed: typed)))
+    }
+
     @Test("A reply that keeps the lines: shown, and the accepted edit leaves the line break in place")
     func kept() {
         var machine = Machine()
@@ -59,7 +83,11 @@ struct CorrectionLineBreakTests {
         #expect(joined.covering == nil)
         let kept = CorrectionDiff(original: Self.typed, corrected: Self.fixed)
         #expect(!kept.changes.contains { $0.replacement.contains("\n") })
-        #expect(kept.covering != nil)
+        // Le remplacement collé laisse chaque saut de ligne à sa place d'origine, entre les mêmes mots.
+        guard let covering = kept.covering else { Issue.record("no covering"); return }
+        let pasted = (Self.typed as NSString).replacingCharacters(in: NSRange(covering.utf16Range), with: covering.replacement)
+        #expect(pasted.split(separator: "\n").map { $0.split(separator: " ").count } == [4, 6])
+        #expect((pasted as NSString).range(of: "\n").location == (Self.typed as NSString).range(of: "\n").location)
     }
 
     @Test("Filter: a reply that changes the lines is left as it is, never rebuilt into a join")

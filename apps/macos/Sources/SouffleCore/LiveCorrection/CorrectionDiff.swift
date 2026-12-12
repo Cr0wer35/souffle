@@ -37,9 +37,10 @@ public struct CorrectionDiff: Equatable, Sendable {
     public let covering: TextEdit?
     /// Part des mots touchés : au-delà d'un seuil, le modèle a réécrit au lieu de corriger.
     public let changedWordRatio: Double
-    /// Mêmes lignes, mêmes sauts de ligne : un saut de ligne n'entre alors jamais dans un changement. Faux si la
-    /// réponse en ajoute, en retire ou en remplace un (essai en direct du 2026-12-12 : deux lignes de Notes collées par
-    /// l'acceptation) ; la correction est alors refusée.
+    /// Mêmes lignes, mêmes sauts de ligne, entre les mêmes mots : un saut de ligne n'entre alors jamais dans un
+    /// changement et aucun mot ne passe d'une ligne à l'autre. Faux si la réponse en ajoute, en retire, en remplace ou
+    /// en déplace un (essai en direct du 2026-12-12 : deux lignes de Notes collées par l'acceptation ; relecture du
+    /// même jour : « ce\nsoir » → « ce soir\n ») ; la correction est alors refusée.
     public let keepsLineBreaks: Bool
 
     public var isEmpty: Bool { changes.isEmpty }
@@ -47,21 +48,31 @@ public struct CorrectionDiff: Equatable, Sendable {
     public init(original: String, corrected: String) {
         let originalLines = Line.split(original)
         let correctedLines = Line.split(corrected)
-        keepsLineBreaks = originalLines.map(\.separator) == correctedLines.map(\.separator)
+        let sameSeparators = originalLines.map(\.separator) == correctedLines.map(\.separator)
         // Ligne à ligne, chaque ligne avec la sienne ; sinon le texte entier, pour décrire la réponse refusée.
-        let pairs = keepsLineBreaks
+        let pairs = sameSeparators
             ? zip(originalLines, correctedLines).map { ($0.range, $1.range) }
             : [(0..<(original as NSString).length, 0..<(corrected as NSString).length)]
         let originalText = original as NSString
         let correctedText = corrected as NSString
         var hunks: [Hunk] = []
         var originalWords = 0
+        var wordCrossesBreak = false
+        // Le changement qui touche la fin de la ligne précédente, s'il y en a un.
+        var previousEnd: Hunk?
         for (originalRange, correctedRange) in pairs {
             let old = Token.split(originalText.substring(with: NSRange(originalRange)), from: originalRange.lowerBound)
             let new = Token.split(correctedText.substring(with: NSRange(correctedRange)), from: correctedRange.lowerBound)
-            hunks += Self.hunks(old, new, originalEnd: originalRange.upperBound, correctedEnd: correctedRange.upperBound)
+            let lineHunks = Self.hunks(old, new, originalEnd: originalRange.upperBound, correctedEnd: correctedRange.upperBound)
+            if let end = previousEnd, let start = lineHunks.first, start.original.lowerBound == originalRange.lowerBound,
+               end.changesWordCount || start.changesWordCount {
+                wordCrossesBreak = true
+            }
+            previousEnd = lineHunks.last.flatMap { $0.original.upperBound == originalRange.upperBound ? $0 : nil }
+            hunks += lineHunks
             originalWords += old.filter(\.isWord).count
         }
+        keepsLineBreaks = sameSeparators && !wordCrossesBreak
 
         changes = hunks.map { TextEdit(utf16Range: $0.original, replacement: correctedText.substring(with: NSRange($0.corrected))) }
         highlights = hunks.map(\.corrected).filter { !$0.isEmpty }
@@ -84,6 +95,10 @@ public struct CorrectionDiff: Equatable, Sendable {
         var corrected: Range<Int>
         var removedWords = 0
         var addedWords = 0
+
+        /// Des deux côtés d'un saut de ligne, deux changements qui ajoutent ou retirent un mot : un mot a pu passer d'une
+        /// ligne à l'autre (« ce\nsoir » → « ce soir\n »). Deux mots corrigés de part et d'autre ne déplacent rien.
+        var changesWordCount: Bool { removedWords != addedWords }
     }
 
     /// Plus longue sous-suite commune des jetons, puis regroupement de ce qui n'y est pas. `originalEnd` et
