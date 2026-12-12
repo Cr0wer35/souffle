@@ -1,0 +1,35 @@
+import Foundation
+
+/// Avant qu'une correction soit montrée, retire les changements qu'il ne faut pas proposer : un mot du dictionnaire,
+/// tel qu'il y est écrit, n'est jamais touché ; un mot ignoré deux fois n'est plus proposé. Le paragraphe corrigé
+/// est reconstruit avec les seuls changements gardés.
+public enum CorrectionFilter {
+    public static func apply(_ reply: CorrectionReply, to block: TextBlock, dictionary: [String],
+                             memory: CorrectionMemory) -> CorrectionReply {
+        guard reply.shouldCorrect else { return reply }
+        let changes = CorrectionDiff(original: block.text, corrected: reply.corrected).changes
+        let kept = changes.filter { change in
+            guard let span = CorrectionSpan.span(for: change, in: block, described: []) else { return true }
+            let typed = (block.text as NSString).substring(with: NSRange(change.utf16Range))
+            return !memory.isSilenced(span.from)
+                && !dictionary.contains { !$0.isEmpty && (CorrectionSpan.containsWords(span.from, $0)
+                                                           || CorrectionSpan.containsWords(typed, $0)) }
+        }
+        guard kept.count != changes.count else { return reply }
+        guard !kept.isEmpty else { return CorrectionReply(shouldCorrect: false, corrected: "", changes: []) }
+        return CorrectionReply(shouldCorrect: true, corrected: rebuild(block.text, keeping: kept), changes: reply.changes)
+    }
+
+    /// Le paragraphe tapé avec ces seuls changements (plages UTF-16 disjointes, dans l'ordre).
+    private static func rebuild(_ typed: String, keeping changes: [TextEdit]) -> String {
+        let text = typed as NSString
+        var result = ""
+        var position = 0
+        for change in changes.sorted(by: { $0.utf16Range.lowerBound < $1.utf16Range.lowerBound }) {
+            result += text.substring(with: NSRange(location: position, length: change.utf16Range.lowerBound - position))
+            result += change.replacement
+            position = change.utf16Range.upperBound
+        }
+        return result + text.substring(from: position)
+    }
+}

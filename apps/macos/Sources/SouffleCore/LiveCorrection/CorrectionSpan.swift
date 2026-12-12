@@ -19,24 +19,29 @@ public struct CorrectionSpan: Equatable, Sendable {
     /// Un span par changement du paragraphe. Un ajout pur (une virgule, un mot oublié) n'a pas de texte tapé à
     /// souligner : il est montré sur le mot qui le précède ; sans mot avant lui, il n'est pas souligné.
     public static func spans(of suggestion: LiveCorrectionMachine.Suggestion) -> [CorrectionSpan] {
-        let typed = suggestion.block.text as NSString
-        let start = suggestion.block.utf16Range.lowerBound
-        return suggestion.diff.changes.compactMap { change in
-            var range = change.utf16Range
-            var from = typed.substring(with: NSRange(range))
-            var to = change.replacement
-            if range.isEmpty {
-                guard let word = wordBefore(range.lowerBound, in: typed) else { return nil }
-                let lead = typed.substring(with: NSRange(word.lowerBound..<range.lowerBound))
-                range = word
-                from = lead
-                to = lead + to
-            }
-            from = from.trimmingCharacters(in: .whitespacesAndNewlines)
-            to = to.trimmingCharacters(in: .whitespacesAndNewlines)
-            return CorrectionSpan(range: (range.lowerBound + start)..<(range.upperBound + start), from: from, to: to,
-                                  category: category(from: from, to: to, in: suggestion.described))
+        suggestion.diff.changes.compactMap {
+            span(for: $0, in: suggestion.block, described: suggestion.described)
         }
+    }
+
+    /// Le span d'un changement du paragraphe ; nil pour un ajout sans mot avant lui.
+    static func span(for change: TextEdit, in block: TextBlock, described: [CorrectionReply.Change]) -> CorrectionSpan? {
+        let typed = block.text as NSString
+        let start = block.utf16Range.lowerBound
+        var range = change.utf16Range
+        var from = typed.substring(with: NSRange(range))
+        var to = change.replacement
+        if range.isEmpty {
+            guard let word = wordBefore(range.lowerBound, in: typed) else { return nil }
+            let lead = typed.substring(with: NSRange(word.lowerBound..<range.lowerBound))
+            range = word
+            from = lead
+            to = lead + to
+        }
+        from = from.trimmingCharacters(in: .whitespacesAndNewlines)
+        to = to.trimmingCharacters(in: .whitespacesAndNewlines)
+        return CorrectionSpan(range: (range.lowerBound + start)..<(range.upperBound + start), from: from, to: to,
+                              category: category(from: from, to: to, in: described))
     }
 
     /// Le span sous la souris, avec un peu de marge autour du soulignement. `rects` : un rectangle par span, nil si
@@ -85,7 +90,7 @@ public struct CorrectionSpan: Equatable, Sendable {
     }
 
     /// `part` se retrouve dans `whole` mot pour mot : « a » n'est pas dans « la ».
-    private static func containsWords(_ whole: String, _ part: String) -> Bool {
+    static func containsWords(_ whole: String, _ part: String) -> Bool {
         let wholeTokens = Token.split(whole).map(\.text)
         let partTokens = Token.split(part).map(\.text)
         guard !partTokens.isEmpty, partTokens.count <= wholeTokens.count else { return false }

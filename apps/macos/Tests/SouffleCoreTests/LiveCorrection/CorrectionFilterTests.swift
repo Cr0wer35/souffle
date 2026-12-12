@@ -1,0 +1,68 @@
+import Testing
+@testable import SouffleCore
+
+@Suite("CorrectionFilter")
+struct CorrectionFilterTests {
+    static let typed = "Je lui envoi le dossier Kubernets demain a midi."
+    static let fixed = "Je lui envoie le dossier Kubernetes demain à midi."
+    static let block = TextBlock(text: typed, utf16Range: 100..<(100 + typed.utf16.count))
+    static let reply = CorrectionReply(shouldCorrect: true, corrected: fixed)
+
+    @Test("Nothing to drop: the reply is unchanged")
+    func untouched() {
+        #expect(CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: [], memory: CorrectionMemory()) == Self.reply)
+    }
+
+    @Test("A dictionary word, as written there, is never touched; the other changes stay")
+    func dictionary() {
+        let filtered = CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: ["Kubernets"], memory: CorrectionMemory())
+        #expect(filtered.corrected == "Je lui envoie le dossier Kubernets demain à midi.")
+        #expect(filtered.shouldCorrect)
+    }
+
+    @Test("A word ignored twice is no longer proposed; once is not enough")
+    func ignoredTwice() {
+        var memory = CorrectionMemory()
+        let envoi = CorrectionSpan(range: 107..<112, from: "envoi", to: "envoie", category: nil)
+        memory.ignored([envoi])
+        #expect(CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: [], memory: memory) == Self.reply)
+        memory.ignored([envoi])
+        let filtered = CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: [], memory: memory)
+        #expect(filtered.corrected == "Je lui envoi le dossier Kubernetes demain à midi.")
+    }
+
+    @Test("Everything dropped: nothing to correct")
+    func allDropped() {
+        let filtered = CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: ["envoi", "Kubernets", "a"],
+                                              memory: CorrectionMemory())
+        #expect(!filtered.shouldCorrect)
+    }
+
+    @Test("A reply that corrects nothing is left as it is")
+    func clean() {
+        let clean = CorrectionReply(shouldCorrect: false, corrected: "")
+        #expect(CorrectionFilter.apply(clean, to: Self.block, dictionary: ["envoi"], memory: CorrectionMemory()) == clean)
+    }
+}
+
+@Suite("CorrectionMemory")
+struct CorrectionMemoryTests {
+    @Test("Counted per typed word, whatever its case; accepting it resets the count")
+    func counts() {
+        var memory = CorrectionMemory()
+        memory.ignored([CorrectionSpan(range: 0..<5, from: "Envoi", to: "Envoie", category: nil)])
+        memory.ignored([CorrectionSpan(range: 9..<14, from: "envoi", to: "envoie", category: nil)])
+        #expect(memory.isSilenced("ENVOI"))
+        memory.accepted([CorrectionSpan(range: 0..<5, from: "envoi", to: "envoie", category: nil)])
+        #expect(!memory.isSilenced("envoi"))
+        #expect(memory.ignoredCounts.isEmpty)
+    }
+
+    @Test("A word repeated in one suggestion counts once")
+    func oncePerSuggestion() {
+        var memory = CorrectionMemory()
+        let span = CorrectionSpan(range: 0..<1, from: "a", to: "à", category: nil)
+        memory.ignored([span, span])
+        #expect(!memory.isSilenced("a"))
+    }
+}
