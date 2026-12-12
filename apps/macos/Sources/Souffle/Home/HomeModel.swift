@@ -26,16 +26,17 @@ final class HomeModel {
             }
         }
 
-        var symbol: String {
+        /// Icône animée de l'onglet : le trait seul au repos, la pièce citron entre à la sélection.
+        var icon: SouffleAnimation {
             switch self {
-            case .home: "house"
-            case .insights: "chart.bar"
-            case .dictionary: "character.book.closed"
-            case .snippets: "scissors"
-            case .style: "textformat"
-            case .scratchpad: "note.text"
-            case .settings: "slider.horizontal.3"
-            case .privacy: "lock.shield"
+            case .home: .iconHome
+            case .insights: .iconInsights
+            case .dictionary: .iconDictionary
+            case .snippets: .iconSnippets
+            case .style: .iconStyle
+            case .scratchpad: .iconScratchpad
+            case .settings: .iconSettings
+            case .privacy: .iconPrivacy
             }
         }
     }

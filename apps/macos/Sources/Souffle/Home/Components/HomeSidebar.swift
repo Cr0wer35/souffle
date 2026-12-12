@@ -42,10 +42,9 @@ struct HomeSidebar: View {
             model.tab = tab
         } label: {
             HStack(spacing: 10) {
-                // L'icône rebondit quand on choisit l'onglet.
-                Image(systemName: tab.symbol)
-                    .frame(width: 20)
-                    .symbolEffect(.bounce, value: selected)
+                // L'icône rebondit et se remplit de citron quand on choisit l'onglet.
+                AnimationView(animation: tab.icon, playback: .toggle(on: selected))
+                    .frame(width: 22, height: 22)
                 Text(tab.title)
             }
                 .font(AppFont.font(14, selected ? .semibold : .medium))

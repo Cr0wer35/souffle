@@ -9,6 +9,15 @@ enum SouffleAnimation: String, CaseIterable {
     case flame
     case confetti
     case goalCheck = "goal-check"
+    // Icônes de la barre latérale (scripts/animations/icons.py).
+    case iconHome = "icon-home"
+    case iconInsights = "icon-insights"
+    case iconDictionary = "icon-dictionary"
+    case iconSnippets = "icon-snippets"
+    case iconStyle = "icon-style"
+    case iconScratchpad = "icon-scratchpad"
+    case iconSettings = "icon-settings"
+    case iconPrivacy = "icon-privacy"
 
     /// Chargée une fois par lancement. nil si le fichier manque ou ne se lit pas : la vue reste vide.
     @MainActor var animation: LottieAnimation? {
@@ -22,40 +31,56 @@ enum SouffleAnimation: String, CaseIterable {
     @MainActor private static var cache: [SouffleAnimation: LottieAnimation?] = [:]
 }
 
-/// Joue une animation de Souffle, en boucle ou une fois. `replay` la relance à chaque changement de valeur.
-/// Avec « Réduire les animations », la dernière image est montrée, immobile.
+/// Joue une animation de Souffle. Avec « Réduire les animations », l'image d'arrivée est montrée, immobile.
 struct AnimationView: View {
+    enum Playback: Equatable {
+        /// En boucle (mascotte au repos, flamme).
+        case loop
+        /// Une fois, puis reste sur la dernière image (célébrations).
+        case once
+        /// Joue jusqu'au bout quand `on` devient vrai, revient au début quand il redevient faux (icône d'onglet).
+        case toggle(on: Bool)
+    }
+
     let animation: SouffleAnimation
-    var loops = true
-    var replay: Int = 0
+    var playback: Playback = .loop
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.rendersStillAnimations) private var rendersStill
 
     var body: some View {
         if rendersStill {
-            // Rendu des écrans en PNG : une image fixe à mi-parcours, à la place de la vue AppKit.
+            // Rendu des écrans en PNG : une image fixe à la place de la vue AppKit.
             GeometryReader { proxy in
                 if let loaded = animation.animation,
-                   let image = LottieStill.image(of: loaded, at: loops ? 0.5 : 1, size: proxy.size, scale: 2) {
+                   let image = LottieStill.image(of: loaded, at: stillProgress, size: proxy.size, scale: 2) {
                     Image(decorative: image, scale: 2)
                 }
             }
         } else {
-            player
+            LottieView(animation: animation.animation)
+                .resizable()
+                .playbackMode(playbackMode)
+                .accessibilityHidden(true)
         }
     }
 
-    private var player: some View {
-        LottieView(animation: animation.animation)
-            .resizable()
-            .playbackMode(playbackMode)
-            .id(replay)
-            .accessibilityHidden(true)
+    /// Image montrée immobile : milieu d'une boucle, fin d'une animation jouée une fois, état d'un interrupteur.
+    private var stillProgress: Double {
+        switch playback {
+        case .loop: 0.5
+        case .once: 1
+        case .toggle(let on): on ? 1 : 0
+        }
     }
 
     private var playbackMode: LottiePlaybackMode {
-        if reduceMotion { return .paused(at: .progress(loops ? 0 : 1)) }
-        return .playing(.fromProgress(0, toProgress: 1, loopMode: loops ? .loop : .playOnce))
+        if reduceMotion { return .paused(at: .progress(playback == .loop ? 0 : stillProgress)) }
+        switch playback {
+        case .loop: return .playing(.fromProgress(0, toProgress: 1, loopMode: .loop))
+        case .once: return .playing(.fromProgress(0, toProgress: 1, loopMode: .playOnce))
+        case .toggle(let on):
+            return on ? .playing(.fromProgress(0, toProgress: 1, loopMode: .playOnce)) : .paused(at: .progress(0))
+        }
     }
 }
 

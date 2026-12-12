@@ -413,7 +413,13 @@ ANIMATIONS = {
 
 
 if __name__ == "__main__":
+    import icons
+
     os.makedirs(OUT, exist_ok=True)
     for name, build in ANIMATIONS.items():
         write(build(), os.path.join(OUT, f"{name}.json"))
         print(f"wrote {name}.json")
+    for build in icons.ALL:
+        built = build()
+        write(built, os.path.join(OUT, f"{built['nm']}.json"))
+        print(f"wrote {built['nm']}.json")

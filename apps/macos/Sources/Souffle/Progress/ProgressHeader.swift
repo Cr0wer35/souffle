@@ -11,7 +11,7 @@ struct ProgressHeader: View {
         let goal = progress.goal(now: now)
         let mood = ProgressMood(snapshot: progress.snapshot, goal: goal, now: now, calendar: .current)
         HStack(spacing: 18) {
-            AnimationView(animation: mood.animation, loops: mood.loops)
+            AnimationView(animation: mood.animation, playback: mood.playback)
                 .frame(width: 84, height: 84)
                 .reveal(shown)
             VStack(alignment: .leading, spacing: 6) {
@@ -37,7 +37,7 @@ private extension ProgressMood {
     }
 
     /// Le saut de joie se joue une fois, puis la mascotte reste contente ; les autres humeurs bouclent.
-    var loops: Bool { self != .goalReached }
+    var playback: AnimationView.Playback { self == .goalReached ? .once : .loop }
 }
 
 private struct StreakChip: View {

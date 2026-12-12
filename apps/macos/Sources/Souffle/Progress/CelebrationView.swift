@@ -12,8 +12,8 @@ struct CelebrationView: View {
             Color.white.opacity(0.82)
             VStack(spacing: 14) {
                 ZStack {
-                    AnimationView(animation: .confetti, loops: false).frame(width: 300, height: 300)
-                    AnimationView(animation: .mascotHappy, loops: false).frame(width: 130, height: 130)
+                    AnimationView(animation: .confetti, playback: .once).frame(width: 300, height: 300)
+                    AnimationView(animation: .mascotHappy, playback: .once).frame(width: 130, height: 130)
                 }
                 .frame(height: 170)
                 if case .achievement(let achievement) = celebration {
