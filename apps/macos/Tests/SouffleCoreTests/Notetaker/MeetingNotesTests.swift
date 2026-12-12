@@ -97,3 +97,31 @@ struct MeetingNotesTests {
         #expect(MeetingClock.label(-5) == "00:00")
     }
 }
+
+/// Le schéma des notes respecte les règles de la sortie structurée d'Anthropic : sinon l'API refuse la requête,
+/// et chaque réunion finit sans compte rendu.
+@Suite("Meeting notes schema")
+struct MeetingNotesSchemaTests {
+    private static let forbidden: Set<String> = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength",
+                                                 "maxLength", "minItems", "maxItems", "uniqueItems", "contains", "$ref"]
+
+    @Test func everyObjectIsClosedAndRequiresAllItsProperties() throws {
+        let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
+        var objects = 0
+        func visit(_ node: Any, path: String) {
+            if let list = node as? [Any] { list.forEach { visit($0, path: path) } }
+            guard let node = node as? [String: Any] else { return }
+            #expect(Self.forbidden.isDisjoint(with: node.keys), "\(path) uses a constraint the API refuses")
+            if node["type"] as? String == "object" {
+                objects += 1
+                let properties = node["properties"] as? [String: Any] ?? [:]
+                #expect(node["additionalProperties"] as? Bool == false, "\(path) must set additionalProperties to false")
+                #expect(Set(node["required"] as? [String] ?? []) == Set(properties.keys), "\(path) must require every property")
+            }
+            for (key, value) in node { visit(value, path: "\(path).\(key)") }
+        }
+        visit(schema, path: "$")
+        // La racine, une décision, une action, un point ouvert.
+        #expect(objects == 4)
+    }
+}

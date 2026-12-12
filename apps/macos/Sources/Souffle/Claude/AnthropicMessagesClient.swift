@@ -14,7 +14,7 @@ struct AnthropicMessagesClient: Sendable {
     private static let thinkingCannotBeDisabled = OSAllocatedUnfairLock(initialState: false)
 
     /// Renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit. `outputSchemaJSON` : schéma JSON imposé à
-    /// la réponse (sortie structurée).
+    /// la réponse (sortie structurée) ; une réponse coupée par `max_tokens` ne le respecte plus et vaut nil.
     func send(system: String, user: String, model: FormattingModel, effort: AnthropicRequest.Effort = .low,
               maxTokens: Int, timeout: TimeInterval, outputSchemaJSON: String? = nil) async throws -> String? {
         let schema = try outputSchemaJSON.map(Self.schema)
@@ -24,16 +24,17 @@ struct AnthropicMessagesClient: Sendable {
                                   disablesThinking: disablesThinking, effort: effort, outputSchema: schema)
         }
         do {
-            return try await send(body(disablesThinking), model: model, timeout: timeout)
+            return try await send(body(disablesThinking), model: model, timeout: timeout, structured: schema != nil)
         } catch let error as FormattingError where disablesThinking && error.mentionsThinking {
             // Filet de sécurité : un réglage refusé par l'API ne doit jamais bloquer la dictée.
             log.error("Thinking cannot be disabled for this model, retrying with it")
             Self.thinkingCannotBeDisabled.withLock { $0 = true }
-            return try await send(body(false), model: model, timeout: timeout)
+            return try await send(body(false), model: model, timeout: timeout, structured: schema != nil)
         }
     }
 
-    private func send(_ body: [String: Any], model: FormattingModel, timeout: TimeInterval) async throws -> String? {
+    private func send(_ body: [String: Any], model: FormattingModel, timeout: TimeInterval,
+                      structured: Bool) async throws -> String? {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
 
         var request = URLRequest(url: AnthropicRequest.url)
@@ -53,9 +54,15 @@ struct AnthropicMessagesClient: Sendable {
             log.error("Claude request failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
             throw FormattingError(status: status, message: message)
         }
-        if object["stop_reason"] as? String == "refusal" {
+        switch object["stop_reason"] as? String {
+        case "refusal":
             log.notice("Claude declined the request")
             return nil
+        case "max_tokens" where structured:
+            log.error("Claude ran out of tokens before the end of a structured answer")
+            return nil
+        default:
+            break
         }
         let blocks = object["content"] as? [[String: Any]] ?? []
         let text = blocks
