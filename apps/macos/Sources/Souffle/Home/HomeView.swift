@@ -33,9 +33,9 @@ struct HomeView: View {
         }
         .frame(minWidth: Self.minimumSize.width, maxWidth: .infinity, minHeight: Self.minimumSize.height, maxHeight: .infinity)
         .background(Color.white)
-        // À côté des boutons rouge, orange et vert de la fenêtre.
+        // Sur la ligne des boutons rouge, orange et vert, juste à leur droite : on sort de la marge de la barre de titre.
         .overlay(alignment: .topLeading) {
-            SidebarToggle(model: model).padding(.leading, 82).padding(.top, 9)
+            SidebarToggle(model: model).padding(.leading, 78).padding(.top, 3).ignoresSafeArea()
         }
         .overlay {
             if let celebration = model.celebration {
