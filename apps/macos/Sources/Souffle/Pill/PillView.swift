@@ -8,6 +8,9 @@ struct PillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            if showsMascot {
+                PillMascot(model: model).transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
             if case .listening(let handsFree, let command) = model.phase {
                 if command {
                     Image(systemName: "wand.and.stars")
@@ -45,6 +48,13 @@ struct PillView: View {
         .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
         .animation(.spring(duration: 0.4, bounce: 0.25), value: model.phase)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private var showsMascot: Bool {
+        switch model.phase {
+        case .listening, .processing, .inserted: true
+        case .hidden, .warning: false
+        }
     }
 
     private var showsBars: Bool {
