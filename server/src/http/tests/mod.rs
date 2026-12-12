@@ -90,6 +90,7 @@ impl Api {
         let relay = RelayState {
             pool: pool.clone(),
             quotas: quotas.clone(),
+            text_calls: Default::default(),
             elevenlabs: Arc::new(ElevenLabs::new(upstream.base_url(), elevenlabs_key).unwrap()),
             anthropic: Arc::new(Anthropic::new(upstream.base_url(), anthropic_key).unwrap()),
         };

@@ -38,6 +38,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let relay = RelayState {
         pool: pool.clone(),
         quotas: quotas.clone(),
+        text_calls: Default::default(),
         elevenlabs: Arc::new(ElevenLabs::new(
             config.elevenlabs.base_url,
             upstream_key("ElevenLabs", config.elevenlabs.api_key),

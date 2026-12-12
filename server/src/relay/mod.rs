@@ -6,6 +6,7 @@ pub mod allowlist;
 pub mod anthropic;
 pub mod elevenlabs;
 pub mod error;
+pub mod in_flight;
 pub mod routes;
 
 #[cfg(test)]
@@ -19,6 +20,7 @@ use sqlx::PgPool;
 use crate::usage::quota::Limits;
 use anthropic::Anthropic;
 use elevenlabs::ElevenLabs;
+use in_flight::InFlight;
 
 #[derive(Clone)]
 pub struct RelayState {
@@ -26,6 +28,7 @@ pub struct RelayState {
     pub elevenlabs: Arc<ElevenLabs>,
     pub anthropic: Arc<Anthropic>,
     pub quotas: Arc<Limits>,
+    pub text_calls: Arc<InFlight>,
 }
 
 impl FromRef<RelayState> for PgPool {

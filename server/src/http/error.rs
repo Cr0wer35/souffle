@@ -144,7 +144,7 @@ impl From<RelayError> for ApiError {
             RelayError::Refused(Refusal::DailyLimitReached { resets_at }) => {
                 ErrorCode::DailyLimitReached { resets_at: *resets_at }
             }
-            RelayError::Refused(Refusal::TooManyActiveMeetings) => ErrorCode::RateLimited,
+            RelayError::Refused(Refusal::TooManyActiveMeetings) | RelayError::TooManyCalls => ErrorCode::RateLimited,
             RelayError::Database(_) => ErrorCode::Internal,
         };
         Self::logged(code, &error)

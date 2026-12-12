@@ -70,6 +70,23 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   waits 155 s so the relay's 150 s time-out answers first with our code (Claude for Mathis, 2026-12-12).
 - An Anthropic answer already paid for is returned even if its usage row cannot be written; the failure is logged as
   an error, without content (Claude for Mathis, 2026-12-12).
+- Quotas, as built in phase 4 (Claude for Mathis, 2026-12-12):
+  - Text is counted in micro-dollars at Anthropic's price (Haiku 0.10/0.50 $, Opus 4/20 $ per million tokens), 0.50 $
+    a day by default; 60 min of dictation, 3 h per meeting stream (microphone and system audio each), 300 tokens and 3
+    active meeting tokens a day. Worst case of one trial: 15 days × (0.22 $ of dictation + 2 × 0.66 $ of meetings +
+    0.50 $ of text) = 15 × 2.04 $ ≈ 30 $.
+  - `GET /v1/me` adds `trial_days_left` (null outside a trial), `today: {dictation_seconds, meeting_seconds,
+    text_microdollars, resets_at}` and `limits: {dictation_seconds, meeting_seconds, text_microdollars}` (null for
+    `friend`).
+  - A token counts in full from the moment it is minted until its seconds are reported: tokens minted in parallel
+    cannot exceed the day (decided under a lock on the account).
+  - `trial_over` is 402; `daily_limit_reached` is 429 with `resets_at`; a 4th active meeting token is `rate_limited`.
+    The French texts belong to the App task.
+  - The allowances come from the configuration: changing them takes a restart of the API, no new app version.
+- At most 2 `/v1/messages` calls in flight per account (in memory), a 3rd is `rate_limited`. Text is checked against
+  the day's budget before a call, not reserved, so what remains past the budget is 2 calls at their maximum cost: Opus
+  with 16 000 output tokens is 0.32 $, plus its input, bounded by the 2 MB body (about 500 000 tokens, 2 $), so about
+  4.60 $ once per account and day in the worst case (Claude for Mathis, 2026-12-12).
 
 ### Where data lives (analysis asked by Mathis, 2026-12-12)
 
@@ -205,7 +222,8 @@ Interfaces:
       written without any text.
 - [x] Server log policy: method, route, status, duration, account id; never a body (a test asserts it).
 - [ ] App: every call site (dictation, command mode, live correction, meetings, notes) asks `ServiceAccess`; own keys
-      win when present.
+      win when present. The app reports the seconds of each socket when it closes, before asking for the next token;
+      a report that fails is kept on disk and sent again at the next launch (a token reported twice counts once).
 - [ ] Measure: `relay_ms` on formatting (target under 80 ms from France) and `mint_ms` at dictation start (target
       under 150 ms); a 20 s token proves `max_session_duration_seconds`; one 60 s socket with 10 s of speech shows the
       billing basis; provider concurrency limits written in the runbook.
@@ -293,14 +311,5 @@ nightly dump is for disaster recovery only (it loses what happened since). Signi
 - Domain for the API and the e-mails, VPS details (OS, RAM, what already runs), off-VPS backup target: needed at
   phase 5 (Mathis).
 - E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
-- Phase 4 as built on the server, to confirm (Claude, 2026-12-12):
-  - Default daily text budget 0.50 $ (`SOUFFLE_DAILY_TEXT_MICRODOLLARS=500000`), text counted at Anthropic's price
-    (Haiku 0.10/0.50 $, Opus 4/20 $ per million tokens); the plan gave no value.
-  - The 3 h of meetings apply to each stream (microphone, system audio): a 3 h meeting uses 3 h of each.
-  - `GET /v1/me` adds `trial_days_left` (null outside a trial), `today: {dictation_seconds, meeting_seconds,
-    text_microdollars, resets_at}` and `limits: {dictation_seconds, meeting_seconds, text_microdollars}` (null for
-    `friend`), instead of `today: {audio_seconds, tokens}`.
-  - A token not reported yet counts in full from the moment it is minted, not only after 15 min: tokens minted in
-    parallel cannot exceed the day. The app reports a closed socket before asking for the next token.
-  - `trial_over` is 402; `daily_limit_reached` is 429 with `resets_at`; too many active meeting tokens is
-    `rate_limited`. A trial account's meeting token lasts what is left of the day's 3 h, not 4 h.
+- The quota values (60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day, 300 tokens, 3 active meeting
+  tokens; worst case about 30 $ per trial, see Decisions) are validated by Mathis before the deployment.

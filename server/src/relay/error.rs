@@ -32,6 +32,8 @@ pub enum RelayError {
     InvalidRequest(String),
     #[error("provider unavailable: {0}")]
     UpstreamUnavailable(UpstreamFailure),
+    #[error("too many text calls running for this account")]
+    TooManyCalls,
     #[error("refused by the plan or today's allowance: {0:?}")]
     Refused(Refusal),
     #[error("database error: {0}")]

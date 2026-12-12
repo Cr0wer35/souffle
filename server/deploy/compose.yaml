@@ -37,7 +37,7 @@ services:
       # Without a key the api starts and its relay routes answer upstream_unavailable.
       ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
       ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
-      # Daily allowances of a trial, changed here without a new app version (`friend` has none).
+      # Daily allowances of a trial (`friend` has none): changed here, applied by restarting the api.
       SOUFFLE_DAILY_DICTATION_MINUTES: ${SOUFFLE_DAILY_DICTATION_MINUTES:-60}
       SOUFFLE_DAILY_MEETING_MINUTES: ${SOUFFLE_DAILY_MEETING_MINUTES:-180}
       SOUFFLE_DAILY_TEXT_MICRODOLLARS: ${SOUFFLE_DAILY_TEXT_MICRODOLLARS:-500000}

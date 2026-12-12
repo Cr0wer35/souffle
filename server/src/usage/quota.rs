@@ -6,7 +6,8 @@ use time::OffsetDateTime;
 
 use super::record::Stream;
 
-/// Daily allowances, from the configuration (`SOUFFLE_DAILY_*`): changing them needs no new app version.
+/// Daily allowances, from the configuration (`SOUFFLE_DAILY_*`): changing them needs a restart of the API, no new
+/// app version.
 #[derive(Debug, Clone)]
 pub struct Limits {
     pub dictation_seconds: u32,

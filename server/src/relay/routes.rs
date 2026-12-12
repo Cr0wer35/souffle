@@ -177,6 +177,17 @@ async fn messages(
             return Err(RelayError::InvalidRequest(reason));
         }
     };
+    let Some(_slot) = state.text_calls.take(account_id) else {
+        record_messages(
+            &state,
+            account_id,
+            Some(&allowed.model),
+            &AnswerUsage::default(),
+            Status::RateLimited,
+        )
+        .await?;
+        return Err(RelayError::TooManyCalls);
+    };
     let now = OffsetDateTime::now_utc();
     let (access, today) = standing(&mut *state.pool.acquire().await?, account_id, now, Lock::None).await?;
     if let Err(refusal) = quota::messages(access, &today, &state.quotas, now) {

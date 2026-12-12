@@ -379,3 +379,28 @@ async fn an_answer_already_paid_for_is_returned_even_if_its_usage_row_fails(pool
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
     assert_eq!(answer.body, messages_answer("claude-haiku-5-5", "Texte mis en forme."));
 }
+
+#[sqlx::test]
+async fn a_third_text_call_in_flight_is_refused(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    api.upstream.answer_after(std::time::Duration::from_millis(300));
+
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..3 {
+        let request = api.request(Method::POST, "/v1/messages", Some(&session), Some(haiku_body()));
+        calls.spawn(api.send_owned(request));
+    }
+    let mut statuses = calls.join_all().await;
+    statuses.sort();
+
+    assert_eq!(
+        statuses,
+        [StatusCode::OK, StatusCode::OK, StatusCode::TOO_MANY_REQUESTS]
+    );
+    assert_eq!(api.upstream.received().len(), 2);
+    let after = api
+        .call(Method::POST, "/v1/messages", Some(&session), Some(haiku_body()))
+        .await;
+    assert_eq!(after.status, StatusCode::OK, "the slots are given back");
+}

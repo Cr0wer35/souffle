@@ -25,6 +25,8 @@ struct Shared {
     received: Arc<Mutex<Vec<Received>>>,
     /// When set, every path answers this instead of the provider's usual answer.
     forced_reply: Arc<Mutex<Option<(StatusCode, Value)>>>,
+    /// How long every answer waits, to hold calls in flight.
+    delay: Arc<Mutex<std::time::Duration>>,
 }
 
 pub struct FakeUpstream {
@@ -48,6 +50,10 @@ impl FakeUpstream {
 
     pub fn reply_with(&self, status: StatusCode, body: Value) {
         *self.shared.forced_reply.lock().unwrap() = Some((status, body));
+    }
+
+    pub fn answer_after(&self, delay: std::time::Duration) {
+        *self.shared.delay.lock().unwrap() = delay;
     }
 
     pub fn received(&self) -> Vec<Received> {
@@ -77,6 +83,8 @@ async fn answer(State(shared): State<Shared>, uri: Uri, headers: HeaderMap, body
         body: body.clone(),
     };
     shared.received.lock().unwrap().push(request);
+    let delay = *shared.delay.lock().unwrap();
+    tokio::time::sleep(delay).await;
     if let Some((status, reply)) = shared.forced_reply.lock().unwrap().clone() {
         return (status, axum::Json(reply));
     }
