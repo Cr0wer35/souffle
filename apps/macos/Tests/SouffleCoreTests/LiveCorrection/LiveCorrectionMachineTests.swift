@@ -239,7 +239,7 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        #expect(machine.applyFinished(token: token, outcome: .applied).isEmpty)
+        #expect(machine.applyFinished(token: token, outcome: .applied, at: 3).isEmpty)
         #expect(machine.state == .idle)
     }
 
@@ -248,11 +248,11 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        #expect(machine.applyFinished(token: token, outcome: .stale) == [.replayAcceptKey])
+        #expect(machine.applyFinished(token: token, outcome: .stale, at: 3) == [.replayAcceptKey])
         var passive = Machine()
         let passiveToken = Self.showing(&passive)
         _ = passive.acceptGesture(swallowedAt: nil)
-        #expect(passive.applyFinished(token: passiveToken, outcome: .stale).isEmpty)
+        #expect(passive.applyFinished(token: passiveToken, outcome: .stale, at: 3).isEmpty)
     }
 
     @Test("applying × refused → copy the correction to the clipboard, replay the Tab")
@@ -260,7 +260,7 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        #expect(machine.applyFinished(token: token, outcome: .refused) == [.copyFallback(Self.fixed), .replayAcceptKey])
+        #expect(machine.applyFinished(token: token, outcome: .refused, at: 3) == [.copyFallback(Self.fixed), .replayAcceptKey])
     }
 
     @Test("Tab then a letter within 100 ms → the paste is cancelled, the Tab is dropped")
@@ -269,7 +269,7 @@ struct LiveCorrectionMachineTests {
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3.00)
         #expect(machine.keystroke(at: 3.05) == [.cancelApply(token: token)])
-        #expect(machine.applyFinished(token: token, outcome: .cancelled).isEmpty) // déjà sorti
+        #expect(machine.applyFinished(token: token, outcome: .cancelled, at: 3).isEmpty) // déjà sorti
     }
 
     @Test("A letter typed just before the Tab, seen late → cancel, and the Tab is replayed after it")
@@ -285,7 +285,7 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        _ = machine.applyFinished(token: token, outcome: .applied)
+        _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
         #expect(machine.keystroke(at: 3.2).isEmpty)
         #expect(machine.state == .typing(lastKeyAt: 3.2))
     }

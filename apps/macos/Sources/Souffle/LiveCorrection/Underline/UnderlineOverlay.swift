@@ -76,7 +76,12 @@ final class UnderlineOverlay {
         let local = rects.map { CGRect(x: $0.minX - frame.minX, y: frame.maxY - $0.maxY, width: $0.width, height: $0.height) }
         hosting.rootView = UnderlineView(rects: local, style: style, size: frame.size)
         panel.setFrame(frame, display: true)
-        panel.alphaValue = 1
+        // Un flash peut encore s'éteindre (mode automatique : le reste est souligné juste après) : une animation nulle
+        // remplace la sienne, sinon il emporterait les soulignements.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0
+            panel.animator().alphaValue = 1
+        }
         panel.orderFrontRegardless()
         return true
     }

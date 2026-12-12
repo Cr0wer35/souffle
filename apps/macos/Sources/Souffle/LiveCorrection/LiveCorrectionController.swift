@@ -27,11 +27,14 @@ final class LiveCorrectionController {
     enum Gesture: Equatable {
         case tab
         case key(CorrectionGesture)
+        /// Mode automatique : collé sans geste.
+        case alone
 
-        /// Pour le log : `tab`, `option` ou `command`.
+        /// Pour le log : `tab`, `option`, `command` ou `alone`.
         var logName: String {
             switch self {
             case .tab: "tab"
+            case .alone: "alone"
             case .key(.rightOption): "option"
             case .key(.rightCommand): "command"
             }
@@ -237,6 +240,11 @@ final class LiveCorrectionController {
         execute(machine.dismissGesture())
     }
 
+    /// ⌘Z, vu passivement : il rend peut-être une correction automatique.
+    func undo(at time: Double) {
+        execute(machine.undo(at: time))
+    }
+
     func focusMoved() {
         execute(machine.focusChanged())
     }
@@ -293,6 +301,8 @@ final class LiveCorrectionController {
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
             case .ignored(let suggestion): if !ignoresNextDismissal { ignored(suggestion) }
+            case .correctedAlone: break
+            case .undoneAlone(let suggestion): undoneAlone(suggestion)
             }
         }
         updateTicking()
@@ -366,6 +376,10 @@ final class LiveCorrectionController {
             recordSuccess()
             // Mots ignorés deux fois et mots du dictionnaire retirés avant que la machine ne voie la réponse.
             let reply = habits.filter(reply, for: request.block)
+            // Relus à chaque réponse : effacer l'historique les efface aussi.
+            machine.neverAlone = request.bundleID.map(habits.neverAlone(in:)) ?? []
+            // En automatique, un collage venu de la réponse n'a pas de geste.
+            if machine.mode == .automatic { gesture = .alone }
             let actions = machine.replyArrived(token: token, reply: reply, at: Self.now)
             log(request, outcome: Self.outcome(of: reply, for: request.block, actions: actions))
             execute(actions)
@@ -384,6 +398,7 @@ final class LiveCorrectionController {
     /// une réponse sans changement est propre, et le reste a été écarté comme réécriture.
     private static func outcome(of reply: CorrectionReply?, for block: TextBlock, actions: [Action]) -> String {
         if actions.contains(where: { if case .show = $0 { true } else { false } }) { return "shown" }
+        if actions.contains(where: { if case .apply = $0 { true } else { false } }) { return "applied" }
         guard let reply else { return "error" }
         if !reply.shouldCorrect || CorrectionDiff(original: block.text, corrected: reply.corrected).isEmpty {
             return "clean"
@@ -539,7 +554,7 @@ final class LiveCorrectionController {
     private func applyFinished(token: UInt64, outcome: LiveCorrectionMachine.ApplyOutcome) {
         guard accept?.token == token else { return }
         // Annulée par une frappe, la machine est déjà passée à autre chose : ceci ne rend alors rien.
-        execute(machine.applyFinished(token: token, outcome: outcome))
+        execute(machine.applyFinished(token: token, outcome: outcome, at: Self.now))
         guard let accept else { return }
         self.accept = nil
         if outcome == .applied, let shown, shown.token == token { habits.accepted(shown, in: accept.bundleID) }
@@ -564,6 +579,14 @@ final class LiveCorrectionController {
     static func steppedBackNotice(app: String?, gesture: CorrectionGesture) -> String {
         let place = app.map { "dans \($0)" } ?? "ici"
         return "Correction sur demande \(place)\u{00A0}: \(gesture.label) pour corriger"
+    }
+
+    /// ⌘Z juste après une correction automatique : l'app a rendu le texte ; ces mots ne se corrigent plus seuls ici.
+    /// Le ⌘Z reste dans la même app que le collage : changer d'app ferme la fenêtre d'annulation.
+    private func undoneAlone(_ suggestion: LiveCorrectionMachine.Suggestion) {
+        guard let bundleID = currentApp?.bundleID else { return }
+        habits.undoneAlone(suggestion, in: bundleID)
+        Log.liveCorrection.info("correction undone app=\(bundleID, privacy: .public)")
     }
 
     /// Clic droit sur la carte d'un mot souligné : ce mot ne sera plus corrigé. La suggestion part sans compter

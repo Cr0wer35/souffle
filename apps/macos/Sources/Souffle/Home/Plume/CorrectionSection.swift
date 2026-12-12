@@ -114,7 +114,7 @@ private struct AppModeRow: View {
 
     var body: some View {
         SettingRow(title: app.name) {
-            Picker(app.name, selection: Binding(get: { choice }, set: select)) {
+            Picker(app.name, selection: Binding(get: { choice }, set: { select($0) })) {
                 ForEach(AppChoice.all, id: \.self) { Text($0.title).tag($0) }
             }
             .labelsHidden()

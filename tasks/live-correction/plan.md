@@ -280,7 +280,9 @@ suggestion for the rest (`CorrectionDiff(original: partial, corrected: full)`, s
 (lead, 2026-12-12): the model's category is « accent » or « typographie » and the change's shape confirms it, the
 category alone never decides, an unknown category is never sure: accents only (same letters once accents are folded),
 the typographic apostrophe, non-breaking spaces, a capital at the start of a sentence. No comma added alone, no
-« accord » (an agreement can change the meaning, it stays underlined). Only changes wholly before the last `.`, `!`,
+« accord » (an agreement can change the meaning, it stays underlined). For the same reason, an accent that turns one
+word into another stays underlined: a short list of French homographs (a/à, ou/où, la/là…), a final e → é (mange /
+mangé), a word already accented (Claude, 2026-12-12). Only changes wholly before the last `.`, `!`,
 `?` or `…` that precedes the cursor; the sentence being typed is never touched. Words of the app's « not alone » list
 are never sure. The machine in `automatic`: on the reply, the sure changes go through the accept path (`.apply`, a
 keystroke cancels before the paste), then `.flash` on them and, once the flash is over, the rest as `discreet`

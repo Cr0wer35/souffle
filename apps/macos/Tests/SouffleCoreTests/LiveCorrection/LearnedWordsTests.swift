@@ -57,10 +57,25 @@ struct LearnedWordsTests {
         memory.ignored([CorrectionSpan(range: 0..<5, from: "envoi", to: "envoie", category: nil)])
         words.save(memory)
         words.keep("Kubernets")
+        words.keepFromAutomatic(["tres"], in: "com.apple.Notes")
         #expect(!words.isEmpty)
         words.clear()
         #expect(words.isEmpty)
-        #expect(words.memory.entries.isEmpty && words.kept.isEmpty)
+        #expect(words.memory.entries.isEmpty && words.kept.isEmpty && words.neverAlone(in: "com.apple.Notes").isEmpty)
         #expect(defaults.dictionaryRepresentation().keys.allSatisfy { !$0.hasPrefix("liveCorrection") })
+    }
+
+    @Test("Not alone: per app, no duplicate, 200 entries at most across apps, the oldest leave first")
+    func neverAlone() {
+        let (defaults, suite) = Self.scratch()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let words = LearnedWords(defaults: defaults)
+        words.keepFromAutomatic(["tres", "deja"], in: "com.apple.Notes")
+        words.keepFromAutomatic(["Tres"], in: "com.apple.Notes")
+        #expect(words.neverAlone(in: "com.apple.notes") == ["deja", "Tres"])
+        #expect(words.neverAlone(in: "com.apple.mail").isEmpty)
+        for index in 0..<199 { words.keepFromAutomatic(["mot\(index)"], in: "com.apple.mail") }
+        #expect(words.neverAlone(in: "com.apple.Notes") == ["Tres"])
+        #expect(words.neverAlone(in: "com.apple.mail").count == 199)
     }
 }

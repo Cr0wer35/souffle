@@ -15,6 +15,7 @@ final class LiveCorrectionKeyObserver {
     private let onKeystroke: (Double) -> Void
     private let onAcceptGesture: (Double) -> Void
     private let onDismiss: (Double) -> Void
+    private let onUndo: (Double) -> Void
     private let onFocusMoved: (Double) -> Void
     /// Le geste de correction, relu à chaque événement : il suit la touche de dictée sans relance.
     private let gesture: () -> CorrectionGesture
@@ -32,11 +33,13 @@ final class LiveCorrectionKeyObserver {
     /// Chaque instant est `NSEvent.timestamp` : secondes depuis le démarrage, l'horloge de la machine à états.
     init(gesture: @escaping () -> CorrectionGesture,
          onKeystroke: @escaping (Double) -> Void, onAcceptGesture: @escaping (Double) -> Void,
-         onDismiss: @escaping (Double) -> Void, onFocusMoved: @escaping (Double) -> Void) {
+         onDismiss: @escaping (Double) -> Void, onUndo: @escaping (Double) -> Void,
+         onFocusMoved: @escaping (Double) -> Void) {
         self.gesture = gesture
         self.onKeystroke = onKeystroke
         self.onAcceptGesture = onAcceptGesture
         self.onDismiss = onDismiss
+        self.onUndo = onUndo
         self.onFocusMoved = onFocusMoved
     }
 
@@ -98,6 +101,9 @@ final class LiveCorrectionKeyObserver {
         }
         if event.keyCode == Self.escapeKeyCode {
             onDismiss(event.timestamp)
+        } else if UndoKeyRule.isUndo(characters: event.charactersIgnoringModifiers,
+                                     flags: UInt64(event.modifierFlags.rawValue)) {
+            onUndo(event.timestamp)
         } else {
             onKeystroke(event.timestamp)
         }

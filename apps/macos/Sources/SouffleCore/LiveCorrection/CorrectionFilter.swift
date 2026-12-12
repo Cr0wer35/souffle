@@ -24,8 +24,9 @@ public enum CorrectionFilter {
         return CorrectionReply(shouldCorrect: true, corrected: rebuild(block.text, keeping: kept), changes: reply.changes)
     }
 
-    /// Le paragraphe tapé avec ces seuls changements (plages UTF-16 disjointes, dans l'ordre).
-    private static func rebuild(_ typed: String, keeping changes: [TextEdit]) -> String {
+    /// Le paragraphe tapé avec ces seuls changements (plages UTF-16 disjointes, dans l'ordre). Partagé avec
+    /// `CorrectionAutomatic`.
+    static func rebuild(_ typed: String, keeping changes: [TextEdit]) -> String {
         let text = typed as NSString
         var result = ""
         var position = 0

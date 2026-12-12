@@ -169,6 +169,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onKeystroke: { [weak liveCorrection] time in liveCorrection?.keystroke(at: time) },
             onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.optionTapped() },
             onDismiss: { [weak liveCorrection] _ in liveCorrection?.dismiss() },
+            onUndo: { [weak liveCorrection] time in liveCorrection?.undo(at: time) },
             onFocusMoved: { [weak liveCorrection] _ in liveCorrection?.focusMoved() }
         )
         observer.wasArmed = { [weak self] time in self?.acceptTap?.wasArmed(atSeconds: time) ?? false }

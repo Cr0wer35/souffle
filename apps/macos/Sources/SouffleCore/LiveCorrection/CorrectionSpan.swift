@@ -83,7 +83,7 @@ public struct CorrectionSpan: Equatable, Sendable {
 
     /// Le changement décrit par le modèle avec les mêmes mots, sinon celui qui les contient (le modèle décrit parfois
     /// un groupe plus large que le diff mot à mot).
-    private static func category(from: String, to: String, in described: [CorrectionReply.Change]) -> String? {
+    static func category(from: String, to: String, in described: [CorrectionReply.Change]) -> String? {
         let exact = described.first { $0.from == from && $0.to == to }
         let wider = described.first { containsWords($0.from, from) && containsWords($0.to, to) }
         return (exact ?? wider)?.category

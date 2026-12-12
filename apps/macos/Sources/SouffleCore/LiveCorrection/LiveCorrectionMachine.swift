@@ -12,6 +12,10 @@ public struct LiveCorrectionMachine: Sendable {
         public var armLease: Double = 0.5
         /// Au-delà de cette part de mots changés, le modèle a réécrit : on ne montre rien.
         public var maxRewriteRatio = 0.5
+        /// Mode automatique : le reste n'est souligné qu'une fois le flash des mots corrigés passé.
+        public var flash: Double = 1
+        /// Mode automatique : un ⌘Z, première touche après le collage, le rend pendant ce délai.
+        public var undoWindow: Double = 30
 
         public init() {}
     }
@@ -53,6 +57,10 @@ public struct LiveCorrectionMachine: Sendable {
         /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
         /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
         case flash(ranges: [Range<Int>], in: TextBlock)
+        /// Mode automatique : ces changements sûrs viennent d'être collés sans geste.
+        case correctedAlone(Suggestion)
+        /// ⌘Z juste après : l'app a rendu le texte ; ces mots ne doivent plus se corriger seuls dans cette app.
+        case undoneAlone(Suggestion)
     }
 
     enum State: Equatable {
@@ -63,7 +71,17 @@ public struct LiveCorrectionMachine: Sendable {
         /// `onScreen` : la suggestion est visible (carte, ou soulignements placés) ; avant, rien ne l'accepte.
         case showing(Suggestion, shownAt: Double, onScreen: Bool)
         case applying(Suggestion, swallowedAt: Double?)
+        /// Mode automatique : les changements sûrs se collent ; `rest` sera souligné après.
+        case correctingAlone(Suggestion, rest: Suggestion?)
+        /// Mode automatique : les mots collés brillent ; `rest` attend la fin du flash.
+        case flashing(rest: Suggestion, until: Double)
         case suspended
+    }
+
+    /// Le dernier collage automatique, que ⌘Z peut encore rendre.
+    private struct Undoable {
+        let suggestion: Suggestion
+        let appliedAt: Double
     }
 
     private static let maxSettled = 50
@@ -77,6 +95,9 @@ public struct LiveCorrectionMachine: Sendable {
     private var lastKeyAt: Double?
     /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
+    private var undoable: Undoable?
+    /// Mode automatique : les mots que l'app au premier plan ne veut plus voir corrigés seuls (fournis par l'appelant).
+    public var neverAlone: [String] = []
 
     public init(timing: Timing = Timing(), mode: CorrectionMode = .suggestion) {
         self.timing = timing
@@ -87,8 +108,8 @@ public struct LiveCorrectionMachine: Sendable {
     /// Vrai tant que le temps fait évoluer l'état : l'appelant doit alors appeler `tick` régulièrement.
     public var needsTick: Bool {
         switch state {
-        case .typing, .requesting, .showing: true
-        case .idle, .reading, .applying, .suspended: false
+        case .typing, .requesting, .showing, .flashing: true
+        case .idle, .reading, .applying, .correctingAlone, .suspended: false
         }
     }
 
@@ -97,6 +118,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Toute frappe de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`).
     public mutating func keystroke(at time: Double) -> [Action] {
         lastKeyAt = max(lastKeyAt ?? time, time)
+        undoable = nil
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
         // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
@@ -106,6 +128,7 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Autre app, autre champ, ou clic (le curseur a pu bouger).
     public mutating func focusChanged() -> [Action] {
+        undoable = nil
         if state == .suspended { return [] }
         let actions = leave(keyAt: nil)
         state = .idle
@@ -128,6 +151,9 @@ public struct LiveCorrectionMachine: Sendable {
                 return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
             }
             return onScreen ? [.arm(untilSeconds: time + timing.armLease)] : []
+        case .flashing(let rest, let until) where time >= until:
+            state = .showing(rest, shownAt: time, onScreen: false)
+            return [.show(rest)]
         default:
             return []
         }
@@ -161,6 +187,13 @@ public struct LiveCorrectionMachine: Sendable {
         let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor,
                                     described: reply.changes)
         guard mode.readsAfterPause else { return apply(suggestion, swallowedAt: nil) }
+        if mode == .automatic, let split = CorrectionAutomatic.split(suggestion, neverAlone: neverAlone),
+           let covering = split.alone.diff.covering {
+            // Le chemin de l'acceptation : une frappe annule avant le collage.
+            let edit = covering.shifted(by: block.utf16Range.lowerBound)
+            state = .correctingAlone(split.alone, rest: split.rest)
+            return [.apply(token: token, edit: edit, expected: block, cursorAfter: Self.cursor(cursor, after: edit))]
+        }
         // La carte s'affiche d'un coup ; les soulignements attendent leurs rectangles (`shown`).
         let onScreen = !mode.showsAfterPlacement
         state = .showing(suggestion, shownAt: time, onScreen: onScreen)
@@ -192,6 +225,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Tab avalé par le tap (`swallowedAt`, même horloge), ou geste passif (nil).
     /// Sur demande, le geste passif lance la lecture du paragraphe.
     public mutating func acceptGesture(swallowedAt: Double?) -> [Action] {
+        undoable = nil
         if !mode.readsAfterPause, swallowedAt == nil, state == .idle {
             lastToken += 1
             state = .reading(token: lastToken)
@@ -204,6 +238,7 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
     public mutating func dismissGesture() -> [Action] {
+        undoable = nil
         switch state {
         case .showing(let suggestion, _, let onScreen):
             settle(suggestion.block.text)
@@ -218,7 +253,10 @@ public struct LiveCorrectionMachine: Sendable {
         }
     }
 
-    public mutating func applyFinished(token: UInt64, outcome: ApplyOutcome) -> [Action] {
+    public mutating func applyFinished(token: UInt64, outcome: ApplyOutcome, at time: Double) -> [Action] {
+        if case .correctingAlone(let alone, let rest) = state, alone.token == token {
+            return correctedAlone(alone, rest: rest, outcome: outcome, at: time)
+        }
         guard case .applying(let suggestion, let swallowedAt) = state, suggestion.token == token else { return [] }
         state = .idle
         let replay = replay(swallowedAt: swallowedAt)
@@ -226,11 +264,7 @@ public struct LiveCorrectionMachine: Sendable {
         case .applied:
             settle(suggestion.corrected)
             guard !mode.readsAfterPause else { return [] }
-            let start = suggestion.block.utf16Range.lowerBound
-            let corrected = TextBlock(text: suggestion.corrected,
-                                      utf16Range: start..<(start + suggestion.corrected.utf16.count))
-            return [.flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) },
-                           in: corrected)]
+            return [Self.flash(suggestion)]
         case .refused:
             settle(suggestion.block.text)
             return [.copyFallback(suggestion.corrected)] + replay
@@ -242,6 +276,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Dictée en cours, pause, réglage coupé : on arrête tout.
     /// Une dictée commence, ou la pause : ce qui est montré part sans compter comme ignoré.
     public mutating func suspend() -> [Action] {
+        undoable = nil
         let actions = Self.withoutIgnored(leave(keyAt: nil))
         state = .suspended
         return actions
@@ -255,7 +290,48 @@ public struct LiveCorrectionMachine: Sendable {
         return []
     }
 
+    /// ⌘Z, vu passivement. Première touche après un collage automatique, dans le délai et le même champ : l'app a
+    /// rendu le texte. Le reste part sans compter comme ignoré, le paragraphe n'est pas redemandé. Sinon, une frappe.
+    public mutating func undo(at time: Double) -> [Action] {
+        guard state != .suspended, let undoable, time - undoable.appliedAt <= timing.undoWindow else {
+            return keystroke(at: time)
+        }
+        lastKeyAt = max(lastKeyAt ?? time, time)
+        self.undoable = nil
+        let actions = Self.withoutIgnored(leave(keyAt: nil))
+        settle(undoable.suggestion.block.text)
+        state = .idle
+        return actions + [.undoneAlone(undoable.suggestion)]
+    }
+
     // MARK: - Interne
+
+    private mutating func correctedAlone(_ alone: Suggestion, rest: Suggestion?, outcome: ApplyOutcome,
+                                         at time: Double) -> [Action] {
+        state = .idle
+        switch outcome {
+        case .applied:
+            settle(alone.corrected)
+            undoable = Undoable(suggestion: alone, appliedAt: time)
+            if let rest { state = .flashing(rest: rest, until: time + timing.flash) }
+            return [Self.flash(alone), .correctedAlone(alone)]
+        case .refused:
+            // Personne n'a rien demandé : rien ne part dans le presse-papier.
+            settle(alone.block.text)
+            return []
+        case .stale, .cancelled:
+            return []
+        }
+    }
+
+    /// Les mots corrigés, à leur place dans le champ après le collage ; seulement si le paragraphe corrigé y est
+    /// encore tel quel.
+    private static func flash(_ suggestion: Suggestion) -> Action {
+        let start = suggestion.block.utf16Range.lowerBound
+        let corrected = TextBlock(text: suggestion.corrected, utf16Range: start..<(start + suggestion.corrected.utf16.count))
+        return .flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) },
+                      in: corrected)
+    }
 
     /// Le remplacement couvrant, du premier au dernier changement, décalé dans le champ.
     private mutating func apply(_ suggestion: Suggestion, swallowedAt: Double?) -> [Action] {
@@ -279,7 +355,9 @@ public struct LiveCorrectionMachine: Sendable {
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
             return [.cancelApply(token: suggestion.token)] + (keyPrecedesTab ? [.replayAcceptKey] : [])
-        case .idle, .typing, .reading, .suspended:
+        case .correctingAlone(let alone, _):
+            return [.cancelApply(token: alone.token)]
+        case .idle, .typing, .reading, .flashing, .suspended:
             return []
         }
     }

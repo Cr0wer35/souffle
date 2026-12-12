@@ -112,7 +112,7 @@ struct CorrectionModeTests {
         _ = machine.replyArrived(token: 1, reply: CorrectionReply(shouldCorrect: true, corrected: Self.fixed), at: 2)
         // « là » (8..<10) et « bosser » (31..<37) dans le paragraphe corrigé, qui commence à 1 008.
         let corrected = TextBlock(text: Self.fixed, utf16Range: 1_008..<(1_008 + Self.fixed.utf16.count))
-        #expect(machine.applyFinished(token: 1, outcome: .applied) == [.flash(ranges: [1_016..<1_018, 1_039..<1_045], in: corrected)])
+        #expect(machine.applyFinished(token: 1, outcome: .applied, at: 3) == [.flash(ranges: [1_016..<1_018, 1_039..<1_045], in: corrected)])
     }
 
     @Test("onDemand × nothing to correct, or the same paragraph asked twice → it is asked again, nothing applied")
