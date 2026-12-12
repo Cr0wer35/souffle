@@ -21,15 +21,28 @@ struct HistoryPane: View {
             if days.isEmpty {
                 emptyState.reveal(shown, order: 1)
             } else {
-                ScrollIfLive {
-                    LazyVStack(alignment: .leading, spacing: 24) {
-                        ForEach(days) { day in daySection(day) }
+                ScrollViewReader { proxy in
+                    ScrollIfLive {
+                        LazyVStack(alignment: .leading, spacing: 24) {
+                            ForEach(days) { day in daySection(day) }
+                        }
+                        .padding(.bottom, 24)
                     }
-                    .padding(.bottom, 24)
+                    .task(id: model.historyBrowser.revealed) { await scroll(proxy, days: days) }
                 }
                 .reveal(shown, order: 1)
             }
         }
+    }
+
+    /// D'abord le jour (la liste est paresseuse), puis la dictée elle-même.
+    private func scroll(_ proxy: ScrollViewProxy, days: [HistoryDays.Day]) async {
+        guard let id = model.historyBrowser.revealed,
+              let day = days.first(where: { $0.records.contains { $0.id == id } }) else { return }
+        try? await Task.sleep(for: .milliseconds(150))
+        withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(day.id, anchor: .top) }
+        try? await Task.sleep(for: .milliseconds(120))
+        withAnimation(.easeOut(duration: 0.3)) { proxy.scrollTo(id, anchor: .center) }
     }
 
     private func daySection(_ day: HistoryDays.Day) -> some View {
@@ -38,9 +51,11 @@ struct HistoryPane: View {
                 .foregroundStyle(Theme.secondaryText)
             VStack(spacing: 0) {
                 ForEach(day.records) { record in
-                    HistoryRow(record: record, hovered: model.historyBrowser.hovered == record.id) { inside in
+                    HistoryRow(record: record, hovered: model.historyBrowser.hovered == record.id,
+                               revealed: model.historyBrowser.revealed == record.id) { inside in
                         model.historyBrowser.hovered = inside ? record.id : nil
                     }
+                    .id(record.id)
                     if record.id != day.records.last?.id { Rectangle().fill(Theme.border).frame(height: 1) }
                 }
             }

@@ -26,6 +26,28 @@ final class HomeWindowController {
         model.reloadCorrection()
     }
 
+    /// Les Réglages montrent si macOS a refusé le raccourci de la recherche.
+    func searchShortcut(apply: @escaping (SearchShortcut) -> Bool, refused: Bool) {
+        model.applySearchShortcut = apply
+        model.searchShortcutRefused = refused
+    }
+
+    /// Ouvre ce que la recherche a trouvé.
+    func open(_ target: PaletteItem.Target) {
+        switch target {
+        case .dictation(let id):
+            model.historyBrowser.reveal(id)
+            show(.history)
+        case .page(let tab):
+            show(tab)
+        case .plume(let section):
+            model.plumeSection = section
+            show(.plume)
+        case .recent:
+            break
+        }
+    }
+
     func show(_ tab: HomeModel.Tab = .home) {
         model.tab = tab
         if !(window?.isVisible ?? false) {

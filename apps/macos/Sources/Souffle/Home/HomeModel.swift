@@ -60,6 +60,16 @@ final class HomeModel {
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
     }
+    /// Raccourci de la recherche partout. `applySearchShortcut` le déclare à macOS et dit s'il a été accepté.
+    var searchShortcut = SearchShortcut.stored {
+        didSet {
+            SearchShortcut.stored = searchShortcut
+            searchShortcutRefused = !applySearchShortcut(searchShortcut)
+        }
+    }
+    /// Une autre app a déjà ce raccourci : les Réglages le disent.
+    var searchShortcutRefused = false
+    @ObservationIgnored var applySearchShortcut: (SearchShortcut) -> Bool = { _ in true }
     /// fn ouvre aussi un panneau de macOS ; relu par les Réglages à chaque retour dans l'app.
     var globeKeyHasAction = MacKeyboardConflicts.globeKeyHasAction
     var languageCode = Preferences.languageCode {

@@ -1,13 +1,18 @@
-/// Le format sur disque des réunions, pensé pour d'autres lecteurs (un serveur, une app Windows) : instants en
-/// millisecondes entières, énumérations en chaînes courtes, `updated_at_ms` sur chaque ligne, suppressions notées
-/// sans contenu dans `deleted_meetings` pour une future synchronisation.
+/// Le format sur disque de `souffle.db` (réunions et dictées), pensé pour d'autres lecteurs (un serveur, une app
+/// Windows) : identifiants UUID faits sur le Mac, instants en millisecondes entières UTC, énumérations en chaînes
+/// courtes, `updated_at_ms` sur chaque ligne, suppressions notées sans contenu (`deleted_meetings`,
+/// `deleted_dictations`) pour une future synchronisation. Les index plein texte sont dérivés des tables : jamais
+/// synchronisés, reconstruits au besoin.
 /// Chaque version du format est une migration ; `PRAGMA user_version` dit la dernière appliquée.
 enum Schema {
     /// Migration `n` (index `n - 1`) : amène le fichier à la version `n`. On ajoute, on ne réécrit jamais.
-    static let migrations = [version1]
+    static let migrations = [version1, version2]
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
+        // Plusieurs acteurs ouvrent le même fichier, chacun sa connexion : on attend l'autre au lieu d'échouer. En
+        // premier : passer en WAL prend déjà un verrou.
+        try connection.execute("PRAGMA busy_timeout = 5000")
         // Le mode WAL est gardé par le fichier mais ne peut pas changer dans une transaction : avant les migrations.
         try connection.execute("PRAGMA journal_mode = WAL")
         // Propre à la connexion, donc à chaque ouverture : ce qui est effacé est recouvert de zéros.
@@ -15,18 +20,29 @@ enum Schema {
         try migrate(connection)
     }
 
+    /// Les migrations manquantes, d'un bloc. La version est relue sous le verrou d'écriture : deux ouvertures
+    /// simultanées d'un fichier neuf ne migrent qu'une fois, la seconde trouve le fichier à jour.
     static func migrate(_ connection: SQLiteConnection) throws {
-        let current = try connection.rows("PRAGMA user_version") { $0.int(0) }.first ?? 0
-        guard current <= migrations.count else { throw SQLiteError.newerSchema(version: current) }
-        for (index, sql) in migrations.enumerated().dropFirst(current) {
-            try connection.transaction {
+        guard try version(connection) != migrations.count else { return }
+        try connection.transaction {
+            let current = try version(connection)
+            guard current <= migrations.count else { throw SQLiteError.newerSchema(version: current) }
+            for (index, sql) in migrations.enumerated().dropFirst(current) {
                 try connection.execute(sql)
                 try connection.execute("PRAGMA user_version = \(index + 1)")
             }
         }
     }
 
+    private static func version(_ connection: SQLiteConnection) throws -> Int {
+        try connection.rows("PRAGMA user_version") { $0.int(0) }.first ?? 0
+    }
+
     private static let fullText = "tokenize = 'unicode61 remove_diacritics 2'"
+
+    /// Notes d'une réunion lisibles par `json_each`, `'{}'` sinon : des notes mal formées n'arrêtent pas la migration,
+    /// elles ne sont simplement pas indexées (comme pour la liste, qui ne les lit pas).
+    private static let validNotes = "CASE WHEN json_valid(meetings.notes_json) THEN meetings.notes_json ELSE '{}' END"
 
     private static let version1 = """
         CREATE TABLE meetings (
@@ -72,5 +88,51 @@ enum Schema {
         INSERT INTO segments_fts (segments_fts, rank) VALUES ('secure-delete', 1);
         CREATE VIRTUAL TABLE notes_fts USING fts5 (meeting_id UNINDEXED, text, \(fullText));
         INSERT INTO notes_fts (notes_fts, rank) VALUES ('secure-delete', 1);
+        """
+
+    /// Dictées, et index des réunions refaits avec de quoi ouvrir un résultat à sa place : le début du passage
+    /// (`start_ms`) et la nature du texte des notes (`kind`). Ces index sont dérivés : on les reconstruit depuis les
+    /// tables (`secure_delete` recouvre les pages de l'ancien index).
+    private static let version2 = """
+        CREATE TABLE dictations (
+            id TEXT PRIMARY KEY NOT NULL,
+            created_at_ms INTEGER NOT NULL,
+            app_name TEXT,
+            words INTEGER NOT NULL,
+            latency_ms INTEGER,
+            speaking_ms INTEGER,
+            text TEXT,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX dictations_created_at ON dictations (created_at_ms);
+
+        CREATE TABLE deleted_dictations (
+            id TEXT PRIMARY KEY NOT NULL,
+            deleted_at_ms INTEGER NOT NULL
+        );
+
+        -- Une ligne par dictée qui garde son texte.
+        CREATE VIRTUAL TABLE dictations_fts USING fts5 (dictation_id UNINDEXED, text, \(fullText));
+        INSERT INTO dictations_fts (dictations_fts, rank) VALUES ('secure-delete', 1);
+
+        DROP TABLE segments_fts;
+        CREATE VIRTUAL TABLE segments_fts USING fts5 (meeting_id UNINDEXED, start_ms UNINDEXED, text, \(fullText));
+        INSERT INTO segments_fts (segments_fts, rank) VALUES ('secure-delete', 1);
+        INSERT INTO segments_fts (meeting_id, start_ms, text) SELECT meeting_id, start_ms, text FROM segments ORDER BY rowid;
+
+        -- Mêmes textes qu'en v1, dans le même ordre, chacun avec sa nature (`MeetingTextKind`).
+        DROP TABLE notes_fts;
+        CREATE VIRTUAL TABLE notes_fts USING fts5 (meeting_id UNINDEXED, kind UNINDEXED, text, \(fullText));
+        INSERT INTO notes_fts (notes_fts, rank) VALUES ('secure-delete', 1);
+        INSERT INTO notes_fts (meeting_id, kind, text) SELECT id, 'title', title FROM meetings;
+        INSERT INTO notes_fts (meeting_id, kind, text)
+            SELECT id, 'notes_title', json_extract(notes_json, '$.title') FROM meetings WHERE json_valid(notes_json);
+        INSERT INTO notes_fts (meeting_id, kind, text)
+            SELECT id, 'summary', json_extract(notes_json, '$.summary') FROM meetings WHERE json_valid(notes_json);
+        INSERT INTO notes_fts (meeting_id, kind, text)
+            SELECT meetings.id, 'decision', decision.value FROM meetings, json_each(\(validNotes), '$.decisions') AS decision;
+        INSERT INTO notes_fts (meeting_id, kind, text)
+            SELECT meetings.id, 'action', json_extract(action.value, '$.text')
+            FROM meetings, json_each(\(validNotes), '$.actions') AS action;
         """
 }

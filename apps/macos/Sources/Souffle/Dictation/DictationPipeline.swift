@@ -19,7 +19,8 @@ struct DictationPipeline {
     func process(_ session: DictationSession) async -> Outcome {
         var timeline = session.timeline
         do {
-            let transcript = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let heard = try await session.transcription.value.trimmingCharacters(in: .whitespacesAndNewlines)
+            let transcript = CutOffWord.trimmed(heard)
             timeline.markTranscribed()
             guard !transcript.isEmpty else {
                 Log.dictation.notice("Nothing heard — \(timeline.summary, privacy: .public)")

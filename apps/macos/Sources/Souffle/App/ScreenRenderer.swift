@@ -1,5 +1,6 @@
 import AppKit
 import SouffleCore
+import SouffleStorage
 import SwiftUI
 
 /// Outil de développement : `Souffle --render-screens <dossier>` dessine les écrans principaux en PNG,
@@ -68,6 +69,7 @@ enum ScreenRenderer {
         home.hoveredActivityDay = DayKey(Date(), calendar: .current)
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
         home.hoveredActivityDay = nil
+        try renderPalette(history: history, to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
@@ -108,6 +110,25 @@ enum ScreenRenderer {
         let fixed = "Je lui envoie le dossier demain, et on se voit à midi pour en parler.".split(separator: " ").map(String.init)
         try write(UnderlineSampleField(words: fixed, marked: underlined, style: .flash).padding(24).background(Color(hex: 0xF4F4F1)),
                   name: "live-correction-flash", to: directory, width: 640)
+    }
+
+    /// La recherche partout dans ses trois états : à l'ouverture, avec des résultats, sans rien trouvé.
+    private static func renderPalette(history: HistoryStore, to directory: URL) throws {
+        let palette = PaletteModel(history: history) { nil }
+        let frame = { (model: PaletteModel) in
+            PaletteView(model: model).padding(40).background(Color(hex: 0xDCE3EB))
+        }
+        palette.freeze(query: "", sections: palette.emptySections())
+        try write(frame(palette), name: "palette-empty", to: directory)
+        let hits = history.records.suffix(3).reversed().map { record in
+            SearchHit(target: .dictation(record.id), excerpt: SearchExcerpt(parts: [
+                .init("Je te renvoie le "), .init("devis", isHighlighted: true), .init(" signé demain matin."),
+            ]))
+        }
+        palette.freeze(query: "devis", sections: palette.resultSections(SearchResults(dictations: Array(hits)), query: "devis"))
+        try write(frame(palette), name: "palette-results", to: directory)
+        palette.freeze(query: "facture janvier", sections: [])
+        try write(frame(palette), name: "palette-nothing", to: directory)
     }
 
     private static func sampleRecords() -> [DictationRecord] {

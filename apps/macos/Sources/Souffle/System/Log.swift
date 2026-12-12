@@ -13,4 +13,5 @@ enum Log {
     static let history = Logger(subsystem: subsystem, category: "history")
     static let ui = Logger(subsystem: subsystem, category: "ui")
     static let liveCorrection = Logger(subsystem: subsystem, category: "live-correction")
+    static let search = Logger(subsystem: subsystem, category: "search")
 }

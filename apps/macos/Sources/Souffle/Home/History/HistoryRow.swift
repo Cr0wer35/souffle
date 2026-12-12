@@ -6,6 +6,8 @@ import SwiftUI
 struct HistoryRow: View {
     let record: DictationRecord
     let hovered: Bool
+    /// Ouverte depuis la recherche : fond citron le temps de la repérer.
+    var revealed = false
     let onHover: (Bool) -> Void
 
     var body: some View {
@@ -28,10 +30,11 @@ struct HistoryRow: View {
             copyButton.opacity(hovered && record.text != nil ? 1 : 0)
         }
         .padding(.horizontal, 20).padding(.vertical, 16)
-        .background(hovered ? Theme.surface : Color.white)
+        .background(revealed ? Theme.lime50 : hovered ? Theme.surface : Color.white)
         .contentShape(Rectangle())
         .onHover(perform: onHover)
         .animation(.easeOut(duration: 0.12), value: hovered)
+        .animation(.easeOut(duration: 0.4), value: revealed)
     }
 
     private var copyButton: some View {
