@@ -11,13 +11,13 @@ extension CorrectionMode {
         }
     }
 
-    /// Une ligne, vraie aujourd'hui : « Automatique » fait comme « Discrète » tant que son tri n'existe pas.
+    /// Une ligne, vraie : ce que le mode fait.
     func detail(gesture: CorrectionGesture) -> String {
         switch self {
         case .onDemand: "Rien n’est lu avant \(gesture.label)."
         case .discreet: "Fautes soulignées, Tab corrige."
         case .suggestion: "Le paragraphe corrigé près du curseur."
-        case .automatic: "Pour l’instant, comme Discrète."
+        case .automatic: "Fautes sûres corrigées seules, ⌘Z rend votre texte."
         }
     }
 }
@@ -30,5 +30,5 @@ extension AppChoice {
         }
     }
 
-    static let all: [AppChoice] = CorrectionMode.offered.map(AppChoice.mode) + [.never]
+    static let all: [AppChoice] = CorrectionMode.allCases.map(AppChoice.mode) + [.never]
 }

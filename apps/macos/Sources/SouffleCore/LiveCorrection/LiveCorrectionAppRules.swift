@@ -1,4 +1,4 @@
-/// Le choix de l'utilisateur pour une app : « Jamais », ou l'un des modes proposés.
+/// Le choix de l'utilisateur pour une app : « Jamais », ou l'un des quatre modes.
 public enum AppChoice: Equatable, Hashable, Sendable {
     case never
     case mode(CorrectionMode)
@@ -14,7 +14,7 @@ public enum AppChoice: Equatable, Hashable, Sendable {
     public init?(storedValue: String) {
         if storedValue == "never" {
             self = .never
-        } else if let mode = CorrectionMode(offeredValue: storedValue) {
+        } else if let mode = CorrectionMode(rawValue: storedValue) {
             self = .mode(mode)
         } else {
             return nil

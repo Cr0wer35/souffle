@@ -67,7 +67,7 @@ struct LiveCorrectionAppRulesTests {
 
     @Test("A stored choice reads back; an unknown one is ignored")
     func stored() {
-        for choice in [AppChoice.never] + CorrectionMode.offered.map(AppChoice.mode) {
+        for choice in [AppChoice.never] + CorrectionMode.allCases.map(AppChoice.mode) {
             #expect(AppChoice(storedValue: choice.storedValue) == choice)
         }
         #expect(AppChoice(storedValue: "loud") == nil)

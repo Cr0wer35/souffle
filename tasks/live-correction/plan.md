@@ -299,7 +299,7 @@ Interfaces: `CorrectionAutomatic.split(_ suggestion: LiveCorrectionMachine.Sugge
 [String]`, `.applyFinished(token:outcome:at:)`, `.undo(at:)`, `Action.correctedAlone(Suggestion)`,
 `Action.undoneAlone(Suggestion)`, `Timing.flash` (1 s), `Timing.undoWindow` (30 s); `UndoKeyRule.isUndo(characters:
 flags:)`; `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`; `CorrectionMode.offered` gains `.automatic`.
-- [ ] At the end of a sentence, only sure changes (above) are applied on their own; the corrected words flash; ⌘Z
+- [x] At the end of a sentence, only sure changes (above) are applied on their own; the corrected words flash; ⌘Z
   gives the text back and the words are then never auto-corrected again in that app. Everything else falls back to
   `discreet` underlines.
 - [ ] Live: 10 minutes in Notes, no wrong automatic change.

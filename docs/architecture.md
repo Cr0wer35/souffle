@@ -41,7 +41,7 @@ at once. Plan and decisions: `tasks/live-correction/plan.md`.
 | Piece | Where | Role |
 |---|---|---|
 | State machine | `SouffleCore/LiveCorrection/LiveCorrectionMachine` | Typing, pause, read, request, show, accept, apply; one table-tested machine per mode |
-| Modes and app rules | `CorrectionMode`, `LiveCorrectionAppRules` | « Sur demande », « Discrète » (default), « Suggestion », « Automatique » (as Discrète until its sort exists), or « Jamais », per app; password managers never, terminals and code editors only by choice |
+| Modes and app rules | `CorrectionMode`, `LiveCorrectionAppRules` | « Sur demande », « Discrète » (default), « Suggestion », « Automatique » (only what is sure corrects itself, `CorrectionAutomatic`; ⌘Z gives the text back), or « Jamais », per app; password managers never, terminals and code editors only by choice |
 | What is shown | `CorrectionDiff`, `CorrectionSpan`, `CorrectionReply` | Word diff, the spans to underline with their French category, the model's JSON reply |
 | What is learnt | `CorrectionMemory`, `CorrectionFilter`, `CorrectionStepBack` | A word ignored twice is no longer proposed; dictionary words are never touched; an app where everything is ignored for 10 minutes goes « Sur demande », once |
 | Controller | `Souffle/LiveCorrection/LiveCorrectionController` | Feeds the machine (keys, focus, dictation, time, app changes, pause) and runs its actions |
