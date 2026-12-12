@@ -23,20 +23,10 @@ enum SouffleAnimation: String, CaseIterable {
     /// Chargée une fois par lancement. nil si le fichier manque ou ne se lit pas : la vue reste vide.
     @MainActor var animation: LottieAnimation? {
         if let cached = Self.cache[self] { return cached }
-        let loaded = LottieAnimation.named(resourceName, bundle: .main, subdirectory: "Animations")
+        let loaded = LottieAnimation.named(rawValue, bundle: .main, subdirectory: "Animations")
         if loaded == nil { Log.ui.error("Animation \(self.rawValue, privacy: .public) missing or unreadable") }
         Self.cache[self] = loaded
         return loaded
-    }
-
-    /// TODO: retirer quand `icon-correction` sera dessinée dans `packages/design/animations/icons.py` ; d'ici là,
-    /// l'icône de Correction emprunte le fichier de `iconStyle`.
-    private var resourceName: String {
-        guard self == .iconCorrection,
-              Bundle.main.url(forResource: rawValue, withExtension: "json", subdirectory: "Animations") == nil else {
-            return rawValue
-        }
-        return Self.iconStyle.rawValue
     }
 
     @MainActor private static var cache: [SouffleAnimation: LottieAnimation?] = [:]

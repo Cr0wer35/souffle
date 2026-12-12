@@ -148,4 +148,16 @@ def privacy():
     )
 
 
-ALL = [home, history, insights, dictionary, snippets, style, settings, privacy]
+
+def correction():
+    """Une phrase dont un mot est souligné en pointillé ; sélectionné, ce mot se surligne en citron, comme la
+    correction appliquée dans la carte."""
+    first_line = poly((4, 7.5), (20, 7.5))
+    before = poly((4, 13), (8, 13))
+    word = poly((12, 13), (20, 13))
+    dots = [poly((x, 17.5), (x + 0.4, 17.5)) for x in (12.2, 15.8, 19.4)]
+    highlight = rounded(10, 10, 12, 6, 2.5)
+    return icon("correction", [first_line, before, word, *dots], [highlight], (16, 13))
+
+
+ALL = [home, history, insights, dictionary, snippets, style, settings, privacy, correction]
