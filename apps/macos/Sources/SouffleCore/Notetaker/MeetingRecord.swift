@@ -1,0 +1,67 @@
+import Foundation
+
+/// Où en est une réunion enregistrée. Valeur brute courte : elle est écrite telle quelle sur disque.
+public enum MeetingStatus: String, Codable, Sendable {
+    /// Enregistrement en cours ; une réunion restée dans cet état au lancement a été interrompue par un plantage.
+    case recording
+    case transcribed
+    case notesReady = "notes_ready"
+    case notesFailed = "notes_failed"
+    /// Arrêtée sans « Arrêter » : plantage, micro ou son perdu, connexion perdue pour de bon. Le texte reçu est gardé.
+    case interrupted
+}
+
+/// Une réunion : quand, avec quel service, ce qui a été dit, et les notes si elles sont écrites.
+/// Pas de `Codable` : le format sur disque est celui du stockage (colonnes en millisecondes), pas celui de Swift.
+public struct MeetingRecord: Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var platform: CallPlatform?
+    public var title: String
+    public var status: MeetingStatus
+    public var segments: [TranscriptSegment]
+    public var gaps: [TranscriptGap]
+    public var notes: MeetingNotes?
+
+    public init(id: UUID = UUID(), startedAt: Date, endedAt: Date? = nil, platform: CallPlatform? = nil,
+                title: String, status: MeetingStatus = .recording, segments: [TranscriptSegment] = [],
+                gaps: [TranscriptGap] = [], notes: MeetingNotes? = nil) {
+        self.id = id
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.platform = platform
+        self.title = title
+        self.status = status
+        self.segments = segments
+        self.gaps = gaps
+        self.notes = notes
+    }
+
+    public var wordCount: Int {
+        segments.reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
+    }
+}
+
+/// Ligne de la liste des réunions : ce qu'il faut pour l'afficher, sans la transcription.
+public struct MeetingSummary: Equatable, Sendable, Identifiable {
+    public let id: UUID
+    public var startedAt: Date
+    public var endedAt: Date?
+    public var platform: CallPlatform?
+    public var title: String
+    public var status: MeetingStatus
+    public var wordCount: Int
+    public var hasNotes: Bool
+
+    public init(_ record: MeetingRecord) {
+        id = record.id
+        startedAt = record.startedAt
+        endedAt = record.endedAt
+        platform = record.platform
+        title = record.title
+        status = record.status
+        wordCount = record.wordCount
+        hasNotes = record.notes != nil
+    }
+}
