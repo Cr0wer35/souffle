@@ -121,13 +121,56 @@ struct GameTests {
         #expect(progress.record(words: 1, appName: "App 9", at: noon, calendar: paris).newAchievements == [.tourDeFrance])
     }
 
-    @Test("Only the last seven days of words are kept")
+    @Test("Words are kept for 371 days; older days stay active days only")
     func pruning() {
         var progress = ProgressSnapshot()
-        for day in 1...10 {
-            progress.record(words: 1, appName: nil, at: date(String(format: "2026-12-%02dT12:00:00", day)), calendar: paris)
+        let start = date("2026-01-01T12:00:00")
+        for offset in 0..<400 {
+            progress.record(words: 1, appName: nil, at: paris.date(byAdding: .day, value: offset, to: start)!, calendar: paris)
         }
-        #expect(progress.wordsByDay.count == 7)
-        #expect(progress.activeDays.count == 10)
+        #expect(progress.wordsByDay.count == 371)
+        #expect(progress.wordsByDay.keys.min()?.description == "2026-01-30")
+        #expect(progress.activeDays.count == 400)
+    }
+}
+
+@Suite("Usage by kind of app")
+struct StyleCountTests {
+    let paris = calendar("Europe/Paris")
+
+    @Test("Words and dictations are counted per style; no style counts as neutral")
+    func countsPerStyle() {
+        var progress = ProgressSnapshot()
+        let noon = date("2026-12-11T12:00:00")
+        progress.record(words: 10, appName: "Slack", style: .message, at: noon, calendar: paris)
+        progress.record(words: 5, appName: "Slack", style: .message, at: noon, calendar: paris)
+        progress.record(words: 7, appName: "Mail", style: .mail, at: noon, calendar: paris)
+        progress.record(words: 3, appName: nil, at: noon, calendar: paris)
+        #expect(progress.wordsByStyle == [.message: 15, .mail: 7, .neutral: 3])
+        #expect(progress.dictationsByStyle == [.message: 2, .mail: 1, .neutral: 1])
+    }
+
+    @Test("Style counts survive a JSON round trip")
+    func roundTrip() throws {
+        var progress = ProgressSnapshot()
+        progress.record(words: 4, appName: "Terminal", style: .technical, at: date("2026-12-11T12:00:00"), calendar: paris)
+        let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: JSONEncoder().encode(progress))
+        #expect(decoded == progress)
+    }
+
+    @Test("A progress file written before the styles still reads, with empty style counts")
+    func decodesTodaysFile() throws {
+        // Écrit tel quel par la version d'avant les styles (JSONEncoder, clés triées pour la lecture).
+        let saved = #"{"activeDays":["2026-12-11","2026-12-10"],"apps":["Mail","Slack"],"dictations":2,"unlocked":["early-bird",818577000,"first-breath",818577000],"words":42,"wordsByDay":["2026-12-10",12,"2026-12-11",30]}"#
+        let progress = try JSONDecoder().decode(ProgressSnapshot.self, from: Data(saved.utf8))
+        #expect(progress.words == 42)
+        #expect(progress.dictations == 2)
+        #expect(progress.activeDays.map(\.description).sorted() == ["2026-12-10", "2026-12-11"])
+        #expect(progress.apps == ["Mail", "Slack"])
+        #expect(progress.wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
+        #expect(progress.unlocked[.earlyBird] == Date(timeIntervalSinceReferenceDate: 818_577_000))
+        #expect(Set(progress.unlocked.keys) == [.earlyBird, .firstBreath])
+        #expect(progress.wordsByStyle.isEmpty)
+        #expect(progress.dictationsByStyle.isEmpty)
     }
 }

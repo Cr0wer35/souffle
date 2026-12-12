@@ -31,7 +31,7 @@ sorted, percentages summing to 100). The pipeline passes the style it already co
 Interfaces: `ProgressSnapshot.record(words:appName:style:at:calendar:goal:)` (style optional, default nil = neutral),
 `ProgressStore.record(words:appName:style:)`, `Streak.longest(_ active: Set<DayKey>, calendar:) -> Int`,
 `ActivityCalendar(words: [DayKey: Int], weeks: Int, now: Date, calendar:)`, `UsageByStyle(counts: [AppStyle: Int])`.
-- [ ] Snapshot: longer word history, counts per style, decoding of today's files unchanged (test with a saved JSON).
+- [x] Snapshot: longer word history, counts per style, decoding of today's files unchanged (test with a saved JSON).
 - [ ] `Streak.longest` with tests (gaps, single day, empty).
 - [ ] `ActivityCalendar` with tests (Monday start, today in the last column, levels by quartile, daylight saving).
 - [ ] `UsageByStyle` with tests (rounding to 100 %, empty).
