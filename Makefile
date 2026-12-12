@@ -24,5 +24,10 @@ app:
 dmg:
 	cd $(MACOS) && ./scripts/make-dmg.sh
 
-tokens:
+THEME := $(MACOS)/Sources/Souffle/Brand/Theme.swift
+
+tokens: $(THEME)
+
+# Regenerated only when the tokens or the generator change.
+$(THEME): packages/design/tokens.json packages/design/generate.py
 	python3 packages/design/generate.py

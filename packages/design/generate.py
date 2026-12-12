@@ -12,6 +12,15 @@ ROOT = os.path.dirname(os.path.dirname(HERE))
 SWIFT_OUT = os.path.join(ROOT, "apps", "macos", "Sources", "Souffle", "Brand", "Theme.swift")
 
 
+def hex_of(color):
+    """DTCG 2025.10 colour object -> "RRGGBB". Uses `hex` when given, else the sRGB components."""
+    if color.get("hex"):
+        return color["hex"].lstrip("#").upper()
+    if color.get("colorSpace") != "srgb":
+        raise ValueError(f"Only sRGB colours are supported, got {color.get('colorSpace')}")
+    return "".join(f"{round(component * 255):02X}" for component in color["components"])
+
+
 def colors(tokens):
     """Flattens the colour tree into (swift name, hex): lime.400 -> lime400, secondaryText -> secondaryText."""
     out = []
@@ -22,7 +31,7 @@ def colors(tokens):
                 continue
             name = prefix + key
             if "$value" in value:
-                out.append((name, value["$value"].lstrip("#").upper(), value.get("$description")))
+                out.append((name, hex_of(value["$value"]), value.get("$description")))
             else:
                 walk(value, name)
 
