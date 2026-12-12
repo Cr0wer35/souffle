@@ -86,7 +86,7 @@ struct SQLiteMeetingStoreSchemaTests {
         }
         let migrated = try SQLiteConnection(fileURL: database.fileURL)
         try Schema.prepare(migrated)
-        #expect(try userVersion(migrated) == 2)
+        #expect(try userVersion(migrated) == Schema.migrations.count)
         let passages = try migrated.rows("SELECT start_ms, text FROM segments_fts WHERE segments_fts MATCH 'budget'") { "\($0.int(0)) \($0.text(1))" }
         #expect(passages == ["4500 Le budget"])
         #expect(try indexedNotes(of: damagedID, in: migrated) == ["title Abîmée"])
@@ -98,6 +98,25 @@ struct SQLiteMeetingStoreSchemaTests {
                             "decision Prix fixé", "action Écrire l'annonce", "action Relire"])
         #expect(try indexedNotes(of: record.id, in: migrated) == written)
         #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).search("ete").map(\.id) == [record.id])
+    }
+
+    /// Un fichier v2 : ses trous datent d'avant la pause, la v3 les lit comme des pertes de connexion.
+    @Test func version3ReadsEarlierGapsAsLostConnections() async throws {
+        let database = try TemporaryDatabase()
+        let id = UUID()
+        do {
+            let version2 = try SQLiteConnection(fileURL: database.fileURL)
+            for migration in Schema.migrations.prefix(2) { try version2.execute(migration) }
+            try version2.execute("PRAGMA user_version = 2")
+            let key = id.uuidString.lowercased()
+            try version2.run("""
+                INSERT INTO meetings (id, started_at_ms, title, status, updated_at_ms) VALUES (?, 1765000000000, 'Point', 'transcribed', 1)
+                """, [key])
+            try version2.run("INSERT INTO gaps (meeting_id, source, start_ms, end_ms) VALUES (?, 'system', 3000, 8000)", [key])
+        }
+        let loaded = try await SQLiteMeetingStore(fileURL: database.fileURL).load(id)
+        #expect(loaded?.gaps == [TranscriptGap(source: .system, startMs: 3_000, endMs: 8_000, kind: .connection)])
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
     }
 
     private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {

@@ -23,7 +23,9 @@ struct SQLiteMeetingStoreTests {
             segments: [TranscriptSegment(source: .microphone, startMs: 0, endMs: 1_200, text: "Bonjour à tous"),
                        TranscriptSegment(source: .system, speakerIndex: 1, startMs: 1_300, endMs: 2_000, text: "Salut"),
                        TranscriptSegment(source: .system, startMs: 2_100, endMs: 2_500, text: "Inaudible")],
-            gaps: [TranscriptGap(source: .system, startMs: 3_000, endMs: 8_000)],
+            gaps: [TranscriptGap(source: .system, startMs: 3_000, endMs: 8_000),
+                   TranscriptGap(source: .microphone, startMs: 9_000, endMs: 12_000, kind: .pause),
+                   TranscriptGap(source: .system, startMs: 9_000, endMs: 12_000, kind: .pause)],
             notes: MeetingNotes(title: "Produit", summary: "On lance.", decisions: ["Lancer lundi"],
                                 actions: [ActionItem(text: "Écrire l'annonce", owner: "Claire", due: "vendredi"), ActionItem(text: "Relire")]))
         try await SQLiteMeetingStore(fileURL: database.fileURL).save(record)

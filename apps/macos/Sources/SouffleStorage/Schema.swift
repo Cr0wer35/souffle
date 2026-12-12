@@ -6,7 +6,7 @@
 /// Chaque version du format est une migration ; `PRAGMA user_version` dit la dernière appliquée.
 enum Schema {
     /// Migration `n` (index `n - 1`) : amène le fichier à la version `n`. On ajoute, on ne réécrit jamais.
-    static let migrations = [version1, version2]
+    static let migrations = [version1, version2, version3]
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
@@ -126,5 +126,10 @@ enum Schema {
         INSERT INTO notes_fts (meeting_id, kind, text)
             SELECT meetings.id, 'action', json_extract(action.value, '$.text')
             FROM meetings, json_each(\(validNotes), '$.actions') AS action;
+        """
+    /// Pourquoi la transcription manque sur un intervalle : connexion perdue (tout ce qui existait avant) ou pause
+    /// demandée, une ligne par source.
+    private static let version3 = """
+        ALTER TABLE gaps ADD COLUMN kind TEXT NOT NULL DEFAULT 'connection';
         """
 }

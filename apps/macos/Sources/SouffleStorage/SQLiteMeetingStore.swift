@@ -50,7 +50,7 @@ public actor SQLiteMeetingStore: MeetingStore {
         record.segments = try connection.rows(
             "SELECT \(Self.segmentColumns) FROM segments WHERE meeting_id = ? ORDER BY start_ms, rowid", [key], Self.segment)
         record.gaps = try connection.rows(
-            "SELECT source, start_ms, end_ms FROM gaps WHERE meeting_id = ? ORDER BY start_ms, rowid", [key], Self.gap)
+            "SELECT source, start_ms, end_ms, kind FROM gaps WHERE meeting_id = ? ORDER BY start_ms, rowid", [key], Self.gap)
         return record
     }
 
@@ -155,9 +155,9 @@ public actor SQLiteMeetingStore: MeetingStore {
             try segmentRow.run([key, segment.source.rawValue, segment.speakerIndex, segment.startMs, segment.endMs, segment.text, now])
             try segmentIndex.run([key, segment.startMs, segment.text])
         }
-        let gapRow = try connection.prepare("INSERT INTO gaps (meeting_id, source, start_ms, end_ms) VALUES (?, ?, ?, ?)")
+        let gapRow = try connection.prepare("INSERT INTO gaps (meeting_id, source, start_ms, end_ms, kind) VALUES (?, ?, ?, ?, ?)")
         for gap in gaps {
-            try gapRow.run([key, gap.source.rawValue, gap.startMs, gap.endMs])
+            try gapRow.run([key, gap.source.rawValue, gap.startMs, gap.endMs, gap.kind.rawValue])
         }
     }
 
@@ -206,7 +206,8 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     private static func gap(_ row: SQLiteRow) throws -> TranscriptGap {
-        TranscriptGap(source: try source(row.text(0)), startMs: row.int(1), endMs: row.int(2))
+        guard let kind = TranscriptGap.Kind(rawValue: row.text(3)) else { throw SQLiteError.invalidValue(column: "gaps.kind") }
+        return TranscriptGap(source: try source(row.text(0)), startMs: row.int(1), endMs: row.int(2), kind: kind)
     }
 
     private static func source(_ value: String) throws -> TranscriptSource {
