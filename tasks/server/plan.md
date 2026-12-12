@@ -96,6 +96,14 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   do, so it is an upper bound; a deleted account leaves `accounts`, so "accounts created" can drop afterwards while
   its usage stays, without account. Cost: ElevenLabs 0.22 $/h, Anthropic at the quota prices, converted at
   `SOUFFLE_EUR_PER_USD` (Claude, 2026-12-12).
+- Quota values validated: 60 min of dictation, 3 h of meetings per stream, 0.50 $ of text a day, 300 tokens a day, 3
+  active meeting tokens; about 30 $ per trial in the worst case (Mathis, 2026-12-12).
+- Brevo sends the e-mails to start. Sending stays behind the `Mailer` trait: moving later to a purely transactional
+  service (Scaleway TEM, for instance) is one new file next to `email/brevo.rs` and its choice in the configuration
+  (Mathis, 2026-12-12).
+- Domain, free to start: the API on `api.souffle.mathis-fumel.fr`, the e-mails from `souffle.mathis-fumel.fr`; a
+  dedicated domain is bought later. The app's base URL stays a single setting (`SouffleAPIRequest.releaseBaseURL`) and
+  the old name stays served by Caddy while app versions call it (Mathis, 2026-12-12).
 - Expired sign-in tokens are purged once a day when they expired more than a day ago: a link clicked a few hours
   late still answers `expired_link`, not `invalid_link` (Claude, 2026-12-12).
 
@@ -299,9 +307,12 @@ e-mail. Without a session `signed_out`; signed in but not an admin `forbidden` (
 - [x] Runbook: first deploy, update (pull, `compose up -d`, migrations at start), restore from a dump (tested once).
 - [ ] Backups: nightly `pg_dump -Fc` kept 14 days on the VPS and copied off the VPS (target chosen by Mathis).
 - [ ] Spend caps set at the providers: Anthropic workspace limit, ElevenLabs alert; documented in the runbook.
-- [ ] The app's server URL becomes `https://<domain>` in release builds.
+- [ ] App: `SouffleAPIRequest.releaseBaseURL` goes from `https://api.souffle.invalid` to
+      `https://api.souffle.mathis-fumel.fr` in this phase, not before; it stays the app's only base URL setting.
+- [ ] DNS: A/AAAA for `api.souffle.mathis-fumel.fr`; SPF, DKIM and DMARC for Brevo on `souffle.mathis-fumel.fr`
+      (records listed in the runbook).
 - [x] Purge of expired `login_tokens` (daily).
-Verification: `curl https://<domain>/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
+Verification: `curl https://api.souffle.mathis-fumel.fr/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
 no keys works through the VPS; a restore of last night's dump into a scratch database gives the same account count;
 `/v1/admin/stats` refuses a session that is not an admin's and answers Mathis's.
 Out of scope: the back office screen (chantier `admin`), alerts and monitoring beyond the logs.
@@ -320,9 +331,6 @@ starts on the newer schema (tested in phase 1), so `compose up` on the previous 
 nightly dump is for disaster recovery only (it loses what happened since). Signing out deletes only the session row.
 
 ## Open questions
-- Domain for the API and the e-mails, VPS details (OS, RAM, what already runs), off-VPS backup target: needed at
-  phase 5 (Mathis).
+- VPS details (OS, RAM, IPv6, what already runs), off-VPS backup target: needed at phase 5 (Mathis).
 - E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
-- The quota values (60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day, 300 tokens, 3 active meeting
-  tokens; worst case about 30 $ per trial, see Decisions) are validated by Mathis before the deployment.
 - `SOUFFLE_EUR_PER_USD` defaults to 0.86, a rate Claude did not check: Mathis sets the current one in the VPS `.env`.

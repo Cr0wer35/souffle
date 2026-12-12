@@ -8,7 +8,7 @@ Everything runs from `server/deploy/` with Docker Compose: `postgres`, `api` and
 
 | What | Where |
 |---|---|
-| Domain pointing at the VPS (A/AAAA records), ports 80 and 443 open | DNS, firewall |
+| DNS records (below), ports 80 and 443 open | DNS zone of `mathis-fumel.fr`, firewall |
 | ElevenLabs, Anthropic and Brevo keys | One file each in `/etc/souffle/secrets/` (`elevenlabs.key`, `anthropic.key`, `brevo.key`), readable only by the container's user (uid 10001), never in the repo |
 | Everything else | `server/deploy/.env`, untracked (`chmod 600`), next to `compose.yaml` |
 
@@ -25,12 +25,12 @@ chown 10001:10001 /etc/souffle/secrets/*.key && chmod 400 /etc/souffle/secrets/*
 
 ```sh
 SOUFFLE_API_TAG=<git short hash, set at each update>
-SOUFFLE_DOMAIN=api.<domain>
-SOUFFLE_PUBLIC_URL=https://api.<domain>
+SOUFFLE_DOMAIN=api.souffle.mathis-fumel.fr
+SOUFFLE_PUBLIC_URL=https://api.souffle.mathis-fumel.fr
 SOUFFLE_TRUST_FORWARDED_FOR=true            # only because Caddy is in front
 POSTGRES_PASSWORD=<long random value>        # openssl rand -hex 32
 SOUFFLE_MAILER=brevo
-SOUFFLE_MAIL_FROM=<sender verified at Brevo>
+SOUFFLE_MAIL_FROM=<address>@souffle.mathis-fumel.fr   # sender domain authenticated at Brevo
 SOUFFLE_SECRETS_DIR=/etc/souffle/secrets
 BREVO_API_KEY_FILE=/run/secrets/souffle/brevo.key
 ELEVENLABS_API_KEY_FILE=/run/secrets/souffle/elevenlabs.key
@@ -46,12 +46,30 @@ SOUFFLE_EUR_PER_USD=<current rate>
 `POSTGRES_PASSWORD` is used only when the database volume is first created; changing it later needs
 `ALTER USER` in the database as well.
 
+## DNS records
+
+The API answers on `api.souffle.mathis-fumel.fr`; the e-mails leave from `souffle.mathis-fumel.fr` (Mathis,
+2026-12-12). In the zone of `mathis-fumel.fr`:
+
+| Name | Type | Value | Why |
+|---|---|---|---|
+| `api.souffle` | A | the VPS's IPv4 | Caddy and its certificate |
+| `api.souffle` | AAAA | the VPS's IPv6, only if it has one | a wrong AAAA makes the certificate fail |
+| `souffle` | TXT | `v=spf1 include:<Brevo's SPF domain> ~all` | SPF: Brevo may send for this name |
+| DKIM name given by Brevo (under `souffle`) | TXT or CNAME | the key Brevo gives | DKIM: the e-mails are signed |
+| `_dmarc.souffle` | TXT | `v=DMARC1; p=none; rua=mailto:<Mathis's address>` | DMARC: reports first, then `p=quarantine` once the reports are clean |
+| `souffle` | TXT | the `brevo-code:…` Brevo gives | proves the domain to Brevo |
+
+The exact SPF include, DKIM name and verification code are the ones Brevo shows when `souffle.mathis-fumel.fr` is
+added as a sender domain (to copy from the Brevo console, not from here). SPF is not inherited: the root domain's
+record does not cover `souffle`. Brevo shows the domain as authenticated before the first deploy.
+
 ## First deploy
 
 1. Install Docker Engine and its compose plugin; clone the repo to `/opt/souffle`.
 2. Write the key files and `.env` as above.
 3. Start: `docker compose --profile vps up -d --build`.
-4. Check: `curl -i https://api.<domain>/health` answers `200 ok` with a valid certificate (Caddy gets it on the
+4. Check: `curl -i https://api.souffle.mathis-fumel.fr/health` answers `200 ok` with a valid certificate (Caddy gets it on the
    first request; `docker compose logs caddy` if not).
 5. Install the nightly backup (below) and run it once by hand.
 6. Set the spend limits at the providers (below).
@@ -63,7 +81,7 @@ git pull
 sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$(git rev-parse --short HEAD)/" .env
 docker compose --profile vps up -d --build
 docker compose logs --tail 50 api      # "listening", no migration error
-curl -i https://api.<domain>/health
+curl -i https://api.souffle.mathis-fumel.fr/health
 ```
 
 Each update builds an image tagged with its commit, so the previous one stays available for a rollback. Changing
@@ -137,7 +155,7 @@ Write the values chosen here, with the date:
 account listed in `SOUFFLE_ADMIN_EMAILS`. A session from the command line:
 
 ```sh
-api=https://api.<domain>; v='x-souffle-version: 0.2.0'
+api=https://api.souffle.mathis-fumel.fr; v='x-souffle-version: 0.2.0'
 curl -s -X POST $api/v1/auth/link -H "$v" -H 'content-type: application/json' -d '{"email":"<admin address>"}'
 # the e-mail gives a 6-digit code
 curl -s -X POST $api/v1/auth/session -H "$v" -H 'content-type: application/json' \
@@ -148,6 +166,21 @@ curl -s "$api/v1/admin/stats?from=2026-12-01&to=2026-12-31" -H "$v" -H 'authoriz
 
 `x-souffle-version` must be at least `SOUFFLE_MIN_APP_VERSION`. Sign the terminal out after:
 `curl -X DELETE $api/v1/session -H "$v" -H 'authorization: Bearer <session>'`.
+
+## Changing domain later
+
+The app calls one base URL, `SouffleAPIRequest.releaseBaseURL` in the app: keep it the only place the address is
+written. To move to a dedicated domain:
+
+1. DNS of the new domain as above (API name, then SPF, DKIM, DMARC for the sending name, authenticated at Brevo).
+2. Serve both names: `SOUFFLE_DOMAIN=api.<new>, api.souffle.mathis-fumel.fr` in `.env` (Caddy takes a list and gets
+   a certificate for each, checked with `caddy adapt` on 2026-12-12), then `docker compose --profile vps up -d caddy`.
+3. Point the server at the new name: `SOUFFLE_PUBLIC_URL` (links in the e-mails) and `SOUFFLE_MAIL_FROM`, then
+   `docker compose --profile vps up -d api`.
+4. Release an app whose `releaseBaseURL` is the new name.
+5. Keep the old name in `SOUFFLE_DOMAIN` as long as app versions call it: raise `SOUFFLE_MIN_APP_VERSION` to the
+   first version on the new name, wait until the old versions have updated, then remove the old name and its
+   records.
 
 ## Logs
 
