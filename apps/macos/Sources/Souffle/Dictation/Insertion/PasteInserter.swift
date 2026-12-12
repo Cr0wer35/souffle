@@ -12,12 +12,24 @@ enum PasteInserter {
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
 
+    /// Un collage préparé : le texte est déjà dans le presse-papier, le contenu d'avant gardé pour le restaurer.
+    /// Préparer avant de sélectionner laisse le moins de temps possible entre la sélection et Cmd+V.
+    struct Prepared {
+        fileprivate let snapshot: [NSPasteboardItem]
+        fileprivate let changeCount: Int
+        fileprivate let keepsText: Bool
+    }
+
     /// `keepingInClipboard` : le texte reste dans le presse-papier (et dans l'historique d'un gestionnaire de
     /// presse-papier) ; sinon il y est marqué temporaire et le presse-papier d'avant est restauré.
-    /// `shouldPaste` est consulté après l'attente des modificateurs, juste avant Cmd+V : faux, rien n'est collé et le
-    /// presse-papier d'avant revient aussitôt. Renvoie vrai si Cmd+V est parti.
-    @discardableResult
-    static func insert(_ text: String, keepingInClipboard: Bool, shouldPaste: () -> Bool = { true }) async -> Bool {
+    static func insert(_ text: String, keepingInClipboard: Bool) async {
+        let prepared = prepare(text, keepingInClipboard: keepingInClipboard)
+        await waitForModifiersReleased()
+        paste(prepared)
+    }
+
+    /// Met le texte dans le presse-papier, sans rien coller : suivre de `paste` ou de `discard`.
+    static func prepare(_ text: String, keepingInClipboard: Bool) -> Prepared {
         let pasteboard = NSPasteboard.general
         let snapshot = keepingInClipboard ? [] : snapshotItems(of: pasteboard)
 
@@ -27,23 +39,33 @@ enum PasteInserter {
         if !keepingInClipboard {
             pasteboard.setData(Data(), forType: transientType)
         }
-        let ourChangeCount = pasteboard.changeCount
+        return Prepared(snapshot: snapshot, changeCount: pasteboard.changeCount, keepsText: keepingInClipboard)
+    }
 
-        await waitForModifiersReleased()
+    /// Cmd+V, sauf si `shouldPaste` (consulté juste avant) dit non : rien n'est alors collé et le presse-papier
+    /// d'avant revient aussitôt. Renvoie vrai si Cmd+V est parti.
+    @discardableResult
+    static func paste(_ prepared: Prepared, if shouldPaste: () -> Bool = { true }) -> Bool {
         guard shouldPaste() else {
-            if !keepingInClipboard { restore(snapshot, ifUnchangedSince: ourChangeCount) }
+            discard(prepared)
             return false
         }
         postShortcut(character: "v")
-        guard !keepingInClipboard else { return true }
+        guard !prepared.keepsText else { return true }
 
         // Le texte est collé : on rend la main tout de suite (coche, délai mesuré) et on restaure
         // le presse-papier plus tard, quand l'app a lu son contenu.
         Task { @MainActor in
             try? await Task.sleep(for: restoreDelay)
-            restore(snapshot, ifUnchangedSince: ourChangeCount)
+            restore(prepared.snapshot, ifUnchangedSince: prepared.changeCount)
         }
         return true
+    }
+
+    /// Rien ne sera collé : le presse-papier d'avant revient aussitôt.
+    static func discard(_ prepared: Prepared) {
+        guard !prepared.keepsText else { return }
+        restore(prepared.snapshot, ifUnchangedSince: prepared.changeCount)
     }
 
     /// On ne restaure que si personne n'a copié autre chose entre-temps.

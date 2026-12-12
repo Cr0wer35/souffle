@@ -16,16 +16,19 @@ enum CorrectionInserter {
         guard let field = await FocusedTextReader.readEditableField(), expected.isUnchanged(in: field.snapshot) else {
             return .stale
         }
-        // Les modificateurs d'abord : la sélection posée, la fenêtre avant Cmd+V doit être la plus courte possible,
-        // car une touche tapée entre-temps remplacerait la sélection.
+        // Modificateurs relâchés et presse-papier prêt avant de sélectionner : entre la sélection et Cmd+V, une
+        // touche tapée remplacerait la plage, cette fenêtre doit être la plus courte possible.
         await PasteInserter.waitForModifiersReleased()
         if isCancelled() { return .cancelled }
+        let paste = PasteInserter.prepare(edit.replacement, keepingInClipboard: false)
         guard await offMain({ field.select(edit.utf16Range) }) else {
-            // L'app refuse la sélection : on remet le curseur d'avant, le paragraphe corrigé ira au presse-papier.
+            // L'app refuse la sélection : presse-papier et curseur d'avant reviennent, le paragraphe corrigé ira au
+            // presse-papier.
+            PasteInserter.discard(paste)
             _ = await offMain { field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16) }
             return .refused
         }
-        guard await PasteInserter.insert(edit.replacement, keepingInClipboard: false, shouldPaste: { !isCancelled() }) else {
+        guard PasteInserter.paste(paste, if: { !isCancelled() }) else {
             await releaseSelection(of: edit, in: field)
             return .cancelled
         }
