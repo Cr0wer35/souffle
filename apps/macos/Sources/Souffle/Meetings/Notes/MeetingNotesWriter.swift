@@ -60,8 +60,9 @@ final class MeetingNotesWriter {
         guard let notes = try? MeetingNotesParser.parse(text) else { return .failed(reason: "Réponse de Claude illisible") }
         try await store.saveNotes(notes.keepingDone(from: record.notes), for: id)
         // Le titre de l'enregistrement (« Appel Google Meet ») laisse la place à celui des notes ; un titre choisi
-        // par l'utilisateur reste.
-        if record.title == MeetingRecord.defaultTitle(platform: record.platform), !notes.title.isEmpty {
+        // par l'utilisateur reste, même renommé pendant la rédaction : il est relu maintenant.
+        if !notes.title.isEmpty, let current = try await store.load(id),
+           current.title == MeetingRecord.defaultTitle(platform: current.platform) {
             try await store.rename(id, to: notes.title)
         }
         return .written
