@@ -220,7 +220,7 @@ fieldID: Int) async -> [CGRect?]` (nil per range AX cannot place, all nil if the
   underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
 - [x] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
   « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
-- [ ] Render: underlines and the hover card on a sample field, reviewed against the board.
+- [x] Render: underlines and the hover card on a sample field, reviewed against the board.
 
 ### Phase 5: per-app modes and the rules that keep it from being annoying
 Services: macos

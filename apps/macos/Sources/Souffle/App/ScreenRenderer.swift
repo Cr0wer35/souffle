@@ -63,6 +63,26 @@ enum ScreenRenderer {
         }
         try write(SuggestionView(content: .notice(LiveCorrectionController.copiedNotice)),
                   name: "live-correction-copied", to: directory, width: SuggestionView.maxWidth)
+        try renderUnderlines(to: directory)
+    }
+
+    /// Mode « Discrète » sur un champ d'exemple : les mots soulignés, la carte au survol de « envoi », et le flash du
+    /// mode sur demande.
+    private static func renderUnderlines(to directory: URL) throws {
+        let words = "Je lui envoi le dossier demain, et on se voit a midi pour en parler.".split(separator: " ").map(String.init)
+        let underlined: Set<Int> = [2, 10]
+        let card = SuggestionView(content: .change(from: "envoi", to: "envoie", category: "conjugaison", hint: .tab))
+        let sample = VStack(alignment: .leading, spacing: -SuggestionView.shadowMargin + 2) {
+            card.fixedSize().offset(x: 40)
+            UnderlineSampleField(words: words, marked: underlined, style: .underline)
+        }
+        .padding(24)
+        .background(Color(hex: 0xF4F4F1))
+        try write(sample, name: "live-correction-underlines", to: directory, width: 640)
+        try write(card, name: "live-correction-hover-card", to: directory, width: SuggestionView.maxWidth)
+        let fixed = "Je lui envoie le dossier demain, et on se voit à midi pour en parler.".split(separator: " ").map(String.init)
+        try write(UnderlineSampleField(words: fixed, marked: underlined, style: .flash).padding(24).background(Color(hex: 0xF4F4F1)),
+                  name: "live-correction-flash", to: directory, width: 640)
     }
 
     private static func sampleRecords() -> [DictationRecord] {
@@ -91,5 +111,42 @@ enum ScreenRenderer {
             throw CocoaError(.fileWriteUnknown)
         }
         try png.write(to: directory.appendingPathComponent("\(name).png"))
+    }
+}
+
+/// Un champ de texte d'exemple, pour le rendu : les mots `marked` soulignés (ou en flash) par `UnderlineView`, comme
+/// la fenêtre des soulignements les dessine au-dessus d'une autre app.
+private struct UnderlineSampleField: View {
+    let words: [String]
+    let marked: Set<Int>
+    let style: UnderlineView.Style
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(words.indices, id: \.self) { index in
+                Text(words[index])
+                    .font(AppFont.font(15))
+                    .foregroundStyle(Theme.ink)
+                    .background {
+                        if marked.contains(index), style == .flash { mark }
+                    }
+                    .overlay {
+                        if marked.contains(index), style == .underline { mark }
+                    }
+            }
+        }
+        .fixedSize()
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.white)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.border))
+    }
+
+    private var mark: some View {
+        GeometryReader { geometry in
+            UnderlineView(rects: [CGRect(origin: .zero, size: geometry.size)], style: style, size: geometry.size)
+        }
     }
 }
