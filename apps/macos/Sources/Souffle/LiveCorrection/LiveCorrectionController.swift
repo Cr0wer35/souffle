@@ -60,7 +60,8 @@ final class LiveCorrectionController {
         let startedAt: Double
         /// Lu par `CorrectionInserter` juste avant Cmd+V.
         let cancelled = OSAllocatedUnfairLock(initialState: false)
-        var tabReplayed = false
+        /// Le Tab à rendre attend la fin de l'application : rendu pendant, il remplacerait la plage sélectionnée.
+        var replayPending = false
     }
 
     /// Appelé quand l'état à montrer dans la barre des menus change (nil : rien à signaler).
@@ -160,8 +161,7 @@ final class LiveCorrectionController {
             case .cancelApply(let token): if accept?.token == token { accept?.cancelled.withLock { $0 = true } }
             case .copyFallback(let corrected): copyFallback(corrected)
             case .replayAcceptKey:
-                AcceptKeyTap.replayTab()
-                accept?.tabReplayed = true
+                if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             }
         }
         updateTicking()
@@ -285,10 +285,19 @@ final class LiveCorrectionController {
                             startedAt: Self.now)
         self.accept = accept
         let cancelled = accept.cancelled
+        let suggestionApp = accept.bundleID
         Task { [weak self] in
+            guard let self else { return }
+            // Même tour du thread principal que la relecture : l'app au premier plan est celle de la suggestion,
+            // toujours permise. Sinon (activée entre le Tab et la notification), rien n'est lu.
+            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            guard rules.allowsAccept(frontmostBundleID: frontmost, suggestionBundleID: suggestionApp) else {
+                applyFinished(token: token, outcome: .stale)
+                return
+            }
             let outcome = await CorrectionInserter.apply(edit, expected: expected, cursorAfter: cursorAfter,
                                                          isCancelled: { cancelled.withLock { $0 } })
-            self?.applyFinished(token: token, outcome: outcome)
+            applyFinished(token: token, outcome: outcome)
         }
     }
 
@@ -298,8 +307,9 @@ final class LiveCorrectionController {
         execute(machine.applyFinished(token: token, outcome: outcome))
         guard let accept else { return }
         self.accept = nil
+        if accept.replayPending { AcceptKeyTap.replayTab() }
         logAccept(gesture: accept.gesture, bundleID: accept.bundleID, outcome: "\(outcome)",
-                  tabReplayed: accept.tabReplayed, startedAt: accept.startedAt)
+                  tabReplayed: accept.replayPending, startedAt: accept.startedAt)
     }
 
     /// L'app a refusé la sélection : le paragraphe corrigé reste dans le presse-papier, à coller soi-même.

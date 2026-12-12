@@ -54,4 +54,20 @@ struct CorrectionApplyTests {
         #expect(!removal.isApplied(in: doubled, fieldLengthBefore: doubled.utf16.count))
         #expect(removal.isApplied(in: "train de bosser", fieldLengthBefore: doubled.utf16.count))
     }
+
+    @Test("Cancelled after selecting: the span still selected → caret back where it was, shifted if after the span")
+    func caretAfterCancel() {
+        let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
+        #expect(edit.caretAfterCancel(selectionNow: 20..<25, cursorBefore: 40, lengthBefore: 41, lengthNow: 41) == 40)
+        #expect(edit.caretAfterCancel(selectionNow: 20..<25, cursorBefore: 10, lengthBefore: 41, lengthNow: 41) == 10)
+        // Une lettre arrivée ailleurs entre-temps : le curseur d'après la plage suit l'écart de longueur.
+        #expect(edit.caretAfterCancel(selectionNow: 20..<25, cursorBefore: 40, lengthBefore: 41, lengthNow: 42) == 41)
+    }
+
+    @Test("Cancelled after selecting: the selection moved or was replaced by the user's key → the field is left alone")
+    func leaveFieldAlone() {
+        let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
+        #expect(edit.caretAfterCancel(selectionNow: 21..<21, cursorBefore: 40, lengthBefore: 41, lengthNow: 37) == nil)
+        #expect(edit.caretAfterCancel(selectionNow: nil, cursorBefore: 40, lengthBefore: 41, lengthNow: 41) == nil)
+    }
 }

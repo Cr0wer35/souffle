@@ -256,6 +256,11 @@ struct EditableField: @unchecked Sendable {
         return selection.location == wanted.location && selection.length == wanted.length
     }
 
+    /// La sélection actuelle, ou nil si l'app ne répond pas.
+    func selection() -> Range<Int>? {
+        FocusedTextReader.selectedRange(element).map { $0.location..<($0.location + $0.length) }
+    }
+
     /// La valeur entière du champ, ou nil si l'app ne répond pas.
     func value() -> String? {
         FocusedTextReader.stringAttribute(element, kAXValueAttribute)

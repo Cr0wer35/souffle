@@ -18,6 +18,14 @@ public struct TextEdit: Equatable, Sendable {
         return units.dropFirst(utf16Range.lowerBound).prefix(replacement.utf16.count).elementsEqual(replacement.utf16)
     }
 
+    /// Acceptation annulée après avoir sélectionné la plage : si elle est toujours sélectionnée telle quelle, le curseur
+    /// revient où il était (décalé de l'écart de longueur s'il était après), pour que la touche suivante ne la remplace
+    /// pas. Sinon (nil), la touche de l'utilisateur a déjà pris la sélection : on ne touche plus au champ.
+    public func caretAfterCancel(selectionNow: Range<Int>?, cursorBefore: Int, lengthBefore: Int, lengthNow: Int) -> Int? {
+        guard selectionNow == utf16Range else { return nil }
+        return cursorBefore >= utf16Range.upperBound ? cursorBefore + lengthNow - lengthBefore : cursorBefore
+    }
+
     /// Le même remplacement, décalé (d'un paragraphe vers le champ entier).
     public func shifted(by offset: Int) -> TextEdit {
         TextEdit(utf16Range: (utf16Range.lowerBound + offset)..<(utf16Range.upperBound + offset), replacement: replacement)

@@ -26,6 +26,7 @@ enum CorrectionInserter {
             return .refused
         }
         guard await PasteInserter.insert(edit.replacement, keepingInClipboard: false, shouldPaste: { !isCancelled() }) else {
+            await releaseSelection(of: edit, in: field)
             return .cancelled
         }
         await restoreCursor(cursorAfter, after: edit, in: field, isCancelled: isCancelled)
@@ -45,6 +46,17 @@ enum CorrectionInserter {
             try? await Task.sleep(for: pastePollInterval)
         }
         Log.liveCorrection.notice("correction cursor not restored: paste not seen in the field, or the user typed")
+    }
+
+    /// Annulée après la sélection : la plage ne doit pas rester sélectionnée sous la touche suivante. Si l'utilisateur
+    /// l'a déjà remplacée, on ne touche plus à rien.
+    private static func releaseSelection(of edit: TextEdit, in field: EditableField) async {
+        await offMain {
+            let lengthNow = field.value().map { ($0 as NSString).length } ?? field.length
+            guard let caret = edit.caretAfterCancel(selectionNow: field.selection(), cursorBefore: field.snapshot.cursorUTF16,
+                                                    lengthBefore: field.length, lengthNow: lengthNow) else { return }
+            _ = field.select(caret..<caret)
+        }
     }
 
     /// Un appel AX peut attendre la réponse de l'app (timeout de messagerie) : jamais sur le thread principal.

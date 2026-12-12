@@ -15,6 +15,15 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
         return !AppCategory.matches(id, Self.offByDefault)
     }
 
+    /// Appliquer une suggestion relit le champ : seulement dans l'app pour laquelle elle a été faite, si elle est
+    /// toujours permise. Une autre app au premier plan (activée entre le Tab et la notification) n'est jamais lue.
+    public func allowsAccept(frontmostBundleID: String?, suggestionBundleID: String?) -> Bool {
+        guard let frontmost = frontmostBundleID?.lowercased(), frontmost == suggestionBundleID?.lowercased() else {
+            return false
+        }
+        return isEnabled(bundleID: frontmost)
+    }
+
     /// Gestionnaires de mots de passe : jamais lus, quel que soit le réglage.
     public static let alwaysBlocked = [
         "com.1password.", "com.agilebits.onepassword", "com.apple.passwords", "com.apple.keychainaccess",

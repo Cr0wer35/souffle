@@ -40,4 +40,15 @@ struct LiveCorrectionAppRulesTests {
     func noBundle() {
         #expect(!LiveCorrectionAppRules().isEnabled(bundleID: nil))
     }
+
+    @Test("Accept only in the app the suggestion was made for, and only if that app is still enabled")
+    func accept() {
+        let rules = LiveCorrectionAppRules()
+        #expect(rules.allowsAccept(frontmostBundleID: "com.apple.Notes", suggestionBundleID: "com.apple.Notes"))
+        #expect(!rules.allowsAccept(frontmostBundleID: "com.1password.1password", suggestionBundleID: "com.apple.Notes"))
+        #expect(!rules.allowsAccept(frontmostBundleID: "com.apple.mail", suggestionBundleID: "com.apple.Notes"))
+        #expect(!rules.allowsAccept(frontmostBundleID: nil, suggestionBundleID: nil))
+        let off = LiveCorrectionAppRules(overrides: ["com.apple.notes": false])
+        #expect(!off.allowsAccept(frontmostBundleID: "com.apple.Notes", suggestionBundleID: "com.apple.Notes"))
+    }
 }
