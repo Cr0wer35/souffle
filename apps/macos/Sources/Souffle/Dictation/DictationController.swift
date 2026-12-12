@@ -24,6 +24,12 @@ final class DictationController {
     /// Capture préparée à l'appui, ou raison du refus, en attente de confirmation.
     private var session: DictationSession?
     private var refusal: DictationSession.Refusal?
+    /// Dictées terminées encore en traitement (transcription, mise en forme, collage).
+    private var sessionsInProcessing = 0
+    private var isActive = false
+
+    /// Vrai de l'appui sur fn jusqu'au collage (ou à l'abandon), faux ensuite. Appelé seulement quand cela change.
+    var onActiveChanged: ((Bool) -> Void)?
 
     init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
         pipeline = DictationPipeline(history: history, progress: progress)
@@ -86,6 +92,7 @@ final class DictationController {
             session = started
             pill.model.resetLevels()
             Log.dictation.info("Dictation prepared")
+            publishActivity()
         case .failure(let reason):
             refusal = reason
         }
@@ -176,6 +183,7 @@ final class DictationController {
         session.discard()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
+        publishActivity()
     }
 
     /// Fin de la parole : on traite ce qui a été dit.
@@ -190,7 +198,12 @@ final class DictationController {
         self.session = nil
         session.stopCapture()
         pill.show(.processing)
+        sessionsInProcessing += 1
         Task { @MainActor in
+            defer {
+                sessionsInProcessing -= 1
+                publishActivity()
+            }
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
             guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()
@@ -200,6 +213,13 @@ final class DictationController {
             session.sendRemainingAudio()
             show(await pipeline.process(session))
         }
+    }
+
+    private func publishActivity() {
+        let active = session != nil || sessionsInProcessing > 0
+        guard active != isActive else { return }
+        isActive = active
+        onActiveChanged?(active)
     }
 
     private func show(_ outcome: DictationPipeline.Outcome) {

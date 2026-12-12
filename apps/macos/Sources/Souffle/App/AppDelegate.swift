@@ -13,7 +13,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
-    // Correction en direct, phase 1 : seulement la porte des touches. Rien n'existe si le réglage est désactivé.
+    // Correction en direct. Rien n'existe si le réglage est désactivé.
+    private var liveCorrection: LiveCorrectionController?
+    private var liveCorrectionStatusItem: NSMenuItem?
     private var keyObserver: LiveCorrectionKeyObserver?
     private var acceptTap: AcceptKeyTap?
     private var tapStatsTimer: Timer?
@@ -32,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
+        if let liveCorrection {
+            controller.onActiveChanged = { [weak liveCorrection] active in liveCorrection?.dictationActiveChanged(active) }
+        }
         controller.start()
         self.controller = controller
 
@@ -43,6 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller?.stop()
+        liveCorrection?.stop()
         acceptTap?.stop()
         keyObserver?.stop()
     }
@@ -66,6 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Configuration guidée…", action: #selector(openOnboarding), keyEquivalent: "").target = self
         if let keyTapMenuItem {
             menu.addItem(.separator())
+            if let liveCorrectionStatusItem { menu.addItem(liveCorrectionStatusItem) }
             menu.addItem(keyTapMenuItem)
         }
         #if LIVE_CORRECTION_PROBE
@@ -94,11 +101,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Le tap n'est créé qu'au premier armement ; avec la touche Tab coupée, il n'est jamais créé.
     private func startLiveCorrectionKeyGate() {
         guard Preferences.liveCorrectionEnabled else { return }
+        let liveCorrection = LiveCorrectionController()
+        liveCorrection.onStatusChanged = { [weak self] status in self?.showLiveCorrectionStatus(status) }
+        liveCorrection.start()
+        self.liveCorrection = liveCorrection
         let observer = LiveCorrectionKeyObserver(
-            onKeystroke: { _ in },
+            onKeystroke: { [weak liveCorrection] time in liveCorrection?.keystroke(at: time) },
+            // Phase 3 : le geste applique la correction. Pour l'instant, il est seulement journalisé.
             onAcceptGesture: { _ in Log.liveCorrection.info("correction accept gesture=option") },
-            onDismiss: { _ in },
-            onFocusMoved: { _ in }
+            onDismiss: { [weak liveCorrection] _ in liveCorrection?.dismiss() },
+            onFocusMoved: { [weak liveCorrection] _ in liveCorrection?.focusMoved() }
         )
         observer.wasArmed = { [weak self] time in self?.acceptTap?.wasArmed(atSeconds: time) ?? false }
         observer.start()
@@ -106,6 +118,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Preferences.liveCorrectionKeyTapDisabled {
             acceptTap = makeAcceptTap()
         }
+        liveCorrectionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+        liveCorrectionStatusItem?.isEnabled = false
+        liveCorrectionStatusItem?.isHidden = true
         keyTapMenuItem = NSMenuItem(title: "", action: #selector(toggleAcceptTap), keyEquivalent: "")
         keyTapMenuItem?.target = self
         updateKeyTapMenuItem()
@@ -176,6 +191,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyTapMenuItem?.title = acceptTap == nil
             ? "Touche Tab coupée — réactiver"
             : "Couper la touche Tab de la correction en direct"
+        liveCorrection?.acceptHint = acceptTap == nil ? .rightOption : .tab
+    }
+
+    /// Après trois échecs de suite : la clé refusée ou le réseau absent, jusqu'à la prochaine réponse.
+    private func showLiveCorrectionStatus(_ status: LiveCorrectionController.Status?) {
+        liveCorrectionStatusItem?.title = status?.menuTitle ?? ""
+        liveCorrectionStatusItem?.isHidden = status == nil
     }
 
     /// Comptes seulement, toutes les 10 s tant que le tap existe.
