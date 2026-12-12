@@ -56,6 +56,7 @@ final class HomeModel {
     let progress: ProgressStore
     let historyBrowser = HistoryBrowser()
     let keys: APIKeysForm
+    let account: AccountModel
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -110,10 +111,11 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, account: AccountModel) {
         self.history = history
         self.progress = progress
         self.keys = keys
+        self.account = account
     }
 
     var stats: DictationStats {

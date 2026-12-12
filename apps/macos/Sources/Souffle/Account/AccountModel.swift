@@ -1,0 +1,240 @@
+import Foundation
+import Observation
+import SouffleCore
+
+/// État du compte Souffle, montré dans Réglages › Compte. Une seule instance, partagée par l'app.
+/// Ne lit ni le Trousseau ni le réseau à sa création : `restore()` le fait au lancement.
+@MainActor
+@Observable
+final class AccountModel {
+    enum Phase: Equatable {
+        case signedOut
+        /// « Recevoir le lien » envoyé, réponse attendue.
+        case sendingLink(email: String)
+        /// Le lien et le code sont partis vers cette adresse : le champ du code s'affiche.
+        case linkSent(email: String)
+        /// Lien ou code en cours d'échange contre une session. `sentTo` : l'adresse saisie ici, s'il y en a une
+        /// (un lien ouvert depuis un autre lancement n'en a pas).
+        case openingSession(sentTo: String?)
+        /// Une session est gardée ; le compte est en cours de lecture.
+        case restoring
+        /// Une session est gardée mais le serveur n'a pas pu être joint : l'adresse n'est pas connue.
+        case unreachable
+        case signedIn(Account)
+        /// Déconnexion ou suppression en cours.
+        case leaving(Account)
+    }
+
+    private(set) var phase: Phase = .signedOut
+    /// Saisie de l'adresse.
+    var email = ""
+    /// Saisie du code : 6 chiffres au plus, le reste est retiré à la frappe ou au collage.
+    var code = "" {
+        didSet {
+            let digits = SignInCode.digits(code)
+            if digits != code { code = digits }
+        }
+    }
+    /// Le dernier échec, en français, affiché sous le champ.
+    private(set) var error: String?
+    /// Confirmation de « Supprimer mon compte » ouverte.
+    var confirmsDeletion = false
+
+    @ObservationIgnored private let client: AccountClient
+
+    init(client: AccountClient) {
+        self.client = client
+    }
+
+    var canSendLink: Bool {
+        email.contains("@") && !isBusy
+    }
+
+    var canSubmitCode: Bool {
+        if case .linkSent = phase { return SignInCode.isComplete(code) }
+        return false
+    }
+
+    private var isBusy: Bool {
+        switch phase {
+        case .sendingLink, .openingSession, .restoring, .leaving: true
+        case .signedOut, .linkSent, .unreachable, .signedIn: false
+        }
+    }
+
+    // MARK: - Connexion
+
+    /// Au lancement : une session gardée est vérifiée auprès du serveur, qui donne l'adresse du compte.
+    func restore() {
+        guard phase == .signedOut || phase == .unreachable, Credentials.session != nil else { return }
+        phase = .restoring
+        error = nil
+        Task { await readAccount() }
+    }
+
+    /// « Réessayer » quand le serveur n'a pas pu être joint.
+    func retry() {
+        guard phase == .unreachable else { return }
+        restore()
+    }
+
+    func sendLink() {
+        let address = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSendLink else { return }
+        send(to: address, back: .signedOut)
+    }
+
+    /// « Recevoir un nouveau lien » : un nouvel e-mail, dont seul le code sera valable.
+    func resendLink() {
+        guard case .linkSent(let address) = phase else { return }
+        send(to: address, back: phase)
+    }
+
+    /// « Changer d'adresse » : retour à la saisie, l'adresse gardée pour la corriger.
+    func changeEmail() {
+        guard case .linkSent(let address) = phase else { return }
+        email = address
+        code = ""
+        error = nil
+        phase = .signedOut
+    }
+
+    func submitCode() {
+        guard canSubmitCode, case .linkSent(let address) = phase else { return }
+        open(.code(email: address, code: code), sentTo: address)
+    }
+
+    /// `souffle://signin?token=…` ouvert depuis l'e-mail. Ignoré si un compte est déjà connecté ou en cours.
+    func open(_ link: SignInLink) {
+        switch phase {
+        case .signedOut:
+            open(.link(token: link.token), sentTo: nil)
+        case .linkSent(let address):
+            open(.link(token: link.token), sentTo: address)
+        case .sendingLink, .openingSession, .restoring, .unreachable, .signedIn, .leaving:
+            Log.account.notice("Sign-in link ignored: an account is already signed in or busy")
+        }
+    }
+
+    /// `back` : où revenir si l'envoi échoue (la saisie de l'adresse, ou le code d'un envoi précédent).
+    private func send(to address: String, back: Phase) {
+        phase = .sendingLink(email: address)
+        error = nil
+        Task {
+            do throws(SouffleAPIError) {
+                try await client.requestLink(email: address)
+                code = ""
+                phase = .linkSent(email: address)
+            } catch {
+                email = address
+                fail(error, back: back, action: "Sign-in link request")
+            }
+        }
+    }
+
+    private func open(_ proof: SignInProof, sentTo address: String?) {
+        let back: Phase = address.map { .linkSent(email: $0) } ?? .signedOut
+        phase = .openingSession(sentTo: address)
+        error = nil
+        Task {
+            do throws(SouffleAPIError) {
+                let response = try await client.openSession(proof)
+                guard Credentials.setSession(response.session) else {
+                    // Session ouverte mais impossible à garder : on la ferme plutôt que de la laisser valable.
+                    try? await client.signOut(session: response.session)
+                    phase = back
+                    error = "Impossible d’enregistrer la connexion dans le Trousseau. Réessayez."
+                    return
+                }
+                email = ""
+                code = ""
+                phase = .signedIn(response.account)
+                Log.account.info("Signed in")
+            } catch {
+                fail(error, back: back, action: "Session opening")
+            }
+        }
+    }
+
+    private func readAccount() async {
+        guard let session = Credentials.session else {
+            phase = .signedOut
+            return
+        }
+        do throws(SouffleAPIError) {
+            phase = .signedIn(try await client.account(session: session))
+        } catch .signedOut {
+            forgetSession()
+            fail(.signedOut, back: .signedOut, action: "Account read")
+        } catch {
+            fail(error, back: .unreachable, action: "Account read")
+        }
+    }
+
+    // MARK: - Déconnexion, suppression
+
+    /// La session est oubliée sur ce Mac même si le serveur ne répond pas : se déconnecter marche toujours.
+    func signOut() {
+        guard let session = Credentials.session else { return }
+        switch phase {
+        case .signedIn(let account): phase = .leaving(account)
+        case .unreachable: break
+        case .signedOut, .sendingLink, .linkSent, .openingSession, .restoring, .leaving: return
+        }
+        error = nil
+        Task {
+            do throws(SouffleAPIError) {
+                try await client.signOut(session: session)
+            } catch {
+                Log.account.error("Sign-out not confirmed by the server: \(error.rawValue, privacy: .public)")
+            }
+            forgetSession()
+            phase = .signedOut
+            Log.account.info("Signed out")
+        }
+    }
+
+    /// Après confirmation. Le compte n'est oublié ici qu'une fois effacé du serveur.
+    func deleteAccount() {
+        confirmsDeletion = false
+        guard case .signedIn(let account) = phase, let session = Credentials.session else { return }
+        phase = .leaving(account)
+        error = nil
+        Task {
+            do throws(SouffleAPIError) {
+                try await client.deleteAccount(session: session)
+                forgetSession()
+                phase = .signedOut
+                Log.account.info("Account deleted")
+            } catch .signedOut {
+                forgetSession()
+                fail(.signedOut, back: .signedOut, action: "Account deletion")
+            } catch {
+                fail(error, back: .signedIn(account), action: "Account deletion")
+            }
+        }
+    }
+
+    private func forgetSession() {
+        if !Credentials.setSession(nil) {
+            Log.account.error("Session could not be removed from the Keychain")
+        }
+    }
+
+    /// Le code d'erreur va dans le journal (jamais l'adresse, le jeton ni le code saisi), la phrase sous le champ.
+    private func fail(_ failure: SouffleAPIError, back: Phase, action: String) {
+        Log.account.error("\(action, privacy: .public) failed: \(failure.rawValue, privacy: .public)")
+        phase = back
+        error = failure.message
+    }
+
+    // MARK: - Rendu des écrans
+
+    /// Outil de développement (`--render-screens`) : un état donné, sans réseau ni Trousseau.
+    func showForRendering(_ phase: Phase, email: String = "", code: String = "", error: String? = nil) {
+        self.phase = phase
+        self.email = email
+        self.code = code
+        self.error = error
+    }
+}

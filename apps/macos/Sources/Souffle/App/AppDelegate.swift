@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 import SouffleStorage
 
 @MainActor
@@ -12,8 +13,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Une seule saisie des clés pour l'onboarding et les Réglages : l'une ne réécrit jamais une clé
     /// changée dans l'autre. Créée au premier usage, après `Credentials.preload()`.
     private lazy var keys = APIKeysForm()
+    /// Le compte Souffle ; créé au premier usage, qui peut être un lien `souffle://` ouvert au lancement.
+    private lazy var account = AccountModel(client: SouffleServer.accountClient())
     private lazy var onboardingWindow = OnboardingWindowController(keys: keys)
-    private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
+    private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys, account: account) { [weak self] in
         self?.onboardingWindow.show()
     }
     /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
@@ -35,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
         Credentials.preload()
+        account.restore()
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
         let accepted = searchHotKey.register(.stored)
@@ -74,6 +78,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reply.send()
         }
         return .terminateLater
+    }
+
+    /// `souffle://signin?token=…`, ouvert par la page du lien reçu par e-mail : la connexion se fait, et les
+    /// Réglages s'ouvrent pour la montrer. L'adresse elle-même n'est jamais journalisée (elle porte le jeton).
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            guard let link = SignInLink(url: url) else {
+                Log.account.notice("Ignored an address Souffle does not handle")
+                continue
+            }
+            account.open(link)
+            NSApp.activate()
+            homeWindow.show(.settings)
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {

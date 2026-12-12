@@ -23,7 +23,11 @@ enum ScreenRenderer {
 
         let progress = ProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
                                      seed: history.records)
-        let home = HomeModel(history: history, progress: progress, keys: keys)
+        // Adresse qui ne se résout jamais : le rendu ne fait aucun appel, il pose les états à la main.
+        let account = AccountModel(client: AccountClient(api: SouffleAPIRequest(baseURL: SouffleAPIRequest.releaseBaseURL,
+                                                                                 appVersion: "0.0.0"),
+                                                         deviceName: "Mac"))
+        let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
         home.animatesReveal = false
         for tab in HomeModel.Tab.allCases {
             home.tab = tab
@@ -57,12 +61,40 @@ enum ScreenRenderer {
         home.hoveredActivityDay = DayKey(Date(), calendar: .current)
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
         home.hoveredActivityDay = nil
+        try renderAccount(account, to: directory)
         try renderPalette(history: history, to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
+    }
+
+    /// Réglages › Compte dans chacun de ses états. Les champs de saisie sont des vues AppKit : ImageRenderer les
+    /// laisse vides.
+    private static func renderAccount(_ account: AccountModel, to directory: URL) throws {
+        let sample = Account(email: "claire@exemple.fr", trialEndsAt: Date(timeIntervalSince1970: 1_798_365_600), plan: "trial")
+        let states: [(String, AccountModel.Phase, String, String, SouffleAPIError?)] = [
+            ("signed-out", .signedOut, "", "", nil),
+            ("signed-out-error", .signedOut, "claire@exemple.fr", "", .offline),
+            ("sending", .sendingLink(email: "claire@exemple.fr"), "claire@exemple.fr", "", nil),
+            ("link-sent", .linkSent(email: "claire@exemple.fr"), "", "123", nil),
+            ("link-sent-wrong-code", .linkSent(email: "claire@exemple.fr"), "", "123456", .invalidCode),
+            ("link-sent-locked", .linkSent(email: "claire@exemple.fr"), "", "123456", .invalidLink),
+            ("checking-code", .openingSession(sentTo: "claire@exemple.fr"), "", "123456", nil),
+            ("opening-link", .openingSession(sentTo: nil), "", "", nil),
+            ("unreachable", .unreachable, "", "", .offline),
+            ("signed-in", .signedIn(sample), "", "", nil),
+            ("signed-in-friend", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "friend")), "", "", nil),
+            ("leaving", .leaving(sample), "", "", nil),
+            ("delete-failed", .signedIn(sample), "", "", .upstreamUnavailable),
+        ]
+        for (name, phase, email, code, error) in states {
+            account.showForRendering(phase, email: email, code: code, error: error?.message)
+            try write(AccountSection(model: account).frame(width: 640).padding(40).background(Color.white),
+                      name: "account-\(name)", to: directory)
+        }
+        account.showForRendering(.signedOut)
     }
 
     /// La recherche partout dans ses trois états : à l'ouverture, avec des résultats, sans rien trouvé.
