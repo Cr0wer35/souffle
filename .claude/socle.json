@@ -41,6 +41,7 @@
         "src/auth/**",
         "src/relay/**",
         "src/usage/**",
+        "src/admin/**",
         "migrations/**"
       ]
     }
