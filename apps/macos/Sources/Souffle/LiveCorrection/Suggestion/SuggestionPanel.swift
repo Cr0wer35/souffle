@@ -25,7 +25,8 @@ final class SuggestionPanel {
         )
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        panel.hasShadow = true
+        // L'ombre est dessinée par la carte elle-même.
+        panel.hasShadow = false
         panel.level = .statusBar
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
@@ -35,18 +36,22 @@ final class SuggestionPanel {
         panel.contentView = hosting.view
     }
 
-    /// Taille que prendra le panneau pour cette suggestion : à donner à `GhostPlacement` avant `show`.
+    /// Taille de la carte pour cette suggestion, sans la marge de son ombre : à donner à `GhostPlacement` avant `show`.
     func size(for suggestion: LiveCorrectionMachine.Suggestion) -> CGSize {
-        measure(content(for: suggestion))
+        let size = measure(content(for: suggestion))
+        let margin = 2 * SuggestionView.shadowMargin
+        return CGSize(width: size.width - margin, height: size.height - margin)
     }
 
+    /// `origin` : coin bas gauche de la carte ; la fenêtre déborde de la marge de l'ombre.
     func show(_ suggestion: LiveCorrectionMachine.Suggestion, at origin: CGPoint) {
         present(content(for: suggestion), at: origin)
     }
 
     /// Un court avis là où était la dernière suggestion, le temps de `duration`, sauf si autre chose le remplace.
     func flash(_ message: String, for duration: Duration) {
-        present(.notice(message), at: panel.frame.origin)
+        let margin = SuggestionView.shadowMargin
+        present(.notice(message), at: CGPoint(x: panel.frame.minX + margin, y: panel.frame.minY + margin))
         noticeCount += 1
         let notice = noticeCount
         Task { @MainActor [weak self] in
@@ -66,7 +71,9 @@ final class SuggestionPanel {
     }
 
     private func present(_ content: SuggestionView.Content, at origin: CGPoint) {
-        panel.setFrame(NSRect(origin: origin, size: measure(content)), display: true)
+        let margin = SuggestionView.shadowMargin
+        panel.setFrame(NSRect(origin: CGPoint(x: origin.x - margin, y: origin.y - margin), size: measure(content)),
+                       display: true)
         // « Réduire les animations » : le panneau apparaît d'un coup.
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             panel.alphaValue = 1
@@ -82,7 +89,7 @@ final class SuggestionPanel {
     }
 
     private func content(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView.Content {
-        .suggestion(corrected: suggestion.corrected, highlights: suggestion.diff.highlights, hint: acceptHint)
+        .suggestion(original: suggestion.block.text, changes: suggestion.diff.changes, hint: acceptHint)
     }
 }
 
