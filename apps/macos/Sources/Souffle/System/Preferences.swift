@@ -10,6 +10,12 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
+    /// Prise de notes des réunions (expérimental). Éteinte par défaut : rien ne démarre, rien n'est créé sur disque.
+    /// Allumée pour l'instant par `defaults write com.cr0wer35.souffle notetakerEnabled -bool true` (Réglages en Phase 8).
+    static var notetakerEnabled: Bool {
+        UserDefaults.standard.bool(forKey: "notetakerEnabled")
+    }
+
     /// Code langue ISO, ou chaîne vide pour la détection automatique.
     static var languageCode: String {
         get { UserDefaults.standard.string(forKey: "languageCode") ?? "fr" }

@@ -1,4 +1,6 @@
 import AppKit
+import SouffleCore
+import SouffleStorage
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -12,6 +14,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// changée dans l'autre. Créée au premier usage, après `Credentials.preload()`.
     private lazy var keys = APIKeysForm()
     private lazy var onboardingWindow = OnboardingWindowController(keys: keys)
+    /// Prise de notes des réunions : créée seulement quand le drapeau est allumé.
+    private var recorder: MeetingRecorder?
+    private var recordingPanel: RecordingPanel?
+    private weak var recordItem: NSMenuItem?
+    /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
+    private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
@@ -22,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
         Credentials.preload()
+        if Preferences.notetakerEnabled { setUpMeetings() }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
@@ -65,6 +74,75 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = item
     }
 
+    // MARK: - Réunions (drapeau `notetakerEnabled`)
+
+    private func setUpMeetings() {
+        let recorder = MeetingRecorder(makeStore: { [unowned self] in try self.openMeetingStore() }, makeTranscriber: {
+            ScribeLiveSession(apiKey: Credentials.get(.transcription) ?? "",
+                              languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
+                              keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
+        })
+        let panel = RecordingPanel()
+        panel.follow(recorder)
+        self.recorder = recorder
+        recordingPanel = panel
+
+        if let menu = statusItem?.menu {
+            let item = NSMenuItem(title: Self.recordTitle(recording: false), action: #selector(toggleRecording), keyEquivalent: "")
+            item.target = self
+            menu.insertItem(item, at: 2)
+            menu.insertItem(.separator(), at: 3)
+            recordItem = item
+        }
+        followRecorderInMenuBar()
+        markInterruptedRecordings()
+    }
+
+    private func openMeetingStore() throws -> SQLiteMeetingStore {
+        if let meetingStore { return meetingStore }
+        let store = try SQLiteMeetingStore(fileURL: HistoryStore.defaultDirectory.appendingPathComponent("souffle.db"))
+        meetingStore = store
+        return store
+    }
+
+    /// Une réunion restée « en cours » au lancement a été coupée par un plantage ou un arrêt forcé.
+    private func markInterruptedRecordings() {
+        Task {
+            do {
+                let count = try await openMeetingStore().markInterruptedRecordings()
+                if count > 0 { Log.meetings.notice("\(count, privacy: .public) recordings marked interrupted at launch") }
+            } catch {
+                Log.meetings.error("Meeting store unavailable at launch: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    @objc private func toggleRecording() {
+        guard let recorder else { return }
+        if recorder.isRecording {
+            recorder.stop()
+        } else if Credentials.get(.transcription)?.isEmpty == false {
+            recorder.start(platform: nil)
+        } else {
+            openSettings() // sans clé ElevenLabs, rien ne serait transcrit
+        }
+    }
+
+    /// Point rouge dans la barre des menus pendant que le son est capté.
+    private func followRecorderInMenuBar() {
+        guard let recorder else { return }
+        withObservationTracking {
+            let capturing = recorder.status == .recording || recorder.status == .reconnecting
+            statusItem?.button?.image = capturing ? LogoImage.menuBarRecording() : LogoImage.menuBarTemplate()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.followRecorderInMenuBar() }
+        }
+    }
+
+    private static func recordTitle(recording: Bool) -> String {
+        recording ? "Arrêter l’enregistrement" : "Enregistrer une réunion"
+    }
+
     private static var holdHint: String {
         "Maintenez \(Preferences.dictationKey.label) pour dicter"
     }
@@ -97,5 +175,6 @@ extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
+        recordItem?.title = Self.recordTitle(recording: recorder?.isRecording ?? false)
     }
 }

@@ -58,7 +58,7 @@ final class MeetingRecorder {
             store = try makeStore()
         } catch {
             Log.meetings.error("Meeting store unavailable: \(error.localizedDescription, privacy: .public)")
-            show(.stopped(reason: "réunions illisibles"))
+            show(.stopped(reason: "Réunions illisibles"))
             return
         }
         let now = Self.now
@@ -117,7 +117,7 @@ final class MeetingRecorder {
         ticker?.cancel()
         ticker = nil
         let outcome: Outcome = meetingStatus == .interrupted
-            ? .stopped(reason: meeting.failureReason ?? "source perdue")
+            ? .stopped(reason: meeting.failureReason ?? "Source perdue")
             : .saved
         Task {
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
@@ -162,7 +162,7 @@ final class MeetingRecorder {
         let microphoneFeed = span.feeds[.microphone]
         do {
             try span.microphone.start(onChunk: { microphoneFeed?.yield($0.pcm) }, onFailure: { [weak self] in
-                Task { @MainActor in self?.lose(.microphone, of: meeting, reason: "micro perdu") }
+                Task { @MainActor in self?.lose(.microphone, of: meeting, reason: "Micro perdu") }
             })
         } catch {
             let reason = error.localizedDescription
@@ -175,7 +175,7 @@ final class MeetingRecorder {
                 Task { @MainActor in self?.systemAudioFailed(failure, of: meeting) }
             })
         } catch {
-            Task { @MainActor [weak self] in self?.lose(.system, of: meeting, reason: "son du Mac indisponible sur ce macOS") }
+            Task { @MainActor [weak self] in self?.lose(.system, of: meeting, reason: "Son du Mac indisponible sur ce macOS") }
         }
     }
 
@@ -185,7 +185,7 @@ final class MeetingRecorder {
             // Permission probablement refusée (T2) : la réunion continue avec le micro ; les Réglages le diront (Phase 8).
             Log.meetings.error("System audio silent while audio plays")
         case .unavailableOnThisMacOS, .tapCreationFailed, .deviceLost:
-            lose(.system, of: meeting, reason: "son du Mac perdu")
+            lose(.system, of: meeting, reason: "Son du Mac perdu")
         }
     }
 

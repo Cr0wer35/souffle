@@ -14,6 +14,21 @@ enum LogoImage {
         return image
     }
 
+    /// Pendant l'enregistrement d'une réunion : la même icône, avec un point rouge. Pas un modèle (le rouge doit
+    /// rester rouge) : la capsule prend la couleur du texte du thème au moment du dessin.
+    static func menuBarRecording() -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
+            let scale = rect.height / grid.height
+            let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: 0)
+            drawMark(origin: origin, scale: scale, body: .labelColor, eyes: .clear, eyeScale: 1.35)
+            NSColor.systemRed.setFill()
+            NSBezierPath(ovalIn: NSRect(x: rect.maxX - 7, y: rect.maxY - 7, width: 7, height: 7)).fill()
+            return true
+        }
+        image.isTemplate = false
+        return image
+    }
+
     /// Icône d'app : fond clair (blanc vers citron très pâle), le curseur citron debout, son ombre au sol.
     static func appIcon(size: CGFloat = 512) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in

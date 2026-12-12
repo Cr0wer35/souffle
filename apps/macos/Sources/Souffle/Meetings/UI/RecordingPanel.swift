@@ -38,6 +38,40 @@ final class RecordingPanel {
         followModel()
     }
 
+    /// Montre la languette pendant un enregistrement, avec son état et son temps, et relie ses boutons.
+    func follow(_ recorder: MeetingRecorder) {
+        model.onPause = { [weak recorder] in recorder?.pause() }
+        model.onResume = { [weak recorder] in recorder?.resume() }
+        model.onStop = { [weak recorder] in recorder?.stop() }
+        observe(recorder)
+    }
+
+    private func observe(_ recorder: MeetingRecorder) {
+        withObservationTracking {
+            apply(recorder.status, recordedSeconds: recorder.recordedSeconds)
+        } onChange: { [weak self, weak recorder] in
+            Task { @MainActor in
+                guard let self, let recorder else { return }
+                self.observe(recorder)
+            }
+        }
+    }
+
+    private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double) {
+        model.recordedSeconds = recordedSeconds
+        switch status {
+        case .idle:
+            hide()
+            return
+        case .recording: model.phase = .recording
+        case .reconnecting: model.phase = .reconnecting
+        case .paused: model.phase = .paused
+        case .finished(.saved): model.phase = .saved
+        case .finished(.stopped(let reason)): model.phase = .stopped(reason: reason)
+        }
+        if !panel.isVisible { show() }
+    }
+
     func show() {
         let mouse = NSEvent.mouseLocation
         screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
