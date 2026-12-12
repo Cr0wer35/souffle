@@ -241,3 +241,29 @@ struct ActivityCalendarTests {
         #expect(zip(days, days.dropFirst()).allSatisfy { $1.previous(calendar: paris) == $0 })
     }
 }
+
+@Suite("Usage by style")
+struct UsageByStyleTests {
+    @Test("Nothing counted gives no share")
+    func empty() {
+        #expect(UsageByStyle(counts: [:]).shares.isEmpty)
+        #expect(UsageByStyle(counts: [.mail: 0]).shares.isEmpty)
+    }
+
+    @Test("Shares are sorted by use, ties by name, and zero counts are left out")
+    func sorted() {
+        let usage = UsageByStyle(counts: [.technical: 2, .message: 1, .mail: 1, .document: 0])
+        #expect(usage.shares.map(\.style) == [.technical, .mail, .message])
+        #expect(usage.shares.map(\.count) == [2, 1, 1])
+        #expect(usage.shares.map(\.percent) == [50, 25, 25])
+    }
+
+    @Test("Rounded percentages add up to exactly 100")
+    func roundsTo100() {
+        #expect(UsageByStyle(counts: [.document: 1, .mail: 1, .message: 1]).shares.map(\.percent) == [34, 33, 33])
+        #expect(UsageByStyle(counts: [.technical: 2, .message: 1]).shares.map(\.percent) == [67, 33])
+        #expect(UsageByStyle(counts: [.neutral: 7]).shares.map(\.percent) == [100])
+        let uneven: [AppStyle: Int] = [.technical: 997, .message: 1, .mail: 1, .document: 1, .neutral: 3]
+        #expect(UsageByStyle(counts: uneven).shares.map(\.percent).reduce(0, +) == 100)
+    }
+}
