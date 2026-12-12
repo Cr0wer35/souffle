@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 use time::OffsetDateTime;
 
+use crate::admin::error::AdminError;
 use crate::auth::error::AuthError;
 use crate::relay::error::RelayError;
 use crate::usage::quota::Refusal;
@@ -21,6 +22,8 @@ pub enum ErrorCode {
     SignedOut,
     UpgradeRequired,
     UpstreamUnavailable,
+    /// Signed in, but not allowed: only the admin routes answer it.
+    Forbidden,
     TrialOver,
     /// The body also carries `resets_at`, the next midnight in Europe/Paris.
     DailyLimitReached {
@@ -40,6 +43,7 @@ impl ErrorCode {
             Self::SignedOut => "signed_out",
             Self::UpgradeRequired => "upgrade_required",
             Self::UpstreamUnavailable => "upstream_unavailable",
+            Self::Forbidden => "forbidden",
             Self::TrialOver => "trial_over",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::Internal => "internal",
@@ -52,6 +56,7 @@ impl ErrorCode {
             Self::RateLimited | Self::DailyLimitReached { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
             Self::UpgradeRequired => StatusCode::UPGRADE_REQUIRED,
             Self::UpstreamUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -115,17 +120,20 @@ impl IntoResponse for ApiError {
 
 impl From<AuthError> for ApiError {
     fn from(error: AuthError) -> Self {
-        let code = match &error {
-            AuthError::InvalidRequest(_) => ErrorCode::InvalidRequest,
-            AuthError::InvalidLink => ErrorCode::InvalidLink,
-            AuthError::ExpiredLink => ErrorCode::ExpiredLink,
-            AuthError::InvalidCode => ErrorCode::InvalidCode,
-            AuthError::RateLimited => ErrorCode::RateLimited,
-            AuthError::SignedOut => ErrorCode::SignedOut,
-            AuthError::MailUnavailable(_) => ErrorCode::UpstreamUnavailable,
-            AuthError::Database(_) => ErrorCode::Internal,
-        };
-        Self::logged(code, &error)
+        Self::logged(auth_code(&error), &error)
+    }
+}
+
+fn auth_code(error: &AuthError) -> ErrorCode {
+    match error {
+        AuthError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+        AuthError::InvalidLink => ErrorCode::InvalidLink,
+        AuthError::ExpiredLink => ErrorCode::ExpiredLink,
+        AuthError::InvalidCode => ErrorCode::InvalidCode,
+        AuthError::RateLimited => ErrorCode::RateLimited,
+        AuthError::SignedOut => ErrorCode::SignedOut,
+        AuthError::MailUnavailable(_) => ErrorCode::UpstreamUnavailable,
+        AuthError::Database(_) => ErrorCode::Internal,
     }
 }
 
@@ -152,6 +160,24 @@ impl From<RelayError> for ApiError {
 }
 
 impl IntoResponse for RelayError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<AdminError> for ApiError {
+    fn from(error: AdminError) -> Self {
+        let code = match &error {
+            AdminError::Auth(error) => auth_code(error),
+            AdminError::Forbidden => ErrorCode::Forbidden,
+            AdminError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+            AdminError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for AdminError {
     fn into_response(self) -> Response {
         ApiError::from(self).into_response()
     }

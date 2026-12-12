@@ -144,3 +144,12 @@ impl TokenState {
         }
     }
 }
+
+/// Daily: deletes the tokens expired for more than a day. A link clicked a few hours late still finds its token
+/// and answers `expired_link`. Returns how many went.
+pub async fn purge_expired(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    let purged = sqlx::query!("DELETE FROM login_tokens WHERE expires_at < now() - interval '1 day'")
+        .execute(pool)
+        .await?;
+    Ok(purged.rows_affected())
+}

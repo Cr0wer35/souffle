@@ -22,6 +22,10 @@ pub struct Config {
     pub elevenlabs: UpstreamConfig,
     pub anthropic: UpstreamConfig,
     pub quotas: Limits,
+    /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`.
+    pub admin_emails: String,
+    /// Euros for one dollar, for the admin's estimated cost.
+    pub eur_per_usd: f64,
 }
 
 /// A provider the server relays to. Without a key the server still starts; its routes answer
@@ -68,6 +72,8 @@ impl Config {
             elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
             anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
             quotas: quotas()?,
+            admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
+            eur_per_usd: parsed("SOUFFLE_EUR_PER_USD", "0.86")?,
         })
     }
 }

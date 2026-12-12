@@ -131,6 +131,14 @@ pub fn cost_microdollars(model: &str, input_tokens: u64, output_tokens: u64) -> 
     cents.div_ceil(CENTS_PER_MICRODOLLAR_TOKEN)
 }
 
+/// ElevenLabs realtime transcription: 0.22 $ per hour, billed per second.
+const AUDIO_MICRODOLLARS_PER_HOUR: u64 = 220_000;
+
+/// Provider price of transcribed seconds in micro-dollars, rounded up.
+pub fn audio_cost_microdollars(seconds: u64) -> u64 {
+    seconds.saturating_mul(AUDIO_MICRODOLLARS_PER_HOUR).div_ceil(3600)
+}
+
 /// What `GET /v1/me` shows next to the account.
 #[derive(Debug, Serialize)]
 pub struct Summary {

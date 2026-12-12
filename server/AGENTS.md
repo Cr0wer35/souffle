@@ -55,6 +55,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   unknown plans (daily allowances), `expired` (`trial_over`), `friend` (no limit, set by hand:
   `UPDATE accounts SET plan = 'friend' WHERE email = '…'`).
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
+- `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
+  otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
 - `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind Caddy, which appends the client IP to `X-Forwarded-For`.
 
 ## Configuration
@@ -67,7 +69,9 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 `upstream_unavailable`; `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` default to the real APIs. Daily allowances (trial and `paid`):
 `SOUFFLE_DAILY_DICTATION_MINUTES` 60, `SOUFFLE_DAILY_MEETING_MINUTES` 180 (per meeting stream),
 `SOUFFLE_DAILY_TEXT_MICRODOLLARS` 500000 (text at Anthropic's price), `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` 300,
-`SOUFFLE_ACTIVE_MEETING_TOKENS` 3; a restart applies them, `GET /v1/me` shows them to the app.
+`SOUFFLE_ACTIVE_MEETING_TOKENS` 3; a restart applies them, `GET /v1/me` shows them to the app. Admin:
+`SOUFFLE_ADMIN_EMAILS` (comma-separated; empty, nobody is an admin), `SOUFFLE_EUR_PER_USD` 0.86 for the estimated
+cost of `/v1/admin/stats`.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 

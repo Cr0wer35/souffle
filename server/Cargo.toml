@@ -17,7 +17,7 @@ sha2 = "0.11.3"
 getrandom = "0.4.4"
 hex = "0.4.3"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
-time = { version = "0.3.55", features = ["serde", "formatting", "macros"] }
+time = { version = "0.3.55", features = ["serde", "formatting", "parsing", "macros"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 thiserror = "2.0.21"
 tracing = "0.1.44"

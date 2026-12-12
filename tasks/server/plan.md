@@ -87,6 +87,17 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   the day's budget before a call, not reserved, so what remains past the budget is 2 calls at their maximum cost: Opus
   with 16 000 output tokens is 0.32 $, plus its input, bounded by the 2 MB body (about 500 000 tokens, 2 $), so about
   4.60 $ once per account and day in the worst case (Claude for Mathis, 2026-12-12).
+- Admin access is a signed-in session whose e-mail is in `SOUFFLE_ADMIN_EMAILS` (comma-separated, configuration),
+  not a shared admin token: nothing new to leak or rotate, and an admin signs out like anyone (lead for Mathis,
+  2026-12-12). A signed-in account that is not an admin gets `forbidden` (403), a code only this route uses: the
+  app never calls it, and `signed_out` would wrongly tell it to sign in again (Claude, 2026-12-12, to confirm).
+- `/v1/admin/stats` reads only what exists: errors by code are the relay's statuses in `usage_events` (sign-in
+  errors are stored nowhere); audio counts `seconds_reported`, or `seconds_allowed` while unreported, as the quotas
+  do, so it is an upper bound; a deleted account leaves `accounts`, so "accounts created" can drop afterwards while
+  its usage stays, without account. Cost: ElevenLabs 0.22 $/h, Anthropic at the quota prices, converted at
+  `SOUFFLE_EUR_PER_USD` (Claude, 2026-12-12).
+- Expired sign-in tokens are purged once a day when they expired more than a day ago: a link clicked a few hours
+  late still answers `expired_link`, not `invalid_link` (Claude, 2026-12-12).
 
 ### Where data lives (analysis asked by Mathis, 2026-12-12)
 
@@ -281,17 +292,18 @@ Out of scope: taking payment (chantier `billing`).
 Services: server
 Sensitive: yes
 Structure: `server/deploy/` (compose with Caddy, `backup.sh`, `README.md` runbook), `server/src/admin/` (`stats.rs`
-read-only aggregates, behind an admin token in the environment).
-Interfaces: `GET /v1/admin/stats?from&to` → accounts created, active per day, trials started and ended, audio hours
-and tokens per day, estimated cost in €, errors by code; no e-mail in the answer except a count.
+read-only aggregates, for a signed-in account whose e-mail is in `SOUFFLE_ADMIN_EMAILS`).
+Interfaces: `GET /v1/admin/stats?from&to` (Europe/Paris days, both included) → accounts created, active per day,
+trials started and ended, audio hours and tokens per day, estimated cost in €, errors by code; numbers only, never an
+e-mail. Without a session `signed_out`; signed in but not an admin `forbidden` (403).
 - [ ] Runbook: first deploy, update (pull, `compose up -d`, migrations at start), restore from a dump (tested once).
 - [ ] Backups: nightly `pg_dump -Fc` kept 14 days on the VPS and copied off the VPS (target chosen by Mathis).
 - [ ] Spend caps set at the providers: Anthropic workspace limit, ElevenLabs alert; documented in the runbook.
 - [ ] The app's server URL becomes `https://<domain>` in release builds.
-- [ ] Purge of expired `login_tokens` (daily).
+- [x] Purge of expired `login_tokens` (daily).
 Verification: `curl https://<domain>/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
 no keys works through the VPS; a restore of last night's dump into a scratch database gives the same account count;
-`/v1/admin/stats` refuses without the admin token and answers with it.
+`/v1/admin/stats` refuses a session that is not an admin's and answers Mathis's.
 Out of scope: the back office screen (chantier `admin`), alerts and monitoring beyond the logs.
 
 ## Out of scope
@@ -313,3 +325,4 @@ nightly dump is for disaster recovery only (it loses what happened since). Signi
 - E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
 - The quota values (60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day, 300 tokens, 3 active meeting
   tokens; worst case about 30 $ per trial, see Decisions) are validated by Mathis before the deployment.
+- `SOUFFLE_EUR_PER_USD` defaults to 0.86, a rate Claude did not check: Mathis sets the current one in the VPS `.env`.

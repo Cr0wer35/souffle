@@ -1,5 +1,6 @@
 //! Souffle's API: wiring only.
 
+mod admin;
 mod auth;
 mod config;
 mod db;
@@ -11,6 +12,8 @@ mod usage;
 use std::net::SocketAddr;
 use std::sync::Arc;
 
+use admin::AdminState;
+use admin::access::Admins;
 use auth::AuthState;
 use auth::rate_limit::SignInLimits;
 use config::{Config, MailerConfig};
@@ -34,6 +37,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
 
+    let admins = Admins::parse(&config.admin_emails)
+        .map_err(|entry| format!("SOUFFLE_ADMIN_EMAILS: not an address: {entry}"))?;
+    let admin = AdminState {
+        pool: pool.clone(),
+        admins: Arc::new(admins),
+        eur_per_usd: config.eur_per_usd,
+    };
+    tokio::spawn(purge_sign_in_tokens_daily(pool.clone()));
     let quotas = Arc::new(config.quotas);
     let relay = RelayState {
         pool: pool.clone(),
@@ -58,7 +69,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.links_per_ip_per_hour,
         )),
     };
-    let app = http::router(auth, relay, minimum_version, config.trust_forwarded_for);
+    let app = http::router(auth, relay, admin, minimum_version, config.trust_forwarded_for);
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(address = %config.bind_addr, "listening");
@@ -88,6 +99,18 @@ fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
         tracing::warn!(provider, "no API key: its relay routes answer upstream_unavailable");
     }
     key
+}
+
+/// Once at start, then every 24 hours; a failure is logged and retried the next day.
+async fn purge_sign_in_tokens_daily(pool: sqlx::PgPool) {
+    let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
+    loop {
+        every_day.tick().await;
+        match auth::magic_link::purge_expired(&pool).await {
+            Ok(purged) => tracing::info!(purged, "expired sign-in tokens purged"),
+            Err(error) => tracing::error!(error = %error, "purge of expired sign-in tokens failed"),
+        }
+    }
 }
 
 async fn shutdown_signal() {

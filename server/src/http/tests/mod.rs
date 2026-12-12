@@ -1,6 +1,7 @@
 //! The API end to end through the router: a mailer that keeps what it would send, and a fake provider that
 //! records what the relay sends it.
 
+mod admin;
 mod auth;
 mod logs;
 mod quota;
@@ -22,6 +23,8 @@ use tower::ServiceExt;
 
 use super::router;
 use super::version::AppVersion;
+use crate::admin::AdminState;
+use crate::admin::access::Admins;
 use crate::auth::AuthState;
 use crate::auth::rate_limit::SignInLimits;
 use crate::email::{Email, MailError, Mailer};
@@ -32,6 +35,8 @@ use crate::usage::quota::Limits;
 use upstream::FakeUpstream;
 
 const VERSION: &str = "0.2.0";
+/// The admin of the tests, written with another case than the address that signs in.
+const ADMINS: &str = "Mathis@Example.FR, ";
 
 #[derive(Default)]
 struct RecordingMailer {
@@ -66,18 +71,22 @@ struct Answer {
 
 impl Api {
     async fn new(pool: PgPool) -> Self {
-        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Present).await
+        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Present, ADMINS).await
+    }
+
+    async fn with_admins(pool: PgPool, admins: &str) -> Self {
+        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Present, admins).await
     }
 
     async fn with_limits(pool: PgPool, limits: SignInLimits) -> Self {
-        Self::build(pool, limits, ProviderKeys::Present).await
+        Self::build(pool, limits, ProviderKeys::Present, ADMINS).await
     }
 
     async fn without_provider_keys(pool: PgPool) -> Self {
-        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Missing).await
+        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Missing, ADMINS).await
     }
 
-    async fn build(pool: PgPool, limits: SignInLimits, keys: ProviderKeys) -> Self {
+    async fn build(pool: PgPool, limits: SignInLimits, keys: ProviderKeys, admins: &str) -> Self {
         let upstream = FakeUpstream::start().await;
         let (elevenlabs_key, anthropic_key) = match keys {
             ProviderKeys::Present => (
@@ -94,6 +103,11 @@ impl Api {
             elevenlabs: Arc::new(ElevenLabs::new(upstream.base_url(), elevenlabs_key).unwrap()),
             anthropic: Arc::new(Anthropic::new(upstream.base_url(), anthropic_key).unwrap()),
         };
+        let admin = AdminState {
+            pool: pool.clone(),
+            admins: Arc::new(Admins::parse(admins).unwrap()),
+            eur_per_usd: 0.5,
+        };
         let mailer = Arc::new(RecordingMailer::default());
         let auth = AuthState {
             pool,
@@ -103,7 +117,8 @@ impl Api {
             quotas,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
-        let router = router(auth, relay, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
+        let router =
+            router(auth, relay, admin, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
         Self {
             router,
             mailer,
