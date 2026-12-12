@@ -315,7 +315,8 @@ public struct LiveCorrectionMachine: Sendable {
         return actions
     }
 
-    /// Fin de la suspension. La lecture suivante sert de point de départ : le texte dicté n'est jamais envoyé.
+    /// Fin de la suspension. La lecture suivante sert de point de départ : une dictée seule ne déclenche jamais de
+    /// requête. Si l'on tape ensuite dans le même paragraphe, il part en entier, dictée comprise.
     public mutating func resume(at time: Double) -> [Action] {
         guard state == .suspended else { return [] }
         debounce.takeNextReadAsBaseline()

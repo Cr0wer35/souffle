@@ -271,7 +271,8 @@ final class LiveCorrectionController {
         acceptGesture(.key(.for(dictationKey: Preferences.dictationKey)), swallowedAt: nil)
     }
 
-    /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ et ne part jamais.
+    /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ : il ne déclenche
+    /// jamais de requête à lui seul, mais un paragraphe où l'on tape ensuite part en entier, dictée comprise.
     func dictationActiveChanged(_ isActive: Bool) {
         isActive ? suspend(.dictation) : unsuspend(.dictation)
     }

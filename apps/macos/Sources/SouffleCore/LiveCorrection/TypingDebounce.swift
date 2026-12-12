@@ -20,7 +20,8 @@ struct TypingDebounce: Sendable {
         self.minNewWords = minNewWords
     }
 
-    /// La prochaine lecture sert seulement de point de départ : le texte dicté n'est jamais compté comme tapé.
+    /// La prochaine lecture sert seulement de point de départ : le texte dicté n'est jamais compté comme tapé (une
+    /// dictée seule ne déclenche pas de requête ; le paragraphe entier part si l'on y tape ensuite).
     mutating func takeNextReadAsBaseline() {
         nextReadIsBaseline = true
     }
