@@ -211,14 +211,14 @@ fieldID: Int) async -> [CGRect?]` (nil per range AX cannot place, all nil if the
 `UnderlineHover(onHover: (Int?) -> Void, onScroll: () -> Void)` with `start(rects:)`, `stop()`.
 - [x] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
   behaviour per mode, table-tested. Phases 2 and 3 are the `suggestion` mode.
-- [ ] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
+- [x] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
   applied in place (Phase 3's inserter), the changed words flash lime for one second, one ⌘Z undoes.
-- [ ] `discreet` (default): after the pause, each changed span gets a dotted lime underline drawn in Souffle's own
+- [x] `discreet` (default): after the pause, each changed span gets a dotted lime underline drawn in Souffle's own
   click-through overlay window, positioned with `AXBoundsForRange` per span (pure span list from `CorrectionDiff`,
   tested). Underlines vanish at the next keystroke, scroll, window move or app switch. Tab (the armed tap, as in
   Phase 3) or right ⌥ applies every change of the paragraph; hovering an underline (mouse position polled while
   underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
-- [ ] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
+- [x] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
   « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
 - [ ] Render: underlines and the hover card on a sample field, reviewed against the board.
 

@@ -3,8 +3,9 @@ import os
 import SouffleCore
 
 /// Fait tourner la correction en direct : donne à `LiveCorrectionMachine` la frappe, le focus, la dictée et le temps,
-/// et exécute ce qu'elle demande : lire le champ, demander une correction, montrer ou cacher la suggestion,
-/// armer le tap de Tab pendant qu'elle est montrée, l'appliquer, rendre un Tab avalé pour rien.
+/// et exécute ce qu'elle demande : lire le champ, demander une correction, montrer ou cacher la suggestion (carte, ou
+/// soulignements et carte au survol selon le mode), armer le tap de Tab pendant qu'elle est montrée, l'appliquer,
+/// faire briller les mots corrigés, rendre un Tab avalé pour rien.
 /// N'existe que si `liveCorrectionEnabled` est vrai.
 @MainActor
 final class LiveCorrectionController {
@@ -51,6 +52,15 @@ final class LiveCorrectionController {
         let caret: CGRect?
         let element: CGRect?
         let bundleID: String?
+        /// Le champ lu : les soulignements ne se placent que dans celui-ci.
+        let fieldID: Int?
+    }
+
+    /// Les mots soulignés de la suggestion montrée : de quoi poser la carte au survol.
+    private struct Underlined {
+        let spans: [CorrectionSpan]
+        /// Coordonnées d'accessibilité, pour placer la carte comme près du curseur.
+        let accessibilityRects: [CGRect?]
     }
 
     /// Une acceptation en cours d'application, de quoi l'annuler et la journaliser.
@@ -72,9 +82,17 @@ final class LiveCorrectionController {
         didSet { updateHint() }
     }
 
-    private var machine = LiveCorrectionMachine()
+    private var machine: LiveCorrectionMachine
     private let rules: LiveCorrectionAppRules
     private let panel = SuggestionPanel()
+    private let overlay = UnderlineOverlay()
+    private lazy var hover = UnderlineHover(
+        onHover: { [weak self] index in self?.hovered(index) },
+        onScroll: { [weak self] in self?.focusMoved() }
+    )
+    /// La suggestion à l'écran (ou en train d'y être placée) ; nil dès qu'elle est cachée.
+    private var showingToken: UInt64?
+    private var underlined: Underlined?
     private var tickTimer: Timer?
     private var activationObserver: NSObjectProtocol?
     private var request: Request?
@@ -84,8 +102,9 @@ final class LiveCorrectionController {
     /// Le geste de l'acceptation que la machine est en train de traiter.
     private var gesture = Gesture.option
 
-    init(rules: LiveCorrectionAppRules = LiveCorrectionAppRules()) {
+    init(rules: LiveCorrectionAppRules = LiveCorrectionAppRules(), mode: CorrectionMode = Preferences.liveCorrectionMode) {
         self.rules = rules
+        machine = LiveCorrectionMachine(mode: mode)
     }
 
     func start() {
@@ -125,8 +144,9 @@ final class LiveCorrectionController {
     }
 
     /// La touche de correction n'accepte que sans tap de Tab : un seul geste à la fois, celui que montre le panneau.
+    /// Sur demande, elle est le seul déclencheur : le tap n'y est jamais armé.
     func optionTapped() {
-        guard acceptTap == nil else { return }
+        guard acceptTap == nil || machine.mode == .onDemand else { return }
         acceptGesture(.option, swallowedAt: nil)
     }
 
@@ -159,7 +179,7 @@ final class LiveCorrectionController {
             case .request(let token, let block): startRequest(token: token, block: block)
             case .cancelRequest(let token): cancelRequest(token: token, outcome: cancelOutcome)
             case .show(let suggestion): show(suggestion)
-            case .hide: panel.hide()
+            case .hide: hide()
             case .arm(let until): acceptTap?.arm(untilNanos: UInt64(until * 1e9))
             case .disarm: acceptTap?.disarm()
             case .apply(let token, let edit, let expected, let cursorAfter):
@@ -168,8 +188,7 @@ final class LiveCorrectionController {
             case .copyFallback(let corrected): copyFallback(corrected)
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
-            // Mode sur demande : la machine du contrôleur est encore en mode suggestion, qui ne l'émet jamais.
-            case .flash: break
+            case .flash(let ranges): flash(ranges)
             }
         }
         updateTicking()
@@ -206,7 +225,7 @@ final class LiveCorrectionController {
         let field = field.flatMap { rules.isEnabled(bundleID: $0.snapshot.bundleID) ? $0 : nil }
         if let field {
             anchor = Anchor(token: token, caret: field.caretRect, element: field.elementFrame,
-                            bundleID: field.snapshot.bundleID)
+                            bundleID: field.snapshot.bundleID, fieldID: field.snapshot.fieldID)
         }
         execute(machine.fieldRead(field?.snapshot, token: token, at: Self.now))
     }
@@ -268,11 +287,95 @@ final class LiveCorrectionController {
 
     private func show(_ suggestion: LiveCorrectionMachine.Suggestion) {
         updateHint()
+        showingToken = suggestion.token
+        if machine.mode.showsAfterPlacement {
+            underline(suggestion)
+        } else {
+            showCard(suggestion)
+        }
+    }
+
+    private func showCard(_ suggestion: LiveCorrectionMachine.Suggestion) {
         let anchor = self.anchor?.token == suggestion.token ? self.anchor : nil
-        let screens = NSScreen.screens.map { GhostPlacement.ScreenFrame(frame: $0.frame, visibleFrame: $0.visibleFrame) }
         let origin = GhostPlacement.origin(panelSize: panel.size(for: suggestion), caret: anchor?.caret,
-                                           element: anchor?.element, screens: screens)
+                                           element: anchor?.element, screens: Self.screens)
         panel.show(suggestion, at: origin)
+    }
+
+    private func hide() {
+        showingToken = nil
+        underlined = nil
+        hover.stop()
+        overlay.hide()
+        panel.hide()
+    }
+
+    private static var screens: [GhostPlacement.ScreenFrame] {
+        NSScreen.screens.map { GhostPlacement.ScreenFrame(frame: $0.frame, visibleFrame: $0.visibleFrame) }
+    }
+
+    // MARK: - Soulignements
+
+    /// Mode « Discrète » : chaque mot à corriger est souligné là où il est. Si l'accessibilité ne sait en placer
+    /// aucun, la carte le remplace. Le tap ne s'arme qu'une fois l'un ou l'autre à l'écran.
+    private func underline(_ suggestion: LiveCorrectionMachine.Suggestion) {
+        let spans = CorrectionSpan.spans(of: suggestion)
+        let token = suggestion.token
+        let fieldID = anchor?.token == token ? anchor?.fieldID : nil
+        Task { [weak self] in
+            guard let self else { return }
+            let rects = await underlineRects(for: spans.map(\.range), fieldID: fieldID)
+            // Cachée entre-temps (frappe, clic, défilement, autre app) : rien à montrer.
+            guard showingToken == token else { return }
+            let screenRects = rects.map { $0.map(Self.screenRect) }
+            if screenRects.contains(where: { $0 != nil }) {
+                underlined = Underlined(spans: spans, accessibilityRects: rects)
+                overlay.show(screenRects)
+                hover.start(rects: screenRects)
+            } else {
+                showCard(suggestion)
+            }
+            execute(machine.shown(token: token, at: Self.now))
+        }
+    }
+
+    /// Même contrôle que la lecture : l'app au premier plan, prise dans le même tour du thread principal, doit être
+    /// permise ; le champ doit être celui qui a été lu.
+    private func underlineRects(for ranges: [Range<Int>], fieldID: Int?) async -> [CGRect?] {
+        let none = [CGRect?](repeating: nil, count: ranges.count)
+        guard let fieldID, rules.isEnabled(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
+            return none
+        }
+        return await FocusedTextReader.underlineRects(for: ranges, fieldID: fieldID)
+    }
+
+    private static func screenRect(_ accessibilityRect: CGRect) -> CGRect {
+        let primary = NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first
+        return CorrectionSpan.screenRect(fromAccessibility: accessibilityRect,
+                                         primaryScreenHeight: primary?.frame.maxY ?? 0)
+    }
+
+    /// La souris est sur un mot souligné : sa carte courte, posée comme la suggestion près du curseur.
+    private func hovered(_ index: Int?) {
+        guard let underlined, let index, underlined.spans.indices.contains(index) else {
+            panel.hide()
+            return
+        }
+        let span = underlined.spans[index]
+        updateHint()
+        let origin = GhostPlacement.origin(panelSize: panel.size(for: span), caret: underlined.accessibilityRects[index],
+                                           element: nil, screens: Self.screens)
+        panel.show(span, at: origin)
+    }
+
+    /// Mode sur demande, après le collage : les mots corrigés brillent une seconde, à leur place dans le champ.
+    private func flash(_ ranges: [Range<Int>]) {
+        let fieldID = anchor?.fieldID
+        Task { [weak self] in
+            guard let self else { return }
+            let rects = await underlineRects(for: ranges, fieldID: fieldID)
+            overlay.flash(rects.map { $0.map(Self.screenRect) })
+        }
     }
 
     // MARK: - Acceptation

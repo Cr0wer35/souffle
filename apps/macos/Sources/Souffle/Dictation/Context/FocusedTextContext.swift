@@ -172,6 +172,28 @@ extension FocusedTextReader {
         }
     }
 
+    /// Où souligner chaque plage (UTF-16, absolue dans le champ), en coordonnées d'accessibilité, avec les mêmes
+    /// contrôles que `readField`. nil pour une plage que l'accessibilité ne sait pas placer sur une ligne ; tout nil
+    /// si le champ focalisé n'est plus celui lu (`fieldID`) ou si le budget est dépassé.
+    @MainActor
+    static func underlineRects(for ranges: [Range<Int>], fieldID: Int,
+                               budget: Duration = .milliseconds(300)) async -> [CGRect?] {
+        let none = [CGRect?](repeating: nil, count: ranges.count)
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return none }
+        let pid = app.processIdentifier
+        return await race(budget: budget, fallback: none) { () -> [CGRect?] in
+            guard let field = readableField(pid: pid), Int(bitPattern: CFHash(field.element)) == fieldID else { return none }
+            let length = (field.value as NSString).length
+            return ranges.map { range in
+                guard !range.isEmpty, range.upperBound <= length else { return nil }
+                return CorrectionSpan.underlineRect(
+                    span: bounds(field.element, CFRange(location: range.lowerBound, length: range.count)),
+                    firstCharacter: bounds(field.element, CFRange(location: range.lowerBound, length: 1))
+                )
+            }
+        }
+    }
+
     // MARK: - Lecture AX (thread quelconque)
 
     /// Un champ que la correction en direct a le droit de lire, lu.

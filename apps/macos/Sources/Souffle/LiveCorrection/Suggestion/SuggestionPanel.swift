@@ -48,6 +48,18 @@ final class SuggestionPanel {
         present(content(for: suggestion), at: origin)
     }
 
+    /// Taille de la carte courte d'un mot souligné, sans la marge de son ombre.
+    func size(for span: CorrectionSpan) -> CGSize {
+        let size = measure(content(for: span))
+        let margin = 2 * SuggestionView.shadowMargin
+        return CGSize(width: size.width - margin, height: size.height - margin)
+    }
+
+    /// La carte courte d'un mot souligné, au survol.
+    func show(_ span: CorrectionSpan, at origin: CGPoint) {
+        present(content(for: span), at: origin)
+    }
+
     /// Un court avis là où était la dernière suggestion, le temps de `duration`, sauf si autre chose le remplace.
     func flash(_ message: String, for duration: Duration) {
         let margin = SuggestionView.shadowMargin
@@ -91,10 +103,14 @@ final class SuggestionPanel {
     private func content(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView.Content {
         .suggestion(original: suggestion.block.text, changes: suggestion.diff.changes, hint: acceptHint)
     }
+
+    private func content(for span: CorrectionSpan) -> SuggestionView.Content {
+        .change(from: span.from, to: span.to, category: span.category, hint: acceptHint)
+    }
 }
 
 /// Un panneau sans bord peut parfois devenir clé ; celui-ci jamais.
-private final class NonKeyPanel: NSPanel {
+final class NonKeyPanel: NSPanel {
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }

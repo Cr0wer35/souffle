@@ -59,6 +59,13 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionEnabled") }
     }
 
+    /// Comment la correction en direct intervient, partout (« Discrète » par défaut). Lu au lancement ; un mode par
+    /// app viendra avec l'onglet « Correction ».
+    static var liveCorrectionMode: CorrectionMode {
+        get { CorrectionMode(storedValue: UserDefaults.standard.string(forKey: "liveCorrectionMode")) }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "liveCorrectionMode") }
+    }
+
     /// Tab n'est plus jamais capté : tap abandonné après une désactivation par macOS, ou coupé depuis le menu.
     /// Seule la touche de correction (`CorrectionGesture`) accepte alors une correction.
     static var liveCorrectionKeyTapDisabled: Bool {

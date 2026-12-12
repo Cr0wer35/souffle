@@ -2,11 +2,14 @@ import SouffleCore
 import SwiftUI
 
 /// Le panneau de la correction en direct : la suggestion (le paragraphe tapé, mots retirés barrés, mots ajoutés en
-/// citron, et le geste qui l'applique), ou un court avis. Carte claire, filet citron à gauche.
+/// citron, et le geste qui l'applique), la carte courte d'un mot souligné, ou un court avis. Carte claire, filet
+/// citron à gauche.
 struct SuggestionView: View {
     enum Content {
         /// `changes` : plages UTF-16 dans `original`, le paragraphe tel qu'il a été tapé.
         case suggestion(original: String, changes: [TextEdit], hint: AcceptHint)
+        /// Au survol d'un mot souligné : « envoi → envoie · conjugaison », puis le geste qui corrige.
+        case change(from: String, to: String, category: String?, hint: AcceptHint)
         /// Après une acceptation que l'app a refusée : « Copié — collez avec ⌘V ».
         case notice(String)
     }
@@ -39,6 +42,8 @@ struct SuggestionView: View {
             switch content {
             case .suggestion(let original, let changes, let hint):
                 suggestion(original, changes: changes, hint: hint)
+            case .change(let from, let to, let category, let hint):
+                change(from: from, to: to, category: category, hint: hint)
             case .notice(let message):
                 Text(message)
                     .font(AppFont.font(13, .medium))
@@ -63,13 +68,47 @@ struct SuggestionView: View {
                 .lineSpacing(3)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                Keycap(label: hint.keyLabel)
-                Text("appliquer")
-                    .font(AppFont.font(12, .medium))
-                    .foregroundStyle(Theme.secondaryText)
-            }
+            Self.gesture(hint, "appliquer")
         }
+    }
+
+    private func change(from: String, to: String, category: String?, hint: AcceptHint) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(Self.changeLine(from: from, to: to, category: category))
+                .font(AppFont.font(14))
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Self.gesture(hint, "corriger")
+        }
+    }
+
+    private static func gesture(_ hint: AcceptHint, _ verb: String) -> some View {
+        HStack(spacing: 6) {
+            Keycap(label: hint.keyLabel)
+            Text(verb)
+                .font(AppFont.font(12, .medium))
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    /// « envoi → envoie · conjugaison » : le mot tapé en gris, le mot corrigé en citron et en semi-gras, la catégorie
+    /// en gris, plus petite.
+    private static func changeLine(from: String, to: String, category: String?) -> AttributedString {
+        var typed = AttributedString(from)
+        typed.foregroundColor = Theme.secondaryText
+        var arrow = AttributedString(" → ")
+        arrow.foregroundColor = Theme.secondaryText
+        var corrected = AttributedString(to)
+        corrected.font = AppFont.font(14, .semibold)
+        corrected.backgroundColor = Theme.lime200
+        var line = typed + arrow + corrected
+        if let category {
+            var label = AttributedString(" · \(category)")
+            label.font = AppFont.font(12, .medium)
+            label.foregroundColor = Theme.secondaryText
+            line += label
+        }
+        return line
     }
 
     /// Le paragraphe tapé, chaque changement montré en place : le texte retiré barré sur rouge pâle, puis le texte

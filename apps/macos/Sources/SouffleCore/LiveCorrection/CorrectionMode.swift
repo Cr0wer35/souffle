@@ -23,7 +23,7 @@ public enum CorrectionMode: String, CaseIterable, Sendable {
 
     /// Les soulignements se placent après coup (une lecture d'accessibilité) : la suggestion n'est acceptable qu'une
     /// fois à l'écran.
-    var showsAfterPlacement: Bool {
+    public var showsAfterPlacement: Bool {
         self == .discreet || self == .automatic
     }
 }
