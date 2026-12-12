@@ -203,9 +203,8 @@ struct PrivacyContent: View {
             Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
         case .deleteMeetings(let ids):
             Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {
-                // Un enregistrement a pu commencer pendant la question : la ligne dit alors d'attendre sa fin. Le
-                // stockage, lui, n'efface jamais une réunion en cours.
-                guard model.meetings?.isRecording != true else { return }
+                // Exactement les réunions comptées : un enregistrement lancé pendant la question n'en fait pas partie,
+                // et le stockage n'efface jamais une réunion en cours.
                 Task { await model.storedMeetings.deleteAll(ids) }
             }
         }
