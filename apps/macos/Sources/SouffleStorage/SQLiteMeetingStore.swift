@@ -10,6 +10,8 @@ public enum MeetingTextKind: String, Sendable, CaseIterable {
     case summary
     case decision
     case action
+    /// Question restée sans réponse, point à reprendre.
+    case openQuestion = "open_question"
     /// Nom donné à une voix.
     case speaker
 }
@@ -228,7 +230,8 @@ public actor SQLiteMeetingStore: MeetingStore {
         var texts: [(MeetingTextKind, String)] = [(.title, title)]
         if let notes = try notesJSON.map({ try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }) {
             texts += [(.notesTitle, notes.title), (.summary, notes.summary)]
-            texts += notes.decisions.map { (.decision, $0) } + notes.actions.map { (.action, $0.text) }
+            texts += notes.decisions.map { (.decision, $0.text) } + notes.actions.map { (.action, $0.text) }
+            texts += notes.openQuestions.map { (.openQuestion, $0.text) }
         }
         texts += try speakerNames(of: key).sorted { $0.key < $1.key }.map { (.speaker, $0.value) }
         let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, ?, ?)")

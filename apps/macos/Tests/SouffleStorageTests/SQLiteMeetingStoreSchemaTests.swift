@@ -95,9 +95,8 @@ struct SQLiteMeetingStoreSchemaTests {
             let version1 = try SQLiteConnection(fileURL: database.fileURL)
             try version1.execute(Schema.migrations[0])
             try version1.execute("PRAGMA user_version = 1")
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            let notesJSON = String(decoding: try encoder.encode(notes), as: UTF8.self)
+            // Les notes telles qu'un fichier v1 les contient : format 1, décisions en simples chaînes.
+            let notesJSON = #"{"actions":[{"owner":"Claire","text":"Écrire l'annonce"},{"text":"Relire"}],"decisions":["Lancer lundi","Prix fixé"],"summary":"On lance l’été","title":"Produit"}"#
             let key = record.id.uuidString.lowercased()
             try version1.run("""
                 INSERT INTO meetings (id, started_at_ms, title, status, notes_json, notes_version, updated_at_ms)

@@ -18,7 +18,7 @@ struct MeetingNotesColumn: View {
                 .padding(18)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 18).fill(Theme.lime200))
-                if !notes.decisions.isEmpty { decisions(notes.decisions) }
+                if !notes.decisions.isEmpty { decisions(notes.decisions.map(\.text)) }
                 if !notes.actions.isEmpty { actions(notes.actions) }
             }
         } else {

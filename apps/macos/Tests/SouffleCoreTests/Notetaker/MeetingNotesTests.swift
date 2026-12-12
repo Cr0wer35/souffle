@@ -23,7 +23,50 @@ struct MeetingNotesTests {
 
     @Test func schemaIsValidJSONRequiringEveryField() throws {
         let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
-        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions"])
+        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions"])
+        let properties = try #require(schema["properties"] as? [String: [String: Any]])
+        for list in ["decisions", "actions", "open_questions"] {
+            let items = try #require(properties[list]?["items"] as? [String: Any])
+            #expect((items["required"] as? [String])?.contains("at") == true, "\(list) items carry their time")
+        }
+    }
+
+    @Test func parsesTimesAndOpenQuestions() throws {
+        let notes = try MeetingNotesParser.parse(#"""
+        {"title":"Lancement","summary":"On décale.","decisions":[{"text":"Lancer le 22","at":"01:35"},{"text":"Bêta le 8","at":""}],
+         "actions":[{"text":"Écrire aux testeurs","owner":"Karim","due":"demain","at":"1:05:00"}],
+         "open_questions":[{"text":"Quel prix ?","at":"12:60"},"Qui relit ?"]}
+        """#)
+        #expect(notes.decisions == [NotePoint(text: "Lancer le 22", atMs: 95_000), NotePoint(text: "Bêta le 8")])
+        #expect(notes.actions == [ActionItem(text: "Écrire aux testeurs", owner: "Karim", due: "demain", atMs: 3_900_000)])
+        // Une heure qui ne se lit pas est laissée de côté, pas la ligne.
+        #expect(notes.openQuestions == [NotePoint(text: "Quel prix ?"), NotePoint(text: "Qui relit ?")])
+    }
+
+    @Test func format1NotesStillRead() throws {
+        let json = #"{"title":"Devis","summary":"Validé.","decisions":["Valider le devis"],"actions":[{"text":"Envoyer","owner":"Moi"}]}"#
+        let notes = try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8))
+        #expect(notes == MeetingNotes(title: "Devis", summary: "Validé.", decisions: ["Valider le devis"],
+                                      actions: [ActionItem(text: "Envoyer", owner: "Moi")]))
+    }
+
+    @Test func format2RoundTripsWithItsKeys() throws {
+        let notes = MeetingNotes(title: "T", summary: "S", decisions: [NotePoint(text: "D", atMs: 4_000)],
+                                 actions: [ActionItem(text: "A", atMs: 9_000, done: true)], openQuestions: ["Q"])
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let json = String(decoding: try encoder.encode(notes), as: UTF8.self)
+        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"text":"A"}],"decisions":[{"at_ms":4000,"text":"D"}],"open_questions":[{"text":"Q"}],"summary":"S","title":"T"}"#)
+        #expect(try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8)) == notes)
+    }
+
+    @Test func regeneratingKeepsTheChecksOfUnchangedActions() {
+        let previous = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "Écrire l’annonce", done: true),
+                                                                       ActionItem(text: "Relire", done: false)])
+        let fresh = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "ecrire l’annonce "), ActionItem(text: "Relire"),
+                                                                    ActionItem(text: "Nouveau")])
+        #expect(fresh.keepingDone(from: previous).actions.map(\.done) == [true, false, false])
+        #expect(fresh.keepingDone(from: nil) == fresh)
     }
 
     @Test func parsesACompleteAnswer() throws {

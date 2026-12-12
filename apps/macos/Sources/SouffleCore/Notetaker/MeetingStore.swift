@@ -117,7 +117,8 @@ public enum MeetingSearch {
     public static func texts(of record: MeetingRecord) -> [String] {
         var texts = [record.title] + record.segments.map(\.text) + record.speakerNames.values.sorted()
         if let notes = record.notes {
-            texts += [notes.title, notes.summary] + notes.decisions + notes.actions.map(\.text)
+            texts += [notes.title, notes.summary] + notes.decisions.map(\.text) + notes.actions.map(\.text)
+                + notes.openQuestions.map(\.text)
         }
         return texts
     }

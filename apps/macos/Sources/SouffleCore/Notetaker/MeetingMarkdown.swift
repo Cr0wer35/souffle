@@ -7,10 +7,13 @@ public enum MeetingMarkdown {
         if let notes = record.notes {
             lines += ["", "## Résumé", "", notes.summary]
             if !notes.decisions.isEmpty {
-                lines += ["", "## Décisions", ""] + notes.decisions.map { "- \($0)" }
+                lines += ["", "## Décisions", ""] + notes.decisions.map { "- \($0.text)" }
             }
             if !notes.actions.isEmpty {
                 lines += ["", "## Actions", ""] + notes.actions.map(actionLine)
+            }
+            if !notes.openQuestions.isEmpty {
+                lines += ["", "## Points restés ouverts", ""] + notes.openQuestions.map { "- \($0.text)" }
             }
         }
         let turns = SpeakerTurn.turns(from: record.segments)
