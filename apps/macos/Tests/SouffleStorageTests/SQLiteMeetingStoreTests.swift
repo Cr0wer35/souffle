@@ -123,6 +123,16 @@ struct SQLiteMeetingStoreTests {
         #expect(try await store.search("abc-defg").count == 1)
     }
 
+    @Test func unreadableNotesKeepTheListReadable() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let record = Meetings.record("Notes abîmées", notes: MeetingNotes(title: "N", summary: "S"))
+        try await store.save(record)
+        try SQLiteConnection(fileURL: database.fileURL).run("UPDATE meetings SET notes_json = '{\"title\": 1}'")
+        #expect(try await store.list().map(\.hasNotes) == [true])
+        await #expect(throws: DecodingError.self) { try await store.load(record.id) }
+    }
+
     @Test func unknownValuesFromAnotherWriter() async throws {
         let database = try TemporaryDatabase()
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)

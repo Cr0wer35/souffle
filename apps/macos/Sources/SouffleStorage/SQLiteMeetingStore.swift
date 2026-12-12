@@ -16,17 +16,24 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     public func list() throws -> [MeetingSummary] {
         let words = try wordCounts()
-        return try connection.rows("SELECT \(Self.meetingColumns) FROM meetings ORDER BY started_at_ms DESC") { row in
+        // Les notes ne sont pas lues : une seule mal formée ne doit pas rendre toute la liste illisible.
+        let sql = "SELECT \(Self.meetingColumns), notes_json IS NOT NULL FROM meetings ORDER BY started_at_ms DESC"
+        return try connection.rows(sql) { row in
             let record = try Self.meeting(row)
             return MeetingSummary(id: record.id, startedAt: record.startedAt, endedAt: record.endedAt, platform: record.platform,
                                   title: record.title, status: record.status, wordCount: words[record.id] ?? 0,
-                                  hasNotes: record.notes != nil)
+                                  hasNotes: row.int(6) == 1)
         }
     }
 
     public func load(_ id: UUID) throws -> MeetingRecord? {
         let key = Self.key(id)
-        guard var record = try connection.rows("SELECT \(Self.meetingColumns) FROM meetings WHERE id = ?", [key], Self.meeting).first else {
+        let sql = "SELECT \(Self.meetingColumns), notes_json FROM meetings WHERE id = ?"
+        guard var record = try connection.rows(sql, [key], { row in
+            var record = try Self.meeting(row)
+            record.notes = try row.optionalText(6).map { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }
+            return record
+        }).first else {
             return nil
         }
         record.segments = try connection.rows(
@@ -157,7 +164,7 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     // MARK: - Lecture
 
-    private static let meetingColumns = "id, started_at_ms, ended_at_ms, platform, title, status, notes_json"
+    private static let meetingColumns = "id, started_at_ms, ended_at_ms, platform, title, status"
     private static let segmentColumns = "source, speaker_index, start_ms, end_ms, text"
 
     /// Mots par réunion, comptés avec la règle du cœur pour que la liste dise la même chose que la réunion chargée.
@@ -171,14 +178,13 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
-    /// Réunion sans transcription. Une plateforme inconnue de cette version se lit comme « aucune ».
+    /// Réunion sans transcription ni notes. Une plateforme inconnue de cette version se lit comme « aucune ».
     private static func meeting(_ row: SQLiteRow) throws -> MeetingRecord {
         guard let id = UUID(uuidString: row.text(0)) else { throw SQLiteError.invalidValue(column: "meetings.id") }
         guard let status = MeetingStatus(rawValue: row.text(5)) else { throw SQLiteError.invalidValue(column: "meetings.status") }
-        let notes = try row.optionalText(6).map { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }
         return MeetingRecord(id: id, startedAt: date(row.int(1)), endedAt: row.optionalInt(2).map(date),
                              platform: row.optionalText(3).flatMap(CallPlatform.init(rawValue:)), title: row.text(4),
-                             status: status, notes: notes)
+                             status: status)
     }
 
     private static func segment(_ row: SQLiteRow) throws -> TranscriptSegment {
