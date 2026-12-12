@@ -57,6 +57,8 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
 
 ## Pure core, coded ahead of Phase 1
 
+Coded and tested on 2026-12-12 (`make test`), not wired: every type below exists as described, with `TypingDebounce` as its own internal type.
+
 Pure Swift (Foundation only, no AppKit, no AX, no clock read: instants are passed in, as in
 `FnStateMachine`), in `apps/macos/Sources/SouffleCore/LiveCorrection/` unless noted, tested with Swift
 Testing in `apps/macos/Tests/SouffleCoreTests/LiveCorrection/`. Offsets are UTF-16 (the unit AX uses)
@@ -83,7 +85,7 @@ disagree):
 - `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5; maxRewriteRatio = 0.5 }`. Instants are seconds since boot.
 - States: `idle`, `typing(lastKeyAt)`, `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
 - `struct Suggestion { token: UInt64; block: TextBlock; corrected: String; diff: CorrectionDiff; cursorUTF16: Int }`.
-- Events, each `-> [Action]`: `keystroke(at:)` (any key but plain Tab), `focusChanged(at:)`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:, at:)`, `acceptGesture(swallowedAt: Double?, at:)` (nil for the passive gesture), `dismissGesture(at:)`, `applyFinished(token:, outcome: ApplyOutcome, at:)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.
+- Events, each `-> [Action]` (an instant only where the rule uses it): `keystroke(at:)` (any key but plain Tab), `focusChanged()`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:)`, `acceptGesture(swallowedAt: Double?)` (nil for the passive gesture), `dismissGesture()`, `applyFinished(token:, outcome: ApplyOutcome)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.
 - `enum Action { readField(token), request(token, TextBlock), cancelRequest(token), show(Suggestion), hide, arm(untilSeconds: Double), disarm, apply(token, edit: TextEdit, expected: TextBlock, cursorAfter: Int), cancelApply(token), copyFallback(String), replayAcceptKey }`; `edit.utf16Range` is absolute in the field; `cursorAfter` is the original cursor shifted by the length change when it was after the span, the end of the replacement when it was inside.
 - `enum ApplyOutcome { applied, stale, refused, cancelled }`.
 - Debounce: `idle` after the last keystroke → `readField`. New words are counted at `fieldRead`, against the last read of the same field (`bundleID` + `fieldID`): a request needs at least `minNewWords` new words or a sentence end just before the cursor. A field never read before counts from zero; after `resume` (dictation) the next read is a baseline only, so dictated text is never sent.
@@ -109,7 +111,7 @@ Interfaces: `AcceptKeyTap(onAccept: @MainActor (_ swallowedAtSeconds: Double) ->
 - [ ] `LiveCorrectionProbe` (only in a `LIVE_CORRECTION_PROBE` build): "Armer en continu" (re-arms as soon as `onAccept` arrives), "Rafale" (after a 3 s countdown, posts at the HID level 2,940 `a` and 60 Tabs, one every 50 keys, at about 500 per second, with `probeMarker`; aborts if the frontmost app is not TextEdit, checked before each batch of 50), "Bloquer le thread principal 3 s" (armed first), "Callback lent" (recreates the tap with a separate probe callback that sleeps 1.5 s on the next Tab; the production callback has no sleep and no probe branch), live counters.
 - [ ] `bundle.sh` adds `-D LIVE_CORRECTION_PROBE` when `LIVE_CORRECTION_PROBE=1`; `make-dmg.sh` fails if the binary contains the probe symbol.
 - [ ] `apps/macos/scripts/live-correction/taplist.swift`: prints every tap: pid, process name, enabled, listen or filter, mask, min/avg/max µs; prints "no taps listed" when the list is empty.
-- [ ] `.claude/socle.json`: add `Sources/Souffle/LiveCorrection/KeyGate/**`, `Sources/Souffle/LiveCorrection/CorrectionInserter.swift`, `Sources/Souffle/System/AnthropicClient.swift`, `Sources/SouffleCore/SyntheticEvent.swift`, `Sources/SouffleCore/LiveCorrection/AcceptKeyRule.swift`, `Sources/SouffleCore/LiveCorrection/TapHealth.swift` to the sensitive globs (the core files already exist: added with the core).
+- [ ] `.claude/socle.json`: add `Sources/Souffle/LiveCorrection/KeyGate/**`, `Sources/Souffle/LiveCorrection/CorrectionInserter.swift`, `Sources/Souffle/System/AnthropicClient.swift` to the sensitive globs (`SyntheticEvent.swift`, `AcceptKeyRule.swift` and `TapHealth.swift` were added with the core, 2026-12-12).
 - [ ] If open question 1 is answered yes: rewrite `docs/architecture.md:11` (decision 7), `docs/roadmap.md:27` and `AGENTS.md:39` to state exactly what is allowed (the five points of "Tried and failed").
 Verification: `make test` passes (`AcceptKeyRule`, `TapHealth`, `ModifierTap` suites included); then the stress protocol below, every pass condition met, results written under it with the date. Phase 2 does not start otherwise.
 
