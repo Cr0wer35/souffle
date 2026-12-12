@@ -6,9 +6,8 @@ enum SouffleAnimation: String, CaseIterable {
     case mascotIdle = "mascot-idle"
     case mascotHappy = "mascot-happy"
     case mascotSleepy = "mascot-sleepy"
-    /// Pendant l'enregistrement d'une réunion (en boucle) et en pause.
+    /// Pendant l'enregistrement d'une réunion, en boucle.
     case mascotWriting = "mascot-writing"
-    case mascotAsleep = "mascot-asleep"
     case flame
     case confetti
     case goalCheck = "goal-check"

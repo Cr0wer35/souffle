@@ -3,7 +3,7 @@ import SwiftUI
 
 /// La languette d'enregistrement, collée au bord droit (tasks/notetaker/design.md, écran 1, états 2 à 4) :
 /// mascotte qui écrit, point rouge et durée ; au survol « Pause » et « Arrêter » ; en pause, languette claire à
-/// bordure ambre, mascotte endormie, « En pause · 12:04 », « Reprendre ».
+/// bordure ambre, mascotte endormie (« mascot-sleepy »), « En pause · 12:04 », « Reprendre ».
 struct RecordingTabView: View {
     @Bindable var model: RecordingTabModel
     /// Glissement vertical le long du bord, en coordonnées d'écran (géré par le panneau).
@@ -44,7 +44,7 @@ struct RecordingTabView: View {
 
     @ViewBuilder private var mascot: some View {
         if isPaused {
-            MascotAnimation(animation: .mascotAsleep, grayed: true)
+            MascotAnimation(animation: .mascotSleepy, grayed: true)
         } else {
             MascotAnimation(animation: .mascotWriting, grayed: false)
         }
