@@ -18,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var acceptTap: AcceptKeyTap?
     private var tapStatsTimer: Timer?
     private var keyTapMenuItem: NSMenuItem?
+    #if LIVE_CORRECTION_PROBE
+    private var probe: LiveCorrectionProbe?
+    #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
@@ -65,6 +68,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             menu.addItem(.separator())
             menu.addItem(keyTapMenuItem)
         }
+        #if LIVE_CORRECTION_PROBE
+        if let probe { menu.addItem(probe.makeMenuItem()) }
+        #endif
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -106,14 +112,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         tapStatsTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.logTapStats() }
         }
+        #if LIVE_CORRECTION_PROBE
+        probe = LiveCorrectionProbe(
+            tap: { [weak self] in self?.acceptTap },
+            replaceTap: { [weak self] callback in self?.replaceAcceptTap(callback: callback) },
+            tabsSeen: { [weak self] in self?.keyObserver?.tabsSeenWhileArmed ?? 0 }
+        )
+        #endif
     }
 
-    private func makeAcceptTap() -> AcceptKeyTap {
+    private func makeAcceptTap(callback: CGEventTapCallBack = AcceptKeyTap.callback) -> AcceptKeyTap {
         AcceptKeyTap(
-            onAccept: { _ in Log.liveCorrection.info("correction accept gesture=tab") },
-            onGiveUp: { [weak self] in self?.acceptTapGaveUp() }
+            onAccept: { [weak self] _ in self?.acceptedWithTab() },
+            onGiveUp: { [weak self] in self?.acceptTapGaveUp() },
+            callback: callback
         )
     }
+
+    private func acceptedWithTab() {
+        Log.liveCorrection.info("correction accept gesture=tab")
+        #if LIVE_CORRECTION_PROBE
+        probe?.tabAccepted()
+        #endif
+    }
+
+    #if LIVE_CORRECTION_PROBE
+    /// Pour la sonde seulement ; jamais quand la touche Tab est coupée.
+    private func replaceAcceptTap(callback: CGEventTapCallBack) {
+        guard !Preferences.liveCorrectionKeyTapDisabled else { return }
+        acceptTap?.stop()
+        acceptTap = makeAcceptTap(callback: callback)
+        updateKeyTapMenuItem()
+    }
+    #endif
 
     /// Abandon par le tap lui-même : mémorisé, pour qu'il ne soit jamais recréé sans l'accord de l'utilisateur.
     /// Un échec à la création n'est pas mémorisé : il peut venir d'une permission accordée plus tard.

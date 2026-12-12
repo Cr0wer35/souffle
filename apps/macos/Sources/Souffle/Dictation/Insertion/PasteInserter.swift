@@ -114,7 +114,7 @@ enum PasteInserter {
     }
 
     /// Code de la touche qui produit `character` dans la disposition clavier courante (Dvorak, Bépo…).
-    private static func keyCode(for character: Character) -> CGKeyCode {
+    static func keyCode(for character: Character) -> CGKeyCode {
         let fallback = CGKeyCode(character == "c" ? kVK_ANSI_C : kVK_ANSI_V)
         let target = UniChar(character.unicodeScalars.first?.value ?? 0)
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
