@@ -48,4 +48,19 @@ struct GhostPlacementTests {
         let origin = GhostPlacement.origin(panelSize: panel, caret: caret, element: nil, screens: [main, right])
         #expect(origin == CGPoint(x: 2000, y: 408))
     }
+
+    @Test("Accessibility rectangles (top-left origin of the primary screen) become AppKit ones (bottom-left origin)")
+    func appKitRect() {
+        let ax = CGRect(x: 100, y: 200, width: 40, height: 17)
+        #expect(AccessibilityGeometry.appKitRect(ax, primaryHeight: 1_000) == CGRect(x: 100, y: 783, width: 40, height: 17))
+    }
+
+    @Test("The primary screen is the one at the origin, else the first; none without screens")
+    func primaryScreen() {
+        let right = GhostPlacement.ScreenFrame(frame: CGRect(x: 1440, y: 0, width: 1920, height: 1080),
+                                               visibleFrame: CGRect(x: 1440, y: 0, width: 1920, height: 1055))
+        #expect(AccessibilityGeometry.primary(of: [right, main]) == main)
+        #expect(AccessibilityGeometry.primary(of: [right]) == right)
+        #expect(AccessibilityGeometry.primary(of: []) == nil)
+    }
 }

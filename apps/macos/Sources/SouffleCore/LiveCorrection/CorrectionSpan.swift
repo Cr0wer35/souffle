@@ -62,12 +62,6 @@ public struct CorrectionSpan: Equatable, Sendable {
         return span
     }
 
-    /// Rectangle d'accessibilité (origine en haut à gauche de l'écran principal) en rectangle d'écran AppKit (origine
-    /// en bas à gauche).
-    public static func screenRect(fromAccessibility rect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
-        CGRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)
-    }
-
     /// Le mot qui finit juste avant `offset` (espaces ignorés).
     private static func wordBefore(_ offset: Int, in text: NSString) -> Range<Int>? {
         var end = offset

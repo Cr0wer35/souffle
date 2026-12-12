@@ -39,9 +39,10 @@ final class SuggestionPanel {
         panel.contentView = hosting.view
     }
 
-    /// Taille de la carte pour cette suggestion, sans la marge de son ombre : à donner à `GhostPlacement` avant `show`.
-    func size(for suggestion: LiveCorrectionMachine.Suggestion) -> CGSize {
-        let size = measure(content(for: suggestion))
+    /// Taille d'une carte (suggestion, mot souligné, avis), sans la marge de son ombre : à donner à `GhostPlacement`
+    /// avant de la montrer.
+    func size(for content: SuggestionView.Content) -> CGSize {
+        let size = measure(content)
         let margin = 2 * SuggestionView.shadowMargin
         return CGSize(width: size.width - margin, height: size.height - margin)
     }
@@ -49,13 +50,6 @@ final class SuggestionPanel {
     /// `origin` : coin bas gauche de la carte ; la fenêtre déborde de la marge de l'ombre.
     func show(_ suggestion: LiveCorrectionMachine.Suggestion, at origin: CGPoint) {
         present(content(for: suggestion), at: origin)
-    }
-
-    /// Taille de la carte courte d'un mot souligné, sans la marge de son ombre.
-    func size(for span: CorrectionSpan) -> CGSize {
-        let size = measure(content(for: span))
-        let margin = 2 * SuggestionView.shadowMargin
-        return CGSize(width: size.width - margin, height: size.height - margin)
     }
 
     /// La carte courte d'un mot souligné, au survol.
@@ -67,13 +61,6 @@ final class SuggestionPanel {
     var cardFrame: CGRect? {
         guard panel.isVisible else { return nil }
         return panel.frame.insetBy(dx: SuggestionView.shadowMargin, dy: SuggestionView.shadowMargin)
-    }
-
-    /// Taille de l'avis, sans la marge de son ombre.
-    func size(forNotice message: String) -> CGSize {
-        let size = measure(.notice(message))
-        let margin = 2 * SuggestionView.shadowMargin
-        return CGSize(width: size.width - margin, height: size.height - margin)
     }
 
     /// Un court avis à `origin` (coin bas gauche de la carte), le temps de `duration`, sauf si autre chose le remplace.
@@ -116,11 +103,13 @@ final class SuggestionPanel {
         }
     }
 
-    private func content(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView.Content {
+    /// Ce que montre la carte d'une suggestion, avec le geste affiché.
+    func content(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView.Content {
         .suggestion(original: suggestion.block.text, changes: suggestion.diff.changes, hint: acceptHint)
     }
 
-    private func content(for span: CorrectionSpan) -> SuggestionView.Content {
+    /// Ce que montre la carte courte d'un mot souligné, avec le geste affiché.
+    func content(for span: CorrectionSpan) -> SuggestionView.Content {
         .change(from: span.from, to: span.to, category: span.category, hint: acceptHint)
     }
 }

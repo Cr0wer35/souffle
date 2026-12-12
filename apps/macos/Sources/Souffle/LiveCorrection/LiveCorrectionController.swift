@@ -429,7 +429,7 @@ final class LiveCorrectionController {
 
     private func showCard(_ suggestion: LiveCorrectionMachine.Suggestion) {
         let anchor = self.anchor?.token == suggestion.token ? self.anchor : nil
-        let origin = GhostPlacement.origin(panelSize: panel.size(for: suggestion), caret: anchor?.caret,
+        let origin = GhostPlacement.origin(panelSize: panel.size(for: panel.content(for: suggestion)), caret: anchor?.caret,
                                            element: anchor?.element, screens: Self.screens)
         panel.show(suggestion, at: origin)
     }
@@ -487,9 +487,8 @@ final class LiveCorrectionController {
     }
 
     private static func screenRect(_ accessibilityRect: CGRect) -> CGRect {
-        let primary = NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.screens.first
-        return CorrectionSpan.screenRect(fromAccessibility: accessibilityRect,
-                                         primaryScreenHeight: primary?.frame.maxY ?? 0)
+        AccessibilityGeometry.appKitRect(accessibilityRect,
+                                         primaryHeight: AccessibilityGeometry.primary(of: screens)?.frame.maxY ?? 0)
     }
 
     /// La souris est sur un mot souligné : sa carte courte, posée comme la suggestion près du curseur.
@@ -502,7 +501,8 @@ final class LiveCorrectionController {
         let span = underlined.spans[index]
         updateHint()
         panel.onNeverCorrect = { [weak self] in self?.neverCorrect(span) }
-        let origin = GhostPlacement.origin(panelSize: panel.size(for: span), caret: underlined.accessibilityRects[index],
+        let origin = GhostPlacement.origin(panelSize: panel.size(for: panel.content(for: span)),
+                                           caret: underlined.accessibilityRects[index],
                                            element: nil, screens: Self.screens)
         panel.show(span, at: origin)
     }
@@ -611,7 +611,7 @@ final class LiveCorrectionController {
 
     /// Un avis près du curseur lu.
     private func notify(_ message: String) {
-        let origin = GhostPlacement.origin(panelSize: panel.size(forNotice: message), caret: anchor?.caret,
+        let origin = GhostPlacement.origin(panelSize: panel.size(for: .notice(message)), caret: anchor?.caret,
                                            element: anchor?.element, screens: Self.screens)
         panel.flash(message, at: origin, for: Self.stepBackNoticeDuration)
     }
@@ -622,7 +622,7 @@ final class LiveCorrectionController {
         pasteboard.clearContents()
         pasteboard.setString(corrected, forType: .string)
         // Près du curseur lu : en « Discrète » ou sur demande, aucune carte n'a forcément été montrée avant.
-        let size = panel.size(forNotice: Self.copiedNotice)
+        let size = panel.size(for: .notice(Self.copiedNotice))
         let origin = GhostPlacement.origin(panelSize: size, caret: anchor?.caret, element: anchor?.element,
                                            screens: Self.screens)
         panel.flash(Self.copiedNotice, at: origin, for: Self.noticeDuration)

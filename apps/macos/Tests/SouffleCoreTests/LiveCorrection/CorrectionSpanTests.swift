@@ -81,10 +81,4 @@ struct CorrectionSpanTests {
         #expect(CorrectionSpan.underlineRect(span: nil, firstCharacter: CGRect(x: 0, y: 0, width: 8, height: 17)) == nil)
         #expect(CorrectionSpan.underlineRect(span: CGRect(x: 0, y: 0, width: 8, height: 17), firstCharacter: nil) == nil)
     }
-
-    @Test("Accessibility rectangles (top-left origin) become screen rectangles (bottom-left origin)")
-    func screenRect() {
-        let ax = CGRect(x: 100, y: 200, width: 40, height: 17)
-        #expect(CorrectionSpan.screenRect(fromAccessibility: ax, primaryScreenHeight: 1_000) == CGRect(x: 100, y: 783, width: 40, height: 17))
-    }
 }
