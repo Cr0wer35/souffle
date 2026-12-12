@@ -51,6 +51,8 @@ final class HomeModel {
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
     }
+    /// fn ouvre aussi un panneau de macOS ; relu par les Réglages à chaque retour dans l'app.
+    var globeKeyHasAction = MacKeyboardConflicts.globeKeyHasAction
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
     }

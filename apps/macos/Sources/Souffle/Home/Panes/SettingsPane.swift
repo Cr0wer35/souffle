@@ -1,3 +1,4 @@
+import AppKit
 import SouffleCore
 import SwiftUI
 
@@ -30,6 +31,9 @@ struct SettingsContent: View {
                                     KeyChoice(key: key, selected: model.dictationKey == key) { model.dictationKey = key }
                                 }
                             }
+                        }
+                        if model.dictationKey == .fn, model.globeKeyHasAction {
+                            GlobeKeyWarning()
                         }
                         SettingDivider()
                         SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
@@ -93,6 +97,11 @@ struct SettingsContent: View {
                 }
             }
             .frame(maxWidth: 640, alignment: .leading)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                let current = MacKeyboardConflicts.globeKeyHasAction
+                // N'affecter que si ça change : @Observable notifie même à valeur égale.
+                if current != model.globeKeyHasAction { model.globeKeyHasAction = current }
+            }
     }
 
     private var keysSection: some View {
@@ -160,5 +169,22 @@ private struct KeyChoice: View {
         .buttonStyle(.plain)
         .accessibilityLabel(key.label)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// fn ouvre aussi un panneau de macOS (emoji, langue) : Souffle ne peut pas l'empêcher, il renvoie au réglage.
+private struct GlobeKeyWarning: View {
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: 0xC26A00))
+            Text("fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥ droite.")
+                .font(AppFont.font(13)).foregroundStyle(Color(hex: 0x8A4B00))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Ouvrir les réglages Clavier", action: MacKeyboardConflicts.openKeyboardSettings)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xFFF4E0)))
+        .padding(.horizontal, 20).padding(.bottom, 14)
     }
 }
