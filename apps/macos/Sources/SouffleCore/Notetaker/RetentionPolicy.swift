@@ -19,25 +19,30 @@ public struct RetentionPolicy: Codable, Hashable, Sendable {
         return meetings.filter { $0.status != .recording && $0.startedAt < limit }.map(\.id)
     }
 
-    /// Supprime les réunions expirées. Chaque suppression est complète (`MeetingStore.delete`).
+    /// Supprime les réunions expirées. Chaque suppression est complète (`MeetingStore.delete`) ; une suppression
+    /// refusée n'arrête pas les autres, elle est comptée. Seule une liste illisible fait échouer la purge.
     @discardableResult
     public func purge(_ store: any MeetingStore, now: Date) async throws -> PurgeResult {
         let meetings = try await store.list()
         let ids = expired(meetings, now: now)
-        for id in ids {
-            try await store.delete(id)
+        var deleted = 0
+        for id in ids where (try? await store.delete(id)) != nil {
+            deleted += 1
         }
-        return PurgeResult(deleted: ids.count, remaining: meetings.count - ids.count)
+        return PurgeResult(deleted: deleted, failed: ids.count - deleted, remaining: meetings.count - deleted)
     }
 }
 
 /// Ce qu'une purge a supprimé et ce qui reste.
 public struct PurgeResult: Equatable, Sendable {
     public let deleted: Int
+    /// Suppressions refusées : ces réunions restent, retentées au prochain passage.
+    public let failed: Int
     public let remaining: Int
 
-    public init(deleted: Int, remaining: Int) {
+    public init(deleted: Int, failed: Int = 0, remaining: Int) {
         self.deleted = deleted
+        self.failed = failed
         self.remaining = remaining
     }
 

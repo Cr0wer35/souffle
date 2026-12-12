@@ -49,7 +49,8 @@ enum ScreenRenderer {
                   name: "home-collapsed", to: directory)
         home.sidebarCollapsed = wasCollapsed
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part. Notetaker éteint
-        // sans réunion, éteint avec des réunions gardées, puis allumé (son du Mac qui semble bloqué, 90 jours).
+        // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
+        // Mac qui semble bloqué, 90 jours).
         // Rien n'est écrit dans les préférences.
         let wasEnabled = home.notetakerEnabled
         home.notetakerEnabled = false
@@ -57,7 +58,8 @@ enum ScreenRenderer {
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
         home.notetakerEnabled = wasEnabled
         let records = MeetingSamples.records()
-        let kept = HomeModel(history: history, progress: progress, keys: keys, storedMeetings: .preview(count: records.count))
+        let kept = HomeModel(history: history, progress: progress, keys: keys,
+                             storedMeetings: .preview(count: records.count, failure: .purge(failed: 2)))
         kept.notetakerEnabled = false
         kept.meetingRetention = RetentionPolicy(days: 90)
         try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-off-kept", to: directory)

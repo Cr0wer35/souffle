@@ -45,6 +45,9 @@ struct PrivacyContent: View {
                 if !model.history.isSaved {
                     SettingWarning(message: "L’historique enregistré sur ce Mac n’a pas pu être ouvert : les dictées affichées sont celles de cette session, et l’effacement ne peut pas l’atteindre. Quittez puis relancez Souffle.")
                 }
+                if let failure = model.storedMeetings.failure {
+                    SettingWarning(message: failure.message)
+                }
                 SettingGroup {
                     historyRow
                     SettingDivider()

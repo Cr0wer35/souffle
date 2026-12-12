@@ -8,6 +8,8 @@ import SouffleCore
 @Observable
 final class StoredMeetings {
     private(set) var count = 0
+    /// La dernière suppression qui a échoué, montrée dans Confidentialité jusqu'à ce qu'une suivante réussisse.
+    private(set) var failure: Failure?
     /// Ce qu'un raccourcissement de la durée supprimerait, en attente de confirmation (Réglages).
     var pendingRetention: PendingRetention?
 
@@ -24,6 +26,25 @@ final class StoredMeetings {
         let count: Int
     }
 
+    enum Failure: Equatable {
+        case deleteAll
+        /// Réunions expirées que la purge n'a pas pu supprimer ; nil : la liste même était illisible.
+        case purge(failed: Int?)
+
+        var message: String {
+            switch self {
+            case .deleteAll:
+                "La suppression des réunions a échoué. Réessayez ; si cela persiste, quittez puis relancez Souffle."
+            case .purge(1?):
+                "Une réunion plus ancienne que la durée de conservation n’a pas pu être supprimée. Nouvel essai dans 24 h ou au prochain lancement."
+            case .purge(let failed?):
+                "\(failed) réunions plus anciennes que la durée de conservation n’ont pas pu être supprimées. Nouvel essai dans 24 h ou au prochain lancement."
+            case .purge(nil):
+                "Les réunions n’ont pas pu être lues pour appliquer la durée de conservation. Nouvel essai dans 24 h ou au prochain lancement."
+            }
+        }
+    }
+
     /// `openStore` : l'ouvreur commun de `souffle.db` (`SouffleDatabase.meetings`, `SQLiteConnection.prepared`).
     init(openStore: @escaping () throws -> any MeetingStore, notetakerOn: @escaping () -> Bool) {
         self.openStore = openStore
@@ -31,9 +52,10 @@ final class StoredMeetings {
     }
 
     /// Pour le rendu des écrans en image : un nombre posé, sans fichier.
-    static func preview(count: Int) -> StoredMeetings {
+    static func preview(count: Int, failure: Failure? = nil) -> StoredMeetings {
         let stored = StoredMeetings(openStore: { InMemoryMeetingStore() }, notetakerOn: { false })
         stored.count = count
+        stored.failure = failure
         return stored
     }
 
@@ -49,8 +71,10 @@ final class StoredMeetings {
     func deleteAll() async {
         do {
             try await openStore().deleteAll()
+            failure = nil
         } catch {
             Log.meetings.error("Deleting all meetings failed: \(error.localizedDescription, privacy: .public)")
+            failure = .deleteAll
         }
         await refresh()
         await onDelete()
@@ -89,7 +113,8 @@ final class StoredMeetings {
         }
     }
 
-    /// Une erreur de lecture : on réessaiera au prochain passage, comme s'il restait des réunions.
+    /// Une liste illisible ou des suppressions refusées se voient dans Confidentialité ; la purge repasse dans 24 h,
+    /// comme s'il restait des réunions.
     private func purge() async -> PurgeResult {
         do {
             let result = try await Preferences.meetingRetention.purge(try openStore(), now: Date())
@@ -98,9 +123,16 @@ final class StoredMeetings {
                 Log.meetings.notice("\(result.deleted, privacy: .public) meetings deleted by the retention setting")
                 await onDelete()
             }
+            if result.failed > 0 {
+                Log.meetings.error("\(result.failed, privacy: .public) expired meetings could not be deleted")
+                failure = .purge(failed: result.failed)
+            } else if case .purge = failure {
+                failure = nil
+            }
             return result
         } catch {
             Log.meetings.error("Retention purge failed: \(error.localizedDescription, privacy: .public)")
+            failure = .purge(failed: nil)
             return PurgeResult(deleted: 0, remaining: 1)
         }
     }
