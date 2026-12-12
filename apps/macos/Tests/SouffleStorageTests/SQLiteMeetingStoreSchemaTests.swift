@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import SouffleCore
 @testable import SouffleStorage
 
 @Suite("SQLiteMeetingStore schema")
@@ -14,10 +15,12 @@ struct SQLiteMeetingStoreSchemaTests {
         try Schema.prepare(connection)
         #expect(try userVersion(connection) == Schema.migrations.count)
         let tables = try connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
-        for table in ["meetings", "segments", "gaps", "deleted_meetings", "segments_fts", "notes_fts"] {
-            #expect(tables.contains(table))
+        for table in ["meetings", "segments", "gaps", "deleted_meetings", "segments_fts", "notes_fts",
+                      "dictations", "deleted_dictations", "dictations_fts"] {
+            #expect(tables.contains(table), "\(table) missing")
         }
         #expect(try connection.rows("PRAGMA journal_mode") { $0.text(0) } == ["wal"])
+        #expect(try connection.rows("PRAGMA busy_timeout") { $0.int(0) } == [5_000])
     }
 
     @Test func reopeningRunsNothingAndKeepsTheRows() throws {
@@ -45,8 +48,61 @@ struct SQLiteMeetingStoreSchemaTests {
         let reopened = try SQLiteConnection(fileURL: database.fileURL)
         try Schema.prepare(reopened)
         #expect(try reopened.rows("PRAGMA secure_delete") { $0.int(0) } == [1])
-        for index in ["segments_fts", "notes_fts"] {
+        for index in ["segments_fts", "notes_fts", "dictations_fts"] {
             #expect(try reopened.rows("SELECT v FROM \(index)_config WHERE k = 'secure-delete'") { $0.int(0) } == [1])
+        }
+    }
+
+    /// Un fichier v1 (réunions seules) : la v2 refait les index des réunions depuis les tables, avec la position des
+    /// passages et la nature des textes, exactement comme le magasin les écrit pour une réunion enregistrée en v2.
+    @Test func version2RebuildsTheMeetingIndexesLikeTheStoreWritesThem() async throws {
+        let database = try TemporaryDatabase()
+        let notes = MeetingNotes(title: "Produit", summary: "On lance l’été", decisions: ["Lancer lundi", "Prix fixé"],
+                                 actions: [ActionItem(text: "Écrire l'annonce", owner: "Claire"), ActionItem(text: "Relire")])
+        let record = MeetingRecord(
+            startedAt: Date(timeIntervalSince1970: 1_765_000_000), title: "Point produit", status: .notesReady,
+            segments: [TranscriptSegment(source: .microphone, startMs: 0, endMs: 1_200, text: "Bonjour à tous"),
+                       TranscriptSegment(source: .system, speakerIndex: 1, startMs: 4_500, endMs: 6_000, text: "Le budget")],
+            notes: notes)
+        let damagedID = UUID()
+        do {
+            let version1 = try SQLiteConnection(fileURL: database.fileURL)
+            try version1.execute(Schema.migrations[0])
+            try version1.execute("PRAGMA user_version = 1")
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            let notesJSON = String(decoding: try encoder.encode(notes), as: UTF8.self)
+            let key = record.id.uuidString.lowercased()
+            try version1.run("""
+                INSERT INTO meetings (id, started_at_ms, title, status, notes_json, notes_version, updated_at_ms)
+                VALUES (?, 1765000000000, 'Point produit', 'notes_ready', ?, 1, 1), (?, 1765000000000, 'Abîmée', 'notes_ready', '{"title": ', 1, 1)
+                """, [key, notesJSON, damagedID.uuidString.lowercased()])
+            for segment in record.segments {
+                try version1.run("""
+                    INSERT INTO segments (meeting_id, source, speaker_index, start_ms, end_ms, text, updated_at_ms)
+                    VALUES (?, ?, ?, ?, ?, ?, 1)
+                    """, [key, segment.source.rawValue, segment.speakerIndex, segment.startMs, segment.endMs, segment.text])
+            }
+        }
+        let migrated = try SQLiteConnection(fileURL: database.fileURL)
+        try Schema.prepare(migrated)
+        #expect(try userVersion(migrated) == 2)
+        let passages = try migrated.rows("SELECT start_ms, text FROM segments_fts WHERE segments_fts MATCH 'budget'") { "\($0.int(0)) \($0.text(1))" }
+        #expect(passages == ["4500 Le budget"])
+        #expect(try indexedNotes(of: damagedID, in: migrated) == ["title Abîmée"])
+
+        let fresh = try TemporaryDatabase()
+        try await SQLiteMeetingStore(fileURL: fresh.fileURL).save(record)
+        let written = try indexedNotes(of: record.id, in: SQLiteConnection(fileURL: fresh.fileURL))
+        #expect(written == ["title Point produit", "notes_title Produit", "summary On lance l’été", "decision Lancer lundi",
+                            "decision Prix fixé", "action Écrire l'annonce", "action Relire"])
+        #expect(try indexedNotes(of: record.id, in: migrated) == written)
+        #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).search("ete").map(\.id) == [record.id])
+    }
+
+    private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {
+        try connection.rows("SELECT kind, text FROM notes_fts WHERE meeting_id = ? ORDER BY rowid", [id.uuidString.lowercased()]) {
+            "\($0.text(0)) \($0.text(1))"
         }
     }
 }
