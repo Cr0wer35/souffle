@@ -1,7 +1,7 @@
 //! `/v1/transcription/token`, `/v1/transcription/usage` and `/v1/messages`, for signed-in accounts only.
 
-use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
@@ -27,7 +27,10 @@ pub fn api(state: RelayState) -> Router {
     Router::new()
         .route("/transcription/token", post(transcription_token))
         .route("/transcription/usage", post(transcription_usage))
-        .route("/messages", post(messages))
+        .route(
+            "/messages",
+            post(messages).layer(DefaultBodyLimit::max(allowlist::MAX_BODY_BYTES)),
+        )
         .with_state(state)
 }
 

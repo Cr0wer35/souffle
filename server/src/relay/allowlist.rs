@@ -3,6 +3,10 @@
 
 use serde_json::{Map, Value, json};
 
+/// Largest `/v1/messages` body: the notes of a 3-hour meeting (about 30 000 words with the schema) weigh about
+/// 220 KB. A larger body is `invalid_request` and never reaches the provider; it also bounds the input cost.
+pub const MAX_BODY_BYTES: usize = 512 * 1024;
+
 /// The only `anthropic-beta` value forwarded.
 pub const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 

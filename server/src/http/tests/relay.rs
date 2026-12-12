@@ -404,3 +404,65 @@ async fn a_third_text_call_in_flight_is_refused(pool: PgPool) {
         .await;
     assert_eq!(after.status, StatusCode::OK, "the slots are given back");
 }
+
+/// The notes request of a 3-hour meeting as the app builds it: about 30 000 French words in timestamped turns, the
+/// instructions and the JSON schema of the notes.
+fn three_hour_meeting_body() -> Value {
+    const TURN: &str = "Alors je reprends le point sur le budget : on a décidé qu’on présenterait la nouvelle \
+        version à l’équipe commerciale après la réunion de mardi, et Élodie s’occupe du compte rendu détaillé.";
+    let words_per_turn = TURN.split_whitespace().count();
+    let transcript: Vec<String> = (0..30_000 / words_per_turn)
+        .map(|turn| {
+            let seconds = turn * 3 * 3600 / (30_000 / words_per_turn);
+            let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+            format!("[{h:02}:{m:02}:{s:02}] Intervenant {}: {TURN}", turn % 4 + 1)
+        })
+        .collect();
+    let user = format!(
+        "<meeting platform=\"Google Meet\" started_at=\"2026-12-12T09:00:00Z\" language=\"fr\" />\n<transcript>\n{}\n</transcript>",
+        transcript.join("\n")
+    );
+    let schema = json!({"type":"object","additionalProperties":false,"required":["title","summary","decisions","actions"],
+        "properties":{"title":{"type":"string"},"summary":{"type":"string"},
+        "decisions":{"type":"array","items":{"type":"string"}},
+        "actions":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text","owner","due"],
+        "properties":{"text":{"type":"string"},"owner":{"type":"string"},"due":{"type":"string"}}}}}});
+    json!({
+        "model": "claude-opus-5-5",
+        "max_tokens": 16_000,
+        "system": "You write the notes of a meeting from its transcript. ".repeat(25),
+        "messages": [{ "role": "user", "content": user }],
+        "output_config": { "effort": "medium", "format": { "type": "json_schema", "schema": schema } }
+    })
+}
+
+#[sqlx::test]
+async fn the_notes_of_a_three_hour_meeting_fit_in_the_body_limit(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let body = three_hour_meeting_body();
+    let size = body.to_string().len();
+    assert!(
+        (150_000..512 * 1024).contains(&size),
+        "a 3-hour body weighs {size} bytes"
+    );
+
+    let answer = api.call(Method::POST, "/v1/messages", Some(&session), Some(body)).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(api.upstream.received().len(), 1);
+}
+
+#[sqlx::test]
+async fn a_body_over_512_kb_is_refused_before_the_provider(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let mut body = haiku_body();
+    body["messages"][0]["content"] = json!("a".repeat(600 * 1024));
+
+    let answer = api.call(Method::POST, "/v1/messages", Some(&session), Some(body)).await;
+
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{}", answer.body);
+    assert_eq!(answer.body["code"], "invalid_request");
+    assert!(api.upstream.received().is_empty());
+}

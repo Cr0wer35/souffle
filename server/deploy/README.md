@@ -133,12 +133,13 @@ Everything since the dump is lost: accounts created that day must sign in again.
 The quotas bound one account; the provider limits bound the bill if something goes wrong. Worst case of one trial
 at the default allowances: about 30 $ (15 days × (0.22 $ of dictation + 2 × 0.66 $ of meetings + 0.50 $ of text)),
 of which 23.10 $ at ElevenLabs and 7.50 $ at Anthropic. On top of the text budget, an account can push at most 2
-calls past it per day (about 4.60 $ each day in the extreme case of maximal requests).
+calls past it per day; with the 512 KB body limit, about 1.70 $ a day (4.85 $ at most for text crafted to cost one
+token per byte).
 
 - **Anthropic**: a monthly spend limit on the workspace whose key the server uses (Console, workspace limits; the
   exact menu is to verify in the console). Suggested: 7.50 $ × the trials expected in the month, plus a margin. The
-  margin is what the 2 calls past the budget allow: about 70 $ per trial (15 × 4.60 $) for an account that sends
-  maximal requests on purpose every day, nothing for normal use.
+  margin is what the 2 calls past the budget allow: about 25 $ per trial (15 × 1.70 $), at most 73 $, for an
+  account that sends maximal requests on purpose every day; nothing for normal use.
 - **ElevenLabs**: a usage alert on the account (the setting's place is to verify in the console). Suggested:
   23.10 $ × the trials expected in the month.
 

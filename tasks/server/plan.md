@@ -85,12 +85,15 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   - The allowances come from the configuration: changing them takes a restart of the API, no new app version.
 - At most 2 `/v1/messages` calls in flight per account (in memory), a 3rd is `rate_limited`. Text is checked against
   the day's budget before a call, not reserved, so what remains past the budget is 2 calls at their maximum cost: Opus
-  with 16 000 output tokens is 0.32 $, plus its input, bounded by the 2 MB body (about 500 000 tokens, 2 $), so about
-  4.60 $ once per account and day in the worst case (Claude for Mathis, 2026-12-12).
+  with 16 000 output tokens is 0.32 $, plus its input, bounded by the body limit of `/v1/messages`, 512 KB (lead for
+  Mathis, 2026-12-12; the notes of a 3-hour meeting, about 30 000 words with the schema, weigh about 220 KB, tested).
+  At about 4 bytes per token that is 130 000 tokens, 0.52 $: about 1.70 $ per account and day past the budget, 25 $
+  over an abusive trial. Text crafted to cost one token per byte could reach 4.85 $ a day, 73 $ a trial
+  (Claude for Mathis, 2026-12-12).
 - Admin access is a signed-in session whose e-mail is in `SOUFFLE_ADMIN_EMAILS` (comma-separated, configuration),
   not a shared admin token: nothing new to leak or rotate, and an admin signs out like anyone (lead for Mathis,
   2026-12-12). A signed-in account that is not an admin gets `forbidden` (403), a code only this route uses: the
-  app never calls it, and `signed_out` would wrongly tell it to sign in again (Claude, 2026-12-12, to confirm).
+  app never calls it, and `signed_out` would wrongly tell it to sign in again (confirmed by the lead for Mathis, 2026-12-12).
 - `/v1/admin/stats` reads only what exists: errors by code are the relay's statuses in `usage_events` (sign-in
   errors are stored nowhere); audio counts `seconds_reported`, or `seconds_allowed` while unreported, as the quotas
   do, so it is an upper bound; a deleted account leaves `accounts`, so "accounts created" can drop afterwards while
