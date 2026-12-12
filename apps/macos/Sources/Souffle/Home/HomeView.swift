@@ -10,7 +10,8 @@ struct HomeView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            HomeSidebar(model: model)
+            // Au-dessus du contenu : les bulles de nom débordent sur lui quand la barre est repliée.
+            HomeSidebar(model: model).zIndex(1)
             Group {
                 switch model.tab {
                 case .home: HomePane(model: model)

@@ -31,26 +31,18 @@ struct HomeSidebar: View {
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            HStack(spacing: 8) {
-                Image(systemName: "keyboard").foregroundStyle(Theme.secondaryText)
-                if !collapsed {
-                    Text("Maintenez fn pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1).transition(.opacity)
-                }
-            }
-            .padding(.horizontal, 6)
-            .help("Maintenez fn pour dicter")
+            ShortcutChip(collapsed: collapsed) { model.tab = .settings }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
         .frame(width: collapsed ? Self.collapsedWidth : Self.expandedWidth, alignment: .leading)
         .frame(maxHeight: .infinity)
-        .clipped()
         .background(Theme.surface)
     }
 
     private func tabButton(_ tab: HomeModel.Tab, collapsed: Bool) -> some View {
         let selected = model.tab == tab
+        let bubble = collapsed && model.hoveredTab == tab
         return Button {
             model.tab = tab
         } label: {
@@ -71,8 +63,59 @@ struct HomeSidebar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help(tab.title)
+        .onHover { inside in
+            if inside { model.hoveredTab = tab } else if model.hoveredTab == tab { model.hoveredTab = nil }
+        }
+        // Barre repliée : le nom de l'onglet glisse dans une petite bulle, à droite de l'icône, tout de suite.
+        .overlay(alignment: .leading) {
+            if bubble {
+                TabBubble(title: tab.title)
+                    .offset(x: 52)
+                    .transition(.opacity.combined(with: .offset(x: -6)))
+            }
+        }
+        .animation(.spring(duration: 0.25, bounce: 0.2), value: bubble)
+        .zIndex(bubble ? 1 : 0)
         .accessibilityLabel(tab.title)
+    }
+}
+
+/// Le nom d'un onglet, dans une bulle sombre, quand la barre est repliée.
+private struct TabBubble: View {
+    let title: String
+
+    var body: some View {
+        Text(title)
+            .font(AppFont.font(13, .semibold))
+            .foregroundStyle(Color.white)
+            .fixedSize()
+            .padding(.horizontal, 10).padding(.vertical, 6)
+            .background(Capsule().fill(Theme.ink))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
+            .allowsHitTesting(false)
+    }
+}
+
+/// En bas de la barre : la touche de dictée. Un clic ouvre les Réglages, où elle se change.
+private struct ShortcutChip: View {
+    let collapsed: Bool
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Keycap(label: "fn")
+                if !collapsed {
+                    Text("maintenir pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
+                        .lineLimit(1).transition(.opacity)
+                }
+            }
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Touche de dictée : maintenez-la pour dicter. Cliquez pour la changer.")
+        .accessibilityLabel("Touche de dictée : fn. Ouvrir les réglages.")
     }
 }
 

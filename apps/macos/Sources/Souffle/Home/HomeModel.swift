@@ -42,6 +42,8 @@ final class HomeModel {
     }
 
     var tab: Tab = .home
+    /// Onglet survolé : sa bulle de nom s'affiche quand la barre est repliée.
+    var hoveredTab: Tab?
     /// Barre latérale repliée en icônes ; retenu d'un lancement à l'autre.
     var sidebarCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed") {
         didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: "sidebarCollapsed") }
