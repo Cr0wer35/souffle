@@ -39,6 +39,16 @@ final class MeetingsModel {
     /// Fenêtre étroite : la transcription s'ouvre en panneau par-dessus le compte rendu.
     var transcriptPanelOpen = false
     var transcriptQuery = ""
+    /// Passage mis en valeur dans la transcription (clic sur l'heure d'une ligne des notes), en ms.
+    var highlightedMs: Int?
+    /// Titre en cours de modification (nil : pas en modification).
+    var titleDraft: String?
+    /// Voix en cours de nommage, et le nom tapé.
+    var namingVoice: Int?
+    var voiceDraft = ""
+    /// Réunions dont les notes s'écrivent en ce moment, et la raison du dernier échec, le temps de cette session.
+    private(set) var notesInProgress: Set<UUID> = []
+    private(set) var notesFailures: [UUID: String] = [:]
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -47,16 +57,21 @@ final class MeetingsModel {
     /// Ouvre le stockage, ou rend celui déjà ouvert ; un échec laisse l'onglet en « illisible », réessayé à chaque
     /// lecture.
     private let openStore: () throws -> any MeetingStore
+    private let notesWriter: (UUID) async -> NotesOutcome
 
-    init(openStore: @escaping () throws -> any MeetingStore) {
+    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> NotesOutcome) {
         self.openStore = openStore
+        notesWriter = writeNotes
     }
 
-    /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image.
-    static func preview(_ records: [MeetingRecord]) -> MeetingsModel {
+    /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours ou en
+    /// échec comprises.
+    static func preview(_ records: [MeetingRecord], writing: Set<UUID> = [], failures: [UUID: String] = [:]) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
-        let model = MeetingsModel { store }
+        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in .written })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
+        model.notesInProgress = writing
+        model.notesFailures = failures
         return model
     }
 
@@ -116,20 +131,79 @@ final class MeetingsModel {
     }
 
     func open(_ id: UUID) {
+        resetPage()
         openedID = id
-        transcriptPanelOpen = false
-        transcriptQuery = ""
     }
 
     func backToList() {
+        resetPage()
         openedID = nil
+    }
+
+    /// Ce qui appartient à une page de compte rendu : rien ne passe à la suivante.
+    private func resetPage() {
         transcriptPanelOpen = false
+        transcriptQuery = ""
+        highlightedMs = nil
+        titleDraft = nil
+        namingVoice = nil
+    }
+
+    /// Clic sur l'heure d'une ligne des notes : le passage est mis en valeur, la transcription s'ouvre si elle est
+    /// en panneau.
+    func show(passageAt milliseconds: Int) {
+        transcriptQuery = ""
+        highlightedMs = milliseconds
+        transcriptPanelOpen = true
     }
 
     /// Le compte rendu en Markdown, prêt pour un mail ou Notion.
     func copy(_ record: MeetingRecord) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(MeetingMarkdown.render(record), forType: .string)
+    }
+
+    /// Ouvre un nouveau mail avec le compte rendu, dans l'app de mail de l'utilisateur.
+    func email(_ record: MeetingRecord) {
+        guard let service = NSSharingService(named: .composeEmail) else { return }
+        service.subject = record.title
+        service.perform(withItems: [MeetingMarkdown.render(record)])
+    }
+
+    func commitTitle() async {
+        guard let draft = titleDraft?.trimmingCharacters(in: .whitespacesAndNewlines), let record = opened else { return }
+        titleDraft = nil
+        guard !draft.isEmpty, draft != record.title else { return }
+        await write { try await $0.rename(record.id, to: draft) }
+    }
+
+    func startNaming(_ speakerIndex: Int, in record: MeetingRecord) {
+        namingVoice = speakerIndex
+        voiceDraft = record.speakerNames[speakerIndex] ?? ""
+    }
+
+    /// Le nom vaut pour toute la réunion ; vide, la voix redevient « Voix n ».
+    func commitVoiceName() async {
+        guard let speakerIndex = namingVoice, let record = opened else { return }
+        namingVoice = nil
+        let name = voiceDraft
+        await write { try await $0.nameSpeaker(speakerIndex, of: record.id, as: name) }
+    }
+
+    func toggleAction(at index: Int, of record: MeetingRecord) async {
+        guard var notes = record.notes, notes.actions.indices.contains(index) else { return }
+        notes.actions[index].done.toggle()
+        await write { try await $0.saveNotes(notes, for: record.id) }
+    }
+
+    /// Écrit (ou réécrit) le compte rendu ; une seule demande à la fois par réunion.
+    func writeNotes(for id: UUID) async {
+        guard notesInProgress.insert(id).inserted else { return }
+        notesFailures[id] = nil
+        let outcome = await notesWriter(id)
+        notesInProgress.remove(id)
+        if case .failed(let reason) = outcome { notesFailures[id] = reason }
+        await reload()
     }
 
     func confirmDeletion() async {

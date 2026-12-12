@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys,
-                                                       meetings: meetingsTab()) { [weak self] in
+                                                       meetings: meetings) { [weak self] in
         self?.onboardingWindow.show()
     }
 
@@ -77,17 +77,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Réunions (drapeau `notetakerEnabled`)
 
-    /// L'onglet Réunions, drapeau allumé seulement, sur les réunions de `souffle.db`.
-    private func meetingsTab() -> MeetingsModel? {
+    /// L'onglet Réunions et l'écriture des notes, drapeau allumé seulement, sur les réunions de `souffle.db`.
+    private lazy var meetings: MeetingsModel? = {
         guard Preferences.notetakerEnabled else { return nil }
-        return MeetingsModel { [unowned self] in try self.openMeetingStore() }
-    }
+        let writer = MeetingNotesWriter(openStore: { [unowned self] in try self.openMeetingStore() },
+                                        apiKey: { Credentials.get(.anthropic) ?? "" },
+                                        languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
+        return MeetingsModel(openStore: { [unowned self] in try self.openMeetingStore() },
+                             writeNotes: { await writer.write(for: $0) })
+    }()
 
     private func setUpMeetings() {
         let recorder = MeetingRecorder(makeStore: { [unowned self] in try self.openMeetingStore() }, makeTranscriber: {
             ScribeLiveSession(apiKey: Credentials.get(.transcription) ?? "",
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
+        }, requestNotes: { [weak self] id in
+            Task { await self?.meetings?.writeNotes(for: id) }
         })
         let panel = RecordingPanel()
         panel.follow(recorder)

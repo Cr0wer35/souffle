@@ -41,14 +41,18 @@ final class MeetingRecorder {
 
     private let makeStore: () throws -> any MeetingStore
     private let makeTranscriber: () -> any MeetingTranscriber
+    private let requestNotes: (UUID) -> Void
     private var machine = RecorderMachine()
     private var active: ActiveMeeting?
     private var ticker: Task<Void, Never>?
 
-    /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant.
-    init(makeStore: @escaping () throws -> any MeetingStore, makeTranscriber: @escaping () -> any MeetingTranscriber) {
+    /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `requestNotes` :
+    /// une réunion arrêtée normalement est écrite entière ; ses notes peuvent commencer.
+    init(makeStore: @escaping () throws -> any MeetingStore, makeTranscriber: @escaping () -> any MeetingTranscriber,
+         requestNotes: @escaping (UUID) -> Void) {
         self.makeStore = makeStore
         self.makeTranscriber = makeTranscriber
+        self.requestNotes = requestNotes
     }
 
     var isRecording: Bool { machine.isRecording }
@@ -107,7 +111,7 @@ final class MeetingRecorder {
             case .closeMeeting(let meetingStatus):
                 close(meeting, as: meetingStatus)
             case .requestNotes:
-                break // Phase 6 : les notes sont un travail à part
+                meeting.wantsNotes = true // demandées après l'écriture finale, dans `close`
             }
         }
         // Après la fin, le temps reste celui de l'enregistrement, affiché avec « Réunion enregistrée ».
@@ -125,11 +129,12 @@ final class MeetingRecorder {
             : .saved
         // Plus rien n'est capté : la fin s'affiche tout de suite ; l'écriture finale suit en arrière-plan.
         show(outcome)
-        Task {
+        Task { [weak self] in
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             let record = meeting.record(status: meetingStatus, endedAt: Date())
             meeting.write { store in try await store.save(record) }
             await meeting.writesDone()
+            if meeting.wantsNotes { self?.requestNotes(meeting.id) }
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps")
         }
     }
@@ -277,6 +282,8 @@ private final class ActiveMeeting {
     var pendingGaps: [TranscriptGap] = []
     var span: CaptureSpan?
     var failureReason: String?
+    /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
+    var wantsNotes = false
     private var gapsCollected = 0
     private var closingSpans: [CaptureSpan] = []
     private let store: any MeetingStore
@@ -295,7 +302,7 @@ private final class ActiveMeeting {
 
     func record(status: MeetingStatus, endedAt: Date? = nil) -> MeetingRecord {
         MeetingRecord(id: id, startedAt: startedAt, endedAt: endedAt, platform: platform,
-                      title: platform.map { "Appel \($0.displayName)" } ?? "Réunion", status: status,
+                      title: MeetingRecord.defaultTitle(platform: platform), status: status,
                       segments: assembler.segments, gaps: assembler.gaps)
     }
 

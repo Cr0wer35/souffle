@@ -41,6 +41,11 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
         self.speakerNames = speakerNames
     }
 
+    /// Titre donné à l'enregistrement, avant les notes : « Appel Google Meet », ou « Réunion ».
+    public static func defaultTitle(platform: CallPlatform?) -> String {
+        platform.map { "Appel \($0.displayName)" } ?? "Réunion"
+    }
+
     public var wordCount: Int {
         segments.reduce(0) { $0 + $1.wordCount }
     }
