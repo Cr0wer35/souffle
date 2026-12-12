@@ -76,7 +76,9 @@ struct SettingsContent: View {
                                    detail: granted ? nil : "Souffle en a besoin pour écrire dans vos apps.") {
                             HStack(spacing: 12) {
                                 Circle().fill(granted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
-                                Button("Configuration guidée…", action: model.openOnboarding)
+                                if !granted {
+                                    Button("Terminer la configuration…", action: model.openOnboarding)
+                                }
                             }
                         }
                     }
