@@ -195,7 +195,7 @@ Sensitive: yes (what is read and sent, the accept gesture)
   tested). Underlines vanish at the next keystroke, scroll, window move or app switch. Tab (the armed tap, as in
   Phase 3) or right ⌥ applies every change of the paragraph; hovering an underline (mouse position polled while
   underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
-- [ ] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
+- [x] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
   « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
 - [ ] Render: underlines and the hover card on a sample field, reviewed against the board.
 

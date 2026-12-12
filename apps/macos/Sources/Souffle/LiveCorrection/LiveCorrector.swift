@@ -6,8 +6,9 @@ import SouffleCore
 struct LiveCorrector: Sendable {
     private static let model = FormattingModel.fast
     private static let timeout: Duration = .seconds(5)
-    /// Enveloppe JSON et marge : la réponse redit le paragraphe, environ un jeton pour deux à quatre caractères.
-    private static let replyOverheadTokens = 64
+    /// La réponse redit le paragraphe (environ un jeton pour deux à quatre caractères), plus l'enveloppe JSON et la liste
+    /// des changements avec leur catégorie.
+    private static let replyOverheadTokens = 256
 
     let client: AnthropicClient
 

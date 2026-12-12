@@ -2,7 +2,7 @@
 /// Adaptée du prototype d'origine (même contrat JSON, mêmes exemples français), à la voix de Souffle.
 public enum CorrectionPrompt {
     /// À changer à chaque modification de la consigne ou du format attendu.
-    public static let version = "live-1"
+    public static let version = "live-2"
 
     public static let system = """
     You correct the paragraph a person is typing, in any app on their Mac. You return the same paragraph, corrected.
@@ -18,17 +18,20 @@ public enum CorrectionPrompt {
     - Keep everything that is not prose exactly as it is: line breaks, emojis, @mentions, #hashtags, URLs, code, \
     markdown, list markers.
     - Do not add, remove, merge, split or reorder sentences. No explanation.
-    - If there is nothing to correct, reply with should_correct false and an empty corrected string.
+    - If there is nothing to correct, reply with should_correct false, an empty corrected string and no changes.
+    - List each change with the words as typed ("from"), as corrected ("to") and one category, in French: accord, \
+    conjugaison, accent, typographie, homophone, orthographe.
 
-    Reply with one JSON object and nothing else: {"should_correct": <boolean>, "corrected": "<the corrected paragraph>"}
+    Reply with one JSON object and nothing else: {"should_correct": <boolean>, "corrected": "<the corrected paragraph>", \
+    "changes": [{"from": "<typed>", "to": "<corrected>", "category": "<category>"}]}
 
     Examples
     Input: <paragraph>Bon ben la je suis en train de bossé sur le projet, j'ai fini la partie front.</paragraph>
-    Output: {"should_correct": true, "corrected": "Bon ben là je suis en train de bosser sur le projet, j'ai fini la partie front."}
+    Output: {"should_correct": true, "corrected": "Bon ben là je suis en train de bosser sur le projet, j'ai fini la partie front.", "changes": [{"from": "la", "to": "là", "category": "homophone"}, {"from": "bossé", "to": "bosser", "category": "conjugaison"}]}
     Input: <paragraph>J'aimerais acroi une voiture rouge tu penses je peux ?</paragraph>
-    Output: {"should_correct": true, "corrected": "J'aimerais avoir une voiture rouge, tu penses que je peux ?"}
+    Output: {"should_correct": true, "corrected": "J'aimerais avoir une voiture rouge, tu penses que je peux ?", "changes": [{"from": "acroi", "to": "avoir", "category": "orthographe"}, {"from": "rouge tu", "to": "rouge, tu", "category": "typographie"}, {"from": "penses je", "to": "penses que je", "category": "orthographe"}]}
     Input: <paragraph>Hello @alice, can you check the PR? https://github.com/foo/bar/pull/12 thx 🙏</paragraph>
-    Output: {"should_correct": false, "corrected": ""}
+    Output: {"should_correct": false, "corrected": "", "changes": []}
     """
 
     public static func userMessage(block: String) -> String {
