@@ -29,5 +29,27 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
 | `Souffle/Keys/` | API key entry shared by onboarding and settings |
 | `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |
+| `Souffle/LiveCorrection/` | Live correction (below); `SouffleCore/LiveCorrection/` holds its pure rules |
 
 Rule of thumb: a stage of the pipeline never imports the UI; the UI reads state from models, never from a stage directly.
+
+## Live correction
+
+Off by default (`liveCorrectionEnabled`): off, no live-correction object exists. Plume › Correction turns it on or off
+at once. Plan and decisions: `tasks/live-correction/plan.md`.
+
+| Piece | Where | Role |
+|---|---|---|
+| State machine | `SouffleCore/LiveCorrection/LiveCorrectionMachine` | Typing, pause, read, request, show, accept, apply; one table-tested machine per mode |
+| Modes and app rules | `CorrectionMode`, `LiveCorrectionAppRules` | « Sur demande », « Discrète » (default), « Suggestion », « Automatique » (as Discrète until its sort exists), or « Jamais », per app; password managers never, terminals and code editors only by choice |
+| What is shown | `CorrectionDiff`, `CorrectionSpan`, `CorrectionReply` | Word diff, the spans to underline with their French category, the model's JSON reply |
+| What is learnt | `CorrectionMemory`, `CorrectionFilter`, `CorrectionStepBack` | A word ignored twice is no longer proposed; dictionary words are never touched; an app where everything is ignored for 10 minutes goes « Sur demande », once |
+| Controller | `Souffle/LiveCorrection/LiveCorrectionController` | Feeds the machine (keys, focus, dictation, time, app changes, pause) and runs its actions |
+| Key gate | `LiveCorrection/KeyGate/` | Passive key observer; the isolated Tab tap of decision 7; the correction key (`CorrectionGesture`): right ⌥, or right ⌘ when right ⌥ dictates |
+| Reading the field | `Dictation/Context/FocusedTextContext` | `readField`, `readEditableField`, `underlineRects`: off the main thread, budgeted, never a secure field, a search field or another app's field |
+| Overlay and card | `LiveCorrection/Underline/`, `LiveCorrection/Suggestion/` | Click-through, never-key panels above the field: dotted underlines, the one-second flash, the light card; only the hover card takes the mouse, for its right click |
+| Applying | `LiveCorrection/CorrectionInserter`, `Insertion/PasteInserter` | Re-read, check the paragraph is unchanged, select the span from the first to the last change, paste, put the cursor back |
+
+Privacy: the paragraph around the cursor goes to Anthropic after a typing pause, through the app's `AnthropicClient`.
+Logs carry counts, durations, outcomes and bundle IDs, never text. The words learnt stay in this Mac's preferences.
+

@@ -259,7 +259,7 @@ section. Slack (`AXManualAccessibility`) is out of Phase 5 (lead, 2026-12-12).
   « Ne plus corriger ce mot » (right click on the card) adds it to the dictionary. Pure, tested.
 - [x] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
   Pure, tested.
-- [ ] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).
+- [x] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).
 Verification: `make test`; render of the « Correction » part of Plume reviewed (1000 × 660, large), the menu's titles
 listed in the report (an `NSMenu` does not render off screen); live, the roadmap's done-when:
 10 minutes of typing in Notes, Mail, Safari and Messages in `discreet` mode → no felt lag, S3 burst rerun passes,
