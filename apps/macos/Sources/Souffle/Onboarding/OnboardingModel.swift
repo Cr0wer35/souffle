@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Observation
 import SouffleCore
+import SwiftUI
 
 /// État de l'onboarding. Les permissions sont relues chaque seconde : pas besoin de relancer l'app.
 @MainActor
@@ -75,6 +76,20 @@ final class OnboardingModel {
         case .accessibility: accessibilityGranted
         case .keys: Credentials.isComplete
         case .tryIt: false
+        }
+    }
+
+    /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
+    /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
+    func prepareForDisplay() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+            accessibilityGranted = Permissions.isAccessibilityTrusted
+            step = Self.firstPendingStep
+            lastCompleted = nil
+            showAccessibilityRepair = false
         }
     }
 
