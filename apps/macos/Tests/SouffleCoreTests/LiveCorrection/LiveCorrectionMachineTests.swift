@@ -210,6 +210,17 @@ struct LiveCorrectionMachineTests {
         #expect(actions == [.disarm, .hide, .apply(token: token, edit: edit, expected: TextBlock(text: Self.typed, utf16Range: 1_008..<1_059), cursorAfter: cursor)])
     }
 
+    @Test("Tab with nothing shown, but a letter already seen after it → the Tab is dropped, not replayed after the letter")
+    func acceptNothingAfterLetter() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 5.05)
+        #expect(machine.acceptGesture(swallowedAt: 5.0).isEmpty)
+        // Une lettre tapée avant le Tab : il est rendu.
+        var other = Machine()
+        _ = other.keystroke(at: 4.9)
+        #expect(other.acceptGesture(swallowedAt: 5.0) == [.replayAcceptKey])
+    }
+
     @Test("Accept with nothing shown: a swallowed Tab is given back, the passive gesture does nothing")
     func acceptNothing() {
         var machine = Machine()

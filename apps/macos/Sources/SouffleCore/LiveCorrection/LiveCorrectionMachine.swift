@@ -63,6 +63,8 @@ public struct LiveCorrectionMachine: Sendable {
     private let timing: Timing
     private var debounce: TypingDebounce
     private var lastToken: UInt64 = 0
+    /// Dernière frappe vue, même suspendue : un Tab avalé avant elle ne doit plus être rendu.
+    private var lastKeyAt: Double?
     /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
 
@@ -83,6 +85,7 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Toute frappe de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`).
     public mutating func keystroke(at time: Double) -> [Action] {
+        lastKeyAt = max(lastKeyAt ?? time, time)
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
         state = .typing(lastKeyAt: time)
@@ -154,7 +157,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Tab avalé par le tap (`swallowedAt`, même horloge), ou geste passif (nil).
     public mutating func acceptGesture(swallowedAt: Double?) -> [Action] {
         guard case .showing(let suggestion, _) = state, let covering = suggestion.diff.covering else {
-            return swallowedAt == nil ? [] : [.replayAcceptKey]
+            return replay(swallowedAt: swallowedAt)
         }
         let edit = covering.shifted(by: suggestion.block.utf16Range.lowerBound)
         state = .applying(suggestion, swallowedAt: swallowedAt)
@@ -181,7 +184,7 @@ public struct LiveCorrectionMachine: Sendable {
     public mutating func applyFinished(token: UInt64, outcome: ApplyOutcome) -> [Action] {
         guard case .applying(let suggestion, let swallowedAt) = state, suggestion.token == token else { return [] }
         state = .idle
-        let replay: [Action] = swallowedAt == nil ? [] : [.replayAcceptKey]
+        let replay = replay(swallowedAt: swallowedAt)
         switch outcome {
         case .applied:
             settle(suggestion.corrected)
@@ -227,6 +230,14 @@ public struct LiveCorrectionMachine: Sendable {
         case .idle, .typing, .reading, .suspended:
             return []
         }
+    }
+
+    /// Le Tab avalé n'est rendu que si aucune frappe n'a été vue après lui : sinon il arriverait après une lettre
+    /// tapée plus tard. Le geste passif (nil) n'a rien avalé.
+    private func replay(swallowedAt: Double?) -> [Action] {
+        guard let swallowedAt else { return [] }
+        if let lastKeyAt, lastKeyAt > swallowedAt { return [] }
+        return [.replayAcceptKey]
     }
 
     private mutating func settle(_ text: String) {
