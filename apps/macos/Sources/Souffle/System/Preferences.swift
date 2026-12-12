@@ -46,6 +46,19 @@ enum Preferences {
         UserDefaults.standard.set(tone.rawValue, forKey: "tone.\(style.rawValue)")
     }
 
+    /// Correction en direct : désactivée par défaut. Désactivée, rien n'est créé : ni moniteur, ni tap, ni requête.
+    static var liveCorrectionEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "liveCorrectionEnabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionEnabled") }
+    }
+
+    /// Tab n'est plus jamais capté : tap abandonné après une désactivation par macOS, ou coupé depuis le menu.
+    /// Seul le geste ⌥ droite accepte alors une correction.
+    static var liveCorrectionKeyTapDisabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "liveCorrectionKeyTapDisabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionKeyTapDisabled") }
+    }
+
     static var formattingModel: FormattingModel {
         get { FormattingModel(storedValue: UserDefaults.standard.string(forKey: "formattingModel")) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "formattingModel") }

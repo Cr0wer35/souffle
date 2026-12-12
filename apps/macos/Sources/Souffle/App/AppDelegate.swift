@@ -13,11 +13,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
+    // Correction en direct, phase 1 : seulement la porte des touches. Rien n'existe si le réglage est désactivé.
+    private var keyObserver: LiveCorrectionKeyObserver?
+    private var acceptTap: AcceptKeyTap?
+    private var tapStatsTimer: Timer?
+    private var keyTapMenuItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
         NSApp.applicationIconImage = LogoImage.appIcon()
         NSApp.mainMenu = MainMenu.make()
+        startLiveCorrectionKeyGate()
         setUpStatusItem()
         Credentials.preload()
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
@@ -34,6 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         controller?.stop()
+        acceptTap?.stop()
+        keyObserver?.stop()
     }
 
     /// Clic sur l'icône Souffle dans le Dock ou le Finder : la fenêtre principale.
@@ -53,6 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: "Ouvrir Souffle", action: #selector(openHome), keyEquivalent: "o").target = self
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Configuration guidée…", action: #selector(openOnboarding), keyEquivalent: "").target = self
+        if let keyTapMenuItem {
+            menu.addItem(.separator())
+            menu.addItem(keyTapMenuItem)
+        }
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         item.menu = menu
@@ -69,6 +81,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettingsFromMenu() {
         openSettings()
+    }
+
+    // MARK: - Correction en direct
+
+    /// Le tap n'est créé qu'au premier armement ; avec la touche Tab coupée, il n'est jamais créé.
+    private func startLiveCorrectionKeyGate() {
+        guard Preferences.liveCorrectionEnabled else { return }
+        let observer = LiveCorrectionKeyObserver(
+            onKeystroke: { _ in },
+            onAcceptGesture: { _ in Log.liveCorrection.info("correction accept gesture=option") },
+            onDismiss: { _ in },
+            onFocusMoved: { _ in }
+        )
+        observer.wasArmed = { [weak self] time in self?.acceptTap?.wasArmed(atSeconds: time) ?? false }
+        observer.start()
+        keyObserver = observer
+        if !Preferences.liveCorrectionKeyTapDisabled {
+            acceptTap = makeAcceptTap()
+        }
+        keyTapMenuItem = NSMenuItem(title: "", action: #selector(toggleAcceptTap), keyEquivalent: "")
+        keyTapMenuItem?.target = self
+        updateKeyTapMenuItem()
+        tapStatsTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.logTapStats() }
+        }
+    }
+
+    private func makeAcceptTap() -> AcceptKeyTap {
+        AcceptKeyTap(
+            onAccept: { _ in Log.liveCorrection.info("correction accept gesture=tab") },
+            onGiveUp: { [weak self] in self?.acceptTapGaveUp() }
+        )
+    }
+
+    /// Abandon par le tap lui-même : mémorisé, pour qu'il ne soit jamais recréé sans l'accord de l'utilisateur.
+    /// Un échec à la création n'est pas mémorisé : il peut venir d'une permission accordée plus tard.
+    private func acceptTapGaveUp() {
+        guard let reason = acceptTap?.givenUpReason else { return }
+        Log.liveCorrection.error("correction tap given up reason=\(reason.rawValue, privacy: .public)")
+        if reason != .unavailable {
+            Preferences.liveCorrectionKeyTapDisabled = true
+        }
+        acceptTap = nil
+        updateKeyTapMenuItem()
+    }
+
+    @objc private func toggleAcceptTap() {
+        if let acceptTap {
+            acceptTap.stop()
+            self.acceptTap = nil
+            Preferences.liveCorrectionKeyTapDisabled = true
+            Log.liveCorrection.notice("correction tap stopped from the menu")
+        } else {
+            Preferences.liveCorrectionKeyTapDisabled = false
+            acceptTap = makeAcceptTap()
+            Log.liveCorrection.notice("correction tap re-enabled from the menu")
+        }
+        updateKeyTapMenuItem()
+    }
+
+    private func updateKeyTapMenuItem() {
+        keyTapMenuItem?.title = acceptTap == nil
+            ? "Touche Tab coupée — réactiver"
+            : "Couper la touche Tab de la correction en direct"
+    }
+
+    /// Comptes seulement, toutes les 10 s tant que le tap existe.
+    private func logTapStats() {
+        guard let acceptTap, acceptTap.exists else { return }
+        let tabs = keyObserver?.tabsSeenWhileArmed ?? 0
+        Log.liveCorrection.info("correction tap \(acceptTap.stats().logFields, privacy: .public) observerSawTab=\(tabs, privacy: .public)")
     }
 
     /// Sans clés ni permissions, la configuration guidée est plus utile que les réglages.
