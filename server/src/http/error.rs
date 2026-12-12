@@ -91,11 +91,17 @@ impl From<AuthError> for ApiError {
             AuthError::MailUnavailable(_) => ErrorCode::UpstreamUnavailable,
             AuthError::Database(_) => ErrorCode::Internal,
         };
-        if matches!(code, ErrorCode::Internal | ErrorCode::UpstreamUnavailable) {
-            // Les erreurs sqlx et d'envoi ne portent ni adresse, ni jeton, ni code.
-            tracing::error!(error = %error, "request failed");
+        if !matches!(code, ErrorCode::Internal | ErrorCode::UpstreamUnavailable) {
+            return Self::new(code, error.to_string());
         }
-        Self::new(code, error.to_string())
+        // Le détail reste dans le journal (ni adresse, ni jeton, ni code), pas dans la réponse.
+        tracing::error!(error = %error, "request failed");
+        let message = if code == ErrorCode::Internal {
+            "internal error"
+        } else {
+            "the e-mail service is unavailable"
+        };
+        Self::new(code, message)
     }
 }
 
