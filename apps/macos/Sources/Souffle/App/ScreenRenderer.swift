@@ -51,15 +51,17 @@ enum ScreenRenderer {
         try renderSuggestions(to: directory)
     }
 
-    /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation.
+    /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation, et l'avis « Copié ».
     private static func renderSuggestions(to directory: URL) throws {
         let typed = "Bon ben la je suis en train de bossé sur le projet, j’ai fini la partie front et je m’occupe des test demain."
         let corrected = "Bon ben là je suis en train de bosser sur le projet, j’ai fini la partie front et je m’occupe des tests demain."
         let diff = CorrectionDiff(original: typed, corrected: corrected)
         for (hint, name) in [(SuggestionView.AcceptHint.tab, "tab"), (.rightOption, "right-option")] {
-            try write(SuggestionView(corrected: corrected, highlights: diff.highlights, hint: hint),
+            try write(SuggestionView(content: .suggestion(corrected: corrected, highlights: diff.highlights, hint: hint)),
                       name: "live-correction-suggestion-\(name)", to: directory, width: SuggestionView.maxWidth)
         }
+        try write(SuggestionView(content: .notice(LiveCorrectionController.copiedNotice)),
+                  name: "live-correction-copied", to: directory, width: SuggestionView.maxWidth)
     }
 
     private static func sampleRecords() -> [DictationRecord] {

@@ -3,10 +3,9 @@ import os
 import SouffleCore
 
 /// Fait tourner la correction en direct : donne à `LiveCorrectionMachine` la frappe, le focus, la dictée et le temps,
-/// et exécute ce qu'elle demande (lire le champ, demander une correction, montrer ou cacher la suggestion).
+/// et exécute ce qu'elle demande : lire le champ, demander une correction, montrer ou cacher la suggestion,
+/// armer le tap de Tab pendant qu'elle est montrée, l'appliquer, rendre un Tab avalé pour rien.
 /// N'existe que si `liveCorrectionEnabled` est vrai.
-///
-/// Phase 2 : la suggestion se montre, rien ne s'applique. Le tap n'est jamais armé d'ici.
 @MainActor
 final class LiveCorrectionController {
     /// Ce que montre la barre des menus après plusieurs échecs de suite.
@@ -22,10 +21,19 @@ final class LiveCorrectionController {
         }
     }
 
+    /// Le geste qui a accepté : Tab avalé par le tap, ou ⌥ droite tapée seule (observée, jamais interceptée).
+    enum Gesture: String {
+        case tab
+        case option
+    }
+
+    static let copiedNotice = "Copié — collez avec ⌘V"
+
     private typealias Action = LiveCorrectionMachine.Action
 
     private static let tickInterval: TimeInterval = 0.1
     private static let failuresBeforeStatus = 3
+    private static let noticeDuration: Duration = .seconds(2)
 
     /// Une demande de correction en cours, de quoi l'annuler et la journaliser.
     private struct Request {
@@ -44,11 +52,22 @@ final class LiveCorrectionController {
         let bundleID: String?
     }
 
+    /// Une acceptation en cours d'application, de quoi l'annuler et la journaliser.
+    private struct Accept {
+        let token: UInt64
+        let gesture: Gesture
+        let bundleID: String?
+        let startedAt: Double
+        /// Lu par `CorrectionInserter` juste avant Cmd+V.
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        var tabReplayed = false
+    }
+
     /// Appelé quand l'état à montrer dans la barre des menus change (nil : rien à signaler).
     var onStatusChanged: (Status?) -> Void = { _ in }
-    var acceptHint: SuggestionView.AcceptHint {
-        get { panel.acceptHint }
-        set { panel.acceptHint = newValue }
+    /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : ⌥ droite est le seul geste.
+    var acceptTap: AcceptKeyTap? {
+        didSet { panel.acceptHint = acceptTap == nil ? .rightOption : .tab }
     }
 
     private var machine = LiveCorrectionMachine()
@@ -59,6 +78,9 @@ final class LiveCorrectionController {
     private var request: Request?
     private var anchor: Anchor?
     private var failuresInARow = 0
+    private var accept: Accept?
+    /// Le geste de l'acceptation que la machine est en train de traiter.
+    private var gesture = Gesture.option
 
     init(rules: LiveCorrectionAppRules = LiveCorrectionAppRules()) {
         self.rules = rules
@@ -95,6 +117,17 @@ final class LiveCorrectionController {
         execute(machine.focusChanged())
     }
 
+    /// Le tap a avalé un Tab à `swallowedAt` (même horloge que `NSEvent.timestamp`).
+    func tabAccepted(swallowedAt: Double) {
+        acceptGesture(.tab, swallowedAt: swallowedAt)
+    }
+
+    /// ⌥ droite n'accepte que sans tap de Tab : un seul geste à la fois, celui que montre le panneau.
+    func optionTapped() {
+        guard acceptTap == nil else { return }
+        acceptGesture(.option, swallowedAt: nil)
+    }
+
     /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ et ne part jamais.
     func dictationActiveChanged(_ isActive: Bool) {
         execute(isActive ? machine.suspend() : machine.resume(at: Self.now))
@@ -120,8 +153,15 @@ final class LiveCorrectionController {
             case .cancelRequest(let token): cancelRequest(token: token, outcome: cancelOutcome)
             case .show(let suggestion): show(suggestion)
             case .hide: panel.hide()
-            // Phase 3 : l'acceptation n'existe pas encore. Armer le tap avalerait un Tab que rien n'applique.
-            case .arm, .disarm, .apply, .cancelApply, .copyFallback, .replayAcceptKey: break
+            case .arm(let until): acceptTap?.arm(untilNanos: UInt64(until * 1e9))
+            case .disarm: acceptTap?.disarm()
+            case .apply(let token, let edit, let expected, let cursorAfter):
+                apply(token: token, edit: edit, expected: expected, cursorAfter: cursorAfter)
+            case .cancelApply(let token): if accept?.token == token { accept?.cancelled.withLock { $0 = true } }
+            case .copyFallback(let corrected): copyFallback(corrected)
+            case .replayAcceptKey:
+                AcceptKeyTap.replayTab()
+                accept?.tabReplayed = true
             }
         }
         updateTicking()
@@ -226,6 +266,50 @@ final class LiveCorrectionController {
         panel.show(suggestion, at: origin)
     }
 
+    // MARK: - Acceptation
+
+    private func acceptGesture(_ gesture: Gesture, swallowedAt: Double?) {
+        self.gesture = gesture
+        let actions = machine.acceptGesture(swallowedAt: swallowedAt)
+        let applies = actions.contains { if case .apply = $0 { true } else { false } }
+        execute(actions)
+        // Rien à appliquer : le geste est journalisé quand même, avec le sort du Tab.
+        if !applies {
+            logAccept(gesture: gesture, bundleID: nil, outcome: "none",
+                      tabReplayed: actions.contains(.replayAcceptKey), startedAt: Self.now)
+        }
+    }
+
+    private func apply(token: UInt64, edit: TextEdit, expected: TextBlock, cursorAfter: Int) {
+        let accept = Accept(token: token, gesture: gesture, bundleID: anchor?.token == token ? anchor?.bundleID : nil,
+                            startedAt: Self.now)
+        self.accept = accept
+        let cancelled = accept.cancelled
+        Task { [weak self] in
+            let outcome = await CorrectionInserter.apply(edit, expected: expected, cursorAfter: cursorAfter,
+                                                         isCancelled: { cancelled.withLock { $0 } })
+            self?.applyFinished(token: token, outcome: outcome)
+        }
+    }
+
+    private func applyFinished(token: UInt64, outcome: LiveCorrectionMachine.ApplyOutcome) {
+        guard accept?.token == token else { return }
+        // Annulée par une frappe, la machine est déjà passée à autre chose : ceci ne rend alors rien.
+        execute(machine.applyFinished(token: token, outcome: outcome))
+        guard let accept else { return }
+        self.accept = nil
+        logAccept(gesture: accept.gesture, bundleID: accept.bundleID, outcome: "\(outcome)",
+                  tabReplayed: accept.tabReplayed, startedAt: accept.startedAt)
+    }
+
+    /// L'app a refusé la sélection : le paragraphe corrigé reste dans le presse-papier, à coller soi-même.
+    private func copyFallback(_ corrected: String) {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(corrected, forType: .string)
+        panel.flash(Self.copiedNotice, for: Self.noticeDuration)
+    }
+
     // MARK: - Échecs de suite
 
     private func recordSuccess() {
@@ -243,6 +327,16 @@ final class LiveCorrectionController {
         }
         failuresInARow += 1
         if failuresInARow >= Self.failuresBeforeStatus { onStatusChanged(status) }
+    }
+
+    /// Comptes, durée, issue et identifiant de l'app : jamais de texte, jamais de touche.
+    private func logAccept(gesture: Gesture, bundleID: String?, outcome: String, tabReplayed: Bool, startedAt: Double) {
+        let tab = gesture == .tab ? (tabReplayed ? "replayed" : "dropped") : "none"
+        let ms = Int((Self.now - startedAt) * 1000)
+        Log.liveCorrection.info("""
+        correction accept app=\(bundleID ?? "unknown", privacy: .public) gesture=\(gesture.rawValue, privacy: .public) \
+        outcome=\(outcome, privacy: .public) tab=\(tab, privacy: .public) ms=\(ms, privacy: .public)
+        """)
     }
 
     /// Comptes, durée, issue et identifiant de l'app : jamais de texte.

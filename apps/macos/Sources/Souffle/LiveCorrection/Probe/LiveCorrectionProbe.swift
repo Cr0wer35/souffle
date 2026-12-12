@@ -51,6 +51,9 @@ final class LiveCorrectionProbe: NSObject {
         return item
     }
 
+    /// L'armement continu est en cours : les Tab avalés servent à la mesure, ils n'acceptent rien.
+    var isArmingContinuously: Bool { leaseTimer != nil }
+
     /// Le tap a avalé un Tab : réarmé aussitôt si l'armement continu est en cours.
     func tabAccepted() {
         if leaseTimer != nil { armOnce() }

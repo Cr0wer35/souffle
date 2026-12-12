@@ -73,6 +73,18 @@ final class AcceptKeyTap {
         UInt64(max(time, 0) * 1e9) < leaseEndNanos
     }
 
+    /// Rend à l'app un Tab avalé qui n'a rien accepté. Posté au niveau de session annoté, après les taps de session,
+    /// et signé : ni ce tap ni l'observateur passif ne le reprennent (`AcceptKeyRule` laisse passer la marque).
+    static func replayTab() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for isDown in [true, false] {
+            let event = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(AcceptKeyRule.tabKeyCode), keyDown: isDown)
+            event?.flags = []
+            event?.setIntegerValueField(.eventSourceUserData, value: SyntheticEvent.marker)
+            event?.post(tap: .cgAnnotatedSessionEventTap)
+        }
+    }
+
     nonisolated static func nowNanos() -> UInt64 {
         clock_gettime_nsec_np(CLOCK_UPTIME_RAW)
     }

@@ -117,8 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         self.liveCorrection = liveCorrection
         let observer = LiveCorrectionKeyObserver(
             onKeystroke: { [weak liveCorrection] time in liveCorrection?.keystroke(at: time) },
-            // Phase 3 : le geste applique la correction. Pour l'instant, il est seulement journalisé.
-            onAcceptGesture: { _ in Log.liveCorrection.info("correction accept gesture=option") },
+            onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.optionTapped() },
             onDismiss: { [weak liveCorrection] _ in liveCorrection?.dismiss() },
             onFocusMoved: { [weak liveCorrection] _ in liveCorrection?.focusMoved() }
         )
@@ -148,17 +147,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func makeAcceptTap(callback: CGEventTapCallBack = AcceptKeyTap.callback) -> AcceptKeyTap {
         AcceptKeyTap(
-            onAccept: { [weak self] _ in self?.acceptedWithTab() },
+            onAccept: { [weak self] swallowedAt in self?.acceptedWithTab(swallowedAt: swallowedAt) },
             onGiveUp: { [weak self] in self?.acceptTapGaveUp() },
             callback: callback
         )
     }
 
-    private func acceptedWithTab() {
-        Log.liveCorrection.info("correction accept gesture=tab")
+    private func acceptedWithTab(swallowedAt: Double) {
         #if LIVE_CORRECTION_PROBE
-        probe?.tabAccepted()
+        // Armement continu de la sonde : aucun Tab n'est rendu ni appliqué, la mesure compte les Tab avalés.
+        if let probe, probe.isArmingContinuously {
+            Log.liveCorrection.info("correction accept gesture=tab outcome=probe")
+            probe.tabAccepted()
+            return
+        }
         #endif
+        liveCorrection?.tabAccepted(swallowedAt: swallowedAt)
     }
 
     #if LIVE_CORRECTION_PROBE
@@ -201,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keyTapMenuItem?.title = acceptTap == nil
             ? "Touche Tab coupée — réactiver"
             : "Couper la touche Tab de la correction en direct"
-        liveCorrection?.acceptHint = acceptTap == nil ? .rightOption : .tab
+        liveCorrection?.acceptTap = acceptTap
     }
 
     /// Après trois échecs de suite : la clé refusée ou le réseau absent, jusqu'à la prochaine réponse.

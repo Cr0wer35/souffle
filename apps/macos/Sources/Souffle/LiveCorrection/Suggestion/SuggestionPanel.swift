@@ -13,6 +13,8 @@ final class SuggestionPanel {
     private let panel: NSPanel
     /// Un contrôleur plutôt qu'une simple vue : lui seul sait mesurer la vue pour une largeur donnée.
     private let hosting: NSHostingController<SuggestionView>
+    /// Pour qu'un avis ne cache pas celui qui l'a remplacé.
+    private var noticeCount = 0
 
     init() {
         panel = NonKeyPanel(
@@ -28,20 +30,43 @@ final class SuggestionPanel {
         panel.ignoresMouseEvents = true
         panel.hidesOnDeactivate = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        hosting = NSHostingController(rootView: SuggestionView(corrected: "", highlights: [], hint: .rightOption))
+        hosting = NSHostingController(rootView: SuggestionView(content: .notice("")))
         hosting.sizingOptions = []
         panel.contentView = hosting.view
     }
 
     /// Taille que prendra le panneau pour cette suggestion : à donner à `GhostPlacement` avant `show`.
     func size(for suggestion: LiveCorrectionMachine.Suggestion) -> CGSize {
-        hosting.rootView = view(for: suggestion)
-        return hosting.sizeThatFits(in: CGSize(width: SuggestionView.maxWidth, height: .greatestFiniteMagnitude))
+        measure(content(for: suggestion))
     }
 
     func show(_ suggestion: LiveCorrectionMachine.Suggestion, at origin: CGPoint) {
-        let size = size(for: suggestion)
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        present(content(for: suggestion), at: origin)
+    }
+
+    /// Un court avis là où était la dernière suggestion, le temps de `duration`, sauf si autre chose le remplace.
+    func flash(_ message: String, for duration: Duration) {
+        present(.notice(message), at: panel.frame.origin)
+        noticeCount += 1
+        let notice = noticeCount
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: duration)
+            guard let self, noticeCount == notice, case .notice = hosting.rootView.content else { return }
+            hide()
+        }
+    }
+
+    func hide() {
+        panel.orderOut(nil)
+    }
+
+    private func measure(_ content: SuggestionView.Content) -> CGSize {
+        hosting.rootView = SuggestionView(content: content)
+        return hosting.sizeThatFits(in: CGSize(width: SuggestionView.maxWidth, height: .greatestFiniteMagnitude))
+    }
+
+    private func present(_ content: SuggestionView.Content, at origin: CGPoint) {
+        panel.setFrame(NSRect(origin: origin, size: measure(content)), display: true)
         // « Réduire les animations » : le panneau apparaît d'un coup.
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             panel.alphaValue = 1
@@ -56,12 +81,8 @@ final class SuggestionPanel {
         }
     }
 
-    func hide() {
-        panel.orderOut(nil)
-    }
-
-    private func view(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView {
-        SuggestionView(corrected: suggestion.corrected, highlights: suggestion.diff.highlights, hint: acceptHint)
+    private func content(for suggestion: LiveCorrectionMachine.Suggestion) -> SuggestionView.Content {
+        .suggestion(corrected: suggestion.corrected, highlights: suggestion.diff.highlights, hint: acceptHint)
     }
 }
 
