@@ -1,0 +1,94 @@
+import AppKit
+import SouffleCore
+
+/// Observe la frappe pour la correction en direct, sans jamais l'intercepter.
+///
+/// Moniteurs NSEvent passifs (global + local), comme `FnKeyMonitor` : macOS leur remet une copie des événements,
+/// de façon asynchrone ; un Souffle lent ne retarde aucune touche. Seul le tap d'acceptation (`AcceptKeyTap`) peut
+/// avaler une touche, et seulement Tab : ici, Tab seul est ignoré, pour qu'une copie du Tab qui accepte ne puisse pas
+/// annuler la suggestion qu'il accepte.
+@MainActor
+final class LiveCorrectionKeyObserver {
+    /// `kVK_Escape`.
+    private static let escapeKeyCode: UInt16 = 0x35
+    /// `NX_DEVICERALTKEYMASK` : ⌥ droite enfoncée, distincte de ⌥ gauche.
+    private static let rightOptionDeviceFlag: UInt = 0x40
+
+    private let onKeystroke: (Double) -> Void
+    private let onAcceptGesture: (Double) -> Void
+    private let onDismiss: (Double) -> Void
+    private let onFocusMoved: (Double) -> Void
+    private var modifierTap = ModifierTap()
+    private var monitors: [Any] = []
+
+    /// Le tap était-il armé à cet instant (secondes depuis le démarrage) ? Sert seulement à compter les Tab vus.
+    var wasArmed: (Double) -> Bool = { _ in false }
+    /// Tab seuls reçus par les moniteurs pendant que le tap était armé : dit si macOS remet aux moniteurs
+    /// une touche avalée par un tap (troisième hypothèse du plan).
+    private(set) var tabsSeenWhileArmed = 0
+
+    /// Chaque instant est `NSEvent.timestamp` : secondes depuis le démarrage, l'horloge de la machine à états.
+    init(onKeystroke: @escaping (Double) -> Void, onAcceptGesture: @escaping (Double) -> Void,
+         onDismiss: @escaping (Double) -> Void, onFocusMoved: @escaping (Double) -> Void) {
+        self.onKeystroke = onKeystroke
+        self.onAcceptGesture = onAcceptGesture
+        self.onDismiss = onDismiss
+        self.onFocusMoved = onFocusMoved
+    }
+
+    func start() {
+        guard monitors.isEmpty else { return }
+        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+        }) {
+            monitors.append(global)
+        }
+        // Le moniteur global ne voit pas les événements destinés à Souffle lui-même.
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
+            MainActor.assumeIsolated { self?.handle(event) }
+            return event
+        }) {
+            monitors.append(local)
+        }
+    }
+
+    func stop() {
+        monitors.forEach(NSEvent.removeMonitor)
+        monitors.removeAll()
+        modifierTap = ModifierTap()
+    }
+
+    private func handle(_ event: NSEvent) {
+        switch event.type {
+        case .keyDown:
+            handleKeyDown(event)
+        case .flagsChanged:
+            // Pour un autre modificateur, l'état importe peu : pressé ou relâché, il annule le geste.
+            let isDown = event.modifierFlags.rawValue & Self.rightOptionDeviceFlag != 0
+            if modifierTap.modifier(keyCode: event.keyCode, isDown: isDown, at: event.timestamp) {
+                onAcceptGesture(event.timestamp)
+            }
+        case .leftMouseDown:
+            modifierTap.otherKey()
+            onFocusMoved(event.timestamp)
+        default:
+            break
+        }
+    }
+
+    private func handleKeyDown(_ event: NSEvent) {
+        // Un Cmd+V ou un Tab rejoué par Souffle n'est pas une frappe de l'utilisateur.
+        if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
+        modifierTap.otherKey()
+        if AcceptKeyRule.isPlainTab(keyCode: Int64(event.keyCode), flags: UInt64(event.modifierFlags.rawValue)) {
+            if wasArmed(event.timestamp) { tabsSeenWhileArmed += 1 }
+            return
+        }
+        if event.keyCode == Self.escapeKeyCode {
+            onDismiss(event.timestamp)
+        } else {
+            onKeystroke(event.timestamp)
+        }
+    }
+}

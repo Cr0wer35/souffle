@@ -40,6 +40,15 @@ struct AcceptKeyRuleTests {
         #expect(decide(source: SyntheticEvent.marker) == .pass)
         #expect(decide(source: SyntheticEvent.probeMarker) == .swallow)
     }
+
+    @Test("Plain Tab, the key the passive observer ignores: Tab alone or with Caps Lock only")
+    func plainTabPredicate() {
+        #expect(AcceptKeyRule.isPlainTab(keyCode: AcceptKeyRule.tabKeyCode, flags: 0))
+        #expect(AcceptKeyRule.isPlainTab(keyCode: AcceptKeyRule.tabKeyCode, flags: 0x0001_0000))
+        #expect(!AcceptKeyRule.isPlainTab(keyCode: AcceptKeyRule.tabKeyCode, flags: 0x0002_0000)) // ⇧Tab
+        #expect(!AcceptKeyRule.isPlainTab(keyCode: AcceptKeyRule.tabKeyCode, flags: 0x0010_0000)) // ⌘Tab
+        #expect(!AcceptKeyRule.isPlainTab(keyCode: 0x00, flags: 0))
+    }
 }
 
 @Suite("TapHealth")
