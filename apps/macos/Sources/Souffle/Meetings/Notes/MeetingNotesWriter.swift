@@ -8,7 +8,7 @@ import SouffleCore
 final class MeetingNotesWriter {
     private static let maxTokens = 16_000
     /// Une heure de réunion, environ 15 000 jetons à lire : le budget est large (T12).
-    private static let timeout: TimeInterval = 120
+    private static let timeout: Duration = .seconds(120)
 
     private let openStore: () throws -> any MeetingStore
     private let apiKey: () -> String
@@ -52,11 +52,12 @@ final class MeetingNotesWriter {
         guard !turns.isEmpty else { return .failed(reason: "Rien n’a été transcrit") }
         let request = MeetingNotesPrompt.make(turns: turns, names: record.speakerNames, platform: record.platform,
                                               startedAt: record.startedAt, languageCode: languageCode())
-        let client = AnthropicMessagesClient(apiKey: apiKey(), log: Log.meetings)
+        let client = AnthropicClient(apiKey: apiKey())
         do {
-            guard let text = try await client.send(system: request.system, user: request.user, model: .careful,
-                                                   effort: .medium, maxTokens: Self.maxTokens, timeout: Self.timeout,
-                                                   outputSchemaJSON: request.schemaJSON) else {
+            // Avec un schéma, un refus ou une réponse coupée par la limite de jetons rendent nil.
+            guard let text = try await client.send(system: request.system, userMessage: request.user, model: .careful,
+                                                   maxTokens: Self.maxTokens, timeout: Self.timeout, effort: .medium,
+                                                   outputSchemaJSON: request.schemaJSON, log: Log.meetings) else {
                 return .failed(reason: "Claude n’a pas écrit ces notes")
             }
             guard let notes = try? MeetingNotesParser.parse(text) else { return .failed(reason: "Réponse de Claude illisible") }
@@ -66,16 +67,14 @@ final class MeetingNotesWriter {
         }
     }
 
-    private static func reason(for error: Error) -> String {
+    /// Libellé court gardé avec la réunion (`notes_failure`) : jamais le message de l'API.
+    private static func reason(for error: AnthropicError) -> String {
         switch error {
-        case let error as FormattingError:
-            switch error {
-            case .missingAPIKey, .keyRejected, .noCredit, .overloaded: error.localizedDescription
-            case .declined, .server, .invalidRequest: "Claude n’a pas pu répondre"
-            }
-        case let error as URLError where error.code == .timedOut: "Claude n’a pas répondu à temps"
-        case is URLError: "Connexion impossible"
-        default: "Claude n’a pas pu répondre"
+        case .missingAPIKey, .keyRejected, .noCredit, .overloaded:
+            FormattingError.anthropic(error).errorDescription ?? "Claude n’a pas pu répondre"
+        case .offline: "Connexion impossible"
+        case .timeout: "Claude n’a pas répondu à temps"
+        case .server, .invalidRequest: "Claude n’a pas pu répondre"
         }
     }
 }

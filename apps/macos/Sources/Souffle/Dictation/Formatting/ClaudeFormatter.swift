@@ -1,7 +1,7 @@
 import Foundation
 import SouffleCore
 
-/// Met en forme la transcription brute avec Claude (API Messages, par `AnthropicMessagesClient`).
+/// Met en forme la transcription brute avec Claude (API Messages, HTTP direct : pas de SDK Swift officiel).
 struct ClaudeFormatter: Sendable {
     let apiKey: String
     let model: FormattingModel
@@ -35,9 +35,15 @@ struct ClaudeFormatter: Sendable {
     }
 
     /// Envoie la requête ; renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
-    private func send(system: String, userMessage: String) async throws -> String? {
-        try await AnthropicMessagesClient(apiKey: apiKey, log: Log.dictation)
-            .send(system: system, user: userMessage, model: model, maxTokens: 8000, timeout: 30)
+    private func send(system: String, userMessage: String) async throws(FormattingError) -> String? {
+        do {
+            return try await AnthropicClient(apiKey: apiKey).send(
+                system: system, userMessage: userMessage, model: model, maxTokens: 8000, timeout: .seconds(30),
+                log: Log.dictation
+            )
+        } catch {
+            throw .anthropic(error)
+        }
     }
 
     private func userMessage(transcript: String, context: FocusedTextContext, style: String,
@@ -86,44 +92,4 @@ struct ClaudeFormatter: Sendable {
 
     Reply with the resulting text only: no preamble, no quotes, no explanation.
     """
-}
-
-/// Messages courts, affichés dans la pastille. Le détail technique part dans les logs.
-enum FormattingError: LocalizedError {
-    case missingAPIKey
-    case keyRejected
-    case noCredit
-    case overloaded
-    case declined
-    case server(status: Int)
-    case invalidRequest(message: String)
-
-    init(status: Int, message: String) {
-        switch status {
-        case 400 where message.localizedCaseInsensitiveContains("thinking"): self = .invalidRequest(message: message)
-        case 401, 403: self = .keyRejected
-        case 400 where message.localizedCaseInsensitiveContains("credit"): self = .noCredit
-        case 429, 529: self = .overloaded
-        default: self = .server(status: status)
-        }
-    }
-
-    var errorDescription: String? {
-        switch self {
-        case .missingAPIKey: "Clé Anthropic manquante"
-        case .keyRejected: "Clé Anthropic refusée"
-        case .noCredit: "Crédit Anthropic épuisé"
-        case .overloaded: "Claude surchargé, réessayez"
-        case .declined: "Claude n’a pas suivi cette consigne"
-        case .server, .invalidRequest: "Erreur de mise en forme"
-        }
-    }
-}
-
-extension FormattingError {
-    /// Requête refusée à cause du réglage de réflexion.
-    var mentionsThinking: Bool {
-        if case .invalidRequest = self { return true }
-        return false
-    }
 }
