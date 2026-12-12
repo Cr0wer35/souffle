@@ -27,6 +27,14 @@ Decided with Mathis on 2026-12-11:
 Rules that never bend: Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac
 on 2026-12-11); nothing is read from or dictated into a password field; no content in logs.
 
+## The beta (validated by Mathis on 2026-12-12)
+
+What friends get first: dictation, complete and polished, on the Mac. One Keychain prompt; a calm guided setup; a
+resizable window with a folding sidebar and the whole history; the mascot alive in the pill; Progression with an
+activity calendar, the longest streak and usage by kind of app; our wordmark and heading typeface; « Conçu en France »
+in an About page; formatting under 0.4 s measured on 10 dictations; a DMG built from `main`. Notetaker and live
+correction ship in the code behind flags that stay off, and come as the next versions.
+
 ## Step 0 — Ship V1.1 — done (2026-12-12, #7 and #8)
 
 | | |
