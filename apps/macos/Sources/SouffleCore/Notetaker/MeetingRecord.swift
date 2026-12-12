@@ -54,14 +54,21 @@ public struct MeetingSummary: Equatable, Sendable, Identifiable {
     public var wordCount: Int
     public var hasNotes: Bool
 
+    /// Pour un stockage qui lit la ligne sans charger la transcription.
+    public init(id: UUID, startedAt: Date, endedAt: Date?, platform: CallPlatform?, title: String,
+                status: MeetingStatus, wordCount: Int, hasNotes: Bool) {
+        self.id = id
+        self.startedAt = startedAt
+        self.endedAt = endedAt
+        self.platform = platform
+        self.title = title
+        self.status = status
+        self.wordCount = wordCount
+        self.hasNotes = hasNotes
+    }
+
     public init(_ record: MeetingRecord) {
-        id = record.id
-        startedAt = record.startedAt
-        endedAt = record.endedAt
-        platform = record.platform
-        title = record.title
-        status = record.status
-        wordCount = record.wordCount
-        hasNotes = record.notes != nil
+        self.init(id: record.id, startedAt: record.startedAt, endedAt: record.endedAt, platform: record.platform,
+                  title: record.title, status: record.status, wordCount: record.wordCount, hasNotes: record.notes != nil)
     }
 }
