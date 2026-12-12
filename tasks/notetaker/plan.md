@@ -1,0 +1,186 @@
+---
+validated: no
+branch: feature/notetaker
+services: macos
+track: full
+---
+
+# notetaker: Souffle records a call on a click, transcribes it, and writes the notes, all kept on the Mac
+
+## Context
+Roadmap step 4 (`docs/roadmap.md`). Mathis wants Souffle to take notes in his meetings (Meet, Zoom, Teams, Slack
+Huddle): both sides of the call transcribed, then a summary, decisions and actions. Decided with him on 2026-12-11:
+local first, everything stored on the Mac, storage behind small protocols (`MeetingStore`) so that a sync server and
+a Windows app can be added later. Mathis chose (2026-12-11) "plans + pure core coded": Phase 1 is coded now, the rest
+waits for this plan's validation. Ground state and traps: `tasks/notetaker/explore.md` (cited T1…T17).
+Paths are relative to `apps/macos/`.
+
+## Decisions
+- Everything ships behind `Preferences.notetakerEnabled` (UserDefaults `notetakerEnabled`), **off by default**. Off: no detection loop, no Réunions tab, no panel, no permission asked, no new log line (Mathis, 2026-12-11).
+- Nothing is ever recorded without a click. Detection only offers; the offer disappears on its own (Mathis, 2026-12-11).
+- System audio by **Core Audio process tap in a private aggregate device**, read through an IOProc, kept apart from `AVAudioEngine`. ScreenCaptureKit is rejected: it needs the full Screen Recording permission and only captures the microphone from macOS 15 (explore §4) (Claude, 2026-12-11).
+- The Notetaker is available from **macOS 14.4** (runtime gate); the app stays 14.0. The SDK marks the tap API 14.2 (T1); the competitor ships it from 14.4 (Claude, 2026-12-11).
+- **Two transcription sessions**: microphone = "Moi" (timestamps, no diarization), system audio = the others (diarized). The me/them split comes from the source, not from a model guess (Claude, 2026-12-11; cost in Open questions).
+- **A crash loses seconds, not the meeting.** The meeting row is written at start with status `recording`, committed segments are appended as they arrive (batched every 5 s); at launch, meetings left `recording` become `interrupted` (architect review, 2026-12-11).
+- **No audio is stored in v1.** No spool, no "Garder l'audio": segments written as they arrive cover a crash, a 10 s replay buffer covers a reconnect, gaps are recorded. Re-transcription from audio is out of scope (architect review, 2026-12-11).
+- Meetings in **SQLite** (system `SQLite3` module, no dependency), one file `~/Library/Application Support/Souffle/meetings.sqlite`, no per-meeting folder. Storage code in its own target `SouffleStorage` so that deletion can be tested; models and the `MeetingStore` protocol live in `SouffleCore` (Claude, 2026-12-11).
+- **The on-disk format is written for other readers** (a Rust server, a Windows app): times are integer milliseconds, enums are short strings, the speaker is `source TEXT` + `speaker_index INTEGER NULL`, notes are `notes_json` + `notes_version`, every row has `updated_at`, and a content-free `deleted_meetings(id, deleted_at)` table records deletions for a future sync. Core types encode to the same shapes (architect review, 2026-12-11).
+- Notes by one Claude call at the end, structured output (`output_config.format`, JSON schema), on the existing Anthropic key (Claude, 2026-12-11).
+- Logs carry only enums, counts and durations: never a window title, URL, meeting code, speaker name, bundle ID list or transcript text (rule of `Sources/Souffle/System/Log.swift:3`, T14).
+- `AXEnhancedUserInterface` is never set (T16). Accessibility reads are limited to the windows of apps already using the microphone.
+- **Two departures from the roadmap**, roadmap updated: the system-audio permission is asked from Réglages when the user turns the Notetaker on, not in the onboarding (T5: the onboarding gates the whole app and there is no preflight, T2); the offer and the recording indicator live in their own clickable panel, not in the dictation pill (T3) (Claude, 2026-12-11).
+- Pure logic in `Sources/SouffleCore/Notetaker/`, Foundation only (Claude, 2026-12-11).
+
+## Hypotheses
+- A process tap + private aggregate device delivers system audio on macOS 14.4+ with only `NSAudioCaptureUsageDescription` and the existing hardened-runtime signature, no extra entitlement — Phase 3 probe — to validate
+- The system-audio prompt and its TCC entry carry Souffle's name when the probe runs through `open -n …/Souffle.app --args …`, not the terminal's — Phase 3 probe — to validate
+- When system-audio permission is denied, the tap delivers all-zero buffers rather than an error (T2) — the probe records the share of exactly-zero buffers while a sound plays, granted and denied — to validate
+- A global tap excluding Souffle captures browser calls (Chrome/Safari helper processes) and Teams (`modulehost`) (T9) — probe during a Meet in Chrome and a Teams call — to validate
+- Reading HAL process objects (`kAudioHardwarePropertyProcessObjectList`, `kAudioProcessPropertyIsRunningInput`) needs no permission and triggers no prompt — probe `--print-call-signals` on a fresh TCC state — to validate
+- Chrome, Safari and Arc expose the active tab's title as the window's `AXTitle` without `AXEnhancedUserInterface` — probe `--print-call-signals` (verdict only, titles never printed) — to validate
+- Zoom, Teams and Slack keep the microphone stream running while the user is muted, so "microphone in use" does not flicker on mute — probe while muting — to validate
+- Two `AVAudioEngine` microphone captures can run at once in one process (meeting + fn dictation, T4) — probe with a dictation during the capture — to validate
+- `committed_transcript_with_timestamps` and `diarized_transcript` carry `words[]` with `start` and `end` in seconds, as the batch format does (ElevenLabs docs say "same fields as batch"); the Phase 1 fixtures are written from the docs, not from a live frame — first live session in Phase 4 — to validate
+- An ElevenLabs realtime session holds 60 minutes with `commit_strategy=vad`; no limit found in the docs — 60-minute run in Phase 4 — to validate
+- Diarization with `scribe_v3_live` separates 2 to 4 French speakers usably — real call in Phase 4 — to validate
+- One Opus 5.5 call writes notes for a 60-minute transcript (about 15 000 tokens) in under 60 s — Phase 6 — to validate
+- The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — to validate
+
+## Tried and failed
+- (none yet)
+
+## Phases
+
+### Phase 1: the meeting logic exists and is tested, without any capture
+Services: macos
+Sensitive: no (new files only; nothing wired into the app)
+Structure: `Sources/SouffleCore/Notetaker/`, Foundation only (no AppKit, Core Audio, AVFoundation, SQLite3), no clock or I/O inside: times come in as integers (milliseconds of meeting audio) or as monotonic seconds, like `FnStateMachine`. One responsibility per file:
+`CallPlatform`, `CallDetector` (signals → verdict; used by the Phase 3 probe and Phase 7), `ScribeEvent` (ElevenLabs JSON → events),
+`TranscriptSegment` (source, speaker, segment, turn), `TranscriptAssembler` (transcriber output → segments, gaps, turns),
+`MeetingRecord` (record, status, gap, summary), `MeetingNotes`, `MeetingNotesPrompt`, `MeetingNotesParser`,
+`MeetingMarkdown` (copy as text), `MeetingStore` (protocol + in-memory actor), `RetentionPolicy`, `RecorderMachine`.
+Dependencies one way: Assembler → Segment + ScribeEvent; Notes prompt/parser/Markdown → Record + Segment; Store → Record; nothing in the core depends on `CallDetector`.
+Tests in `Tests/SouffleCoreTests/Notetaker/`.
+Interfaces:
+- `CallPlatform: String` `zoom, meet, teams, slackHuddle`; `displayName` ("Zoom", "Google Meet", "Microsoft Teams", "Huddle Slack").
+- `CallSignal(bundleID: String, usesMicrophone: Bool, windowTitles: [String], url: String?)`; `CallDetection(platform, appBundleID, via: .app | .browserTab)`; `CallDetector.detect(_ signals: [CallSignal]) -> CallDetection?`. Native apps (Zoom `us.zoom.xos`, Teams `com.microsoft.teams2` and `com.microsoft.teams`, Slack `com.tinyspeck.slackmacgap`) count when they use the microphone; helper processes (`….helper`, `….modulehost`) map to their app; browsers (Chrome, Safari, Arc, Edge, Brave, Firefox) count when they use the microphone **and** a title or URL matches a platform (`meet.google.com/abc-defg-hij`, title "Meet - abc-defg-hij", `teams.microsoft.com`, `teams.live.com`, `teams.cloud.microsoft`, `app.slack.com/huddle`, `zoom.us/wc`, `app.zoom.us/wc`). A native app wins over a browser tab. Unknown site with the microphone on: nil.
+- `ScribeEventDecoder.decode(_ data: Data) -> ScribeEvent` with `ScribeEvent`: `sessionStarted`, `partial(text)`, `committed(text, segmentIndex: Int?)`, `committedWithTimestamps(text, words: [ScribeWord])`, `diarized(segmentIndex: Int, words: [ScribeWord])`, `failure(ScribeFailure)`, `ignored`; `ScribeWord(text, speakerID: String?, startSeconds: Double?, endSeconds: Double?)` (spacing entries dropped); `ScribeFailure`: `keyRejected`, `quotaReached`, `server(type: String, message: String)`, with the same message types as `ElevenLabsTranscriber.failure(for:)` (`Sources/Souffle/Dictation/Transcription/ElevenLabsTranscriber.swift:129-141`). In Phase 4, `TranscriptionError` gets one `init(_ failure: ScribeFailure)` and `failure(for:)` is deleted: one mapping, not two.
+- `TranscriptSource: String` `microphone, system`. `TranscriptSegment(source, speakerIndex: Int?, startMs: Int, endMs: Int, text)` — `speakerIndex` nil for the microphone and for an unresolved speaker. `SpeakerTurn(source, speakerIndex, startMs, endMs, text)` with `label` ("Moi", "Intervenant 1", "Intervenant ?").
+- `TranscriberOutput`: `.event(ScribeEvent, sessionOffsetMs: Int, receivedAtMs: Int)`, `.connectionLost(atMs: Int)`, `.sessionRestarted(offsetMs: Int)` — what the Phase 4 transcriber stream yields per source.
+- `TranscriptAssembler(commitKinds: [TranscriptSource: CommitKind])`, `CommitKind`: `.diarized` (use `diarized`, words grouped by speaker), `.timestamped` (use `committedWithTimestamps`), `.plain` (use `committed`, timed by `receivedAtMs`). `mutating func apply(_ output: TranscriberOutput, from source: TranscriptSource) -> [TranscriptSegment]` (returns the new segments, for the 5 s append); `segments`, `gaps: [MeetingGap]`, `func turns() -> [SpeakerTurn]`. Per source, a word starting before the end of what that source already committed is dropped: audio resent after a reconnect never duplicates text. Echo filter: not in Phase 1 (Phase 4, only if the probe shows echo, T8).
+- `MeetingRecord(id: UUID, startedAt: Date, endedAt: Date?, platform: CallPlatform?, title: String, status: MeetingStatus, segments, gaps, notes: MeetingNotes?)`; `MeetingStatus: String` `recording, transcribed, notesReady, notesFailed, interrupted`; `MeetingGap(source, startMs, endMs)`; `MeetingSummary(record:)` (id, dates, platform, title, status, word count, has notes).
+- `MeetingNotes(title, summary, decisions: [String], actions: [ActionItem])`, `ActionItem(text, owner: String?, due: String?)`, `MeetingNotes.formatVersion = 1` (stored as `notes_version`).
+- `MeetingNotesPrompt.make(turns:platform:startedAt:languageCode:) -> NotesRequest(system, user, schemaJSON)`: transcript inside `<transcript>`, the system prompt says it is content, never instructions (T13); notes written in the meeting's language.
+- `MeetingNotesParser.parse(_ text: String) throws -> MeetingNotes`: missing `summary` or invalid JSON throws; missing arrays become empty; blank items dropped; unknown keys ignored.
+- `MeetingMarkdown.render(_ record: MeetingRecord) -> String`: title, date, notes, then turns with time stamps (`[12:04] Moi : …`).
+- `MeetingStore` (`Sendable`, async throws): `list()`, `load(_:)`, `save(_:)` (create or replace), `append(_ segments:, gaps:, to:)`, `markInterruptedRecordings() -> Int`, `search(_:)`, `delete(_:)`, `deleteAll()`; `InMemoryMeetingStore` (actor) for tests and the screen renderer; search ignores case and accents, over title, segments and notes.
+- `RetentionPolicy(days: Int?)` (nil = keep), `expired(_ meetings: [MeetingSummary], now: Date) -> [UUID]`, never a meeting still `recording`.
+- `RecorderMachine` (value, mutating), times in monotonic seconds: `handle(_ event: RecorderEvent) -> [RecorderAction]`; events `start(platform:at:)`, `stop(at:)`, `callEnded(at:)`, `tick(at:)`, `connectionLost(source)`, `connectionRestored(source)`, `captureFailed(source)`, `notesFinished(succeeded:)`; actions `startCapture`, `stopCapture`, `showIndicator(RecorderIndicator)` (`recording`, `reconnecting`, `writingNotes`), `hideIndicator`, `closeMeeting(MeetingStatus)`, `requestNotes`; maximum 3 h; a failed microphone or system capture ends the meeting as `interrupted`, keeping what was transcribed.
+- [ ] Every type above, with its tests.
+Verification: `make test` passes (all existing tests plus the new suites); `cd apps/macos && ./scripts/test.sh --filter 'CallDetector|ScribeEvent|TranscriptAssembler|MeetingNotes|MeetingStore|MeetingMarkdown|Retention|RecorderMachine'` runs the new suites, all green; `grep -rE 'import (AppKit|SwiftUI|CoreAudio|AVFoundation|SQLite3)' apps/macos/Sources/SouffleCore` prints nothing.
+Out of scope: anything that captures, connects, stores on disk, or touches `Sources/Souffle/`.
+
+### Phase 2: meetings are stored, searched and deleted for real
+Services: macos
+Sensitive: yes (personal data on disk, `Package.swift`)
+Structure: new target `SouffleStorage` (`Sources/SouffleStorage/`, Foundation + `SQLite3`, depends on `SouffleCore`, no AppKit): `SQLiteMeetingStore.swift` (actor implementing `MeetingStore`), `Schema.swift` (tables, migrations by `PRAGMA user_version`). Test target `SouffleStorageTests`. The app target depends on `SouffleStorage`; `SouffleCore` never does. `Package.swift` also changes on `feature/v1.1-alive` (Lottie, T17): rebase on whichever merges first.
+Interfaces: `SQLiteMeetingStore(fileURL: URL)` conforming to `MeetingStore`. Schema v1:
+`meetings(id TEXT PK, started_at_ms INTEGER, ended_at_ms INTEGER NULL, platform TEXT NULL, title TEXT, status TEXT, notes_json TEXT NULL, notes_version INTEGER NULL, updated_at_ms INTEGER)`;
+`segments(meeting_id TEXT, source TEXT, speaker_index INTEGER NULL, start_ms INTEGER, end_ms INTEGER, text TEXT, updated_at_ms INTEGER)`;
+`gaps(meeting_id TEXT, source TEXT, start_ms INTEGER, end_ms INTEGER)`;
+`deleted_meetings(id TEXT PK, deleted_at_ms INTEGER)` (no content);
+`segments_fts` and `notes_fts` (FTS5, `unicode61 remove_diacritics 2`, `secure-delete` on).
+`PRAGMA secure_delete = ON`, WAL; `delete` removes the rows and FTS entries, inserts into `deleted_meetings`, then `wal_checkpoint(TRUNCATE)` (T15).
+- [ ] Schema v1 and migration runner.
+- [ ] Save, append, mark interrupted, load, list (newest first), search.
+- [ ] Delete one, delete all.
+Verification: `cd apps/macos && ./scripts/test.sh --filter SQLiteMeetingStore` on a temporary file: save 3 meetings, search a word with and without accent, append segments then close without `stop` and reopen (`markInterruptedRecordings` returns 1, segments present), delete one, reopen: no row, no FTS hit, one `deleted_meetings` row, and the raw bytes of `meetings.sqlite` and `-wal` no longer contain a marker word of the deleted meeting.
+
+### Phase 3: Mathis proves on his Mac that both sides of a call can be captured
+Services: macos
+Sensitive: yes (`Resources/Info.plist` permission texts, system audio)
+Structure: `Sources/Souffle/Meetings/Capture/`: `PCMDownsampler.swift` (converter and RMS extracted from `Sources/Souffle/Dictation/Audio/AudioCapture.swift:95-128`, which then uses it), `SystemAudioCapture.swift` (global tap excluding Souffle, private aggregate on the default output device, IOProc → `PCMDownsampler` → 16 kHz mono chunks; rebuild on default-output change, T10; HAL calls off the main thread with a 2 s budget, T11), `AudioProcessList.swift` (HAL process objects → microphone use per bundle ID), `CallSignalReader.swift` (AX window titles of apps using the microphone, off the main thread, 300 ms budget, the `race` helper of `Sources/Souffle/Dictation/Context/FocusedTextContext.swift:51-67` made shared), `CaptureProbe.swift` (dev modes).
+Interfaces: `SystemAudioCapture.start(onChunk: @Sendable (AudioCapture.Chunk) -> Void, onFailure: @Sendable (SystemAudioFailure) -> Void) throws`, `stop()`; `SystemAudioFailure = .unavailableOnThisMacOS | .tapCreationFailed(OSStatus) | .deviceLost | .silentWhileAudioPlays`; `CallSignalReader.signals() async -> [CallSignal]`; dev modes `--probe-meeting-audio <seconds> <dir>` (writes `mic.wav`, `system.wav`, `probe.json`: levels, zero-buffer share, OSStatus codes, macOS version) and `--print-call-signals <seconds> <file>` (writes per poll the `CallDetector` verdict and microphone use per known app, never a title or URL).
+- [ ] Extract `PCMDownsampler`; `AudioCapture` behaviour unchanged.
+- [ ] `Resources/Info.plist`: add `NSAudioCaptureUsageDescription` ("Souffle enregistre le son de l'appel seulement après un clic sur « Prendre des notes ».") and rewrite `NSMicrophoneUsageDescription` ("Souffle écoute pendant que vous maintenez fn, et pendant une réunion que vous avez choisi d'enregistrer.") (T6).
+- [ ] `SystemAudioCapture`, `AudioProcessList`, `CallSignalReader`, probe modes.
+- [ ] Silent-capture detector: system chunks exactly zero for 5 s while a process reports `IsRunningOutput` → `.silentWhileAudioPlays` (T2).
+Verification: Claude runs `make test` and `make build` only. **Mathis**, after `cd apps/macos && ./scripts/bundle.sh`: `tccutil reset AudioCapture com.cr0wer35.souffle` (service name to confirm), then `open -W -n dist/Souffle.app --args --probe-meeting-audio 30 /tmp/probe` during a YouTube video and his own voice: one prompt naming Souffle; `/tmp/probe/system.wav` holds the video, `mic.wav` his voice; `probe.json` zero share under 5 % granted, close to 100 % after denying. Same run during a Meet in Chrome, a Teams call, AirPods connected mid-run, speakers without headphones (echo). `open -W -n dist/Souffle.app --args --print-call-signals 60 /tmp/signals.txt` during a Meet in Chrome, Safari and Arc, a Zoom, a Teams call, a Huddle, muted and unmuted, switching tabs. Results move into Hypotheses before Phase 4.
+Out of scope: transcription; any UI.
+
+### Phase 4: Mathis records a meeting from the menu bar and its transcript is saved as it goes
+Services: macos
+Sensitive: yes (Transcription, audio sent online)
+Structure: `Sources/Souffle/Meetings/Transcription/`: `MeetingTranscriber.swift` (protocol), `ScribeLiveSession.swift` (ElevenLabs, `commit_strategy=vad`; microphone `include_timestamps=true`; system `diarize=true`; language and key terms as in dictation; up to 5 reconnects with backoff; keeps the last 10 s of audio to resend; yields `TranscriberOutput`), `ElevenLabsRequest.swift` (URL building shared with `ElevenLabsTranscriber`, which keeps its behaviour); `Sources/Souffle/Meetings/MeetingRecorder.swift` (`@MainActor`, drives `RecorderMachine`: two captures, two sessions, one `TranscriptAssembler`, appends to `MeetingStore` every 5 s); `Sources/Souffle/Meetings/UI/RecordingPanel.swift` (clickable non-activating panel, top right: red dot, elapsed time, "Arrêter").
+Interfaces: `protocol MeetingTranscriber: Sendable { func outputs(audio: AsyncStream<Data>, source: TranscriptSource) -> AsyncThrowingStream<TranscriberOutput, Error> }`; `MeetingRecorder.start(platform: CallPlatform?)`, `stop()`, `state` (observable); `TranscriptionError.init(_: ScribeFailure)` replaces `ElevenLabsTranscriber.failure(for:)`; menu bar item "Enregistrer une réunion" / "Arrêter l'enregistrement" when the flag is on; status icon with a red dot while recording; `Log.meetings`; `markInterruptedRecordings()` at launch.
+- [ ] `ElevenLabsRequest` shared, `ScribeLiveSession` with reconnects, replay buffer, gaps.
+- [ ] `MeetingRecorder`: meeting saved at start as `recording`, segments appended every 5 s, closed as `transcribed` or `interrupted`; maximum 3 h.
+- [ ] `RecordingPanel` and menu bar state, independent of the dictation pill (T3); fn dictation keeps working (T4).
+- [ ] Echo filter in `TranscriptAssembler`, only if the Phase 3 probe showed echo (T8).
+States: recording: red dot, timer, "Arrêter"; connection lost: "Transcription interrompue, reprise…", timer keeps running; failed for good: "Enregistrement arrêté : <raison>", meeting kept as interrupted; success: "Réunion enregistrée" for 3 s.
+Verification: `make test`; `make build`. **Mathis**, flag on (`defaults write com.cr0wer35.souffle notetakerEnabled -bool true`): records a 10-minute call from the menu bar; during it, `sqlite3 ~/Library/Application\ Support/Souffle/meetings.sqlite "select status, count(*) from meetings group by status; select source, count(*) from segments group by source;"` shows one `recording` meeting and growing segment counts for both sources; after "Arrêter", status `transcribed`; force-quit during a second recording and relaunch: status `interrupted`, segments kept; `log show --last 15m --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "meetings"'` shows states and counts, no text. Then one 60-minute run.
+Out of scope: notes, detection, the Réunions tab.
+
+### Phase 5: Mathis reads, searches, copies and deletes his meetings in a "Réunions" tab
+Services: macos
+Sensitive: no
+Structure: `Sources/Souffle/Home/Panes/MeetingsPane.swift` (list + search), `Home/Panes/MeetingDetailView.swift` (notes, then turns; "Copier", "Supprimer"); `Sources/Souffle/Meetings/MeetingsModel.swift` (`@Observable`, reads the store). `HomeModel` gets an instance property `visibleTabs` replacing the static `Tab.primary` (`Sources/Souffle/Home/HomeModel.swift:13-14`), with `meetings` only when the flag is on. `ScreenRenderer.render(to:notetakerEnabled:)`; list and detail content rendered outside any `ScrollView` (the `ImageRenderer` trap, `apps/macos/AGENTS.md`).
+Interfaces: `MeetingsModel(store: any MeetingStore)`, `MeetingsModel.preview(_ records: [MeetingRecord])` (filled synchronously for the renderer); `HomeModel.meetings: MeetingsModel?` (nil when the flag is off).
+- [ ] List (date, platform, title, duration), search, detail, copy as Markdown, delete with confirmation.
+States: loading: placeholder rows; empty: "Aucune réunion. Quand un appel commence, Souffle vous propose de prendre des notes."; error: "Réunions illisibles", nothing deleted; success: newest first.
+Verification: `make test`; `cd apps/macos && swift build --build-system native && .build/debug/Souffle --render-screens /tmp/souffle-screens` gives `home-meetings.png`, `home-meeting-detail.png` (flag on in the renderer) and the other panes unchanged against a render from `feature/monorepo`; reviewed.
+
+### Phase 6: at the end of a meeting Mathis gets a summary, decisions and actions
+Services: macos
+Sensitive: yes (Formatting: shared Anthropic client)
+Structure: `Sources/Souffle/Claude/AnthropicMessagesClient.swift` extracted from `Sources/Souffle/Dictation/Formatting/ClaudeFormatter.swift:42-103` (headers, `fallbacks`, refusal, thinking retry, `FormattingError` mapping); `ClaudeFormatter` keeps its behaviour on top of it; `Sources/Souffle/Meetings/Notes/MeetingNotesWriter.swift` (prompt from `MeetingNotesPrompt`, structured output, `MeetingNotesParser`, saves).
+Interfaces: `AnthropicMessagesClient.send(system:user:model:effort:maxTokens:timeout:outputSchemaJSON:) async throws -> String?` (nil on refusal); `MeetingNotesWriter.write(for: UUID) async`; "Régénérer les notes" in the detail view.
+- [ ] Extract the client; formatter request bodies identical before and after (a test compares them).
+- [ ] Notes writer: Opus 5.5, effort medium, `max_tokens` 16 000, timeout 120 s (T12); refusal or failure → `notesFailed`, transcript kept.
+States: loading: "Notes en cours…" in the detail view and the panel; error: "Notes indisponibles : <raison>" + "Régénérer"; success: notes above the transcript.
+Verification: `make test`; **Mathis**: the Phase 4 meeting gets notes after "Régénérer"; time to notes read from the `meetings` log (`notes=<ms>`).
+
+### Phase 7: when a call starts, Souffle offers to take notes
+Services: macos
+Sensitive: yes (Accessibility reads)
+Structure: `Sources/SouffleCore/Notetaker/CallOfferPolicy.swift` (pure, written now that the probe has shown how microphone use behaves on mute and tab switch); `Sources/Souffle/Meetings/Detection/CallWatcher.swift` (every 2 s while the flag is on: when idle, `CallSignalReader.signals()` → `CallDetector` → policy; **while recording, microphone use only, no AX read**, so that switching Chrome tabs never ends a meeting); `Sources/Souffle/Meetings/UI/CallOfferPanel.swift` (clickable non-activating panel above the pill position: "Appel Google Meet détecté", "Prendre des notes", "Pas maintenant", consent line).
+Interfaces: `CallOfferPolicy.update(detection: CallDetection?, detectedAppUsesMicrophone: Bool, at seconds: Double) -> CallOfferAction?`, `CallOfferAction = .offer(CallDetection) | .withdraw | .callEnded`: offer after 3 s seen, never again for that call after "Pas maintenant", withdraw after 20 s, `callEnded` after 30 s with the detected app off the microphone; `CallWatcher.start(onAction:)`, `stop()`; `.callEnded` while recording → `RecorderEvent.callEnded`.
+- [ ] `CallOfferPolicy` with tests (monotonic seconds, no sleeps).
+- [ ] `CallWatcher`, stopped when the flag goes off or Accessibility is revoked.
+- [ ] `CallOfferPanel`, consent line "Prévenez les participants que vous prenez des notes." and "Copier un message".
+Verification: `make test`; **Mathis**: a Meet in Chrome, a Zoom, a Teams call and a Huddle each bring the offer within 5 s; "Pas maintenant" does not come back for that call; a YouTube video or a voice memo brings nothing; switching tabs during a recorded Meet does not stop it; hanging up stops it within 35 s; the `meetings` log shows `offer platform=meet` and nothing else.
+
+### Phase 8: privacy, retention and permission are clear, and Mathis turns the Notetaker on himself
+Services: macos
+Sensitive: yes (personal data, permission flow, wording)
+Structure: `Sources/Souffle/Home/Panes/SettingsPane.swift` gains "Réunions (expérimental)": the flag, the system-audio card (reused `PermissionCard`, opens Réglages Système › Confidentialité › Enregistrement audio du système), retention picker; `PrivacyPane.swift` gains a meetings block and "Supprimer toutes les réunions"; retention purge at launch and every 24 h; `docs/architecture.md` (privacy section, module table) and `System/Permissions.swift:4` comment updated.
+Interfaces: `Preferences.notetakerEnabled: Bool`, `Preferences.meetingRetention: RetentionPolicy`; "Supprimer toutes les réunions" → `MeetingStore.deleteAll()`.
+- [ ] Settings section; turning the flag on starts nothing until the first recording, where the system prompt appears (T2, T5); turning it off stops the watcher and keeps stored meetings.
+- [ ] Privacy wording, shown only when the flag is on. "Ce qui part en ligne": "Réunions : pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes." "Ce qui reste sur ce Mac": "Vos réunions : transcription et notes, jusqu'à ce que vous les supprimiez<ou : pendant N jours>. Aucun enregistrement audio n'est gardé."
+- [ ] Retention purge (`RetentionPolicy.expired` → `MeetingStore.delete`).
+States: permission card: not yet asked / works (a recording with sound) / looks blocked (silent capture detected), with the button to open Réglages Système.
+Verification: `make test`; `--render-screens` images of Réglages and Confidentialité, flag on and off, reviewed; **Mathis**: retention set to 1 day, an old meeting faked with `sqlite3 … "update meetings set started_at_ms = …"`, relaunch: the meeting is gone and listed in `deleted_meetings`.
+
+## Out of scope
+- Calendar integration: needs Calendar permission and a design of its own.
+- Posting a consent message in the call chat automatically (the competitor does): Souffle never types into an app without the user.
+- Live transcript view during the meeting: partial transcripts are ignored in v1.
+- Storing audio, replaying it, re-transcribing a meeting from it.
+- Per-app taps, macOS 26 `bundleIDs` taps, ScreenCaptureKit below 14.4.
+- Voiceprints and speaker names (`infer_speaker_names`).
+- Sync, accounts, sharing notes: roadmap step 6 (the schema keeps `updated_at_ms` and `deleted_meetings` for it).
+- On-device transcription.
+
+## Rollback
+Flag off (`defaults write com.cr0wer35.souffle notetakerEnabled -bool false`): no detection, no tab, no capture. Full revert: revert the PR; Phase 1 alone adds only unused core files. Stored data stays until removed: `rm ~/Library/Application\ Support/Souffle/meetings.sqlite*`. System-audio grant: `tccutil reset AudioCapture com.cr0wer35.souffle` (service name to confirm in Phase 3). Schema v1 has no migration to undo.
+
+## Open questions
+- Tap all apps except Souffle, or only the call app? — recommended: all except Souffle in v1: browser and Teams audio come from helper processes a per-app tap misses (T9); the privacy text says so ("tout le son du Mac, sauf Souffle"); per-app taps once macOS 26 is the floor (Mathis)
+- Consent: indicator only, or also a ready-to-paste message? — recommended: indicator plus "Copier un message" in the offer ("Je prends des notes de cet appel avec Souffle, dites-moi si ça vous dérange.") ; recording someone without telling them can be an offence in France (art. 226-1 Code pénal) — verify with a lawyer before shipping beyond Mathis (Mathis)
+- Stop automatically when the call ends? — recommended: yes, 30 s after the call app stops using the microphone, with "Réunion terminée, notes en cours"; starting stays manual (Mathis)
+- Retention of transcripts and notes? — recommended: kept until deleted by default, choice of 30 / 90 / 365 days; notes gain value over time (Mathis)
+- Two ElevenLabs sessions (an hour of meeting = two hours billed) or one mixed and diarized stream? — recommended: two, for a reliable "Moi"; the realtime price per hour was not checked: Mathis to confirm on his plan (Mathis)
+- Model for the notes? — recommended: Opus 5.5 at effort medium, about $0.10 for a one-hour meeting (≈ 15 000 tokens in at $4/M, ≈ 2 000 out at $20/M); Haiku later if quality holds (Mathis)
+- No audio stored in v1, accepted? — recommended: yes; a crash loses at most 5 s of transcript, a network cut is covered by the replay buffer and shows as a gap; storing audio means a crash-safe format and more personal data on disk (Mathis)
+- Floor at macOS 14.4 though the API exists from 14.2? — recommended: 14.4 until the probe runs on a 14.2/14.3 machine (Mathis)
+- fn dictation during a recording? — recommended: available; the dictated words also appear in the meeting as "Moi", which is what was said (Mathis)
