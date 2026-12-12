@@ -132,6 +132,11 @@ struct TapStats: Sendable {
     var passed = 0
     /// Désactivations par macOS (délai dépassé, saisie sécurisée…), pas les coupures à la fin d'un bail.
     var disables = 0
+    /// Les mêmes, par raison : un dépassement de délai, une saisie coupée pendant que nous tenions le tap actif,
+    /// une saisie coupée alors que notre bail l'avait déjà coupé (sans effet).
+    var disablesTimeout = 0
+    var disablesInputWhileOn = 0
+    var disablesInputWhileOff = 0
     var callbackBuckets = LatencyBuckets(limitsNanos: (10_000, 50_000, 100_000, 500_000, 1_000_000))
     /// Écart entre l'horodatage de l'événement et son arrivée dans le rappel. Diagnostic seulement.
     var arrivalBuckets = LatencyBuckets(limitsNanos: (100_000, 500_000, 1_000_000, 5_000_000, 20_000_000))
@@ -150,6 +155,7 @@ struct TapStats: Sendable {
         let cb = callbackBuckets.counts
         let arr = arrivalBuckets.counts
         return "events=\(events) swallowed=\(swallowed) passed=\(passed) disables=\(disables)"
+            + " disTimeout=\(disablesTimeout) disInputOn=\(disablesInputWhileOn) disInputOff=\(disablesInputWhileOff)"
             + " cb10us=\(cb.0) cb50us=\(cb.1) cb100us=\(cb.2) cb500us=\(cb.3) cb1ms=\(cb.4) cbOver=\(cb.5)"
             + " maxUs=\(maxCallbackNanos / 1_000)"
             + " arr100us=\(arr.0) arr500us=\(arr.1) arr1ms=\(arr.2) arr5ms=\(arr.3) arr20ms=\(arr.4) arrOver=\(arr.5)"
@@ -314,7 +320,15 @@ private final class TapState: @unchecked Sendable {
         guard !isGivingUp else { return }
         // Compté avant tout filtre : au test de charge (S1b), `disables=` doit montrer chaque coupure de macOS,
         // y compris celles qui suivent notre propre fin de bail.
-        shared.withLockUnchecked { $0.stats.disables += 1 }
+        let wasOn = enabledByUs
+        shared.withLockUnchecked {
+            $0.stats.disables += 1
+            switch reason {
+            case .timeout: $0.stats.disablesTimeout += 1
+            case .userInput where wasOn: $0.stats.disablesInputWhileOn += 1
+            case .userInput: $0.stats.disablesInputWhileOff += 1
+            }
+        }
         // Déjà coupé par nous (fin de bail) : une coupure « saisie » ne doit pas compter contre le tap.
         // Un dépassement de délai, lui, compte toujours.
         if reason == .userInput, !enabledByUs { return }
