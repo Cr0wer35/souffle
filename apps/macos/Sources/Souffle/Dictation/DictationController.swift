@@ -25,8 +25,8 @@ final class DictationController {
     private var session: DictationSession?
     private var refusal: DictationSession.Refusal?
 
-    init(history: HistoryStore, openSettings: @escaping () -> Void) {
-        pipeline = DictationPipeline(history: history)
+    init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
+        pipeline = DictationPipeline(history: history, progress: progress)
         self.openSettings = openSettings
     }
 

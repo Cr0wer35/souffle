@@ -1,66 +1,65 @@
 import AppKit
 
-/// Le logo : un « s » d'un seul trait suivi d'un curseur, sur une grille 64 × 64.
+/// Le logo : la mascotte, un curseur de texte debout (capsule citron) avec deux yeux, sur une grille 40 × 88.
 enum LogoImage {
-    /// Icône monochrome de la barre des menus (macOS la teinte selon le thème).
+    /// Icône monochrome de la barre des menus (macOS la teinte selon le thème) : la capsule, yeux évidés.
     static func menuBarTemplate() -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
-            let scale = rect.width / 64
-            drawMark(scale: scale, strokeWidth: 8, stroke: .black, caret: .black)
+            let scale = rect.height / grid.height
+            let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: 0)
+            drawMark(origin: origin, scale: scale, body: .black, eyes: .clear, eyeScale: 1.35)
             return true
         }
         image.isTemplate = true
         return image
     }
 
-    /// Icône d'app : fond vert profond, « s » clair, curseur citron.
+    /// Icône d'app : fond clair (blanc vers citron très pâle), le curseur citron debout, son ombre au sol.
     static func appIcon(size: CGFloat = 512) -> NSImage {
         NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             let corner = rect.width * 0.225
-            NSColor(srgbRed: 0.098, green: 0.180, blue: 0.020, alpha: 1).setFill()
-            NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner).fill()
+            let tile = NSBezierPath(roundedRect: rect, xRadius: corner, yRadius: corner)
+            NSGradient(starting: .white, ending: lime50)?.draw(in: tile, angle: 90)
+            lime200.setStroke()
+            tile.lineWidth = max(1, rect.width / 256)
+            tile.stroke()
 
-            // Le symbole occupe les deux tiers centraux de l'icône.
-            let inset = rect.width / 6
-            NSGraphicsContext.current?.cgContext.translateBy(x: inset, y: inset)
-            drawMark(
-                scale: (rect.width - inset * 2) / 64,
-                strokeWidth: 6.5,
-                stroke: NSColor(srgbRed: 0.965, green: 0.996, blue: 0.906, alpha: 1),
-                caret: NSColor(srgbRed: 0.616, green: 0.910, blue: 0.200, alpha: 1)
-            )
+            // La capsule occupe 62 % de la hauteur, un peu au-dessus du centre pour laisser place à l'ombre.
+            let scale = rect.height * 0.62 / grid.height
+            let markHeight = grid.height * scale
+            let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: (rect.height - markHeight) / 2 - rect.height * 0.03)
+            let shadowWidth = grid.width * scale * 1.1
+            deepGreen.withAlphaComponent(0.12).setFill()
+            NSBezierPath(ovalIn: NSRect(x: (rect.width - shadowWidth) / 2, y: origin.y + markHeight - rect.height * 0.015,
+                                        width: shadowWidth, height: rect.height * 0.05)).fill()
+            drawMark(origin: origin, scale: scale, body: lime, eyes: deepGreen, eyeScale: 1)
             return true
         }
     }
 
-    /// Le symbole s'étend de x = 19,8 à 55 sur la grille de 64 : on le décale pour le centrer.
-    private static let horizontalCentering: CGFloat = 32 - (19.8 + 55) / 2
+    private static let grid = CGSize(width: 40, height: 88)
+    private static let deepGreen = NSColor(srgbRed: 0.098, green: 0.180, blue: 0.020, alpha: 1)
+    private static let lime = NSColor(srgbRed: 0.616, green: 0.910, blue: 0.200, alpha: 1)
+    private static let lime50 = NSColor(srgbRed: 0.965, green: 0.996, blue: 0.906, alpha: 1)
+    private static let lime200 = NSColor(srgbRed: 0.839, green: 0.980, blue: 0.612, alpha: 1)
 
-    private static func drawMark(scale: CGFloat, strokeWidth: CGFloat, stroke: NSColor, caret: NSColor) {
-        var transform = AffineTransform(scale: scale)
-        transform.prepend(AffineTransform(translationByX: horizontalCentering, byY: 0))
+    /// Capsule de 36 × 84 (rayon 18) dans la grille 40 × 88 ; yeux à 26 du haut, écartés de 14.
+    private static func drawMark(origin: CGPoint, scale: CGFloat, body: NSColor, eyes: NSColor, eyeScale: CGFloat) {
+        func r(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> NSRect {
+            NSRect(x: origin.x + x * scale, y: origin.y + y * scale, width: w * scale, height: h * scale)
+        }
+        body.setFill()
+        NSBezierPath(roundedRect: r(2, 2, 36, 84), xRadius: 18 * scale, yRadius: 18 * scale).fill()
 
-        let path = NSBezierPath()
-        path.move(to: NSPoint(x: 41, y: 19))
-        path.curve(to: NSPoint(x: 22.6, y: 19.6), controlPoint1: NSPoint(x: 37.4, y: 14), controlPoint2: NSPoint(x: 25.6, y: 13.4))
-        path.curve(to: NSPoint(x: 33.8, y: 30), controlPoint1: NSPoint(x: 19.8, y: 25.4), controlPoint2: NSPoint(x: 27.2, y: 28))
-        path.curve(to: NSPoint(x: 41.2, y: 42.4), controlPoint1: NSPoint(x: 40.4, y: 32), controlPoint2: NSPoint(x: 44.4, y: 36.8))
-        path.curve(to: NSPoint(x: 21, y: 42.6), controlPoint1: NSPoint(x: 37.8, y: 48.2), controlPoint2: NSPoint(x: 25.8, y: 48.6))
-        path.transform(using: transform)
-        path.lineWidth = strokeWidth * scale
-        path.lineCapStyle = .round
-        path.lineJoinStyle = .round
-
-        let caretWidth = strokeWidth > 7 ? 8.0 : 6.0
-        let bar = NSBezierPath(
-            roundedRect: NSRect(x: 51 - caretWidth / 2, y: 10, width: caretWidth, height: 44),
-            xRadius: caretWidth / 2, yRadius: caretWidth / 2
-        )
-        bar.transform(using: transform)
-
-        stroke.setStroke()
-        path.stroke()
-        caret.setFill()
-        bar.fill()
+        let eyeWidth = 7.2 * eyeScale
+        let eyeHeight = 10 * eyeScale
+        let context = NSGraphicsContext.current
+        // Yeux évidés pour le gabarit monochrome : on efface la capsule au lieu de peindre.
+        if eyes == .clear { context?.compositingOperation = .clear }
+        eyes.setFill()
+        for centerX in [13.0, 27.0] {
+            NSBezierPath(ovalIn: r(centerX - eyeWidth / 2, 26 - eyeHeight / 2, eyeWidth, eyeHeight)).fill()
+        }
+        context?.compositingOperation = .sourceOver
     }
 }

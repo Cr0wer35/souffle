@@ -21,8 +21,8 @@ struct PrivacyPane: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui reste sur ce Mac").font(AppFont.font(15, .semibold))
                     Text(model.history.keepsText
-                         ? "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Aucune télémétrie."
-                         : "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Aucune télémétrie.")
+                         ? "Vos clés, dans le Trousseau. Dictionnaire et raccourcis. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie."
+                         : "Vos clés, dans le Trousseau. Dictionnaire et raccourcis. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineSpacing(3)
                 }
                 .padding(22)
@@ -44,6 +44,13 @@ struct PrivacyPane: View {
                     .toggleStyle(.switch)
                     .tint(Theme.lime600)
                     .disabled(!model.history.isEnabled)
+                HStack(spacing: 16) {
+                    Text("Effacer l’historique garde la progression et les badges.")
+                        .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                    Spacer()
+                    Button("Remettre la progression à zéro") { model.progress.reset() }
+                        .disabled(model.progress.snapshot.dictations == 0)
+                }
             }
             .padding(18)
             .surfaceCard()

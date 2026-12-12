@@ -20,7 +20,9 @@ enum ScreenRenderer {
         history.keepsText = true
         sampleRecords().forEach(history.append)
 
-        let home = HomeModel(history: history, keys: keys)
+        let progress = ProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
+                                     seed: history.records)
+        let home = HomeModel(history: history, progress: progress, keys: keys)
         home.animatesReveal = false
         for tab in HomeModel.Tab.allCases {
             home.tab = tab
@@ -53,7 +55,7 @@ enum ScreenRenderer {
     }
 
     private static func write<V: View>(_ view: V, name: String, to directory: URL) throws {
-        let renderer = ImageRenderer(content: view)
+        let renderer = ImageRenderer(content: view.environment(\.rendersStillAnimations, true))
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {

@@ -8,7 +8,7 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 | Folder | What | State |
 |---|---|---|
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
-| `packages/design/` | Brand tokens (`tokens.json`, DTCG format) and their generator (`make tokens` writes the Swift `Theme`); later the Lottie generator | Live |
+| `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
 | `apps/web/` | Public site (Astro) | Reserved, not created |
 | `apps/windows/`, `server/` | Windows app; accounts, billing, sync | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |

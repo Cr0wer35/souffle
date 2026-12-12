@@ -14,6 +14,7 @@ struct DictationPipeline {
     }
 
     let history: HistoryStore
+    let progress: ProgressStore
 
     func process(_ session: DictationSession) async -> Outcome {
         var timeline = session.timeline
@@ -43,6 +44,8 @@ struct DictationPipeline {
             let spokenWords = transcript.split(whereSeparator: { $0.isWhitespace }).count
             history.append(DictationRecord(date: Date(), appName: context.appName, words: spokenWords,
                                            latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text))
+            // Après le collage : le jeu ne retarde jamais le texte.
+            progress.record(words: spokenWords, appName: context.appName)
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
             return .pasted(words: words)
         } catch {

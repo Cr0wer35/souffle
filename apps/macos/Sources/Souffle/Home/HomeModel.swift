@@ -7,7 +7,7 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, insights, dictionary, snippets, style, scratchpad, settings, privacy
+        case home, progress, dictionary, snippets, style, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
@@ -16,26 +16,25 @@ final class HomeModel {
         var title: String {
             switch self {
             case .home: "Accueil"
-            case .insights: "Insights"
+            case .progress: "Progression"
             case .dictionary: "Dictionnaire"
-            case .snippets: "Snippets"
+            case .snippets: "Raccourcis"
             case .style: "Style"
-            case .scratchpad: "Bloc-notes"
             case .settings: "Réglages"
             case .privacy: "Confidentialité"
             }
         }
 
-        var symbol: String {
+        /// Icône animée de l'onglet : le trait seul au repos, la pièce citron entre à la sélection.
+        var icon: SouffleAnimation {
             switch self {
-            case .home: "house"
-            case .insights: "chart.bar"
-            case .dictionary: "character.book.closed"
-            case .snippets: "scissors"
-            case .style: "textformat"
-            case .scratchpad: "note.text"
-            case .settings: "slider.horizontal.3"
-            case .privacy: "lock.shield"
+            case .home: .iconHome
+            case .progress: .iconInsights
+            case .dictionary: .iconDictionary
+            case .snippets: .iconSnippets
+            case .style: .iconStyle
+            case .settings: .iconSettings
+            case .privacy: .iconPrivacy
             }
         }
     }
@@ -46,6 +45,7 @@ final class HomeModel {
     /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
     @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
+    let progress: ProgressStore
     let keys: APIKeysForm
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
@@ -69,17 +69,22 @@ final class HomeModel {
     /// Saisie d'un nouveau snippet (pas de @State sans Xcode : l'état vit ici).
     var newSnippetTrigger = ""
     var newSnippetExpansion = ""
-    var scratchpad = UserDefaults.standard.string(forKey: "scratchpad") ?? "" {
-        didSet { UserDefaults.standard.set(scratchpad, forKey: "scratchpad") }
-    }
     /// Relu à chaque changement de ton pour redessiner l'onglet Style.
     private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
+
+    /// Célébration montrée par-dessus la fenêtre ; la suivante sort de la file au clic sur « Continuer ».
+    var celebration: ProgressStore.Celebration?
+
+    func showNextCelebration() {
+        celebration = progress.popCelebration()
+    }
 
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, keys: APIKeysForm) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm) {
         self.history = history
+        self.progress = progress
         self.keys = keys
     }
 
@@ -128,8 +133,8 @@ final class HomeModel {
         snippets.removeAll { $0.id == snippet.id }
     }
 
-    /// Les plus récentes d'abord ; 6 tiennent dans la fenêtre sans défilement.
+    /// Les plus récentes d'abord ; 5 tiennent sous l'en-tête sans défilement.
     var recent: [DictationRecord] {
-        Array(history.records.suffix(6).reversed())
+        Array(history.records.suffix(5).reversed())
     }
 }

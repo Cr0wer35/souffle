@@ -9,14 +9,14 @@ struct HomePane: View {
     var body: some View {
         let stats = model.stats
         let shown = model.revealedTab == .home
-        VStack(alignment: .leading, spacing: 24) {
-            Text("Cette semaine").headline(30).reveal(shown)
+        VStack(alignment: .leading, spacing: 22) {
+            ProgressHeader(progress: model.progress, shown: shown)
             HStack(spacing: 16) {
                 WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)
                 WeekBarsCard(days: stats.days, shown: shown).reveal(shown, order: 2)
                 LatencyCard(medianMs: stats.medianLatencyMs).reveal(shown, order: 3)
             }
-            .frame(height: 200)
+            .frame(height: 170)
             RecentList(records: model.recent, shown: shown)
         }
     }
@@ -32,7 +32,7 @@ private struct WordsCard: View {
             RoundedRectangle(cornerRadius: 22).fill(Theme.lime200)
             DecorativeArcs().clipShape(RoundedRectangle(cornerRadius: 22))
             VStack(alignment: .leading, spacing: 4) {
-                Text("Mots dictés").font(AppFont.font(14, .medium)).foregroundStyle(Theme.lime950.opacity(0.75))
+                Text("Mots cette semaine").font(AppFont.font(14, .medium)).foregroundStyle(Theme.lime950.opacity(0.75))
                 Spacer()
                 // Le total défile depuis zéro à l'arrivée sur l'onglet.
                 Text((shown ? words : 0).formatted()).headline(44).foregroundStyle(Theme.lime950)
@@ -63,7 +63,7 @@ private struct WeekBarsCard: View {
                             // Les barres poussent l'une après l'autre.
                             .frame(height: shown ? max(6, 110 * CGFloat(day.words) / CGFloat(maximum)) : 6)
                             .animation(Motion.reveal.delay(0.2 + Double(index) * 0.04), value: shown)
-                        Text(day.start.formatted(.dateTime.weekday(.narrow)))
+                        Text(day.start.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "fr_FR"))))
                             .font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)

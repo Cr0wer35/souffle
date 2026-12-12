@@ -12,6 +12,20 @@ if let flag = arguments.firstIndex(of: "--render-iconset"), arguments.indices.co
     }
 }
 
+// Outil de développement : planches PNG des animations Lottie (voir AnimationRenderer).
+if let flag = arguments.firstIndex(of: "--render-animations"), arguments.indices.contains(flag + 2) {
+    do {
+        try MainActor.assumeIsolated {
+            try AnimationRenderer.render(from: URL(fileURLWithPath: arguments[flag + 2]),
+                                         to: URL(fileURLWithPath: arguments[flag + 1]))
+        }
+        exit(0)
+    } catch {
+        FileHandle.standardError.write(Data("Animation render failed: \(error)\n".utf8))
+        exit(1)
+    }
+}
+
 // Outil de développement : rendu des écrans en PNG (voir ScreenRenderer).
 if let flag = arguments.firstIndex(of: "--render-screens"), arguments.indices.contains(flag + 1) {
     do {

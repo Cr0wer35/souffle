@@ -18,7 +18,7 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 - `./scripts/bundle.sh` — release build, `dist/Souffle.app`, signed with the local "Souffle Dev" certificate.
 - Visual checks without launching the app (no permission asked, no Keychain read):
   `.build/debug/Souffle --render-screens <dir>` (every pane as PNG),
-  `--render-iconset <dir>`. Render from the bundled binary when the view uses bundled resources.
+  `--render-iconset <dir>`, `--render-animations <dir> Resources/Animations` (frame sheets). Render from the bundled binary when the view uses bundled resources.
 
 ## Traps
 
