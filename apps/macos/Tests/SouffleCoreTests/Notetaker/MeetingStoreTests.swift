@@ -53,6 +53,22 @@ struct MeetingStoreTests {
         #expect(try await store.search("absent").isEmpty)
     }
 
+    @Test func finishingNeverRecreatesNorRenames() async throws {
+        var recording = meeting("Défaut", hoursAgo: 1)
+        recording.status = .recording
+        let store = InMemoryMeetingStore([recording])
+        try await store.rename(recording.id, to: "Renommée")
+        var final = recording
+        final.status = .transcribed
+        try await store.finishRecording(final)
+        #expect(try await store.load(recording.id)?.title == "Renommée")
+        #expect(try await store.load(recording.id)?.status == .transcribed)
+
+        try await store.delete(recording.id)
+        await #expect(throws: MeetingStoreError.notFound(recording.id)) { try await store.finishRecording(final) }
+        #expect(try await store.list().isEmpty)
+    }
+
     @Test func deleteRemovesOneAndDeleteAllRemovesEverything() async throws {
         let first = meeting("A", hoursAgo: 1)
         let store = InMemoryMeetingStore([first, meeting("B", hoursAgo: 2)])

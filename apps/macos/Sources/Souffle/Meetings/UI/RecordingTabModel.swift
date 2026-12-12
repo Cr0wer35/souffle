@@ -14,8 +14,12 @@ final class RecordingTabModel {
         /// Une transcription se reconnecte ; le temps continue de courir.
         case reconnecting
         case paused
-        /// Fin normale, montrée quelques secondes.
+        /// Plus rien n'est capté ; la réunion s'écrit.
+        case saving
+        /// Fin normale, montrée quelques secondes, une fois la réunion écrite.
         case saved
+        /// L'écriture finale a échoué.
+        case notSaved
         /// Fin sur un échec ; la réunion est gardée comme interrompue.
         case stopped(reason: String)
         /// Les notes de la réunion enregistrée sont écrites ; `detail` : « 42 min · 3 actions ».
@@ -25,7 +29,7 @@ final class RecordingTabModel {
         var isCard: Bool {
             switch self {
             case .offer, .notesReady: true
-            case .recording, .reconnecting, .paused, .saved, .stopped: false
+            case .recording, .reconnecting, .paused, .saving, .saved, .notSaved, .stopped: false
             }
         }
     }

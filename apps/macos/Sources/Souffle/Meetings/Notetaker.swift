@@ -49,7 +49,7 @@ final class Notetaker {
     }
 
     /// Le drapeau s'éteint : plus de détection, plus de carte, plus d'entrée de menu. Les Réglages n'éteignent pas
-    /// pendant un enregistrement (`MeetingsModel.isRecording`).
+    /// pendant un enregistrement ni sa fermeture (`MeetingsModel.isRecording`).
     func shutDown() {
         running = false
         watcher.stop()
@@ -141,7 +141,7 @@ final class Notetaker {
         withObservationTracking {
             let capturing = recorder.status == .recording || recorder.status == .reconnecting
             statusButton?.image = capturing ? LogoImage.menuBarRecording() : LogoImage.menuBarTemplate()
-            meetings.isRecording = recorder.isRecording
+            meetings.recordingIDs = recorder.meetingsInProgress
         } onChange: { [weak self] in
             Task { @MainActor in self?.followRecorder() }
         }

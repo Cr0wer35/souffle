@@ -18,6 +18,8 @@ final class MeetingRecorder {
         /// Une transcription se reconnecte ; l'enregistrement continue.
         case reconnecting
         case paused
+        /// Plus rien n'est capté ; les derniers mots arrivent et la réunion s'écrit.
+        case saving
         /// Fin d'un enregistrement, montrée quelques secondes.
         case finished(Outcome)
     }
@@ -26,11 +28,15 @@ final class MeetingRecorder {
         case saved
         /// Arrêté sur un échec ; la réunion est gardée comme interrompue avec ce qui a été transcrit.
         case stopped(reason: String)
+        /// L'écriture finale a échoué.
+        case notSaved
     }
 
     private(set) var status: Status = .idle
     /// Temps enregistré, pauses exclues.
     private(set) var recordedSeconds: Double = 0
+    /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
+    private var closingIDs: Set<UUID> = []
 
     private static let appendInterval = 5
     private static let finishedVisibleFor: Duration = .seconds(3)
@@ -56,6 +62,12 @@ final class MeetingRecorder {
     }
 
     var isRecording: Bool { machine.isRecording }
+
+    /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
+    /// réunions » avant leur écriture finale.
+    var meetingsInProgress: Set<UUID> {
+        closingIDs.union(active.map { [$0.id] } ?? [])
+    }
 
     func start(platform: CallPlatform?) {
         guard !machine.isRecording else { return }
@@ -121,23 +133,34 @@ final class MeetingRecorder {
     }
 
     /// La machine est déjà au repos : la réunion se termine à part, le temps que les transcriptions rendent leurs
-    /// derniers mots, puis elle est écrite entière avec son statut final.
+    /// derniers mots, puis elle est écrite entière avec son statut final. La fin ne s'annonce qu'après cette écriture.
     private func close(_ meeting: ActiveMeeting, as meetingStatus: MeetingStatus) {
         active = nil
+        closingIDs.insert(meeting.id)
         ticker?.cancel()
         ticker = nil
-        let outcome: Outcome = meetingStatus == .interrupted
-            ? .stopped(reason: meeting.failureReason ?? "Source perdue")
-            : .saved
-        // Plus rien n'est capté : la fin s'affiche tout de suite ; l'écriture finale suit en arrière-plan.
-        show(outcome)
+        status = .saving
         Task { [weak self] in
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
-            let record = meeting.record(status: meetingStatus, endedAt: Date())
-            meeting.write { store in try await store.save(record) }
-            await meeting.writesDone()
-            if meeting.wantsNotes { self?.requestNotes(meeting.id) }
-            Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps")
+            let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))
+            let close = RecordingClose(status: meetingStatus, failureReason: meeting.failureReason,
+                                       wantsNotes: meeting.wantsNotes, write: write)
+            Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps, final write \(String(describing: write), privacy: .public)")
+            guard let self else { return }
+            closingIDs.remove(meeting.id)
+            if close.requestsNotes { requestNotes(meeting.id) }
+            end(close.end)
+        }
+    }
+
+    /// Un nouvel enregistrement a pu commencer pendant la fermeture : sa languette reste.
+    private func end(_ end: RecordingEnd) {
+        guard status == .saving else { return }
+        switch end {
+        case .saved: show(.saved)
+        case .stopped(let reason): show(.stopped(reason: reason))
+        case .notSaved: show(.notSaved)
+        case .deleted: status = .idle
         }
     }
 
@@ -301,7 +324,7 @@ private final class ActiveMeeting {
     private var gapsCollected = 0
     private var closingSpans: [CaptureSpan] = []
     private let store: any MeetingStore
-    /// Écritures dans l'ordre : création, ajouts, version finale.
+    /// Écritures dans l'ordre : création, ajouts ; la version finale les attend (`finish`).
     private var lastWrite: Task<Void, Never>?
 
     init(store: any MeetingStore, platform: CallPlatform?, startUptime: Double) {
@@ -345,8 +368,18 @@ private final class ActiveMeeting {
         }
     }
 
-    func writesDone() async {
+    /// L'écriture finale, après toutes les autres. Jamais une recréation : supprimée entre-temps, la réunion le reste.
+    func finish(_ record: MeetingRecord) async -> FinalWrite {
         await lastWrite?.value
+        do {
+            try await store.finishRecording(record)
+            return .written
+        } catch MeetingStoreError.notFound {
+            return .meetingGone
+        } catch {
+            Log.meetings.error("Final meeting write failed: \(error.localizedDescription, privacy: .public)")
+            return .failed
+        }
     }
 
     /// Coupe les captures ; les transcriptions finissent seules après leurs derniers mots.

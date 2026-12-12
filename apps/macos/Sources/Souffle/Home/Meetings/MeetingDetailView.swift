@@ -122,16 +122,25 @@ struct MeetingDetailView: View {
                 .buttonStyle(SecondaryButtonStyle(selected: meetings.transcriptPanelOpen))
             }
             Spacer()
+            let recording = meetings.recordingIDs.contains(record.id)
+            if recording {
+                Text(Self.recordingHint).font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
+            }
             Button { meetings.pendingDeletion = record } label: {
                 Image(systemName: "trash").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)
                     .frame(width: 36, height: 36)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Supprimer la réunion")
+            .disabled(recording)
+            .opacity(recording ? 0.4 : 1)
+            .help(recording ? Self.recordingHint : "Supprimer la réunion")
             .accessibilityLabel("Supprimer la réunion")
         }
     }
+
+    /// Même règle que l'interrupteur du Notetaker : rien ne s'efface pendant l'enregistrement ni sa fermeture.
+    static let recordingHint = "Arrêtez l’enregistrement en cours pour la supprimer."
 
     // MARK: - Transcription
 

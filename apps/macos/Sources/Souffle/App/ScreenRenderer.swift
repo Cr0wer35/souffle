@@ -120,15 +120,23 @@ enum ScreenRenderer {
             let failed = MeetingsModel.preview(records)
             failed.open(pending)
             try render(failed, "home-meeting-notes-failed")
+            // La même, en cours d'enregistrement : la corbeille attend l'écriture finale.
+            records[index].status = .recording
+            records[index].notesFailure = nil
+            let recording = MeetingsModel.preview(records)
+            recording.recordingIDs = [pending]
+            recording.open(pending)
+            try render(recording, "home-meeting-recording")
         }
     }
 
-    /// Le bord droit d'une réunion : la carte du début d'un appel, puis la languette dans ses trois états, sur un
+    /// Le bord droit d'une réunion : la carte du début d'un appel, puis la languette dans ses états, sur un
     /// fond d'écran neutre, collée à droite.
     private static func renderRecordingTab(to directory: URL) throws {
         let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
             ("offer", .offer(.meet), false), ("rest", .recording, false), ("hover", .recording, true),
-            ("paused", .paused, false), ("notes-ready", .notesReady(detail: "42 min · 3 actions"), false),
+            ("paused", .paused, false), ("saving", .saving, false), ("not-saved", .notSaved, false),
+            ("notes-ready", .notesReady(detail: "42 min · 3 actions"), false),
         ]
         for state in states {
             let model = RecordingTabModel()

@@ -68,6 +68,19 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
+    public func finishRecording(_ record: MeetingRecord) throws {
+        let key = StorageFormat.key(record.id)
+        let now = StorageFormat.milliseconds(Date())
+        try connection.transaction {
+            try connection.run("UPDATE meetings SET status = ?, ended_at_ms = ?, updated_at_ms = ? WHERE id = ?",
+                               [record.status.rawValue, record.endedAt.map(StorageFormat.milliseconds), now, key])
+            guard connection.changes == 1 else { throw MeetingStoreError.notFound(record.id) }
+            try removeContent(of: key, tables: Self.transcriptTables)
+            try insert(record.segments, gaps: record.gaps, into: key, at: now)
+            try reindexTexts(of: key)
+        }
+    }
+
     public func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) throws {
         let key = StorageFormat.key(id)
         let now = StorageFormat.milliseconds(Date())

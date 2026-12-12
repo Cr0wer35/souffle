@@ -133,7 +133,9 @@ final class RecordingPanel {
         case .recording: model.phase = .recording
         case .reconnecting: model.phase = .reconnecting
         case .paused: model.phase = .paused
+        case .saving: model.phase = .saving
         case .finished(.saved): model.phase = .saved
+        case .finished(.notSaved): model.phase = .notSaved
         case .finished(.stopped(let reason)): model.phase = .stopped(reason: reason)
         }
         if !panel.isVisible { show() }

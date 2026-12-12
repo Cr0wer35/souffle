@@ -8,6 +8,10 @@ public protocol MeetingStore: Sendable {
     func load(_ id: UUID) async throws -> MeetingRecord?
     /// Crée la réunion ou la remplace entièrement, sauf les noms des voix : seul `nameSpeaker` les change.
     func save(_ record: MeetingRecord) async throws
+    /// Fin d'un enregistrement : statut, fin et transcription complète. La réunion doit encore exister (supprimée
+    /// pendant l'enregistrement ou sa fermeture : `notFound`, rien n'est recréé) ; ni son titre, que l'utilisateur a pu
+    /// changer pendant l'enregistrement, ni ses notes, ni les noms des voix ne changent.
+    func finishRecording(_ record: MeetingRecord) async throws
     /// Ajoute des segments et des trous pendant l'enregistrement : un plantage ne perd que les dernières secondes.
     func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws
     /// Au lancement : les réunions restées « en cours » passent en « interrompue ». Renvoie leur nombre.
@@ -51,6 +55,15 @@ public actor InMemoryMeetingStore: MeetingStore {
     public func save(_ record: MeetingRecord) {
         var saved = record
         saved.speakerNames = records[record.id]?.speakerNames ?? [:]
+        records[record.id] = saved
+    }
+
+    public func finishRecording(_ record: MeetingRecord) throws {
+        guard var saved = records[record.id] else { throw MeetingStoreError.notFound(record.id) }
+        saved.status = record.status
+        saved.endedAt = record.endedAt
+        saved.segments = record.segments
+        saved.gaps = record.gaps
         records[record.id] = saved
     }
 

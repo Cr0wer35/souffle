@@ -24,7 +24,7 @@ struct RecordingTabView: View {
                           onDecline: model.onDeclineOffer, onCopyConsent: model.onCopyConsent)
         case .notesReady(let detail):
             NotesReadyCard(detail: detail, onOpen: model.onOpenNotes)
-        case .recording, .reconnecting, .paused, .saved, .stopped:
+        case .recording, .reconnecting, .paused, .saving, .saved, .notSaved, .stopped:
             tab
         }
     }
@@ -77,8 +77,13 @@ struct RecordingTabView: View {
             Text("En pause · \(clock)").font(AppFont.font(12, .semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.8)
                 .foregroundStyle(MeetingColors.amberText)
+        case .saving:
+            Text("Fin de la réunion…").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
         case .saved:
             Text("Réunion enregistrée").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
+        case .notSaved:
+            Text("La réunion n’a pas pu être enregistrée").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
+                .foregroundStyle(MeetingColors.amber)
         case .stopped(let reason):
             Text("Enregistrement arrêté : \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(MeetingColors.amber)
@@ -120,7 +125,7 @@ struct RecordingTabView: View {
         switch model.phase {
         case .recording, .reconnecting: model.isHovered
         case .paused: true
-        case .offer, .notesReady, .saved, .stopped: false
+        case .offer, .notesReady, .saving, .saved, .notSaved, .stopped: false
         }
     }
 

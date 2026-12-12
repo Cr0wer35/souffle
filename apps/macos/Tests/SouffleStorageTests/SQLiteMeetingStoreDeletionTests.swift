@@ -106,6 +106,32 @@ struct SQLiteMeetingStoreDeletionTests {
         #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
     }
 
+    /// Supprimée pendant l'enregistrement (corbeille) ou sa fermeture (« Supprimer toutes les réunions ») : l'écriture
+    /// finale de l'enregistreur ne recrée rien, ni ligne, ni segment, ni index.
+    @Test func finishingADeletedRecordingRecreatesNothing() async throws {
+        for deleteAll in [false, true] {
+            let database = try TemporaryDatabase()
+            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+            var recording = Self.secret(status: .recording)
+            recording.notes = nil
+            try await store.save(recording)
+            try await store.append([Self.secretSegment], gaps: [], to: recording.id)
+            if deleteAll { try await store.deleteAll() } else { try await store.delete(recording.id) }
+
+            var final = recording
+            final.status = .transcribed
+            final.segments = [Self.secretSegment]
+            await #expect(throws: MeetingStoreError.notFound(recording.id)) { try await store.finishRecording(final) }
+            #expect(try await store.list().isEmpty)
+            for table in ["meetings", "segments", "gaps", "segments_fts", "notes_fts"] {
+                #expect(try count("SELECT count(*) FROM \(table)", in: database) == 0, "\(table) after finishing")
+            }
+            for marker in ["zxtitlemark", "qxsegmentmark"] {
+                #expect(try database.contains(marker) == false, "\(marker) readable after finishing")
+            }
+        }
+    }
+
     @Test func deletingAnUnknownMeetingRecordsNothing() async throws {
         let database = try TemporaryDatabase()
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)

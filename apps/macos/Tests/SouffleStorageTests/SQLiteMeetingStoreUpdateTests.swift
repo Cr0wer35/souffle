@@ -79,4 +79,28 @@ struct SQLiteMeetingStoreUpdateTests {
         let names = try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM speaker_names") { $0.int(0) }
         #expect(names == [0])
     }
+
+    /// Un titre changé pendant l'enregistrement survit à l'écriture finale ; la transcription, elle, est complétée.
+    @Test func finishingARecordingKeepsATitleRenamedMeanwhile() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let recording = MeetingRecord(startedAt: Date(timeIntervalSince1970: 1_765_000_000), platform: .meet,
+                                      title: MeetingRecord.defaultTitle(platform: .meet), status: .recording)
+        try await store.save(recording)
+        try await store.rename(recording.id, to: "Point budget")
+
+        var final = recording
+        final.status = .transcribed
+        final.endedAt = Date(timeIntervalSince1970: 1_765_000_600)
+        final.segments = [TranscriptSegment(source: .microphone, startMs: 0, endMs: 900, text: "On valide le budget")]
+        try await store.finishRecording(final)
+
+        let saved = try #require(try await store.load(recording.id))
+        #expect(saved.title == "Point budget")
+        #expect(saved.status == .transcribed)
+        #expect(saved.endedAt == final.endedAt)
+        #expect(saved.segments == final.segments)
+        #expect(try await store.search("point budget").map(\.id) == [recording.id])
+        #expect(try await store.search("valide").map(\.id) == [recording.id])
+    }
 }
