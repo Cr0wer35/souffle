@@ -1,0 +1,68 @@
+import Foundation
+
+/// Le compte Souffle, tel que le serveur le décrit (`GET /v1/me`, et après la connexion).
+public struct Account: Decodable, Equatable, Sendable {
+    public let email: String
+    public let trialEndsAt: Date
+    /// Gardé en texte : une offre ajoutée plus tard ne doit pas empêcher une ancienne version de lire le compte.
+    public let plan: String
+
+    public init(email: String, trialEndsAt: Date, plan: String) {
+        self.email = email
+        self.trialEndsAt = trialEndsAt
+        self.plan = plan
+    }
+}
+
+/// `POST /v1/auth/link` : envoie un lien et un code à cette adresse. Le serveur répond 202 dans tous les cas.
+public struct SignInLinkRequest: Encodable, Equatable, Sendable {
+    public let email: String
+    public let deviceName: String
+
+    public init(email: String, deviceName: String) {
+        self.email = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.deviceName = deviceName
+    }
+}
+
+/// Ce qui prouve que l'adresse est à vous : le lien ouvert sur ce Mac, ou le code lu sur un autre appareil.
+public enum SignInProof: Equatable, Sendable {
+    case link(token: String)
+    case code(email: String, code: String)
+}
+
+/// `POST /v1/auth/session` : `{token}` ou `{email, code}`, avec l'appareil et la version de l'app.
+public struct SessionRequest: Encodable, Equatable, Sendable {
+    public let proof: SignInProof
+    public let deviceName: String
+    public let appVersion: String
+
+    public init(proof: SignInProof, deviceName: String, appVersion: String) {
+        self.proof = proof
+        self.deviceName = deviceName
+        self.appVersion = appVersion
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case token, email, code, deviceName, appVersion
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch proof {
+        case .link(let token):
+            try container.encode(token, forKey: .token)
+        case .code(let email, let code):
+            try container.encode(email.trimmingCharacters(in: .whitespacesAndNewlines), forKey: .email)
+            try container.encode(code, forKey: .code)
+        }
+        try container.encode(deviceName, forKey: .deviceName)
+        try container.encode(appVersion, forKey: .appVersion)
+    }
+}
+
+/// Réponse de `POST /v1/auth/session` : la session à garder dans le Trousseau, et le compte.
+public struct SessionResponse: Decodable, Equatable, Sendable {
+    public let session: String
+    public let account: Account
+}
