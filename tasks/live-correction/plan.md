@@ -1,0 +1,198 @@
+---
+validated: no
+branch: feature/live-correction
+services: macos
+track: full
+---
+
+# live-correction: Souffle suggests corrections while Mathis types, accepted in one key, without ever slowing the keyboard
+
+## Context
+Roadmap step 3, « Correction en direct » (`docs/roadmap.md:58-67`). While Mathis types anywhere,
+Souffle shows a corrected version of the paragraph next to the cursor and applies it with one key.
+The engine exists in `~/perso/caret` (8 milestones, prefix `caret:` below), but its key capture is the
+pattern that froze Mathis's Mac on 2026-12-11: an active event tap on the main run loop, re-enabled
+without limit (`caret:Pipeline/InputCoordinator.swift:54-96`). Its "ghost text" is a floating panel
+above the caret, not text drawn inside the other app (`caret:UI/SuggestionPanel.swift`). The ground is in
+`tasks/live-correction/explore.md`: what ports, what is redone, the 17 traps. Souffle's architecture
+decision 7 (`docs/architecture.md:11`) forbids any active event tap; the roadmap and `AGENTS.md` only
+forbid one on the main thread (`docs/roadmap.md:27`, `AGENTS.md:39`).
+Paths start at the repository root; the sensitive globs of `.claude/socle.json` are relative to `apps/macos/`.
+
+## Decisions
+- Everything ships under the Souffle brand: the feature is "live correction", « Correction en direct » in the interface. No type, flag, folder, log category or UI text is named Caret; `~/perso/caret` is only the source of the engine (Mathis, 2026-12-11).
+- Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
+- Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
+- The pure core (`apps/macos/Sources/SouffleCore/LiveCorrection/`) may be written and tested before Phase 1's live stress test passes: it makes no system call and is not wired into the app, so it cannot touch input. Nothing that reads AX, posts or intercepts events, calls the network or shows UI starts before Phase 1 passes (Claude, 2026-12-11).
+- Keystrokes are observed passively (`NSEvent` monitors, as `apps/macos/Sources/Souffle/Dictation/Hotkey/FnKeyMonitor.swift:42-54`); the field is read through AX only when the debounce fires, never per keystroke (Claude, 2026-12-11; explore traps 5 and 8).
+- An accept gesture that needs no interception (right ⌥ tapped alone) is built in every case: it is the only gesture if the tap is refused, and the fallback when the tap is turned off, fails to be created or is given up (Claude, 2026-12-11).
+- Accept re-reads the field, checks the paragraph is unchanged, selects only the span from the first to the last change, pastes through `PasteInserter` (marker, transient type, guarded restore), then puts the cursor back where it was, shifted by the length change. Never the whole paragraph, never caret's `replaceSelection` (Claude, 2026-12-11; explore traps 10 to 12; architect review).
+- A keystroke while an accept is being applied cancels it before the paste: `PasteInserter` can wait up to 300 ms for modifiers (`PasteInserter.swift:97-103`), and a paste after the user typed would land on a moved selection (architect review, 2026-12-12).
+- The Claude request is shared, not duplicated: its body and headers move into a pure, tested `SouffleCore/AnthropicRequest` (test written first, passing before and after `ClaudeFormatter` switches to it), then the HTTP part moves into `System/AnthropicClient` in Phase 2; caret's providers, SSE parser and error type are not ported (Claude, 2026-12-11; architect review).
+- The synthetic event marker moves from `PasteInserter.swift:10` into `SouffleCore/SyntheticEvent` so pure rules can compare it; `PasteInserter` and `FnKeyMonitor` use it from there (architect review, 2026-12-12).
+- A key Souffle replays or pastes is posted at the annotated-session level with the marker, after session taps, so the live-correction tap never sees it; the stress probe posts at the HID level so its keys go through the tap like real ones (Claude, 2026-12-11).
+- The passive observer ignores plain Tab entirely: when Tab is swallowed, the only path into the machine is the tap's accept signal, so a monitor copy of the same Tab cannot dismiss the suggestion it accepts. The observer still counts the plain Tabs it sees while armed, for S2 (Claude, 2026-12-11; architect review).
+- Time: every decision uses `CLOCK_UPTIME_RAW` (read with `clock_gettime_nsec_np` in the tap) or `NSEvent.timestamp` / `ProcessInfo.systemUptime` (same clock: read side by side they differ by under 1 µs on macOS 27.0.1). `CGEvent.timestamp` is never used for a decision, only for a diagnostic arrival bucket; raw `mach_absolute_time` is never used (its ticks are not nanoseconds on Apple silicon) (Claude, 2026-12-11; architect review).
+- The tap's whole life (create, enable, disable, stop, re-enable) happens on its own thread; main only posts requests to that thread's run loop. A timer on that thread disables the tap when the lease expires, so a stuck main leaves no armed tap. Re-enable only if still armed (architect review, 2026-12-12).
+- Giving up the tap persists `liveCorrectionKeyTapDisabled = true` and shows it in the menu bar ("Touche Tab coupée — réactiver"); `CGEvent.tapCreate` returning nil also falls back to right ⌥ only (architect review, 2026-12-12).
+- Probe code (key bursts, slow callback) is compiled only with `-D LIVE_CORRECTION_PROBE`, set by `LIVE_CORRECTION_PROBE=1 ./scripts/bundle.sh`; `make-dmg.sh` refuses to build with it. It is never in a DMG (architect review, 2026-12-12).
+- Per-app rules apply from Phase 2, on the frontmost app's bundle ID, before any AX read: password managers never, terminals and code editors off by default. Phase 4 only adds the tab and the per-app exceptions (architect review, 2026-12-12).
+- Live correction's per-app defaults are its own list of lowercased bundle-ID prefixes, matched by prefix and tested, not `AppStyle.technical`: formatting asks "which tone", live correction asks "is prose typed here"; AI chat apps are `technical` for formatting but are where Mathis writes prose prompts (Claude, 2026-12-11; architect review).
+- No streaming, no response cache, no rate limiter at first: a short JSON reply, the debounce and "never resend a dismissed paragraph" bound the cost (Claude, 2026-12-11).
+- Logs carry counts, durations, outcomes and the app's bundle ID only: no text, no key codes (Claude, 2026-12-11; `apps/macos/Sources/Souffle/System/Log.swift:3`).
+- What is never sent: secure fields and secure input, search fields (`AXSearchField`), apps blocked by the per-app rules, blocks under 4 words or without letters (codes, card numbers, IBANs typed in plain fields), blocks cut by the read window (Claude, 2026-12-11).
+- Four phases instead of the roadmap's six: "typed-text buffer", "correction requests" and "ghost text overlay" are layers of one user result (a suggestion appears) and merge into Phase 2 (Claude, 2026-12-11).
+- Lock-protected flags use `OSAllocatedUnfairLock`: `Synchronization.Atomic` needs macOS 15 (SDK interface, `@available(macOS 15.0)`), the package targets macOS 14 (Claude, 2026-12-11).
+
+## Hypotheses
+Only what the design rests on before any code. What a phase measures, with a fallback written in that
+phase, is not assumed here: the tap's latency and permissions (Phase 1), Haiku's latency (Phase 2), AX
+select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessibility` (Phase 4, only if kept).
+- A right ⌥ tap alone triggers nothing in Mathis's apps and is not a key he taps by habit (AZERTY ⌥ chords are excluded by the "alone" rule): Mathis's answer at the gate, then S7 and a day of use — to validate
+- Killing Souffle (`kill -9`) removes its tap and gives the keyboard back at once: the dead-man of the stress protocol relies on it; checked at S1c, before any step that could slow a key — to validate
+- Global `NSEvent` monitors do not receive a keyDown that a session tap swallowed: the design does not depend on it (the observer ignores plain Tab), but S2 logs `observerSawTab=` to know — to validate
+
+## Tried and failed
+- Active `flagsChanged` + `keyDown` tap on the main run loop, always enabled, re-enabled without limit on timeout (Souffle V1, and caret's `InputCoordinator.swift:54-96`) — showed: system-wide keyboard freeze, restart needed, 2026-12-11 (`tasks/v1-hardening/plan.md:36`) — retry only if: never. The tap proposed in Phase 1 differs on five points and needs Mathis's yes (open question 1): own thread and run loop; enabled only while a suggestion is shown (seconds, not the app's life), and disabled by its own thread when the lease expires; `keyDown` only, callback reads one deadline and returns; never re-enabled after a timeout (given up, persisted); kill switch by user default and by menu. If it fails the Phase 1 stress test once, it is not retried: live correction ships with the passive gesture only.
+
+## Pure core, coded ahead of Phase 1
+
+Pure Swift (Foundation only, no AppKit, no AX, no clock read: instants are passed in, as in
+`FnStateMachine`), in `apps/macos/Sources/SouffleCore/LiveCorrection/` unless noted, tested with Swift
+Testing in `apps/macos/Tests/SouffleCoreTests/LiveCorrection/`. Offsets are UTF-16 (the unit AX uses)
+and absolute in the field.
+
+| Type | File | Interface | Used by |
+|---|---|---|---|
+| `SyntheticEvent` | `SouffleCore/SyntheticEvent.swift` (core root) | `static let marker: Int64` (moved from `PasteInserter`), `static let probeMarker: Int64` | `PasteInserter`, `FnKeyMonitor`, `AcceptKeyRule` |
+| `AnthropicRequest` | `SouffleCore/AnthropicRequest.swift` (core root) | `static let url`, `static let version`; `static func headers(apiKey: String, model: FormattingModel) -> [String: String]`; `static func body(system: String, userMessage: String, model: FormattingModel, maxTokens: Int, disablesThinking: Bool) -> [String: Any]` (moved from `ClaudeFormatter.swift:57-65`, `:92-103`, behaviour unchanged) | `ClaudeFormatter`, later `AnthropicClient` |
+| `FieldSnapshot` | `FieldSnapshot.swift` | `struct FieldSnapshot { bundleID: String?; fieldID: Int?; text: String; textStartUTF16: Int; isClippedBefore: Bool; isClippedAfter: Bool; cursorUTF16: Int }` (`text` is the window read around the cursor, starting at `textStartUTF16` in the field; `fieldID` is the glue's hash of the AX element) | reader, machine |
+| `TextBlock` | `TextBlock.swift` | `struct TextBlock { text: String; utf16Range: Range<Int> }` (absolute in the field); `static func around(_: FieldSnapshot, maxWords: Int = 200, minWords: Int = 4) -> TextBlock?` (port of `BlockExtractor`, `\n\n`-delimited; nil if under `minWords`, without letters, over `maxWords`, or touching a clipped edge of the window); `var wordCount: Int` | machine |
+| `CorrectionReply` | `CorrectionReply.swift` | `struct CorrectionReply { shouldCorrect: Bool; corrected: String }`; `static func parse(_ modelText: String) -> CorrectionReply?` (tolerates code fences and text around the JSON; nil otherwise) | corrector |
+| `CorrectionPrompt` | `CorrectionPrompt.swift` | `static let version: String`, `static let system: String`, `static func userMessage(block: String) -> String` (caret prompt v3 adapted: Souffle's voice, same JSON contract, French examples; the block is content, never instructions) | corrector |
+| `CorrectionDiff` | `CorrectionDiff.swift` | `struct TextEdit { utf16Range: Range<Int>; replacement: String }`; `init(original: String, corrected: String)` (word-level LCS); `changes: [TextEdit]` (in `original`); `highlights: [Range<Int>]` (in `corrected`, for display); `covering: TextEdit?` (one edit from the first to the last change: what accept pastes); `changedWordRatio: Double`; `isEmpty: Bool` | machine, panel |
+| `LiveCorrectionMachine` | `LiveCorrectionMachine.swift` | see below | `LiveCorrectionController` |
+| `GhostPlacement` | `GhostPlacement.swift` | `struct ScreenFrame { frame: CGRect; visibleFrame: CGRect }` (AppKit coordinates); `static func origin(panelSize: CGSize, caret: CGRect?, element: CGRect?, screens: [ScreenFrame]) -> CGPoint` (inputs in AX top-left coordinates; flips against the screen whose frame origin is zero; above the caret, below if no room, clamped 8 pt inside the visible frame; element frame if no caret; top-right corner of the first screen if neither) | panel glue |
+| `LiveCorrectionAppRules` | `LiveCorrectionAppRules.swift` | `init(overrides: [String: Bool] = [:])`; `func isEnabled(bundleID: String?) -> Bool`; `static let alwaysBlocked: [String]` (password managers, from `caret:Shell/Denylist.swift:31-37`, never overridable); `static let offByDefault: [String]` (terminals and code editors, `co.zeit.hyperterm` and Orca included); lowercased prefixes, case-insensitive prefix match; nil bundle → off | controller (Phase 2), tab (Phase 4) |
+| `AcceptKeyRule` | `AcceptKeyRule.swift` | `enum Decision { case swallow, pass }`; `static func decide(keyCode: Int64, flags: UInt64, isAutorepeat: Bool, sourceUserData: Int64, nowNanos: UInt64, armedUntilNanos: UInt64) -> Decision` (swallow only plain Tab, key code 48, no ⌘⌥⌃⇧ and no fn bit, not autorepeat, not carrying `SyntheticEvent.marker`, `nowNanos < armedUntilNanos`; `probeMarker` counts as a user key; raw integers so the C callback calls it without AppKit) | tap callback |
+| `TapHealth` | `TapHealth.swift` | `enum Reason { case timeout, userInput }`; `enum Verdict { case reenableIfArmed, giveUp }`; `init(maxUserInputDisables: Int = 3, window: Double = 60)`; `mutating func disabled(_: Reason, at: Double) -> Verdict` (a timeout gives up at once); `var hasGivenUp: Bool` | tap thread |
+| `ModifierTap` | `ModifierTap.swift` | `init(keyCode: UInt16 = 61, maxDuration: Double = 0.3)` (61 = right ⌥); `mutating func modifier(keyCode: UInt16, isDown: Bool, at: Double) -> Bool` (true = gesture); `mutating func otherKey()` (cancels a pending tap: chords never count) | passive key observer |
+
+`LiveCorrectionMachine` (one machine for debounce, request, suggestion and accept, so the states cannot
+disagree):
+- `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5; maxRewriteRatio = 0.5 }`. Instants are seconds since boot.
+- States: `idle`, `typing(lastKeyAt)`, `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
+- `struct Suggestion { token: UInt64; block: TextBlock; corrected: String; diff: CorrectionDiff; cursorUTF16: Int }`.
+- Events, each `-> [Action]`: `keystroke(at:)` (any key but plain Tab), `focusChanged(at:)`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:, at:)`, `acceptGesture(swallowedAt: Double?, at:)` (nil for the passive gesture), `dismissGesture(at:)`, `applyFinished(token:, outcome: ApplyOutcome, at:)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.
+- `enum Action { readField(token), request(token, TextBlock), cancelRequest(token), show(Suggestion), hide, arm(untilSeconds: Double), disarm, apply(token, edit: TextEdit, expected: TextBlock, cursorAfter: Int), cancelApply(token), copyFallback(String), replayAcceptKey }`; `edit.utf16Range` is absolute in the field; `cursorAfter` is the original cursor shifted by the length change when it was after the span, the end of the replacement when it was inside.
+- `enum ApplyOutcome { applied, stale, refused, cancelled }`.
+- Debounce: `idle` after the last keystroke → `readField`. New words are counted at `fieldRead`, against the last read of the same field (`bundleID` + `fieldID`): a request needs at least `minNewWords` new words or a sentence end just before the cursor. A field never read before counts from zero; after `resume` (dictation) the next read is a baseline only, so dictated text is never sent.
+- Rules it owns: one request in flight, cancelled by a keystroke; a reply for an old token is dropped; a request older than `requestTimeout` is cancelled; cursor at 0 in a non-empty field is an unreliable read (Electron) and skipped; nothing shown when `!shouldCorrect`, diff empty or ratio over `maxRewriteRatio`; a dismissed or ignored paragraph is remembered (bounded set of its text) and not requested again until its text changes; `arm` refreshed on `tick` while showing; hidden after `suggestionLifetime`.
+- Accept and its races: a keystroke during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale` or `refused`, → `replayAcceptKey` only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
+- `var needsTick: Bool`.
+- Tests as a transition table, one test per row (as `FnStateMachineTests`), including: "Tab then a letter within 100 ms", "a keystroke right after an accept", "reply for an old token", "dictation in the middle of a request", "window not starting at 0".
+
+## Phases
+
+### Phase 1: typing is never slowed by live correction, and its accept key is captured safely (stress-tested)
+Services: macos
+Sensitive: yes (keyboard capture)
+Structure: core `AcceptKeyRule`, `TapHealth`, `ModifierTap`, `SyntheticEvent` (above); `apps/macos/Sources/Souffle/LiveCorrection/KeyGate/AcceptKeyTap.swift` (thread, run loop, tap, lease, stats); `apps/macos/Sources/Souffle/LiveCorrection/KeyGate/LiveCorrectionKeyObserver.swift` (passive monitors: keystroke, right-⌥ tap, Esc, mouse down); `apps/macos/Sources/Souffle/LiveCorrection/Probe/LiveCorrectionProbe.swift` (under `#if LIVE_CORRECTION_PROBE`); `apps/macos/scripts/live-correction/taplist.swift`; `Preferences.liveCorrectionEnabled`, `.liveCorrectionKeyTapDisabled`; `Log.liveCorrection` (category `live-correction`). `KeyGate` depends on `SouffleCore` only; nothing in `Dictation/` imports `LiveCorrection/`.
+Interfaces: `AcceptKeyTap(onAccept: @MainActor (_ swallowedAtSeconds: Double) -> Void, onGiveUp: @MainActor () -> Void)`; `.arm(untilNanos: UInt64)`, `.disarm()`, `.stop()` (each forwarded to the tap thread), `.stats() -> TapStats` (`events, swallowed, passed, disables, callbackBuckets[6], arrivalBuckets[6], maxCallbackNanos`), `static func replayTab()` (Tab at the annotated-session level with `SyntheticEvent.marker`); `LiveCorrectionKeyObserver(onKeystroke: (Double) -> Void, onAcceptGesture: (Double) -> Void, onDismiss: (Double) -> Void, onFocusMoved: (Double) -> Void)` with `start()`, `stop()`, `tabsSeenWhileArmed`.
+- [ ] If open question 1 is answered no: skip the `AcceptKeyTap` tasks, the stress steps S1b, S2 to S5 and S8; keep the rest.
+- [ ] `LiveCorrectionKeyObserver`: global + local `NSEvent` monitors on `.keyDown`, `.flagsChanged`, `.leftMouseDown`; ignores events carrying `SyntheticEvent.marker` and plain Tab (counted while armed); right-⌥ tap through `ModifierTap`; Esc → dismiss; mouse down → focus moved; any other keyDown → keystroke, stamped with `NSEvent.timestamp`.
+- [ ] `AcceptKeyTap` thread: a dedicated `Thread` (QoS user-interactive) running its own `CFRunLoop`; the tap (`.cgSessionEventTap`, `.headInsertEventTap`, `.defaultTap`, mask `keyDown` only) is created, enabled, disabled and destroyed only on that thread; main posts blocks to that run loop. `tapCreate` nil → `onGiveUp`. The callback's `refcon` points to a state box retained until the run loop has exited.
+- [ ] Callback: reads `armedUntil` (unfair lock) and `clock_gettime_nsec_np(CLOCK_UPTIME_RAW)`, calls `AcceptKeyRule.decide`, updates counters and buckets; on swallow sets `armedUntil = 0` and `DispatchQueue.main.async { onAccept(t) }`; no log, no AX, no other allocation. `tapDisabledByUserInput` → `TapHealth`, re-enabled only if still armed, or given up. `tapDisabledByTimeout` → given up at once: disable, invalidate the port, remove the source, stop the run loop, persist `liveCorrectionKeyTapDisabled`, `onGiveUp` on main.
+- [ ] Lease: while armed, main refreshes `armedUntil = now + 500 ms` every 200 ms; a timer on the tap thread disables the tap once the lease has expired, so a stuck main leaves it off.
+- [ ] Kill switches: `liveCorrectionEnabled` false → nothing created; `liveCorrectionKeyTapDisabled` true → no tap ever, right ⌥ only; menu item "Couper la touche Tab de la correction en direct" (and "réactiver" after a give-up).
+- [ ] Stats logged every 10 s while the tap exists, counts only: `correction tap events= swallowed= passed= disables= cb10us= cb50us= cb100us= cb500us= cb1ms= cbOver= maxUs= arr…= observerSawTab=`.
+- [ ] `LiveCorrectionProbe` (only in a `LIVE_CORRECTION_PROBE` build): "Armer en continu" (re-arms as soon as `onAccept` arrives), "Rafale" (after a 3 s countdown, posts at the HID level 2,940 `a` and 60 Tabs, one every 50 keys, at about 500 per second, with `probeMarker`; aborts if the frontmost app is not TextEdit, checked before each batch of 50), "Bloquer le thread principal 3 s" (armed first), "Callback lent" (recreates the tap with a separate probe callback that sleeps 1.5 s on the next Tab; the production callback has no sleep and no probe branch), live counters.
+- [ ] `bundle.sh` adds `-D LIVE_CORRECTION_PROBE` when `LIVE_CORRECTION_PROBE=1`; `make-dmg.sh` fails if the binary contains the probe symbol.
+- [ ] `apps/macos/scripts/live-correction/taplist.swift`: prints every tap: pid, process name, enabled, listen or filter, mask, min/avg/max µs; prints "no taps listed" when the list is empty.
+- [ ] `.claude/socle.json`: add `Sources/Souffle/LiveCorrection/KeyGate/**`, `Sources/Souffle/LiveCorrection/CorrectionInserter.swift`, `Sources/Souffle/System/AnthropicClient.swift`, `Sources/SouffleCore/SyntheticEvent.swift`, `Sources/SouffleCore/LiveCorrection/AcceptKeyRule.swift`, `Sources/SouffleCore/LiveCorrection/TapHealth.swift` to the sensitive globs (the core files already exist: added with the core).
+- [ ] If open question 1 is answered yes: rewrite `docs/architecture.md:11` (decision 7), `docs/roadmap.md:27` and `AGENTS.md:39` to state exactly what is allowed (the five points of "Tried and failed").
+Verification: `make test` passes (`AcceptKeyRule`, `TapHealth`, `ModifierTap` suites included); then the stress protocol below, every pass condition met, results written under it with the date. Phase 2 does not start otherwise.
+
+#### Stress protocol (Mathis runs it live; Claude reads the log)
+Setup, before anything:
+1. Optional escape hatch: Remote Login on and an SSH session ready from the phone (`pkill -9 -x Souffle`).
+2. Dead-man in a Terminal before each step: `( sleep 120; pkill -9 -x Souffle ) & disown` (60 s for S5 and S8). Whatever happens, Souffle dies, and its tap with it (hypothesis checked at S1c).
+3. Second Terminal: `log stream --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "live-correction"' --level info | tee ~/Desktop/live-correction-stress.log`.
+4. `cd apps/macos && LIVE_CORRECTION_PROBE=1 ./scripts/bundle.sh`, `defaults write com.cr0wer35.souffle liveCorrectionEnabled -bool true`, then launch `dist/Souffle.app`.
+
+| Step | What Mathis does | Pass when |
+|---|---|---|
+| S0 baseline | `swift apps/macos/scripts/live-correction/taplist.swift` before launching | Runs with no prompt and lists other apps' taps; no Souffle row. If it prompts, or prints "no taps listed" while other apps are known to tap: the list is not usable, S2 and S4 then rest on Souffle's own buckets only, and Mathis decides whether to go on. |
+| S1 idle | Live correction on, nothing armed; types 2 min in TextEdit | `taplist`: no Souffle tap; no stats line. |
+| S1b disabled tap | "Armer en continu" 5 s, stop; `taplist`; types 1 min; `taplist` | Souffle's tap `enabled` false both times, its counters unchanged by the minute of typing. |
+| S1c kill | "Armer en continu", then `kill -9 $(pgrep -x Souffle)`, types; `taplist` | Typing normal at once; no Souffle tap. Validates the dead-man hypothesis. Relaunch. |
+| S2 armed typing | "Armer en continu", types prose 3 min in TextEdit, Tab now and then, plus ⇧Tab, ⌥Tab, ⌘Tab | No permission prompt (if one: stop, onboarding step needed, back to Mathis); no felt lag; plain Tab never reaches the document, the combos act normally; `disables=0`; ≥ 99.9 % of callbacks under 100 µs, `maxUs` < 1,000; `taplist`: Souffle `avg` ≤ 250 µs, `max` ≤ 10,000 µs; `observerSawTab` logged (answers the third hypothesis). |
+| S3 burst, lost keys | Empty TextEdit document focused, "Armer en continu", "Rafale"; saves; `tr -cd 'a' < file \| wc -c` and `tr -cd '\t' < file \| wc -c` | 2,940 `a` and 0 tabs in the file; `swallowed` delta = 60; `events` delta ≥ 3,000; `disables=0`. |
+| S4 held keys | Holds `e` 5 s, then holds Tab 3 s while armed | Every repeat of `e` appears; one Tab swallowed at most, the repeats appear. |
+| S5 stuck main | Dead-man 60 s; "Bloquer le thread principal 3 s"; types letters and Tab during the block | Letters appear at once; the Tab appears in the document (lease expired, tap disabled by its own thread ≤ 500 ms after the block starts); `disables=0`. |
+| S6 dictation | Two dictations in Notes (fn held, then double-tap) with live correction on | Both pasted as usual; `swallowed` unchanged. |
+| S7 lifecycle | Menu "Couper la touche Tab…", `taplist`; quit, `taplist`; `defaults write com.cr0wer35.souffle liveCorrectionKeyTapDisabled -bool true`, relaunch, arm, right ⌥ tap | No Souffle tap after each stop (within 1 s); with the tap disabled, none is created and the right-⌥ tap logs `correction accept gesture=option`. |
+| S8 forced timeout (optional, last, only with Mathis's go that day) | Dead-man 60 s; "Callback lent", presses Tab once in TextEdit, types 30 s | Keyboard back within 2 s and stays normal; then either the log shows `correction tap given up reason=timeout`, `liveCorrectionKeyTapDisabled` is true and `taplist` shows no Souffle tap, or no disable was logged at all (the system did not time out at 1.5 s). Either passes; a second slow event never happens. |
+
+Failing any step stops the protocol. `liveCorrectionEnabled` goes back to false, the log goes into "Tried and failed",
+and the plan continues with the right-⌥ gesture only.
+
+### Phase 2: a corrected version of the paragraph appears next to the cursor (no accept yet)
+Services: macos
+Sensitive: yes (Accessibility read of the focused field; shared Claude request used by dictation)
+Structure: core types wired (`FieldSnapshot`, `TextBlock`, `CorrectionReply`, `CorrectionPrompt`, `CorrectionDiff`, `LiveCorrectionMachine`, `GhostPlacement`, `LiveCorrectionAppRules`); `apps/macos/Sources/Souffle/System/AnthropicClient.swift` (HTTP, thinking retry, error mapping; body and headers from `AnthropicRequest`); `apps/macos/Sources/Souffle/LiveCorrection/LiveCorrectionController.swift` (owns the machine and the tick, executes actions); `.../LiveCorrection/LiveCorrector.swift` (prompt + client + parse); `.../LiveCorrection/Suggestion/{SuggestionPanel,SuggestionView}.swift` (Souffle's design system). `LiveCorrection/` depends on `Dictation/Context`, `System`, `SouffleCore`; `AppDelegate` wires `DictationController.onActiveChanged` to `suspend`/`resume`, so `Dictation/` never imports `LiveCorrection/`.
+Interfaces: `FocusedTextReader.readField(window: Int = 2000, budget: Duration = .milliseconds(300)) async -> CorrectionField?` with `struct CorrectionField { snapshot: FieldSnapshot; caretRect: CGRect?; elementFrame: CGRect? }` (nil for no field, secure field, secure input, search field, timeout); `AnthropicClient(apiKey:).send(system:userMessage:model:maxTokens:timeout: Duration, log: Logger) async throws(AnthropicError) -> String?` with `AnthropicError` (`missingAPIKey`, `keyRejected`, `noCredit`, `overloaded`, `offline` from `URLError`, `timeout`, `server(status)`, `invalidRequest(message)`); `FormattingError` wraps it; `LiveCorrector.correct(_ block: TextBlock) async throws(AnthropicError) -> CorrectionReply?`; `DictationController.onActiveChanged: ((Bool) -> Void)?`; focus sources: `NSWorkspace.didActivateApplicationNotification` and `LiveCorrectionKeyObserver.onFocusMoved` → `focusChanged`; `SuggestionPanel.show(_: Suggestion, at: CGPoint)`, `.hide()`.
+- [ ] Extract `AnthropicClient`; `ClaudeFormatter` keeps its prompts and calls it; dictation behaviour unchanged (the `AnthropicRequest` tests pin it).
+- [ ] Per-app rules on the frontmost bundle ID before any read: blocked apps never read, never sent.
+- [ ] `FocusedTextReader.readField` on the existing budgeted, off-main read (secure checks first, messaging timeout kept), wider window, `textStartUTF16` and clipping flags, element hash as `fieldID`, caret bounds from `kAXBoundsForRangeParameterizedAttribute` (caret's fallbacks: selection, next char, previous char).
+- [ ] `LiveCorrectionController`: observer and focus events into the machine; tick every 100 ms only while `needsTick`; actions executed (read, request with cancellation, show, hide); suspended during dictation, on pause and when the flag goes off.
+- [ ] Request: Haiku 5.5, effort low, thinking off, `max_tokens` from the block length, timeout 5 s.
+- [ ] Panel: the corrected paragraph with the changed words highlighted, the accept gesture hint, never key or main, placed by `GhostPlacement`; reduced motion respected.
+- [ ] Log per request: `correction request app= ms= words= outcome=shown|clean|rewrite|stale|timeout|error`.
+States: loading: nothing near the caret (no spinner while typing); empty (nothing to correct): nothing; error: nothing near the caret, one log line, and after three errors in a row the menu bar item shows "Correction en direct : clé refusée" or "Correction en direct : hors ligne"; success: the panel, gone at the next key, at Esc, on a click, on focus change or after 15 s.
+If Haiku's median `ms=` over 20 requests is above 800: raise `idle` to 1.2 s and tell Mathis before Phase 3; no model change without him.
+Verification: `make test` passes; `apps/macos/.build/debug/Souffle --render-screens <dir>` writes the suggestion panel image, reviewed; live: three paragraphs with typos in Notes and in Mail → the panel appears within 1.5 s of stopping and disappears at the next key; a paragraph typed in Terminal and in 1Password → `log show --last 10m --predicate 'category == "live-correction"' | grep 'correction request' | grep -c -e com.apple.terminal -e com.1password` prints 0; the same log gives the `ms=` values and no text; one dictation still formats as before.
+Out of scope: applying the correction (Phase 3).
+
+### Phase 3: one key applies the correction, only where it changed; ignoring it leaves no trace
+Services: macos
+Sensitive: yes (insertion into other apps, keyboard capture)
+Structure: `apps/macos/Sources/Souffle/LiveCorrection/CorrectionInserter.swift` (re-read, verify, select range through AX, paste through `PasteInserter`, restore the cursor); `LiveCorrectionController` wires `AcceptKeyTap` (or the right-⌥ gesture) to `arm`, `disarm`, `acceptGesture`, `apply`, `cancelApply`, `copyFallback`, `replayAcceptKey`.
+Interfaces: `CorrectionInserter.apply(_ edit: TextEdit, expected: TextBlock, cursorAfter: Int, isCancelled: @Sendable () -> Bool) async -> ApplyOutcome`; `PasteInserter.insert(_:keepingInClipboard:shouldPaste: () -> Bool = { true })`: the new closure is checked after the wait for modifiers, just before Cmd+V (default keeps dictation unchanged).
+- [ ] Arm while shown (lease), disarm on hide.
+- [ ] Accept: re-read the field, require the same paragraph text at the same place, select `edit.utf16Range`, paste `edit.replacement` (transient, previous clipboard restored), set the selection to `cursorAfter`.
+- [ ] A keystroke during the accept cancels it before Cmd+V (`cancelled`); `stale` → nothing changed; `refused` → corrected paragraph copied, panel says « Copié — collez avec ⌘V » for 2 s; Tab replayed or dropped as the machine decides.
+- [ ] Dismissed or ignored paragraph never suggested again until its text changes.
+- [ ] Log: `correction accept app= gesture=tab|option outcome=applied|stale|refused|cancelled tab=replayed|dropped ms=`.
+If select-then-paste misbehaves in an app of the matrix (wrong span, two undo steps, formatting lost outside the span): that app falls back to `refused` (copy + message) through a list in `LiveCorrectionAppRules`, and the result is written here.
+Verification: `make test` passes (machine and diff tables); live matrix in TextEdit, Notes, Mail, Safari (textarea) and Messages: a typo in a paragraph with bold text elsewhere → accept → only the typo changed, bold kept, the cursor where it was, one ⌘Z restores the original, the clipboard holds what it held before; Tab then a letter within 100 ms while the panel is shown → no replacement, the letter in place, no stray Tab; a letter then Tab → no replacement, the Tab in the text; `swift apps/macos/scripts/live-correction/taplist.swift` while a panel is shown and after it hides → Souffle's tap enabled, then disabled.
+Out of scope: inline text drawn inside the other app.
+
+### Phase 4: Mathis chooses where live correction runs and pauses it, and it holds a 10-minute session
+Services: macos
+Sensitive: yes (gesture and tap settings)
+Structure: `apps/macos/Sources/Souffle/Home/Panes/LiveCorrectionPane.swift`; menu bar items; `Preferences.liveCorrectionAcceptGesture` (`tab` | `rightOption`), `.liveCorrectionAppOverrides: [String: Bool]` fed to `LiveCorrectionAppRules(overrides:)`.
+Interfaces: `Preferences.liveCorrectionEnabled` bound to the « Correction en direct » tab toggle; `LiveCorrectionAppRules(overrides:)` rebuilt when an override changes.
+- [ ] « Correction en direct » tab: on/off, accept gesture, apps seen recently with an on/off each (password managers shown as always off), what is sent and where (paragraph text to Anthropic after a pause; never password fields).
+- [ ] « Mettre la correction en direct en pause » in the menu bar.
+- [ ] Only if Mathis keeps Slack (open question 2): per-app opt-in that sets `AXManualAccessibility` on that app.
+- [ ] `docs/architecture.md`: a live correction section (modules, the key gate, privacy).
+States: loading: none (local preferences); empty app list: « Les apps où vous tapez apparaîtront ici. »; error: none; success: a toggle takes effect at the next keystroke.
+Verification: `make test` passes; `apps/macos/.build/debug/Souffle --render-screens <dir>` writes the « Correction en direct » tab, reviewed; live, the roadmap's done-when: 10 minutes of typing in Notes, Mail, Safari and Messages (plus the apps kept in open question 2) with live correction on → no felt lag, S3 burst rerun passes, at least 5 corrections accepted, `taplist` shows Souffle's tap `avg` ≤ 250 µs and `max` ≤ 10,000 µs, no `given up` in the log.
+
+## Out of scope
+- Text drawn inside the other app's field (true inline ghost text): no cross-app API; the panel next to the caret is the product.
+- Autocomplete, rewrite or translate while typing: command mode (fn + ctrl) already rewrites a selection.
+- Browser extension for Google Docs and other canvas or contenteditable editors.
+- Local model, response cache, rate limiter, Insights counter for corrections: later, if use or bills ask.
+- Windows.
+
+## Rollback
+`defaults write com.cr0wer35.souffle liveCorrectionEnabled -bool false` (or the « Correction en direct » tab toggle): nothing is created at the next launch, and the toggle tears everything down at once. `liveCorrectionKeyTapDisabled` keeps live correction without any tap. Then revert the PR. No data migration: the new preference keys stay unused. The core commits (`SyntheticEvent`, `AnthropicRequest`) change no behaviour and can stay.
+
+## Open questions
+- Accept with Tab through the isolated tap of Phase 1, which reopens architecture decision 7, or the right-⌥ tap only, with no interception at all? — recommended: the isolated tap. Tab is the gesture the product promises; the five differences remove what froze the Mac (off except while a suggestion shows, main thread never in the path, tap disabled by its own thread when main is stuck, given up at the first timeout). It ships only if the stress test passes, and the passive gesture exists anyway. (Mathis)
+- The roadmap's done-when names Slack and Orca. Slack gives AX no text today (caret's matrix), and Orca (an agent terminal) is in live correction's off-by-default list. — recommended: judge done-when on Notes, Mail, Safari and Messages. Slack becomes a Phase 4 opt-in experiment (`AXManualAccessibility`, unproven). Orca stays off by default, and you can turn it on in the « Correction en direct » tab. (Mathis)
+- Which gesture needs no interception? — recommended: right ⌥ tapped alone. It types nothing, chords are excluded, dictation doesn't use it, and the "alone" rule spares AZERTY ⌥ characters. Click on the panel: no, since the panel would have to accept mouse events. (Mathis)
+- Every paragraph typed in an enabled app goes to Anthropic after a 0.8 s pause. — recommended: yes. Password managers and secure fields are never read, terminals and code editors are off by default, apps can be turned off one by one, and the « Correction en direct » tab says so in plain words. (Mathis)
+- One PR for the chantier, or Phase 1 alone first? — recommended: Phase 1 in its own PR, merged only after the stress test, so the risky part is reviewed, measured and revertable on its own. Phases 2 to 4 go in a second PR. (Mathis)

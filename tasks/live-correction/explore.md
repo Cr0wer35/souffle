@@ -1,10 +1,9 @@
 # Exploration: caret
 
-Date: 2026-12-11 · Services: app (Souffle, worktree `souffle-caret`), plus the source repo `~/perso/caret` (read only) · Files read: 38
+Date: 2026-12-11 · Services: macos (Souffle, `apps/macos/` since the monorepo move), plus the source repo `~/perso/caret` (read only) · Files read: 38
 
 The feature is named live correction (« Correction en direct » in the interface); "caret" below always means the source repo, or the text cursor.
-Paths without a prefix are relative to the Souffle package root (they move under `apps/macos/` with
-the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
+Paths starting with `Sources/`, `Tests/`, `Package.swift` or `scripts/` are relative to `apps/macos/`; `docs/`, `tasks/` and `AGENTS.md` are at the repository root. `caret:` = `~/perso/caret/Caret/Caret/`.
 
 ## Where it lives
 
@@ -34,7 +33,7 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 
 ## What depends on it
 
-- Architecture decision 7, `docs/architecture.md:15`: "Souffle never intercepts the keyboard: no active event tap". Same in `tasks/v1-hardening/plan.md:19`, and in its "Tried and failed" `:36` ("retry only if: never"). The roadmap's rule is narrower: "never intercepts the keyboard on the main thread" (`docs/roadmap.md:20`), and step 3 allows a tap on its own thread (`docs/roadmap.md:57`). Any active tap reopens a written decision.
+- Architecture decision 7, `docs/architecture.md:11`: "Souffle never intercepts the keyboard: no active event tap". Same in `tasks/v1-hardening/plan.md:19`, and in its "Tried and failed" `:36` ("retry only if: never"). The roadmap's rule is narrower: "never intercepts the keyboard on the main thread" (`docs/roadmap.md:27`, `AGENTS.md:39`), and step 3 allows a tap on its own thread (`docs/roadmap.md:64`). Any active tap reopens a written decision.
 - `FnKeyMonitor` treats every keyDown not carrying `PasteInserter.syntheticEventMarker` as a user keystroke (`FnKeyMonitor.swift:84-86`). Any synthetic key live correction posts (a replayed Tab, a paste) must carry the marker, or it disturbs dictation.
 - `PasteInserter.insert` is shared with dictation; changing its signature touches `DictationPipeline`.
 - `ClaudeFormatter` is used by dictation and command mode; extracting its HTTP part touches both.
@@ -47,7 +46,7 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 - SwiftPM, Command Line Tools only, swift-tools 6.0, macOS 14 (`Package.swift:1-18`). Caret is an Xcode project with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and approachable concurrency (`~/perso/caret/Caret/Caret.xcodeproj/project.pbxproj:270-271`): its files rely on implicit main-actor isolation and use `nonisolated` on types; they do not compile as is in Souffle.
 - `SouffleCore` has no AppKit (`Package.swift:8`); CoreGraphics geometry types come through Foundation.
 - No content in logs: no dictated text, context, keys or keys pressed (`Log.swift:3`).
-- Nothing read from or written into a password field (`docs/roadmap.md:20-21`).
+- Nothing read from or written into a password field (`docs/roadmap.md:27-28`).
 - The SDK's `CGEventTapInformation` exposes `enabled`, `minUsecLatency`, `avgUsecLatency`, `maxUsecLatency` per tap (`CGEventTypes.h:462-473`, checked in the local SDK on macOS 27.0.1); `kCGEventTapDisabledByTimeout` and `kCGEventTapDisabledByUserInput` exist (`CGEventTypes.h:130-131`).
 - Carbon `RegisterEventHotKey` would swallow only one key without a tap, but since macOS 15 Apple rejects hot keys without a modifier other than Shift or Option (Apple developer forums thread 763878, framework engineer's answer). A plain Tab hot key is therefore not available; not tested on macOS 27.
 
@@ -67,7 +66,7 @@ the monorepo step). `caret:` = `~/perso/caret/Caret/Caret/`.
 12. Staleness check against `lastContext` (`SuggestionPanelController.swift:90-99`, `:138-145`), which is only refreshed on keyUp: an accept right after a keystroke can compare against an old snapshot.
 13. Debounce resets only when the bundle changes (`caret:Pipeline/TriggerEngine.swift:48-55`), not when the field changes; sentence-end detection looks at the last character of the whole field, not before the cursor (`:65`); timers are `Task.sleep` inside an actor (`:70`), not testable without waiting.
 14. A dismissed suggestion comes back: nothing remembers that the user ignored a correction for this paragraph; the next idle fires the same request again (`TriggerEngine.swift:76-85` has no such memory).
-15. Electron apps: Slack returns no context at all (`~/perso/caret/docs/04-dev/m2-app-matrix.md:22`); selected range often `{0,0}` (`~/perso/caret/docs/02-architecture/input-pipeline.md:43`). Caret has no working path for Slack. The roadmap's done-when names Slack and Orca (`docs/roadmap.md:59`).
+15. Electron apps: Slack returns no context at all (`~/perso/caret/docs/04-dev/m2-app-matrix.md:22`); selected range often `{0,0}` (`~/perso/caret/docs/02-architecture/input-pipeline.md:43`). The caret engine has no working path for Slack. The roadmap's done-when names Slack and Orca (`docs/roadmap.md:66`).
 16. Anthropic request: old `anthropic-version` 2023-06-01 and `max_tokens` 512 (`AnthropicProvider.swift:81`, `:85`); Souffle's formatter already uses the current version and Haiku settings.
 17. No tests anywhere in the caret repo: nothing ported from it is proven by a test.
 
