@@ -118,16 +118,10 @@ enum CaptureProbe {
 
     private static func describe(_ signals: [CallSignal]) -> String {
         let verdict = CallDetector.detect(signals).map { "\($0.platform.rawValue)/\($0.via) app=\($0.appBundleID)" } ?? "none"
-        let apps = signals.filter { isKnownCallApp($0.bundleID) || $0.bundleID.hasPrefix("com.apple.webkit") }.map { signal in
+        let apps = signals.filter { CallDetector.isCallCapable($0.bundleID) || $0.bundleID.hasPrefix("com.apple.webkit") }.map { signal in
             "\(signal.bundleID) mic=\(signal.usesMicrophone ? "on" : "off") titles=\(signal.windowTitles.count) url=\(signal.url == nil ? "no" : "yes")"
         }
         return (["verdict=\(verdict)"] + apps).joined(separator: " | ")
-    }
-
-    /// Une app d'appel ou un navigateur que `CallDetector` reconnaîtrait pendant un appel Meet. Dérivé de
-    /// `CallDetector` lui-même pour ne pas recopier ses listes.
-    private static func isKnownCallApp(_ bundleID: String) -> Bool {
-        CallDetector.detect([CallSignal(bundleID: bundleID, usesMicrophone: true, url: "https://meet.google.com/abc-defg-hij")]) != nil
     }
 
     private static func fail(_ message: String) -> Never {

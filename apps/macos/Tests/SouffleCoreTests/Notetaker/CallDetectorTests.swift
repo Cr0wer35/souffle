@@ -56,4 +56,13 @@ struct CallDetectorTests {
     @Test func meetTitleWithEnDash() {
         #expect(CallDetector.platform(in: "Meet – xyz-abcd-efg") == .meet)
     }
+
+    @Test func callCapableAppsAreCallAppsBrowsersAndTheirHelpers() {
+        #expect(CallDetector.isCallCapable("us.zoom.xos"))
+        #expect(CallDetector.isCallCapable("com.microsoft.teams2.modulehost"))
+        #expect(CallDetector.isCallCapable("com.google.Chrome.helper"))
+        #expect(CallDetector.isCallCapable("company.thebrowser.Browser"))
+        #expect(!CallDetector.isCallCapable("com.apple.Music"))
+        #expect(!CallDetector.isCallCapable("com.apple.WebKit.GPU"))
+    }
 }

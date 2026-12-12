@@ -39,6 +39,11 @@ Paths are relative to `apps/macos/`.
 - `AXEnhancedUserInterface` is never set (T16). Accessibility reads are limited to the windows of apps already using the microphone.
 - **Two departures from the roadmap**, roadmap updated: the system-audio permission is asked from Réglages when the user turns the Notetaker on, not in the onboarding (T5: the onboarding gates the whole app and there is no preflight, T2); the offer and the recording indicator live in their own clickable panel, not in the dictation pill (T3) (Claude, 2026-12-11).
 - Pure logic in `Sources/SouffleCore/Notetaker/`, Foundation only (Claude, 2026-12-11).
+- Phase 3 tests: the silent-capture rule is a pure `SilentCaptureDetector` in `SouffleCore/Notetaker/` with its tests; `PCMDownsampler` is a verbatim move with no app test target, proved by the move diff and the existing suites; a `SouffleCoreTests` test checks that `Resources/Info.plist` explains both audio permissions (Claude, 2026-12-12).
+- `race` moves as is to `Sources/Souffle/System/Race.swift` for AX reads; HAL reads use `HALReader` (one bounded read at a time on its own queue), since a hung HAL call has no messaging timeout and would hold Swift Concurrency threads (Claude, 2026-12-12).
+- `CallDetector.isCallCapable(_:)` is public, for the probe's "known apps"; the probe also prints microphone use of `com.apple.webkit.*` processes (bundle IDs only) to decide the Safari hypothesis (Claude, 2026-12-12).
+- `SystemAudioCapture.start` throws only `.unavailableOnThisMacOS`; the mount runs on a private queue with a 2 s budget, failures (budget overrun as `.tapCreationFailed('what')`) arrive through `onFailure` and stop the capture, a mount that ends late tears itself down; `.silentWhileAudioPlays` warns without stopping (Claude, 2026-12-12).
+- The audio probe opens a second `AudioCapture` from 10 to 20 s to test two captures in one process (T4); probe mode only, never in the app path (Claude, 2026-12-12).
 
 ## Hypotheses
 - A process tap + private aggregate device delivers system audio on macOS 14.4+ with only `NSAudioCaptureUsageDescription` and the existing hardened-runtime signature, no extra entitlement — Phase 3 probe — to validate
