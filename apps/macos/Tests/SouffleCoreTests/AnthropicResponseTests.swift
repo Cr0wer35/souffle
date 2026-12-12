@@ -31,6 +31,14 @@ struct AnthropicResponseTests {
         #expect(AnthropicResponse(status: 200, data: Data("not json".utf8)) == .empty)
     }
 
+    @Test("Cut off by max_tokens: the text so far, told apart from a finished reply")
+    func cutOff() throws {
+        #expect(try response(200, ["stop_reason": "max_tokens", "content": [["type": "text", "text": " {\"notes\": [ "]]])
+                == .cutOff("{\"notes\": ["))
+        #expect(try response(200, ["stop_reason": "max_tokens", "content": [["type": "thinking", "thinking": "hmm"]]])
+                == .cutOff(""))
+    }
+
     @Test("401 and 403: key rejected")
     func keyRejected() throws {
         #expect(try apiError(401, "invalid x-api-key") == .failed(.keyRejected, apiMessage: "invalid x-api-key"))

@@ -22,6 +22,13 @@ struct AnthropicRequestTests {
         #expect(try json(body) == #"{"fallbacks":"default","max_tokens":8000,"messages":[{"content":"U","role":"user"}],"model":"claude-opus-5-5","output_config":{"effort":"low"},"system":"S"}"#)
     }
 
+    @Test("Notes body: Opus, medium effort, the notes schema as structured output")
+    func notesBody() throws {
+        let body = AnthropicRequest.body(system: "S", userMessage: "U", model: .careful, maxTokens: 16_000,
+                                         disablesThinking: false, effort: .medium, outputSchema: ["type": "object"])
+        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":16000,"messages":[{"content":"U","role":"user"}],"model":"claude-opus-5-5","output_config":{"effort":"medium","format":{"schema":{"type":"object"},"type":"json_schema"}},"system":"S"}"#)
+    }
+
     @Test("Thinking is only turned off when asked, even for Haiku (retry path)")
     func thinkingOnRetry() {
         let body = AnthropicRequest.body(system: "S", userMessage: "U", model: .fast, maxTokens: 10, disablesThinking: false)

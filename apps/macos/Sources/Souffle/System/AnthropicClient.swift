@@ -10,14 +10,17 @@ struct AnthropicClient: Sendable {
     /// L'API a refusé une requête sans réflexion : on ne la coupe plus jusqu'au prochain lancement.
     private static let thinkingCannotBeDisabled = OSAllocatedUnfairLock(initialState: false)
 
-    /// Renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
+    /// Renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit. Coupé par la limite de jetons, le texte est
+    /// rendu tel quel ; sauf avec `outputSchemaJSON` (sortie structurée), où un JSON coupé ne vaut rien : nil.
+    /// `outputSchemaJSON` est une chaîne pour rester `Sendable`.
     func send(system: String, userMessage: String, model: FormattingModel, maxTokens: Int, timeout: Duration,
+              effort: AnthropicRequest.Effort = .low, outputSchemaJSON: String? = nil,
               log: Logger) async throws(AnthropicError) -> String? {
         let disablesThinking = AnthropicThinking.disablesThinking(
             model: model, refusedBefore: Self.thinkingCannotBeDisabled.withLock { $0 }
         )
         let request = Request(system: system, userMessage: userMessage, model: model, maxTokens: maxTokens,
-                              timeout: timeout, log: log)
+                              timeout: timeout, effort: effort, outputSchemaJSON: outputSchemaJSON, log: log)
         do {
             return try await send(request, disablesThinking: disablesThinking)
         } catch where AnthropicThinking.retriesWithThinking(after: error, disabledThinking: disablesThinking) {
@@ -33,6 +36,8 @@ struct AnthropicClient: Sendable {
         let model: FormattingModel
         let maxTokens: Int
         let timeout: Duration
+        let effort: AnthropicRequest.Effort
+        let outputSchemaJSON: String?
         let log: Logger
     }
 
@@ -54,6 +59,12 @@ struct AnthropicClient: Sendable {
         switch AnthropicResponse(status: status, data: data) {
         case .text(let text):
             return text
+        case .cutOff(let text):
+            guard request.outputSchemaJSON == nil else {
+                request.log.error("Claude ran out of tokens, structured reply dropped")
+                return nil
+            }
+            return text.isEmpty ? nil : text
         case .empty:
             return nil
         case .refused:
@@ -63,6 +74,17 @@ struct AnthropicClient: Sendable {
             request.log.error("Claude request failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
             throw error
         }
+    }
+
+    /// Le schéma fourni en texte, en dictionnaire pour le corps. Illisible, c'est une erreur de l'appelant : dite dans
+    /// les journaux, la requête part sans lui.
+    private func outputSchema(_ request: Request) -> [String: Any]? {
+        guard let json = request.outputSchemaJSON else { return nil }
+        guard let schema = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] else {
+            request.log.fault("Output schema is not a JSON object, sent without it")
+            return nil
+        }
+        return schema
     }
 
     private func makeURLRequest(_ request: Request, disablesThinking: Bool) -> URLRequest {
@@ -76,7 +98,8 @@ struct AnthropicClient: Sendable {
         // Chaînes, nombres et dictionnaires seulement : l'encodage JSON ne peut pas échouer.
         urlRequest.httpBody = try? JSONSerialization.data(withJSONObject: AnthropicRequest.body(
             system: request.system, userMessage: request.userMessage, model: request.model,
-            maxTokens: request.maxTokens, disablesThinking: disablesThinking
+            maxTokens: request.maxTokens, disablesThinking: disablesThinking, effort: request.effort,
+            outputSchema: outputSchema(request)
         ))
         return urlRequest
     }

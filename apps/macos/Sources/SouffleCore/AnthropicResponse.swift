@@ -1,9 +1,12 @@
 import Foundation
 
-/// Ce que répond l'API Messages d'Anthropic, lu sans réseau : le texte de Claude, un refus, rien, ou une erreur.
+/// Ce que répond l'API Messages d'Anthropic, lu sans réseau : le texte de Claude, un texte coupé, un refus, rien, ou
+/// une erreur.
 public enum AnthropicResponse: Equatable, Sendable {
     /// Les blocs de texte, joints et sans espaces autour.
     case text(String)
+    /// La limite de jetons a coupé la réponse (`stop_reason` « max_tokens ») : le texte écrit jusque-là, peut-être vide.
+    case cutOff(String)
     /// Claude a refusé de répondre (`stop_reason` « refusal »).
     case refused
     /// Aucun texte (ou un corps illisible).
@@ -18,7 +21,8 @@ public enum AnthropicResponse: Equatable, Sendable {
             self = .failed(AnthropicError(status: status, message: message), apiMessage: message)
             return
         }
-        if object["stop_reason"] as? String == "refusal" {
+        let stopReason = object["stop_reason"] as? String
+        if stopReason == "refusal" {
             self = .refused
             return
         }
@@ -28,7 +32,11 @@ public enum AnthropicResponse: Equatable, Sendable {
             .compactMap { $0["text"] as? String }
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        self = text.isEmpty ? .empty : .text(text)
+        if stopReason == "max_tokens" {
+            self = .cutOff(text)
+        } else {
+            self = text.isEmpty ? .empty : .text(text)
+        }
     }
 
     public var error: AnthropicError? {
