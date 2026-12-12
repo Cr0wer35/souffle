@@ -5,5 +5,11 @@
 
 {$SOUFFLE_DOMAIN} {
 	encode zstd gzip
-	reverse_proxy api:8080
+	# The relay waits up to 150 s for Anthropic (meeting notes); Caddy waits a little longer so the app gets
+	# our `upstream_unavailable`, not a bare 502.
+	reverse_proxy api:8080 {
+		transport http {
+			response_header_timeout 155s
+		}
+	}
 }

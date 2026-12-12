@@ -34,6 +34,9 @@ services:
       SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
       BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
       SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}
+      # Without a key the api starts and its relay routes answer upstream_unavailable.
+      ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
+      ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       # Loopback only: on the VPS, Caddy is the only way in.
