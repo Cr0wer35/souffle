@@ -65,6 +65,19 @@ public enum Streak {
         return count
     }
 
+    /// La plus longue suite de jours consécutifs avec une dictée, toutes périodes confondues.
+    public static func longest(_ active: Set<DayKey>, calendar: Calendar) -> Int {
+        var longest = 0
+        var current = 0
+        var previous: DayKey?
+        for day in active.sorted() {
+            current = previous == day.previous(calendar: calendar) ? current + 1 : 1
+            longest = max(longest, current)
+            previous = day
+        }
+        return longest
+    }
+
     /// Les 7 derniers jours, du plus ancien à aujourd'hui, et pour chacun s'il compte une dictée.
     public static func week(_ active: Set<DayKey>, now: Date, calendar: Calendar) -> [(day: DayKey, active: Bool)] {
         var days = [DayKey(now, calendar: calendar)]

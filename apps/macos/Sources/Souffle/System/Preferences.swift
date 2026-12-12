@@ -3,6 +3,13 @@ import SouffleCore
 
 /// Réglages non secrets, dans UserDefaults.
 enum Preferences {
+    /// Touche maintenue pour dicter ; fn par défaut. Lue à chaque événement par le moniteur : un changement
+    /// s'applique sans relance.
+    static var dictationKey: DictationKey {
+        get { DictationKey(storedValue: UserDefaults.standard.string(forKey: "dictationKey")) }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "dictationKey") }
+    }
+
     /// Code langue ISO, ou chaîne vide pour la détection automatique.
     static var languageCode: String {
         get { UserDefaults.standard.string(forKey: "languageCode") ?? "fr" }

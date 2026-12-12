@@ -28,7 +28,15 @@ Rules that never bend: Souffle never intercepts the keyboard on the main thread 
 on 2026-12-11), and the only key it may ever swallow is plain Tab for live correction, through the isolated tap of
 `docs/architecture.md` decision 7, once its stress test has passed; nothing is read from or dictated into a password field; no content in logs.
 
-## Step 0 — Ship V1.1 (now)
+## The beta (validated by Mathis on 2026-12-12)
+
+What friends get first: dictation, complete and polished, on the Mac. One Keychain prompt; a calm guided setup; a
+resizable window with a folding sidebar and the whole history; the mascot alive in the pill; Progression with an
+activity calendar, the longest streak and usage by kind of app; our wordmark and heading typeface; « Conçu en France »
+in an About page; formatting under 0.4 s measured on 10 dictations; a DMG built from `main`. Notetaker and live
+correction ship in the code behind flags that stay off, and come as the next versions.
+
+## Step 0 — Ship V1.1 — done (2026-12-12, #7 and #8)
 
 | | |
 |---|---|
@@ -37,7 +45,7 @@ on 2026-12-11), and the only key it may ever swallow is plain Tab for live corre
 | Done when | Live checklist in #8 passes; CI green on #8; both merged in order #7 → #8; DMG rebuilt from `main`. |
 | Size | Half a day, mostly Mathis's checks. |
 
-## Step 1 — Souffle feels alive and instant
+## Step 1 — Souffle feels alive and instant — alive done (#10); one Keychain prompt in `keychain-single-item`; Haiku speed to measure
 
 | | |
 |---|---|
@@ -46,7 +54,7 @@ on 2026-12-11), and the only key it may ever swallow is plain Tab for live corre
 | Done when | Screens rendered and reviewed; `format=` median measured on 10 dictations; one Keychain prompt after a rebuild. |
 | Size | 1 to 2 days. Lands in PR #8 too, since #8 is not merged yet. |
 
-## Step 2 — Monorepo layout and design package
+## Step 2 — Monorepo layout and design package — done (2026-12-12, #9)
 
 | | |
 |---|---|
@@ -72,31 +80,33 @@ on 2026-12-11), and the only key it may ever swallow is plain Tab for live corre
 | | |
 |---|---|
 | Goal | Record and transcribe meetings (Meet, Zoom, Teams, Slack Huddle), then get notes and actions. Stored on the Mac. |
-| Content | **Capture**: microphone + system audio (Core Audio process tap, macOS 14.4+), one permission step in onboarding. **Detection**: a call starts (app and browser tab via Accessibility) → the pill offers "Prendre des notes". **Transcription**: streaming, speaker turns where the provider gives them. **Notes**: summary, decisions, actions by Claude at the end of the meeting. **Storage**: local database (SQLite) behind `MeetingStore`; a "Réunions" tab to read, search, copy and delete. **Consent**: a clear indicator while recording; nothing recorded without a click. |
+| Content | **Capture**: microphone + system audio (Core Audio process tap, macOS 14.4+), permission asked in Réglages when the Notetaker is turned on, not in the onboarding. **Detection**: a call starts (app and browser tab via Accessibility) → a small clickable panel next to the pill offers "Prendre des notes". **Transcription**: streaming, speaker turns where the provider gives them. **Notes**: summary, decisions, actions by Claude at the end of the meeting. **Storage**: local database (SQLite) behind `MeetingStore`; a "Réunions" tab to read, search, copy and delete. **Consent**: a clear indicator while recording; nothing recorded without a click. |
 | Done when | A 30-minute call recorded, transcribed and summarised; audio and notes stay on the Mac; deleting a meeting deletes its files. |
 | Size | 2 to 3 weeks. |
 
-## Step 5 — Share it properly
+## Step 5 — Scale: Rust API, Windows app, sovereign models
 
-| | |
-|---|---|
-| Goal | Friends install and update Souffle without friction. |
-| Content | Apple Developer ID (99 $/year) and notarisation: no Gatekeeper warning, no Keychain prompt after updates. Sparkle: the app checks a small feed on GitHub Releases and updates itself. A landing page. |
-| Done when | A friend installs from the DMG in under 2 minutes, and gets the next version without downloading it. |
-| Size | 2 days, plus Apple's account approval. |
-
-## Step 6 — Scale (only when needed)
-
-Triggers: friends want Souffle without their own keys, Mathis wants his data on Mac and PC, or Souffle is sold.
+Decided with Mathis on 2026-12-12: Souffle is shown publicly only once these three exist, so that the public
+version is the multi-platform, sovereign one.
 
 | Piece | Stack | Role |
 |---|---|---|
-| `server/` | Rust (Axum), PostgreSQL, on Mathis's VPS | Accounts, roles, billing, key relay (Souffle pays the APIs), sync of dictionary, snippets, history and meetings. |
+| `server/` | Rust (Axum), PostgreSQL | Accounts, roles, billing, key relay (Souffle pays the APIs), sync of dictionary, snippets, history and meetings. |
 | `apps/windows/` | Tauri (Rust core, web UI using `packages/design`) | The same features on Windows, with native Windows hooks for hotkey, context and paste. |
+| Sovereign models | European or on-device models for transcription and formatting, behind the existing transcriber and formatter seams | What makes "souverain" true: candidates (Mistral's models, on-device transcription) to be measured against today's quality and speed before any claim. |
 | `packages/design/` | Tokens shared by every app | One art direction everywhere. |
 
 The Mac app stays native Swift: the hard parts of dictation (fn key, Accessibility, paste, audio) are native on every
 platform anyway; Wispr Flow itself ships a native Swift helper inside its Electron app.
+
+## Step 6 — Share it publicly
+
+| | |
+|---|---|
+| Goal | Anyone installs and updates Souffle without friction, on Mac and Windows. |
+| Content | Apple Developer ID (99 $/year) and notarisation: no Gatekeeper warning, no Keychain prompt after updates. Sparkle: the app updates itself from a feed per app. The public site in `apps/web` (Astro). |
+| Done when | A friend installs from the DMG in under 2 minutes, and gets the next version without downloading it. |
+| Size | A few days, plus Apple's account approval. |
 
 ## Order and rough calendar
 
@@ -107,5 +117,5 @@ platform anyway; Wispr Flow itself ships a native Swift helper inside its Electr
 | 2. Monorepo and design package | 0 | 1 day |
 | 3. Correction en direct | 2 | 1–2 weeks |
 | 4. Notetaker | 2 | 2–3 weeks |
-| 5. Share it properly | 1 | 2 days + Apple |
-| 6. Scale | a trigger above | — |
+| 5. Rust API, Windows app, sovereign models | 3, 4 | to plan, chantier by chantier |
+| 6. Share it publicly | 5 | a few days + Apple |
