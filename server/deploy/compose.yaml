@@ -37,6 +37,12 @@ services:
       # Without a key the api starts and its relay routes answer upstream_unavailable.
       ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
       ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      # Daily allowances of a trial, changed here without a new app version (`friend` has none).
+      SOUFFLE_DAILY_DICTATION_MINUTES: ${SOUFFLE_DAILY_DICTATION_MINUTES:-60}
+      SOUFFLE_DAILY_MEETING_MINUTES: ${SOUFFLE_DAILY_MEETING_MINUTES:-180}
+      SOUFFLE_DAILY_TEXT_MICRODOLLARS: ${SOUFFLE_DAILY_TEXT_MICRODOLLARS:-500000}
+      SOUFFLE_DAILY_TRANSCRIPTION_TOKENS: ${SOUFFLE_DAILY_TRANSCRIPTION_TOKENS:-300}
+      SOUFFLE_ACTIVE_MEETING_TOKENS: ${SOUFFLE_ACTIVE_MEETING_TOKENS:-3}
       RUST_LOG: ${RUST_LOG:-info}
     ports:
       # Loopback only: on the VPS, Caddy is the only way in.

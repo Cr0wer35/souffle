@@ -12,7 +12,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/http/` | Router, `/health`, the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
 | `src/auth/` | `magic_link.rs` (sign-in rules), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `rate_limit.rs`, `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `elevenlabs.rs` (single-use transcription tokens), `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `routes.rs` |
-| `src/usage/` | `record.rs`: one `usage_events` row per relayed call, numbers only |
+| `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `today.rs` (today's usage, Europe/Paris day), `quota.rs` (pure: trial and daily allowances) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail) |
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only |
@@ -50,6 +50,11 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
   local fake (`http::tests::upstream`) that checks what leaves.
+- Quotas count only `usage_events` rows with status `ok`; a token not reported yet counts in full. The day is the
+  Europe/Paris calendar day, computed by Postgres. Plans: `trial` (daily allowances until `trial_ends_at`), `paid` and
+  unknown plans (daily allowances), `expired` (`trial_over`), `friend` (no limit, set by hand:
+  `UPDATE accounts SET plan = 'friend' WHERE email = '…'`).
+- Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind Caddy, which appends the client IP to `X-Forwarded-For`.
 
 ## Configuration
@@ -59,7 +64,10 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 `0.0.0.0:8080`, `SOUFFLE_PUBLIC_URL` `http://localhost:8080`, `SOUFFLE_MIN_APP_VERSION` `0.1.0`,
 `SOUFFLE_LINKS_PER_EMAIL_PER_HOUR` 5, `SOUFFLE_LINKS_PER_IP_PER_HOUR` 20. Providers: `ELEVENLABS_API_KEY` and
 `ANTHROPIC_API_KEY` (or `_FILE`), optional: without one the server starts and its relay routes answer
-`upstream_unavailable`; `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` default to the real APIs.
+`upstream_unavailable`; `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` default to the real APIs. Daily allowances (trial and `paid`):
+`SOUFFLE_DAILY_DICTATION_MINUTES` 60, `SOUFFLE_DAILY_MEETING_MINUTES` 180 (per meeting stream),
+`SOUFFLE_DAILY_TEXT_MICRODOLLARS` 500000 (text at Anthropic's price), `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` 300,
+`SOUFFLE_ACTIVE_MEETING_TOKENS` 3; a restart applies them, `GET /v1/me` shows them to the app.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 
