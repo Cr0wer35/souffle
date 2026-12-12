@@ -1,3 +1,4 @@
+import SouffleCore
 import SwiftUI
 
 /// Confidentialité : ce qui part en ligne, ce qui reste sur ce Mac, et une action par donnée.
@@ -10,6 +11,8 @@ struct PrivacyPane: View {
             PrivacyContent(model: model)
         }
         .scrollIndicators(.never)
+        // Le nombre de réunions que « Supprimer toutes les réunions » effacerait.
+        .task { await model.meetings?.reload() }
     }
 }
 
@@ -29,6 +32,11 @@ struct PrivacyContent: View {
                     infoRow("text.quote", "Le texte dicté, vers Anthropic",
                             "Pour la mise en forme, avec au plus 500 caractères autour du curseur ; en mode commande, le texte sélectionné.")
                     SettingDivider()
+                    if model.notetakerEnabled {
+                        infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
+                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes.")
+                        SettingDivider()
+                    }
                     infoRow("key", "Avec vos propres clés",
                             "Souffle n’a pas de serveur : rien ne passe par nous. Aucune télémétrie.")
                 }
@@ -54,6 +62,7 @@ struct PrivacyContent: View {
                         Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
                             .disabled(model.progress.snapshot.dictations == 0)
                     }
+                    if model.notetakerEnabled { meetingsRows }
                     SettingDivider()
                     infoRow("lock", "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
                 }
@@ -87,6 +96,27 @@ struct PrivacyContent: View {
         return SettingRow(title: "Garder l’historique des dictées",
                           detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches \(model.searchShortcut.label)").") {
             Toggle("Garder l’historique des dictées", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
+        }
+    }
+
+    /// Notetaker allumé : ce qui est gardé des réunions, et de quoi tout supprimer (pas pendant un enregistrement).
+    @ViewBuilder
+    private var meetingsRows: some View {
+        let count = model.meetings?.records.count ?? 0
+        let kept = model.meetingRetention.days == nil
+            ? "jusqu’à ce que vous les supprimiez"
+            : "pendant \(MeetingsSettingsSection.label(model.meetingRetention))"
+        SettingDivider()
+        infoRow("doc.text", "Vos réunions",
+                "Transcription et notes, \(kept). Aucun enregistrement audio n’est gardé.")
+        SettingDivider()
+        SettingRow(title: "Supprimer toutes les réunions",
+                   detail: model.meetings?.isRecording == true
+                       ? "Possible une fois l’enregistrement en cours arrêté."
+                       : "\(PrivacyPrompt.meetings(count)) gardées sur ce Mac. Vos dictées ne sont pas touchées.") {
+            Button("Supprimer…") { model.privacyPrompt = .deleteMeetings(count: count) }
+                .foregroundStyle(.red)
+                .disabled(count == 0 || model.meetings?.isRecording == true)
         }
     }
 
@@ -160,6 +190,10 @@ struct PrivacyContent: View {
             }
         case .resetProgress:
             Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
+        case .deleteMeetings(let count):
+            Button("Supprimer \(PrivacyPrompt.meetings(count))", role: .destructive) {
+                Task { await model.meetings?.deleteAll() }
+            }
         }
         Button("Annuler", role: .cancel) {}
     }

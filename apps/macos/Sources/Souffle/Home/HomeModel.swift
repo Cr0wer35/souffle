@@ -57,7 +57,15 @@ final class HomeModel {
     let progress: ProgressStore
     let historyBrowser = HistoryBrowser()
     /// L'onglet Réunions ; nil quand le Notetaker est éteint (drapeau `notetakerEnabled`).
-    let meetings: MeetingsModel?
+    var meetings: MeetingsModel?
+    /// Réglages › Réunions. Changés par `setNotetaker` et `setMeetingRetention`, jamais directement : le rendu des
+    /// écrans en image les pose sans rien écrire dans les préférences.
+    var notetakerEnabled = Preferences.notetakerEnabled
+    var meetingRetention = Preferences.meetingRetention
+    /// Relu à chaque affichage des Réglages : les enregistrements le mettent à jour (aucune API ne le donne, T2).
+    var systemAudioAccess = Preferences.systemAudioAccess
+    @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onRetentionChange: () -> Void = {}
     let keys: APIKeysForm
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
@@ -118,6 +126,18 @@ final class HomeModel {
         self.progress = progress
         self.keys = keys
         self.meetings = meetings
+    }
+
+    func setNotetaker(_ enabled: Bool) {
+        notetakerEnabled = enabled
+        Preferences.notetakerEnabled = enabled
+        onNotetakerToggle(enabled)
+    }
+
+    func setMeetingRetention(_ retention: RetentionPolicy) {
+        meetingRetention = retention
+        Preferences.meetingRetention = retention
+        onRetentionChange()
     }
 
     /// Onglets du haut de la barre latérale : Réunions seulement quand le Notetaker est allumé.

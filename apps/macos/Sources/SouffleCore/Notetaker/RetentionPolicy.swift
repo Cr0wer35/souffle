@@ -1,10 +1,12 @@
 import Foundation
 
 /// Combien de temps garder les réunions. `days == nil` : jusqu'à ce que l'utilisateur les supprime.
-public struct RetentionPolicy: Codable, Equatable, Sendable {
+public struct RetentionPolicy: Codable, Hashable, Sendable {
     public var days: Int?
 
     public static let keepUntilDeleted = RetentionPolicy(days: nil)
+    /// Les durées proposées dans les Réglages, en jours (plan, décision du 2026-12-12).
+    public static let choices: [RetentionPolicy] = [.keepUntilDeleted] + [30, 90, 365].map { RetentionPolicy(days: $0) }
 
     public init(days: Int?) {
         self.days = days
@@ -15,5 +17,15 @@ public struct RetentionPolicy: Codable, Equatable, Sendable {
         guard let days else { return [] }
         let limit = now.addingTimeInterval(-Double(days) * 86_400)
         return meetings.filter { $0.status != .recording && $0.startedAt < limit }.map(\.id)
+    }
+
+    /// Supprime les réunions expirées ; rend leur nombre. Chaque suppression est complète (`MeetingStore.delete`).
+    @discardableResult
+    public func purge(_ store: any MeetingStore, now: Date) async throws -> Int {
+        let ids = expired(try await store.list(), now: now)
+        for id in ids {
+            try await store.delete(id)
+        }
+        return ids.count
     }
 }

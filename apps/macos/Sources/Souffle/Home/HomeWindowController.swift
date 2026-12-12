@@ -17,7 +17,18 @@ final class HomeWindowController {
         model.searchShortcutRefused = refused
     }
 
-    /// Ouvre ce que la recherche a trouvé.
+    /// Le Notetaker s'allume ou s'éteint : l'onglet Réunions apparaît ou part.
+    func notetaker(meetings: MeetingsModel?) {
+        model.meetings = meetings
+        if meetings == nil, model.tab == .meetings { model.tab = .settings }
+    }
+
+    /// Ce que font l'interrupteur du Notetaker et la durée de conservation, dans les Réglages.
+    func notetakerSettings(toggle: @escaping (Bool) -> Void, retentionChanged: @escaping () -> Void) {
+        model.onNotetakerToggle = toggle
+        model.onRetentionChange = retentionChanged
+    }
+
     /// Le compte rendu d'une réunion, dans l'onglet Réunions.
     func openMeeting(_ id: UUID) {
         model.meetings?.open(id)

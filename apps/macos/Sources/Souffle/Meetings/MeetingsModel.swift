@@ -48,6 +48,8 @@ final class MeetingsModel {
     var voiceDraft = ""
     /// Réunions dont les notes s'écrivent en ce moment.
     private(set) var notesInProgress: Set<UUID> = []
+    /// Une réunion s'enregistre : les Réglages n'éteignent pas le Notetaker, la Confidentialité ne supprime pas tout.
+    var isRecording = false
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -200,6 +202,12 @@ final class MeetingsModel {
         await notesWriter(id)
         notesInProgress.remove(id)
         await reload()
+    }
+
+    /// « Supprimer toutes les réunions » (Confidentialité), après confirmation.
+    func deleteAll() async {
+        backToList()
+        await write { try await $0.deleteAll() }
     }
 
     func confirmDeletion() async {

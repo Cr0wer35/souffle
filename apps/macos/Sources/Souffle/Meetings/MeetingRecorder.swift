@@ -161,6 +161,8 @@ final class MeetingRecorder {
         meeting.span = span
         let startUptime = meeting.startUptime
         var onChunk: [TranscriptSource: @Sendable (AudioCapture.Chunk) -> Void] = [:]
+        // Un seul passage par le thread principal par capture : le premier son du Mac qui n'est pas que des zéros.
+        let systemSoundSeen = OSAllocatedUnfairLock(initialState: false)
         for source in TranscriptSource.allCases {
             let session = SourceSession(anchorMs: nil)
             let route = SourceRoute(session: session)
@@ -169,6 +171,10 @@ final class MeetingRecorder {
                 await self?.read(outputs, of: session, from: source, for: meeting, fallbackAnchorMs: startMs)
             }
             onChunk[source] = { chunk in
+                if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
+                   systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
+                    Task { @MainActor in Self.note(.soundCaptured) }
+                }
                 let arrivedAtMs = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded())
                 guard let restart = route.deliver(chunk.pcm, arrivedAtMs: arrivedAtMs) else { return }
                 Task { @MainActor [weak self] in
@@ -198,11 +204,17 @@ final class MeetingRecorder {
     private func systemAudioFailed(_ failure: SystemAudioFailure, of meeting: ActiveMeeting) {
         switch failure {
         case .silentWhileAudioPlays:
-            // Permission probablement refusée (T2) : la réunion continue avec le micro ; les Réglages le diront (Phase 8).
+            // Permission probablement refusée (T2) : la réunion continue avec le micro ; les Réglages le disent.
             Log.meetings.error("System audio silent while audio plays")
+            Self.note(.silentWhileAudioPlays)
         case .unavailableOnThisMacOS, .tapCreationFailed, .deviceLost:
             lose(.system, of: meeting, reason: "Son du Mac perdu")
         }
+    }
+
+    /// Ce que la capture a montré de la permission « son du Mac », gardé pour la carte des Réglages.
+    private static func note(_ evidence: SystemAudioAccess.Evidence) {
+        Preferences.systemAudioAccess = Preferences.systemAudioAccess.after(evidence)
     }
 
     private func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, of session: SourceSession,

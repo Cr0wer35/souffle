@@ -25,6 +25,6 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Souffle écoute pendant que vous maintenez fn, et pendant une réunion que vous avez choisi d’enregistrer.</string>
 	<key>NSAudioCaptureUsageDescription</key>
-	<string>Souffle enregistre le son de l’appel seulement après un clic sur « Prendre des notes ».</string>
+	<string>Souffle enregistre le son de l’appel seulement pendant une réunion que vous avez choisi d’enregistrer.</string>
 </dict>
 </plist>

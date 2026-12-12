@@ -2,7 +2,7 @@ import AppKit
 import SouffleCore
 import SwiftUI
 
-/// Réglages : clés, langue, modèle, raccourci, permissions.
+/// Réglages : clés, langue, modèle, raccourci, réunions, permissions.
 struct SettingsPane: View {
     let model: HomeModel
 
@@ -11,6 +11,8 @@ struct SettingsPane: View {
             SettingsContent(model: model)
         }
         .scrollIndicators(.never)
+        // Les enregistrements ont pu changer ce qu'on sait du son du Mac.
+        .onAppear { model.systemAudioAccess = Preferences.systemAudioAccess }
     }
 }
 
@@ -96,6 +98,7 @@ struct SettingsContent: View {
                         }
                     }
                 }
+                MeetingsSettingsSection(model: model)
                 section("Permissions") {
                     SettingGroup {
                         let granted = Permissions.isAccessibilityTrusted
