@@ -1,4 +1,5 @@
 import Foundation
+import SouffleCore
 import os
 
 /// ElevenLabs Scribe Live, WebSocket temps réel, commit manuel à la fin de la dictée.
@@ -97,10 +98,10 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
 
     private func waitForSessionStart(_ socket: URLSessionWebSocketTask) async throws {
         while true {
-            let message = try Self.decode(try await socket.receive())
-            switch message.type {
-            case "session_started": return
-            default: if let failure = Self.failure(for: message) { throw failure }
+            switch try Self.event(try await socket.receive()) {
+            case .sessionStarted: return
+            case .failure(let failure): throw Self.reported(failure)
+            default: continue
             }
         }
     }
@@ -111,33 +112,27 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
     ) async throws -> String? {
         var committed: [String] = []
         while true {
-            let message = try decode(try await socket.receive())
-            switch message.type {
-            case "committed_transcript":
-                if let text = message.text, !text.isEmpty { committed.append(text) }
+            switch try event(try await socket.receive()) {
+            case .committed(let text, _):
+                if !text.isEmpty { committed.append(text) }
                 if commitSent.withLock({ $0 }) {
                     return committed.joined(separator: " ")
                 }
+            case .failure(let failure):
+                throw reported(failure)
             default:
-                if let failure = failure(for: message) { throw failure }
+                continue
             }
         }
     }
 
     /// ElevenLabs signale ses refus par un message avant de fermer la connexion (pas par un code HTTP) :
-    /// on en tire le message court affiché à l'utilisateur. `nil` pour un message normal.
-    private static func failure(for message: ServerMessage) -> TranscriptionError? {
-        switch message.type {
-        case "auth_error":
-            return .keyRejected
-        case "quota_exceeded", "rate_limited":
-            return .quotaReached
-        case let type where type.hasSuffix("_error") || type == "unaccepted_terms" || type.hasSuffix("_limit_exceeded"):
-            Log.dictation.error("Transcription server message \(type, privacy: .public): \(message.errorText, privacy: .public)")
-            return .server(type)
-        default:
-            return nil
+    /// le message court affiché à l'utilisateur, le détail d'une erreur du serveur dans les journaux.
+    private static func reported(_ failure: ScribeFailure) -> TranscriptionError {
+        if case .server(let type, let message) = failure {
+            Log.dictation.error("Transcription server message \(type, privacy: .public): \(message, privacy: .public)")
         }
+        return TranscriptionError(failure)
     }
 
     private static func chunkMessage(_ pcm: Data, commit: Bool) -> String {
@@ -151,28 +146,11 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
         return String(decoding: data, as: UTF8.self)
     }
 
-    private struct ServerMessage {
-        let type: String
-        let text: String?
-        let raw: [String: Any]
-
-        var errorText: String {
-            (raw["error"] as? String) ?? (raw["message"] as? String) ?? type
-        }
-    }
-
-    private static func decode(_ message: URLSessionWebSocketTask.Message) throws -> ServerMessage {
-        let data: Data
+    private static func event(_ message: URLSessionWebSocketTask.Message) throws -> ScribeEvent {
         switch message {
-        case .string(let string): data = Data(string.utf8)
-        case .data(let bytes): data = bytes
+        case .string(let string): ScribeEventDecoder.decode(Data(string.utf8))
+        case .data(let bytes): ScribeEventDecoder.decode(bytes)
         @unknown default: throw TranscriptionError.unexpectedClose
         }
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-        return ServerMessage(
-            type: object["message_type"] as? String ?? "",
-            text: object["text"] as? String,
-            raw: object
-        )
     }
 }
