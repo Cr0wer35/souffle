@@ -17,7 +17,7 @@ struct HomePane: View {
                 LatencyCard(medianMs: stats.medianLatencyMs).reveal(shown, order: 3)
             }
             .frame(height: 170)
-            RecentList(records: model.recent, shown: shown)
+            RecentList(records: model.recent, shown: shown) { model.tab = .history }
         }
     }
 }
@@ -96,10 +96,19 @@ private struct LatencyCard: View {
 private struct RecentList: View {
     let records: [DictationRecord]
     let shown: Bool
+    let showAll: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Récemment").font(AppFont.font(15, .semibold)).padding(.bottom, 8).reveal(shown, order: 4)
+            HStack {
+                Text("Récemment").font(AppFont.font(15, .semibold))
+                Spacer()
+                if !records.isEmpty {
+                    Button("Tout voir", action: showAll).buttonStyle(.plain)
+                        .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime700)
+                }
+            }
+            .padding(.bottom, 8).reveal(shown, order: 4)
             if records.isEmpty {
                 Text("Aucune dictée pour l’instant. Maintenez fn dans n’importe quelle app, parlez, relâchez.")
                     .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
