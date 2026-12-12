@@ -3,13 +3,14 @@
 
 MACOS := apps/macos
 
-.PHONY: help test build app dmg
+.PHONY: help test build app dmg tokens
 
 help:
 	@echo "make test   Swift tests of the macOS app (SouffleCore)"
 	@echo "make build  Release build of the macOS app"
 	@echo "make app    Build $(MACOS)/dist/Souffle.app and open it"
 	@echo "make dmg    Build $(MACOS)/dist/Souffle-<version>.dmg to share"
+	@echo "make tokens Regenerate each app's theme from packages/design/tokens.json"
 
 test:
 	cd $(MACOS) && ./scripts/test.sh
@@ -22,3 +23,6 @@ app:
 
 dmg:
 	cd $(MACOS) && ./scripts/make-dmg.sh
+
+tokens:
+	python3 packages/design/generate.py

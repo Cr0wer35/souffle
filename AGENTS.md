@@ -8,7 +8,7 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 | Folder | What | State |
 |---|---|---|
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
-| `packages/design/` | Brand tokens (colours, type, radii, motion) and the Lottie animation generator, shared by every app | Planned |
+| `packages/design/` | Brand tokens (`tokens.json`, DTCG format) and their generator (`make tokens` writes the Swift `Theme`); later the Lottie generator | Live |
 | `apps/web/` | Public site (Astro) | Reserved, not created |
 | `apps/windows/`, `server/` | Windows app; accounts, billing, sync | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |
@@ -19,7 +19,8 @@ that needs it, never empty in advance.
 
 ## Commands
 
-`make` lists them. `make test`, `make build`, `make app` (builds and opens the Mac app), `make dmg`.
+`make` lists them. `make test`, `make build`, `make app` (builds and opens the Mac app), `make dmg`,
+`make tokens` (after editing `packages/design/tokens.json`; never edit the generated `Theme.swift`).
 
 ## How we work
 
