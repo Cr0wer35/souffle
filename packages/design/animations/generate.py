@@ -1,7 +1,7 @@
 """Souffle's own Lottie animations, written from code: original shapes, no third-party asset licence.
 
-Run: python3 scripts/animations/generate.py  (writes Resources/Animations/*.json)
-Check: Souffle --render-animations <dir> Resources/Animations  (frames as PNG)
+Run: make animations  (writes apps/macos/Resources/Animations/*.json)
+Check: Souffle --render-animations <dir> apps/macos/Resources/Animations  (frames as PNG)
 """
 
 import math
