@@ -45,6 +45,8 @@ public struct LiveCorrectionMachine: Sendable {
         case copyFallback(String)
         /// Le Tab avalé n'a rien accepté : le rendre à l'app.
         case replayAcceptKey
+        /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant.
+        case flash(ranges: [Range<Int>])
     }
 
     enum State: Equatable {
@@ -60,6 +62,7 @@ public struct LiveCorrectionMachine: Sendable {
     private static let maxSettled = 50
 
     private(set) var state: State = .idle
+    public let mode: CorrectionMode
     private let timing: Timing
     private var debounce: TypingDebounce
     private var lastToken: UInt64 = 0
@@ -68,8 +71,9 @@ public struct LiveCorrectionMachine: Sendable {
     /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
 
-    public init(timing: Timing = Timing()) {
+    public init(timing: Timing = Timing(), mode: CorrectionMode = .suggestion) {
         self.timing = timing
+        self.mode = mode
         debounce = TypingDebounce(minNewWords: timing.minNewWords)
     }
 
@@ -88,7 +92,8 @@ public struct LiveCorrectionMachine: Sendable {
         lastKeyAt = max(lastKeyAt ?? time, time)
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
-        state = .typing(lastKeyAt: time)
+        // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
+        state = mode.readsAfterPause ? .typing(lastKeyAt: time) : .idle
         return actions
     }
 
@@ -126,7 +131,10 @@ public struct LiveCorrectionMachine: Sendable {
         guard state == .reading(token: token) else { return [] }
         state = .idle
         guard let field, !field.hasUnreliableCursor, let block = TextBlock.around(field) else { return [] }
-        guard debounce.shouldRequest(block, in: field), !settled.contains(block.text) else { return [] }
+        // Sur demande, l'utilisateur a demandé : ni nouveaux mots exigés, ni paragraphe écarté.
+        if mode.readsAfterPause {
+            guard debounce.shouldRequest(block, in: field), !settled.contains(block.text) else { return [] }
+        }
         state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
         return [.request(token: token, block: block)]
     }
@@ -144,6 +152,7 @@ public struct LiveCorrectionMachine: Sendable {
             return []
         }
         let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor)
+        guard mode.readsAfterPause else { return apply(suggestion, swallowedAt: nil) }
         state = .showing(suggestion, shownAt: time)
         return [.show(suggestion), .arm(untilSeconds: time + timing.armLease)]
     }
@@ -155,14 +164,15 @@ public struct LiveCorrectionMachine: Sendable {
     }
 
     /// Tab avalé par le tap (`swallowedAt`, même horloge), ou geste passif (nil).
+    /// Sur demande, le geste passif lance la lecture du paragraphe.
     public mutating func acceptGesture(swallowedAt: Double?) -> [Action] {
-        guard case .showing(let suggestion, _) = state, let covering = suggestion.diff.covering else {
-            return replay(swallowedAt: swallowedAt)
+        if !mode.readsAfterPause, swallowedAt == nil, state == .idle {
+            lastToken += 1
+            state = .reading(token: lastToken)
+            return [.readField(token: lastToken)]
         }
-        let edit = covering.shifted(by: suggestion.block.utf16Range.lowerBound)
-        state = .applying(suggestion, swallowedAt: swallowedAt)
-        return [.disarm, .hide, .apply(token: suggestion.token, edit: edit, expected: suggestion.block,
-                                       cursorAfter: Self.cursor(suggestion.cursorUTF16, after: edit))]
+        guard case .showing(let suggestion, _) = state else { return replay(swallowedAt: swallowedAt) }
+        return [.disarm, .hide] + apply(suggestion, swallowedAt: swallowedAt)
     }
 
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
@@ -188,7 +198,9 @@ public struct LiveCorrectionMachine: Sendable {
         switch outcome {
         case .applied:
             settle(suggestion.corrected)
-            return []
+            guard !mode.readsAfterPause else { return [] }
+            let start = suggestion.block.utf16Range.lowerBound
+            return [.flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) })]
         case .refused:
             settle(suggestion.block.text)
             return [.copyFallback(suggestion.corrected)] + replay
@@ -213,6 +225,15 @@ public struct LiveCorrectionMachine: Sendable {
     }
 
     // MARK: - Interne
+
+    /// Le remplacement couvrant, du premier au dernier changement, décalé dans le champ.
+    private mutating func apply(_ suggestion: Suggestion, swallowedAt: Double?) -> [Action] {
+        guard let covering = suggestion.diff.covering else { return replay(swallowedAt: swallowedAt) }
+        let edit = covering.shifted(by: suggestion.block.utf16Range.lowerBound)
+        state = .applying(suggestion, swallowedAt: swallowedAt)
+        return [.apply(token: suggestion.token, edit: edit, expected: suggestion.block,
+                       cursorAfter: Self.cursor(suggestion.cursorUTF16, after: edit))]
+    }
 
     /// Ce qu'il faut défaire en quittant l'état courant. `keyAt` : instant d'une frappe qui provoque la sortie.
     /// Pendant une application, une frappe annule le collage ; le Tab avalé n'est rendu que si la frappe le précède

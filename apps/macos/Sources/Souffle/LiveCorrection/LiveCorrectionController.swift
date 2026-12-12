@@ -162,6 +162,8 @@ final class LiveCorrectionController {
             case .copyFallback(let corrected): copyFallback(corrected)
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
+            // Mode sur demande : la machine du contrôleur est encore en mode suggestion, qui ne l'émet jamais.
+            case .flash: break
             }
         }
         updateTicking()

@@ -186,7 +186,7 @@ Mathis, 2026-12-12, on the boards « Correction · quatre façons » and « la b
 Souffle's style (no black), « vraiment épuré ».
 Services: macos
 Sensitive: yes (what is read and sent, the accept gesture)
-- [ ] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
+- [x] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
   behaviour per mode, table-tested. Phases 2 and 3 are the `suggestion` mode.
 - [ ] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
   applied in place (Phase 3's inserter), the changed words flash lime for one second, one ⌘Z undoes.
@@ -195,7 +195,7 @@ Sensitive: yes (what is read and sent, the accept gesture)
   tested). Underlines vanish at the next keystroke, scroll, window move or app switch. Tab (the armed tap, as in
   Phase 3) or right ⌥ applies every change of the paragraph; hovering an underline (mouse position polled while
   underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
-- [x] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
+- [ ] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
   « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
 - [ ] Render: underlines and the hover card on a sample field, reviewed against the board.
 
