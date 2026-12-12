@@ -83,6 +83,29 @@ struct SQLiteMeetingStoreDeletionTests {
         #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 2)
     }
 
+    /// La purge de conservation, Notetaker éteint compris : sur le fichier, comme l'app l'ouvre, elle efface tout le
+    /// contenu des réunions expirées, garde les autres et dit combien il en reste.
+    @Test func theRetentionPurgeLeavesNoContentOfExpiredMeetings() async throws {
+        let database = try TemporaryDatabase()
+        let now = Date(timeIntervalSince1970: 1_765_000_000)
+        let kept = Meetings.record("Récente", hoursAgo: 24 * 10, text: "toujours là")
+        do {
+            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+            let secret = Self.secret(hoursAgo: 24 * 40)
+            try await store.save(secret)
+            try await store.append([Self.secretSegment], gaps: [], to: secret.id)
+            try await store.nameSpeaker(0, of: secret.id, as: "vxnamemark")
+            try await store.save(kept)
+            try await store.save(Meetings.record("En cours", hoursAgo: 24 * 50, status: .recording))
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        #expect(try await RetentionPolicy(days: 30).purge(store, now: now) == PurgeResult(deleted: 1, remaining: 2))
+        #expect(Set(try await store.list().map(\.title)) == ["Récente", "En cours"])
+        for marker in Self.markers { #expect(try database.contains(marker) == false, "\(marker) still readable on disk") }
+        #expect(try await store.search("toujours").map(\.id) == [kept.id])
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
+    }
+
     @Test func deletingAnUnknownMeetingRecordsNothing() async throws {
         let database = try TemporaryDatabase()
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)

@@ -19,13 +19,30 @@ public struct RetentionPolicy: Codable, Hashable, Sendable {
         return meetings.filter { $0.status != .recording && $0.startedAt < limit }.map(\.id)
     }
 
-    /// Supprime les réunions expirées ; rend leur nombre. Chaque suppression est complète (`MeetingStore.delete`).
+    /// Supprime les réunions expirées. Chaque suppression est complète (`MeetingStore.delete`).
     @discardableResult
-    public func purge(_ store: any MeetingStore, now: Date) async throws -> Int {
-        let ids = expired(try await store.list(), now: now)
+    public func purge(_ store: any MeetingStore, now: Date) async throws -> PurgeResult {
+        let meetings = try await store.list()
+        let ids = expired(meetings, now: now)
         for id in ids {
             try await store.delete(id)
         }
-        return ids.count
+        return PurgeResult(deleted: ids.count, remaining: meetings.count - ids.count)
+    }
+}
+
+/// Ce qu'une purge a supprimé et ce qui reste.
+public struct PurgeResult: Equatable, Sendable {
+    public let deleted: Int
+    public let remaining: Int
+
+    public init(deleted: Int, remaining: Int) {
+        self.deleted = deleted
+        self.remaining = remaining
+    }
+
+    /// Notetaker allumé, la purge repasse toutes les 24 h ; éteint, tant qu'il reste des réunions à faire expirer.
+    public func purgeAgain(notetakerOn: Bool) -> Bool {
+        notetakerOn || remaining > 0
     }
 }

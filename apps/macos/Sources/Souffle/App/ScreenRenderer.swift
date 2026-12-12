@@ -48,20 +48,24 @@ enum ScreenRenderer {
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
         home.sidebarCollapsed = wasCollapsed
-        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part, Notetaker éteint
-        // puis allumé (son du Mac qui semble bloqué, réunions gardées 90 jours). Rien n'est écrit dans les préférences.
-        let notetaker = (enabled: home.notetakerEnabled, meetings: home.meetings, retention: home.meetingRetention,
-                         access: home.systemAudioAccess)
+        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part. Notetaker éteint
+        // sans réunion, éteint avec des réunions gardées, puis allumé (son du Mac qui semble bloqué, 90 jours).
+        // Rien n'est écrit dans les préférences.
+        let wasEnabled = home.notetakerEnabled
         home.notetakerEnabled = false
         try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
-        home.notetakerEnabled = true
-        home.meetings = MeetingsModel.preview(MeetingSamples.records())
-        home.meetingRetention = RetentionPolicy(days: 90)
-        home.systemAudioAccess = .looksBlocked
-        try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-meetings", to: directory)
-        try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-meetings", to: directory)
-        (home.notetakerEnabled, home.meetings, home.meetingRetention, home.systemAudioAccess) = notetaker
+        home.notetakerEnabled = wasEnabled
+        let records = MeetingSamples.records()
+        let kept = HomeModel(history: history, progress: progress, keys: keys, storedMeetings: .preview(count: records.count))
+        kept.notetakerEnabled = false
+        kept.meetingRetention = RetentionPolicy(days: 90)
+        try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-off-kept", to: directory)
+        kept.notetakerEnabled = true
+        kept.meetings = MeetingsModel.preview(records)
+        kept.systemAudioAccess = .looksBlocked
+        try write(SettingsContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-meetings", to: directory)
+        try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-meetings", to: directory)
         home.revealedTab = .progress
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-content", to: directory)
         // La bulle d'un jour survolé : aujourd'hui.

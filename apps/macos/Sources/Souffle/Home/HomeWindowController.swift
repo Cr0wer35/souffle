@@ -6,8 +6,8 @@ final class HomeWindowController {
     private var window: AppWindow?
 
     init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel?,
-         openOnboarding: @escaping () -> Void) {
-        model = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings)
+         storedMeetings: StoredMeetings, openOnboarding: @escaping () -> Void) {
+        model = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings, storedMeetings: storedMeetings)
         model.openOnboarding = openOnboarding
     }
 
@@ -23,10 +23,9 @@ final class HomeWindowController {
         if meetings == nil, model.tab == .meetings { model.tab = .settings }
     }
 
-    /// Ce que font l'interrupteur du Notetaker et la durée de conservation, dans les Réglages.
-    func notetakerSettings(toggle: @escaping (Bool) -> Void, retentionChanged: @escaping () -> Void) {
+    /// Ce que fait l'interrupteur du Notetaker, dans les Réglages.
+    func notetakerToggle(_ toggle: @escaping (Bool) -> Void) {
         model.onNotetakerToggle = toggle
-        model.onRetentionChange = retentionChanged
     }
 
     /// Le compte rendu d'une réunion, dans l'onglet Réunions.

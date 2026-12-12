@@ -12,7 +12,7 @@ struct PrivacyPane: View {
         }
         .scrollIndicators(.never)
         // Le nombre de réunions que « Supprimer toutes les réunions » effacerait.
-        .task { await model.meetings?.reload() }
+        .task { await model.storedMeetings.refresh() }
     }
 }
 
@@ -62,7 +62,7 @@ struct PrivacyContent: View {
                         Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
                             .disabled(model.progress.snapshot.dictations == 0)
                     }
-                    if model.notetakerEnabled { meetingsRows }
+                    if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     SettingDivider()
                     infoRow("lock", "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
                 }
@@ -99,10 +99,11 @@ struct PrivacyContent: View {
         }
     }
 
-    /// Notetaker allumé : ce qui est gardé des réunions, et de quoi tout supprimer (pas pendant un enregistrement).
+    /// Ce qui est gardé des réunions et de quoi tout supprimer (pas pendant un enregistrement) : Notetaker allumé, ou
+    /// éteint tant qu'il en reste.
     @ViewBuilder
     private var meetingsRows: some View {
-        let count = model.meetings?.records.count ?? 0
+        let count = model.storedMeetings.count
         let kept = model.meetingRetention.days == nil
             ? "jusqu’à ce que vous les supprimiez"
             : "pendant \(MeetingsSettingsSection.label(model.meetingRetention))"
@@ -192,7 +193,7 @@ struct PrivacyContent: View {
             Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
         case .deleteMeetings(let count):
             Button("Supprimer \(PrivacyPrompt.meetings(count))", role: .destructive) {
-                Task { await model.meetings?.deleteAll() }
+                Task { await model.storedMeetings.deleteAll() }
             }
         }
         Button("Annuler", role: .cancel) {}

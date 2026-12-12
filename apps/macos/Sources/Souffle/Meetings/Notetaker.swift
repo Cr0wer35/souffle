@@ -2,7 +2,7 @@ import AppKit
 import SouffleCore
 
 /// Le Notetaker allumé : l'onglet Réunions et l'écriture des notes, l'enregistreur, le bord droit (carte d'appel,
-/// languette), la détection des appels, l'entrée du menu et la purge des réunions expirées. Créé quand le drapeau
+/// languette), la détection des appels et l'entrée du menu. Créé quand le drapeau
 /// s'allume ; `shutDown()` arrête tout quand il s'éteint, et les réunions enregistrées restent.
 ///
 /// Rien ne capte ni ne demande de permission avant le premier enregistrement.
@@ -18,10 +18,7 @@ final class Notetaker {
     private weak var statusButton: NSStatusBarButton?
     private weak var menu: NSMenu?
     private var menuItems: [NSMenuItem] = []
-    private var upkeep: Task<Void, Never>?
     private var running = true
-
-    private static let purgeInterval: Duration = .seconds(24 * 60 * 60)
 
     /// `openStore` : toujours après `HistoryStore`, qui crée et migre `souffle.db` au lancement.
     init(openStore: @escaping () throws -> any MeetingStore, statusItem: NSStatusItem?,
@@ -48,14 +45,13 @@ final class Notetaker {
         watchCalls()
         addMenuItems()
         followRecorder()
-        upkeep = Task { [weak self] in await self?.keepUp() }
+        markInterruptedRecordings()
     }
 
     /// Le drapeau s'éteint : plus de détection, plus de carte, plus d'entrée de menu. Les Réglages n'éteignent pas
     /// pendant un enregistrement (`MeetingsModel.isRecording`).
     func shutDown() {
         running = false
-        upkeep?.cancel()
         watcher.stop()
         panel.hide()
         menuItems.forEach { menu?.removeItem($0) }
@@ -68,32 +64,17 @@ final class Notetaker {
         menuItems.first?.title = Self.recordTitle(recording: recorder.isRecording)
     }
 
-    /// La durée de conservation a changé : les réunions devenues trop anciennes partent tout de suite.
-    func purgeExpired() async {
-        do {
-            let count = try await Preferences.meetingRetention.purge(try openStore(), now: Date())
-            guard count > 0 else { return }
-            Log.meetings.notice("\(count, privacy: .public) meetings deleted by the retention setting")
-            await meetings.reload()
-        } catch {
-            Log.meetings.error("Retention purge failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
+    // MARK: - Lancement
 
-    // MARK: - Lancement et entretien
-
-    /// Au démarrage : les réunions restées « en cours » ont été coupées (plantage, arrêt forcé) ; puis la purge,
-    /// maintenant et toutes les 24 h.
-    private func keepUp() async {
-        do {
-            let count = try await openStore().markInterruptedRecordings()
-            if count > 0 { Log.meetings.notice("\(count, privacy: .public) recordings marked interrupted at launch") }
-        } catch {
-            Log.meetings.error("Meeting store unavailable at launch: \(error.localizedDescription, privacy: .public)")
-        }
-        while !Task.isCancelled {
-            await purgeExpired()
-            try? await Task.sleep(for: Self.purgeInterval)
+    /// Une réunion restée « en cours » au lancement a été coupée par un plantage ou un arrêt forcé.
+    private func markInterruptedRecordings() {
+        Task {
+            do {
+                let count = try await openStore().markInterruptedRecordings()
+                if count > 0 { Log.meetings.notice("\(count, privacy: .public) recordings marked interrupted at launch") }
+            } catch {
+                Log.meetings.error("Meeting store unavailable at launch: \(error.localizedDescription, privacy: .public)")
+            }
         }
     }
 

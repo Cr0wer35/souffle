@@ -9,7 +9,7 @@
 5. **Context through Accessibility.** On key press: frontmost app, focused element, up to 500 characters before and after the cursor. Secure text fields and secure input mode are never read.
 6. **Insertion by paste.** Snapshot the pasteboard, write the text marked `org.nspasteboard.TransientType`, post `Cmd+V` with the key code resolved for the current keyboard layout, restore the pasteboard after about 500 ms.
 7. **Input safety.** Souffle never intercepts the keyboard: no active event tap, only passive `NSEvent` monitors on `flagsChanged`, removed when Accessibility is revoked or the app quits. An active tap froze all keyboard input on 2026-12-11 (see `tasks/v1-hardening/plan.md`).
-8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default. Meetings (Notetaker, off by default, turned on in Réglages › Réunions): only during a recording the user started, the microphone and all the Mac's sound except Souffle go to ElevenLabs; at the end, the transcript goes to Anthropic for the notes. Transcripts and notes stay in `souffle.db` until deleted or for the chosen retention (30, 90 or 365 days); no audio is ever kept. The system-audio permission is asked by macOS at the first recording, never before.
+8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default. Meetings (Notetaker, off by default, turned on in Réglages › Réunions): only during a recording the user started, the microphone and all the Mac's sound except Souffle go to ElevenLabs; at the end, the transcript goes to Anthropic for the notes. Transcripts and notes stay in `souffle.db` until deleted or for the chosen retention (30, 90 or 365 days), purged even with the Notetaker turned off, which also never hides « Supprimer toutes les réunions » while meetings remain; no audio is ever kept. The system-audio permission is asked by macOS at the first recording, never before.
 
 ## Modules
 
@@ -26,7 +26,7 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
 | `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
 | `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on), Plume, Réglages, Confidentialité |
-| `Souffle/Meetings/` | The Notetaker, built when the flag is on (`Notetaker`): `Capture/` (microphone, system-audio tap, call signals), `Transcription/`, `Detection/` (`CallWatcher`), `Notes/` (`MeetingNotesWriter`), `UI/` (right-edge cards and recording tab), `MeetingRecorder`, `MeetingsModel` |
+| `Souffle/Meetings/` | `StoredMeetings` (count, delete all, retention purge, flag on or off); the Notetaker, built when the flag is on (`Notetaker`): `Capture/` (microphone, system-audio tap, call signals), `Transcription/`, `Detection/` (`CallWatcher`), `Notes/` (`MeetingNotesWriter`), `UI/` (right-edge cards and recording tab), `MeetingRecorder`, `MeetingsModel` |
 | `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
 | `Souffle/Keys/` | API key entry shared by onboarding and settings |
 | `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |

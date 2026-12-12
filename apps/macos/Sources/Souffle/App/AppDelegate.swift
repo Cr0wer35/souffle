@@ -22,12 +22,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow: HomeWindowController = {
         let window = HomeWindowController(history: history, progress: progress, keys: keys,
-                                          meetings: notetaker?.meetings) { [weak self] in
+                                          meetings: notetaker?.meetings, storedMeetings: storedMeetings) { [weak self] in
             self?.onboardingWindow.show()
         }
-        window.notetakerSettings(toggle: { [weak self] in self?.setNotetaker(enabled: $0) },
-                                 retentionChanged: { [weak self] in Task { await self?.notetaker?.purgeExpired() } })
+        window.notetakerToggle { [weak self] in self?.setNotetaker(enabled: $0) }
         return window
+    }()
+
+    /// Les réunions gardées, Notetaker éteint compris : la purge de conservation et « Supprimer toutes les réunions ».
+    private lazy var storedMeetings: StoredMeetings = {
+        let stored = StoredMeetings(openStore: { [unowned self] in try self.openMeetingStore() },
+                                    notetakerOn: { Preferences.notetakerEnabled })
+        stored.onDelete = { [weak self] in await self?.notetaker?.meetings.reload() }
+        return stored
     }()
     /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
     private var searchIndex: SouffleSearch?
@@ -48,7 +55,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.mainMenu = MainMenu.make()
         setUpStatusItem()
         Credentials.preload()
-        if Preferences.notetakerEnabled { setNotetaker(enabled: true) }
+        if Preferences.notetakerEnabled {
+            setNotetaker(enabled: true)
+        } else {
+            storedMeetings.keepPurging() // une seule lecture si aucune réunion n'est gardée
+        }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
         let accepted = searchHotKey.register(.stored)
@@ -129,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             notetaker = Notetaker(openStore: { [unowned self] in try self.openMeetingStore() }, statusItem: statusItem,
                                   openSettings: { [weak self] in self?.openSettings() },
                                   openMeeting: { [weak self] id in self?.homeWindow.openMeeting(id) })
+            storedMeetings.keepPurging()
         } else if !enabled, let notetaker {
             notetaker.shutDown()
             self.notetaker = nil

@@ -33,6 +33,27 @@ struct MeetingsSettingsSection: View {
             }
             if model.notetakerEnabled { systemAudioCard }
         }
+        .confirmationDialog(retentionTitle, isPresented: retentionPrompt, titleVisibility: .visible,
+                            presenting: model.storedMeetings.pendingRetention) { pending in
+            Button("Supprimer \(PrivacyPrompt.meetings(pending.count))", role: .destructive) {
+                model.applyMeetingRetention(pending.retention)
+            }
+            Button("Annuler", role: .cancel) { model.storedMeetings.pendingRetention = nil }
+        } message: { _ in
+            Text("Elles sont effacées de ce Mac tout de suite et ne pourront pas être récupérées.")
+        }
+    }
+
+    /// « Supprimer 3 réunions de plus de 30 jours ? » : l'ancienne durée reste tant que ce n'est pas confirmé.
+    private var retentionTitle: String {
+        guard let pending = model.storedMeetings.pendingRetention, let days = pending.retention.days else { return "" }
+        let age = days == 365 ? "d’un an" : "de \(days) jours"
+        return "Supprimer \(PrivacyPrompt.meetings(pending.count)) de plus \(age) ?"
+    }
+
+    private var retentionPrompt: Binding<Bool> {
+        Binding(get: { model.storedMeetings.pendingRetention != nil },
+                set: { if !$0 { model.storedMeetings.pendingRetention = nil } })
     }
 
     private var isRecording: Bool {

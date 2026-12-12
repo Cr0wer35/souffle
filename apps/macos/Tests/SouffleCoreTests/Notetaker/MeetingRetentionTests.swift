@@ -17,13 +17,30 @@ struct MeetingRetentionTests {
         let recent = meeting(daysAgo: 29)
         let recording = meeting(daysAgo: 45, status: .recording)
         let store = InMemoryMeetingStore([old, interrupted, recent, recording])
-        #expect(try await RetentionPolicy(days: 30).purge(store, now: now) == 2)
+        #expect(try await RetentionPolicy(days: 30).purge(store, now: now) == PurgeResult(deleted: 2, remaining: 2))
         #expect(Set(try await store.list().map(\.id)) == [recent.id, recording.id])
+    }
+
+    /// Ce que la confirmation annonce avant de raccourcir la durée : exactement ce que la purge supprimera.
+    @Test func theConfirmationCountsWhatThePurgeDeletes() async throws {
+        let store = InMemoryMeetingStore([meeting(daysAgo: 100), meeting(daysAgo: 60), meeting(daysAgo: 10),
+                                          meeting(daysAgo: 70, status: .recording)])
+        let shorter = RetentionPolicy(days: 30)
+        let announced = shorter.expired(try await store.list(), now: now).count
+        #expect(announced == 2)
+        #expect(try await shorter.purge(store, now: now).deleted == announced)
+    }
+
+    /// Notetaker éteint, la purge continue tant qu'il reste des réunions : les éteindre ne les garde pas pour toujours.
+    @Test func purgingStopsOnlyWhenOffAndNothingIsLeft() {
+        #expect(PurgeResult(deleted: 0, remaining: 0).purgeAgain(notetakerOn: true))
+        #expect(PurgeResult(deleted: 1, remaining: 3).purgeAgain(notetakerOn: false))
+        #expect(PurgeResult(deleted: 2, remaining: 0).purgeAgain(notetakerOn: false) == false)
     }
 
     @Test func keepUntilDeletedDeletesNothing() async throws {
         let store = InMemoryMeetingStore([meeting(daysAgo: 3_000)])
-        #expect(try await RetentionPolicy.keepUntilDeleted.purge(store, now: now) == 0)
+        #expect(try await RetentionPolicy.keepUntilDeleted.purge(store, now: now) == PurgeResult(deleted: 0, remaining: 1))
         #expect(try await store.list().count == 1)
     }
 

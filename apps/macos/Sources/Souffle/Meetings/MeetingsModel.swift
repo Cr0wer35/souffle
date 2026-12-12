@@ -204,12 +204,6 @@ final class MeetingsModel {
         await reload()
     }
 
-    /// « Supprimer toutes les réunions » (Confidentialité), après confirmation.
-    func deleteAll() async {
-        backToList()
-        await write { try await $0.deleteAll() }
-    }
-
     func confirmDeletion() async {
         guard let record = pendingDeletion else { return }
         pendingDeletion = nil

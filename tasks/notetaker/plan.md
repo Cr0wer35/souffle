@@ -75,8 +75,8 @@ Paths are relative to `apps/macos/`.
 - A final `commit: true` chunk is accepted by a session opened with `commit_strategy=vad`, so the last words are validated on stop and on pause (`ScribeLiveSession` waits 4 s for them) — Phase 4 live run: the last sentence before « Arrêter » is in the transcript — to validate
 - A capture restart shows as audio arriving more than 1 s late on the wall clock, and no audio thread stalls more than 1 s without a restart (a stall would be taken for a hole: a spurious connection gap, later words placed late by the stall) — Phase 4 live run with AirPods connected mid-call: log "Capture <source> restarted after N ms without audio", then `select source, kind, end_ms - start_ms from gaps` shows a `connection` gap of about N ms and the words after it at the right time — to validate
 - The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — validated on macOS 27 only (system SQLite 3.54: FTS5, its `secure-delete` option, `remove_diacritics 2`), 2026-12-12; the SQLite shipped with macOS 14.4 and the minimum version for FTS5 `secure-delete` are not checked: if that system library rejects the option, migration v1 throws and `SQLiteMeetingStore.init` fails, so the Notetaker cannot open its store on that macOS — to check on a 14.x machine before Phase 8
-
 - `x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture` opens the system-audio list in Réglages Système (anchor not documented by Apple; otherwise the Confidentialité et sécurité pane opens) — Phase 8, « Ouvrir Réglages Système » on the « Son du Mac bloqué ? » card — live check pending
+
 ## Tried and failed
 - (none yet)
 
@@ -197,11 +197,57 @@ Services: macos
 Sensitive: yes (personal data, permission flow, wording)
 Structure: `Sources/Souffle/Home/Panes/SettingsPane.swift` gains "Réunions (expérimental)": the flag, the system-audio card (reused `PermissionCard`, opens Réglages Système › Confidentialité › Enregistrement audio du système), retention picker; `PrivacyPane.swift` gains a meetings block and "Supprimer toutes les réunions"; retention purge at launch and every 24 h; `docs/architecture.md` (privacy section, module table) and `System/Permissions.swift:4` comment updated.
 Interfaces: `Preferences.notetakerEnabled: Bool`, `Preferences.meetingRetention: RetentionPolicy`; "Supprimer toutes les réunions" → `MeetingStore.deleteAll()`.
-- [x] Settings section; turning the flag on starts nothing until the first recording, where the system prompt appears (T2, T5); turning it off stops the watcher and keeps stored meetings. Note from Phase 6: `AppDelegate.meetings` (the Meetings tab and the notes writer) is a `lazy var` that reads the flag once per launch; turning the flag on or off from Settings has to rebuild it (and the tab), not rely on a relaunch. As built: `Meetings/Notetaker.swift` owns everything the flag turns on (meetings model, recorder, right-edge panel, call watcher, menu item, purge) and `shutDown()` stops it; the toggle is disabled during a recording; the system-audio state is deduced from recordings (`SystemAudioAccess`, tested) since no API gives it (T2); the section lives in `Home/Panes/MeetingsSettingsSection.swift`.
-- [x] Privacy wording, shown only when the flag is on. "Ce qui part en ligne": "Réunions : pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes." "Ce qui reste sur ce Mac": "Vos réunions : transcription et notes, jusqu'à ce que vous les supprimiez<ou : pendant N jours>. Aucun enregistrement audio n'est gardé."
-- [x] Retention purge (`RetentionPolicy.expired` → `MeetingStore.delete`): `RetentionPolicy.purge(_:now:)` (tested), at launch, every 24 h and when the setting changes, only while the flag is on.
+- [x] Settings section; turning the flag on starts nothing until the first recording, where the system prompt appears (T2, T5); turning it off stops the watcher and keeps stored meetings. Note from Phase 6: `AppDelegate.meetings` (the Meetings tab and the notes writer) is a `lazy var` that reads the flag once per launch; turning the flag on or off from Settings has to rebuild it (and the tab), not rely on a relaunch. As built: `Meetings/Notetaker.swift` owns everything the flag turns on (meetings model, recorder, right-edge panel, call watcher, menu item) and `shutDown()` stops it; the toggle is disabled during a recording; the system-audio state is deduced from recordings (`SystemAudioAccess`, tested) since no API gives it (T2); the section lives in `Home/Panes/MeetingsSettingsSection.swift`.
+- [x] Privacy wording, shown only when the flag is on. Lead's decision (2026-12-12): the « Vos réunions » block and « Supprimer toutes les réunions » also show with the flag off while meetings are stored; `Meetings/StoredMeetings.swift` opens the store without `Notetaker` (`SouffleDatabase.meetings`, `SQLiteConnection.prepared`), only to count, delete all and purge; confirmation with the count. "Ce qui part en ligne": "Réunions : pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes." "Ce qui reste sur ce Mac": "Vos réunions : transcription et notes, jusqu'à ce que vous les supprimiez<ou : pendant N jours>. Aucun enregistrement audio n'est gardé."
+- [x] Retention purge (`RetentionPolicy.expired` → `MeetingStore.delete`): `RetentionPolicy.purge(_:now:)` returns `PurgeResult` (tested on both stores), at launch, every 24 h and when the setting changes; with the flag off it keeps running while meetings remain (`PurgeResult.purgeAgain`, tested), so turning the Notetaker off never keeps them forever; with the flag off and nothing stored, launch costs one read. Lead's decision (2026-12-12): a shorter retention that would delete meetings asks first, « Supprimer 3 réunions de plus de 30 jours ? », « Annuler » keeps the previous duration; nothing affected, nothing asked.
 States: permission card: not yet asked / works (a recording with sound) / looks blocked (silent capture detected), with the button to open Réglages Système.
 Verification: `make test`; `--render-screens` images of Réglages and Confidentialité, flag on and off, reviewed; **Mathis**: retention set to 1 day, an old meeting faked with `sqlite3 … "update meetings set started_at_ms = …"`, relaunch: the meeting is gone and listed in `deleted_meetings`.
+
+## Live checks for Mathis
+Everything Claude could not run, grouped so that one sitting covers one area. Build once with
+`cd apps/macos && ./scripts/bundle.sh`. Each check comes from a phase's verification; the hypothesis it settles moves
+to "validated" or into "Tried and failed".
+
+**1. Capture probe (Phase 3), before anything else.** The flag can stay off.
+- [ ] `tccutil reset AudioCapture com.cr0wer35.souffle` (service name to confirm), then `open -W -n dist/Souffle.app --args --probe-meeting-audio 30 /tmp/probe` during a YouTube video and your voice: one prompt naming Souffle; `system.wav` has the video, `mic.wav` your voice; `probe.json`: `system.zeroChunkShare` under 0.05, `secondMicrophone.firstCaptureChunksDuringOverlap` above 0.
+- [ ] Same run after denying in Réglages Système: `zeroChunkShare` close to 1, `silentWhileAudioPlays` in `system.failures`. Grant again.
+- [ ] Same run with nothing playing for 30 s: `system.failures` empty.
+- [ ] `log show --last 5m --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "audio"'`: "Souffle excluded: true", the tap format, "first input has N buffers" matching it.
+- [ ] Same run during a Meet in Chrome and a Teams call (the other side in `system.wav`), with AirPods connected mid-run ("default output changed, remounting"; no AirPods microphone in `system.wav`), and on speakers without headphones (the other side heard in `mic.wav` means echo: it decides the Phase 4 echo filter box).
+- [ ] `open -W -n dist/Souffle.app --args --print-call-signals 60 /tmp/signals.txt` during a Meet in Chrome, Safari and Arc, a Zoom, a Teams call and a Huddle, muted and unmuted, switching tabs: the verdict follows the call, microphone use does not flicker on mute, Safari shows as `com.apple.Safari`, no title or URL in the file; no prompt from this mode on a fresh TCC state.
+
+**2. Turning the Notetaker on (Phase 8).**
+- [ ] Réglages › Réunions (expérimental) › « Prendre des notes des réunions »: no prompt; the Réunions tab and the menu item « Enregistrer une réunion » appear without a relaunch; the « Son du Mac » card says macOS will ask at the first recording.
+
+**3. Recording (Phase 4).**
+- [ ] First recording from the menu bar: the macOS system-audio prompt appears now, not before.
+- [ ] A 10-minute call: `sqlite3 ~/Library/Application\ Support/Souffle/souffle.db "select status, count(*) from meetings group by status; select source, count(*) from segments group by source;"` shows one `recording` meeting and growing counts for both sources; after « Arrêter », `transcribed`; the last sentence before « Arrêter » is in the transcript.
+- [ ] A 1-minute pause during it: counts frozen, timer stopped then resumed, the pause in `select source, kind, end_ms - start_ms from gaps`.
+- [ ] The tab: hover shows the buttons, the first click lands on « Pause » without Souffle taking focus, it shows over a full-screen app, its position survives a relaunch.
+- [ ] AirPods connected mid-call: log "Capture <source> restarted after N ms without audio", one `connection` gap of about that length.
+- [ ] fn dictation during the recording works, and its words show as « Moi » in the meeting.
+- [ ] Force-quit during a second recording, relaunch: `interrupted`, segments kept.
+- [ ] `log show --last 15m --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "meetings"'`: states and counts, never a word of the meeting.
+- [ ] A real call with 2 to 4 French speakers: the voices are told apart usably.
+- [ ] One 60-minute run: the session holds, no gap other than real network cuts.
+- [ ] Afterwards the card says « Son du Mac autorisé »; after denying and recording again with sound playing, « Son du Mac bloqué ? », and « Ouvrir Réglages Système » opens the system-audio list (anchor to confirm; otherwise the Confidentialité et sécurité pane).
+
+**4. Notes (Phase 6).**
+- [ ] The 10-minute meeting gets notes on its own after « Arrêter », then the « Compte rendu prêt » card; « Ouvrir » opens it.
+- [ ] « Régénérer » on the 60-minute meeting: notes in under 60 s (`notes=<ms>` in the `meetings` log); a decision's time highlights its passage; a renamed voice and title survive « Régénérer ».
+
+**5. Call detection (Phase 7).**
+- [ ] A Meet in Chrome, a Zoom, a Teams call and a Huddle each bring the offer within 5 s; « Pas cette fois » does not bring it back for that call; a YouTube video or a voice memo brings nothing.
+- [ ] Switching tabs during a recorded Meet does not stop it; hanging up stops it within 35 s.
+- [ ] The `meetings` log shows `offer platform=meet` and nothing else about the call.
+- [ ] « Copier un message pour prévenir » copies the consent text (to be reviewed by a lawyer before release).
+
+**6. Privacy, retention, turning off (Phase 8).**
+- [ ] Retention 90 days, one meeting aged 40 days (`sqlite3 … "update meetings set started_at_ms = <ms 40 days ago> where id = '<id>'"`), then 30 days: « Supprimer 1 réunion de plus de 30 jours ? »; « Annuler » keeps 90 days and the meeting; confirming deletes it, listed in `deleted_meetings`.
+- [ ] Retention 30 days, a meeting aged 40 days, relaunch: gone at launch, listed in `deleted_meetings`.
+- [ ] Turn the Notetaker off: the tab, the call offer and the menu item disappear without a relaunch; Confidentialité still shows « Vos réunions » and « Supprimer toutes les réunions » with the count; a meeting aged past the retention, relaunch with the flag off: it is purged.
+- [ ] « Supprimer toutes les réunions »: the confirmation names the count; afterwards the block disappears (flag off) and `select count(*) from meetings` is 0.
+- [ ] If a macOS 14.4 Mac is at hand: the FTS5 `secure-delete` behaviour of the store holds with that system SQLite (Phase 2 hypothesis).
 
 ## Out of scope
 - Calendar integration: needs Calendar permission and a design of its own.

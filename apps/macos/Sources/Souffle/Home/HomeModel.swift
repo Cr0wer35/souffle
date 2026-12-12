@@ -64,8 +64,9 @@ final class HomeModel {
     var meetingRetention = Preferences.meetingRetention
     /// Relu à chaque affichage des Réglages : les enregistrements le mettent à jour (aucune API ne le donne, T2).
     var systemAudioAccess = Preferences.systemAudioAccess
+    /// Les réunions gardées, Notetaker allumé ou non (Confidentialité, durée de conservation).
+    let storedMeetings: StoredMeetings
     @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
-    @ObservationIgnored var onRetentionChange: () -> Void = {}
     let keys: APIKeysForm
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
@@ -121,11 +122,13 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel? = nil) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel? = nil,
+         storedMeetings: StoredMeetings = .preview(count: 0)) {
         self.history = history
         self.progress = progress
         self.keys = keys
         self.meetings = meetings
+        self.storedMeetings = storedMeetings
     }
 
     func setNotetaker(_ enabled: Bool) {
@@ -134,10 +137,16 @@ final class HomeModel {
         onNotetakerToggle(enabled)
     }
 
+    /// Une durée plus courte qui supprimerait des réunions attend la confirmation (`storedMeetings.pendingRetention`).
     func setMeetingRetention(_ retention: RetentionPolicy) {
+        Task { await storedMeetings.choose(retention) { [weak self] in self?.applyMeetingRetention($0) } }
+    }
+
+    func applyMeetingRetention(_ retention: RetentionPolicy) {
+        storedMeetings.pendingRetention = nil
         meetingRetention = retention
         Preferences.meetingRetention = retention
-        onRetentionChange()
+        storedMeetings.keepPurging()
     }
 
     /// Onglets du haut de la barre latérale : Réunions seulement quand le Notetaker est allumé.
