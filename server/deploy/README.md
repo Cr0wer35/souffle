@@ -9,10 +9,19 @@ Everything runs from `server/deploy/` with Docker Compose: `postgres`, `api` and
 | What | Where |
 |---|---|
 | Domain pointing at the VPS (A/AAAA records), ports 80 and 443 open | DNS, firewall |
-| ElevenLabs, Anthropic and Brevo keys | One file each in `/etc/souffle/secrets/` (`elevenlabs.key`, `anthropic.key`, `brevo.key`), owner root, `chmod 600`, never in the repo |
+| ElevenLabs, Anthropic and Brevo keys | One file each in `/etc/souffle/secrets/` (`elevenlabs.key`, `anthropic.key`, `brevo.key`), readable only by the container's user (uid 10001), never in the repo |
 | Everything else | `server/deploy/.env`, untracked (`chmod 600`), next to `compose.yaml` |
 
-The key files are mounted read-only in the api container at `/run/secrets/souffle/`. `.env`:
+The key files are mounted read-only in the api container at `/run/secrets/souffle/`. The api runs as uid 10001, not
+root: a file owned by root in `600` is unreadable there and the api refuses to start (checked 2026-12-12).
+
+```sh
+install -d -m 700 -o 10001 -g 10001 /etc/souffle/secrets
+# write the three files, then:
+chown 10001:10001 /etc/souffle/secrets/*.key && chmod 400 /etc/souffle/secrets/*.key
+```
+
+`.env`:
 
 ```sh
 SOUFFLE_API_TAG=<git short hash, set at each update>
@@ -109,7 +118,9 @@ of which 23.10 $ at ElevenLabs and 7.50 $ at Anthropic. On top of the text budge
 calls past it per day (about 4.60 $ each day in the extreme case of maximal requests).
 
 - **Anthropic**: a monthly spend limit on the workspace whose key the server uses (Console, workspace limits; the
-  exact menu is to verify in the console). Suggested: 7.50 $ × the trials expected in the month, plus a margin.
+  exact menu is to verify in the console). Suggested: 7.50 $ × the trials expected in the month, plus a margin. The
+  margin is what the 2 calls past the budget allow: about 70 $ per trial (15 × 4.60 $) for an account that sends
+  maximal requests on purpose every day, nothing for normal use.
 - **ElevenLabs**: a usage alert on the account (the setting's place is to verify in the console). Suggested:
   23.10 $ × the trials expected in the month.
 
