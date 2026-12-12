@@ -21,6 +21,11 @@ public struct TranscriptSegment: Codable, Equatable, Sendable {
         self.endMs = endMs
         self.text = text
     }
+
+    /// Mots du segment : la règle de compte commune à tous les stockages.
+    public var wordCount: Int {
+        text.split(whereSeparator: \.isWhitespace).count
+    }
 }
 
 /// Une prise de parole : segments consécutifs du même locuteur, réunis.

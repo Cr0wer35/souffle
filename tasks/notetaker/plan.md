@@ -103,7 +103,7 @@ Interfaces: `SQLiteMeetingStore(fileURL: URL)` conforming to `MeetingStore`. Sch
 `segments_fts` and `notes_fts` (FTS5, `unicode61 remove_diacritics 2`, `secure-delete` on).
 `PRAGMA secure_delete = ON`, WAL; `delete` removes the rows and FTS entries, inserts into `deleted_meetings`, then `wal_checkpoint(TRUNCATE)` (T15).
 - [x] Schema v1 and migration runner.
-- [ ] Save, append, mark interrupted, load, list (newest first), search.
+- [x] Save, append, mark interrupted, load, list (newest first), search.
 - [ ] Delete one, delete all.
 Verification: `cd apps/macos && ./scripts/test.sh --filter SQLiteMeetingStore` on a temporary file: save 3 meetings, search a word with and without accent, append segments then close without `stop` and reopen (`markInterruptedRecordings` returns 1, segments present), delete one, reopen: no row, no FTS hit, one `deleted_meetings` row, and the raw bytes of `meetings.sqlite` and `-wal` no longer contain a marker word of the deleted meeting.
 
