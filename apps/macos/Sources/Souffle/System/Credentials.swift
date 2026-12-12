@@ -22,8 +22,9 @@ enum Credentials {
     private static let bundleAccount = "api-keys"
     private static var cache: APIKeyBundle?
 
+    /// Les deux clés API sont là. La session du compte n'y compte pas.
     static var isComplete: Bool {
-        Key.allCases.allSatisfy { !(get($0) ?? "").isEmpty }
+        loaded()?.hasValues(for: Key.allCases.map(\.rawValue)) ?? false
     }
 
     static func preload() {
@@ -43,11 +44,30 @@ enum Credentials {
     /// existantes n'ont pas pu être lues : l'appelant doit alors le dire.
     @discardableResult
     static func set(_ value: String, for key: Key) -> Bool {
+        store(key.rawValue) { $0.setting(value, for: key.rawValue) }
+    }
+
+    // MARK: - Session du compte Souffle
+
+    /// Jeton de session du compte, dans le même élément que les clés : aucune nouvelle demande macOS.
+    /// Hors de `Key` : ni `isComplete` ni la migration des anciens éléments ne le voient.
+    static var session: String? {
+        loaded()?.session
+    }
+
+    /// Enregistre la session (ou la retire avec `nil`). Renvoie false comme `set` : Trousseau refusé ou illisible.
+    @discardableResult
+    static func setSession(_ token: String?) -> Bool {
+        store(APIKeyBundle.sessionName) { $0.settingSession(token) }
+    }
+
+    /// Réécrit le paquet entier à partir de celui déjà lu : jamais d'écriture tant qu'il n'a pas pu être lu.
+    private static func store(_ name: String, _ change: (APIKeyBundle) -> APIKeyBundle) -> Bool {
         guard let current = loaded() else { return false }
-        let updated = current.setting(value, for: key.rawValue)
+        let updated = change(current)
         let status = write(updated.data, account: bundleAccount)
         guard status == errSecSuccess else {
-            Log.credentials.error("Keychain write failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
+            Log.credentials.error("Keychain write failed for \(name, privacy: .public): OSStatus \(status, privacy: .public)")
             return false
         }
         cache = updated
