@@ -33,40 +33,60 @@ struct CorrectionApplyTests {
         #expect(!block.isUnchanged(in: snapshot("bosse\u{0301}", start: 0)))
     }
 
-    @Test("A replacement is seen once the field has the new length and the replacement at its place")
+    /// La remise du curseur après Cmd+V, sur « bossé » → « bosser », curseur d'avant en fin de paragraphe (40 → 41).
+    private static let before = "Je suis en train de bossé sur le projet."
+    private static let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
+
+    private func step(_ value: String, _ selection: Range<Int>?, cursorAfter: Int = 41, focusMovedAway: Bool = false,
+                      edit: TextEdit = Self.edit, original: String = "bossé",
+                      lengthBefore: Int = 40) -> ApplyCancelRule.RestoreStep {
+        ApplyCancelRule.restoreStep(edit, original: original, cursorAfter: cursorAfter, value: value,
+                                    selection: selection, fieldLengthBefore: lengthBefore, focusMovedAway: focusMovedAway)
+    }
+
+    @Test("Before the paste reaches the field: wait; once there with the caret behind it: put the cursor back")
     func applied() {
-        let before = "Je suis en train de bossé sur le projet."
-        let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
-        #expect(edit.cursorAfterPaste(41, in: before, selection: 20..<25, fieldLengthBefore: before.utf16.count) == nil)
-        let after = "Je suis en train de bosser sur le projet."
-        #expect(edit.cursorAfterPaste(41, in: after, selection: 26..<26, fieldLengthBefore: before.utf16.count) == 41)
+        #expect(step(Self.before, 20..<25) == .wait)
+        #expect(step("Je suis en train de bosser sur le projet.", 26..<26) == .put(41))
+        // L'app ne répond pas sur la sélection : on attend.
+        #expect(step("Je suis en train de bosser sur le projet.", nil) == .wait)
     }
 
     @Test("A same-length or shortening replacement is not mistaken for done before the paste")
     func notYetApplied() {
-        let sameLength = "Bon ben la je"
         let accent = TextEdit(utf16Range: 8..<10, replacement: "là")
-        #expect(accent.cursorAfterPaste(13, in: sameLength, selection: 8..<10, fieldLengthBefore: 13) == nil)
-        #expect(accent.cursorAfterPaste(13, in: "Bon ben là je", selection: 10..<10, fieldLengthBefore: 13) == 13)
-        // « de de » → « de » : avant le collage, « de » est déjà là, suivi de trois unités ; la plage encore
-        // sélectionnée dit que rien n'a été collé.
-        let doubled = "train de de bosser"
+        #expect(step("Bon ben la je", 8..<10, cursorAfter: 13, edit: accent, original: "la", lengthBefore: 13) == .wait)
+        #expect(step("Bon ben là je", 10..<10, cursorAfter: 13, edit: accent, original: "la", lengthBefore: 13) == .put(13))
+        // « de de » → « de » : avant le collage, « de » est déjà là ; le texte d'origine encore en place dit d'attendre.
         let removal = TextEdit(utf16Range: 6..<11, replacement: "de")
-        #expect(removal.cursorAfterPaste(18, in: doubled, selection: 6..<11, fieldLengthBefore: 18) == nil)
-        #expect(removal.cursorAfterPaste(15, in: "train de bosser", selection: 8..<8, fieldLengthBefore: 18) == 15)
+        #expect(step("train de de bosser", 6..<11, cursorAfter: 15, edit: removal, original: "de de", lengthBefore: 18) == .wait)
+        #expect(step("train de bosser", 8..<8, cursorAfter: 15, edit: removal, original: "de de", lengthBefore: 18) == .put(15))
     }
 
     @Test("Keys typed right after the paste: the cursor still goes back, shifted by what they wrote")
     func typedAfterPaste() {
-        let before = "Je suis en train de bossé sur le projet."
-        let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
-        // « x » tapé après Cmd+V tombe en fin de remplacement ; le curseur était en fin de paragraphe.
         let typed = "Je suis en train de bosserx sur le projet."
-        #expect(edit.cursorAfterPaste(41, in: typed, selection: 27..<27, fieldLengthBefore: 40) == 42)
+        #expect(step(typed, 27..<27) == .put(42))
         // Le curseur d'avant était avant la plage : il ne bouge pas.
-        #expect(edit.cursorAfterPaste(3, in: typed, selection: 27..<27, fieldLengthBefore: 40) == 3)
-        // Le texte en plus n'est pas juste derrière le collage (curseur ailleurs) : on ne sait pas, on ne touche à rien.
-        #expect(edit.cursorAfterPaste(41, in: typed, selection: 40..<40, fieldLengthBefore: 40) == nil)
+        #expect(step(typed, 27..<27, cursorAfter: 3) == .put(3))
+    }
+
+    @Test("The caret already moved in the field (a click): it is not put back, with or without text typed")
+    func caretMoved() {
+        #expect(step("Je suis en train de bosser sur le projet.", 5..<5) == .leave(.caretMoved))
+        #expect(step("Je suis en train de bosserx sur le projet.", 40..<40) == .leave(.caretMoved))
+    }
+
+    @Test("A Backspace right after the paste: nothing is written, and the reason says so")
+    func editedAfterPaste() {
+        #expect(step("Je suis en train de bosse sur le projet.", 25..<25) == .leave(.edited))
+        #expect(ApplyCancelRule.RestoreStep.Leave.edited.rawValue == "edited after paste")
+    }
+
+    @Test("Focus left the field read (Tab, click, password field): nothing is written, whatever the field shows")
+    func focusMoved() {
+        #expect(step("Je suis en train de bosser sur le projet.", 26..<26, focusMovedAway: true) == .leave(.focusMoved))
+        #expect(step(Self.before, 20..<25, focusMovedAway: true) == .leave(.focusMoved))
     }
 
     @Test("Cancelled after selecting: the span still selected → caret back where it was, shifted if after the span")

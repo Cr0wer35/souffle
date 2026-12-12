@@ -15,13 +15,13 @@ struct ApplyCancelTests {
         #expect(ApplyCancelRule.plainTabReachedApp(at: 1.0, swallowable: true, armedUntil: 0))
     }
 
-    @Test("Right before Cmd+V: paste only into the field that was read, neither secure nor under secure input")
+    @Test("Before Cmd+V and before every selection write: only into the field that was read, neither secure nor under secure input")
     func beforePaste() {
-        #expect(!ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: nil, secureInput: false))
-        #expect(!ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: "AXTextArea", secureInput: false))
-        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: false, subrole: nil, secureInput: false))
-        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: "AXSecureTextField", secureInput: false))
-        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: nil, secureInput: true))
+        #expect(!ApplyCancelRule.cancelsWrite(focusIsReadField: true, subrole: nil, secureInput: false))
+        #expect(!ApplyCancelRule.cancelsWrite(focusIsReadField: true, subrole: "AXTextArea", secureInput: false))
+        #expect(ApplyCancelRule.cancelsWrite(focusIsReadField: false, subrole: nil, secureInput: false))
+        #expect(ApplyCancelRule.cancelsWrite(focusIsReadField: true, subrole: "AXSecureTextField", secureInput: false))
+        #expect(ApplyCancelRule.cancelsWrite(focusIsReadField: true, subrole: nil, secureInput: true))
     }
 
     @Test("applying (Tab accept) × the swallowed Tab's own copy → nothing; × a new Tab → cancel, no replay")
@@ -93,8 +93,17 @@ struct ApplyCancelTests {
     func oneTimestamp() {
         var machine = Machine()
         _ = machine.keystroke(at: 0)
-        _ = machine.plainTab(at: 0.5, swallowable: false)
+        _ = machine.escape(at: 0.5)
         #expect(machine.tick(at: 1.0).isEmpty)
         #expect(machine.tick(at: 1.3) == [.readField(token: 1)])
+    }
+
+    @Test("A Tab that reaches the app moves on: no read starts in the field it lands in")
+    func tabStartsNoRead() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        _ = machine.plainTab(at: 0.5, swallowable: false)
+        #expect(!machine.needsTick)
+        #expect(machine.tick(at: 2).isEmpty)
     }
 }

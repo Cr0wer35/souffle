@@ -286,11 +286,12 @@ struct EditableField: @unchecked Sendable {
         FocusedTextReader.selectedRange(element).map { $0.location..<($0.location + $0.length) }
     }
 
-    /// Juste avant de coller : le focus a-t-il quitté ce champ, ou est-il passé dans un champ mot de passe ou sous
-    /// saisie sécurisée ? (`ApplyCancelRule`). Un élément qui ne répond pas compte comme parti.
+    /// Avant de coller et avant chaque écriture de sélection : le focus a-t-il quitté ce champ, ou est-il passé dans un
+    /// champ mot de passe ou sous saisie sécurisée ? (`ApplyCancelRule.cancelsWrite`). Un élément qui ne répond pas
+    /// compte comme parti.
     func focusMovedAway() -> Bool {
         let focused = FocusedTextReader.focusedElement(pid: FocusedTextReader.processID(of: element))
-        return ApplyCancelRule.cancelsBeforePaste(
+        return ApplyCancelRule.cancelsWrite(
             focusIsReadField: focused.map { CFEqual($0, element) } ?? false,
             subrole: focused.flatMap { FocusedTextReader.stringAttribute($0, kAXSubroleAttribute) },
             secureInput: IsSecureEventInputEnabled()

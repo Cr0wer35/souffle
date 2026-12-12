@@ -316,7 +316,7 @@ struct LiveCorrectionMachineTests {
         #expect(machine.suspend() == [.hide, .disarm])
     }
 
-    @Test("After resume, the first read is a baseline: dictated text is never sent")
+    @Test("After resume, the first read is a baseline: a dictation alone never triggers a request")
     func resumeBaseline() {
         var machine = Machine()
         _ = machine.suspend()

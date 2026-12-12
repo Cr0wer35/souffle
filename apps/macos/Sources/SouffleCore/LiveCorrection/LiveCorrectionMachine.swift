@@ -247,14 +247,15 @@ public struct LiveCorrectionMachine: Sendable {
         return [.disarm, .hide] + apply(suggestion, swallowedAt: swallowedAt)
     }
 
-    /// Un Tab simple vu par l'observateur passif. S'il a atteint l'app (le tap ne l'a pas avalé), c'est une touche
-    /// comme une autre : elle annule une application en cours et la suggestion montrée. `swallowable` : un tap existe
-    /// et ce n'est pas une répétition.
+    /// Un Tab simple vu par l'observateur passif. S'il a atteint l'app (le tap ne l'a pas avalé), il a pu changer de
+    /// champ : il annule une application en cours et la suggestion montrée, comme un changement de focus, sans lancer
+    /// de lecture dans le champ d'arrivée. `swallowable` : un tap existe et ce n'est pas une répétition.
     public mutating func plainTab(at time: Double, swallowable: Bool) -> [Action] {
         guard ApplyCancelRule.plainTabReachedApp(at: time, swallowable: swallowable, armedUntil: armedUntil) else {
             return []
         }
-        return keystroke(at: time)
+        lastKeyAt = max(lastKeyAt ?? time, time)
+        return focusChanged()
     }
 
     /// Échap : pendant une suggestion ou sa demande, on n'en veut pas pour ce paragraphe ; ailleurs (lecture,

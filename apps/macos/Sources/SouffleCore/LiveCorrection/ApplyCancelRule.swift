@@ -8,9 +8,46 @@ public enum ApplyCancelRule {
         !swallowable || time >= armedUntil
     }
 
-    /// Juste avant Cmd+V : annuler si le champ qui a le focus n'est plus celui qui a été lu, s'il est un champ mot de
-    /// passe ou de recherche, ou si la saisie sécurisée est active.
-    public static func cancelsBeforePaste(focusIsReadField: Bool, subrole: String?, secureInput: Bool) -> Bool {
+    /// Avant Cmd+V et avant chaque écriture de sélection après la lecture : ne rien écrire si le champ qui a le focus
+    /// n'est plus celui qui a été lu, s'il est un champ mot de passe ou de recherche, ou si la saisie sécurisée est
+    /// active. Une sélection écrite dans le champ quitté pourrait y ramener le focus, et le mot de passe tapé ensuite.
+    public static func cancelsWrite(focusIsReadField: Bool, subrole: String?, secureInput: Bool) -> Bool {
         !focusIsReadField || secureInput || subrole.map(FocusedFieldRule.excludedSubroles.contains) ?? false
+    }
+
+    /// Après Cmd+V, à chaque relevé du champ : que faire du curseur.
+    public enum RestoreStep: Equatable, Sendable {
+        /// Le collage n'est pas encore dans le champ (le texte tapé y est encore), ou l'app ne répond pas.
+        case wait
+        /// Le remettre ici.
+        case put(Int)
+        /// Ne rien écrire.
+        case leave(Leave)
+
+        public enum Leave: String, Sendable {
+            case focusMoved = "focus moved"
+            /// Le curseur n'est plus juste derrière le collage (un clic) : il reste où l'utilisateur l'a mis.
+            case caretMoved = "caret moved"
+            /// Ni le texte d'avant ni le collage suivi de ce qui a été tapé : effacé ou modifié (Retour arrière).
+            case edited = "edited after paste"
+        }
+    }
+
+    /// `original` : le texte tapé de la plage, avant le collage. `cursorAfter` : où remettre le curseur, calculé avant.
+    /// Le collage se reconnaît au remplacement à sa place, suivi de ce qui a été tapé juste après (`typed` unités, le
+    /// curseur juste derrière) ; le texte seul ne suffit pas (« de de » → « de » : « de » y est déjà avant).
+    public static func restoreStep(_ edit: TextEdit, original: String, cursorAfter: Int, value: String,
+                                   selection: Range<Int>?, fieldLengthBefore: Int, focusMovedAway: Bool) -> RestoreStep {
+        if focusMovedAway { return .leave(.focusMoved) }
+        let units = value.utf16
+        let start = edit.utf16Range.lowerBound
+        func holds(_ text: String) -> Bool { units.dropFirst(start).prefix(text.utf16.count).elementsEqual(text.utf16) }
+        if units.count == fieldLengthBefore, holds(original) { return .wait }
+        let typed = units.count - (fieldLengthBefore - edit.utf16Range.count + edit.replacement.utf16.count)
+        guard typed >= 0, holds(edit.replacement) else { return .leave(.edited) }
+        guard let selection else { return .wait }
+        let end = start + edit.replacement.utf16.count
+        guard selection == (end + typed)..<(end + typed) else { return .leave(.caretMoved) }
+        return .put(cursorAfter >= end ? cursorAfter + typed : cursorAfter)
     }
 }
