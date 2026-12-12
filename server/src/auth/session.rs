@@ -1,13 +1,12 @@
 //! Opaque sessions: a random token given to the app, its SHA-256 in the database.
 //! Signing out deletes the row; nothing else is revoked.
 
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRef, FromRequestParts};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::AuthState;
 use super::error::AuthError;
 use super::secret;
 
@@ -45,10 +44,14 @@ pub struct SignedIn {
     pub token: String,
 }
 
-impl FromRequestParts<AuthState> for SignedIn {
+impl<S> FromRequestParts<S> for SignedIn
+where
+    PgPool: FromRef<S>,
+    S: Send + Sync,
+{
     type Rejection = AuthError;
 
-    async fn from_request_parts(parts: &mut Parts, state: &AuthState) -> Result<Self, Self::Rejection> {
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let token = parts
             .headers
             .get(AUTHORIZATION)
@@ -61,9 +64,11 @@ impl FromRequestParts<AuthState> for SignedIn {
             "UPDATE sessions SET last_seen_at = now() WHERE token_hash = $1 RETURNING account_id",
             secret::digest(&token)
         )
-        .fetch_optional(&state.pool)
+        .fetch_optional(&PgPool::from_ref(state))
         .await?
         .ok_or(AuthError::SignedOut)?;
+        // Le journal de la requête porte l'id du compte, jamais l'e-mail.
+        tracing::Span::current().record("account_id", tracing::field::display(account_id));
         Ok(Self { account_id, token })
     }
 }

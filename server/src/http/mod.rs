@@ -2,6 +2,7 @@
 
 pub mod client_ip;
 pub mod error;
+pub mod request_log;
 pub mod version;
 
 #[cfg(test)]
@@ -10,25 +11,30 @@ mod tests;
 use std::sync::Arc;
 
 use axum::Router;
-use axum::http::Request;
 use axum::middleware::from_fn_with_state;
+use axum::routing::get;
 use tower_http::trace::TraceLayer;
-use tracing::Span;
 
 use crate::auth::AuthState;
 use crate::auth::routes as auth_routes;
+use crate::relay::RelayState;
+use crate::relay::routes as relay_routes;
 use version::AppVersion;
 
-pub fn router(auth: AuthState, minimum_version: AppVersion, trust_forwarded_for: bool) -> Router {
-    let v1 = auth_routes::api(auth).layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum));
+pub fn router(auth: AuthState, relay: RelayState, minimum_version: AppVersion, trust_forwarded_for: bool) -> Router {
+    let v1 = auth_routes::api(auth)
+        .merge(relay_routes::api(relay))
+        .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum));
+    let trace = TraceLayer::new_for_http()
+        .make_span_with(request_log::span)
+        .on_request(())
+        .on_response(request_log::response)
+        .on_failure(());
+    // `/health` and `/auth/open` sit outside `/v1`: no version, no session.
     Router::new()
         .nest("/v1", v1)
         .merge(auth_routes::pages())
+        .route("/health", get(|| async { "ok" }))
         .layer(from_fn_with_state(trust_forwarded_for, client_ip::attach))
-        .layer(TraceLayer::new_for_http().make_span_with(request_span))
-}
-
-/// Method and path only: the query string carries sign-in tokens (`/auth/open?token=…`).
-fn request_span<B>(request: &Request<B>) -> Span {
-    tracing::info_span!("request", method = %request.method(), path = %request.uri().path())
+        .layer(trace)
 }

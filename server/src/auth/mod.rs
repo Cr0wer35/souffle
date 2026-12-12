@@ -15,6 +15,7 @@ mod tests;
 
 use std::sync::Arc;
 
+use axum::extract::FromRef;
 use sqlx::PgPool;
 
 use crate::email::Mailer;
@@ -27,4 +28,10 @@ pub struct AuthState {
     /// Base of the link written in the e-mail, without a trailing slash.
     pub public_url: Arc<str>,
     pub limits: Arc<SignInLimits>,
+}
+
+impl FromRef<AuthState> for PgPool {
+    fn from_ref(state: &AuthState) -> Self {
+        state.pool.clone()
+    }
 }

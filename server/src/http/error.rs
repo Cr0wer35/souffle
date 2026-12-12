@@ -7,6 +7,7 @@ use axum::response::{IntoResponse, Response};
 use serde::Serialize;
 
 use crate::auth::error::AuthError;
+use crate::relay::error::RelayError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorCode {
@@ -61,6 +62,22 @@ impl ApiError {
             message: message.into(),
         }
     }
+
+    /// Internal and provider failures keep their detail in the log (no address, token, code or text in it),
+    /// and give the client a generic message.
+    fn logged(code: ErrorCode, error: &dyn std::fmt::Display) -> Self {
+        match code {
+            ErrorCode::Internal => {
+                tracing::error!(error = %error, "request failed");
+                Self::new(code, "internal error")
+            }
+            ErrorCode::UpstreamUnavailable => {
+                tracing::warn!(error = %error, "provider unavailable");
+                Self::new(code, "a service Souffle relies on is unavailable")
+            }
+            _ => Self::new(code, error.to_string()),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -91,21 +108,28 @@ impl From<AuthError> for ApiError {
             AuthError::MailUnavailable(_) => ErrorCode::UpstreamUnavailable,
             AuthError::Database(_) => ErrorCode::Internal,
         };
-        if !matches!(code, ErrorCode::Internal | ErrorCode::UpstreamUnavailable) {
-            return Self::new(code, error.to_string());
-        }
-        // Le détail reste dans le journal (ni adresse, ni jeton, ni code), pas dans la réponse.
-        tracing::error!(error = %error, "request failed");
-        let message = if code == ErrorCode::Internal {
-            "internal error"
-        } else {
-            "the e-mail service is unavailable"
-        };
-        Self::new(code, message)
+        Self::logged(code, &error)
     }
 }
 
 impl IntoResponse for AuthError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<RelayError> for ApiError {
+    fn from(error: RelayError) -> Self {
+        let code = match &error {
+            RelayError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+            RelayError::UpstreamUnavailable(_) => ErrorCode::UpstreamUnavailable,
+            RelayError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for RelayError {
     fn into_response(self) -> Response {
         ApiError::from(self).into_response()
     }

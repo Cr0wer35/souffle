@@ -5,6 +5,8 @@ mod config;
 mod db;
 mod email;
 mod http;
+mod relay;
+mod usage;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -16,6 +18,9 @@ use email::Mailer;
 use email::brevo::BrevoMailer;
 use email::console::ConsoleMailer;
 use http::version::AppVersion;
+use relay::RelayState;
+use relay::anthropic::Anthropic;
+use relay::elevenlabs::ElevenLabs;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -29,6 +34,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let pool = db::connect(&config.database_url).await?;
     db::migrate(&pool).await?;
 
+    let relay = RelayState {
+        pool: pool.clone(),
+        elevenlabs: Arc::new(ElevenLabs::new(
+            config.elevenlabs.base_url,
+            upstream_key("ElevenLabs", config.elevenlabs.api_key),
+        )?),
+        anthropic: Arc::new(Anthropic::new(
+            config.anthropic.base_url,
+            upstream_key("Anthropic", config.anthropic.api_key),
+        )?),
+    };
     let auth = AuthState {
         pool,
         mailer: mailer(config.mailer)?,
@@ -38,7 +54,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             config.links_per_ip_per_hour,
         )),
     };
-    let app = http::router(auth, minimum_version, config.trust_forwarded_for);
+    let app = http::router(auth, relay, minimum_version, config.trust_forwarded_for);
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(address = %config.bind_addr, "listening");
@@ -60,6 +76,14 @@ fn mailer(config: MailerConfig) -> Result<Arc<dyn Mailer>, reqwest::Error> {
             sender_name,
         } => Ok(Arc::new(BrevoMailer::new(api_key, sender_email, sender_name)?)),
     }
+}
+
+/// A missing key does not stop the server: its routes answer `upstream_unavailable`.
+fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
+    if key.is_none() {
+        tracing::warn!(provider, "no API key: its relay routes answer upstream_unavailable");
+    }
+    key
 }
 
 async fn shutdown_signal() {

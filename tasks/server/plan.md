@@ -160,9 +160,11 @@ Interfaces:
       code field, signed-in state, « Se déconnecter », « Supprimer mon compte » with confirmation).
 States: sending: button busy; sent: « Un lien vient de partir vers … » and the code field; error: the French message
 under the field; signed in: the e-mail and « Se déconnecter ».
-Verification: `cd server && cargo test` passes (sign-in rules included); `docker compose -f server/deploy/compose.yaml
-up` then, in the app built against `http://localhost:8080`, enter an e-mail, open the link printed by the console
-mailer: Réglages › Compte shows the e-mail; signing out removes it, and the old session gets 401 on `GET /v1/me`.
+Verification: `cd server && cargo test` passes (sign-in rules included); `SOUFFLE_API_PORT=18080
+SOUFFLE_PUBLIC_URL=http://localhost:18080 docker compose -f server/deploy/compose.yaml up` then, in the app built against
+`http://localhost:18080`, enter an e-mail, open the link printed by the console mailer: Réglages › Compte shows the
+e-mail; signing out removes it, and the old session gets 401 on `GET /v1/me`. (Port 18080: 8080 is taken on Mathis's
+Mac by another project's container; the compose default stays 8080.)
 Out of scope: dictation still uses the keys; no trial logic yet (`trial_ends_at` is set at creation and only shown).
 
 ### Phase 2: signed in, you dictate without any API key
@@ -192,9 +194,9 @@ Interfaces:
 - The app maps `SouffleAPIError` (`signed_out`, `daily_limit_reached`, `trial_over`, `upgrade_required`,
   `upstream_unavailable`) to French strings; the existing `TranscriptionError.quotaReached` stays the ElevenLabs
   account case for own keys.
-- [ ] Tests first: allowlist (model, max_tokens, tools refused), token minting refused without session, usage rows
+- [x] Tests first: allowlist (model, max_tokens, tools refused), token minting refused without session, usage rows
       written without any text.
-- [ ] Server log policy: method, route, status, duration, account id; never a body (a test asserts it).
+- [x] Server log policy: method, route, status, duration, account id; never a body (a test asserts it).
 - [ ] App: every call site (dictation, command mode, live correction, meetings, notes) asks `ServiceAccess`; own keys
       win when present.
 - [ ] Measure: `relay_ms` on formatting (target under 80 ms from France) and `mint_ms` at dictation start (target

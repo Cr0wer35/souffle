@@ -1,10 +1,10 @@
 //! Configuration read once at startup from the environment.
 //! Secrets come from `NAME` or from the file named by `NAME_FILE` (Docker secrets).
+//! No `Debug` on these types: a stray `{:?}` would print the keys.
 
 use std::env;
 use std::net::SocketAddr;
 
-#[derive(Debug)]
 pub struct Config {
     pub bind_addr: SocketAddr,
     pub database_url: String,
@@ -17,9 +17,17 @@ pub struct Config {
     pub mailer: MailerConfig,
     pub links_per_email_per_hour: u32,
     pub links_per_ip_per_hour: u32,
+    pub elevenlabs: UpstreamConfig,
+    pub anthropic: UpstreamConfig,
 }
 
-#[derive(Debug)]
+/// A provider the server relays to. Without a key the server still starts; its routes answer
+/// `upstream_unavailable`.
+pub struct UpstreamConfig {
+    pub base_url: String,
+    pub api_key: Option<String>,
+}
+
 pub enum MailerConfig {
     /// Local runs: the e-mail is printed on stdout, never sent.
     Console,
@@ -54,6 +62,8 @@ impl Config {
             mailer: mailer()?,
             links_per_email_per_hour: parsed("SOUFFLE_LINKS_PER_EMAIL_PER_HOUR", "5")?,
             links_per_ip_per_hour: parsed("SOUFFLE_LINKS_PER_IP_PER_HOUR", "20")?,
+            elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
+            anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
         })
     }
 }
@@ -74,14 +84,29 @@ fn mailer() -> Result<MailerConfig, ConfigError> {
     }
 }
 
-/// `NAME` if set, otherwise the trimmed content of the file named by `NAME_FILE`.
+/// `<PREFIX>_BASE_URL` (tests point it at a local fake) and `<PREFIX>_API_KEY` or `_FILE`.
+fn upstream(prefix: &'static str, default_base_url: &str) -> Result<UpstreamConfig, ConfigError> {
+    let base_url = optional(&format!("{prefix}_BASE_URL")).unwrap_or_else(|| default_base_url.to_owned());
+    Ok(UpstreamConfig {
+        base_url: base_url.trim_end_matches('/').to_owned(),
+        api_key: optional_secret(&format!("{prefix}_API_KEY"))?,
+    })
+}
+
 fn secret(name: &'static str) -> Result<String, ConfigError> {
+    optional_secret(name)?.ok_or(ConfigError::Missing(name))
+}
+
+/// `NAME` if set, otherwise the trimmed content of the file named by `NAME_FILE`.
+fn optional_secret(name: &str) -> Result<Option<String>, ConfigError> {
     if let Some(value) = optional(name) {
-        return Ok(value);
+        return Ok(Some(value));
     }
-    let path = optional(&format!("{name}_FILE")).ok_or(ConfigError::Missing(name))?;
+    let Some(path) = optional(&format!("{name}_FILE")) else {
+        return Ok(None);
+    };
     let content = std::fs::read_to_string(&path).map_err(|err| ConfigError::Unreadable(path, err))?;
-    Ok(content.trim().to_owned())
+    Ok(Some(content.trim().to_owned()))
 }
 
 fn parsed<T: std::str::FromStr>(name: &'static str, default: &str) -> Result<T, ConfigError>
