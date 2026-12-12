@@ -61,4 +61,30 @@ struct CorrectionSpanTests {
         #expect(CorrectionSpan.index(at: CGPoint(x: 95, y: 118), in: rects) == 2)
         #expect(CorrectionSpan.index(at: CGPoint(x: 60, y: 108), in: rects) == nil)
     }
+
+    @Test("Underline rectangle: one line only, never a guess", arguments: [
+        // (span, first character, expected)
+        (CGRect(x: 10, y: 100, width: 40, height: 17), CGRect(x: 10, y: 100, width: 8, height: 17),
+         CGRect(x: 10, y: 100, width: 40, height: 17)),
+        // Le mot passe à la ligne : le rectangle couvre deux lignes, rien n'est dessiné.
+        (CGRect(x: 0, y: 100, width: 300, height: 36), CGRect(x: 260, y: 100, width: 8, height: 17), nil),
+        // L'app rend un rectangle vide ou hors de toute ligne.
+        (CGRect(x: 10, y: 100, width: 0, height: 17), CGRect(x: 10, y: 100, width: 8, height: 17), nil),
+        (CGRect(x: 10, y: 100, width: 40, height: 17), CGRect(x: 90, y: 300, width: 8, height: 17), nil),
+    ] as [(CGRect, CGRect, CGRect?)])
+    func underlineRect(span: CGRect, first: CGRect, expected: CGRect?) {
+        #expect(CorrectionSpan.underlineRect(span: span, firstCharacter: first) == expected)
+    }
+
+    @Test("Underline rectangle: nothing when AX gave nothing")
+    func underlineRectMissing() {
+        #expect(CorrectionSpan.underlineRect(span: nil, firstCharacter: CGRect(x: 0, y: 0, width: 8, height: 17)) == nil)
+        #expect(CorrectionSpan.underlineRect(span: CGRect(x: 0, y: 0, width: 8, height: 17), firstCharacter: nil) == nil)
+    }
+
+    @Test("Accessibility rectangles (top-left origin) become screen rectangles (bottom-left origin)")
+    func screenRect() {
+        let ax = CGRect(x: 100, y: 200, width: 40, height: 17)
+        #expect(CorrectionSpan.screenRect(fromAccessibility: ax, primaryScreenHeight: 1_000) == CGRect(x: 100, y: 783, width: 40, height: 17))
+    }
 }

@@ -45,6 +45,24 @@ public struct CorrectionSpan: Equatable, Sendable {
         rects.firstIndex { $0?.insetBy(dx: -2, dy: -4).contains(point) ?? false }
     }
 
+    /// Où souligner un span, d'après les rectangles que l'accessibilité donne pour lui et pour son premier caractère.
+    /// nil plutôt qu'un soulignement mal placé : rectangle absent ou vide, span sur deux lignes (plus haut que son
+    /// premier caractère), ou premier caractère hors du span.
+    public static func underlineRect(span: CGRect?, firstCharacter: CGRect?) -> CGRect? {
+        guard let span, let firstCharacter, span.width > 0, span.height > 0, firstCharacter.height > 0,
+              span.height <= firstCharacter.height * 1.5,
+              span.insetBy(dx: -1, dy: -1).contains(CGPoint(x: firstCharacter.minX, y: firstCharacter.midY)) else {
+            return nil
+        }
+        return span
+    }
+
+    /// Rectangle d'accessibilité (origine en haut à gauche de l'écran principal) en rectangle d'écran AppKit (origine
+    /// en bas à gauche).
+    public static func screenRect(fromAccessibility rect: CGRect, primaryScreenHeight: CGFloat) -> CGRect {
+        CGRect(x: rect.minX, y: primaryScreenHeight - rect.maxY, width: rect.width, height: rect.height)
+    }
+
     /// Le mot qui finit juste avant `offset` (espaces ignorés).
     private static func wordBefore(_ offset: Int, in text: NSString) -> Range<Int>? {
         var end = offset
