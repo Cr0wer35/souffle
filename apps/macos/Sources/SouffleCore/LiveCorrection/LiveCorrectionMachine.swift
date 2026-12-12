@@ -56,7 +56,8 @@ public struct LiveCorrectionMachine: Sendable {
         case typing(lastKeyAt: Double)
         case reading(token: UInt64)
         case requesting(token: UInt64, block: TextBlock, cursor: Int, since: Double)
-        case showing(Suggestion, shownAt: Double)
+        /// `onScreen` : la suggestion est visible (carte, ou soulignements placés) ; avant, rien ne l'accepte.
+        case showing(Suggestion, shownAt: Double, onScreen: Bool)
         case applying(Suggestion, swallowedAt: Double?)
         case suspended
     }
@@ -116,13 +117,13 @@ public struct LiveCorrectionMachine: Sendable {
         case .requesting(let token, _, _, let since) where time - since >= timing.requestTimeout:
             state = .idle
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, let shownAt):
+        case .showing(let suggestion, let shownAt, let onScreen):
             guard time - shownAt < timing.suggestionLifetime else {
                 settle(suggestion.block.text)
                 state = .idle
                 return [.hide, .disarm]
             }
-            return [.arm(untilSeconds: time + timing.armLease)]
+            return onScreen ? [.arm(untilSeconds: time + timing.armLease)] : []
         default:
             return []
         }
@@ -156,8 +157,17 @@ public struct LiveCorrectionMachine: Sendable {
         let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor,
                                     described: reply.changes)
         guard mode.readsAfterPause else { return apply(suggestion, swallowedAt: nil) }
-        state = .showing(suggestion, shownAt: time)
-        return [.show(suggestion), .arm(untilSeconds: time + timing.armLease)]
+        // La carte s'affiche d'un coup ; les soulignements attendent leurs rectangles (`shown`).
+        let onScreen = !mode.showsAfterPlacement
+        state = .showing(suggestion, shownAt: time, onScreen: onScreen)
+        return onScreen ? [.show(suggestion), .arm(untilSeconds: time + timing.armLease)] : [.show(suggestion)]
+    }
+
+    /// La suggestion est à l'écran (soulignements placés, ou la carte à leur place) : le tap peut s'armer.
+    public mutating func shown(token: UInt64, at time: Double) -> [Action] {
+        guard case .showing(let suggestion, let shownAt, false) = state, suggestion.token == token else { return [] }
+        state = .showing(suggestion, shownAt: shownAt, onScreen: true)
+        return [.arm(untilSeconds: time + timing.armLease)]
     }
 
     public mutating func requestFailed(token: UInt64) -> [Action] {
@@ -174,14 +184,15 @@ public struct LiveCorrectionMachine: Sendable {
             state = .reading(token: lastToken)
             return [.readField(token: lastToken)]
         }
-        guard case .showing(let suggestion, _) = state else { return replay(swallowedAt: swallowedAt) }
+        // Rien n'accepte une suggestion que l'on n'a pas vue.
+        guard case .showing(let suggestion, _, true) = state else { return replay(swallowedAt: swallowedAt) }
         return [.disarm, .hide] + apply(suggestion, swallowedAt: swallowedAt)
     }
 
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
     public mutating func dismissGesture() -> [Action] {
         switch state {
-        case .showing(let suggestion, _):
+        case .showing(let suggestion, _, _):
             settle(suggestion.block.text)
             state = .idle
             return [.hide, .disarm]
@@ -245,7 +256,7 @@ public struct LiveCorrectionMachine: Sendable {
         switch state {
         case .requesting(let token, _, _, _):
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, _):
+        case .showing(let suggestion, _, _):
             settle(suggestion.block.text)
             return [.hide, .disarm]
         case .applying(let suggestion, let swallowedAt):

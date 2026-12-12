@@ -20,4 +20,10 @@ public enum CorrectionMode: String, CaseIterable, Sendable {
     var readsAfterPause: Bool {
         self != .onDemand
     }
+
+    /// Les soulignements se placent après coup (une lecture d'accessibilité) : la suggestion n'est acceptable qu'une
+    /// fois à l'écran.
+    var showsAfterPlacement: Bool {
+        self == .discreet || self == .automatic
+    }
 }

@@ -18,7 +18,7 @@ struct CorrectionModeTests {
         #expect(CorrectionMode(storedValue: "onDemand") == .onDemand)
     }
 
-    @Test("discreet and automatic run the same machine as suggestion: read after the pause, show, arm")
+    @Test("discreet and automatic read after the pause like suggestion; only suggestion arms with the reply")
     func pauseModes() {
         for mode in [CorrectionMode.discreet, .automatic, .suggestion] {
             var machine = Machine(mode: mode)
@@ -26,9 +26,45 @@ struct CorrectionModeTests {
             #expect(machine.tick(at: 1) == [.readField(token: 1)])
             #expect(machine.fieldRead(LiveCorrectionMachineTests.field(), token: 1, at: 1.1) == [.request(token: 1, block: Self.block)])
             let actions = machine.replyArrived(token: 1, reply: CorrectionReply(shouldCorrect: true, corrected: Self.fixed), at: 2)
-            #expect(actions.count == 2)
-            #expect(actions.last == .arm(untilSeconds: 2.5))
+            guard case .show = actions.first else { Issue.record("not shown in \(mode)"); continue }
+            #expect(actions.contains(.arm(untilSeconds: 2.5)) == (mode == .suggestion))
         }
+    }
+
+    private static func shownDiscreet() -> Machine {
+        var machine = Machine(mode: .discreet)
+        _ = machine.keystroke(at: 0)
+        _ = machine.tick(at: 1)
+        _ = machine.fieldRead(LiveCorrectionMachineTests.field(), token: 1, at: 1.1)
+        _ = machine.replyArrived(token: 1, reply: CorrectionReply(shouldCorrect: true, corrected: Self.fixed), at: 2)
+        return machine
+    }
+
+    @Test("discreet × not yet on screen → the tap is not armed, the passive gesture applies nothing")
+    func discreetHidden() {
+        var machine = Self.shownDiscreet()
+        #expect(machine.tick(at: 2.1).isEmpty)
+        #expect(machine.acceptGesture(swallowedAt: nil).isEmpty)
+    }
+
+    @Test("discreet × on screen → armed, renewed by the tick, and the gesture applies")
+    func discreetShown() {
+        var machine = Self.shownDiscreet()
+        #expect(machine.shown(token: 2, at: 2.1).isEmpty)
+        #expect(machine.shown(token: 1, at: 2.1) == [.arm(untilSeconds: 2.6)])
+        #expect(machine.tick(at: 2.2) == [.arm(untilSeconds: 2.7)])
+        let actions = machine.acceptGesture(swallowedAt: nil)
+        guard case .apply = actions.last else { Issue.record("not applied"); return }
+    }
+
+    @Test("discreet × hidden then shown again (a new suggestion) → it waits for its own display")
+    func discreetNewSuggestion() {
+        var machine = Self.shownDiscreet()
+        _ = machine.shown(token: 1, at: 2.1)
+        _ = machine.keystroke(at: 3)
+        _ = machine.tick(at: 4)
+        _ = machine.fieldRead(LiveCorrectionMachineTests.field(), token: 2, at: 4.1)
+        #expect(machine.tick(at: 4.2).isEmpty)
     }
 
     @Test("onDemand × typing → nothing is read, no tick")
