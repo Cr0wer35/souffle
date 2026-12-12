@@ -20,3 +20,21 @@ Reviewer: s:reviewer (Opus), fresh context, diff `origin/main...feature/notetake
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-12 (second pass, after 3ae1a05..d462138)
+
+Reviewer: s:reviewer (Opus), fresh context. First-review findings: resurrection closed in storage (`finishRecording` is an UPDATE, `notFound` otherwise); ⌘K closed; renamed title closed; silent purge/delete closed; « Réunion enregistrée » too early closed for a final write that throws, reopened by finding 1.
+
+### FINDINGS
+
+- [critical] `MeetingRecorder.swift:377-378` + `RecordingClose.swift:588-589`: a meeting whose initial INSERT failed is treated as deleted by the user. Capture runs for the whole call (audio sent to ElevenLabs), every append logs `notFound`, and at « Arrêter » the tab vanishes: no meeting, no message, no notes.
+- [major] `PrivacyPane.swift:198-199`: the confirmation action of « Supprimer toutes les réunions » does not re-check recordings in progress; a recording started while the dialog is open is erased, and was not in the announced count.
+- [minor] `MeetingRecorder.Outcome` duplicates `RecordingEnd` without `deleted`; `end()` translates case by case.
+
+### UNVERIFIED
+- Whether the SwiftUI confirmation dialog leaves the call card and the menu bar clickable (finding 2 depends on it): live only.
+- No `quality` section: duplicates checked by hand. Render views and Core Audio capture not reread.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
