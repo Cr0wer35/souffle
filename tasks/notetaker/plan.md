@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes
 branch: feature/notetaker
 services: macos
 track: full
@@ -16,6 +16,15 @@ waits for this plan's validation. Ground state and traps: `tasks/notetaker/explo
 Paths are relative to `apps/macos/`.
 
 ## Decisions
+- Tap all apps except Souffle, or only the call app? → all except Souffle in v1: browser and Teams audio come from helper processes a per-app tap misses (T9); the privacy text says so ("tout le son du Mac, sauf Souffle"); per-app taps once macOS 26 is the floor (Mathis, 2026-12-12: recommendation accepted)
+- Consent: indicator only, or also a ready-to-paste message? → indicator plus "Copier un message" in the offer ("Je prends des notes de cet appel avec Souffle, dites-moi si ça vous dérange.") ; recording someone without telling them can be an offence in France (art. 226-1 Code pénal) — verify with a lawyer before shipping beyond Mathis (Mathis, 2026-12-12: recommendation accepted)
+- Stop automatically when the call ends? → yes, 30 s after the call app stops using the microphone, with "Réunion terminée, notes en cours"; starting stays manual (Mathis, 2026-12-12: recommendation accepted)
+- Retention of transcripts and notes? → kept until deleted by default, choice of 30 / 90 / 365 days; notes gain value over time (Mathis, 2026-12-12: recommendation accepted)
+- Two ElevenLabs sessions (an hour of meeting = two hours billed) or one mixed and diarized stream? → two, for a reliable "Moi"; the realtime price per hour was not checked: Mathis to confirm on his plan (Mathis, 2026-12-12: recommendation accepted)
+- Model for the notes? → Opus 5.5 at effort medium, about $0.10 for a one-hour meeting (≈ 15 000 tokens in at $4/M, ≈ 2 000 out at $20/M); Haiku later if quality holds (Mathis, 2026-12-12: recommendation accepted)
+- No audio stored in v1, accepted? → yes; a crash loses at most 5 s of transcript, a network cut is covered by the replay buffer and shows as a gap; storing audio means a crash-safe format and more personal data on disk (Mathis, 2026-12-12: recommendation accepted)
+- Floor at macOS 14.4 though the API exists from 14.2? → 14.4 until the probe runs on a 14.2/14.3 machine (Mathis, 2026-12-12: recommendation accepted)
+- fn dictation during a recording? → available; the dictated words also appear in the meeting as "Moi", which is what was said (Mathis, 2026-12-12: recommendation accepted)
 - Everything ships behind `Preferences.notetakerEnabled` (UserDefaults `notetakerEnabled`), **off by default**. Off: no detection loop, no Réunions tab, no panel, no permission asked, no new log line (Mathis, 2026-12-11).
 - Nothing is ever recorded without a click. Detection only offers; the offer disappears on its own (Mathis, 2026-12-11).
 - System audio by **Core Audio process tap in a private aggregate device**, read through an IOProc, kept apart from `AVAudioEngine`. ScreenCaptureKit is rejected: it needs the full Screen Recording permission and only captures the microphone from macOS 15 (explore §4) (Claude, 2026-12-11).
@@ -177,12 +186,5 @@ Verification: `make test`; `--render-screens` images of Réglages and Confidenti
 Flag off (`defaults write com.cr0wer35.souffle notetakerEnabled -bool false`): no detection, no tab, no capture. Full revert: revert the PR; Phase 1 alone adds only unused core files. Stored data stays until removed: `rm ~/Library/Application\ Support/Souffle/meetings.sqlite*`. System-audio grant: `tccutil reset AudioCapture com.cr0wer35.souffle` (service name to confirm in Phase 3). Schema v1 has no migration to undo.
 
 ## Open questions
-- Tap all apps except Souffle, or only the call app? — recommended: all except Souffle in v1: browser and Teams audio come from helper processes a per-app tap misses (T9); the privacy text says so ("tout le son du Mac, sauf Souffle"); per-app taps once macOS 26 is the floor (Mathis)
-- Consent: indicator only, or also a ready-to-paste message? — recommended: indicator plus "Copier un message" in the offer ("Je prends des notes de cet appel avec Souffle, dites-moi si ça vous dérange.") ; recording someone without telling them can be an offence in France (art. 226-1 Code pénal) — verify with a lawyer before shipping beyond Mathis (Mathis)
-- Stop automatically when the call ends? — recommended: yes, 30 s after the call app stops using the microphone, with "Réunion terminée, notes en cours"; starting stays manual (Mathis)
-- Retention of transcripts and notes? — recommended: kept until deleted by default, choice of 30 / 90 / 365 days; notes gain value over time (Mathis)
-- Two ElevenLabs sessions (an hour of meeting = two hours billed) or one mixed and diarized stream? — recommended: two, for a reliable "Moi"; the realtime price per hour was not checked: Mathis to confirm on his plan (Mathis)
-- Model for the notes? — recommended: Opus 5.5 at effort medium, about $0.10 for a one-hour meeting (≈ 15 000 tokens in at $4/M, ≈ 2 000 out at $20/M); Haiku later if quality holds (Mathis)
-- No audio stored in v1, accepted? — recommended: yes; a crash loses at most 5 s of transcript, a network cut is covered by the replay buffer and shows as a gap; storing audio means a crash-safe format and more personal data on disk (Mathis)
-- Floor at macOS 14.4 though the API exists from 14.2? — recommended: 14.4 until the probe runs on a 14.2/14.3 machine (Mathis)
-- fn dictation during a recording? — recommended: available; the dictated words also appear in the meeting as "Moi", which is what was said (Mathis)
+- None: Mathis answered all of them on 2026-12-12 (see Decisions) and validated the plan.
+
