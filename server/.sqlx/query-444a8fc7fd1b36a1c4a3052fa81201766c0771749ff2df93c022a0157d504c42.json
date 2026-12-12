@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_tokens SET used_at = now()\n         WHERE token_hash = $1 AND used_at IS NULL AND failed_attempts < $2 AND expires_at > now()\n         RETURNING email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "login_tokens",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "444a8fc7fd1b36a1c4a3052fa81201766c0771749ff2df93c022a0157d504c42"
+}

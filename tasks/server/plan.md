@@ -144,12 +144,12 @@ Interfaces:
 - [ ] Add the `server` service to `.claude/socle.json` (test, ci, sensitive: `src/auth/**`, `src/relay/**`,
       `src/usage/**`, `migrations/**`), `rust-toolchain.toml`, and a `server` job in `.github/workflows/ci.yml`
       (fmt, clippy, `cargo sqlx prepare --check`, tests against a Postgres service).
-- [ ] Migrations: `accounts`, `login_tokens` (hash, purpose, expires, used_at), `sessions` (hash, device, last_seen),
+- [x] Migrations: `accounts`, `login_tokens` (hash, purpose, expires, used_at), `sessions` (hash, device, last_seen),
       all `ON DELETE CASCADE` from `accounts`. The migrator ignores migrations it does not know, and a test proves
       the previous image starts on the newer schema (fix-forward rollback).
 - [ ] CI: a Linux job with a Postgres service and `DATABASE_URL`, apart from the macOS job.
-- [ ] Sign-in rules with tests first: expired, reused, wrong code, 5 wrong codes lock the token, rate limits.
-- [ ] Brevo mailer and the French e-mail (vouvoiement, typography), with a console mailer for local runs.
+- [x] Sign-in rules with tests first: expired, reused, wrong code, 5 wrong codes lock the token, rate limits.
+- [x] Brevo mailer and the French e-mail (vouvoiement, typography), with a console mailer for local runs.
 - [ ] App: URL scheme, `AccountClient` on `SouffleAPIRequest`, Réglages › Compte (e-mail field, « Recevoir le lien »,
       code field, signed-in state, « Se déconnecter », « Supprimer mon compte » with confirmation).
 States: sending: button busy; sent: « Un lien vient de partir vers … » and the code field; error: the French message
