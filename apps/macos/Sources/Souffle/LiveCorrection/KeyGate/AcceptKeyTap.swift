@@ -191,6 +191,9 @@ private final class TapState: @unchecked Sendable {
     private var leaseTimer: CFRunLoopTimer?
     private var health = TapHealth()
     private var isGivingUp = false
+    /// Vrai quand c'est nous qui avons allumé le tap. Allumé par nous mais trouvé éteint : macOS l'a coupé
+    /// et son message n'est pas encore arrivé (ou s'est perdu). Jamais réactivé dans ce cas.
+    private var enabledByUs = false
 
     init(callback: CGEventTapCallBack, onAccept: @escaping @MainActor @Sendable (Double) -> Void,
          onGiveUp: @escaping @MainActor @Sendable (AcceptKeyTap.GiveUpReason) -> Void) {
@@ -250,13 +253,20 @@ private final class TapState: @unchecked Sendable {
         let now = AcceptKeyTap.nowNanos()
         let until = shared.withLockUnchecked { $0.armedUntilNanos }
         guard now < until else {
-            CGEvent.tapEnable(tap: port, enable: false)
+            setEnabled(port, false)
             return
         }
         if !CGEvent.tapIsEnabled(tap: port) {
-            CGEvent.tapEnable(tap: port, enable: true)
+            // Coupé sans que nous l'ayons coupé : traité comme un dépassement de délai, sans réactivation.
+            if enabledByUs { return giveUp(.timeout) }
+            setEnabled(port, true)
         }
         CFRunLoopTimerSetNextFireDate(leaseTimer, CFAbsoluteTimeGetCurrent() + Double(until - now) / 1e9)
+    }
+
+    private func setEnabled(_ port: CFMachPort, _ enabled: Bool) {
+        CGEvent.tapEnable(tap: port, enable: enabled)
+        enabledByUs = enabled
     }
 
     /// Dans le rappel : une échéance lue, une règle pure, des compteurs. Ni journal, ni AX.
@@ -289,6 +299,9 @@ private final class TapState: @unchecked Sendable {
     /// macOS a coupé le tap. Après un dépassement de délai, abandon immédiat ; après une saisie sécurisée,
     /// réactivation seulement si le bail court encore, quelques fois par minute au plus.
     func systemDisabled(_ reason: TapHealth.Reason) {
+        guard !isGivingUp else { return }
+        // macOS l'a coupé et nous savons pourquoi : applyLease peut le rallumer si la règle le permet.
+        enabledByUs = false
         let now = AcceptKeyTap.nowNanos()
         shared.withLockUnchecked { $0.stats.disables += 1 }
         switch health.disabled(reason, at: Double(now) / 1e9) {
@@ -302,7 +315,10 @@ private final class TapState: @unchecked Sendable {
     private func giveUp(_ reason: AcceptKeyTap.GiveUpReason) {
         isGivingUp = true
         shared.withLockUnchecked { $0.armedUntilNanos = 0 }
-        if let port { CGEvent.tapEnable(tap: port, enable: false) }
+        if let port { setEnabled(port, false) }
+        // Mémorisé ici, sur le thread du tap (UserDefaults est sûr entre threads) : sans attendre le principal,
+        // qui peut être bloqué ou tué avant d'avoir vidé sa file. Un échec à la création n'arrive jamais ici.
+        Preferences.liveCorrectionKeyTapDisabled = true
         // Jamais d'invalidation du port dans son propre rappel : le démontage passe par la boucle, juste après.
         let loop = CFRunLoopGetCurrent()
         CFRunLoopPerformBlock(loop, CFRunLoopMode.commonModes.rawValue) { [self] in tearDown() }
