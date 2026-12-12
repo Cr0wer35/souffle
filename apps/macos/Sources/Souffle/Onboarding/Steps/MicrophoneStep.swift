@@ -7,7 +7,7 @@ struct MicrophoneStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
             StepHeader(step: .microphone, title: "Laissez Souffle vous entendre",
-                       text: "Le micro ne s’ouvre que pendant que vous maintenez fn. La pastille l’indique toujours.")
+                       text: "Le micro ne s’ouvre que pendant que vous maintenez \(model.dictationKey.label). La pastille l’indique toujours.")
             PermissionCard(
                 symbol: "mic.fill", title: "Micro",
                 detail: model.microphoneGranted ? "Autorisé" : "macOS va afficher sa demande d’autorisation.",

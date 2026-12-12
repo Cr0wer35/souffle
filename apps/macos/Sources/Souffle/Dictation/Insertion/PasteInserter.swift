@@ -1,14 +1,11 @@
 import AppKit
 import Carbon
+import SouffleCore
 
 /// Insère du texte au curseur : presse-papier + Cmd+V synthétique, puis restauration du presse-papier.
 /// Sait aussi copier la sélection (Cmd+C synthétique) pour les apps qui ne l'exposent pas à l'Accessibilité.
 @MainActor
 enum PasteInserter {
-    /// Signe les événements clavier envoyés par Souffle (champ `eventSourceUserData`), pour que la
-    /// détection de fn ignore son propre Cmd+V au lieu de le prendre pour une frappe de l'utilisateur.
-    static let syntheticEventMarker: Int64 = 0x534F_5546 // « SOUF »
-
     /// Saisie sécurisée active (champ mot de passe, fenêtre de verrouillage) : ne jamais coller.
     static var isSecureInputActive: Bool { IsSecureEventInputEnabled() }
 
@@ -102,7 +99,7 @@ enum PasteInserter {
         }
     }
 
-    /// Cmd + `character`, signé pour que la détection de fn l'ignore.
+    /// Cmd + `character`, signé (`SyntheticEvent.marker`) pour que la détection de fn ignore ce Cmd+V.
     private static func postShortcut(character: Character) {
         let source = CGEventSource(stateID: .combinedSessionState)
         let keyCode = keyCode(for: character)
@@ -110,8 +107,8 @@ enum PasteInserter {
         let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         down?.flags = .maskCommand
         up?.flags = .maskCommand
-        down?.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
-        up?.setIntegerValueField(.eventSourceUserData, value: syntheticEventMarker)
+        down?.setIntegerValueField(.eventSourceUserData, value: SyntheticEvent.marker)
+        up?.setIntegerValueField(.eventSourceUserData, value: SyntheticEvent.marker)
         down?.post(tap: .cgAnnotatedSessionEventTap)
         up?.post(tap: .cgAnnotatedSessionEventTap)
     }

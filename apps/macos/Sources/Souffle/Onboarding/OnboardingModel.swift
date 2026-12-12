@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Observation
 import SouffleCore
+import SwiftUI
 
 /// État de l'onboarding. Les permissions sont relues chaque seconde : pas besoin de relancer l'app.
 @MainActor
@@ -24,7 +25,7 @@ final class OnboardingModel {
             case .microphone: "Pour entendre votre voix"
             case .accessibility: "Pour écrire partout"
             case .keys: "Transcription et mise en forme"
-            case .tryIt: "fn maintenu ou double appui"
+            case .tryIt: "\(Preferences.dictationKey.label) maintenu ou double appui"
             }
         }
     }
@@ -41,6 +42,8 @@ final class OnboardingModel {
         self.keys = keys
     }
     var tryText = ""
+    /// Touche choisie dans les Réglages, relue à chaque affichage.
+    var dictationKey: DictationKey { Preferences.dictationKey }
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
     /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.
@@ -75,6 +78,20 @@ final class OnboardingModel {
         case .accessibility: accessibilityGranted
         case .keys: Credentials.isComplete
         case .tryIt: false
+        }
+    }
+
+    /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
+    /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
+    func prepareForDisplay() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+            accessibilityGranted = Permissions.isAccessibilityTrusted
+            step = Self.firstPendingStep
+            lastCompleted = nil
+            showAccessibilityRepair = false
         }
     }
 
@@ -164,17 +181,14 @@ final class OnboardingModel {
         }
     }
 
-    /// Conflits possibles avec les raccourcis de macOS, que Souffle ne peut pas bloquer (il n'intercepte rien) :
-    /// - AppleFnUsageType ≠ 0 : un appui sur fn/Globe déclenche aussi une action macOS ;
-    /// - Dictée macOS activée : si son raccourci est « appuyer deux fois sur fn », elle démarre avec le mode mains libres.
+    /// Conflits avec les raccourcis de macOS, que Souffle ne peut pas bloquer (voir MacKeyboardConflicts).
     private static func globeKeyWarning() -> String? {
-        let usage = UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int
-        let dictation = UserDefaults(suiteName: "com.apple.assistant.support")?.bool(forKey: "Dictation Enabled") ?? false
         var lines: [String] = []
-        if let usage, usage != 0 {
+        // Seulement si l'on dicte avec fn : ⌥ ou ⌘ droite ne déclenchent pas l'action de la touche Globe.
+        if Preferences.dictationKey == .fn, MacKeyboardConflicts.globeKeyHasAction {
             lines.append("La touche fn/Globe déclenche aussi une action macOS : réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier.")
         }
-        if dictation {
+        if MacKeyboardConflicts.macDictationEnabled {
             lines.append("Si la Dictée de macOS se lance en même temps que Souffle, changez son raccourci dans Réglages Système › Clavier › Dictée.")
         }
         return lines.isEmpty ? nil : lines.joined(separator: "\n")

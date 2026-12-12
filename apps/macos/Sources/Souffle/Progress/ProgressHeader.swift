@@ -4,6 +4,7 @@ import SwiftUI
 /// En-tête de l'Accueil : la mascotte et son humeur, la série, l'objectif du jour et le niveau.
 struct ProgressHeader: View {
     let progress: ProgressStore
+    let dictationKey: DictationKey
     let shown: Bool
 
     var body: some View {
@@ -16,7 +17,7 @@ struct ProgressHeader: View {
                 .reveal(shown)
             VStack(alignment: .leading, spacing: 6) {
                 Text(mood.title).headline(26).lineLimit(1)
-                Text(mood.subtitle).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
+                Text(mood.subtitle(dictationKey: dictationKey)).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
             }
             .reveal(shown, order: 1)
             Spacer(minLength: 12)

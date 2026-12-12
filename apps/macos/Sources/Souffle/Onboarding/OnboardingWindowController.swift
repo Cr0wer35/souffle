@@ -18,6 +18,7 @@ final class OnboardingWindowController {
         if reopening { keys.reload() }
         if window == nil {
             let model = OnboardingModel(keys: keys)
+            model.prepareForDisplay()
             self.model = model
             let window = AppWindow(title: "Bienvenue dans Souffle", transparentTitlebar: true, rootView: OnboardingView(model: model))
             model.onFinish = { [weak self, weak window] in
@@ -26,7 +27,7 @@ final class OnboardingWindowController {
             }
             self.window = window
         }
-        if reopening { model?.step = OnboardingModel.firstPendingStep }
+        if reopening { model?.prepareForDisplay() }
         window?.show()
     }
 }

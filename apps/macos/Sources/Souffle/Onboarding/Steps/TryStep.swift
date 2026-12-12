@@ -6,10 +6,11 @@ struct TryStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            StepHeader(step: .tryIt, title: "Maintenez fn et parlez",
-                       text: "Relâchez quand vous avez fini : le texte arrive là où se trouve le curseur. Pour une dictée longue, appuyez deux fois sur fn, puis une fois pour terminer.")
+            let key = model.dictationKey.label
+            StepHeader(step: .tryIt, title: "Maintenez \(key) et parlez",
+                       text: "Relâchez quand vous avez fini : le texte arrive là où se trouve le curseur. Pour une dictée longue, appuyez deux fois sur \(key), puis une fois pour terminer.")
             HStack(spacing: 20) {
-                PressingKeycap()
+                PressingKeycap(label: key)
                 PillPreview()
             }
             TextEditor(text: $model.tryText)

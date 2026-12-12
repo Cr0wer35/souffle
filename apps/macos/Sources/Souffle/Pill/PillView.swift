@@ -8,6 +8,9 @@ struct PillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
+            if showsMascot {
+                PillMascot(model: model).transition(.scale(scale: 0.6).combined(with: .opacity))
+            }
             if case .listening(let handsFree, let command) = model.phase {
                 if command {
                     Image(systemName: "wand.and.stars")
@@ -25,9 +28,6 @@ struct PillView: View {
             if showsBars {
                 VoiceBars(model: model)
                     .transition(.opacity)
-            }
-            if case .inserted = model.phase {
-                InsertedCheck()
             }
             if case .warning(let message) = model.phase {
                 Image(systemName: "exclamationmark")
@@ -47,31 +47,18 @@ struct PillView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
+    private var showsMascot: Bool {
+        switch model.phase {
+        case .listening, .processing, .inserted: true
+        case .hidden, .warning: false
+        }
+    }
+
     private var showsBars: Bool {
         switch model.phase {
         case .listening, .processing: true
         case .hidden, .inserted, .warning: false
         }
-    }
-}
-
-/// La coche du texte collé : le cercle s'ouvre, puis la coche se trace (macOS 26 et plus ; avant, le cercle seul s'anime).
-private struct InsertedCheck: View {
-    var body: some View {
-        Group {
-            if #available(macOS 26.0, *) {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .transition(.symbolEffect(.drawOn))
-            } else {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-            }
-        }
-        .foregroundStyle(Theme.lime950)
-        .frame(width: 22, height: 22)
-        .background(Circle().fill(Theme.lime400))
-        .transition(.scale(scale: 0.4).combined(with: .opacity))
     }
 }
 

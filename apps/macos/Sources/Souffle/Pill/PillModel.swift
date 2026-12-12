@@ -17,6 +17,7 @@ final class PillModel {
     var phase: Phase = .hidden {
         didSet {
             if phase == .processing, oldValue != .processing { processingStartedAt = Self.now }
+            if case .inserted = phase, oldValue != phase { insertedAt = Self.now }
         }
     }
 
@@ -25,6 +26,8 @@ final class PillModel {
     @ObservationIgnored private var envelope = LevelEnvelope()
     @ObservationIgnored private(set) var peakLevel: Float = 0
     @ObservationIgnored private(set) var processingStartedAt: Double = 0
+    /// Instant du collage : la mascotte saute à partir de là.
+    @ObservationIgnored private(set) var insertedAt: Double = 0
 
     /// Horloge commune à la mesure et à l'affichage.
     static var now: Double { ProcessInfo.processInfo.systemUptime }

@@ -1,3 +1,4 @@
+import AppKit
 import SouffleCore
 import SwiftUI
 
@@ -23,6 +24,18 @@ struct SettingsContent: View {
                 keysSection
                 section("Dictée") {
                     SettingGroup {
+                        SettingRow(title: "Touche de dictée",
+                                   detail: "Celle que vous maintenez pour parler, dans n’importe quelle app. Les touches ⌥ et ⌘ de gauche gardent leur rôle.") {
+                            HStack(spacing: 8) {
+                                ForEach(DictationKey.allCases, id: \.self) { key in
+                                    KeyChoice(key: key, selected: model.dictationKey == key) { model.dictationKey = key }
+                                }
+                            }
+                        }
+                        if model.dictationKey == .fn, model.globeKeyHasAction {
+                            GlobeKeyWarning()
+                        }
+                        SettingDivider()
                         SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
                             Picker("Langue", selection: $model.languageCode) {
                                 Text("Français").tag("fr")
@@ -41,8 +54,9 @@ struct SettingsContent: View {
                                 .tint(Theme.lime600)
                         }
                         SettingDivider()
+                        let key = model.dictationKey.label
                         SettingRow(title: "Raccourcis",
-                                   detail: "fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\nfn + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
+                                   detail: "\(key) maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\n\(key) + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
                             EmptyView()
                         }
                     }
@@ -76,13 +90,35 @@ struct SettingsContent: View {
                                    detail: granted ? nil : "Souffle en a besoin pour écrire dans vos apps.") {
                             HStack(spacing: 12) {
                                 Circle().fill(granted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
-                                Button("Configuration guidée…", action: model.openOnboarding)
+                                if !granted {
+                                    Button("Terminer la configuration…", action: model.openOnboarding)
+                                }
                             }
                         }
                     }
                 }
+                about
             }
             .frame(maxWidth: 640, alignment: .leading)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                let current = MacKeyboardConflicts.globeKeyHasAction
+                // N'affecter que si ça change : @Observable notifie même à valeur égale.
+                if current != model.globeKeyHasAction { model.globeKeyHasAction = current }
+            }
+    }
+
+    /// Fin des Réglages : la version, et d'où vient Souffle.
+    private var about: some View {
+        HStack {
+            Text("Souffle \(Self.version)").font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+            Spacer()
+            MadeInFranceBadge()
+        }
+        .padding(.top, 8)
+    }
+
+    private static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     private var keysSection: some View {
@@ -121,5 +157,51 @@ struct SettingsContent: View {
             Text(title).font(AppFont.font(15, .semibold))
             content()
         }
+    }
+}
+
+/// Une touche proposée comme touche de dictée, dessinée en touche de clavier ; la choisie est enfoncée.
+private struct KeyChoice: View {
+    let key: DictationKey
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            Text(key.label)
+                .font(AppFont.font(14, .semibold))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(minWidth: 48)
+                .frame(height: 40)
+                // Ombre sur le fond seul : sur le texte, elle le dédoublerait.
+                .background(
+                    RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.lime200 : Color.white)
+                        .shadow(color: .black.opacity(selected ? 0.02 : 0.12), radius: selected ? 1 : 0, y: selected ? 1 : 3)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Theme.lime600 : Theme.border))
+                .offset(y: selected ? 2 : 0)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(key.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// fn ouvre aussi un panneau de macOS (emoji, langue) : Souffle ne peut pas l'empêcher, il renvoie au réglage.
+private struct GlobeKeyWarning: View {
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: 0xC26A00))
+            Text("fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥ droite.")
+                .font(AppFont.font(13)).foregroundStyle(Color(hex: 0x8A4B00))
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Ouvrir les réglages Clavier", action: MacKeyboardConflicts.openKeyboardSettings)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xFFF4E0)))
+        .padding(.horizontal, 20).padding(.bottom, 14)
     }
 }

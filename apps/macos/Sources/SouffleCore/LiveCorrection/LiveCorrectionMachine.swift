@@ -1,0 +1,245 @@
+/// La correction en direct, de la frappe à l'acceptation, en une seule machine à états : attente d'une pause,
+/// lecture du champ, demande de correction, suggestion affichée, application. Logique pure : les instants (secondes
+/// depuis le démarrage du Mac, horloge de `NSEvent.timestamp`) sont fournis par l'appelant, qui exécute les actions.
+public struct LiveCorrectionMachine: Sendable {
+    public struct Timing: Sendable {
+        /// Pause de frappe avant de lire le champ.
+        public var idle: Double = 0.8
+        public var minNewWords = 3
+        public var requestTimeout: Double = 5
+        public var suggestionLifetime: Double = 15
+        /// Durée du bail du tap clavier, renouvelé à chaque `tick` tant que la suggestion est affichée.
+        public var armLease: Double = 0.5
+        /// Au-delà de cette part de mots changés, le modèle a réécrit : on ne montre rien.
+        public var maxRewriteRatio = 0.5
+
+        public init() {}
+    }
+
+    public struct Suggestion: Equatable, Sendable {
+        public let token: UInt64
+        public let block: TextBlock
+        public let corrected: String
+        /// Plages relatives au paragraphe.
+        public let diff: CorrectionDiff
+        /// Curseur au moment de la lecture, absolu dans le champ.
+        public let cursorUTF16: Int
+    }
+
+    public enum ApplyOutcome: Equatable, Sendable {
+        case applied, stale, refused, cancelled
+    }
+
+    public enum Action: Equatable, Sendable {
+        case readField(token: UInt64)
+        case request(token: UInt64, block: TextBlock)
+        case cancelRequest(token: UInt64)
+        case show(Suggestion)
+        case hide
+        case arm(untilSeconds: Double)
+        case disarm
+        /// `edit` est absolu dans le champ ; `cursorAfter` est où remettre le curseur après le collage.
+        case apply(token: UInt64, edit: TextEdit, expected: TextBlock, cursorAfter: Int)
+        case cancelApply(token: UInt64)
+        /// La sélection a été refusée par l'app : le paragraphe corrigé part dans le presse-papier.
+        case copyFallback(String)
+        /// Le Tab avalé n'a rien accepté : le rendre à l'app.
+        case replayAcceptKey
+    }
+
+    enum State: Equatable {
+        case idle
+        case typing(lastKeyAt: Double)
+        case reading(token: UInt64)
+        case requesting(token: UInt64, block: TextBlock, cursor: Int, since: Double)
+        case showing(Suggestion, shownAt: Double)
+        case applying(Suggestion, swallowedAt: Double?)
+        case suspended
+    }
+
+    private static let maxSettled = 50
+
+    private(set) var state: State = .idle
+    private let timing: Timing
+    private var debounce: TypingDebounce
+    private var lastToken: UInt64 = 0
+    /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
+    private var settled: [String] = []
+
+    public init(timing: Timing = Timing()) {
+        self.timing = timing
+        debounce = TypingDebounce(minNewWords: timing.minNewWords)
+    }
+
+    /// Vrai tant que le temps fait évoluer l'état : l'appelant doit alors appeler `tick` régulièrement.
+    public var needsTick: Bool {
+        switch state {
+        case .typing, .requesting, .showing: true
+        case .idle, .reading, .applying, .suspended: false
+        }
+    }
+
+    // MARK: - Événements
+
+    /// Toute frappe de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`).
+    public mutating func keystroke(at time: Double) -> [Action] {
+        if state == .suspended { return [] }
+        let actions = leave(keyAt: time)
+        state = .typing(lastKeyAt: time)
+        return actions
+    }
+
+    /// Autre app, autre champ, ou clic (le curseur a pu bouger).
+    public mutating func focusChanged() -> [Action] {
+        if state == .suspended { return [] }
+        let actions = leave(keyAt: nil)
+        state = .idle
+        return actions
+    }
+
+    public mutating func tick(at time: Double) -> [Action] {
+        switch state {
+        case .typing(let lastKeyAt) where time - lastKeyAt >= timing.idle:
+            lastToken += 1
+            state = .reading(token: lastToken)
+            return [.readField(token: lastToken)]
+        case .requesting(let token, _, _, let since) where time - since >= timing.requestTimeout:
+            state = .idle
+            return [.cancelRequest(token: token)]
+        case .showing(let suggestion, let shownAt):
+            guard time - shownAt < timing.suggestionLifetime else {
+                settle(suggestion.block.text)
+                state = .idle
+                return [.hide, .disarm]
+            }
+            return [.arm(untilSeconds: time + timing.armLease)]
+        default:
+            return []
+        }
+    }
+
+    /// Résultat de `readField` ; nil : pas de champ, champ sécurisé, app exclue ou lecture trop lente.
+    public mutating func fieldRead(_ field: FieldSnapshot?, token: UInt64, at time: Double) -> [Action] {
+        guard state == .reading(token: token) else { return [] }
+        state = .idle
+        guard let field, !field.hasUnreliableCursor, let block = TextBlock.around(field) else { return [] }
+        guard debounce.shouldRequest(block, in: field), !settled.contains(block.text) else { return [] }
+        state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
+        return [.request(token: token, block: block)]
+    }
+
+    public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {
+        guard case .requesting(token, let block, let cursor, _) = state else { return [] }
+        state = .idle
+        guard let reply, reply.shouldCorrect else {
+            settle(block.text)
+            return []
+        }
+        let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
+        guard !diff.isEmpty, diff.changedWordRatio <= timing.maxRewriteRatio else {
+            settle(block.text)
+            return []
+        }
+        let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor)
+        state = .showing(suggestion, shownAt: time)
+        return [.show(suggestion), .arm(untilSeconds: time + timing.armLease)]
+    }
+
+    public mutating func requestFailed(token: UInt64) -> [Action] {
+        guard case .requesting(token, _, _, _) = state else { return [] }
+        state = .idle
+        return []
+    }
+
+    /// Tab avalé par le tap (`swallowedAt`, même horloge), ou geste passif (nil).
+    public mutating func acceptGesture(swallowedAt: Double?) -> [Action] {
+        guard case .showing(let suggestion, _) = state, let covering = suggestion.diff.covering else {
+            return swallowedAt == nil ? [] : [.replayAcceptKey]
+        }
+        let edit = covering.shifted(by: suggestion.block.utf16Range.lowerBound)
+        state = .applying(suggestion, swallowedAt: swallowedAt)
+        return [.disarm, .hide, .apply(token: suggestion.token, edit: edit, expected: suggestion.block,
+                                       cursorAfter: Self.cursor(suggestion.cursorUTF16, after: edit))]
+    }
+
+    /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
+    public mutating func dismissGesture() -> [Action] {
+        switch state {
+        case .showing(let suggestion, _):
+            settle(suggestion.block.text)
+            state = .idle
+            return [.hide, .disarm]
+        case .requesting(let token, let block, _, _):
+            settle(block.text)
+            state = .idle
+            return [.cancelRequest(token: token)]
+        default:
+            return []
+        }
+    }
+
+    public mutating func applyFinished(token: UInt64, outcome: ApplyOutcome) -> [Action] {
+        guard case .applying(let suggestion, let swallowedAt) = state, suggestion.token == token else { return [] }
+        state = .idle
+        let replay: [Action] = swallowedAt == nil ? [] : [.replayAcceptKey]
+        switch outcome {
+        case .applied:
+            settle(suggestion.corrected)
+            return []
+        case .refused:
+            settle(suggestion.block.text)
+            return [.copyFallback(suggestion.corrected)] + replay
+        case .stale, .cancelled:
+            return replay
+        }
+    }
+
+    /// Dictée en cours, pause, réglage coupé : on arrête tout.
+    public mutating func suspend() -> [Action] {
+        let actions = leave(keyAt: nil)
+        state = .suspended
+        return actions
+    }
+
+    /// Fin de la suspension. La lecture suivante sert de point de départ : le texte dicté n'est jamais envoyé.
+    public mutating func resume(at time: Double) -> [Action] {
+        guard state == .suspended else { return [] }
+        debounce.takeNextReadAsBaseline()
+        state = .idle
+        return []
+    }
+
+    // MARK: - Interne
+
+    /// Ce qu'il faut défaire en quittant l'état courant. `keyAt` : instant d'une frappe qui provoque la sortie.
+    /// Pendant une application, une frappe annule le collage ; le Tab avalé n'est rendu que si la frappe le précède
+    /// (sinon il passerait après des touches tapées plus tard).
+    private mutating func leave(keyAt: Double?) -> [Action] {
+        switch state {
+        case .requesting(let token, _, _, _):
+            return [.cancelRequest(token: token)]
+        case .showing(let suggestion, _):
+            settle(suggestion.block.text)
+            return [.hide, .disarm]
+        case .applying(let suggestion, let swallowedAt):
+            let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
+            return [.cancelApply(token: suggestion.token)] + (keyPrecedesTab ? [.replayAcceptKey] : [])
+        case .idle, .typing, .reading, .suspended:
+            return []
+        }
+    }
+
+    private mutating func settle(_ text: String) {
+        settled.removeAll { $0 == text }
+        settled.append(text)
+        if settled.count > Self.maxSettled { settled.removeFirst() }
+    }
+
+    /// Curseur après le remplacement : décalé de l'écart de longueur s'il était après, en fin de remplacement s'il était dedans.
+    static func cursor(_ cursor: Int, after edit: TextEdit) -> Int {
+        let delta = edit.replacement.utf16.count - edit.utf16Range.count
+        if cursor >= edit.utf16Range.upperBound { return cursor + delta }
+        if cursor > edit.utf16Range.lowerBound { return edit.utf16Range.lowerBound + edit.replacement.utf16.count }
+        return cursor
+    }
+}
