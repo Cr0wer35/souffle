@@ -1,30 +1,44 @@
 import Foundation
 
 /// Ce que la correction en direct retient des refus : combien de fois chaque mot tapé a été laissé sans correction.
-/// Deux refus, et ce mot n'est plus proposé ; l'accepter une fois remet son compte à zéro. Reste sur ce Mac.
-public struct CorrectionMemory: Equatable, Sendable {
-    public static let ignoredTimesBeforeSilence = 2
-
-    /// Par mot tapé, en minuscules.
-    public private(set) var ignoredCounts: [String: Int]
-
-    public init(ignoredCounts: [String: Int] = [:]) {
-        self.ignoredCounts = ignoredCounts
+/// Deux refus, et ce mot n'est plus proposé ; l'accepter une fois remet son compte à zéro. Ce sont des mots tapés :
+/// 200 au plus, les plus anciens partent, et tout part avec l'historique (`LearnedWords.clear`).
+public struct CorrectionMemory: Equatable, Sendable, Codable {
+    public struct Entry: Equatable, Sendable, Codable {
+        /// Le mot tapé, en minuscules.
+        public let word: String
+        public var count: Int
     }
 
-    /// Une suggestion vue puis laissée : chacun de ses mots compte une fois.
+    public static let ignoredTimesBeforeSilence = 2
+    public static let limit = 200
+
+    /// Du plus ancien au plus récent.
+    public private(set) var entries: [Entry]
+
+    public init(entries: [Entry] = []) {
+        self.entries = entries
+    }
+
+    /// Une suggestion vue puis laissée : chacun de ses mots compte une fois, et devient le plus récent.
     public mutating func ignored(_ spans: [CorrectionSpan]) {
-        for key in Set(spans.map { Self.key($0.from) }) where !key.isEmpty {
-            ignoredCounts[key, default: 0] += 1
+        var seen = Set<String>()
+        for key in spans.map({ Self.key($0.from) }) where !key.isEmpty && seen.insert(key).inserted {
+            let count = entries.first { $0.word == key }?.count ?? 0
+            entries.removeAll { $0.word == key }
+            entries.append(Entry(word: key, count: count + 1))
         }
+        if entries.count > Self.limit { entries.removeFirst(entries.count - Self.limit) }
     }
 
     public mutating func accepted(_ spans: [CorrectionSpan]) {
-        for span in spans { ignoredCounts[Self.key(span.from)] = nil }
+        let keys = Set(spans.map { Self.key($0.from) })
+        entries.removeAll { keys.contains($0.word) }
     }
 
     public func isSilenced(_ typed: String) -> Bool {
-        ignoredCounts[Self.key(typed), default: 0] >= Self.ignoredTimesBeforeSilence
+        let key = Self.key(typed)
+        return (entries.first { $0.word == key }?.count ?? 0) >= Self.ignoredTimesBeforeSilence
     }
 
     private static func key(_ typed: String) -> String {

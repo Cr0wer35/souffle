@@ -64,7 +64,7 @@ struct CorrectionMemoryTests {
         #expect(memory.isSilenced("ENVOI"))
         memory.accepted([CorrectionSpan(range: 0..<5, from: "envoi", to: "envoie", category: nil)])
         #expect(!memory.isSilenced("envoi"))
-        #expect(memory.ignoredCounts.isEmpty)
+        #expect(memory.entries.isEmpty)
     }
 
     @Test("A word repeated in one suggestion counts once")
@@ -73,5 +73,21 @@ struct CorrectionMemoryTests {
         let span = CorrectionSpan(range: 0..<1, from: "a", to: "à", category: nil)
         memory.ignored([span, span])
         #expect(!memory.isSilenced("a"))
+    }
+
+    @Test("200 words at most: the oldest leave first; ignoring a word again makes it the newest")
+    func limit() {
+        var memory = CorrectionMemory()
+        func ignore(_ word: String) {
+            memory.ignored([CorrectionSpan(range: 0..<1, from: word, to: word + "e", category: nil)])
+        }
+        for index in 0..<200 { ignore("mot\(index)") }
+        ignore("mot0")
+        ignore("nouveau")
+        #expect(memory.entries.count == CorrectionMemory.limit)
+        #expect(memory.entries.first?.word == "mot2")
+        #expect(memory.entries.contains { $0.word == "mot0" && $0.count == 2 })
+        #expect(!memory.entries.contains { $0.word == "mot1" })
+        #expect(memory.entries.last?.word == "nouveau")
     }
 }
