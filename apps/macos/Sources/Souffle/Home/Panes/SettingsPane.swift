@@ -81,8 +81,23 @@ struct SettingsContent: View {
                         }
                     }
                 }
+                about
             }
             .frame(maxWidth: 640, alignment: .leading)
+    }
+
+    /// Fin des Réglages : la version, et d'où vient Souffle.
+    private var about: some View {
+        HStack {
+            Text("Souffle \(Self.version)").font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+            Spacer()
+            MadeInFranceBadge()
+        }
+        .padding(.top, 8)
+    }
+
+    private static var version: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
     private var keysSection: some View {
