@@ -45,7 +45,7 @@ On first launch: grant Microphone and Accessibility, then paste an ElevenLabs ke
 ./scripts/make-dmg.sh      # dist/Souffle-<version>.dmg
 ```
 
-- Default: ad-hoc signed. Friends open it once from System Settings › Privacy & Security › "Open Anyway".
+- Default: signed with the local "Souffle Dev" certificate (ad hoc if it is missing), not notarised. Friends follow [docs/install.md](docs/install.md): one "Open Anyway" in System Settings › Privacy & Security.
 - With an Apple Developer account: set `DEVELOPER_ID` and `NOTARY_PROFILE` (see the script header) to get a signed, notarised DMG that opens without warning. `notarytool` ships with the Command Line Tools.
 
 Notes:

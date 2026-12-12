@@ -16,7 +16,7 @@ public enum Typography {
 
         // Une espace entre le texte existant et le texte dicté, sauf après une espace, un saut de ligne ou une ouverture.
         let needsSpace = !(previous.isWhitespace || "([{«\"'’".contains(previous))
-        if needsSpace, let first = result.first, !".,;:!?)]}»".contains(first) {
+        if needsSpace, let first = result.first, !first.isNewline, !".,;:!?)]}»".contains(first) {
             result = " " + result
         }
         return result

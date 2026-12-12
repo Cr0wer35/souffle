@@ -11,7 +11,7 @@ struct PrivacyPane: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui part en ligne").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.lime50)
-                    Text("L’audio, vers ElevenLabs, pendant que vous parlez. Le texte et au plus 500 caractères autour du curseur, vers Anthropic. Avec vos propres clés.")
+                    Text("Vers ElevenLabs : l’audio, pendant que vous parlez, et les mots du dictionnaire. Vers Anthropic : le texte dicté, au plus 500 caractères autour du curseur, et en mode commande (fn + ctrl) le texte sélectionné. Avec vos propres clés.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.lime200).lineSpacing(3)
                 }
                 .padding(22)
@@ -21,8 +21,8 @@ struct PrivacyPane: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui reste sur ce Mac").font(AppFont.font(15, .semibold))
                     Text(model.history.keepsText
-                         ? "Vos clés, dans le Trousseau. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Aucune télémétrie."
-                         : "Vos clés, dans le Trousseau. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Aucune télémétrie.")
+                         ? "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Aucune télémétrie."
+                         : "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Aucune télémétrie.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineSpacing(3)
                 }
                 .padding(22)

@@ -2,6 +2,7 @@ import AppKit
 import Carbon
 
 /// Insère du texte au curseur : presse-papier + Cmd+V synthétique, puis restauration du presse-papier.
+/// Sait aussi copier la sélection (Cmd+C synthétique) pour les apps qui ne l'exposent pas à l'Accessibilité.
 @MainActor
 enum PasteInserter {
     /// Signe les événements clavier envoyés par Souffle (champ `eventSourceUserData`), pour que la
@@ -14,25 +15,69 @@ enum PasteInserter {
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
 
-    static func insert(_ text: String) async {
+    /// `keepingInClipboard` : le texte reste dans le presse-papier (et dans l'historique d'un gestionnaire de
+    /// presse-papier) ; sinon il y est marqué temporaire et le presse-papier d'avant est restauré.
+    static func insert(_ text: String, keepingInClipboard: Bool) async {
         let pasteboard = NSPasteboard.general
-        let snapshot = snapshotItems(of: pasteboard)
+        let snapshot = keepingInClipboard ? [] : snapshotItems(of: pasteboard)
 
         pasteboard.clearContents()
-        pasteboard.declareTypes([.string, transientType], owner: nil)
+        pasteboard.declareTypes(keepingInClipboard ? [.string] : [.string, transientType], owner: nil)
         pasteboard.setString(text, forType: .string)
-        pasteboard.setData(Data(), forType: transientType)
+        if !keepingInClipboard {
+            pasteboard.setData(Data(), forType: transientType)
+        }
         let ourChangeCount = pasteboard.changeCount
 
         await waitForModifiersReleased()
-        postPaste()
+        postShortcut(character: "v")
+        guard !keepingInClipboard else { return }
 
-        try? await Task.sleep(for: restoreDelay)
-        // On ne restaure que si personne n'a copié autre chose entre-temps.
-        guard pasteboard.changeCount == ourChangeCount else { return }
+        // Le texte est collé : on rend la main tout de suite (coche, délai mesuré) et on restaure
+        // le presse-papier plus tard, quand l'app a lu son contenu.
+        Task { @MainActor in
+            try? await Task.sleep(for: restoreDelay)
+            // On ne restaure que si personne n'a copié autre chose entre-temps.
+            guard pasteboard.changeCount == ourChangeCount else { return }
+            pasteboard.clearContents()
+            if !snapshot.isEmpty {
+                pasteboard.writeObjects(snapshot)
+            }
+        }
+    }
+
+    /// Copie la sélection de l'app au premier plan, puis rend au presse-papier son contenu d'avant.
+    /// Renvoie "" si l'app n'a rien copié dans le délai.
+    static func copySelection() async -> String {
+        let pasteboard = NSPasteboard.general
+        let snapshot = snapshotItems(of: pasteboard)
+        let before = pasteboard.changeCount
+
+        await waitForModifiersReleased()
+        postShortcut(character: "c")
+        for _ in 0..<25 where pasteboard.changeCount == before {
+            try? await Task.sleep(for: .milliseconds(20))
+        }
+        guard pasteboard.changeCount != before else {
+            restoreAfterLateCopy(snapshot, changeCountBefore: before)
+            return ""
+        }
+        let copied = pasteboard.string(forType: .string) ?? ""
         pasteboard.clearContents()
         if !snapshot.isEmpty {
             pasteboard.writeObjects(snapshot)
+        }
+        return copied
+    }
+
+    /// Une app lente peut copier après le délai : si c'est la seule copie survenue, on rend le presse-papier d'avant.
+    private static func restoreAfterLateCopy(_ snapshot: [NSPasteboardItem], changeCountBefore: Int) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1))
+            let pasteboard = NSPasteboard.general
+            guard pasteboard.changeCount == changeCountBefore + 1 else { return }
+            pasteboard.clearContents()
+            if !snapshot.isEmpty { pasteboard.writeObjects(snapshot) }
         }
     }
 
@@ -57,9 +102,10 @@ enum PasteInserter {
         }
     }
 
-    private static func postPaste() {
+    /// Cmd + `character`, signé pour que la détection de fn l'ignore.
+    private static func postShortcut(character: Character) {
         let source = CGEventSource(stateID: .combinedSessionState)
-        let keyCode = vKeyCode()
+        let keyCode = keyCode(for: character)
         let down = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true)
         let up = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         down?.flags = .maskCommand
@@ -70,9 +116,10 @@ enum PasteInserter {
         up?.post(tap: .cgAnnotatedSessionEventTap)
     }
 
-    /// Code de la touche qui produit « v » dans la disposition clavier courante (Dvorak, Bépo…).
-    private static func vKeyCode() -> CGKeyCode {
-        let fallback = CGKeyCode(kVK_ANSI_V)
+    /// Code de la touche qui produit `character` dans la disposition clavier courante (Dvorak, Bépo…).
+    private static func keyCode(for character: Character) -> CGKeyCode {
+        let fallback = CGKeyCode(character == "c" ? kVK_ANSI_C : kVK_ANSI_V)
+        let target = UniChar(character.unicodeScalars.first?.value ?? 0)
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let rawLayout = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return fallback }
         let layoutData = Unmanaged<CFData>.fromOpaque(rawLayout).takeUnretainedValue() as Data
@@ -87,7 +134,7 @@ enum PasteInserter {
                     layout, UInt16(code), UInt16(kUCKeyActionDown), 0, UInt32(LMGetKbdType()),
                     OptionBits(kUCKeyTranslateNoDeadKeysBit), &deadKeyState, chars.count, &length, &chars
                 )
-                if status == noErr, length == 1, chars[0] == UniChar(("v" as Unicode.Scalar).value) {
+                if status == noErr, length == 1, chars[0] == target {
                     return CGKeyCode(code)
                 }
             }

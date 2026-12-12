@@ -7,7 +7,8 @@ import SouffleCore
 final class PillModel {
     enum Phase: Equatable {
         case hidden
-        case listening(handsFree: Bool)
+        /// `command` : fn + ctrl, la parole est une consigne (réécrire la sélection, écrire à la place).
+        case listening(handsFree: Bool, command: Bool = false)
         case processing
         case inserted(words: Int)
         case warning(String)

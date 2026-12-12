@@ -27,6 +27,12 @@ enum Credentials {
         Key.allCases.forEach { _ = get($0) }
     }
 
+    /// Outils de développement (rendu des écrans) : clés tenues pour absentes, le Trousseau n'est jamais lu.
+    /// Un binaire non signé qui le lit déclenche une demande macOS par clé.
+    static func disableKeychainForTools() {
+        Key.allCases.forEach { cache[$0] = .some(nil) }
+    }
+
     static func get(_ key: Key) -> String? {
         if let cached = cache[key] { return cached }
         switch read(key) {

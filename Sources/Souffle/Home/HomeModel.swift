@@ -7,11 +7,20 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, settings, privacy
+        case home, insights, dictionary, snippets, style, scratchpad, settings, privacy
+
+        /// Onglets du bas de la barre latérale.
+        static let secondary: [Tab] = [.settings, .privacy]
+        static var primary: [Tab] { allCases.filter { !secondary.contains($0) } }
 
         var title: String {
             switch self {
             case .home: "Accueil"
+            case .insights: "Insights"
+            case .dictionary: "Dictionnaire"
+            case .snippets: "Snippets"
+            case .style: "Style"
+            case .scratchpad: "Bloc-notes"
             case .settings: "Réglages"
             case .privacy: "Confidentialité"
             }
@@ -20,6 +29,11 @@ final class HomeModel {
         var symbol: String {
             switch self {
             case .home: "house"
+            case .insights: "chart.bar"
+            case .dictionary: "character.book.closed"
+            case .snippets: "scissors"
+            case .style: "textformat"
+            case .scratchpad: "note.text"
             case .settings: "slider.horizontal.3"
             case .privacy: "lock.shield"
             }
@@ -27,6 +41,10 @@ final class HomeModel {
     }
 
     var tab: Tab = .home
+    /// Onglet dont le contenu est révélé (animation d'arrivée) ; nil le temps de rejouer l'animation.
+    var revealedTab: Tab?
+    /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
+    @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
     let keys: APIKeysForm
     var languageCode = Preferences.languageCode {
@@ -35,6 +53,28 @@ final class HomeModel {
     var formattingModel = Preferences.formattingModel {
         didSet { Preferences.formattingModel = formattingModel }
     }
+    var keepsDictationInClipboard = Preferences.keepsDictationInClipboard {
+        didSet { Preferences.keepsDictationInClipboard = keepsDictationInClipboard }
+    }
+    var formatsWithClaude = Preferences.formatsWithClaude {
+        didSet { Preferences.formatsWithClaude = formatsWithClaude }
+    }
+    /// Saisie libre du dictionnaire ; la liste enregistrée en est tirée à chaque frappe.
+    var dictionaryText = Preferences.dictionary.joined(separator: ", ") {
+        didSet { Preferences.dictionary = PersonalDictionary.parse(dictionaryText) }
+    }
+    var snippets = Preferences.snippets {
+        didSet { Preferences.snippets = snippets }
+    }
+    /// Saisie d'un nouveau snippet (pas de @State sans Xcode : l'état vit ici).
+    var newSnippetTrigger = ""
+    var newSnippetExpansion = ""
+    var scratchpad = UserDefaults.standard.string(forKey: "scratchpad") ?? "" {
+        didSet { UserDefaults.standard.set(scratchpad, forKey: "scratchpad") }
+    }
+    /// Relu à chaque changement de ton pour redessiner l'onglet Style.
+    private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
+
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
@@ -45,6 +85,47 @@ final class HomeModel {
 
     var stats: DictationStats {
         DictationStats(records: history.records, now: Date())
+    }
+
+    /// Rejoue l'arrivée du contenu de l'onglet courant (changement d'onglet, réouverture de la fenêtre).
+    func replayReveal() async {
+        guard animatesReveal else {
+            revealedTab = tab
+            return
+        }
+        revealedTab = nil
+        try? await Task.sleep(for: .milliseconds(40))
+        revealedTab = tab
+    }
+
+    var insights: DictationInsights {
+        DictationInsights(records: history.records, now: Date())
+    }
+
+    var dictionaryWords: [String] {
+        PersonalDictionary.parse(dictionaryText)
+    }
+
+    func setTone(_ tone: Tone, for style: AppStyle) {
+        Preferences.setTone(tone, for: style)
+        tones[style] = tone
+    }
+
+    var canAddSnippet: Bool {
+        !newSnippetTrigger.trimmingCharacters(in: .whitespaces).isEmpty
+            && !newSnippetExpansion.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func addSnippet() {
+        guard canAddSnippet else { return }
+        snippets.append(Snippet(trigger: newSnippetTrigger.trimmingCharacters(in: .whitespaces),
+                                expansion: newSnippetExpansion.trimmingCharacters(in: .whitespacesAndNewlines)))
+        newSnippetTrigger = ""
+        newSnippetExpansion = ""
+    }
+
+    func removeSnippet(_ snippet: Snippet) {
+        snippets.removeAll { $0.id == snippet.id }
     }
 
     /// Les plus récentes d'abord ; 6 tiennent dans la fenêtre sans défilement.

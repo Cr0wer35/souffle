@@ -11,6 +11,11 @@ struct HomeView: View {
             Group {
                 switch model.tab {
                 case .home: HomePane(model: model)
+                case .insights: InsightsPane(model: model)
+                case .dictionary: DictionaryPane(model: model)
+                case .snippets: SnippetsPane(model: model)
+                case .style: StylePane(model: model)
+                case .scratchpad: ScratchpadPane(model: model)
                 case .settings: SettingsPane(model: model)
                 case .privacy: PrivacyPane(model: model)
                 }
@@ -21,6 +26,7 @@ struct HomeView: View {
             .padding(.bottom, 32)
             .transition(.opacity)
             .id(model.tab)
+            .task(id: model.tab) { await model.replayReveal() }
         }
         .frame(width: 1000, height: 660)
         .background(Color.white)

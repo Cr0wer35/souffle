@@ -8,6 +8,8 @@ import SwiftUI
 @MainActor
 enum ScreenRenderer {
     static func render(to directory: URL) throws {
+        Credentials.disableKeychainForTools()
+        AppFont.registerBundledFonts()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let keys = APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "")
         // Fichier et réglages jetables : le rendu ne touche jamais l'historique ni les préférences réels.
@@ -19,8 +21,10 @@ enum ScreenRenderer {
         sampleRecords().forEach(history.append)
 
         let home = HomeModel(history: history, keys: keys)
+        home.animatesReveal = false
         for tab in HomeModel.Tab.allCases {
             home.tab = tab
+            home.revealedTab = tab
             try write(HomeView(model: home), name: "home-\(tab)", to: directory)
         }
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
@@ -41,6 +45,7 @@ enum ScreenRenderer {
                 appName: apps[index % apps.count],
                 words: [12, 48, 7, 31, 22, 64, 15][index % 7],
                 latencyMs: [620, 840, 710, 1_050, 560][index % 5],
+                speakingMs: [5_000, 19_000, 3_500, 12_000, 9_000, 25_000, 6_000][index % 7],
                 text: ["Je te renvoie le devis signé demain matin.", "On décale le point à jeudi 14 h ?",
                        "Penser à relancer Claire pour la maquette.", "Merci, c’est parfait de mon côté."][index % 4]
             )

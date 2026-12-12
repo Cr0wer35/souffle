@@ -8,15 +8,16 @@ struct HomePane: View {
 
     var body: some View {
         let stats = model.stats
+        let shown = model.revealedTab == .home
         VStack(alignment: .leading, spacing: 24) {
-            Text("Cette semaine").headline(30)
+            Text("Cette semaine").headline(30).reveal(shown)
             HStack(spacing: 16) {
-                WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek)
-                WeekBarsCard(days: stats.days)
-                LatencyCard(medianMs: stats.medianLatencyMs)
+                WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)
+                WeekBarsCard(days: stats.days, shown: shown).reveal(shown, order: 2)
+                LatencyCard(medianMs: stats.medianLatencyMs).reveal(shown, order: 3)
             }
             .frame(height: 200)
-            RecentList(records: model.recent)
+            RecentList(records: model.recent, shown: shown)
         }
     }
 }
@@ -24,6 +25,7 @@ struct HomePane: View {
 private struct WordsCard: View {
     let words: Int
     let dictations: Int
+    let shown: Bool
 
     var body: some View {
         ZStack(alignment: .bottomLeading) {
@@ -32,8 +34,10 @@ private struct WordsCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Mots dictés").font(AppFont.font(14, .medium)).foregroundStyle(Theme.lime950.opacity(0.75))
                 Spacer()
-                Text(words.formatted()).headline(44).foregroundStyle(Theme.lime950)
+                // Le total défile depuis zéro à l'arrivée sur l'onglet.
+                Text((shown ? words : 0).formatted()).headline(44).foregroundStyle(Theme.lime950)
                     .contentTransition(.numericText())
+                    .animation(Motion.count, value: shown)
                 Text(dictations == 1 ? "1 dictée" : "\(dictations) dictées")
                     .font(AppFont.font(13)).foregroundStyle(Theme.lime950.opacity(0.75))
             }
@@ -45,6 +49,7 @@ private struct WordsCard: View {
 
 private struct WeekBarsCard: View {
     let days: [DictationStats.Day]
+    let shown: Bool
 
     var body: some View {
         let maximum = max(days.map(\.words).max() ?? 0, 1)
@@ -55,7 +60,9 @@ private struct WeekBarsCard: View {
                     VStack(spacing: 6) {
                         Capsule()
                             .fill(index == days.count - 1 ? Theme.lime600 : Theme.lime200)
-                            .frame(height: max(6, 110 * CGFloat(day.words) / CGFloat(maximum)))
+                            // Les barres poussent l'une après l'autre.
+                            .frame(height: shown ? max(6, 110 * CGFloat(day.words) / CGFloat(maximum)) : 6)
+                            .animation(Motion.reveal.delay(0.2 + Double(index) * 0.04), value: shown)
                         Text(day.start.formatted(.dateTime.weekday(.narrow)))
                             .font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
                     }
@@ -88,16 +95,17 @@ private struct LatencyCard: View {
 
 private struct RecentList: View {
     let records: [DictationRecord]
+    let shown: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Récemment").font(AppFont.font(15, .semibold)).padding(.bottom, 8)
+            Text("Récemment").font(AppFont.font(15, .semibold)).padding(.bottom, 8).reveal(shown, order: 4)
             if records.isEmpty {
                 Text("Aucune dictée pour l’instant. Maintenez fn dans n’importe quelle app, parlez, relâchez.")
                     .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
                     .padding(.vertical, 12)
             }
-            ForEach(records) { record in
+            ForEach(Array(records.enumerated()), id: \.element.id) { index, record in
                 HStack(spacing: 16) {
                     Text(record.date.formatted(date: .omitted, time: .shortened))
                         .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
@@ -121,6 +129,7 @@ private struct RecentList: View {
                 }
                 .padding(.vertical, 10)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.border).frame(height: 1) }
+                .reveal(shown, order: 5 + index)
             }
         }
     }

@@ -13,11 +13,16 @@ struct HomeSidebar: View {
             .padding(.horizontal, 6)
 
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(HomeModel.Tab.allCases, id: \.self) { tab in
+                ForEach(HomeModel.Tab.primary, id: \.self) { tab in
                     tabButton(tab)
                 }
             }
             Spacer()
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(HomeModel.Tab.secondary, id: \.self) { tab in
+                    tabButton(tab)
+                }
+            }
             HStack(spacing: 8) {
                 Image(systemName: "keyboard").foregroundStyle(Theme.secondaryText)
                 Text("Maintenez fn pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
@@ -36,7 +41,13 @@ struct HomeSidebar: View {
         return Button {
             model.tab = tab
         } label: {
-            Label(tab.title, systemImage: tab.symbol)
+            HStack(spacing: 10) {
+                // L'icône rebondit quand on choisit l'onglet.
+                Image(systemName: tab.symbol)
+                    .frame(width: 20)
+                    .symbolEffect(.bounce, value: selected)
+                Text(tab.title)
+            }
                 .font(AppFont.font(14, selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -8,23 +8,26 @@ struct PillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            if case .listening(handsFree: true) = model.phase {
-                Image(systemName: "lock.fill")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(Theme.lime400)
-                    .transition(.scale.combined(with: .opacity))
+            if case .listening(let handsFree, let command) = model.phase {
+                if command {
+                    Image(systemName: "wand.and.stars")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Theme.lime400)
+                        .transition(.scale.combined(with: .opacity))
+                }
+                if handsFree {
+                    Image(systemName: "lock.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Theme.lime400)
+                        .transition(.scale.combined(with: .opacity))
+                }
             }
             if showsBars {
                 VoiceBars(model: model)
                     .transition(.opacity)
             }
             if case .inserted = model.phase {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Theme.lime950)
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(Theme.lime400))
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                InsertedCheck()
             }
             if case .warning(let message) = model.phase {
                 Image(systemName: "exclamationmark")
@@ -49,6 +52,26 @@ struct PillView: View {
         case .listening, .processing: true
         case .hidden, .inserted, .warning: false
         }
+    }
+}
+
+/// La coche du texte collé : le cercle s'ouvre, puis la coche se trace (macOS 26 et plus ; avant, le cercle seul s'anime).
+private struct InsertedCheck: View {
+    var body: some View {
+        Group {
+            if #available(macOS 26.0, *) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .transition(.symbolEffect(.drawOn))
+            } else {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 13, weight: .bold))
+            }
+        }
+        .foregroundStyle(Theme.lime950)
+        .frame(width: 22, height: 22)
+        .background(Circle().fill(Theme.lime400))
+        .transition(.scale(scale: 0.4).combined(with: .opacity))
     }
 }
 

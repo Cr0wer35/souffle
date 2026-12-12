@@ -63,7 +63,7 @@ final class DictationController {
             switch action {
             case .start: prepare()
             case .confirm: confirm()
-            case .lockHandsFree: if session != nil { pill.show(.listening(handsFree: true)) }
+            case .lockHandsFree: if let session { pill.show(.listening(handsFree: true, command: session.isCommand)) }
             case .finish: finish()
             case .cancel: cancel()
             }
@@ -81,7 +81,8 @@ final class DictationController {
             onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } }
         )
         switch result {
-        case .success(let started):
+        case .success(var started):
+            started.isCommand = Self.controlIsDown
             session = started
             pill.model.resetLevels()
             Log.dictation.info("Dictation prepared")
@@ -96,12 +97,18 @@ final class DictationController {
             explain(refusal)
             return
         }
+        // ctrl tenu avec fn, à l'appui ou au moment où le maintien est confirmé : mode commande.
+        if Self.controlIsDown { self.session?.isCommand = true }
         guard let session else { return }
-        pill.show(.listening(handsFree: false))
-        Log.dictation.info("Dictation started")
+        pill.show(.listening(handsFree: false, command: session.isCommand))
+        Log.dictation.info("Dictation started\(session.isCommand ? " (command)" : "", privacy: .public)")
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
         openGateUnlessFieldIsSecure(session)
+    }
+
+    private static var controlIsDown: Bool {
+        NSEvent.modifierFlags.contains(.control)
     }
 
     private func explain(_ reason: DictationSession.Refusal) {
@@ -178,6 +185,8 @@ final class DictationController {
             return
         }
         guard var session else { return }
+        // ctrl ajouté pendant le maintien, après la confirmation : c'est quand même une commande.
+        if Self.controlIsDown { session.isCommand = true }
         self.session = nil
         session.stopCapture()
         pill.show(.processing)
