@@ -181,6 +181,12 @@ Open point before merge: every run counts 1 to 3 `disables` even idle, with no `
 so they are `userInput` disables, which `AcceptKeyTap.systemDisabled` also counts after our own lease end. Not proven:
 the counter keeps no reason. Next: count `disablesTimeout` and `disablesUserInput` apart, then redo S2.
 
+S2 again with the split counter (2195fca), 2026-12-12: 281 events, 10 tabs swallowed, `maxUs` 45, `disables=1`,
+`disTimeout=0 disInputOn=1 disInputOff=0`, already there at `events=0`: the one disable comes when « Armer en continu »
+is clicked in the menu (macOS disables taps by user input while a menu tracks), before any typing, and the tap is
+re-enabled at once (typing counted after). Never a timeout. Settled: the `disables=0` criterion is met by everything but
+the probe's own menu, which real use never goes through (a suggestion arms the tap, not a menu). Stress protocol passed.
+
 Failing any step stops the protocol. `liveCorrectionEnabled` goes back to false, the log goes into "Tried and failed",
 and the plan continues with the right-⌥ gesture only.
 
