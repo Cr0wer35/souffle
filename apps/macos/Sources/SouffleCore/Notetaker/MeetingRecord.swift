@@ -39,7 +39,7 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
     }
 
     public var wordCount: Int {
-        segments.reduce(0) { $0 + $1.text.split(whereSeparator: \.isWhitespace).count }
+        segments.reduce(0) { $0 + $1.wordCount }
     }
 }
 

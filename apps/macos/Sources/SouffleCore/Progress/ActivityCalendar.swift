@@ -6,6 +6,8 @@ public struct ActivityCalendar: Equatable, Sendable {
     public struct Cell: Equatable, Sendable {
         public let day: DayKey
         public let words: Int
+        /// Nombre de dictées du jour ; nil quand il n'est pas connu (jours d'avant le comptage par jour).
+        public let dictations: Int?
         /// 0 sans mot ; de 1 à 4 selon le quartile des jours actifs de la grille, 4 pour les plus remplis.
         public let level: Int
     }
@@ -14,12 +16,12 @@ public struct ActivityCalendar: Equatable, Sendable {
     public let weeks: [[Cell]]
 
     /// `weeks` : nombre de colonnes, semaine en cours comprise (au moins une).
-    public init(words: [DayKey: Int], weeks count: Int, now: Date, calendar: Calendar) {
+    public init(words: [DayKey: Int], dictations: [DayKey: Int] = [:], weeks count: Int, now: Date, calendar: Calendar) {
         let days = Self.days(weeks: max(1, count), now: now, calendar: calendar)
         let quartiles = Quartiles(days.compactMap { words[$0] }.filter { $0 > 0 })
         let cells = days.map { day in
             let dayWords = words[day] ?? 0
-            return Cell(day: day, words: dayWords, level: quartiles.level(of: dayWords))
+            return Cell(day: day, words: dayWords, dictations: dictations[day], level: quartiles.level(of: dayWords))
         }
         weeks = stride(from: 0, to: cells.count, by: 7).map { Array(cells[$0..<min($0 + 7, cells.count)]) }
     }

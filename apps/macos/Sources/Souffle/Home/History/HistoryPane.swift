@@ -13,8 +13,9 @@ struct HistoryPane: View {
             HStack(alignment: .bottom, spacing: 16) {
                 PaneHeader(title: "Historique", subtitle: "Vos dictées, gardées sur ce Mac.")
                 Spacer()
-                TextField("Rechercher", text: browser.query)
-                    .textFieldStyle(.roundedBorder).frame(width: 220)
+                SearchField(placeholder: "Rechercher dans vos dictées", text: browser.query,
+                            resultCount: model.historyBrowser.query.isEmpty ? nil : days.reduce(0) { $0 + $1.records.count })
+                    .frame(width: 320)
             }
             .reveal(shown)
             if days.isEmpty {

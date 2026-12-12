@@ -1,0 +1,91 @@
+import Foundation
+import Testing
+import SouffleCore
+@testable import SouffleStorage
+
+/// Supprimer une réunion ne doit rien laisser de lisible : ni ligne, ni index, ni octet dans la base ou son journal.
+/// Marqueurs en minuscules ASCII, chacun d'une initiale que rien d'autre n'utilise : l'index plein texte les garde
+/// entiers (il compresse les mots par préfixe commun), donc leurs octets se cherchent tels quels.
+@Suite("SQLiteMeetingStore deletion")
+struct SQLiteMeetingStoreDeletionTests {
+    private static let markers = ["zxtitlemark", "qxsegmentmark", "wxnotesmark"]
+
+    private static func secret(hoursAgo: Double = 1, status: MeetingStatus = .transcribed) -> MeetingRecord {
+        Meetings.record("Projet zxtitlemark", hoursAgo: hoursAgo, status: status,
+                        notes: MeetingNotes(title: "Notes", summary: "Décision wxnotesmark"))
+    }
+
+    /// Assez long pour déborder sur plusieurs pages : celles-ci, libérées, doivent aussi être recouvertes.
+    private static let secretSegment = TranscriptSegment(source: .system, speakerIndex: 0, startMs: 0, endMs: 2_000,
+                                                         text: String(repeating: "bla ", count: 3_000) + "qxsegmentmark")
+
+    private func count(_ sql: String, in database: TemporaryDatabase) throws -> Int {
+        try SQLiteConnection(fileURL: database.fileURL).rows(sql) { $0.int(0) }.first ?? 0
+    }
+
+    @Test func deletingAMeetingLeavesNoContentAfterAReopen() async throws {
+        let database = try TemporaryDatabase()
+        let secret = Self.secret(status: .recording)
+        let kept = [Meetings.record("Équipe", hoursAgo: 2, text: "Le budget de l’été"), Meetings.record("Client", hoursAgo: 3)]
+        do {
+            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+            for record in [secret] + kept { try await store.save(record) }
+            #expect(try await store.search("ete").map(\.id) == [kept[0].id])
+            #expect(try await store.search("été").map(\.id) == [kept[0].id])
+            try await store.append([Self.secretSegment], gaps: [], to: secret.id)
+        }
+        do {
+            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+            #expect(try await store.markInterruptedRecordings() == 1)
+            #expect(try await store.load(secret.id)?.segments == [Self.secretSegment])
+            for marker in Self.markers { #expect(try database.contains(marker), "\(marker) written before the delete") }
+            try await store.delete(secret.id)
+            // Connexion encore ouverte, comme dans l'app : la base et son journal sont déjà propres.
+            for marker in Self.markers { #expect(try database.contains(marker) == false, "\(marker) readable before closing") }
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        #expect(try await store.load(secret.id) == nil)
+        #expect(try await store.list().map(\.id) == kept.map(\.id))
+        for marker in Self.markers {
+            #expect(try await store.search(marker).isEmpty)
+            #expect(try database.contains(marker) == false, "\(marker) still readable on disk")
+        }
+        #expect(try count("SELECT count(*) FROM segments WHERE meeting_id = '\(secret.id.uuidString.lowercased())'", in: database) == 0)
+        #expect(try count("SELECT count(*) FROM segments_fts WHERE segments_fts MATCH 'qxsegmentmark'", in: database) == 0)
+        #expect(try count("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'zxtitlemark OR wxnotesmark'", in: database) == 0)
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
+        #expect(try await store.search("ete").map(\.id) == [kept[0].id])
+    }
+
+    @Test func deletingEverythingLeavesNoContentAndOneTombstonePerMeeting() async throws {
+        let database = try TemporaryDatabase()
+        do {
+            let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+            let secret = Self.secret()
+            try await store.save(secret)
+            try await store.append([Self.secretSegment], gaps: [TranscriptGap(source: .system, startMs: 0, endMs: 10)], to: secret.id)
+            try await store.save(Meetings.record("Autre", hoursAgo: 2, text: "autre chose"))
+            for marker in Self.markers { #expect(try database.contains(marker), "\(marker) written before the delete") }
+            try await store.deleteAll()
+            for marker in Self.markers { #expect(try database.contains(marker) == false, "\(marker) readable before closing") }
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        #expect(try await store.list().isEmpty)
+        for marker in Self.markers + ["autre chose"] {
+            #expect(try database.contains(marker) == false, "\(marker) still readable on disk")
+        }
+        for table in ["segments", "gaps", "segments_fts", "notes_fts", "meetings"] {
+            #expect(try count("SELECT count(*) FROM \(table)", in: database) == 0)
+        }
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 2)
+    }
+
+    @Test func deletingAnUnknownMeetingRecordsNothing() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        try await store.save(Meetings.record("Gardée"))
+        try await store.delete(UUID())
+        #expect(try await store.list().count == 1)
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 0)
+    }
+}

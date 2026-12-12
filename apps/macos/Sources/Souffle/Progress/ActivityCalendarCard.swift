@@ -4,7 +4,11 @@ import SwiftUI
 /// Six mois d'activité, une case par jour : plus le citron est foncé, plus le jour a compté de mots.
 struct ActivityCalendarCard: View {
     let calendar: ActivityCalendar
+    /// Objectif du jour en mots, pour dire dans la bulle s'il a été atteint.
+    let goal: Int
+    let hovered: DayKey?
     let shown: Bool
+    let onHover: (DayKey?) -> Void
 
     private static let cell: CGFloat = 13
     private static let gap: CGFloat = 4
@@ -26,14 +30,9 @@ struct ActivityCalendarCard: View {
                     HStack(alignment: .top, spacing: Self.gap) {
                         ForEach(Array(calendar.weeks.enumerated()), id: \.offset) { index, week in
                             VStack(spacing: Self.gap) {
-                                ForEach(week, id: \.day) { cell in
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(Self.shades[cell.level])
-                                        .overlay(RoundedRectangle(cornerRadius: 3).stroke(cell.level == 0 ? Theme.border : .clear, lineWidth: 0.5))
-                                        .frame(width: Self.cell, height: Self.cell)
-                                        .help(Self.tooltip(cell))
-                                }
+                                ForEach(week, id: \.day) { cell in dayCell(cell, leading: index < 6) }
                             }
+                            .zIndex(week.contains { $0.day == hovered } ? 1 : 0)
                             .opacity(shown ? 1 : 0)
                             .animation(Motion.reveal.delay(0.15 + Double(index) * 0.012), value: shown)
                         }
@@ -45,6 +44,27 @@ struct ActivityCalendarCard: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surfaceCard(cornerRadius: 20)
+    }
+
+    private func dayCell(_ cell: ActivityCalendar.Cell, leading: Bool) -> some View {
+        let isHovered = cell.day == hovered
+        return RoundedRectangle(cornerRadius: 3)
+            .fill(Self.shades[cell.level])
+            .overlay(RoundedRectangle(cornerRadius: 3)
+                .stroke(isHovered ? Theme.ink : cell.level == 0 ? Theme.border : .clear, lineWidth: isHovered ? 1.5 : 0.5))
+            .frame(width: Self.cell, height: Self.cell)
+            .overlay(alignment: leading ? .bottomLeading : .bottom) {
+                if isHovered {
+                    DayBubble(cell: cell, goal: goal)
+                        .fixedSize()
+                        .offset(y: -Self.cell - 8)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+            .onHover { inside in
+                if inside { onHover(cell.day) } else if hovered == cell.day { onHover(nil) }
+            }
     }
 
     /// L, M, V sur les lignes du lundi, du mercredi et du vendredi.
@@ -71,13 +91,13 @@ struct ActivityCalendarCard: View {
 
     private var legend: some View {
         HStack(spacing: 4) {
-            Text("Moins").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
+            Text("Mots par jour :  moins").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
             ForEach(0..<Self.shades.count, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 3).fill(Self.shades[level])
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(level == 0 ? Theme.border : .clear, lineWidth: 0.5))
                     .frame(width: 11, height: 11)
             }
-            Text("Plus").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
+            Text("plus").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
         }
     }
 
@@ -89,10 +109,37 @@ struct ActivityCalendarCard: View {
         return day.day.noon(calendar: .current)
             .formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: "fr_FR")))
     }
+}
 
-    private static func tooltip(_ cell: ActivityCalendar.Cell) -> String {
-        let date = cell.day.noon(calendar: .current)
+/// La bulle d'un jour : sa date, ce qui a été dicté, et l'objectif s'il est atteint.
+private struct DayBubble: View {
+    let cell: ActivityCalendar.Cell
+    let goal: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(date).font(AppFont.font(12, .semibold)).foregroundStyle(.white)
+            Text(summary).font(AppFont.font(12)).foregroundStyle(.white.opacity(0.8))
+            if cell.words >= goal {
+                Label("Objectif atteint", systemImage: "checkmark.circle.fill")
+                    .font(AppFont.font(11, .semibold)).foregroundStyle(Theme.lime400)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 9).fill(Theme.ink))
+        .shadow(color: .black.opacity(0.18), radius: 8, y: 4)
+    }
+
+    private var date: String {
+        let text = cell.day.noon(calendar: .current)
             .formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
-        return cell.words == 0 ? "\(date) : aucune dictée" : "\(date) : \(cell.words) mots"
+        return text.prefix(1).uppercased() + text.dropFirst()
+    }
+
+    private var summary: String {
+        guard cell.words > 0 else { return "Aucune dictée" }
+        let words = cell.words == 1 ? "1 mot" : "\(cell.words.formatted(.number.locale(Locale(identifier: "fr_FR")))) mots"
+        guard let dictations = cell.dictations else { return words }
+        return (dictations == 1 ? "1 dictée" : "\(dictations) dictées") + " · " + words
     }
 }
