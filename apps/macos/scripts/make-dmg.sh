@@ -11,7 +11,20 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/dist/Souffle.app"
 
+# The live-correction stress probe never ships.
+if [[ -n "${LIVE_CORRECTION_PROBE:-}" ]]; then
+  echo "LIVE_CORRECTION_PROBE is set: a DMG is never built with the live-correction probe." >&2
+  exit 1
+fi
+
 "$ROOT/scripts/bundle.sh"
+
+# Second guard, on the binary itself (a build left over with the probe would carry its symbols).
+# grep without -q reads all of nm's output: with pipefail, an early exit would turn a match into a failure.
+if nm "$APP/Contents/MacOS/Souffle" | grep LiveCorrectionProbe >/dev/null; then
+  echo "The binary contains the live-correction probe: rebuild without LIVE_CORRECTION_PROBE." >&2
+  exit 1
+fi
 
 VERSION="$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")"
 DMG="$ROOT/dist/Souffle-$VERSION.dmg"
