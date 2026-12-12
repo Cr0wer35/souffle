@@ -3,7 +3,7 @@
 ## Decisions
 
 1. **One native process.** Swift 6, AppKit + SwiftUI, menu-bar app (`LSUIElement`). Accessibility, event tap, audio and UI live in the same binary: one TCC entry, no IPC.
-2. **SwiftPM, no Xcode project.** `swift build` plus `scripts/bundle.sh`, which writes the `.app` (Info.plist, binary, ad-hoc signature). Not sandboxed: the Accessibility API and `CGEventPost` need it.
+2. **SwiftPM, no Xcode project.** `swift build` plus `apps/macos/scripts/bundle.sh`, which writes the `.app` (Info.plist, binary, ad-hoc signature). Not sandboxed: the Accessibility API and `CGEventPost` need it.
 3. **Cloud transcription, bring-your-own-key.** Streaming over WebSocket while the user speaks. Default provider: ElevenLabs Scribe Realtime, the best multilingual accuracy and latency in public 2026 comparisons. To be confirmed on real French audio before the provider is locked. The provider sits behind a protocol so another one can be swapped in.
 4. **Formatting with Claude.** One streaming request once the transcript is final: punctuation, tone per app category, personal dictionary. Deterministic fixes (spacing and capitalisation against the text around the cursor) are done locally in Swift, not by the model.
 5. **Context through Accessibility.** On key press: frontmost app, focused element, up to 500 characters before and after the cursor. Secure text fields and secure input mode are never read.
@@ -17,7 +17,7 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 
 | Folder | Responsibility |
 |---|---|
-| `SouffleCore/` | Pure logic, no AppKit, tested (`./scripts/test.sh`): fn state machine, API key recognition, text fitting, audio level |
+| `SouffleCore/` | Pure logic, no AppKit, tested (`make test`): fn state machine, API key recognition, text fitting, audio level |
 | `Souffle/App/` | Launch, menus, window plumbing |
 | `Souffle/Brand/` | Logo, app icon, colours, font |
 | `Souffle/System/` | Permissions, Keychain, preferences, logs |

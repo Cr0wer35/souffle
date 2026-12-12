@@ -14,11 +14,20 @@ jobs:
     # macos-latest = macOS 26 on Apple Silicon, Xcode 26.x by default (Swift Testing included).
     runs-on: macos-latest
     timeout-minutes: 20
+    # The macOS app lives in apps/macos (monorepo); every run step starts there.
+    defaults:
+      run:
+        working-directory: apps/macos
     steps:
       - uses: actions/checkout@v4
 
       - name: Toolchain
         run: swift --version
+
+      # The Swift theme is generated from packages/design/tokens.json: it must match the tokens.
+      - name: Design tokens up to date
+        working-directory: .
+        run: python3 packages/design/generate.py && git diff --exit-code -- apps/macos/Sources/Souffle/Brand/Theme.swift
 
       - name: Test (SouffleCore)
         run: ./scripts/test.sh
