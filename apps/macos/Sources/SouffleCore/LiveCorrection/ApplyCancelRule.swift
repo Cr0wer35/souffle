@@ -59,4 +59,24 @@ public enum ApplyCancelRule {
         guard selection == (end + typed)..<(end + typed) else { return .leave(.caretMoved) }
         return .put(cursorAfter >= end ? cursorAfter + typed : cursorAfter)
     }
+
+    /// ⌘Z juste après une acceptation, à chaque relevé du champ. Notes rend le texte d'origine et le laisse sélectionné
+    /// (essai en direct du 2026-12-12) : la touche suivante le remplacerait. Le curseur revient où il était avant
+    /// l'acceptation (`cursorBefore`) seulement si le paragraphe d'origine (`expected`) est revenu tel quel et que la
+    /// sélection est exactement la plage remplacée ; tant que la correction est là, l'annulation n'est pas encore
+    /// passée. Tout le reste : ne rien écrire.
+    public static func undoStep(_ edit: TextEdit, expected: TextBlock, cursorBefore: Int, value: String,
+                                selection: Range<Int>?, focusMovedAway: Bool) -> RestoreStep {
+        if focusMovedAway { return .leave(.focusMoved) }
+        let units = value.utf16
+        func holds(_ text: String, at start: Int) -> Bool {
+            units.count >= start + text.utf16.count && units.dropFirst(start).prefix(text.utf16.count).elementsEqual(text.utf16)
+        }
+        let restored = holds(expected.text, at: expected.utf16Range.lowerBound)
+        if restored, let selection {
+            return selection == edit.utf16Range ? .put(cursorBefore) : .leave(.caretMoved)
+        }
+        if restored || holds(edit.replacement, at: edit.utf16Range.lowerBound) { return .wait }
+        return .leave(.edited)
+    }
 }

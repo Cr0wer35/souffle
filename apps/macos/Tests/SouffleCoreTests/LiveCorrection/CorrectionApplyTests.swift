@@ -104,4 +104,33 @@ struct CorrectionApplyTests {
         #expect(edit.caretAfterCancel(selectionNow: 21..<21, cursorBefore: 40, lengthBefore: 41, lengthNow: 37) == nil)
         #expect(edit.caretAfterCancel(selectionNow: nil, cursorBefore: 40, lengthBefore: 41, lengthNow: 41) == nil)
     }
+
+    /// ⌘Z après une acceptation (essai en direct du 2026-12-12 dans Notes) : l'app rend « bossé » et le laisse
+    /// sélectionné ; le curseur d'avant l'acceptation était en fin de phrase (40).
+    private static let block = TextBlock(text: before, utf16Range: 0..<40)
+
+    private func undo(_ value: String, _ selection: Range<Int>?, focusMovedAway: Bool = false) -> ApplyCancelRule.RestoreStep {
+        ApplyCancelRule.undoStep(Self.edit, expected: Self.block, cursorBefore: 40, value: value, selection: selection,
+                                 focusMovedAway: focusMovedAway)
+    }
+
+    @Test("⌘Z after an accept: wait while the correction is still there; the original back and selected → caret back")
+    func undoRestoresCaret() {
+        #expect(undo("Je suis en train de bosser sur le projet.", 41..<41) == .wait)
+        #expect(undo(Self.before, 20..<25) == .put(40))
+        // L'app ne répond pas sur la sélection : on attend.
+        #expect(undo(Self.before, nil) == .wait)
+    }
+
+    @Test("⌘Z after an accept: anything but the original span selected over the original text → the field is left alone")
+    func undoLeavesFieldAlone() {
+        // L'app a rendu le texte sans le sélectionner, ou l'utilisateur a déjà bougé le curseur.
+        #expect(undo(Self.before, 25..<25) == .leave(.caretMoved))
+        #expect(undo(Self.before, 20..<26) == .leave(.caretMoved))
+        // Une touche a déjà remplacé la sélection.
+        #expect(undo("Je suis en train de x sur le projet.", 21..<21) == .leave(.edited))
+        // Le reste du paragraphe a changé : ce n'est plus le texte d'origine.
+        #expect(undo("Tu es en train de bossé sur le projet.", 18..<23) == .leave(.edited))
+        #expect(undo(Self.before, 20..<25, focusMovedAway: true) == .leave(.focusMoved))
+    }
 }

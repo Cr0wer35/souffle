@@ -80,11 +80,20 @@ final class LiveCorrectionController {
         var hovered: Int?
     }
 
+    /// Un collage réussi, par son jeton : là où ⌘Z le rendra.
+    private struct Pasted {
+        let token: UInt64
+        let bundleID: String?
+        let fieldID: Int?
+    }
+
     /// Une acceptation en cours d'application, de quoi l'annuler et la journaliser.
     private struct Accept {
         let token: UInt64
         let gesture: Gesture
         let bundleID: String?
+        /// Le champ lu pour la suggestion : un ⌘Z ne remet le curseur que dans celui-ci.
+        let fieldID: Int?
         let startedAt: Double
         /// Lu par `CorrectionInserter` juste avant Cmd+V.
         let cancelled = OSAllocatedUnfairLock(initialState: false)
@@ -132,6 +141,8 @@ final class LiveCorrectionController {
     private var anchor: Anchor?
     private var failuresInARow = 0
     private var accept: Accept?
+    /// Le dernier collage réussi : l'app et le champ où un ⌘Z peut remettre le curseur.
+    private var pasted: Pasted?
     /// Le geste de l'acceptation que la machine est en train de traiter.
     private var gesture = Gesture.key(.rightOption)
 
@@ -314,6 +325,8 @@ final class LiveCorrectionController {
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
             case .ignored(let suggestion): if !ignoresNextDismissal { ignored(suggestion) }
             case .undoneAlone(let suggestion): undoneAlone(suggestion)
+            case .restoreCaretAfterUndo(let token, let edit, let expected, let cursorBefore):
+                restoreCaretAfterUndo(token: token, edit: edit, expected: expected, cursorBefore: cursorBefore)
             }
         }
         updateTicking()
@@ -542,7 +555,8 @@ final class LiveCorrectionController {
     }
 
     private func apply(token: UInt64, edit: TextEdit, expected: TextBlock, cursorAfter: Int) {
-        let accept = Accept(token: token, gesture: gesture, bundleID: anchor?.token == token ? anchor?.bundleID : nil,
+        let read = anchor?.token == token ? anchor : nil
+        let accept = Accept(token: token, gesture: gesture, bundleID: read?.bundleID, fieldID: read?.fieldID,
                             startedAt: Self.now)
         self.accept = accept
         let cancelled = accept.cancelled
@@ -568,12 +582,41 @@ final class LiveCorrectionController {
         execute(machine.applyFinished(token: token, outcome: outcome, at: Self.now))
         guard let accept else { return }
         self.accept = nil
+        if outcome == .applied { pasted = Pasted(token: token, bundleID: accept.bundleID, fieldID: accept.fieldID) }
         if outcome == .applied, let shown, shown.token == token { habits.accepted(shown, in: accept.bundleID) }
         // Une frappe a pu demander le Tab alors que Cmd+V était déjà parti : il n'est alors plus rendu.
         let replaysTab = accept.replayPending && ApplyCancelRule.replaysSwallowedTab(after: outcome)
         if replaysTab { AcceptKeyTap.replayTab() }
         logAccept(gesture: accept.gesture, bundleID: accept.bundleID, outcome: "\(outcome)",
                   tabReplayed: replaysTab, startedAt: accept.startedAt)
+    }
+
+    /// ⌘Z juste après un collage : l'app rend le texte d'origine, Notes le laisse sélectionné. Le curseur revient où
+    /// il était avant le collage, seulement dans l'app et le champ de ce collage (même élément d'accessibilité), avec
+    /// les contrôles de l'acceptation (`allowsAccept`, puis lecture sans champ mot de passe ni saisie sécurisée).
+    private func restoreCaretAfterUndo(token: UInt64, edit: TextEdit, expected: TextBlock, cursorBefore: Int) {
+        guard let pasted, pasted.token == token, let fieldID = pasted.fieldID else {
+            logUndo(bundleID: nil, restored: false)
+            return
+        }
+        self.pasted = nil
+        Task { [weak self] in
+            guard let self else { return }
+            // Même tour du thread principal que la relecture : l'app au premier plan est celle du collage.
+            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            guard rules.allowsAccept(frontmostBundleID: frontmost, suggestionBundleID: pasted.bundleID) else {
+                logUndo(bundleID: pasted.bundleID, restored: false)
+                return
+            }
+            let restored = await CorrectionInserter.restoreCaretAfterUndo(edit, expected: expected, cursorBefore: cursorBefore,
+                                                                         fieldID: fieldID)
+            logUndo(bundleID: pasted.bundleID, restored: restored)
+        }
+    }
+
+    private func logUndo(bundleID: String?, restored: Bool) {
+        let caret = restored ? "restored" : "skipped"
+        Log.liveCorrection.info("correction undo app=\(bundleID ?? "unknown", privacy: .public) caret=\(caret, privacy: .public)")
     }
 
     // MARK: - Ce qui s'apprend

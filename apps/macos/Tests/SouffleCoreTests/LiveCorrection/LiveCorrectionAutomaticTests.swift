@@ -108,8 +108,9 @@ struct LiveCorrectionAutomaticTests {
         _ = machine.tick(at: 4)
         _ = machine.shown(token: token, at: 4.1)
         let actions = machine.undo(at: 10)
-        guard actions.count == 3, Array(actions.prefix(2)) == [.hide, .disarm], case .undoneAlone(let alone) = actions[2] else {
-            Issue.record("expected hide, disarm, undoneAlone, got \(actions)")
+        guard actions.count == 4, Array(actions.prefix(2)) == [.hide, .disarm], case .restoreCaretAfterUndo = actions[2],
+              case .undoneAlone(let alone) = actions[3] else {
+            Issue.record("expected hide, disarm, restoreCaretAfterUndo, undoneAlone, got \(actions)")
             return
         }
         #expect(alone.block.text == Self.typed)
@@ -125,8 +126,8 @@ struct LiveCorrectionAutomaticTests {
         var machine = Machine(mode: .automatic)
         _ = Self.corrected(&machine)
         let actions = machine.undo(at: 3.5)
-        guard actions.count == 1, case .undoneAlone = actions[0] else {
-            Issue.record("expected undoneAlone, got \(actions)")
+        guard actions.count == 2, case .restoreCaretAfterUndo = actions[0], case .undoneAlone = actions[1] else {
+            Issue.record("expected restoreCaretAfterUndo, undoneAlone, got \(actions)")
             return
         }
         #expect(machine.tick(at: 4).isEmpty)

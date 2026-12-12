@@ -83,6 +83,31 @@ enum CorrectionInserter {
         return .applied
     }
 
+    /// ⌘Z juste après un collage : une fois l'annulation passée dans l'app, si le paragraphe d'origine est revenu et
+    /// que la plage remplacée est sélectionnée, le curseur revient à `cursorBefore` (`ApplyCancelRule.undoStep`).
+    /// Seulement dans le champ du collage (`fieldID`), jamais dans un champ mot de passe ni sous saisie sécurisée
+    /// (`readEditableField`, puis `focusMovedAway` à chaque relevé). Vrai si le curseur a été remis.
+    static func restoreCaretAfterUndo(_ edit: TextEdit, expected: TextBlock, cursorBefore: Int, fieldID: Int) async -> Bool {
+        guard let field = await FocusedTextReader.readEditableField(), field.snapshot.fieldID == fieldID else { return false }
+        for _ in 0..<pastePolls {
+            // Relevé et écriture dans le même passage hors du thread principal : le moins d'écart possible.
+            let step = await offMain { () -> ApplyCancelRule.RestoreStep in
+                // L'app ne répond pas : on attend le relevé suivant.
+                guard let value = field.value() else { return .wait }
+                let step = ApplyCancelRule.undoStep(edit, expected: expected, cursorBefore: cursorBefore, value: value,
+                                                    selection: field.selection(), focusMovedAway: field.focusMovedAway())
+                if case .put(let caret) = step { _ = field.select(caret..<caret) }
+                return step
+            }
+            switch step {
+            case .wait: try? await Task.sleep(for: pastePollInterval)
+            case .put: return true
+            case .leave: return false
+            }
+        }
+        return false
+    }
+
     /// Annulée après la sélection : la plage ne doit pas rester sélectionnée sous la touche suivante. Si l'utilisateur
     /// l'a déjà remplacée, ou si le focus a quitté le champ, on ne touche plus à rien.
     private static func releaseSelection(of edit: TextEdit, in field: EditableField) async {

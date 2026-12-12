@@ -290,6 +290,46 @@ struct LiveCorrectionMachineTests {
         #expect(machine.state == .typing)
     }
 
+    /// ⌘Z vu juste après une acceptation par Tab : l'app rend le texte ; la machine demande de remettre le curseur
+    /// d'avant si l'app laisse le texte rendu sélectionné.
+    static let acceptedEdit = TextEdit(utf16Range: 1_016..<1_044, replacement: "là je suis en train de bosser")
+    static let acceptedBlock = TextBlock(text: typed, utf16Range: 1_008..<1_059)
+
+    @Test("Accepted × ⌘Z within the window → caret restore asked, with the original span and the cursor from before")
+    func undoAfterAccept() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
+        let actions = machine.undo(at: 4)
+        #expect(actions == [.restoreCaretAfterUndo(token: token, edit: Self.acceptedEdit, expected: Self.acceptedBlock,
+                                                   cursorBefore: 1_059)])
+        // Une frappe comme une autre ensuite : pas d'apprentissage, la saisie reprend.
+        #expect(machine.state == .typing)
+        #expect(machine.undo(at: 4.5).isEmpty)
+    }
+
+    @Test("⌘Z after another key, after the window, in another field or after a failed accept → nothing to restore")
+    func undoAfterAcceptOutsideWindow() {
+        func accepted(_ outcome: Machine.ApplyOutcome = .applied) -> Machine {
+            var machine = Machine()
+            let token = Self.showing(&machine)
+            _ = machine.acceptGesture(swallowedAt: 3)
+            _ = machine.applyFinished(token: token, outcome: outcome, at: 3)
+            return machine
+        }
+        var typed = accepted()
+        _ = typed.keystroke(at: 3.5)
+        #expect(typed.undo(at: 4).isEmpty)
+        var late = accepted()
+        #expect(late.undo(at: 33.1).isEmpty)
+        var moved = accepted()
+        _ = moved.focusChanged()
+        #expect(moved.undo(at: 4).isEmpty)
+        var stale = accepted(.stale)
+        #expect(stale.undo(at: 4).isEmpty)
+    }
+
     @Test("Cursor after the edit: shifted when after, end of replacement when inside, unchanged before")
     func cursorAfter() {
         let edit = TextEdit(utf16Range: 10..<15, replacement: "abcdefg")

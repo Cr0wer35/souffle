@@ -14,7 +14,7 @@ public struct LiveCorrectionMachine: Sendable {
         public var maxRewriteRatio = 0.5
         /// Mode automatique : le reste n'est souligné qu'une fois le flash des mots corrigés passé.
         public var flash: Double = 1
-        /// Mode automatique : un ⌘Z, première touche après le collage, le rend pendant ce délai.
+        /// Un ⌘Z, première touche après un collage (acceptation ou mode automatique), le rend pendant ce délai.
         public var undoWindow: Double = 30
 
         public init() {}
@@ -63,6 +63,10 @@ public struct LiveCorrectionMachine: Sendable {
         case flash(ranges: [Range<Int>], in: TextBlock)
         /// ⌘Z juste après : l'app a rendu le texte ; ces mots ne doivent plus se corriger seuls dans cette app.
         case undoneAlone(Suggestion)
+        /// ⌘Z juste après un collage, accepté ou automatique : si l'app laisse le texte rendu sélectionné (la plage
+        /// d'origine de `edit`, absolue dans le champ), le curseur revient à `cursorBefore`
+        /// (`ApplyCancelRule.undoStep`). Seulement dans le champ de ce collage.
+        case restoreCaretAfterUndo(token: UInt64, edit: TextEdit, expected: TextBlock, cursorBefore: Int)
     }
 
     enum State: Equatable {
@@ -81,8 +85,16 @@ public struct LiveCorrectionMachine: Sendable {
         case suspended
     }
 
-    /// Le dernier collage automatique, que ⌘Z peut encore rendre.
+    /// Le dernier collage, que ⌘Z peut encore rendre.
     private struct Undoable {
+        enum Origin {
+            /// Un geste l'a accepté : ⌘Z reste une frappe, rien ne s'apprend.
+            case accepted
+            /// Mode automatique : ⌘Z apprend les mots à ne plus corriger seuls.
+            case alone
+        }
+
+        let origin: Origin
         let suggestion: Suggestion
         let appliedAt: Double
     }
@@ -303,6 +315,7 @@ public struct LiveCorrectionMachine: Sendable {
         switch outcome {
         case .applied:
             settle(suggestion.corrected)
+            undoable = Undoable(origin: .accepted, suggestion: suggestion, appliedAt: time)
             guard !mode.readsAfterPause else { return [] }
             return [Self.flash(suggestion)]
         case .refused:
@@ -331,18 +344,25 @@ public struct LiveCorrectionMachine: Sendable {
         return []
     }
 
-    /// ⌘Z, vu passivement. Première touche après un collage automatique, dans le délai et le même champ : l'app a
-    /// rendu le texte. Le reste part sans compter comme ignoré, le paragraphe n'est pas redemandé. Sinon, une frappe.
+    /// ⌘Z, vu passivement. Première touche après un collage, dans le délai et le même champ : l'app a rendu le texte,
+    /// le curseur d'avant le collage peut revenir. Après un collage automatique, le reste part sans compter comme
+    /// ignoré et le paragraphe n'est pas redemandé ; après une acceptation, c'est une frappe. Sinon, une frappe.
     public mutating func undo(at time: Double) -> [Action] {
         guard state != .suspended, let undoable, time - undoable.appliedAt <= timing.undoWindow else {
             return keystroke(at: time)
         }
-        lastKeyAt = max(lastKeyAt ?? time, time)
-        self.undoable = nil
-        let actions = Self.withoutIgnored(leave(keyAt: nil))
-        settle(undoable.suggestion.block.text)
-        state = .idle
-        return actions + [.undoneAlone(undoable.suggestion)]
+        let caret = Self.restoreCaret(undoable.suggestion)
+        switch undoable.origin {
+        case .accepted:
+            return keystroke(at: time) + caret
+        case .alone:
+            lastKeyAt = max(lastKeyAt ?? time, time)
+            self.undoable = nil
+            let actions = Self.withoutIgnored(leave(keyAt: nil))
+            settle(undoable.suggestion.block.text)
+            state = .idle
+            return actions + caret + [.undoneAlone(undoable.suggestion)]
+        }
     }
 
     // MARK: - Interne
@@ -359,7 +379,7 @@ public struct LiveCorrectionMachine: Sendable {
         switch outcome {
         case .applied:
             settle(alone.corrected)
-            undoable = Undoable(suggestion: alone, appliedAt: time)
+            undoable = Undoable(origin: .alone, suggestion: alone, appliedAt: time)
             if let rest { state = .flashing(rest: rest, until: time + timing.flash) }
             return [Self.flash(alone)]
         case .refused:
@@ -378,6 +398,13 @@ public struct LiveCorrectionMachine: Sendable {
         let corrected = TextBlock(text: suggestion.corrected, utf16Range: start..<(start + suggestion.corrected.utf16.count))
         return .flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) },
                       in: corrected)
+    }
+
+    /// Le collage rendu par ⌘Z : la plage d'origine du remplacement couvrant, et le curseur d'avant le collage.
+    private static func restoreCaret(_ suggestion: Suggestion) -> [Action] {
+        guard let covering = suggestion.diff.covering else { return [] }
+        return [.restoreCaretAfterUndo(token: suggestion.token, edit: covering.shifted(by: suggestion.block.utf16Range.lowerBound),
+                                       expected: suggestion.block, cursorBefore: suggestion.cursorUTF16)]
     }
 
     /// Le remplacement couvrant, du premier au dernier changement, décalé dans le champ.
