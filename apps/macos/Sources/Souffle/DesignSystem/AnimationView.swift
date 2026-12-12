@@ -15,7 +15,6 @@ enum SouffleAnimation: String, CaseIterable {
     case iconDictionary = "icon-dictionary"
     case iconSnippets = "icon-snippets"
     case iconStyle = "icon-style"
-    case iconScratchpad = "icon-scratchpad"
     case iconSettings = "icon-settings"
     case iconPrivacy = "icon-privacy"
 

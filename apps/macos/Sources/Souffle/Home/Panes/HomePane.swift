@@ -63,7 +63,7 @@ private struct WeekBarsCard: View {
                             // Les barres poussent l'une après l'autre.
                             .frame(height: shown ? max(6, 110 * CGFloat(day.words) / CGFloat(maximum)) : 6)
                             .animation(Motion.reveal.delay(0.2 + Double(index) * 0.04), value: shown)
-                        Text(day.start.formatted(.dateTime.weekday(.narrow)))
+                        Text(day.start.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "fr_FR"))))
                             .font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)

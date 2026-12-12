@@ -21,8 +21,8 @@ struct PrivacyPane: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui reste sur ce Mac").font(AppFont.font(15, .semibold))
                     Text(model.history.keepsText
-                         ? "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie."
-                         : "Vos clés, dans le Trousseau. Dictionnaire, snippets et bloc-notes. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie.")
+                         ? "Vos clés, dans le Trousseau. Dictionnaire et raccourcis. L’historique : date, app, nombre de mots, délai et texte de chaque dictée. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie."
+                         : "Vos clés, dans le Trousseau. Dictionnaire et raccourcis. L’historique : date, app, nombre de mots et délai de chaque dictée, sans le texte. Votre progression : mots, jours, apps et badges, sans aucun texte. Aucune télémétrie.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineSpacing(3)
                 }
                 .padding(22)

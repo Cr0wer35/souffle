@@ -11,11 +11,10 @@ struct HomeView: View {
             Group {
                 switch model.tab {
                 case .home: HomePane(model: model)
-                case .insights: InsightsPane(model: model)
+                case .progress: ProgressPane(model: model)
                 case .dictionary: DictionaryPane(model: model)
                 case .snippets: SnippetsPane(model: model)
                 case .style: StylePane(model: model)
-                case .scratchpad: ScratchpadPane(model: model)
                 case .settings: SettingsPane(model: model)
                 case .privacy: PrivacyPane(model: model)
                 }

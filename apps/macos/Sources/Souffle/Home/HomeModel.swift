@@ -7,7 +7,7 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, insights, dictionary, snippets, style, scratchpad, settings, privacy
+        case home, progress, dictionary, snippets, style, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
@@ -16,11 +16,10 @@ final class HomeModel {
         var title: String {
             switch self {
             case .home: "Accueil"
-            case .insights: "Insights"
+            case .progress: "Progression"
             case .dictionary: "Dictionnaire"
-            case .snippets: "Snippets"
+            case .snippets: "Raccourcis"
             case .style: "Style"
-            case .scratchpad: "Bloc-notes"
             case .settings: "Réglages"
             case .privacy: "Confidentialité"
             }
@@ -30,11 +29,10 @@ final class HomeModel {
         var icon: SouffleAnimation {
             switch self {
             case .home: .iconHome
-            case .insights: .iconInsights
+            case .progress: .iconInsights
             case .dictionary: .iconDictionary
             case .snippets: .iconSnippets
             case .style: .iconStyle
-            case .scratchpad: .iconScratchpad
             case .settings: .iconSettings
             case .privacy: .iconPrivacy
             }
@@ -71,9 +69,6 @@ final class HomeModel {
     /// Saisie d'un nouveau snippet (pas de @State sans Xcode : l'état vit ici).
     var newSnippetTrigger = ""
     var newSnippetExpansion = ""
-    var scratchpad = UserDefaults.standard.string(forKey: "scratchpad") ?? "" {
-        didSet { UserDefaults.standard.set(scratchpad, forKey: "scratchpad") }
-    }
     /// Relu à chaque changement de ton pour redessiner l'onglet Style.
     private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
 

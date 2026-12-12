@@ -20,9 +20,13 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
         self.day = day
     }
 
-    /// Le jour précédent, en passant par midi pour ignorer les changements d'heure.
+    /// Midi ce jour-là : une date sûre pour l'afficher ou compter des jours, loin des changements d'heure.
+    public func noon(calendar: Calendar) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
+    }
+
     public func previous(calendar: Calendar) -> DayKey {
-        let noon = calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
+        let noon = noon(calendar: calendar)
         return DayKey(calendar.date(byAdding: .day, value: -1, to: noon) ?? noon, calendar: calendar)
     }
 
@@ -59,6 +63,13 @@ public enum Streak {
             day = day.previous(calendar: calendar)
         }
         return count
+    }
+
+    /// Les 7 derniers jours, du plus ancien à aujourd'hui, et pour chacun s'il compte une dictée.
+    public static func week(_ active: Set<DayKey>, now: Date, calendar: Calendar) -> [(day: DayKey, active: Bool)] {
+        var days = [DayKey(now, calendar: calendar)]
+        while days.count < 7 { days.insert(days[0].previous(calendar: calendar), at: 0) }
+        return days.map { ($0, active.contains($0)) }
     }
 
     /// Vrai si la série d'hier attend la dictée d'aujourd'hui : la mascotte s'endort.

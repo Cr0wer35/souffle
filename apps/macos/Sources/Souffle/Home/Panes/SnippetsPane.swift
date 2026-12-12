@@ -1,14 +1,14 @@
 import SouffleCore
 import SwiftUI
 
-/// Snippets : une courte phrase dite, un long texte collé.
+/// Raccourcis : une courte phrase dite, un long texte collé.
 struct SnippetsPane: View {
     @Bindable var model: HomeModel
 
     var body: some View {
         let shown = model.revealedTab == .snippets
         VStack(alignment: .leading, spacing: 20) {
-            PaneHeader(title: "Snippets",
+            PaneHeader(title: "Raccourcis",
                        subtitle: "Dites « mon LinkedIn » : Souffle colle l’adresse complète. Pour un e-mail, une signature, un prompt que vous tapez souvent.")
                 .reveal(shown)
             newSnippet.reveal(shown, order: 1)

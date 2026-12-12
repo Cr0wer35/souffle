@@ -118,15 +118,6 @@ def style():
     return icon("style", [feather(), poly((4, 20), (13, 11))], [feather()], (13, 10))
 
 
-def scratchpad():
-    page = rounded(5, 5, 14, 16, 2)
-    rings = [poly((9, 3), (9, 7)), poly((15, 3), (15, 7))]
-    lines = [poly((8.5, 13), (15.5, 13)), poly((8.5, 17), (13, 17))]
-    return icon(
-        "scratchpad", [page, *rings, *lines], [rounded(5, 5, 14, 4, 1.5)], (12, 7)
-    )
-
-
 def settings():
     rails = [
         poly((4, 7), (12.5, 7)),
@@ -151,4 +142,4 @@ def privacy():
     )
 
 
-ALL = [home, insights, dictionary, snippets, style, scratchpad, settings, privacy]
+ALL = [home, insights, dictionary, snippets, style, settings, privacy]

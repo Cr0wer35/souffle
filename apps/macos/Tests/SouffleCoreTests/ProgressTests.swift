@@ -57,6 +57,16 @@ struct StreakTests {
         #expect(progress.streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
     }
 
+    @Test("The week runs from six days ago to today, active days marked")
+    func week() {
+        var progress = ProgressSnapshot()
+        progress.record(words: 1, appName: nil, at: date("2026-12-05T12:00:00"), calendar: paris)
+        progress.record(words: 1, appName: nil, at: date("2026-12-11T12:00:00"), calendar: paris)
+        let week = Streak.week(progress.activeDays, now: date("2026-12-11T18:00:00"), calendar: paris)
+        #expect(week.map(\.day.description) == ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"])
+        #expect(week.map(\.active) == [true, false, false, false, false, false, true])
+    }
+
     @Test("Day keys survive a JSON round trip")
     func coding() throws {
         var progress = ProgressSnapshot()
