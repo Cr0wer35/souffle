@@ -22,24 +22,29 @@ enum CallSignalReader {
 
     @MainActor
     static func signals() async -> [CallSignal] {
-        let processes = await audioReader.read(budget: audioBudget) { try? AudioProcessList.read() }
-        guard let processes else {
-            Log.audio.error("Call signals: audio process list unavailable or over budget")
-            return []
+        guard let microphoneByApp = await microphoneUse() else { return [] }
+        let windows = await windowTexts(of: Set(microphoneByApp.filter(\.value).keys))
+        return microphoneByApp.keys.sorted().map { app in
+            CallSignal(bundleID: app, usesMicrophone: microphoneByApp[app] ?? false,
+                       windowTitles: windows[app]?.titles ?? [], url: windows[app]?.url)
         }
+    }
 
+    /// Pour chaque app parente qui a un processus audio, si elle utilise le micro. Serveur audio seul, sans
+    /// accessibilité : c'est tout ce qui est lu pendant un enregistrement. Nil hors budget.
+    @MainActor
+    static func microphoneUse() async -> [String: Bool]? {
+        guard let processes = await audioReader.read(budget: audioBudget, { try? AudioProcessList.read() }) else {
+            Log.audio.error("Call signals: audio process list unavailable or over budget")
+            return nil
+        }
         var microphoneByApp: [String: Bool] = [:]
         for process in processes {
             guard let bundleID = process.bundleID else { continue }
             let parent = CallDetector.parentBundleID(bundleID)
             microphoneByApp[parent] = (microphoneByApp[parent] ?? false) || process.isRunningInput
         }
-
-        let windows = await windowTexts(of: Set(microphoneByApp.filter(\.value).keys))
-        return microphoneByApp.keys.sorted().map { app in
-            CallSignal(bundleID: app, usesMicrophone: microphoneByApp[app] ?? false,
-                       windowTitles: windows[app]?.titles ?? [], url: windows[app]?.url)
-        }
+        return microphoneByApp
     }
 
     /// Titres des fenêtres des apps données (identifiants parents en minuscules). Vide sans Accessibilité ou si

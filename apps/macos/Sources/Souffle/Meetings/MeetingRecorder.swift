@@ -76,6 +76,8 @@ final class MeetingRecorder {
     func stop() { perform(machine.handle(.stop(at: Self.now))) }
     func pause() { perform(machine.handle(.pause(at: Self.now))) }
     func resume() { perform(machine.handle(.resume(at: Self.now))) }
+    /// L'appel enregistré est fini (`CallWatcher`) : arrêt normal, notes comprises.
+    func callEnded() { perform(machine.handle(.callEnded(at: Self.now))) }
 
     // MARK: - Actions de la machine
 
