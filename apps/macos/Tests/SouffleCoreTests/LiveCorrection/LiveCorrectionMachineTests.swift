@@ -309,6 +309,17 @@ struct LiveCorrectionMachineTests {
         #expect(machine.undo(at: 4.5).isEmpty)
     }
 
+    @Test("Accepted × ⌘Z, then the pause: the paragraph given back is not asked again")
+    func undoneAcceptNotAskedAgain() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
+        _ = machine.undo(at: 4)
+        guard case .readField(let read) = machine.tick(at: 5).first else { Issue.record("no read"); return }
+        #expect(machine.fieldRead(Self.field(), token: read, at: 5.1).isEmpty)
+    }
+
     @Test("⌘Z after another key, after the window, in another field or after a failed accept → nothing to restore")
     func undoAfterAcceptOutsideWindow() {
         func accepted(_ outcome: Machine.ApplyOutcome = .applied) -> Machine {
