@@ -40,7 +40,7 @@ of reading fn directly (renamed only if the rename stays small); `Preferences.di
 Interfaces: `DictationKey` (`fn`, `rightOption`, `rightCommand`), `DictationKey.label`,
 `DictationKey.isDown(modifierRawValue:) -> Bool`, `Preferences.dictationKey`.
 - [x] `DictationKey` with tests: each key down/up from raw flag values, left twin ignored, ⌃ detected with each key.
-- [ ] Monitor and state machine use the chosen key; switching the setting applies at once, no relaunch.
+- [x] Monitor and state machine use the chosen key; switching the setting applies at once, no relaunch.
 - [ ] Réglages « Touche de dictée » (keycaps, the chosen one highlighted) and every user-facing « fn » text reads the label.
 Verification: `make test`; `--render-screens` (Réglages); live: choose right ⌥, hold it in Notes and dictate, double-tap
 for hands-free, right ⌥ + ⌃ for a command; left ⌥ does nothing; back to fn.
