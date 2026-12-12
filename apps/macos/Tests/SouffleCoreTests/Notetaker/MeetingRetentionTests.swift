@@ -44,7 +44,7 @@ struct MeetingRetentionTests {
         let refused = meeting(daysAgo: 50)
         let others = [meeting(daysAgo: 40), meeting(daysAgo: 60)]
         let recent = meeting(daysAgo: 5)
-        let store = RefusingStore(InMemoryMeetingStore([refused, recent] + others), refusing: [refused.id])
+        let store = RefusingStore(InMemoryMeetingStore([refused, recent] + others), refusingDeletes: [refused.id])
         let result = try await RetentionPolicy(days: 30).purge(store, now: now)
         #expect(result == PurgeResult(deleted: 2, failed: 1, remaining: 2))
         #expect(Set(try await store.list().map(\.id)) == [refused.id, recent.id])
@@ -59,42 +59,6 @@ struct MeetingRetentionTests {
 
     @Test func theChoicesAreTheDecidedOnes() {
         #expect(RetentionPolicy.choices.map(\.days) == [nil, 30, 90, 365])
-    }
-}
-
-/// Un magasin dont la suppression échoue pour certaines réunions ; le reste passe au magasin en mémoire.
-private actor RefusingStore: MeetingStore {
-    struct Refused: Error {}
-    private let inner: InMemoryMeetingStore
-    private let refused: Set<UUID>
-
-    init(_ inner: InMemoryMeetingStore, refusing refused: Set<UUID>) {
-        self.inner = inner
-        self.refused = refused
-    }
-
-    func delete(_ id: UUID) async throws {
-        if refused.contains(id) { throw Refused() }
-        try await inner.delete(id)
-    }
-
-    func list() async throws -> [MeetingSummary] { try await inner.list() }
-    func load(_ id: UUID) async throws -> MeetingRecord? { try await inner.load(id) }
-    func save(_ record: MeetingRecord) async throws { try await inner.save(record) }
-    func finishRecording(_ record: MeetingRecord) async throws { try await inner.finishRecording(record) }
-    func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws {
-        try await inner.append(segments, gaps: gaps, to: id)
-    }
-    func markInterruptedRecordings() async throws -> Int { try await inner.markInterruptedRecordings() }
-    func search(_ query: String) async throws -> [MeetingSummary] { try await inner.search(query) }
-    func deleteAll() async throws { try await inner.deleteAll() }
-    func rename(_ id: UUID, to title: String) async throws { try await inner.rename(id, to: title) }
-    func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws {
-        try await inner.nameSpeaker(speakerIndex, of: id, as: name)
-    }
-    func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws { try await inner.saveNotes(notes, for: id) }
-    func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws {
-        try await inner.saveNotesFailure(reason, status: status, for: id)
     }
 }
 

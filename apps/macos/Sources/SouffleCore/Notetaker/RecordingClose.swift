@@ -1,5 +1,20 @@
 import Foundation
 
+/// Départ d'un enregistrement : la réunion est créée sur disque d'abord. Les captures, et donc l'envoi du son à
+/// ElevenLabs, ne démarrent qu'une fois la création réussie ; sinon rien ne démarre.
+public enum RecordingStart {
+    @MainActor
+    public static func begin(_ record: MeetingRecord, in store: any MeetingStore, startCapture: () -> Void) async -> Bool {
+        do {
+            try await store.save(record)
+        } catch {
+            return false
+        }
+        startCapture()
+        return true
+    }
+}
+
 /// Ce qu'a donné l'écriture finale d'une réunion enregistrée.
 public enum FinalWrite: Sendable {
     case written
@@ -25,10 +40,12 @@ public struct RecordingClose: Equatable, Sendable {
     public let end: RecordingEnd
     public let requestsNotes: Bool
 
-    public init(status: MeetingStatus, failureReason: String?, wantsNotes: Bool, write: FinalWrite) {
+    /// `created` : la réunion avait bien été créée sur disque au départ.
+    public init(status: MeetingStatus, failureReason: String?, wantsNotes: Bool, created: Bool, write: FinalWrite) {
         switch write {
         case .meetingGone:
-            end = .deleted
+            // Absente sans avoir jamais été créée : rien n'a été enregistré, ce n'est pas une suppression.
+            end = created ? .deleted : .notSaved
         case .failed:
             end = .notSaved
         case .written:

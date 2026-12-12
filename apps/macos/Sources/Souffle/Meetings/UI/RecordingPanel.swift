@@ -136,6 +136,10 @@ final class RecordingPanel {
         case .saving: model.phase = .saving
         case .finished(.saved): model.phase = .saved
         case .finished(.notSaved): model.phase = .notSaved
+        case .finished(.deleted):
+            if model.phase.isCard { return }
+            hide()
+            return
         case .finished(.stopped(let reason)): model.phase = .stopped(reason: reason)
         }
         if !panel.isVisible { show() }

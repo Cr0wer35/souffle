@@ -20,21 +20,15 @@ final class MeetingRecorder {
         case paused
         /// Plus rien n'est capté ; les derniers mots arrivent et la réunion s'écrit.
         case saving
-        /// Fin d'un enregistrement, montrée quelques secondes.
-        case finished(Outcome)
-    }
-
-    enum Outcome: Equatable {
-        case saved
-        /// Arrêté sur un échec ; la réunion est gardée comme interrompue avec ce qui a été transcrit.
-        case stopped(reason: String)
-        /// L'écriture finale a échoué.
-        case notSaved
+        /// Fin d'un enregistrement, montrée quelques secondes (jamais `.deleted`, qui ne montre rien).
+        case finished(RecordingEnd)
     }
 
     private(set) var status: Status = .idle
     /// Temps enregistré, pauses exclues.
     private(set) var recordedSeconds: Double = 0
+    /// Réunion en cours de création sur disque : rien n'est capté avant que ce soit fait.
+    private var starting: ActiveMeeting?
     /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
     private var closingIDs: Set<UUID> = []
 
@@ -66,23 +60,37 @@ final class MeetingRecorder {
     /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
     /// réunions » avant leur écriture finale.
     var meetingsInProgress: Set<UUID> {
-        closingIDs.union(active.map { [$0.id] } ?? [])
+        closingIDs.union([active?.id, starting?.id].compactMap { $0 })
     }
 
+    /// La réunion est d'abord créée sur disque ; les captures, et donc l'envoi du son à ElevenLabs, ne démarrent
+    /// qu'ensuite (`RecordingStart`). Une création ratée ne capte rien et le dit.
     func start(platform: CallPlatform?) {
-        guard !machine.isRecording else { return }
+        guard !machine.isRecording, starting == nil else { return }
         let store: any MeetingStore
         do {
             store = try makeStore()
         } catch {
             Log.meetings.error("Meeting store unavailable: \(error.localizedDescription, privacy: .public)")
-            show(.stopped(reason: "Réunions illisibles"))
+            show(.notSaved)
             return
         }
         let now = Self.now
-        active = ActiveMeeting(store: store, platform: platform, startUptime: now)
-        recordedSeconds = 0
-        perform(machine.handle(.start(platform: platform, at: now)))
+        let meeting = ActiveMeeting(store: store, platform: platform, startUptime: now)
+        starting = meeting
+        Task {
+            let created = await RecordingStart.begin(meeting.record(status: .recording), in: store) {
+                meeting.created = true
+                active = meeting
+                recordedSeconds = 0
+                perform(machine.handle(.start(platform: platform, at: now)))
+            }
+            starting = nil
+            if !created {
+                Log.meetings.error("Meeting creation failed; nothing captured")
+                show(.notSaved)
+            }
+        }
     }
 
     func stop() { perform(machine.handle(.stop(at: Self.now))) }
@@ -99,8 +107,6 @@ final class MeetingRecorder {
             switch action {
             case .startCapture(let platform):
                 Log.meetings.notice("Recording started, platform \(platform?.rawValue ?? "none", privacy: .public)")
-                let record = meeting.record(status: .recording)
-                meeting.write { store in try await store.save(record) }
                 openSpan(for: meeting, atMs: 0)
                 startTicker()
             case .pauseCapture:
@@ -144,7 +150,7 @@ final class MeetingRecorder {
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))
             let close = RecordingClose(status: meetingStatus, failureReason: meeting.failureReason,
-                                       wantsNotes: meeting.wantsNotes, write: write)
+                                       wantsNotes: meeting.wantsNotes, created: meeting.created, write: write)
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps, final write \(String(describing: write), privacy: .public)")
             guard let self else { return }
             closingIDs.remove(meeting.id)
@@ -156,19 +162,19 @@ final class MeetingRecorder {
     /// Un nouvel enregistrement a pu commencer pendant la fermeture : sa languette reste.
     private func end(_ end: RecordingEnd) {
         guard status == .saving else { return }
-        switch end {
-        case .saved: show(.saved)
-        case .stopped(let reason): show(.stopped(reason: reason))
-        case .notSaved: show(.notSaved)
-        case .deleted: status = .idle
-        }
+        show(end)
     }
 
-    private func show(_ outcome: Outcome) {
-        status = .finished(outcome)
+    /// Une réunion supprimée ne montre rien ; les autres fins restent quelques secondes.
+    private func show(_ end: RecordingEnd) {
+        guard end != .deleted else {
+            status = .idle
+            return
+        }
+        status = .finished(end)
         Task {
             try? await Task.sleep(for: Self.finishedVisibleFor)
-            if status == .finished(outcome) { status = .idle }
+            if status == .finished(end) { status = .idle }
         }
     }
 
@@ -321,10 +327,12 @@ private final class ActiveMeeting {
     var failureReason: String?
     /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
     var wantsNotes = false
+    /// Créée sur disque au départ : à la fermeture, une réunion absente n'est une suppression que dans ce cas.
+    var created = false
     private var gapsCollected = 0
     private var closingSpans: [CaptureSpan] = []
     private let store: any MeetingStore
-    /// Écritures dans l'ordre : création, ajouts ; la version finale les attend (`finish`).
+    /// Ajouts dans l'ordre ; la version finale les attend (`finish`). La création précède tout (`RecordingStart`).
     private var lastWrite: Task<Void, Never>?
 
     init(store: any MeetingStore, platform: CallPlatform?, startUptime: Double) {
