@@ -50,10 +50,11 @@ final class ProgressStore {
         pending.isEmpty ? nil : pending.removeFirst()
     }
 
+    /// Repart de zéro. Le fichier vide reste : sans lui, le prochain lancement repartirait de l'historique.
     func reset() {
         snapshot = ProgressSnapshot()
         pending = []
-        try? FileManager.default.removeItem(at: fileURL)
+        save()
         Log.history.info("Progress reset")
     }
 
