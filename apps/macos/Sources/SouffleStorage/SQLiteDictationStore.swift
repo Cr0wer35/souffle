@@ -136,6 +136,9 @@ public enum LegacyHistory {
         case importedButNotSetAside(count: Int)
         /// Fichier illisible (non lu ou non décodé) : renommé `history.unreadable.json`, rien importé, jamais réessayé.
         case unreadable
+        /// Fichier illisible qui n'a pas pu être renommé : laissé en place, rien importé. Le lancement suivant le trouve
+        /// toujours illisible et réessaie seulement de le mettre de côté.
+        case unreadableButNotSetAside
     }
 
     static let sourceName = "history.json"
@@ -150,7 +153,12 @@ public enum LegacyHistory {
         // Illisible, qu'il ne s'ouvre pas ou ne se décode pas : mis de côté tel quel.
         guard let data = try? Data(contentsOf: source),
               let records = try? JSONDecoder().decode([DictationRecord].self, from: data) else {
-            try moveAside(source, as: unreadableName, in: directory)
+            do {
+                try moveAside(source, as: unreadableName, in: directory)
+            } catch {
+                // Rien n'est importé de toute façon : la base doit s'ouvrir, l'historique de la session en dépend.
+                return .unreadableButNotSetAside
+            }
             return .unreadable
         }
         try write(records)

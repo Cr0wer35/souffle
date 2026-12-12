@@ -58,7 +58,9 @@ The same file is what a future server or Windows app would sync: no second forma
 8. The import is an `INSERT OR IGNORE` by UUID, in one transaction, followed by the rename.
 9. Input made only of punctuation returns nothing, never an FTS5 error.
 10. If renaming `history.json` fails after its dictations were imported, the error is logged and the store opens
-    anyway. The file is read again at the next launch, without duplicates.
+    anyway. The file is read again at the next launch, without duplicates. The same goes for an unreadable `history.json` that cannot
+    be renamed: it is logged, the store opens, nothing is imported, and the next launch only tries again to set
+    it aside.
 11. `SouffleDatabase`, in the app, is the only place that gives the path of `souffle.db`.
     - `HistoryStore` opens the file first at launch, which migrates it.
     - The palette search and the Notetaker go through `SouffleDatabase` as well.

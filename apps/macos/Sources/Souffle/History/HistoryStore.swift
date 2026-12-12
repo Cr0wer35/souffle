@@ -111,6 +111,8 @@ final class HistoryStore {
             Log.history.error("Old history imported (\(count, privacy: .public) dictations) but not renamed: read again next launch")
         case .unreadable:
             Log.history.error("Old history unreadable, kept aside as history.unreadable.json")
+        case .unreadableButNotSetAside:
+            Log.history.error("Old history unreadable and not renamed: left in place, set aside next launch")
         }
     }
 }

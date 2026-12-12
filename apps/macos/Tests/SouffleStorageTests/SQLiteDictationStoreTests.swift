@@ -114,6 +114,35 @@ struct SQLiteDictationStoreImportTests {
         #expect(FileManager.default.fileExists(atPath: legacyDirectory.appendingPathComponent("history.imported.json").path))
     }
 
+    /// Illisible et impossible à renommer (dossier en lecture seule) : la base s'ouvre quand même, rien n'est importé,
+    /// et le lancement suivant réessaie seulement de le mettre de côté.
+    @Test func anUnreadableOldHistoryThatCannotBeMovedKeepsTheHistoryUsable() async throws {
+        let database = try TemporaryDatabase()
+        let legacyDirectory = database.directory.appendingPathComponent("legacy")
+        try FileManager.default.createDirectory(at: legacyDirectory, withIntermediateDirectories: true)
+        let legacyFile = legacyDirectory.appendingPathComponent("history.json")
+        try Data("pas du json".utf8).write(to: legacyFile)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: legacyDirectory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: legacyDirectory.path) }
+
+        let first = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(first.legacyImport == .unreadableButNotSetAside)
+        #expect(first.records.isEmpty)
+        let kept = Dictations.record(1, text: "écrite pendant la session")
+        try await first.store.insert(kept)
+        #expect(try Data(contentsOf: legacyFile) == Data("pas du json".utf8))
+
+        let second = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(second.legacyImport == .unreadableButNotSetAside)
+        #expect(second.records == [kept])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: legacyDirectory.path)
+        let third = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(third.legacyImport == .unreadable)
+        #expect(third.records == [kept])
+        #expect(try Data(contentsOf: legacyDirectory.appendingPathComponent("history.unreadable.json")) == Data("pas du json".utf8))
+    }
+
     @Test(arguments: ["pas du json", "", "[{\"id\": 1}]"])
     func anUnreadableOldHistoryIsKeptAsideAndNeverRetried(content: String) throws {
         let database = try TemporaryDatabase()
