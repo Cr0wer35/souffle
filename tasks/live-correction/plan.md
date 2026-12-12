@@ -26,6 +26,9 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
 - Every paragraph typed in an enabled app goes to Anthropic after a 0.8 s pause. → yes. Password managers and secure fields are never read, terminals and code editors are off by default, apps can be turned off one by one, and the « Correction en direct » tab says so in plain words. (Mathis, 2026-12-12: recommendation accepted)
 - One PR for the chantier, or Phase 1 alone first? → Phase 1 in its own PR, merged only after the stress test, so the risky part is reviewed, measured and revertable on its own. Phases 2 to 4 go in a second PR. (Mathis, 2026-12-12: recommendation accepted)
 - Everything ships under the Souffle brand: the feature is "live correction", « Correction en direct » in the interface. No type, flag, folder, log category or UI text is named Caret; `~/perso/caret` is only the source of the engine (Mathis, 2026-12-11).
+- Four correction modes (sur demande, discrète, suggestion, automatique), one per habit, each app can have its own;
+  « Discrète » by default; the card is light, in Souffle's style, with only the change and one key (Mathis,
+  2026-12-12, on the design boards).
 - Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
 - Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
 - The pure core (`apps/macos/Sources/SouffleCore/LiveCorrection/`) may be written and tested before Phase 1's live stress test passes: it makes no system call and is not wired into the app, so it cannot touch input. Nothing that reads AX, posts or intercepts events, calls the network or shows UI starts before Phase 1 passes (Claude, 2026-12-11).
@@ -177,20 +180,54 @@ If select-then-paste misbehaves in an app of the matrix (wrong span, two undo st
 Verification: `make test` passes (machine and diff tables); live matrix in TextEdit, Notes, Mail, Safari (textarea) and Messages: a typo in a paragraph with bold text elsewhere → accept → only the typo changed, bold kept, the cursor where it was, one ⌘Z restores the original, the clipboard holds what it held before; Tab then a letter within 100 ms while the panel is shown → no replacement, the letter in place, no stray Tab; a letter then Tab → no replacement, the Tab in the text; `swift apps/macos/scripts/live-correction/taplist.swift` while a panel is shown and after it hides → Souffle's tap enabled, then disabled.
 Out of scope: inline text drawn inside the other app.
 
-### Phase 4: Mathis chooses where live correction runs and pauses it, and it holds a 10-minute session
+### Phase 4: four ways to correct, « Discrète » by default
+Mathis, 2026-12-12, on the boards « Correction · quatre façons » and « la bulle et les règles »
+(https://claude.ai/artifact/Un9EJdYQg9FzUB2uhqiZfZ): one mode per habit, « Discrète » by default, a light card in
+Souffle's style (no black), « vraiment épuré ».
 Services: macos
-Sensitive: yes (gesture and tap settings)
-Structure: `apps/macos/Sources/Souffle/Home/Panes/LiveCorrectionPane.swift`; menu bar items; `Preferences.liveCorrectionAcceptGesture` (`tab` | `rightOption`), `.liveCorrectionAppOverrides: [String: Bool]` fed to `LiveCorrectionAppRules(overrides:)`.
-Interfaces: `Preferences.liveCorrectionEnabled` bound to the « Correction en direct » tab toggle; `LiveCorrectionAppRules(overrides:)` rebuilt when an override changes.
-- [ ] « Correction en direct » tab: on/off, accept gesture, apps seen recently with an on/off each (password managers shown as always off), what is sent and where (paragraph text to Anthropic after a pause; never password fields).
-- [ ] « Mettre la correction en direct en pause » in the menu bar.
+Sensitive: yes (what is read and sent, the accept gesture)
+- [ ] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
+  behaviour per mode, table-tested. Phases 2 and 3 are the `suggestion` mode.
+- [ ] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
+  applied in place (Phase 3's inserter), the changed words flash lime for one second, one ⌘Z undoes.
+- [ ] `discreet` (default): after the pause, each changed span gets a dotted lime underline drawn in Souffle's own
+  click-through overlay window, positioned with `AXBoundsForRange` per span (pure span list from `CorrectionDiff`,
+  tested). Underlines vanish at the next keystroke, scroll, window move or app switch. Tab (the armed tap, as in
+  Phase 3) or right ⌥ applies every change of the paragraph; hovering an underline (mouse position polled while
+  underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
+- [ ] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
+  « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
+- [ ] Render: underlines and the hover card on a sample field, reviewed against the board.
+
+### Phase 5: per-app modes and the rules that keep it from being annoying
+Services: macos
+Sensitive: yes
+- [ ] Each app can have its own mode (`Preferences.liveCorrectionModes: [bundleID: CorrectionMode]`, « Jamais » being
+  a mode); password managers, terminals and code editors as today.
+- [ ] The « Correction » tab of the « Plume » page (Dictionnaire, Raccourcis and Style are merging into « Plume »,
+  Mathis 2026-12-12): on/off, default mode, apps seen recently with their mode, what is sent and where.
+- [ ] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
+- [ ] Learns: a change ignored twice for the same word is no longer proposed; dictionary words are never touched;
+  « Ne plus corriger ce mot » (right click on the card) adds it to the dictionary. Pure, tested.
+- [ ] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
+  Pure, tested.
 - [ ] Only if Mathis keeps Slack (open question 2): per-app opt-in that sets `AXManualAccessibility` on that app.
-- [ ] `docs/architecture.md`: a live correction section (modules, the key gate, privacy).
-States: loading: none (local preferences); empty app list: « Les apps où vous tapez apparaîtront ici. »; error: none; success: a toggle takes effect at the next keystroke.
-Verification: `make test` passes; `apps/macos/.build/debug/Souffle --render-screens <dir>` writes the « Correction en direct » tab, reviewed; live, the roadmap's done-when: 10 minutes of typing in Notes, Mail, Safari and Messages (plus the apps kept in open question 2) with live correction on → no felt lag, S3 burst rerun passes, at least 5 corrections accepted, `taplist` shows Souffle's tap `avg` ≤ 250 µs and `max` ≤ 10,000 µs, no `given up` in the log.
+- [ ] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).
+Verification: `make test`; renders of the « Correction » tab and the menu reviewed; live, the roadmap's done-when:
+10 minutes of typing in Notes, Mail, Safari and Messages in `discreet` mode → no felt lag, S3 burst rerun passes,
+at least 5 corrections accepted, `taplist` shows Souffle's tap `avg` ≤ 250 µs and `max` ≤ 10,000 µs, no `given up`.
+
+### Phase 6: `automatic`, only for what is sure
+Services: macos
+Sensitive: yes
+- [ ] At the end of a sentence, only changes whose category is « accent », « typographie » or an obvious
+  « accord » are applied on their own; the corrected words flash; ⌘Z gives the text back and the word is then
+  never auto-corrected again in that app. Everything else falls back to `discreet` underlines.
+- [ ] Live: 10 minutes in Notes, no wrong automatic change.
 
 ## Out of scope
-- Text drawn inside the other app's field (true inline ghost text): no cross-app API; the panel next to the caret is the product.
+- Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are
+  drawn in Souffle's own transparent overlay above the field, never inside it.
 - Autocomplete, rewrite or translate while typing: command mode (fn + ctrl) already rewrites a selection.
 - Browser extension for Google Docs and other canvas or contenteditable editors.
 - Local model, response cache, rate limiter, Insights counter for corrections: later, if use or bills ask.
