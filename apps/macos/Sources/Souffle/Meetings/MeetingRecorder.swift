@@ -36,6 +36,8 @@ final class MeetingRecorder {
     private static let finishedVisibleFor: Duration = .seconds(3)
     /// Au-delà, l'arrêt n'attend plus les derniers mots des transcriptions.
     private static let closeBudget: Duration = .seconds(10)
+    /// Après une capture relancée, ce qu'on laisse à l'ancienne session pour rendre ses derniers mots.
+    private static let previousSessionBudget: Duration = .seconds(6)
 
     private let makeStore: () throws -> any MeetingStore
     private let makeTranscriber: () -> any MeetingTranscriber
@@ -142,9 +144,10 @@ final class MeetingRecorder {
 
     // MARK: - Captures et transcriptions
 
-    /// Une plage d'enregistrement, du début ou d'une reprise jusqu'à la pause ou l'arrêt : deux captures, deux
-    /// sessions de transcription. Les positions d'une source comptent depuis son premier morceau d'audio : elles
-    /// sont replacées à l'instant où ce morceau est arrivé (le son du Mac démarre jusqu'à 2 s après le micro).
+    /// Une plage d'enregistrement, du début ou d'une reprise jusqu'à la pause ou l'arrêt : deux captures, une session
+    /// de transcription par source. Chaque source est placée sur l'horloge par son `AudioTimeline` : au début de son
+    /// premier morceau (le son du Mac démarre jusqu'à 2 s après le micro), puis, après un trou (capture relancée),
+    /// sur une nouvelle session ancrée à la reprise.
     private func openSpan(for meeting: ActiveMeeting, atMs startMs: Int) {
         let transcriber = makeTranscriber()
         let span = CaptureSpan()
@@ -152,26 +155,19 @@ final class MeetingRecorder {
         let startUptime = meeting.startUptime
         var onChunk: [TranscriptSource: @Sendable (AudioCapture.Chunk) -> Void] = [:]
         for source in TranscriptSource.allCases {
-            let (audio, feed) = AsyncStream<Data>.makeStream()
-            span.feeds[source] = feed
-            let firstChunkMs = OSAllocatedUnfairLock<Int?>(initialState: nil)
-            onChunk[source] = { chunk in
-                firstChunkMs.withLock { first in
-                    if first == nil { first = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded()) }
-                }
-                feed.yield(chunk.pcm)
+            let session = SourceSession(anchorMs: nil)
+            let route = SourceRoute(session: session)
+            span.routes[source] = route
+            span.read(transcriber.outputs(audio: session.audio, source: source), source: source) { [weak self] outputs in
+                await self?.read(outputs, of: session, from: source, for: meeting, fallbackAnchorMs: startMs)
             }
-            span.readers.append(Task { [weak self] in
-                do {
-                    for try await output in transcriber.outputs(audio: audio, source: source) {
-                        // Une sortie suit toujours un premier morceau ; `startMs` n'est qu'un repli.
-                        let anchor = firstChunkMs.withLock { $0 } ?? startMs
-                        self?.receive(output.shifted(by: anchor), from: source, for: meeting)
-                    }
-                } catch {
-                    self?.lose(source, of: meeting, reason: error.localizedDescription)
+            onChunk[source] = { chunk in
+                let arrivedAtMs = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded())
+                guard let restart = route.deliver(chunk.pcm, arrivedAtMs: arrivedAtMs) else { return }
+                Task { @MainActor [weak self] in
+                    self?.reopen(source, after: restart, of: meeting, in: span, with: transcriber)
                 }
-            })
+            }
         }
         // Un échec au démarrage est traité après les actions en cours de la machine, jamais au milieu.
         do {
@@ -199,6 +195,36 @@ final class MeetingRecorder {
             Log.meetings.error("System audio silent while audio plays")
         case .unavailableOnThisMacOS, .tapCreationFailed, .deviceLost:
             lose(.system, of: meeting, reason: "Son du Mac perdu")
+        }
+    }
+
+    private func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, of session: SourceSession,
+                      from source: TranscriptSource, for meeting: ActiveMeeting, fallbackAnchorMs: Int) async {
+        do {
+            for try await output in outputs {
+                // Une sortie suit toujours un premier morceau ; le début de la plage n'est qu'un repli.
+                receive(output.shifted(by: session.anchor ?? fallbackAnchorMs), from: source, for: meeting)
+            }
+        } catch {
+            lose(source, of: meeting, reason: error.localizedDescription)
+        }
+    }
+
+    /// Capture relancée : rien n'a été capté pendant le trou, la source repart sur une nouvelle session. Ses sorties
+    /// attendent la fin de la précédente (ses derniers mots, datés avant le trou, ne passent pas pour des doublons) ;
+    /// le trou est alors inscrit comme une connexion perdue, sans passer par l'indicateur.
+    private func reopen(_ source: TranscriptSource, after restart: SourceRoute.Restart, of meeting: ActiveMeeting,
+                        in span: CaptureSpan, with transcriber: any MeetingTranscriber) {
+        Log.meetings.notice("Capture \(source.rawValue, privacy: .public) restarted after \(restart.toMs - restart.fromMs, privacy: .public) ms without audio")
+        span.read(transcriber.outputs(audio: restart.session.audio, source: source), source: source,
+                  afterPreviousWithin: Self.previousSessionBudget) { [weak self] outputs in
+            guard let self else { return }
+            meeting.assembler.apply(.connectionLost(atMs: restart.fromMs), from: source)
+            meeting.assembler.apply(.sessionRestarted(offsetMs: restart.toMs), from: source)
+            meeting.collectGaps()
+            // L'ancienne session se reconnectait peut-être : elle est fermée et ne dira jamais qu'elle est revenue.
+            if meeting === self.active { self.perform(self.machine.handle(.connectionRestored(source))) }
+            await self.read(outputs, of: restart.session, from: source, for: meeting, fallbackAnchorMs: restart.toMs)
         }
     }
 
@@ -311,28 +337,116 @@ private final class ActiveMeeting {
     }
 
     func waitForTranscriptions(budget: Duration) async {
-        let readers = closingSpans.flatMap(\.readers)
-        await withTaskGroup(of: Void.self) { group in
-            group.addTask { for reader in readers { await reader.value } }
-            group.addTask { try? await Task.sleep(for: budget) }
-            await group.next()
-            group.cancelAll()
-        }
-        readers.forEach { $0.cancel() }
+        await waitForAll(closingSpans.flatMap(\.readers), budget: budget)
     }
 }
 
-/// Les deux captures d'une plage d'enregistrement et les tâches qui lisent leurs transcriptions.
+/// Attend des tâches, pas au-delà de `budget` ; celles qui tournent encore sont annulées.
+private func waitForAll(_ tasks: [Task<Void, Never>], budget: Duration) async {
+    await withTaskGroup(of: Void.self) { group in
+        group.addTask { for task in tasks { await task.value } }
+        group.addTask { try? await Task.sleep(for: budget) }
+        await group.next()
+        group.cancelAll()
+    }
+    tasks.forEach { $0.cancel() }
+}
+
+/// Les deux captures d'une plage d'enregistrement, où va l'audio de chaque source, et les tâches qui lisent leurs
+/// transcriptions : une par session, chacune après la précédente de sa source.
 @MainActor
 private final class CaptureSpan {
     let microphone = AudioCapture()
     let system = SystemAudioCapture()
-    var feeds: [TranscriptSource: AsyncStream<Data>.Continuation] = [:]
-    var readers: [Task<Void, Never>] = []
+    var routes: [TranscriptSource: SourceRoute] = [:]
+    private(set) var readers: [Task<Void, Never>] = []
+    private var lastReader: [TranscriptSource: Task<Void, Never>] = [:]
+
+    /// Lit les sorties d'une session de `source`, après la fin de la précédente (ou au plus tard après `budget`).
+    func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, source: TranscriptSource,
+              afterPreviousWithin budget: Duration = .zero,
+              _ body: @escaping @MainActor (AsyncThrowingStream<TranscriberOutput, Error>) async -> Void) {
+        let previous = lastReader[source]
+        let reader = Task { @MainActor in
+            if let previous { await waitForAll([previous], budget: budget) }
+            await body(outputs)
+        }
+        lastReader[source] = reader
+        readers.append(reader)
+    }
 
     func close() {
         microphone.stop()
         system.stop()
-        feeds.values.forEach { $0.finish() }
+        routes.values.forEach { $0.close() }
+    }
+}
+
+/// Une session de transcription d'une source : son audio et sa place dans la réunion, connue à son premier morceau.
+private final class SourceSession: Sendable {
+    let audio: AsyncStream<Data>
+    let feed: AsyncStream<Data>.Continuation
+    private let anchorMs: OSAllocatedUnfairLock<Int?>
+
+    init(anchorMs: Int?) {
+        (audio, feed) = AsyncStream<Data>.makeStream()
+        self.anchorMs = OSAllocatedUnfairLock(initialState: anchorMs)
+    }
+
+    var anchor: Int? {
+        get { anchorMs.withLock { $0 } }
+        set { anchorMs.withLock { $0 = newValue } }
+    }
+}
+
+/// Où va l'audio d'une source : la session en cours, remplacée après un trou. Appelée sur le thread audio.
+private final class SourceRoute: Sendable {
+    struct Restart: Sendable {
+        let fromMs: Int
+        let toMs: Int
+        let session: SourceSession
+    }
+
+    private struct State {
+        var timeline = AudioTimeline()
+        var session: SourceSession
+        var closed = false
+    }
+
+    private let state: OSAllocatedUnfairLock<State>
+
+    init(session: SourceSession) {
+        state = OSAllocatedUnfairLock(initialState: State(session: session))
+    }
+
+    /// Envoie le morceau à sa session ; après un trou, ferme l'ancienne et renvoie la nouvelle, à lire.
+    func deliver(_ pcm: Data, arrivedAtMs: Int) -> Restart? {
+        let routed: (target: SourceSession, closing: SourceSession?, restart: Restart?)? = state.withLock { state in
+            guard !state.closed else { return nil }
+            switch state.timeline.place(bytes: pcm.count, arrivedAtMs: arrivedAtMs) {
+            case .start(let anchorMs):
+                state.session.anchor = anchorMs
+                return (state.session, nil, nil)
+            case .same:
+                return (state.session, nil, nil)
+            case .afterHole(let fromMs, let toMs):
+                let previous = state.session
+                state.session = SourceSession(anchorMs: toMs)
+                return (state.session, previous, Restart(fromMs: fromMs, toMs: toMs, session: state.session))
+            }
+        }
+        guard let routed else { return nil }
+        routed.closing?.feed.finish()
+        routed.target.feed.yield(pcm)
+        return routed.restart
+    }
+
+    /// Plus rien n'est envoyé ; la session en cours finit avec ses derniers mots.
+    func close() {
+        let session = state.withLock { state in
+            state.closed = true
+            return state.session
+        }
+        session.feed.finish()
     }
 }
