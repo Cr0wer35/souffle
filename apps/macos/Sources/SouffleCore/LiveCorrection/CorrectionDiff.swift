@@ -10,6 +10,14 @@ public struct TextEdit: Equatable, Sendable {
         self.replacement = replacement
     }
 
+    /// Le collage a eu lieu : le champ a la longueur attendue et le remplacement à sa place. La longueur seule ne
+    /// suffit pas (remplacement de même longueur), le texte seul non plus (« de de » → « de » : « de » y est déjà).
+    public func isApplied(in value: String, fieldLengthBefore: Int) -> Bool {
+        let units = value.utf16
+        guard units.count == fieldLengthBefore - utf16Range.count + replacement.utf16.count else { return false }
+        return units.dropFirst(utf16Range.lowerBound).prefix(replacement.utf16.count).elementsEqual(replacement.utf16)
+    }
+
     /// Le même remplacement, décalé (d'un paragraphe vers le champ entier).
     public func shifted(by offset: Int) -> TextEdit {
         TextEdit(utf16Range: (utf16Range.lowerBound + offset)..<(utf16Range.upperBound + offset), replacement: replacement)

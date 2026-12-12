@@ -15,6 +15,15 @@ public struct TextBlock: Equatable, Sendable {
         text.split(whereSeparator: \.isWhitespace).count
     }
 
+    /// Le même texte, unité UTF-16 par unité, à la même place dans une nouvelle lecture du champ : rien n'a bougé
+    /// depuis la demande, l'acceptation peut remplacer. Faux si le paragraphe sort de la fenêtre lue.
+    public func isUnchanged(in snapshot: FieldSnapshot) -> Bool {
+        let units = snapshot.text.utf16
+        let local = utf16Range.lowerBound - snapshot.textStartUTF16
+        guard local >= 0, local + utf16Range.count <= units.count else { return false }
+        return units.dropFirst(local).prefix(utf16Range.count).elementsEqual(text.utf16)
+    }
+
     /// Le paragraphe (délimité par une ligne vide) qui contient le curseur, ou nil s'il ne faut rien envoyer :
     /// trop court, sans lettre (codes, numéros), trop long, ou coupé par un bord de la fenêtre lue.
     public static func around(_ field: FieldSnapshot, maxWords: Int = 200, minWords: Int = 4) -> TextBlock? {
