@@ -67,6 +67,20 @@ struct StreakTests {
         #expect(week.map(\.active) == [true, false, false, false, false, false, true])
     }
 
+    @Test("The longest streak is the longest run of consecutive days, wherever it is")
+    func longest() {
+        func days(_ texts: [String]) -> Set<DayKey> {
+            Set(texts.map { DayKey(date("\($0)T12:00:00"), calendar: paris) })
+        }
+        #expect(Streak.longest([], calendar: paris) == 0)
+        #expect(Streak.longest(days(["2026-12-11"]), calendar: paris) == 1)
+        #expect(Streak.longest(days(["2026-11-01", "2026-11-02", "2026-11-03", "2026-11-05", "2026-12-10", "2026-12-11"]),
+                               calendar: paris) == 3)
+        // Fin de mois, fin d'année et changement d'heure de printemps ne coupent pas la série.
+        #expect(Streak.longest(days(["2026-12-30", "2026-12-31", "2027-01-01"]), calendar: paris) == 3)
+        #expect(Streak.longest(days(["2027-03-27", "2027-03-28", "2027-03-29"]), calendar: paris) == 3)
+    }
+
     @Test("Day keys survive a JSON round trip")
     func coding() throws {
         var progress = ProgressSnapshot()
