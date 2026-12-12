@@ -36,7 +36,10 @@ that needs it, never empty in advance.
 
 ## Rules that never bend
 
-- Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac on 2026-12-11).
+- Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac on 2026-12-11). The only
+  key it may swallow is plain Tab for live correction, through a tap on its own thread, enabled only during a 0.5 s
+  lease, given up at the first timeout, behind kill switches, shipped only after its stress test
+  (`docs/architecture.md` decision 7).
 - Nothing is read from, or dictated into, a password field.
 - No dictated content in logs. Logs: `log stream --predicate 'subsystem == "com.cr0wer35.souffle"'`.
 - Nothing new between the paste and the check mark: the game, the history and the animations come after.

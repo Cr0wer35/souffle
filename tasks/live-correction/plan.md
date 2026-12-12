@@ -117,7 +117,7 @@ Interfaces: `AcceptKeyTap(onAccept: @MainActor (_ swallowedAtSeconds: Double) ->
 - [x] `bundle.sh` adds `-D LIVE_CORRECTION_PROBE` when `LIVE_CORRECTION_PROBE=1`; `make-dmg.sh` fails if the binary contains the probe symbol.
 - [x] `apps/macos/scripts/live-correction/taplist.swift`: prints every tap: pid, process name, enabled, listen or filter, mask, min/avg/max µs; prints "no taps listed" when the list is empty.
 - [x] `.claude/socle.json`: add `Sources/Souffle/LiveCorrection/KeyGate/**`, `Sources/Souffle/LiveCorrection/CorrectionInserter.swift`, `Sources/Souffle/System/AnthropicClient.swift` to the sensitive globs (`SyntheticEvent.swift`, `AcceptKeyRule.swift` and `TapHealth.swift` were added with the core, 2026-12-12).
-- [ ] If open question 1 is answered yes: rewrite `docs/architecture.md:11` (decision 7), `docs/roadmap.md:27` and `AGENTS.md:39` to state exactly what is allowed (the five points of "Tried and failed").
+- [x] If open question 1 is answered yes: rewrite `docs/architecture.md:11` (decision 7), `docs/roadmap.md:27` and `AGENTS.md:39` to state exactly what is allowed (the five points of "Tried and failed").
 Verification: `make test` passes (`AcceptKeyRule`, `TapHealth`, `ModifierTap` suites included); then the stress protocol below, every pass condition met, results written under it with the date. Phase 2 does not start otherwise.
 
 #### Stress protocol (Mathis runs it live; Claude reads the log)

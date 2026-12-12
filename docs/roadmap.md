@@ -25,7 +25,8 @@ Decided with Mathis on 2026-12-11:
 5. **Merge.** Mathis merges. Plans go to `validated: yes` only with his agreement.
 
 Rules that never bend: Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac
-on 2026-12-11); nothing is read from or dictated into a password field; no content in logs.
+on 2026-12-11), and the only key it may ever swallow is plain Tab for live correction, through the isolated tap of
+`docs/architecture.md` decision 7, once its stress test has passed; nothing is read from or dictated into a password field; no content in logs.
 
 ## Step 0 — Ship V1.1 (now)
 
