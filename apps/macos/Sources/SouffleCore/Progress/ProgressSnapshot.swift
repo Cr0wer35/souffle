@@ -53,7 +53,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         activeDays.insert(day)
         if let appName, !appName.isEmpty { apps.insert(appName) }
         wordsByDay[day, default: 0] += max(0, count)
-        wordsByDay = wordsByDay.filter { $0.key >= Self.oldestKept(from: day, calendar: calendar) }
+        let oldestKept = Self.oldestKept(from: day, calendar: calendar)
+        wordsByDay = wordsByDay.filter { $0.key >= oldestKept }
         wordsByStyle[style ?? .neutral, default: 0] += max(0, count)
         dictationsByStyle[style ?? .neutral, default: 0] += 1
 
