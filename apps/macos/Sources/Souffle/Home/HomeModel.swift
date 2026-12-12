@@ -7,7 +7,7 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, progress, dictionary, snippets, style, settings, privacy
+        case home, history, progress, dictionary, snippets, style, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
@@ -16,6 +16,7 @@ final class HomeModel {
         var title: String {
             switch self {
             case .home: "Accueil"
+            case .history: "Historique"
             case .progress: "Progression"
             case .dictionary: "Dictionnaire"
             case .snippets: "Raccourcis"
@@ -29,6 +30,7 @@ final class HomeModel {
         var icon: SouffleAnimation {
             switch self {
             case .home: .iconHome
+            case .history: .iconHistory
             case .progress: .iconInsights
             case .dictionary: .iconDictionary
             case .snippets: .iconSnippets
@@ -40,12 +42,17 @@ final class HomeModel {
     }
 
     var tab: Tab = .home
+    /// Barre latérale repliée en icônes ; retenu d'un lancement à l'autre.
+    var sidebarCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed") {
+        didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: "sidebarCollapsed") }
+    }
     /// Onglet dont le contenu est révélé (animation d'arrivée) ; nil le temps de rejouer l'animation.
     var revealedTab: Tab?
     /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
     @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
     let progress: ProgressStore
+    let historyBrowser = HistoryBrowser()
     let keys: APIKeysForm
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
