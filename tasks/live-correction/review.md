@@ -65,3 +65,33 @@ Reviewer: s:reviewer (Opus), fresh context, `git diff c21e91c..HEAD -- apps/maco
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-12 (fix pass 2)
+
+Reviewer: s:reviewer (Opus), fresh context, `git diff ce0e109..HEAD` (c8b520d, cd3b317, b58ff06). Nothing uncommitted besides this section.
+
+Closed. The focus major: `ApplyCancelRule.focus` tells three states apart (`onReadField`, `elsewhere`, `unknown`), and secure input always counts as `elsewhere`. `restoreStep` and `undoStep` wait on `unknown`. `pollCaret` writes only on `.put`, which needs `.onReadField`. Every write guard before the paste still goes through `focusMovedAway()` (`CorrectionInserter.swift:45`, `select` at 131, `releaseSelection` at 116), which is now `focus() != .onReadField`. That is the same as before (nil means moved), so nothing is written while the focus is unknown and there is no regression. `focusMovedAway` has no other caller. When the focus stays unknown for the whole budget, the outcome is `.applied` ("paste not seen in time"). That matches the old "paste not seen" path, and `.flash` re-reads the field before drawing. The two previous minors are closed too: one `pollCaret` helper replaces the two loops, and the plan now names the automatic case. Weakened tests: none. `focusMovedAway: true` became `.elsewhere`, which is equivalent, and `kept()` is stricter (it checks where the break lands in the pasted text). The callers `CorrectionFilter`, `LiveCorrectionMachine.replyArrived:208` and `CorrectionAutomatic.split` all read `keepsLineBreaks`, either directly or through `covering == nil`. None of them needs a change.
+
+### FINDINGS
+
+- [critical] `CorrectionDiff.swift:67,71`: the moved line break from the previous critical still passes, gets shown, and the accept pastes it, as soon as one unchanged token sits at the edge of a line. The crossing check fires only under two conditions. The first hunk of line i+1 must start exactly at the line start (`start.original.lowerBound == originalRange.lowerBound`). The last hunk of line i must end exactly at the line end (`previousEnd`). `previousEnd` is also reset by any line with no hunk. So a list marker, a bullet, a number, a `> ` or an indent at the start of the next line defeats the check. So does punctuation at the end of the line, and so does an unchanged line in between. I checked by compiling `CorrectionDiff.swift` on its own and applying `covering` to the typed text (ratio ≤ 0.5 in every case, so the machine shows each one):
+  - « - Courses pour ce\n- soir acheter du pian » → « - Courses pour ce soir\n- acheter du pain »: `keepsLineBreaks` true, covering 17..<40 `" soir\n- acheter du pain"`, pasted text = the reply. The same holds with `• `, `> `, `1. `/`2. ` and a two-space indent.
+  - « Il faut acheter du pain ce.\nsoir et des pommes » → « Il faut acheter du pain.\nce soir et des pommes »: covering `".\nce "`. Likewise « Courses pour ce soir,\nacheter du pian » → « Courses pour ce,\nsoir acheter du pain ».
+  - « abc def ghi\n \njkl mno » → « abc def\n \nghi jkl mno », and the same with `\r\n\r\n`. `TextBlock.around` only splits on two consecutive 0x0A, so both stay in one block.
+  - The deliberately narrow case, a word moved from the middle of line i+1 to the end of line i: « Courses pour ce\nacheter soir du pian » → « Courses pour ce soir\nacheter du pain » is accepted, and the field ends up with « soir » on the other line. **It breaks the promise.** The break now sits after a different word. It fails for the same reason as the list variants (the hunk on line i+1 does not start at offset 0), so calling it a deliberately narrow choice also leaves the list and indent forms of the original critical open.
+  - Several sentences claim more than the code does: the doc comment at `CorrectionDiff.swift:40-43` (« aucun mot ne passe d'une ligne à l'autre … ou en déplace un »), `Hunk.changesWordCount` at 99-101, the suite header of `CorrectionLineBreakTests.swift` (« n'ajoute, n'enlève ni ne déplace jamais »), the test title `typosAroundBreak` ("as long as no word crosses it") and the title of c8b520d. Only `plan.md:233` describes the narrow rule as it really is.
+  - `CorrectionLineBreakTests.moved()` asserts only the two literal strings from the last review, so it passes on this implementation. It needs the prefixed, trailing-punctuation, intermediate-line and mid-line variants, each asserted on the pasted text.
+  - Direction (not a fix): decide which words sit next to each break by ignoring tokens that are not words, and treat a word removed on one line and added on another as a crossing. Lines with no hunk must not reset the check.
+- [minor] `CorrectionDiff.swift:67-68`: over-refusal on the safe side. A correct reply that adds a word at each edge of a break is refused (« Je suis allé\nplage demain matin » → « Je suis allé à\nla plage demain matin »: `keepsLineBreaks` false). A suggestion is lost; nothing is pasted wrongly.
+
+### UNVERIFIED
+- Whether the Notes `AXValue` holds the bullet characters of a formatted list. If it does, the « Courses » note written as a list hits the critical as it is. Lines typed as `- `, `1. ` or `> ` in any plain-text field hit it either way.
+- How long a restore can now wait with the focus unknown (25 polls, each up to three AX calls at 0.25 s). This can only be checked live, like both fixes (`plan.md:233`).
+- No `quality` section in `.claude/socle.json` (`socle-quality` refuses to run), so duplicates were checked by reading the code: `pollCaret` removes the previous duplicate and adds none.
+
+### ALREADY SEEN
+- The critical is the trap `trap-structure-check-counts-only` again: a guard on where breaks sit, defeated here by checking at the edges of the hunks rather than of the words.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no

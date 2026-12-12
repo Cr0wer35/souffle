@@ -78,6 +78,17 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
 - Global `NSEvent` monitors do not receive a keyDown that a session tap swallowed: the design does not depend on it (the observer ignores plain Tab), but S2 logs `observerSawTab=` to know — to validate
 
 ## Tried and failed
+
+- 2026-12-12, guard "an accepted correction never moves a line break", attempt 1 (99a7394): compare the number and
+  kind of separators between typed text and reply. Showed: a reply that moves a word across a break keeps the same
+  count, so « Courses pour ce\nsoir acheter du pian » → « Courses pour ce soir\nacheter du pain » was pasted (review
+  « live fixes »). Retry only as part of a word-level rule.
+- 2026-12-12, same guard, attempt 2 (c8b520d): flag a crossing when the last change of line i ends at the line end and
+  the first change of line i+1 starts at offset 0. Showed: any unchanged token at an edge (list marker « - », « • »,
+  « 1. », an indent, trailing punctuation) or an unchanged line in between defeats it, and a word moved from mid line
+  i+1 to the end of line i passes (review « fix pass 2 »). Do not patch a third time: rebuild on words, not offsets —
+  diff line by line so no edit spans a separator, and refuse any reply where a word removed on one line is added on
+  another line.
 - Active `flagsChanged` + `keyDown` tap on the main run loop, always enabled, re-enabled without limit on timeout (Souffle V1, and caret's `InputCoordinator.swift:54-96`) — showed: system-wide keyboard freeze, restart needed, 2026-12-11 (`tasks/v1-hardening/plan.md:36`) — retry only if: never. The tap proposed in Phase 1 differs on five points and needs Mathis's yes (open question 1): own thread and run loop; enabled only while a suggestion is shown (seconds, not the app's life), and disabled by its own thread when the lease expires; `keyDown` only, callback reads one deadline and returns; never re-enabled after a timeout (given up, persisted); kill switch by user default and by menu. If it fails the Phase 1 stress test once, it is not retried: live correction ships with the passive gesture only.
 
 ## Pure core, coded ahead of Phase 1
