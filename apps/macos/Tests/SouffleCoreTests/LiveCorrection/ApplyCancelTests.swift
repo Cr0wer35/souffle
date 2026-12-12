@@ -63,6 +63,15 @@ struct ApplyCancelTests {
         #expect(LiveCorrectionMachineTests.hidesAndIgnores(machine.escape(at: 2.3)))
     }
 
+    @Test("Escape while the field is being read is a key: the read is dropped, nothing shows and no tap is armed")
+    func escapeWhileReading() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        guard case .readField(let token) = machine.tick(at: 1).first else { Issue.record("no read"); return }
+        _ = machine.escape(at: 1.05)
+        #expect(machine.fieldRead(LiveCorrectionMachineTests.field(), token: token, at: 1.1).isEmpty)
+    }
+
     @Test("A Tab that reached the app while a suggestion shows is a key: the suggestion leaves, nothing is accepted after")
     func tabBeforeAccept() {
         var machine = Machine()

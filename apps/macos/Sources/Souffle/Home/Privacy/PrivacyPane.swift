@@ -30,7 +30,7 @@ struct PrivacyContent: View {
                             "Pour la mise en forme, avec au plus 500 caractères autour du curseur ; en mode commande, le texte sélectionné.")
                     SettingDivider()
                     infoRow("character.cursor.ibeam", "Le texte tapé, vers Anthropic",
-                            "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
+                            "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
                     SettingDivider()
                     infoRow("key", "Avec vos propres clés",
                             "Souffle n’a pas de serveur : rien ne passe par nous. Aucune télémétrie.")

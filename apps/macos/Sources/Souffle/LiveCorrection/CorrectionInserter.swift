@@ -41,12 +41,16 @@ enum CorrectionInserter {
 
     /// Le curseur ne revient qu'une fois le collage visible dans le champ, même si une touche a annulé entre-temps :
     /// la sélection a été posée et Cmd+V est parti, sans cette remise la touche suivante tomberait au milieu du
-    /// paragraphe. Si le collage n'est pas vu, il reste en fin de remplacement, là où le collage le laisse.
+    /// paragraphe. Ce qui a été tapé juste après le collage décale le curseur d'autant. Si le collage n'est pas vu,
+    /// il reste en fin de remplacement, là où le collage le laisse.
     private static func restoreCursor(_ cursor: Int, after edit: TextEdit, in field: EditableField) async {
         for _ in 0..<pastePolls {
-            let applied = await offMain { field.value().map { edit.isApplied(in: $0, fieldLengthBefore: field.length) } ?? false }
-            if applied {
-                _ = await offMain { field.select(cursor..<cursor) }
+            let restored = await offMain {
+                field.value().flatMap { edit.cursorAfterPaste(cursor, in: $0, selection: field.selection(),
+                                                              fieldLengthBefore: field.length) }
+            }
+            if let restored {
+                _ = await offMain { field.select(restored..<restored) }
                 return
             }
             try? await Task.sleep(for: pastePollInterval)

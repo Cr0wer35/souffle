@@ -53,8 +53,8 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
 - The synthetic event marker moves from `PasteInserter.swift:10` into `SouffleCore/SyntheticEvent` so pure rules can compare it; `PasteInserter` and `FnKeyMonitor` use it from there (architect review, 2026-12-12).
 - A key Souffle replays or pastes is posted at the annotated-session level with the marker, after session taps, so the live-correction tap never sees it; the stress probe posts at the HID level so its keys go through the tap like real ones (Claude, 2026-12-11).
 - ~~The passive observer ignores plain Tab entirely~~ (review of 2026-12-12: a Tab during an apply moved focus, possibly to a password field, and the paste landed there). The observer now passes every plain Tab with its instant; the machine drops only the one the armed tap swallowed (`ApplyCancelRule.plainTabReachedApp`: a tap exists, not a repeat, before the lease end, which the accepting Tab resets to its own instant) and treats any other as a keystroke, so it cancels an apply and dismisses a suggestion. The observer still counts the plain Tabs it sees while armed, for S2 (lead, 2026-12-12).
-- Right before Cmd+V, the focused element must still be the field that was read (`CFEqual`), not a password or search field, and secure input off (`ApplyCancelRule.cancelsBeforePaste`); otherwise nothing is pasted and the clipboard is restored. The AX reads run off the main thread just before the paste guard, which then combines their answer with the cancel flag: the guard itself never waits on another app (lead, 2026-12-12).
-- Once the selection is set and Cmd+V has left, the cursor is always put back, even if a key cancels in between; one timestamp records the last key seen (letters, Tab, Escape, ⌘Z), the pause is measured from it, and nothing is accepted if it follows the read (lead, 2026-12-12).
+- Right before Cmd+V, the focused element must still be the field that was read (`CFEqual`), not a password or search field, and secure input off (`ApplyCancelRule.cancelsBeforePaste`); otherwise nothing is pasted and the clipboard is restored. Asked inside the paste guard (lead, 2026-12-12); the AX reads run off the main thread just before it instead, and the guard combines their answer with the cancel flag, so the main thread never waits on another app; what is left between that read and Cmd+V is one hop back to the main thread (Claude, 2026-12-12).
+- Once the selection is set and Cmd+V has left, the cursor is always put back, even if a key cancels in between, shifted by what was typed right after the paste (`TextEdit.cursorAfterPaste`); Escape outside a suggestion or its request is a key like any other; one timestamp records the last key seen (letters, Tab, Escape, ⌘Z), the pause is measured from it, and nothing is accepted if it follows the read (lead, 2026-12-12).
 - Time: every decision uses `CLOCK_UPTIME_RAW` (read with `clock_gettime_nsec_np` in the tap) or `NSEvent.timestamp` / `ProcessInfo.systemUptime` (same clock: read side by side they differ by under 1 µs on macOS 27.0.1). `CGEvent.timestamp` is never used for a decision, only for a diagnostic arrival bucket; raw `mach_absolute_time` is never used (its ticks are not nanoseconds on Apple silicon) (Claude, 2026-12-11; architect review).
 - The tap's whole life (create, enable, disable, stop, re-enable) happens on its own thread; main only posts requests to that thread's run loop. A timer on that thread disables the tap when the lease expires, so a stuck main leaves no armed tap. Re-enable only if still armed (architect review, 2026-12-12).
 - Giving up the tap persists `liveCorrectionKeyTapDisabled = true` and shows it in the menu bar ("Touche Tab coupée — réactiver"); `CGEvent.tapCreate` returning nil also falls back to right ⌥ only (architect review, 2026-12-12).
@@ -163,6 +163,13 @@ Setup, before anything:
 
 Failing any step stops the protocol. `liveCorrectionEnabled` goes back to false, the log goes into "Tried and failed",
 and the plan continues with the right-⌥ gesture only.
+
+Known race, not fixed (holding keys back with the tap is a structural choice for Mathis; review of 2026-12-12): a key
+can reach the app before the passive monitor sees it, so between the AX selection and Cmd+V it may replace the
+selected span; before merge, with S0 to S8, type without pause through Tab and right-⌥ accepts in Notes, Mail and
+Safari: no character lost or misplaced, and every accept still pastes (`outcome=applied`; an app giving another
+`AXUIElement` for the same field would cancel every accept silently). A Tab to a password field during an accept:
+nothing pasted, the clipboard back.
 
 ### Phase 2: a corrected version of the paragraph appears next to the cursor (no accept yet)
 Services: macos
@@ -313,9 +320,6 @@ tests stay (lead, 2026-12-12).
 Verification: `make test`; live, with Mathis's grouped checks: 10 minutes in Notes, no wrong automatic change; ⌘Z
 gives the text back in Notes, Mail and Safari (one undo step); an automatic paste while typing continuously never
 loses or misplaces a character (lead, 2026-12-12, the risk of a paste without a gesture).
-Known race, not fixed (holding keys back with the tap is a structural choice for Mathis): a key can reach the app
-before the passive monitor sees it, so between the AX selection and Cmd+V it may replace the selected span; check
-it live by typing without pause through Tab accepts, right-⌥ accepts and automatic pastes.
 
 ## Out of scope
 - Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are

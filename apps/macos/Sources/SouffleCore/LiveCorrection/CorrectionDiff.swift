@@ -10,12 +10,23 @@ public struct TextEdit: Equatable, Sendable {
         self.replacement = replacement
     }
 
-    /// Le collage a eu lieu : le champ a la longueur attendue et le remplacement à sa place. La longueur seule ne
+    /// Le collage a eu lieu : le curseur à remettre (`cursorAfter`, calculé avant), décalé de ce qui a été tapé juste
+    /// après Cmd+V s'il était derrière le remplacement ; nil tant que le collage n'est pas là. La longueur seule ne
     /// suffit pas (remplacement de même longueur), le texte seul non plus (« de de » → « de » : « de » y est déjà).
-    public func isApplied(in value: String, fieldLengthBefore: Int) -> Bool {
+    /// Avec du texte en plus, il faut aussi le curseur juste derrière lui : avant le collage, la plage est encore
+    /// sélectionnée.
+    public func cursorAfterPaste(_ cursorAfter: Int, in value: String, selection: Range<Int>?,
+                                 fieldLengthBefore: Int) -> Int? {
         let units = value.utf16
-        guard units.count == fieldLengthBefore - utf16Range.count + replacement.utf16.count else { return false }
-        return units.dropFirst(utf16Range.lowerBound).prefix(replacement.utf16.count).elementsEqual(replacement.utf16)
+        let typed = units.count - (fieldLengthBefore - utf16Range.count + replacement.utf16.count)
+        let end = utf16Range.lowerBound + replacement.utf16.count
+        guard typed >= 0,
+              units.dropFirst(utf16Range.lowerBound).prefix(replacement.utf16.count).elementsEqual(replacement.utf16) else {
+            return nil
+        }
+        if typed == 0 { return cursorAfter }
+        guard selection == (end + typed)..<(end + typed) else { return nil }
+        return cursorAfter >= end ? cursorAfter + typed : cursorAfter
     }
 
     /// Acceptation annulée après avoir sélectionné la plage : si elle est toujours sélectionnée telle quelle, le curseur

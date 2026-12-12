@@ -257,14 +257,15 @@ public struct LiveCorrectionMachine: Sendable {
         return keystroke(at: time)
     }
 
-    /// Échap : pendant une application, une touche comme une autre ; sinon, on ne veut pas de la suggestion.
+    /// Échap : pendant une suggestion ou sa demande, on n'en veut pas pour ce paragraphe ; ailleurs (lecture,
+    /// application…), une touche comme une autre.
     public mutating func escape(at time: Double) -> [Action] {
         switch state {
-        case .applying, .correctingAlone:
-            return keystroke(at: time)
-        default:
+        case .showing, .requesting:
             lastKeyAt = max(lastKeyAt ?? time, time)
             return dismissGesture()
+        default:
+            return keystroke(at: time)
         }
     }
 

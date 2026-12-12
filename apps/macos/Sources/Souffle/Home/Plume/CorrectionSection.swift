@@ -100,7 +100,7 @@ struct CorrectionContent: View {
     }
 
     private var privacy: some View {
-        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, à Claude (Anthropic), après une pause de frappe. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac, et partent quand vous effacez l’historique.")
+        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, à Claude (Anthropic), après une pause de frappe ou quand vous le demandez. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac, et partent quand vous effacez l’historique.")
             .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
     }

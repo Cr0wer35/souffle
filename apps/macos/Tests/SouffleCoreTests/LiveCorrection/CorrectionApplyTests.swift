@@ -37,22 +37,36 @@ struct CorrectionApplyTests {
     func applied() {
         let before = "Je suis en train de bossé sur le projet."
         let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
-        #expect(!edit.isApplied(in: before, fieldLengthBefore: before.utf16.count))
+        #expect(edit.cursorAfterPaste(41, in: before, selection: 20..<25, fieldLengthBefore: before.utf16.count) == nil)
         let after = "Je suis en train de bosser sur le projet."
-        #expect(edit.isApplied(in: after, fieldLengthBefore: before.utf16.count))
+        #expect(edit.cursorAfterPaste(41, in: after, selection: 26..<26, fieldLengthBefore: before.utf16.count) == 41)
     }
 
     @Test("A same-length or shortening replacement is not mistaken for done before the paste")
     func notYetApplied() {
         let sameLength = "Bon ben la je"
         let accent = TextEdit(utf16Range: 8..<10, replacement: "là")
-        #expect(!accent.isApplied(in: sameLength, fieldLengthBefore: sameLength.utf16.count))
-        #expect(accent.isApplied(in: "Bon ben là je", fieldLengthBefore: sameLength.utf16.count))
-        // « de de » → « de » : avant le collage, « de » est déjà là, mais la longueur dit que rien n'a changé.
+        #expect(accent.cursorAfterPaste(13, in: sameLength, selection: 8..<10, fieldLengthBefore: 13) == nil)
+        #expect(accent.cursorAfterPaste(13, in: "Bon ben là je", selection: 10..<10, fieldLengthBefore: 13) == 13)
+        // « de de » → « de » : avant le collage, « de » est déjà là, suivi de trois unités ; la plage encore
+        // sélectionnée dit que rien n'a été collé.
         let doubled = "train de de bosser"
         let removal = TextEdit(utf16Range: 6..<11, replacement: "de")
-        #expect(!removal.isApplied(in: doubled, fieldLengthBefore: doubled.utf16.count))
-        #expect(removal.isApplied(in: "train de bosser", fieldLengthBefore: doubled.utf16.count))
+        #expect(removal.cursorAfterPaste(18, in: doubled, selection: 6..<11, fieldLengthBefore: 18) == nil)
+        #expect(removal.cursorAfterPaste(15, in: "train de bosser", selection: 8..<8, fieldLengthBefore: 18) == 15)
+    }
+
+    @Test("Keys typed right after the paste: the cursor still goes back, shifted by what they wrote")
+    func typedAfterPaste() {
+        let before = "Je suis en train de bossé sur le projet."
+        let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
+        // « x » tapé après Cmd+V tombe en fin de remplacement ; le curseur était en fin de paragraphe.
+        let typed = "Je suis en train de bosserx sur le projet."
+        #expect(edit.cursorAfterPaste(41, in: typed, selection: 27..<27, fieldLengthBefore: 40) == 42)
+        // Le curseur d'avant était avant la plage : il ne bouge pas.
+        #expect(edit.cursorAfterPaste(3, in: typed, selection: 27..<27, fieldLengthBefore: 40) == 3)
+        // Le texte en plus n'est pas juste derrière le collage (curseur ailleurs) : on ne sait pas, on ne touche à rien.
+        #expect(edit.cursorAfterPaste(41, in: typed, selection: 40..<40, fieldLengthBefore: 40) == nil)
     }
 
     @Test("Cancelled after selecting: the span still selected → caret back where it was, shifted if after the span")
