@@ -29,8 +29,23 @@ struct AnimationView: View {
     var loops = true
     var replay: Int = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.rendersStillAnimations) private var rendersStill
 
     var body: some View {
+        if rendersStill {
+            // Rendu des écrans en PNG : une image fixe à mi-parcours, à la place de la vue AppKit.
+            GeometryReader { proxy in
+                if let loaded = animation.animation,
+                   let image = LottieStill.image(of: loaded, at: loops ? 0.5 : 1, size: proxy.size, scale: 2) {
+                    Image(decorative: image, scale: 2)
+                }
+            }
+        } else {
+            player
+        }
+    }
+
+    private var player: some View {
         LottieView(animation: animation.animation)
             .resizable()
             .playbackMode(playbackMode)
@@ -41,5 +56,17 @@ struct AnimationView: View {
     private var playbackMode: LottiePlaybackMode {
         if reduceMotion { return .paused(at: .progress(loops ? 0 : 1)) }
         return .playing(.fromProgress(0, toProgress: 1, loopMode: loops ? .loop : .playOnce))
+    }
+}
+
+private struct RendersStillAnimationsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Vrai pour le rendu des écrans en image : les animations sont dessinées immobiles.
+    var rendersStillAnimations: Bool {
+        get { self[RendersStillAnimationsKey.self] }
+        set { self[RendersStillAnimationsKey.self] = newValue }
     }
 }

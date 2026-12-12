@@ -36,21 +36,9 @@ enum AnimationRenderer {
         }
         context.setFillColor(CGColor(gray: 1, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: width, height: height))
-
         for (index, progress) in progressSteps.enumerated() {
-            let layer = LottieAnimationLayer(animation: animation, configuration: LottieConfiguration(renderingEngine: .mainThread))
-            layer.frame = CGRect(origin: .zero, size: cell)
-            layer.contentsScale = scale
-            layer.currentProgress = progress
-            layer.forceDisplayUpdate()
-            context.saveGState()
-            // Repère de Core Graphics (origine en bas) retourné, puis décalé d'une demi-case :
-            // le calque de Lottie se dessine autour de son centre.
-            context.translateBy(x: CGFloat(index) * cell.width * scale, y: CGFloat(height))
-            context.scaleBy(x: scale, y: -scale)
-            context.translateBy(x: cell.width / 2, y: cell.height / 2)
-            layer.render(in: context)
-            context.restoreGState()
+            guard let frame = LottieStill.image(of: animation, at: progress, size: cell, scale: scale) else { continue }
+            context.draw(frame, in: CGRect(x: index * Int(cell.width * scale), y: 0, width: Int(cell.width * scale), height: height))
         }
         guard let image = context.makeImage(),
               let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
