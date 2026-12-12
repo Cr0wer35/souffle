@@ -54,7 +54,7 @@ Paths are relative to `apps/macos/`.
 - Diarization with `scribe_v3_live` separates 2 to 4 French speakers usably — real call in Phase 4 — to validate
 - One Opus 5.5 call writes notes for a 60-minute transcript (about 15 000 tokens) in under 60 s — Phase 6 — to validate
 - Safari's microphone use is attributed to `com.apple.Safari` by the HAL, not only to a WebKit process; otherwise `CallSignalReader` maps the WebKit process to Safari before `CallDetector` — Phase 3 probe — to validate
-- The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — validated on macOS 27 (system SQLite 3.54: FTS5, its `secure-delete` option, `remove_diacritics 2`), 2026-12-12; unverified on the 14.4 floor, where the OS ships an older `libsqlite3` (FTS5 `secure-delete` needs 3.44)
+- The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — validated on macOS 27 only (system SQLite 3.54: FTS5, its `secure-delete` option, `remove_diacritics 2`), 2026-12-12; the SQLite shipped with macOS 14.4 and the minimum version for FTS5 `secure-delete` are not checked: if that system library rejects the option, migration v1 throws and `SQLiteMeetingStore.init` fails, so the Notetaker cannot open its store on that macOS — to check on a 14.x machine before Phase 8
 
 ## Tried and failed
 - (none yet)
