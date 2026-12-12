@@ -63,9 +63,10 @@ final class SuggestionPanel {
         present(content(for: span), at: origin)
     }
 
-    /// Le point (écran) est-il sur la carte affichée ?
-    func contains(_ point: CGPoint) -> Bool {
-        panel.isVisible && panel.frame.insetBy(dx: SuggestionView.shadowMargin, dy: SuggestionView.shadowMargin).contains(point)
+    /// La carte affichée, sans la marge de son ombre, en coordonnées d'écran ; nil si rien n'est affiché.
+    var cardFrame: CGRect? {
+        guard panel.isVisible else { return nil }
+        return panel.frame.insetBy(dx: SuggestionView.shadowMargin, dy: SuggestionView.shadowMargin)
     }
 
     /// Taille de l'avis, sans la marge de son ombre.

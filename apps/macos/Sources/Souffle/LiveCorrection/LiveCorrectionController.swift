@@ -71,6 +71,10 @@ final class LiveCorrectionController {
         let spans: [CorrectionSpan]
         /// Coordonnées d'accessibilité, pour placer la carte comme près du curseur.
         let accessibilityRects: [CGRect?]
+        /// Rectangles d'écran AppKit, pour la zone de survol.
+        let screenRects: [CGRect?]
+        /// Le mot dont la carte est montrée.
+        var hovered: Int?
     }
 
     /// Une acceptation en cours d'application, de quoi l'annuler et la journaliser.
@@ -104,7 +108,7 @@ final class LiveCorrectionController {
     private lazy var hover = UnderlineHover(
         onHover: { [weak self] index in self?.hovered(index) },
         onScroll: { [weak self] in self?.focusMoved() },
-        keepsHover: { [weak self] in self?.panel.contains(NSEvent.mouseLocation) ?? false }
+        keepsHover: { [weak self] in self?.hoverZoneContains(NSEvent.mouseLocation) ?? false }
     )
     /// La dernière app (autre que Souffle) passée au premier plan : celle du menu et des choix par app.
     private(set) var currentApp: RecentApp?
@@ -438,7 +442,7 @@ final class LiveCorrectionController {
             }
             let screenRects = rects.map { $0.map(Self.screenRect) }
             if screenRects.contains(where: { $0 != nil }) {
-                underlined = Underlined(spans: spans, accessibilityRects: rects)
+                underlined = Underlined(spans: spans, accessibilityRects: rects, screenRects: screenRects)
                 overlay.show(screenRects)
                 hover.start(rects: screenRects)
             } else {
@@ -465,6 +469,7 @@ final class LiveCorrectionController {
 
     /// La souris est sur un mot souligné : sa carte courte, posée comme la suggestion près du curseur.
     private func hovered(_ index: Int?) {
+        underlined?.hovered = index
         guard let underlined, let index, underlined.spans.indices.contains(index) else {
             panel.hide()
             return
@@ -475,6 +480,13 @@ final class LiveCorrectionController {
         let origin = GhostPlacement.origin(panelSize: panel.size(for: span), caret: underlined.accessibilityRects[index],
                                            element: nil, screens: Self.screens)
         panel.show(span, at: origin)
+    }
+
+    /// Du mot survolé à sa carte, l'écart compris : la souris peut aller de l'un à l'autre sans que la carte parte.
+    private func hoverZoneContains(_ point: CGPoint) -> Bool {
+        guard let underlined, let index = underlined.hovered, let word = underlined.screenRects[index],
+              let card = panel.cardFrame else { return false }
+        return word.union(card).contains(point)
     }
 
     /// Mode sur demande, après le collage : les mots corrigés brillent une seconde, à leur place dans le champ, si le

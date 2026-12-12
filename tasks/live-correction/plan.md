@@ -245,8 +245,8 @@ feed the memory and the step-back rule, the reply goes through the filter. Only 
 the underline overlay; never key, never activates Souffle), and stays while the mouse is on it: its right click offers
 « Ne plus corriger ce mot », which adds the typed word to `Preferences.dictionary`.
 `apps/macos/Sources/Souffle/Home/Plume/CorrectionSection.swift` and `PlumeSection.correction` (« Correction »): on/off
-toggle (creates or tears down the controller at once, through a `HomeModel` callback to `AppDelegate`), the default mode
-as four cards reusing `ToneCard`, recently seen apps each with a menu (four modes + « Jamais »), what is sent and where.
+toggle (the section's content scrolls under its sentence, like Raccourcis; creates or tears down the controller at once, through a `HomeModel` callback to `AppDelegate`), the default mode
+as four cards in `ChoiceCard` (`ToneCard` extracted, look unchanged), recently seen apps each with a menu (four modes + « Jamais »), what is sent and where.
 Icon `SouffleAnimation.iconCorrection`, provisionally the `iconStyle` file until the lead draws `icon-correction`.
 Menu bar, reread on each opening (`menuNeedsUpdate`): « Correction en direct : <mode> » (disabled, the frontmost app's
 mode), « Pause pendant 1 heure » or « Reprendre », « Jamais dans <app> ». `docs/architecture.md`: a live correction

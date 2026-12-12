@@ -45,6 +45,11 @@ enum ScreenRenderer {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                       name: "home-plume-\(section)", to: directory)
         }
+        // Plume › Correction défile : son contenu est rendu à part, en entier, à la largeur de la page.
+        home.plumeSection = .correction
+        try write(CorrectionContent(model: home).frame(width: 868).padding(.horizontal, 44).padding(.vertical, 40)
+                      .background(Color.white),
+                  name: "home-plume-correction-content", to: directory, width: 956)
         home.plumeSection = .words
         // Barre latérale repliée ; la préférence de l'utilisateur est remise comme elle était.
         let wasCollapsed = home.sidebarCollapsed

@@ -2,7 +2,7 @@ import SouffleCore
 import SwiftUI
 
 /// Plume › Correction : la correction en direct, allumée ou non, son mode par défaut, le mode de chaque app où vous
-/// avez tapé récemment, et ce qui part où.
+/// avez tapé récemment, et ce qui part où. Le contenu défile sous la phrase d'en-tête, comme Raccourcis.
 struct CorrectionSection: View {
     @Bindable var model: HomeModel
 
@@ -10,6 +10,22 @@ struct CorrectionSection: View {
         let shown = model.revealedTab == .plume
         VStack(alignment: .leading, spacing: 22) {
             PlumeSection.correction.description.reveal(shown)
+            ScrollView {
+                CorrectionContent(model: model).padding(.bottom, 8)
+            }
+            .scrollIndicators(.automatic)
+        }
+    }
+}
+
+/// Le contenu défilant de Plume › Correction ; rendu à part par `--render-screens`, qui ne dessine pas le contenu
+/// d'une `ScrollView`.
+struct CorrectionContent: View {
+    @Bindable var model: HomeModel
+
+    var body: some View {
+        let shown = model.revealedTab == .plume
+        VStack(alignment: .leading, spacing: 22) {
             SettingGroup {
                 SettingRow(title: "Correction en direct",
                            detail: "Désactivée, Souffle ne lit rien de ce que vous tapez.") {
