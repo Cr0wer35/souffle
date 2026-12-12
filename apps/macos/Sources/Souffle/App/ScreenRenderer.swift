@@ -30,6 +30,15 @@ enum ScreenRenderer {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                       name: "home-\(tab)", to: directory)
         }
+        // Les trois parties de Plume.
+        home.tab = .plume
+        home.revealedTab = .plume
+        for section in PlumeSection.allCases {
+            home.plumeSection = section
+            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                      name: "home-plume-\(section)", to: directory)
+        }
+        home.plumeSection = .words
         // Barre latérale repliée ; la préférence de l'utilisateur est remise comme elle était.
         let wasCollapsed = home.sidebarCollapsed
         home.tab = .home

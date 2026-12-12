@@ -17,9 +17,7 @@ struct HomeView: View {
                 case .home: HomePane(model: model)
                 case .history: HistoryPane(model: model)
                 case .progress: ProgressPane(model: model)
-                case .dictionary: DictionaryPane(model: model)
-                case .snippets: SnippetsPane(model: model)
-                case .style: StylePane(model: model)
+                case .plume: PlumePane(model: model)
                 case .settings: SettingsPane(model: model)
                 case .privacy: PrivacyPane(model: model)
                 }

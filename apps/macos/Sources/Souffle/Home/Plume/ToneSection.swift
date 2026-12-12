@@ -1,16 +1,14 @@
 import SouffleCore
 import SwiftUI
 
-/// Style : le ton de la mise en forme, par famille d'apps.
-struct StylePane: View {
+/// Plume › Ton : le ton de la mise en forme, par famille d'apps.
+struct ToneSection: View {
     let model: HomeModel
 
     var body: some View {
-        let shown = model.revealedTab == .style
+        let shown = model.revealedTab == .plume
         VStack(alignment: .leading, spacing: 22) {
-            PaneHeader(title: "Style",
-                       subtitle: "Souffle reconnaît l’app où vous écrivez et adapte le ton. Dans le terminal, l’éditeur de code et les assistants IA, il garde vos mots techniques tels quels.")
-                .reveal(shown)
+            PlumeSection.tone.description.reveal(shown)
             ForEach(Array(AppStyle.tonable.enumerated()), id: \.element) { index, style in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(style.title).font(AppFont.font(15, .semibold))
