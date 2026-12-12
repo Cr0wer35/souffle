@@ -64,8 +64,12 @@ final class ProgressStore {
     func goal(now: Date = Date()) -> DailyGoal { DailyGoal(wordsToday: snapshot.wordsToday(now: now, calendar: calendar)) }
     func streak(now: Date = Date()) -> Int { snapshot.streak(now: now, calendar: calendar) }
     func longestStreak() -> Int { Streak.longest(snapshot.activeDays, calendar: calendar) }
+    /// Les jours actifs dont les mots ne sont plus gardés (avant la version qui garde un an) comptent au plus bas
+    /// niveau : le calendrier montre qu'on a dicté ce jour-là, sans inventer combien.
     func activity(weeks: Int, now: Date = Date()) -> ActivityCalendar {
-        ActivityCalendar(words: snapshot.wordsByDay, weeks: weeks, now: now, calendar: calendar)
+        var words = snapshot.wordsByDay
+        for day in snapshot.activeDays where words[day] == nil { words[day] = 1 }
+        return ActivityCalendar(words: words, weeks: weeks, now: now, calendar: calendar)
     }
     var usage: UsageByStyle { UsageByStyle(counts: snapshot.dictationsByStyle) }
     func isStreakWaiting(now: Date = Date()) -> Bool { Streak.isWaiting(snapshot.activeDays, now: now, calendar: calendar) }
