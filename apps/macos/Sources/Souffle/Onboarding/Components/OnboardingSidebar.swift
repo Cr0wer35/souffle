@@ -23,6 +23,7 @@ struct OnboardingSidebar: View {
             Text("Souffle ne demande que le micro et l’Accessibilité. Rien d’autre.")
                 .font(AppFont.font(12))
                 .foregroundStyle(Theme.secondaryText)
+            MadeInFranceBadge()
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 24)

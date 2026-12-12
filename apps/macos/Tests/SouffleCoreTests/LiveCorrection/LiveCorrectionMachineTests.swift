@@ -1,0 +1,299 @@
+import Testing
+@testable import SouffleCore
+
+/// Une ligne du tableau d'états par test : état de départ, événement, actions attendues, état d'arrivée.
+@Suite("LiveCorrectionMachine")
+struct LiveCorrectionMachineTests {
+    typealias Machine = LiveCorrectionMachine
+
+    static let typed = "Bon ben la je suis en train de bossé sur le projet."
+    static let fixed = "Bon ben là je suis en train de bosser sur le projet."
+
+    /// Le paragraphe tapé, précédé de 1 000 unités hors fenêtre, curseur en fin de paragraphe.
+    static func field(_ text: String = typed, fieldID: Int = 7) -> FieldSnapshot {
+        let window = "Avant.\n\n" + text
+        return FieldSnapshot(bundleID: "com.apple.notes", fieldID: fieldID, text: window, textStartUTF16: 1_000,
+                             isClippedBefore: true, cursorUTF16: 1_000 + window.utf16.count)
+    }
+
+    /// Frappe à t = 0, pause, lecture : la machine attend la réponse au jeton rendu.
+    static func requesting(_ machine: inout Machine, field: FieldSnapshot = field()) -> UInt64 {
+        _ = machine.keystroke(at: 0)
+        guard case .readField(let token) = machine.tick(at: 1).first else { Issue.record("no read"); return 0 }
+        _ = machine.fieldRead(field, token: token, at: 1.1)
+        return token
+    }
+
+    /// Suggestion affichée à t = 2.
+    static func showing(_ machine: inout Machine) -> UInt64 {
+        let token = requesting(&machine)
+        _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: fixed), at: 2)
+        return token
+    }
+
+    // MARK: debounce et demande
+
+    @Test("idle × keystroke → typing; no read before the pause")
+    func typingWaits() {
+        var machine = Machine()
+        #expect(machine.keystroke(at: 0).isEmpty)
+        #expect(machine.needsTick)
+        #expect(machine.tick(at: 0.5).isEmpty)
+    }
+
+    @Test("typing × tick after the pause → readField")
+    func pauseReads() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        #expect(machine.tick(at: 0.8) == [.readField(token: 1)])
+        #expect(!machine.needsTick)
+    }
+
+    @Test("reading × fieldRead with new words → request of the paragraph, absolute range")
+    func requests() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        _ = machine.tick(at: 1)
+        let actions = machine.fieldRead(Self.field(), token: 1, at: 1.1)
+        #expect(actions == [.request(token: 1, block: TextBlock(text: Self.typed, utf16Range: 1_008..<1_059))])
+    }
+
+    @Test("reading × fieldRead nil, unreliable cursor or old token → nothing")
+    func readsWithoutRequest() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        _ = machine.tick(at: 1)
+        #expect(machine.fieldRead(Self.field(), token: 99, at: 1.1).isEmpty)
+        #expect(machine.fieldRead(nil, token: 1, at: 1.1).isEmpty)
+        #expect(machine.state == .idle)
+        _ = machine.keystroke(at: 2)
+        _ = machine.tick(at: 3)
+        let electron = FieldSnapshot(bundleID: "com.tinyspeck.slackmacgap", fieldID: 1, text: Self.typed, cursorUTF16: 0)
+        #expect(machine.fieldRead(electron, token: 2, at: 3.1).isEmpty)
+    }
+
+    @Test("Same paragraph read again with fewer than 3 new words → no second request")
+    func needsNewWords() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: false, corrected: ""), at: 2)
+        _ = machine.keystroke(at: 3)
+        _ = machine.tick(at: 4)
+        #expect(machine.fieldRead(Self.field(Self.typed + " Et"), token: token + 1, at: 4.1).isEmpty)
+        _ = machine.keystroke(at: 5)
+        _ = machine.tick(at: 6)
+        let more = machine.fieldRead(Self.field(Self.typed + " Et puis encore ça"), token: token + 2, at: 6.1)
+        #expect(more.count == 1)
+    }
+
+    @Test("A sentence end before the cursor is enough after one new word")
+    func sentenceEnd() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        _ = machine.replyArrived(token: token, reply: nil, at: 2)
+        _ = machine.keystroke(at: 3)
+        _ = machine.tick(at: 4)
+        #expect(machine.fieldRead(Self.field(Self.typed + " Fini."), token: token + 1, at: 4.1).count == 1)
+    }
+
+    @Test("requesting × keystroke → cancelRequest, typing again")
+    func keystrokeCancels() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        #expect(machine.keystroke(at: 1.5) == [.cancelRequest(token: token)])
+        #expect(machine.state == .typing(lastKeyAt: 1.5))
+    }
+
+    @Test("requesting × tick past the timeout → cancelRequest")
+    func requestTimeout() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        #expect(machine.tick(at: 6.2) == [.cancelRequest(token: token)])
+        #expect(machine.state == .idle)
+    }
+
+    // MARK: réponse
+
+    @Test("requesting × reply with a correction → show and arm")
+    func showsSuggestion() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        let actions = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: Self.fixed), at: 2)
+        guard case .show(let suggestion) = actions.first else { Issue.record("not shown"); return }
+        #expect(suggestion.corrected == Self.fixed)
+        #expect(actions.last == .arm(untilSeconds: 2.5))
+    }
+
+    @Test("Reply for an old token is dropped")
+    func oldReply() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        _ = machine.keystroke(at: 1.5)
+        #expect(machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: Self.fixed), at: 2).isEmpty)
+    }
+
+    @Test("Clean, empty or rewritten reply → nothing shown, and the paragraph is not asked again")
+    func nothingToShow() {
+        var machine = Machine()
+        var token = Self.requesting(&machine)
+        let rewrite = "Je travaille actuellement sur notre projet commun, tout avance."
+        #expect(machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: rewrite), at: 2).isEmpty)
+        _ = machine.keystroke(at: 3)
+        _ = machine.tick(at: 4)
+        token += 1
+        // Même texte dans un autre champ : déjà traité, pas redemandé.
+        #expect(machine.fieldRead(Self.field(fieldID: 8), token: token, at: 4.1).isEmpty)
+    }
+
+    @Test("requestFailed → idle, nothing shown")
+    func failure() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        #expect(machine.requestFailed(token: token).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    // MARK: suggestion affichée
+
+    @Test("showing × tick → the lease is renewed; after 15 s → hidden")
+    func lease() {
+        var machine = Machine()
+        _ = Self.showing(&machine)
+        #expect(machine.tick(at: 3) == [.arm(untilSeconds: 3.5)])
+        #expect(machine.tick(at: 17) == [.hide, .disarm])
+    }
+
+    @Test("showing × keystroke → hide and disarm; the ignored paragraph is not asked again")
+    func keystrokeHides() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        #expect(machine.keystroke(at: 3) == [.hide, .disarm])
+        _ = machine.tick(at: 4)
+        #expect(machine.fieldRead(Self.field(fieldID: 9), token: token + 1, at: 4.1).isEmpty)
+    }
+
+    @Test("showing × Esc or focus change → hide and disarm")
+    func dismiss() {
+        var machine = Machine()
+        _ = Self.showing(&machine)
+        #expect(machine.dismissGesture() == [.hide, .disarm])
+        var other = Machine()
+        _ = Self.showing(&other)
+        #expect(other.focusChanged() == [.hide, .disarm])
+    }
+
+    // MARK: acceptation
+
+    @Test("showing × accept → disarm, hide, apply the covering edit shifted into the field")
+    func accept() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        let actions = machine.acceptGesture(swallowedAt: 3)
+        // « la je suis en train de bossé » (8..<36 dans le paragraphe, qui commence à 1 008).
+        let edit = TextEdit(utf16Range: 1_016..<1_044, replacement: "là je suis en train de bosser")
+        let cursor = 1_059 + 1 // fin de paragraphe, décalée d'un caractère (« bosser » au lieu de « bossé »)
+        #expect(actions == [.disarm, .hide, .apply(token: token, edit: edit, expected: TextBlock(text: Self.typed, utf16Range: 1_008..<1_059), cursorAfter: cursor)])
+    }
+
+    @Test("Accept with nothing shown: a swallowed Tab is given back, the passive gesture does nothing")
+    func acceptNothing() {
+        var machine = Machine()
+        #expect(machine.acceptGesture(swallowedAt: 1) == [.replayAcceptKey])
+        #expect(machine.acceptGesture(swallowedAt: nil).isEmpty)
+    }
+
+    @Test("applying × applied → idle, the corrected paragraph is not asked again")
+    func applied() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        #expect(machine.applyFinished(token: token, outcome: .applied).isEmpty)
+        #expect(machine.state == .idle)
+    }
+
+    @Test("applying × stale → the swallowed Tab is replayed; with the passive gesture, nothing")
+    func stale() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        #expect(machine.applyFinished(token: token, outcome: .stale) == [.replayAcceptKey])
+        var passive = Machine()
+        let passiveToken = Self.showing(&passive)
+        _ = passive.acceptGesture(swallowedAt: nil)
+        #expect(passive.applyFinished(token: passiveToken, outcome: .stale).isEmpty)
+    }
+
+    @Test("applying × refused → copy the correction to the clipboard, replay the Tab")
+    func refused() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        #expect(machine.applyFinished(token: token, outcome: .refused) == [.copyFallback(Self.fixed), .replayAcceptKey])
+    }
+
+    @Test("Tab then a letter within 100 ms → the paste is cancelled, the Tab is dropped")
+    func tabThenLetter() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3.00)
+        #expect(machine.keystroke(at: 3.05) == [.cancelApply(token: token)])
+        #expect(machine.applyFinished(token: token, outcome: .cancelled).isEmpty) // déjà sorti
+    }
+
+    @Test("A letter typed just before the Tab, seen late → cancel, and the Tab is replayed after it")
+    func letterThenTab() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3.05)
+        #expect(machine.keystroke(at: 3.00) == [.cancelApply(token: token), .replayAcceptKey])
+    }
+
+    @Test("A keystroke right after an applied accept is ordinary typing")
+    func keystrokeAfterAccept() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        _ = machine.applyFinished(token: token, outcome: .applied)
+        #expect(machine.keystroke(at: 3.2).isEmpty)
+        #expect(machine.state == .typing(lastKeyAt: 3.2))
+    }
+
+    @Test("Cursor after the edit: shifted when after, end of replacement when inside, unchanged before")
+    func cursorAfter() {
+        let edit = TextEdit(utf16Range: 10..<15, replacement: "abcdefg")
+        #expect(Machine.cursor(20, after: edit) == 22)
+        #expect(Machine.cursor(12, after: edit) == 17)
+        #expect(Machine.cursor(4, after: edit) == 4)
+    }
+
+    // MARK: dictée
+
+    @Test("Dictation in the middle of a request → cancelled, then nothing happens until resume")
+    func suspendDuringRequest() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        #expect(machine.suspend() == [.cancelRequest(token: token)])
+        #expect(machine.keystroke(at: 2).isEmpty)
+        #expect(!machine.needsTick)
+    }
+
+    @Test("Suspend while a suggestion shows → hidden and disarmed")
+    func suspendWhileShowing() {
+        var machine = Machine()
+        _ = Self.showing(&machine)
+        #expect(machine.suspend() == [.hide, .disarm])
+    }
+
+    @Test("After resume, the first read is a baseline: dictated text is never sent")
+    func resumeBaseline() {
+        var machine = Machine()
+        _ = machine.suspend()
+        _ = machine.resume(at: 10)
+        _ = machine.keystroke(at: 11)
+        _ = machine.tick(at: 12)
+        #expect(machine.fieldRead(Self.field(), token: 1, at: 12.1).isEmpty)
+        _ = machine.keystroke(at: 13)
+        _ = machine.tick(at: 14)
+        #expect(machine.fieldRead(Self.field(Self.typed + " Et trois mots"), token: 2, at: 14.1).count == 1)
+    }
+}

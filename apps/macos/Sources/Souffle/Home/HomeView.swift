@@ -3,18 +3,21 @@ import SwiftUI
 /// Fenêtre principale, d'après la maquette « Fenêtre principale et réglages ».
 /// Seuls les onglets dont la fonction existe sont affichés.
 struct HomeView: View {
+    /// Taille d'ouverture et taille minimale : les onglets sont dessinés pour elle, la fenêtre ne fait que grandir.
+    static let minimumSize = CGSize(width: 1000, height: 660)
+
     @Bindable var model: HomeModel
 
     var body: some View {
         HStack(spacing: 0) {
-            HomeSidebar(model: model)
+            // Au-dessus du contenu : les bulles de nom débordent sur lui quand la barre est repliée.
+            HomeSidebar(model: model).zIndex(1)
             Group {
                 switch model.tab {
                 case .home: HomePane(model: model)
+                case .history: HistoryPane(model: model)
                 case .progress: ProgressPane(model: model)
-                case .dictionary: DictionaryPane(model: model)
-                case .snippets: SnippetsPane(model: model)
-                case .style: StylePane(model: model)
+                case .plume: PlumePane(model: model)
                 case .settings: SettingsPane(model: model)
                 case .privacy: PrivacyPane(model: model)
                 }
@@ -27,8 +30,12 @@ struct HomeView: View {
             .id(model.tab)
             .task(id: model.tab) { await model.replayReveal() }
         }
-        .frame(width: 1000, height: 660)
+        .frame(minWidth: Self.minimumSize.width, maxWidth: .infinity, minHeight: Self.minimumSize.height, maxHeight: .infinity)
         .background(Color.white)
+        // Sur la ligne des boutons rouge, orange et vert, juste à leur droite : on sort de la marge de la barre de titre.
+        .overlay(alignment: .topLeading) {
+            SidebarToggle(model: model).padding(.leading, 78).padding(.top, 3).ignoresSafeArea()
+        }
         .overlay {
             if let celebration = model.celebration {
                 CelebrationView(celebration: celebration) { model.showNextCelebration() }

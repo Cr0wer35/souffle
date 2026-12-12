@@ -7,11 +7,33 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     public private(set) var dictations = 0
     public private(set) var activeDays: Set<DayKey> = []
     public private(set) var apps: Set<String> = []
-    /// Mots par jour, pour l'objectif du jour ; seuls les 7 derniers jours sont gardés.
+    /// Mots par jour, pour l'objectif du jour et le calendrier d'activité ; seuls les 371 derniers jours (53 semaines)
+    /// sont gardés, les plus anciens ne restent que dans `activeDays`.
     public private(set) var wordsByDay: [DayKey: Int] = [:]
+    /// Dictées par jour, gardées comme `wordsByDay` ; vide pour les jours d'avant cette version.
+    public private(set) var dictationsByDay: [DayKey: Int] = [:]
     public private(set) var unlocked: [Achievement: Date] = [:]
+    /// Mots et dictées par style d'app (messages, e-mails, prompts…), pour l'usage par type d'app.
+    public private(set) var wordsByStyle: [AppStyle: Int] = [:]
+    public private(set) var dictationsByStyle: [AppStyle: Int] = [:]
+
+    static let daysOfWordsKept = 371
 
     public init() {}
+
+    // Les fichiers d'avant les styles n'ont pas ces compteurs : ils se lisent avec des compteurs vides.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        words = try container.decode(Int.self, forKey: .words)
+        dictations = try container.decode(Int.self, forKey: .dictations)
+        activeDays = try container.decode(Set<DayKey>.self, forKey: .activeDays)
+        apps = try container.decode(Set<String>.self, forKey: .apps)
+        wordsByDay = try container.decode([DayKey: Int].self, forKey: .wordsByDay)
+        unlocked = try container.decode([Achievement: Date].self, forKey: .unlocked)
+        wordsByStyle = try container.decodeIfPresent([AppStyle: Int].self, forKey: .wordsByStyle) ?? [:]
+        dictationsByStyle = try container.decodeIfPresent([AppStyle: Int].self, forKey: .dictationsByStyle) ?? [:]
+        dictationsByDay = try container.decodeIfPresent([DayKey: Int].self, forKey: .dictationsByDay) ?? [:]
+    }
 
     /// Ce qu'une dictée a changé, pour célébrer au bon moment.
     public struct Change: Equatable, Sendable {
@@ -21,9 +43,10 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     }
 
     /// Compte une dictée. Pur : la date et le calendrier sont donnés, rien n'est lu de l'horloge.
+    /// Sans style (dictées reprises de l'historique, qui ne le garde pas), la dictée compte comme neutre.
     @discardableResult
-    public mutating func record(words count: Int, appName: String?, at date: Date, calendar: Calendar,
-                                goal: Int = DailyGoal.defaultTarget) -> Change {
+    public mutating func record(words count: Int, appName: String?, style: AppStyle? = nil, at date: Date,
+                                calendar: Calendar, goal: Int = DailyGoal.defaultTarget) -> Change {
         let day = DayKey(date, calendar: calendar)
         let wasReached = DailyGoal(wordsToday: wordsByDay[day] ?? 0, target: goal).isReached
         let levelBefore = Level(totalWords: words).number
@@ -33,7 +56,12 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         activeDays.insert(day)
         if let appName, !appName.isEmpty { apps.insert(appName) }
         wordsByDay[day, default: 0] += max(0, count)
-        wordsByDay = wordsByDay.filter { $0.key >= Self.oldestKept(from: day, calendar: calendar) }
+        let oldestKept = Self.oldestKept(from: day, calendar: calendar)
+        wordsByDay = wordsByDay.filter { $0.key >= oldestKept }
+        dictationsByDay[day, default: 0] += 1
+        dictationsByDay = dictationsByDay.filter { $0.key >= oldestKept }
+        wordsByStyle[style ?? .neutral, default: 0] += max(0, count)
+        dictationsByStyle[style ?? .neutral, default: 0] += 1
 
         let streak = Streak.days(activeDays, now: date, calendar: calendar)
         let hour = calendar.component(.hour, from: date)
@@ -56,6 +84,7 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     }
 
     private static func oldestKept(from day: DayKey, calendar: Calendar) -> DayKey {
-        (0..<6).reduce(day) { key, _ in key.previous(calendar: calendar) }
+        let noon = day.noon(calendar: calendar)
+        return DayKey(calendar.date(byAdding: .day, value: 1 - daysOfWordsKept, to: noon) ?? noon, calendar: calendar)
     }
 }

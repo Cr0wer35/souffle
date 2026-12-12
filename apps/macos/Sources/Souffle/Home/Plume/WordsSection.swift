@@ -1,16 +1,14 @@
 import SouffleCore
 import SwiftUI
 
-/// Dictionnaire : les mots que Souffle doit écrire exactement.
-struct DictionaryPane: View {
+/// Plume › Mots : les mots que Souffle doit écrire exactement.
+struct WordsSection: View {
     @Bindable var model: HomeModel
 
     var body: some View {
-        let shown = model.revealedTab == .dictionary
+        let shown = model.revealedTab == .plume
         VStack(alignment: .leading, spacing: 20) {
-            PaneHeader(title: "Dictionnaire",
-                       subtitle: "Noms propres, marques, jargon : Souffle les écrit exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude ; la liste reste sur ce Mac.")
-                .reveal(shown)
+            PlumeSection.words.description.reveal(shown)
             TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
                 .textFieldStyle(.plain)
                 .font(AppFont.font(14))

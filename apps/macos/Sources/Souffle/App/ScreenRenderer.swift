@@ -27,10 +27,35 @@ enum ScreenRenderer {
         for tab in HomeModel.Tab.allCases {
             home.tab = tab
             home.revealedTab = tab
-            try write(HomeView(model: home), name: "home-\(tab)", to: directory)
+            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                      name: "home-\(tab)", to: directory)
         }
+        // Les trois parties de Plume.
+        home.tab = .plume
+        home.revealedTab = .plume
+        for section in PlumeSection.allCases {
+            home.plumeSection = section
+            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                      name: "home-plume-\(section)", to: directory)
+        }
+        home.plumeSection = .words
+        // Barre latérale repliée ; la préférence de l'utilisateur est remise comme elle était.
+        let wasCollapsed = home.sidebarCollapsed
+        home.tab = .home
+        home.revealedTab = .home
+        home.sidebarCollapsed = true
+        try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                  name: "home-collapsed", to: directory)
+        home.sidebarCollapsed = wasCollapsed
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
         try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
+        try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
+        home.revealedTab = .progress
+        try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-content", to: directory)
+        // La bulle d'un jour survolé : aujourd'hui.
+        home.hoveredActivityDay = DayKey(Date(), calendar: .current)
+        try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
+        home.hoveredActivityDay = nil
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step

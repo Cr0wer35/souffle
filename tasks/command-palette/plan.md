@@ -47,7 +47,9 @@ The same file is what a future server or Windows app would sync: no second forma
    - Each actor has its own connection, with `PRAGMA busy_timeout = 5000` in `Schema.prepare`.
    - Dictations take migration v2. The Notetaker takes v3 on top.
 3. `history.imported.json` and `history.unreadable.json` are deleted only by an explicit erase from the user:
-   clearing the history, or turning off the history or its text. "Never deleted by us" means never automatically.
+   clearing the history, or erasing its texts, both confirmed in Confidentialité. Turning a switch off erases nothing
+   (#18): « Arrêter, garder les textes déjà enregistrés » keeps them, so the store never erases texts at launch.
+   "Never deleted by us" means never automatically (Claude, 2026-12-12, when merging main).
 4. An unreadable `history.json` is renamed `history.unreadable.json`. Nothing is imported from it and the import
    is never retried.
 5. No retention for dictations: Mathis keeps everything, and erasing by hand is enough.

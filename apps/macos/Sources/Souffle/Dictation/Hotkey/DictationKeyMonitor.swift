@@ -1,27 +1,28 @@
 import AppKit
 import SouffleCore
 
-/// Observe la touche fn sans jamais intercepter le clavier.
+/// Observe la touche de dictée choisie (fn, ⌥ droite ou ⌘ droite) sans jamais intercepter le clavier.
 ///
 /// Moniteurs NSEvent passifs (global + local) : macOS leur remet une copie des événements, de façon
 /// asynchrone. Un Souffle lent, bloqué ou arrêté ne peut donc pas retarder la frappe dans les autres apps.
 /// Pas de CGEventTap actif : c'est ce qui avait figé le clavier. Voir tasks/v1-hardening/plan.md.
 @MainActor
-final class FnKeyMonitor {
-    private static let functionKeyCode: UInt16 = 63
+final class DictationKeyMonitor {
     /// Réglage de secours : `defaults write com.cr0wer35.souffle hotkeyDisabled -bool true`
     private static let disabledKey = "hotkeyDisabled"
     private static let pollInterval: Duration = .milliseconds(50)
-    /// Un relâchement de fn n'est « manqué » qu'après ce délai sans événement : avant, il peut simplement
-    /// être en attente derrière un thread principal occupé.
+    /// Un relâchement de la touche n'est « manqué » qu'après ce délai sans événement : avant, il peut
+    /// simplement être en attente derrière un thread principal occupé.
     private static let missedReleaseGrace: Double = 0.3
 
     private let onActions: ([FnStateMachine.Action]) -> Void
     private var machine = FnStateMachine()
     private var monitors: [Any] = []
-    private var fnDown = false
+    /// Touche suivie ; relue dans les préférences à chaque événement de modificateur.
+    private var key = Preferences.dictationKey
+    private var isHeld = false
     private var watchTask: Task<Void, Never>?
-    /// Premier instant où fn a été vu relâché par l'état réel du clavier sans événement reçu.
+    /// Premier instant où la touche a été vue relâchée par l'état réel du clavier sans événement reçu.
     private var releaseSeenAt: Double?
 
     init(onActions: @escaping ([FnStateMachine.Action]) -> Void) {
@@ -66,7 +67,7 @@ final class FnKeyMonitor {
         Log.hotkey.info("Hotkey monitors removed")
     }
 
-    /// La dictée s'est terminée sans passer par fn (durée maximale, échec au démarrage) :
+    /// La dictée s'est terminée sans passer par la touche (durée maximale, échec au démarrage) :
     /// on repart de zéro, sans émettre d'action, pour que le prochain appui démarre normalement.
     func endSession() {
         _ = machine.reset()
@@ -77,12 +78,15 @@ final class FnKeyMonitor {
 
     private func handle(_ event: NSEvent) {
         switch event.type {
-        case .flagsChanged where event.keyCode == Self.functionKeyCode:
-            setFn(down: event.modifierFlags.contains(.function), at: event.timestamp)
+        case .flagsChanged:
+            followChosenKey()
+            // Seule la touche choisie compte : sa jumelle de gauche a un autre code.
+            guard event.keyCode == key.keyCode else { return }
+            setHeld(key.isDown(modifierRawValue: event.modifierFlags.rawValue), at: event.timestamp)
         case .keyDown:
             // Le Cmd+V envoyé par Souffle pour coller n'est pas une frappe de l'utilisateur.
-            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == PasteInserter.syntheticEventMarker { return }
-            // fn utilisé comme modificateur (fn+Suppr, fn+flèche) ou frappe juste après un tap.
+            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
+            // Touche utilisée comme modificateur (fn+Suppr, ⌘ droite+Tab) ou frappe juste après un tap.
             emit(machine.otherKeyPressed(at: event.timestamp))
             watchIfNeeded()
         default:
@@ -90,33 +94,46 @@ final class FnKeyMonitor {
         }
     }
 
-    private func setFn(down: Bool, at time: Double) {
+    /// Le réglage a changé : la nouvelle touche est suivie tout de suite, sans relance.
+    /// Une dictée commencée avec l'ancienne est annulée : sa fin ne viendrait jamais.
+    private func followChosenKey() {
+        let chosen = Preferences.dictationKey
+        guard chosen != key else { return }
+        key = chosen
+        let actions = machine.reset()
+        resetTracking()
+        emit(actions)
+        Log.hotkey.info("Dictation key set to \(chosen.rawValue, privacy: .public)")
+    }
+
+    private func setHeld(_ down: Bool, at time: Double) {
         releaseSeenAt = nil
-        guard down != fnDown else { return }
-        fnDown = down
+        guard down != isHeld else { return }
+        isHeld = down
         emit(down ? machine.fnDown(at: time) : machine.fnUp(at: time))
         watchIfNeeded()
     }
 
-    /// Tant que fn est tenu ou que la machine attend (maintien à confirmer, second tap), on vérifie toutes les 50 ms :
+    /// Tant que la touche est tenue ou que la machine attend (maintien à confirmer, second tap), on vérifie
+    /// toutes les 50 ms :
     /// - l'expiration de la fenêtre du double appui ;
-    /// - l'état réel de fn, au cas où un relâchement n'a pas été reçu (saisie sécurisée, app qui capte tout).
+    /// - l'état réel de la touche, au cas où un relâchement n'a pas été reçu (saisie sécurisée, app qui capte tout).
     private func watchIfNeeded() {
         watchTask?.cancel()
-        guard fnDown || machine.needsTick else { return }
+        guard isHeld || machine.needsTick else { return }
         watchTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.pollInterval)
-                guard let self, self.fnDown || self.machine.needsTick else { return }
+                guard let self, self.isHeld || self.machine.needsTick else { return }
                 // Même horloge que NSEvent.timestamp : secondes depuis le démarrage du Mac.
                 let now = ProcessInfo.processInfo.systemUptime
-                if self.fnDown, !NSEvent.modifierFlags.contains(.function) {
+                if self.isHeld, !self.key.mayBeDown(modifierRawValue: NSEvent.modifierFlags.rawValue) {
                     let seenAt = self.releaseSeenAt ?? now
                     self.releaseSeenAt = seenAt
                     if now - seenAt >= Self.missedReleaseGrace {
-                        Log.hotkey.notice("fn release not received, recovered from the modifier state")
+                        Log.hotkey.notice("Dictation key release not received, recovered from the modifier state")
                         // Daté au moment où le relâchement a été observé, pas à la fin du délai.
-                        self.setFn(down: false, at: seenAt)
+                        self.setHeld(false, at: seenAt)
                         return
                     }
                 } else {
@@ -128,7 +145,7 @@ final class FnKeyMonitor {
     }
 
     private func resetTracking() {
-        fnDown = false
+        isHeld = false
         releaseSeenAt = nil
         watchTask?.cancel()
         watchTask = nil

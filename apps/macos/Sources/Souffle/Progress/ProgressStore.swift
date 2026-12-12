@@ -37,8 +37,8 @@ final class ProgressStore {
         }
     }
 
-    func record(words: Int, appName: String?, at date: Date = Date()) {
-        let change = snapshot.record(words: words, appName: appName, at: date, calendar: calendar)
+    func record(words: Int, appName: String?, style: AppStyle, at date: Date = Date()) {
+        let change = snapshot.record(words: words, appName: appName, style: style, at: date, calendar: calendar)
         pending += change.newAchievements.map(Celebration.achievement)
         if change.levelUp { pending.append(.level(Level(totalWords: snapshot.words).number)) }
         if change.goalJustReached { pending.append(.goal) }
@@ -63,6 +63,15 @@ final class ProgressStore {
     var level: Level { Level(totalWords: snapshot.words) }
     func goal(now: Date = Date()) -> DailyGoal { DailyGoal(wordsToday: snapshot.wordsToday(now: now, calendar: calendar)) }
     func streak(now: Date = Date()) -> Int { snapshot.streak(now: now, calendar: calendar) }
+    func longestStreak() -> Int { Streak.longest(snapshot.activeDays, calendar: calendar) }
+    /// Les jours actifs dont les mots ne sont plus gardés (avant la version qui garde un an) comptent au plus bas
+    /// niveau : le calendrier montre qu'on a dicté ce jour-là, sans inventer combien.
+    func activity(weeks: Int, now: Date = Date()) -> ActivityCalendar {
+        var words = snapshot.wordsByDay
+        for day in snapshot.activeDays where words[day] == nil { words[day] = 1 }
+        return ActivityCalendar(words: words, dictations: snapshot.dictationsByDay, weeks: weeks, now: now, calendar: calendar)
+    }
+    var usage: UsageByStyle { UsageByStyle(counts: snapshot.dictationsByStyle) }
     func isStreakWaiting(now: Date = Date()) -> Bool { Streak.isWaiting(snapshot.activeDays, now: now, calendar: calendar) }
 
     // MARK: - Fichier

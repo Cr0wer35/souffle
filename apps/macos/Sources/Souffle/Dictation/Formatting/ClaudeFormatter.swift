@@ -54,18 +54,15 @@ struct ClaudeFormatter: Sendable {
     private func send(system: String, userMessage: String, disablesThinking: Bool) async throws -> String? {
         guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
 
-        var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+        var request = URLRequest(url: AnthropicRequest.url)
         request.httpMethod = "POST"
         request.timeoutInterval = 30
-        request.setValue("application/json", forHTTPHeaderField: "content-type")
-        request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
-        request.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        if model.acceptsServerFallback {
-            request.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        for (field, value) in AnthropicRequest.headers(apiKey: apiKey, model: model) {
+            request.setValue(value, forHTTPHeaderField: field)
         }
-        request.httpBody = try JSONSerialization.data(
-            withJSONObject: body(system: system, userMessage: userMessage, disablesThinking: disablesThinking)
-        )
+        request.httpBody = try JSONSerialization.data(withJSONObject: AnthropicRequest.body(
+            system: system, userMessage: userMessage, model: model, maxTokens: 8000, disablesThinking: disablesThinking
+        ))
 
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -87,19 +84,6 @@ struct ClaudeFormatter: Sendable {
             .joined()
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return text.isEmpty ? nil : text
-    }
-
-    private func body(system: String, userMessage: String, disablesThinking: Bool) -> [String: Any] {
-        var body: [String: Any] = [
-            "model": model.rawValue,
-            "max_tokens": 8000,
-            "output_config": ["effort": "low"],
-            "system": system,
-            "messages": [["role": "user", "content": userMessage]],
-        ]
-        if model.acceptsServerFallback { body["fallbacks"] = "default" }
-        if disablesThinking { body["thinking"] = ["type": "disabled"] }
-        return body
     }
 
     private func userMessage(transcript: String, context: FocusedTextContext, style: String,

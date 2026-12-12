@@ -1,8 +1,21 @@
 import SouffleCore
 import SwiftUI
 
-/// Progression : le niveau, la série de la semaine, ce que Souffle vous fait gagner, et les badges.
+/// Progression : le niveau, la série et le record, l'activité des six derniers mois, où l'on dicte, ce que Souffle
+/// fait gagner, et les badges. La page défile.
 struct ProgressPane: View {
+    let model: HomeModel
+
+    var body: some View {
+        ScrollView {
+            ProgressContent(model: model)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+/// Contenu de la page, séparé de son défilement pour pouvoir être rendu en image (ScreenRenderer).
+struct ProgressContent: View {
     let model: HomeModel
 
     var body: some View {
@@ -13,27 +26,37 @@ struct ProgressPane: View {
             PaneHeader(title: "Progression", subtitle: "Chaque mot dicté vous fait avancer.").reveal(shown)
             HStack(spacing: 14) {
                 LevelCard(level: progress.level, shown: shown).reveal(shown, order: 1)
-                StreakWeekCard(progress: progress, shown: shown).reveal(shown, order: 2)
+                StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
             .frame(height: 150)
-            HStack(spacing: 14) {
-                StatCard(label: "Temps gagné", number: insights.minutesSaved, format: Self.duration,
-                         caption: "par rapport à la frappe", shown: shown)
-                    .reveal(shown, order: 3)
-                StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
-                    .reveal(shown, order: 4)
-                StatCard(label: "Mots dictés", number: progress.snapshot.words,
-                         caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
-                    .reveal(shown, order: 5)
-                StatCard(label: "Apps", number: progress.snapshot.apps.count,
-                         caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
-                    .reveal(shown, order: 6)
+            ActivityCalendarCard(calendar: progress.activity(weeks: 26), goal: progress.goal().target,
+                                 hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
+                .reveal(shown, order: 3)
+            HStack(alignment: .top, spacing: 14) {
+                UsageCard(usage: progress.usage, shown: shown)
+                VStack(spacing: 14) {
+                    HStack(spacing: 14) {
+                        StatCard(label: "Temps gagné", number: insights.minutesSaved, format: ProgressPane.duration,
+                                 caption: "par rapport à la frappe", shown: shown)
+                        StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
+                    }
+                    HStack(spacing: 14) {
+                        StatCard(label: "Mots dictés", number: progress.snapshot.words,
+                                 caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
+                        StatCard(label: "Apps", number: progress.snapshot.apps.count,
+                                 caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
+                    }
+                }
+                .frame(height: 290)
             }
-            .frame(height: 138)
-            AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 7)
+            .reveal(shown, order: 4)
+            AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 5)
         }
+        .padding(.bottom, 24)
     }
+}
 
+extension ProgressPane {
     static func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
     }
@@ -72,54 +95,27 @@ private struct LevelCard: View {
     }
 }
 
-/// La série et les 7 derniers jours : une pastille citron par jour dicté, la flamme sur aujourd'hui.
-private struct StreakWeekCard: View {
-    let progress: ProgressStore
+/// La série en cours, la flamme, et le record : la plus longue série jamais tenue.
+private struct StreakCard: View {
+    let current: Int
+    let longest: Int
     let shown: Bool
 
     var body: some View {
-        let now = Date()
-        let streak = progress.streak(now: now)
-        let week = Streak.week(progress.snapshot.activeDays, now: now, calendar: .current)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                AnimationView(animation: .flame).frame(width: 30, height: 30)
-                    .saturation(streak > 0 ? 1 : 0).opacity(streak > 0 ? 1 : 0.45)
-                Text(streak > 1 ? "\(streak) jours d’affilée" : streak == 1 ? "1 jour" : "Pas encore de série")
-                    .headline(22)
+                AnimationView(animation: .flame).frame(width: 34, height: 34)
+                    .saturation(current > 0 ? 1 : 0).opacity(current > 0 ? 1 : 0.45)
+                Text("Série").font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
             }
-            HStack(spacing: 8) {
-                ForEach(Array(week.enumerated()), id: \.offset) { index, entry in
-                    VStack(spacing: 6) {
-                        Circle()
-                            .fill(entry.active ? Theme.lime400 : Theme.surface)
-                            .overlay(Circle().stroke(index == week.count - 1 ? Theme.lime600 : Theme.border,
-                                                     lineWidth: index == week.count - 1 ? 2 : 1))
-                            .overlay {
-                                if entry.active {
-                                    Image(systemName: "checkmark").font(.system(size: 11, weight: .bold))
-                                        .foregroundStyle(Theme.lime950)
-                                }
-                            }
-                            .frame(width: 30, height: 30)
-                            .scaleEffect(shown ? 1 : 0.5)
-                            .animation(Motion.reveal.delay(0.2 + Double(index) * Motion.stagger), value: shown)
-                        Text(Self.weekday(entry.day))
-                            .font(AppFont.font(11, index == week.count - 1 ? .semibold : .regular))
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
+            Text(current > 1 ? "\(shown ? current : 0) jours d’affilée" : current == 1 ? "1 jour" : "Pas encore de série")
+                .headline(26)
+                .contentTransition(.numericText()).animation(Motion.count, value: shown)
+            Text(longest > current ? "Record : \(longest) jours. Une dictée par jour suffit." : "C’est votre record. Une dictée par jour suffit.")
+                .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
         }
-        .help("Une dictée par jour suffit à garder la série.")
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .surfaceCard(cornerRadius: 22)
-    }
-
-    /// Initiale du jour en français : L, M, M, J, V, S, D.
-    private static func weekday(_ day: DayKey) -> String {
-        day.noon(calendar: .current).formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "fr_FR")))
     }
 }

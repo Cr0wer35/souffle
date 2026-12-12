@@ -16,8 +16,9 @@ struct OnboardingView: View {
                     ProgressSegments(current: model.step, isDone: model.isDone)
                     stepContent
                         .id(model.step)
+                        // Une étape remplace l'autre en fondu, avec une légère montée : un seul mouvement, calme.
                         .transition(.asymmetric(
-                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            insertion: .opacity.combined(with: .offset(y: 8)),
                             removal: .opacity
                         ))
                 }
@@ -29,7 +30,7 @@ struct OnboardingView: View {
         }
         .frame(width: 960, height: 620)
         .background(Theme.surface)
-        .animation(.spring(duration: 0.45, bounce: 0.15), value: model.step)
+        .animation(.spring(duration: 0.4, bounce: 0), value: model.step)
         .onAppear { model.startPolling() }
         .onDisappear { model.stopPolling() }
     }

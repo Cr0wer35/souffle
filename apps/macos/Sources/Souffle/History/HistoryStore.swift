@@ -14,21 +14,20 @@ final class HistoryStore {
 
     private(set) var records: [DictationRecord] = []
 
+    /// Garder les prochaines dictées. Le couper n'efface rien : l'effacement est un geste à part, confirmé
+    /// (Mathis, 2026-12-12 : un clic sur l'interrupteur avait tout effacé sans prévenir).
     var isEnabled: Bool {
-        didSet {
-            defaults.set(isEnabled, forKey: Self.enabledKey)
-            if !isEnabled { clear() }
-        }
+        didSet { defaults.set(isEnabled, forKey: Self.enabledKey) }
     }
 
-    /// Garder le texte collé, pour le retrouver et le recopier depuis l'Accueil. Activé par défaut (Mathis,
-    /// 2026-12-11) ; le désactiver efface les textes déjà gardés.
+    /// Garder aussi le texte des prochaines dictées. Activé par défaut (Mathis, 2026-12-11). Le couper n'efface pas
+    /// les textes déjà gardés : `eraseTexts()` le fait, après confirmation.
     var keepsText: Bool {
-        didSet {
-            defaults.set(keepsText, forKey: Self.keepsTextKey)
-            if !keepsText { eraseTexts() }
-        }
+        didSet { defaults.set(keepsText, forKey: Self.keepsTextKey) }
     }
+
+    /// Dictées gardées avec leur texte.
+    var textCount: Int { records.filter { $0.text != nil }.count }
 
     @ObservationIgnored private let directory: URL
     @ObservationIgnored private let defaults: UserDefaults
@@ -52,9 +51,8 @@ final class HistoryStore {
             database = nil
             Log.history.error("History unreadable, starting empty: \(error.localizedDescription, privacy: .public)")
         }
-        // Textes restés alors que l'option est coupée (effacement échoué, ou ancien fichier importé) : on les retire.
-        // Seulement s'il y en a : sans texte à réparer, les anciennes copies ne sont jamais retirées d'office.
-        if !keepsText && records.contains(where: { $0.text != nil }) { eraseTexts() }
+        // Rien n'est effacé ici : couper « garder le texte » peut laisser les textes déjà gardés (Confidentialité,
+        // « Arrêter, garder les textes déjà enregistrés »). Seul un effacement confirmé les retire.
     }
 
     /// Appelé après la coche : la mémoire tout de suite, le disque hors du fil principal.
@@ -76,7 +74,7 @@ final class HistoryStore {
     }
 
     /// Toujours jusqu'au disque, même sans texte en mémoire : l'ancien historique mis de côté peut en garder.
-    private func eraseTexts() {
+    func eraseTexts() {
         records = records.map { $0.withoutText() }
         let (database, directory) = (database, directory)
         write("History texts not erased") {
