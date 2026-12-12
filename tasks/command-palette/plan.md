@@ -28,6 +28,36 @@ The same file is what a future server or Windows app would sync: no second forma
 3. Keep **every** dictation (no 500 limit). Local today, but a server will store everything later: the format must
    make that migration clean.
 
+## Decisions (Claude, 2026-12-12, agreed with the lead)
+
+1. Structure, phases 1-2:
+   - `SouffleStorage/FullTextQuery.swift` holds the FTS5 query factored out of the meetings search. It keeps the
+     same meaning: one phrase, with a prefix on the last word.
+   - `SouffleStorage/SQLiteDictationStore.swift` is an actor, plus the one-time import of `history.json`.
+   - `SouffleStorage/Search.swift` holds `SouffleSearch`:
+     - one query, results grouped by kind;
+     - `bm25` ranks within each group only, since two FTS tables give scores that cannot be compared;
+     - excerpts are parsed into text plus highlighted parts.
+   - In-memory matching for the static sources lives in `SouffleCore`. The lists themselves (tabs, settings,
+     destinations) belong to Phase 3.
+   - `HistoryStore` stays a `@MainActor` facade with the same interface:
+     - it loads everything synchronously at init, because `ProgressStore(seed:)` reads it at once;
+     - SQLite writes run off the main thread, chained in order.
+2. One file, `souffle.db`, in `Application Support/Souffle`, for dictations and meetings.
+   - Each actor has its own connection, with `PRAGMA busy_timeout = 5000` in `Schema.prepare`.
+   - Dictations take migration v2. The Notetaker takes v3 on top.
+3. `history.imported.json` and `history.unreadable.json` are deleted only by an explicit erase from the user:
+   clearing the history, or turning off the history or its text. "Never deleted by us" means never automatically.
+4. An unreadable `history.json` is renamed `history.unreadable.json`. Nothing is imported from it and the import
+   is never retried.
+5. No retention for dictations: Mathis keeps everything, and erasing by hand is enough.
+6. v2 also rebuilds the two derived meeting indexes from the tables, and `SQLiteMeetingStore` fills them:
+   - `segments_fts` with `start_ms`, to open a meeting at the passage;
+   - `notes_fts` with `kind` (title, notes title, summary, decision, action), to group notes and decisions.
+7. A dictation without text gets no index row.
+8. The import is an `INSERT OR IGNORE` by UUID, in one transaction, followed by the rename.
+9. Input made only of punctuation returns nothing, never an FTS5 error.
+
 ## Ready for a server later
 
 The local file is shaped so a later sync is a plain upload, not a rewrite:
