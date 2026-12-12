@@ -45,6 +45,7 @@ final class LiveCorrectionController {
     private static let tickInterval: TimeInterval = 0.1
     private static let failuresBeforeStatus = 3
     private static let noticeDuration: Duration = .seconds(2)
+    private static let stepBackNoticeDuration: Duration = .seconds(4)
 
     /// Une demande de correction en cours, de quoi l'annuler et la journaliser.
     private struct Request {
@@ -86,19 +87,34 @@ final class LiveCorrectionController {
 
     /// Appelé quand l'état à montrer dans la barre des menus change (nil : rien à signaler).
     var onStatusChanged: (Status?) -> Void = { _ in }
+    /// Un mot vient d'entrer dans le dictionnaire (« Ne plus corriger ce mot ») : la page Plume le relit.
+    var onDictionaryChanged: () -> Void = {}
+    /// Un choix d'app a changé tout seul (retrait « Sur demande ») : Plume et le menu le relisent.
+    var onRulesChanged: () -> Void = {}
     /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : la touche de correction est le seul geste.
     var acceptTap: AcceptKeyTap? {
         didSet { updateHint() }
     }
 
     private var machine: LiveCorrectionMachine
-    private let rules: LiveCorrectionAppRules
+    private var rules: LiveCorrectionAppRules
+    private let habits = CorrectionHabits()
     private let panel = SuggestionPanel()
     private let overlay = UnderlineOverlay()
     private lazy var hover = UnderlineHover(
         onHover: { [weak self] index in self?.hovered(index) },
-        onScroll: { [weak self] in self?.focusMoved() }
+        onScroll: { [weak self] in self?.focusMoved() },
+        keepsHover: { [weak self] in self?.panel.contains(NSEvent.mouseLocation) ?? false }
     )
+    /// La dernière app (autre que Souffle) passée au premier plan : celle du menu et des choix par app.
+    private(set) var currentApp: RecentApp?
+    /// Pourquoi la machine est suspendue : une dictée en cours, la pause d'une heure.
+    private var suspensions: Set<Suspension> = []
+    private var pauseTimer: Timer?
+    /// La suggestion montrée : ce qu'elle proposait, pour apprendre de son acceptation.
+    private var shown: LiveCorrectionMachine.Suggestion?
+    /// Vrai le temps de « Ne plus corriger ce mot » : ce départ-là n'est pas un refus.
+    private var ignoresNextDismissal = false
     /// La suggestion à l'écran (ou en train d'y être placée) ; nil dès qu'elle est cachée.
     private var showingToken: UInt64?
     private var underlined: Underlined?
@@ -111,25 +127,99 @@ final class LiveCorrectionController {
     /// Le geste de l'acceptation que la machine est en train de traiter.
     private var gesture = Gesture.key(.rightOption)
 
-    init(rules: LiveCorrectionAppRules = LiveCorrectionAppRules(), mode: CorrectionMode = Preferences.liveCorrectionMode) {
+    private enum Suspension {
+        case dictation
+        case pause
+    }
+
+    init(rules: LiveCorrectionAppRules = Preferences.liveCorrectionRules) {
         self.rules = rules
-        machine = LiveCorrectionMachine(mode: mode)
+        machine = LiveCorrectionMachine(mode: rules.defaultMode)
     }
 
     func start() {
         guard activationObserver == nil else { return }
         activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
             forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.focusMoved() }
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { self?.appActivated(app) }
         }
+        appActivated(NSWorkspace.shared.frontmostApplication)
+        if let until = Preferences.liveCorrectionPausedUntil, until > Date() { pause(until: until) }
     }
 
     /// Tout s'arrête : plus de demande, plus de suggestion, plus de minuterie (la machine suspendue n'en veut plus).
     func stop() {
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
         activationObserver = nil
+        pauseTimer?.invalidate()
+        pauseTimer = nil
         execute(machine.suspend())
+    }
+
+    // MARK: - Réglages
+
+    /// Les choix par app ou le mode par défaut ont changé (Plume, menu) : le mode de l'app courante suit.
+    func reloadRules() {
+        rules = Preferences.liveCorrectionRules
+        updateMode()
+    }
+
+    /// Le mode qui s'applique dans l'app courante ; nil : « Jamais ».
+    var currentMode: CorrectionMode? {
+        rules.mode(for: currentApp?.bundleID)
+    }
+
+    var isPaused: Bool {
+        suspensions.contains(.pause)
+    }
+
+    /// « Pause pendant 1 heure » : rien n'est lu jusqu'à `until`, même après une relance.
+    func pause(until: Date) {
+        Preferences.liveCorrectionPausedUntil = until
+        pauseTimer?.invalidate()
+        pauseTimer = Timer.scheduledTimer(withTimeInterval: max(until.timeIntervalSinceNow, 0), repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.resumeFromPause() }
+        }
+        suspend(.pause)
+    }
+
+    func resumeFromPause() {
+        Preferences.liveCorrectionPausedUntil = nil
+        pauseTimer?.invalidate()
+        pauseTimer = nil
+        unsuspend(.pause)
+    }
+
+    private func suspend(_ reason: Suspension) {
+        let wasRunning = suspensions.isEmpty
+        suspensions.insert(reason)
+        if wasRunning { execute(machine.suspend()) }
+    }
+
+    private func unsuspend(_ reason: Suspension) {
+        guard suspensions.remove(reason) != nil, suspensions.isEmpty else { return }
+        execute(machine.resume(at: Self.now))
+    }
+
+    /// L'app au premier plan change : elle rejoint les apps récentes, et son mode s'applique. Souffle lui-même ne
+    /// compte pas : on y règle, on n'y tape pas.
+    private func appActivated(_ app: NSRunningApplication?) {
+        if let app, let bundleID = app.bundleIdentifier, bundleID != Bundle.main.bundleIdentifier {
+            let recent = RecentApp(bundleID: bundleID, name: app.localizedName ?? bundleID, lastSeen: Date())
+            currentApp = recent
+            if rules.canChoose(for: bundleID) {
+                Preferences.liveCorrectionRecentApps = RecentApp.record(recent, in: Preferences.liveCorrectionRecentApps)
+            }
+        }
+        focusMoved()
+        updateMode()
+    }
+
+    /// Dans une app « Jamais », le mode importe peu : rien n'y est lu (règles vérifiées avant chaque lecture).
+    private func updateMode() {
+        execute(machine.setMode(currentMode ?? rules.defaultMode))
     }
 
     // MARK: - Événements
@@ -161,7 +251,7 @@ final class LiveCorrectionController {
 
     /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ et ne part jamais.
     func dictationActiveChanged(_ isActive: Bool) {
-        execute(isActive ? machine.suspend() : machine.resume(at: Self.now))
+        isActive ? suspend(.dictation) : unsuspend(.dictation)
     }
 
     /// L'indice suit le tap et la touche de dictée, relue à chaque suggestion.
@@ -198,8 +288,7 @@ final class LiveCorrectionController {
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
-            // Appris à l'étape suivante (mots ignorés, retrait par app).
-            case .ignored: break
+            case .ignored(let suggestion): if !ignoresNextDismissal { ignored(suggestion) }
             }
         }
         updateTicking()
@@ -271,6 +360,8 @@ final class LiveCorrectionController {
         switch result {
         case .success(let reply):
             recordSuccess()
+            // Mots ignorés deux fois et mots du dictionnaire retirés avant que la machine ne voie la réponse.
+            let reply = habits.filter(reply, for: request.block)
             let actions = machine.replyArrived(token: token, reply: reply, at: Self.now)
             log(request, outcome: Self.outcome(of: reply, for: request.block, actions: actions))
             execute(actions)
@@ -299,6 +390,7 @@ final class LiveCorrectionController {
     private func show(_ suggestion: LiveCorrectionMachine.Suggestion) {
         updateHint()
         showingToken = suggestion.token
+        shown = suggestion
         if machine.mode.showsAfterPlacement {
             underline(suggestion)
         } else {
@@ -379,6 +471,7 @@ final class LiveCorrectionController {
         }
         let span = underlined.spans[index]
         updateHint()
+        panel.onNeverCorrect = { [weak self] in self?.neverCorrect(span) }
         let origin = GhostPlacement.origin(panelSize: panel.size(for: span), caret: underlined.accessibilityRects[index],
                                            element: nil, screens: Self.screens)
         panel.show(span, at: origin)
@@ -437,9 +530,45 @@ final class LiveCorrectionController {
         execute(machine.applyFinished(token: token, outcome: outcome))
         guard let accept else { return }
         self.accept = nil
+        if outcome == .applied, let shown, shown.token == token { habits.accepted(shown, in: accept.bundleID) }
         if accept.replayPending { AcceptKeyTap.replayTab() }
         logAccept(gesture: accept.gesture, bundleID: accept.bundleID, outcome: "\(outcome)",
                   tabReplayed: accept.replayPending, startedAt: accept.startedAt)
+    }
+
+    // MARK: - Ce qui s'apprend
+
+    /// Une suggestion vue puis laissée. Si son app ne fait plus qu'ignorer, elle passe « Sur demande », et Souffle le
+    /// dit une fois, près du curseur.
+    private func ignored(_ suggestion: LiveCorrectionMachine.Suggestion) {
+        let bundleID = anchor?.token == suggestion.token ? anchor?.bundleID : nil
+        guard habits.ignored(suggestion, in: bundleID, at: Self.now) else { return }
+        reloadRules()
+        onRulesChanged()
+        let name = currentApp?.bundleID.lowercased() == bundleID?.lowercased() ? currentApp?.name : nil
+        notify(Self.steppedBackNotice(app: name, gesture: .for(dictationKey: Preferences.dictationKey)))
+    }
+
+    static func steppedBackNotice(app: String?, gesture: CorrectionGesture) -> String {
+        let place = app.map { "dans \($0)" } ?? "ici"
+        return "Correction sur demande \(place)\u{00A0}: \(gesture.label) pour corriger"
+    }
+
+    /// Clic droit sur la carte d'un mot souligné : ce mot ne sera plus corrigé. La suggestion part sans compter
+    /// comme ignorée.
+    private func neverCorrect(_ span: CorrectionSpan) {
+        habits.neverCorrect(span.from)
+        onDictionaryChanged()
+        ignoresNextDismissal = true
+        dismiss()
+        ignoresNextDismissal = false
+    }
+
+    /// Un avis près du curseur lu.
+    private func notify(_ message: String) {
+        let origin = GhostPlacement.origin(panelSize: panel.size(forNotice: message), caret: anchor?.caret,
+                                           element: anchor?.element, screens: Self.screens)
+        panel.flash(message, at: origin, for: Self.stepBackNoticeDuration)
     }
 
     /// L'app a refusé la sélection : le paragraphe corrigé reste dans le presse-papier, à coller soi-même.

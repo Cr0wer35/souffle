@@ -251,13 +251,13 @@ Icon `SouffleAnimation.iconCorrection`, provisionally the `iconStyle` file until
 Menu bar, reread on each opening (`menuNeedsUpdate`): « Correction en direct : <mode> » (disabled, the frontmost app's
 mode), « Pause pendant 1 heure » or « Reprendre », « Jamais dans <app> ». `docs/architecture.md`: a live correction
 section. Slack (`AXManualAccessibility`) is out of Phase 5 (lead, 2026-12-12).
-- [ ] Each app can have its own mode (`Preferences.liveCorrectionAppChoices`, « Jamais » being a choice); password managers, terminals and code editors as today.
+- [x] Each app can have its own mode (`Preferences.liveCorrectionAppChoices`, « Jamais » being a choice); password managers, terminals and code editors as today.
 - [ ] The « Correction » tab of the « Plume » page (Dictionnaire, Raccourcis and Style are merging into « Plume »,
   Mathis 2026-12-12): on/off, default mode, apps seen recently with their mode, what is sent and where.
-- [ ] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
-- [ ] Learns: a change ignored twice for the same word is no longer proposed; dictionary words are never touched;
+- [x] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
+- [x] Learns: a change ignored twice for the same word is no longer proposed; dictionary words are never touched;
   « Ne plus corriger ce mot » (right click on the card) adds it to the dictionary. Pure, tested.
-- [ ] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
+- [x] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
   Pure, tested.
 - [ ] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).
 Verification: `make test`; render of the « Correction » part of Plume reviewed (1000 × 660, large), the menu's titles

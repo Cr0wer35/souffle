@@ -87,6 +87,15 @@ final class HomeModel {
     /// Relu à chaque changement de ton pour redessiner Plume › Ton.
     private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
 
+    /// Correction en direct (Plume › Correction). Changée par `setLiveCorrectionEnabled`, qui l'enregistre ; le rendu
+    /// des écrans l'affecte directement, sans toucher aux réglages.
+    var liveCorrectionEnabled = Preferences.liveCorrectionEnabled
+    /// Les apps où l'on a tapé récemment, et ce qui s'y applique.
+    var correctionApps = Preferences.liveCorrectionRecentApps
+    var correctionRules = Preferences.liveCorrectionRules
+    /// Prévient l'app qu'un réglage de la correction en direct a changé.
+    @ObservationIgnored var onLiveCorrectionChanged: () -> Void = {}
+
     /// Célébration montrée par-dessus la fenêtre ; la suivante sort de la file au clic sur « Continuer ».
     var celebration: ProgressStore.Celebration?
 
@@ -127,6 +136,34 @@ final class HomeModel {
 
     var dictionaryWords: [String] {
         PersonalDictionary.parse(dictionaryText)
+    }
+
+    /// Allumer ou éteindre crée ou défait tout, tout de suite.
+    func setLiveCorrectionEnabled(_ enabled: Bool) {
+        Preferences.liveCorrectionEnabled = enabled
+        liveCorrectionEnabled = enabled
+        onLiveCorrectionChanged()
+    }
+
+    /// Le mode des apps sans choix propre.
+    func setCorrectionDefaultMode(_ mode: CorrectionMode) {
+        Preferences.liveCorrectionMode = mode
+        correctionRules = Preferences.liveCorrectionRules
+        onLiveCorrectionChanged()
+    }
+
+    func setCorrection(_ choice: AppChoice, for app: RecentApp) {
+        var choices = Preferences.liveCorrectionAppChoices
+        choices[app.bundleID.lowercased()] = choice
+        Preferences.liveCorrectionAppChoices = choices
+        correctionRules = Preferences.liveCorrectionRules
+        onLiveCorrectionChanged()
+    }
+
+    /// Relu à l'ouverture de la fenêtre, et quand le menu ou la correction elle-même change un choix.
+    func reloadCorrection() {
+        correctionApps = Preferences.liveCorrectionRecentApps
+        correctionRules = Preferences.liveCorrectionRules
     }
 
     func setTone(_ tone: Tone, for style: AppStyle) {

@@ -59,11 +59,52 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionEnabled") }
     }
 
-    /// Comment la correction en direct intervient, partout (« Discrète » par défaut). Lu au lancement ; un mode par
-    /// app viendra avec l'onglet « Correction ».
+    /// Le mode des apps sans choix propre (« Discrète » par défaut).
     static var liveCorrectionMode: CorrectionMode {
         get { CorrectionMode(storedValue: UserDefaults.standard.string(forKey: "liveCorrectionMode")) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "liveCorrectionMode") }
+    }
+
+    /// Le choix fait pour chaque app (« Jamais » ou un mode), par identifiant d'app. Une valeur illisible est ignorée.
+    static var liveCorrectionAppChoices: [String: AppChoice] {
+        get {
+            let stored = UserDefaults.standard.dictionary(forKey: "liveCorrectionAppChoices") as? [String: String] ?? [:]
+            return stored.compactMapValues(AppChoice.init(storedValue:))
+        }
+        set { UserDefaults.standard.set(newValue.mapValues(\.storedValue), forKey: "liveCorrectionAppChoices") }
+    }
+
+    /// Règles par app tirées des réglages.
+    static var liveCorrectionRules: LiveCorrectionAppRules {
+        LiveCorrectionAppRules(choices: liveCorrectionAppChoices, defaultMode: liveCorrectionMode)
+    }
+
+    /// « Pause pendant 1 heure » : rien n'est lu avant cette date.
+    static var liveCorrectionPausedUntil: Date? {
+        get { UserDefaults.standard.object(forKey: "liveCorrectionPausedUntil") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionPausedUntil") }
+    }
+
+    /// Les apps où l'on a tapé récemment, la plus récente d'abord, pour y choisir un mode. Identifiant et nom
+    /// seulement, jamais ce qui y est tapé.
+    static var liveCorrectionRecentApps: [RecentApp] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: "liveCorrectionRecentApps") else { return [] }
+            return (try? JSONDecoder().decode([RecentApp].self, from: data)) ?? []
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "liveCorrectionRecentApps") }
+    }
+
+    /// Combien de fois chaque mot tapé a été laissé sans correction (`CorrectionMemory`). Reste sur ce Mac.
+    static var liveCorrectionIgnoredWords: [String: Int] {
+        get { UserDefaults.standard.dictionary(forKey: "liveCorrectionIgnoredWords") as? [String: Int] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionIgnoredWords") }
+    }
+
+    /// Apps passées « Sur demande » d'elles-mêmes (`CorrectionStepBack`) : on ne le refait ni ne le redit.
+    static var liveCorrectionSteppedBack: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "liveCorrectionSteppedBack") ?? []) }
+        set { UserDefaults.standard.set(newValue.sorted(), forKey: "liveCorrectionSteppedBack") }
     }
 
     /// Tab n'est plus jamais capté : tap abandonné après une désactivation par macOS, ou coupé depuis le menu.

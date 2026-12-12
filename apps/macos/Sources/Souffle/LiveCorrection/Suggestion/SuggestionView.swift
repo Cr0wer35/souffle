@@ -36,6 +36,8 @@ struct SuggestionView: View {
     private static let removedBackground = Color(hex: 0xFDE8E6)
 
     let content: Content
+    /// Clic droit sur la carte d'un mot souligné.
+    var neverCorrect: () -> Void = {}
 
     var body: some View {
         Group {
@@ -44,6 +46,7 @@ struct SuggestionView: View {
                 suggestion(original, changes: changes, hint: hint)
             case .change(let from, let to, let category, let hint):
                 change(from: from, to: to, category: category, hint: hint)
+                    .contextMenu { Button("Ne plus corriger «\u{00A0}\(from)\u{00A0}»", action: neverCorrect) }
             case .notice(let message):
                 Text(message)
                     .font(AppFont.font(13, .medium))

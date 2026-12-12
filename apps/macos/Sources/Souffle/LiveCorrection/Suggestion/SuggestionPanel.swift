@@ -3,11 +3,14 @@ import SouffleCore
 import SwiftUI
 
 /// Panneau de la suggestion, près du curseur. Ne devient jamais fenêtre clé ni principale, n'active pas Souffle et
-/// laisse passer la souris : l'app où l'on tape garde le clavier et le focus.
+/// laisse passer la souris : l'app où l'on tape garde le clavier et le focus. Seule la carte d'un mot souligné prend
+/// la souris, pour son clic droit « Ne plus corriger ce mot ».
 @MainActor
 final class SuggestionPanel {
     private static let fadeIn: TimeInterval = 0.12
 
+    /// Clic droit sur la carte d'un mot souligné, « Ne plus corriger ce mot ».
+    var onNeverCorrect: () -> Void = {}
     /// Le geste affiché pour accepter.
     var acceptHint: SuggestionView.AcceptHint = .gesture(.rightOption)
     private let panel: NSPanel
@@ -60,6 +63,11 @@ final class SuggestionPanel {
         present(content(for: span), at: origin)
     }
 
+    /// Le point (écran) est-il sur la carte affichée ?
+    func contains(_ point: CGPoint) -> Bool {
+        panel.isVisible && panel.frame.insetBy(dx: SuggestionView.shadowMargin, dy: SuggestionView.shadowMargin).contains(point)
+    }
+
     /// Taille de l'avis, sans la marge de son ombre.
     func size(forNotice message: String) -> CGSize {
         let size = measure(.notice(message))
@@ -84,12 +92,13 @@ final class SuggestionPanel {
     }
 
     private func measure(_ content: SuggestionView.Content) -> CGSize {
-        hosting.rootView = SuggestionView(content: content)
+        hosting.rootView = SuggestionView(content: content, neverCorrect: { [weak self] in self?.onNeverCorrect() })
         return hosting.sizeThatFits(in: CGSize(width: SuggestionView.maxWidth, height: .greatestFiniteMagnitude))
     }
 
     private func present(_ content: SuggestionView.Content, at origin: CGPoint) {
         let margin = SuggestionView.shadowMargin
+        if case .change = content { panel.ignoresMouseEvents = false } else { panel.ignoresMouseEvents = true }
         panel.setFrame(NSRect(origin: CGPoint(x: origin.x - margin, y: origin.y - margin), size: measure(content)),
                        display: true)
         // « Réduire les animations » : le panneau apparaît d'un coup.

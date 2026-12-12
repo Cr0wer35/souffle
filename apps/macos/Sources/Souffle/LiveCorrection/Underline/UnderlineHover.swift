@@ -11,14 +11,17 @@ final class UnderlineHover {
     private let onHover: (Int?) -> Void
     /// Le contenu a défilé : les soulignements ne sont plus à leur place.
     private let onScroll: () -> Void
+    /// La souris a quitté le mot pour sa carte : le survol tient tant qu'elle y reste.
+    private let keepsHover: () -> Bool
     private var rects: [CGRect?] = []
     private var hovered: Int?
     private var timer: Timer?
     private var monitors: [Any] = []
 
-    init(onHover: @escaping (Int?) -> Void, onScroll: @escaping () -> Void) {
+    init(onHover: @escaping (Int?) -> Void, onScroll: @escaping () -> Void, keepsHover: @escaping () -> Bool) {
         self.onHover = onHover
         self.onScroll = onScroll
+        self.keepsHover = keepsHover
     }
 
     /// `rects` : rectangles d'écran AppKit, un par soulignement, nil pour ceux qui ne sont pas dessinés.
@@ -52,7 +55,7 @@ final class UnderlineHover {
 
     private func poll() {
         let index = CorrectionSpan.index(at: NSEvent.mouseLocation, in: rects)
-        guard index != hovered else { return }
+        guard index != hovered, index != nil || hovered == nil || !keepsHover() else { return }
         hovered = index
         onHover(index)
     }
