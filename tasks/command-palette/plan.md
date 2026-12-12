@@ -106,12 +106,23 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 - Input never read as FTS5 syntax (same rule as meetings). Tests on accents, prefixes, quotes, empty input.
 
 ### Phase 3: the palette
-- ⌘K in Souffle's window, and the global shortcut (⌥ Espace by default) from any app, open a centred pop-up (Raycast and Linear as references): big field, results by
-  group, ↑↓ and ↩, Esc closes, recent searches when empty.
-- ↩ opens the result in place: the dictation in History, scrolled and highlighted; the meeting at the passage;
-  the setting's row.
-- The in-page fields (#25) move to ⌘F.
-- `--render-screens` renders the palette empty, with results, and with no result.
+Mathis, 2026-12-12: piste A of the board « Recherche partout » (a card in the centre, Raycast and Linear as references)
+and ⇧⌘ Espace as the global shortcut (⌥ Espace types the French non-breaking space, so it is not used).
+- [ ] `System/GlobalHotKey`: the shortcut is registered with macOS (`RegisterEventHotKey`), never an event tap. Three
+  presets in Réglages (⇧⌘ Espace by default, ⌃⌥ Espace, ⌥⌘ Espace); when macOS refuses one (another app holds it),
+  Réglages says so and the others stay available.
+- [ ] `Palette/`: a non-activating panel centred on the screen with the mouse; the app you came from stays in front,
+  Échap or a click outside closes it. Only ↩ on a result activates Souffle.
+- [ ] Empty: recent searches, then « Aller à » built from the window's tabs. Results: dictations (excerpt with the
+  found words in lime, app and date), then pages. Nothing found: the mascot and one concrete tip.
+- [ ] ↑↓ choose, ↩ opens (a dictation: History, filter cleared, scrolled to it and highlighted), ⌘↩ copies a
+  dictation's text. No hint is shown for a key that does nothing.
+- [ ] Meetings join the results when the Réunions tab exists (Notetaker Phase 5), with ↩ to the passage.
+- [ ] Searches run off the main thread, debounced; an older answer never replaces a newer one.
+- [ ] Recent searches can hold dictated words: « Effacer l'historique » clears them and Confidentialité lists them.
+- [ ] ⌘K in Souffle's window opens the palette; the in-page fields move to ⌘F.
+- [ ] `--render-screens` renders the palette empty, with results, and with nothing found.
+- [ ] Live, at the end with Mathis: the shortcut from Notes, Safari and a full-screen app; Échap returns to the app.
 
 ## Questions for Mathis
 
