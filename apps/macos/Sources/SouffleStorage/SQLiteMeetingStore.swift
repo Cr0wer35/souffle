@@ -81,15 +81,16 @@ public actor SQLiteMeetingStore: MeetingStore {
         return connection.changes
     }
 
-    /// Mots entiers ou débuts de mots, dans l'ordre : « ecrire a clai » trouve « Écrire à Claire ».
+    /// Mots entiers ou débuts de mots, dans n'importe quel ordre, tous dans un même texte (un passage, le titre, un
+    /// élément des notes) : « clai ecrire » trouve « Écrire à Claire ».
     /// Contrairement au stockage en mémoire, un morceau pris au milieu d'un mot (« cret ») ne trouve rien.
     public func search(_ query: String) throws -> [MeetingSummary] {
         guard !MeetingSearch.normalized(query).isEmpty else { return try list() }
-        guard let phrase = FullTextQuery.phrase(query) else { return [] }
+        guard let match = FullTextQuery.match(query) else { return [] }
         let keys = try connection.rows("""
             SELECT meeting_id FROM segments_fts WHERE segments_fts MATCH ?1
             UNION SELECT meeting_id FROM notes_fts WHERE notes_fts MATCH ?1
-            """, [phrase]) { $0.text(0) }
+            """, [match]) { $0.text(0) }
         let ids = Set(keys.compactMap(UUID.init(uuidString:)))
         return try list().filter { ids.contains($0.id) }
     }

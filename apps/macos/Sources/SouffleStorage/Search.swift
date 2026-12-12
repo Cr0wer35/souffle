@@ -53,8 +53,8 @@ public struct SearchResults: Equatable, Sendable {
 }
 
 /// La recherche de la palette dans `souffle.db` : dictées et réunions, sur les index plein texte. Lecture seule,
-/// sur sa propre connexion. Même saisie que la recherche des réunions : mots entiers ou débuts de mots, dans l'ordre,
-/// sans casse ni accents ; jamais lue comme syntaxe FTS5.
+/// sur sa propre connexion. Même saisie que la recherche des réunions (`FullTextQuery`) : chaque mot, en début de mot,
+/// dans n'importe quel ordre, sans casse ni accents, tous dans un même texte ; jamais lue comme syntaxe FTS5.
 public actor SouffleSearch {
     private let connection: SQLiteConnection
 
@@ -68,34 +68,33 @@ public actor SouffleSearch {
 
     /// Au plus `limit` résultats par groupe. Saisie vide ou sans aucun mot : aucun résultat.
     public func search(_ query: String, limit: Int = 20) throws -> SearchResults {
-        guard let phrase = FullTextQuery.phrase(query) else { return SearchResults() }
+        guard let match = FullTextQuery.match(query) else { return SearchResults() }
         var results = SearchResults()
-        results.dictations = try hits("dictations_fts", textColumn: 1, phrase: phrase, limit: limit, columns: "dictation_id") { row in
+        results.dictations = try hits("dictations_fts", textColumn: 1, match: match, limit: limit, columns: "dictation_id") { row in
             .dictation(try Self.id(row.text(0)))
         }
-        let titles = try meetingTexts(phrase: phrase, limit: limit, titles: true)
-        let passages = try hits("segments_fts", textColumn: 2, phrase: phrase, limit: limit, columns: "meeting_id, start_ms") { row in
+        let titles = try meetingTexts(match: match, limit: limit, filter: "kind = '\(MeetingTextKind.title.rawValue)'")
+        let passages = try hits("segments_fts", textColumn: 2, match: match, limit: limit, columns: "meeting_id, start_ms") { row in
             .meetingPassage(meetingID: try Self.id(row.text(0)), startMs: row.int(1))
         }
         results.meetings = Array((titles + passages).prefix(limit))
-        results.notes = try meetingTexts(phrase: phrase, limit: limit, titles: false)
+        results.notes = try meetingTexts(match: match, limit: limit, filter: "kind <> '\(MeetingTextKind.title.rawValue)'")
         return results
     }
 
     // MARK: - Requêtes
 
-    private func meetingTexts(phrase: String, limit: Int, titles: Bool) throws -> [SearchHit] {
-        let kind = MeetingTextKind.title.rawValue
-        return try hits("notes_fts", textColumn: 2, phrase: phrase, limit: limit, columns: "meeting_id, kind",
-                        filter: titles ? "kind = '\(kind)'" : "kind <> '\(kind)'") { row in
+    /// Textes de réunion hors transcription, parmi ceux que `filter` retient par leur nature.
+    private func meetingTexts(match: String, limit: Int, filter: String) throws -> [SearchHit] {
+        try hits("notes_fts", textColumn: 2, match: match, limit: limit, columns: "meeting_id, kind", filter: filter) { row in
             guard let kind = MeetingTextKind(rawValue: row.text(1)) else { throw SQLiteError.invalidValue(column: "notes_fts.kind") }
             return .meetingText(meetingID: try Self.id(row.text(0)), kind: kind)
         }
     }
 
-    /// Les lignes d'un index qui contiennent la phrase, les plus pertinentes d'abord, avec leur extrait. `columns` sont
+    /// Les lignes d'un index qui contiennent chaque mot, les plus pertinentes d'abord, avec leur extrait. `columns` sont
     /// lues par `target` à partir de la colonne 0 ; l'extrait vient après.
-    private func hits(_ index: String, textColumn: Int, phrase: String, limit: Int, columns: String, filter: String? = nil,
+    private func hits(_ index: String, textColumn: Int, match: String, limit: Int, columns: String, filter: String? = nil,
                       target: (SQLiteRow) throws -> SearchTarget) throws -> [SearchHit] {
         let excerptColumn = Int32(columns.split(separator: ",").count)
         let sql = """
@@ -103,7 +102,7 @@ public actor SouffleSearch {
             FROM \(index) WHERE \(index) MATCH ?\(filter.map { " AND \($0)" } ?? "")
             ORDER BY bm25(\(index)) LIMIT ?
             """
-        return try connection.rows(sql, [phrase, limit]) { row in
+        return try connection.rows(sql, [match, limit]) { row in
             SearchHit(target: try target(row), excerpt: Self.excerpt(row.text(excerptColumn)))
         }
     }

@@ -35,8 +35,23 @@ struct SouffleSearchTests {
         #expect(try await dictationIDs(search.search("budg")) == [budget.id])
         #expect(try await dictationIDs(search.search("le budg")) == [budget.id])
         #expect(try await search.search("dget").isEmpty)
-        // Une phrase, dans l'ordre : comme la recherche des réunions.
-        #expect(try await search.search("mars budget").isEmpty)
+    }
+
+    /// Chaque mot doit être là, dans n'importe quel ordre : comme la recherche des réunions.
+    @Test func everyWordInAnyOrder() async throws {
+        let database = try TemporaryDatabase()
+        let budget = Dictations.record(1, text: "Le budget de mars")
+        let search = try await search(over: [budget, Dictations.record(2, text: "Le budget d’avril")], in: database)
+        #expect(try await dictationIDs(search.search("mars budget")) == [budget.id])
+        #expect(try await dictationIDs(search.search("mar bud")) == [budget.id])
+        #expect(try await search.search("budget juin").isEmpty)
+        #expect(try await dictationIDs(search.search("budget")).count == 2)
+    }
+
+    @Test func eachWordBecomesAQuotedPrefix() {
+        #expect(FullTextQuery.match("Mars budg") == "\"mars\"* \"budg\"*")
+        #expect(FullTextQuery.match("a\"b NOT (x) l’été*") == "\"a\"* \"b\"* \"not\"* \"x\"* \"l\"* \"ete\"*")
+        #expect(FullTextQuery.match(" \"*- ") == nil)
     }
 
     @Test func quotesAndOperatorsAreOnlyText() async throws {
@@ -78,8 +93,8 @@ struct SouffleSearchTests {
                                      (41...80).map { "mot\($0)" }.joined(separator: " "))
         let search = try await search(over: [long], in: database)
         let excerpt = try #require(try await search.search("ete arr").dictations.first?.excerpt)
-        // Une phrase trouvée est surlignée d’un seul tenant, telle qu’écrite.
-        #expect(excerpt.parts.filter(\.isHighlighted).map(\.text) == ["été arrive"])
+        // Chaque mot trouvé est surligné à part, tel qu’écrit.
+        #expect(excerpt.parts.filter(\.isHighlighted).map(\.text) == ["été", "arrive"])
         #expect(excerpt.text.hasPrefix("…"))
         #expect(excerpt.text.hasSuffix("…"))
         #expect(excerpt.text.contains("l’été arrive enfin"))
