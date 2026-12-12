@@ -1,0 +1,43 @@
+# Souffle
+
+Voice typing for the Mac, made in France for French first: hold `fn`, speak, release, and well-written text
+lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never in the way.
+
+## Map
+
+| Folder | What | State |
+|---|---|---|
+| `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
+| `packages/design/` | Brand tokens (colours, type, radii, motion) and the Lottie animation generator, shared by every app | Planned |
+| `apps/web/` | Public site (Astro) | Reserved, not created |
+| `apps/windows/`, `server/` | Windows app; accounts, billing, sync | Reserved, not created |
+| `docs/` | Architecture, roadmap, install guide, research | |
+| `tasks/<slug>/` | One folder per chantier: `plan.md`, `explore.md`, review | |
+
+Each app keeps its own `AGENTS.md` for what only it needs. A reserved folder is created by the chantier
+that needs it, never empty in advance.
+
+## Commands
+
+`make` lists them. `make test`, `make build`, `make app` (builds and opens the Mac app), `make dmg`.
+
+## How we work
+
+- The `s` plugin (claude-socle) runs the cycle: `/s:an` opens a chantier (branch + worktree in
+  `.worktrees/<slug>` + plan skeleton), `/s:explore`, `/s:plan`, `/s:build`, `/s:ship`. Config:
+  `.claude/socle.json`.
+- One chantier = one branch `feature/<slug>` (or `fix/`, `refactor/`) = one worktree = one PR on `main`.
+  The primary checkout stays on `main`; work happens in worktrees.
+- Code is written only against a plan Mathis has set to `validated: yes`. Mathis merges; nobody else.
+- Commit by explicit paths (`git add <paths>`, `git commit -m "…" -- <paths>`). No co-author, no AI mention.
+- The repo is in English (code, names, commits, plans); comments may be French; the interface is French.
+
+## Rules that never bend
+
+- Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac on 2026-12-11).
+- Nothing is read from, or dictated into, a password field.
+- No dictated content in logs. Logs: `log stream --predicate 'subsystem == "com.cr0wer35.souffle"'`.
+- Nothing new between the paste and the check mark: the game, the history and the animations come after.
+- One brand: everything is Souffle. The old "Caret" name is gone; its idea lives on as "Correction en direct".
+- French done right: vouvoiement in the interface, French typography (« », non-breaking spaces, ’, É).
+- Claims stay true: "Conçu en France" yes; never "hébergé en France" while ElevenLabs and Anthropic are used.
