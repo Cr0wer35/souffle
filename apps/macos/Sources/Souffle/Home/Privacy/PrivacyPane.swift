@@ -1,0 +1,152 @@
+import SwiftUI
+
+/// Confidentialité : ce qui part en ligne, ce qui reste sur ce Mac, et une action par donnée.
+/// Rien ne s'efface sans confirmation (`PrivacyPrompt`).
+struct PrivacyPane: View {
+    let model: HomeModel
+
+    var body: some View {
+        ScrollView {
+            PrivacyContent(model: model)
+        }
+        .scrollIndicators(.never)
+    }
+}
+
+/// Contenu de la page, séparé de son défilement pour pouvoir être rendu en image (ScreenRenderer).
+struct PrivacyContent: View {
+    @Bindable var model: HomeModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 28) {
+            PaneHeader(title: "Confidentialité",
+                       subtitle: "Ce que Souffle envoie, ce qu’il garde sur ce Mac, et la main sur vos données.")
+            section("Ce qui part en ligne") {
+                SettingGroup {
+                    infoRow("waveform", "Votre voix, vers ElevenLabs",
+                            "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
+                    SettingDivider()
+                    infoRow("text.quote", "Le texte dicté, vers Anthropic",
+                            "Pour la mise en forme, avec au plus 500 caractères autour du curseur ; en mode commande, le texte sélectionné.")
+                    SettingDivider()
+                    infoRow("key", "Avec vos propres clés",
+                            "Souffle n’a pas de serveur : rien ne passe par nous. Aucune télémétrie.")
+                }
+            }
+            section("Vos données sur ce Mac") {
+                SettingGroup {
+                    historyRow
+                    SettingDivider()
+                    textRow
+                    SettingDivider()
+                    SettingRow(title: "Effacer l’historique",
+                               detail: "Supprime les dictées gardées. Votre progression et vos badges restent.") {
+                        Button("Effacer…") { model.privacyPrompt = .clearHistory(count: model.history.records.count) }
+                            .foregroundStyle(.red)
+                            .disabled(model.history.records.isEmpty)
+                    }
+                    SettingDivider()
+                    SettingRow(title: "Progression",
+                               detail: "Mots, jours, apps et badges, sans aucun texte.") {
+                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
+                            .disabled(model.progress.snapshot.dictations == 0)
+                    }
+                    SettingDivider()
+                    infoRow("lock", "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
+                }
+            }
+            Text("Rien n’est jamais dicté dans un champ mot de passe : ni audio envoyé, ni texte collé.")
+                .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+        }
+        .frame(maxWidth: 640, alignment: .leading)
+        .padding(.bottom, 24)
+        .confirmationDialog(model.privacyPrompt?.title ?? "", isPresented: promptShown, presenting: model.privacyPrompt) { prompt in
+            actions(for: prompt)
+        } message: { prompt in
+            Text(prompt.message)
+        }
+    }
+
+    // MARK: - Lignes
+
+    private var historyRow: some View {
+        let history = model.history
+        let binding = Binding(
+            get: { history.isEnabled },
+            set: { on in
+                if !on, !history.records.isEmpty {
+                    model.privacyPrompt = .stopHistory(count: history.records.count)
+                } else {
+                    history.isEnabled = on
+                }
+            }
+        )
+        return SettingRow(title: "Garder l’historique des dictées",
+                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées.") {
+            Toggle("Garder l’historique des dictées", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
+        }
+    }
+
+    private var textRow: some View {
+        let history = model.history
+        let binding = Binding(
+            get: { history.keepsText },
+            set: { on in
+                if !on, history.textCount > 0 {
+                    model.privacyPrompt = .stopTexts(count: history.textCount)
+                } else {
+                    history.keepsText = on
+                }
+            }
+        )
+        return SettingRow(title: "Garder aussi le texte",
+                          detail: "Pour relire et recopier vos dictées dans l’Historique.") {
+            Toggle("Garder aussi le texte", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
+                .disabled(!history.isEnabled)
+        }
+    }
+
+    private func infoRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
+        SettingRow(title: title, detail: detail) {
+            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.lime700)
+                .frame(width: 24)
+        }
+    }
+
+    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(AppFont.font(15, .semibold))
+            content()
+        }
+    }
+
+    // MARK: - Confirmations
+
+    private var promptShown: Binding<Bool> {
+        Binding(get: { model.privacyPrompt != nil }, set: { if !$0 { model.privacyPrompt = nil } })
+    }
+
+    @ViewBuilder
+    private func actions(for prompt: PrivacyPrompt) -> some View {
+        let history = model.history
+        switch prompt {
+        case .stopHistory(let count):
+            Button("Arrêter, garder les \(PrivacyPrompt.dictations(count))") { history.isEnabled = false }
+            Button("Arrêter et effacer les \(PrivacyPrompt.dictations(count))", role: .destructive) {
+                history.isEnabled = false
+                history.clear()
+            }
+        case .clearHistory(let count):
+            Button("Effacer \(PrivacyPrompt.dictations(count))", role: .destructive) { history.clear() }
+        case .stopTexts(let count):
+            Button("Arrêter, garder les textes déjà enregistrés") { history.keepsText = false }
+            Button("Arrêter et effacer le texte des \(PrivacyPrompt.dictations(count))", role: .destructive) {
+                history.keepsText = false
+                history.eraseTexts()
+            }
+        case .resetProgress:
+            Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
+        }
+        Button("Annuler", role: .cancel) {}
+    }
+}

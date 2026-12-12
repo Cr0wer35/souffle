@@ -1,0 +1,74 @@
+/// D'où vient l'audio : le micro (l'utilisateur) ou le son du Mac (les autres participants).
+public enum TranscriptSource: String, Codable, Sendable, CaseIterable {
+    case microphone
+    case system
+}
+
+/// Un passage transcrit et validé par le serveur. Les instants sont en millisecondes depuis le début de la réunion.
+/// Forme écrite telle quelle sur disque : texte court pour la source, entier facultatif pour le locuteur.
+public struct TranscriptSegment: Codable, Equatable, Sendable {
+    public var source: TranscriptSource
+    /// Numéro du locuteur distant dans sa session de transcription ; nil pour le micro ou un locuteur non reconnu.
+    public var speakerIndex: Int?
+    public var startMs: Int
+    public var endMs: Int
+    public var text: String
+
+    public init(source: TranscriptSource, speakerIndex: Int? = nil, startMs: Int, endMs: Int, text: String) {
+        self.source = source
+        self.speakerIndex = speakerIndex
+        self.startMs = startMs
+        self.endMs = endMs
+        self.text = text
+    }
+}
+
+/// Une prise de parole : segments consécutifs du même locuteur, réunis.
+public struct SpeakerTurn: Equatable, Sendable {
+    public var source: TranscriptSource
+    public var speakerIndex: Int?
+    public var startMs: Int
+    public var endMs: Int
+    public var text: String
+
+    public init(source: TranscriptSource, speakerIndex: Int?, startMs: Int, endMs: Int, text: String) {
+        self.source = source
+        self.speakerIndex = speakerIndex
+        self.startMs = startMs
+        self.endMs = endMs
+        self.text = text
+    }
+
+    /// « Moi », « Intervenant 1 », ou « Intervenant ? » quand le locuteur n'a pas été reconnu.
+    public var label: String {
+        if source == .microphone { return "Moi" }
+        return speakerIndex.map { "Intervenant \($0 + 1)" } ?? "Intervenant ?"
+    }
+
+    /// Réunit les segments consécutifs (dans l'ordre donné) d'un même locuteur.
+    public static func turns(from segments: [TranscriptSegment]) -> [SpeakerTurn] {
+        segments.reduce(into: []) { turns, segment in
+            if var last = turns.last, last.source == segment.source, last.speakerIndex == segment.speakerIndex {
+                last.endMs = max(last.endMs, segment.endMs)
+                last.text += " " + segment.text
+                turns[turns.count - 1] = last
+            } else {
+                turns.append(SpeakerTurn(source: segment.source, speakerIndex: segment.speakerIndex,
+                                         startMs: segment.startMs, endMs: segment.endMs, text: segment.text))
+            }
+        }
+    }
+}
+
+/// Passage de la réunion resté sans transcription pour une source (connexion perdue trop longtemps).
+public struct TranscriptGap: Codable, Equatable, Sendable {
+    public var source: TranscriptSource
+    public var startMs: Int
+    public var endMs: Int
+
+    public init(source: TranscriptSource, startMs: Int, endMs: Int) {
+        self.source = source
+        self.startMs = startMs
+        self.endMs = endMs
+    }
+}

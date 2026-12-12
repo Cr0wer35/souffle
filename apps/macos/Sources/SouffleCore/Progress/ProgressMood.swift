@@ -32,9 +32,10 @@ public enum ProgressMood: Equatable, Sendable {
         }
     }
 
-    public var subtitle: String {
+    /// `dictationKey` : la touche à maintenir, nommée dans la phrase de bienvenue.
+    public func subtitle(dictationKey: DictationKey) -> String {
         switch self {
-        case .firstTime: "Maintenez fn dans n’importe quelle app, parlez, relâchez."
+        case .firstTime: "Maintenez \(dictationKey.label) dans n’importe quelle app, parlez, relâchez."
         case .streakWaiting: "Une dictée aujourd’hui suffit pour la garder."
         case .goalReached: "Bravo. À demain pour faire grandir la série."
         case .onTheWay(let left): left == 1 ? "Encore 1 mot pour l’objectif du jour." : "Encore \(left) mots pour l’objectif du jour."
