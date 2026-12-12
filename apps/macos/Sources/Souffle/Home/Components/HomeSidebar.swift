@@ -25,7 +25,7 @@ struct HomeSidebar: View {
             }
             HStack(spacing: 8) {
                 Image(systemName: "keyboard").foregroundStyle(Theme.secondaryText)
-                Text("Maintenez fn pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
+                Text("Maintenez \(model.dictationKey.label) pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
             }
             .padding(.horizontal, 6)
         }

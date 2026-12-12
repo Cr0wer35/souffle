@@ -23,6 +23,15 @@ struct SettingsContent: View {
                 keysSection
                 section("Dictée") {
                     SettingGroup {
+                        SettingRow(title: "Touche de dictée",
+                                   detail: "Celle que vous maintenez pour parler, dans n’importe quelle app. Les touches ⌥ et ⌘ de gauche gardent leur rôle.") {
+                            HStack(spacing: 8) {
+                                ForEach(DictationKey.allCases, id: \.self) { key in
+                                    KeyChoice(key: key, selected: model.dictationKey == key) { model.dictationKey = key }
+                                }
+                            }
+                        }
+                        SettingDivider()
                         SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
                             Picker("Langue", selection: $model.languageCode) {
                                 Text("Français").tag("fr")
@@ -41,8 +50,9 @@ struct SettingsContent: View {
                                 .tint(Theme.lime600)
                         }
                         SettingDivider()
+                        let key = model.dictationKey.label
                         SettingRow(title: "Raccourcis",
-                                   detail: "fn maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\nfn + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
+                                   detail: "\(key) maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\n\(key) + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
                             EmptyView()
                         }
                     }
@@ -121,5 +131,34 @@ struct SettingsContent: View {
             Text(title).font(AppFont.font(15, .semibold))
             content()
         }
+    }
+}
+
+/// Une touche proposée comme touche de dictée, dessinée en touche de clavier ; la choisie est enfoncée.
+private struct KeyChoice: View {
+    let key: DictationKey
+    let selected: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        Button(action: choose) {
+            Text(key.label)
+                .font(AppFont.font(14, .semibold))
+                .foregroundStyle(Theme.ink)
+                .padding(.horizontal, 14)
+                .frame(minWidth: 48)
+                .frame(height: 40)
+                // Ombre sur le fond seul : sur le texte, elle le dédoublerait.
+                .background(
+                    RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.lime200 : Color.white)
+                        .shadow(color: .black.opacity(selected ? 0.02 : 0.12), radius: selected ? 1 : 0, y: selected ? 1 : 3)
+                )
+                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Theme.lime600 : Theme.border))
+                .offset(y: selected ? 2 : 0)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(key.label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

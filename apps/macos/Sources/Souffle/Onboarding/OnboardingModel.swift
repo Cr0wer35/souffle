@@ -24,7 +24,7 @@ final class OnboardingModel {
             case .microphone: "Pour entendre votre voix"
             case .accessibility: "Pour écrire partout"
             case .keys: "Transcription et mise en forme"
-            case .tryIt: "fn maintenu ou double appui"
+            case .tryIt: "\(Preferences.dictationKey.label) maintenu ou double appui"
             }
         }
     }
@@ -41,6 +41,8 @@ final class OnboardingModel {
         self.keys = keys
     }
     var tryText = ""
+    /// Touche choisie dans les Réglages, relue à chaque affichage.
+    var dictationKey: DictationKey { Preferences.dictationKey }
     /// Message si la touche Globe déclenche aussi une action macOS.
     var globeWarning: String?
     /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.

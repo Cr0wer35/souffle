@@ -11,7 +11,7 @@ struct PrivacyPane: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Ce qui part en ligne").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.lime50)
-                    Text("Vers ElevenLabs : l’audio, pendant que vous parlez, et les mots du dictionnaire. Vers Anthropic : le texte dicté, au plus 500 caractères autour du curseur, et en mode commande (fn + ctrl) le texte sélectionné. Avec vos propres clés.")
+                    Text("Vers ElevenLabs : l’audio, pendant que vous parlez, et les mots du dictionnaire. Vers Anthropic : le texte dicté, au plus 500 caractères autour du curseur, et en mode commande (\(model.dictationKey.label) + ctrl) le texte sélectionné. Avec vos propres clés.")
                         .font(AppFont.font(14)).foregroundStyle(Theme.lime200).lineSpacing(3)
                 }
                 .padding(22)

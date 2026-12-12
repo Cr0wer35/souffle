@@ -47,6 +47,10 @@ final class HomeModel {
     let history: HistoryStore
     let progress: ProgressStore
     let keys: APIKeysForm
+    /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
+    var dictationKey = Preferences.dictationKey {
+        didSet { Preferences.dictationKey = dictationKey }
+    }
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
     }
