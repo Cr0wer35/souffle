@@ -71,7 +71,7 @@ on 2026-12-11); nothing is read from or dictated into a password field; no conte
 | | |
 |---|---|
 | Goal | Record and transcribe meetings (Meet, Zoom, Teams, Slack Huddle), then get notes and actions. Stored on the Mac. |
-| Content | **Capture**: microphone + system audio (Core Audio process tap, macOS 14.4+), one permission step in onboarding. **Detection**: a call starts (app and browser tab via Accessibility) → the pill offers "Prendre des notes". **Transcription**: streaming, speaker turns where the provider gives them. **Notes**: summary, decisions, actions by Claude at the end of the meeting. **Storage**: local database (SQLite) behind `MeetingStore`; a "Réunions" tab to read, search, copy and delete. **Consent**: a clear indicator while recording; nothing recorded without a click. |
+| Content | **Capture**: microphone + system audio (Core Audio process tap, macOS 14.4+), permission asked in Réglages when the Notetaker is turned on, not in the onboarding. **Detection**: a call starts (app and browser tab via Accessibility) → a small clickable panel next to the pill offers "Prendre des notes". **Transcription**: streaming, speaker turns where the provider gives them. **Notes**: summary, decisions, actions by Claude at the end of the meeting. **Storage**: local database (SQLite) behind `MeetingStore`; a "Réunions" tab to read, search, copy and delete. **Consent**: a clear indicator while recording; nothing recorded without a click. |
 | Done when | A 30-minute call recorded, transcribed and summarised; audio and notes stay on the Mac; deleting a meeting deletes its files. |
 | Size | 2 to 3 weeks. |
 
