@@ -40,10 +40,11 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     public func load(_ id: UUID) throws -> MeetingRecord? {
         let key = StorageFormat.key(id)
-        let sql = "SELECT \(Self.meetingColumns), notes_json FROM meetings WHERE id = ?"
+        let sql = "SELECT \(Self.meetingColumns), notes_json, notes_failure FROM meetings WHERE id = ?"
         guard var record = try connection.rows(sql, [key], { row in
             var record = try Self.meeting(row)
             record.notes = try row.optionalText(6).map { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }
+            record.notesFailure = row.optionalText(7)
             return record
         }).first else {
             return nil
@@ -145,12 +146,12 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
-        try update(id, set: "notes_json = ?, notes_version = ?, status = ?",
+        try update(id, set: "notes_json = ?, notes_version = ?, status = ?, notes_failure = NULL",
                    [try Self.json(notes), MeetingNotes.formatVersion, MeetingStatus.notesReady.rawValue])
     }
 
-    public func markNotesFailed(_ id: UUID) throws {
-        try update(id, set: "status = ?", [MeetingStatus.notesFailed.rawValue])
+    public func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) throws {
+        try update(id, set: "notes_failure = ?, status = ?", [reason, status.rawValue])
     }
 
     // MARK: - Écriture
@@ -185,14 +186,15 @@ public actor SQLiteMeetingStore: MeetingStore {
     private func upsertMeeting(_ record: MeetingRecord, at now: Int) throws {
         let notesJSON = try record.notes.map(Self.json)
         try connection.run("""
-            INSERT INTO meetings (id, started_at_ms, ended_at_ms, platform, title, status, notes_json, notes_version, updated_at_ms)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO meetings (id, started_at_ms, ended_at_ms, platform, title, status, notes_json, notes_version,
+                notes_failure, updated_at_ms)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (id) DO UPDATE SET started_at_ms = excluded.started_at_ms, ended_at_ms = excluded.ended_at_ms,
                 platform = excluded.platform, title = excluded.title, status = excluded.status, notes_json = excluded.notes_json,
-                notes_version = excluded.notes_version, updated_at_ms = excluded.updated_at_ms
+                notes_version = excluded.notes_version, notes_failure = excluded.notes_failure, updated_at_ms = excluded.updated_at_ms
             """, [StorageFormat.key(record.id), StorageFormat.milliseconds(record.startedAt), record.endedAt.map(StorageFormat.milliseconds),
                   record.platform?.rawValue, record.title, record.status.rawValue, notesJSON,
-                  record.notes == nil ? nil : MeetingNotes.formatVersion, now])
+                  record.notes == nil ? nil : MeetingNotes.formatVersion, record.notesFailure, now])
     }
 
     private func removeContent(of key: String, tables: [String]) throws {

@@ -18,11 +18,12 @@ struct MeetingNotesColumn: View {
 
     private var state: NotesState {
         if meetings.notesInProgress.contains(record.id) { return .writing }
-        let failure = meetings.notesFailures[record.id].map { "Notes indisponibles : \($0)." }
+        let failure = record.notesFailure.map { "Notes indisponibles : \($0)." }
         if let notes = record.notes { return .ready(notes, failure: failure) }
         if let failure { return .unavailable(failure, failed: true) }
         return switch record.status {
         case .recording: .unavailable("Enregistrement en cours. Le compte rendu sera écrit à la fin de l’appel.", failed: false)
+        // Sans raison gardée : un échec rapporté avant que la raison ne soit écrite.
         case .notesFailed: .unavailable("Notes indisponibles : le compte rendu n’a pas pu être écrit.", failed: true)
         case .transcribed, .notesReady: .unavailable("Le compte rendu n’a pas encore été écrit.", failed: false)
         case .interrupted: .unavailable("L’enregistrement a été interrompu. La transcription est gardée.", failed: false)

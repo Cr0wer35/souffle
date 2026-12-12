@@ -53,10 +53,15 @@ struct SQLiteMeetingStoreUpdateTests {
         #expect(loaded.status == .notesReady)
         #expect(loaded.segments == record.segments)
         #expect(try await store.search("lancement").map(\.id) == [record.id])
-        try await store.markNotesFailed(record.id)
-        loaded = try #require(try await store.load(record.id))
-        #expect(loaded.status == .notesFailed)
+        try await store.saveNotesFailure("Crédit Anthropic épuisé", status: .notesReady, for: record.id)
+        loaded = try #require(try await SQLiteMeetingStore(fileURL: database.fileURL).load(record.id))
+        #expect(loaded.status == .notesReady)
+        #expect(loaded.notesFailure == "Crédit Anthropic épuisé")
         #expect(loaded.notes == notes)
+        #expect(loaded.segments == record.segments)
+        // Des notes écrites effacent l'échec.
+        try await store.saveNotes(notes, for: record.id)
+        #expect(try await store.load(record.id)?.notesFailure == nil)
     }
 
     @Test func updatingAnUnknownMeetingThrowsAndWritesNothing() async throws {
@@ -68,7 +73,9 @@ struct SQLiteMeetingStoreUpdateTests {
         await #expect(throws: MeetingStoreError.notFound(unknown)) {
             try await store.saveNotes(MeetingNotes(title: "", summary: "x"), for: unknown)
         }
-        await #expect(throws: MeetingStoreError.notFound(unknown)) { try await store.markNotesFailed(unknown) }
+        await #expect(throws: MeetingStoreError.notFound(unknown)) {
+            try await store.saveNotesFailure("x", status: .notesFailed, for: unknown)
+        }
         let names = try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM speaker_names") { $0.int(0) }
         #expect(names == [0])
     }

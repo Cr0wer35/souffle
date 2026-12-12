@@ -142,7 +142,8 @@ enum Schema {
         """
 
     /// Noms donnés aux voix d'une réunion (« Voix 2 » devient « Claire »), pour toute la réunion. Une voix se désigne
-    /// comme dans `segments` : `source` et `speaker_index`.
+    /// comme dans `segments` : `source` et `speaker_index`. `notes_failure` : pourquoi la dernière demande de notes a
+    /// échoué, libellé court sans contenu de la réunion.
     private static let version4 = """
         CREATE TABLE speaker_names (
             meeting_id TEXT NOT NULL,
@@ -152,5 +153,6 @@ enum Schema {
             updated_at_ms INTEGER NOT NULL,
             PRIMARY KEY (meeting_id, source, speaker_index)
         );
+        ALTER TABLE meetings ADD COLUMN notes_failure TEXT;
         """
 }

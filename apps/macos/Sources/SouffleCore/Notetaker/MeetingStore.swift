@@ -22,10 +22,10 @@ public protocol MeetingStore: Sendable {
     func rename(_ id: UUID, to title: String) async throws
     /// Nomme une voix du son du Mac pour toute la réunion ; un nom vide la renomme « Voix n ».
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
-    /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt ».
+    /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt », sans échec.
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
-    /// Les notes n'ont pas pu être écrites ; celles d'avant, s'il y en a, restent.
-    func markNotesFailed(_ id: UUID) async throws
+    /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
+    func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws
 }
 
 public enum MeetingStoreError: Error, Equatable {
@@ -93,11 +93,15 @@ public actor InMemoryMeetingStore: MeetingStore {
         try update(id) {
             $0.notes = notes
             $0.status = .notesReady
+            $0.notesFailure = nil
         }
     }
 
-    public func markNotesFailed(_ id: UUID) throws {
-        try update(id) { $0.status = .notesFailed }
+    public func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) throws {
+        try update(id) {
+            $0.notesFailure = reason
+            $0.status = status
+        }
     }
 
     private func update(_ id: UUID, _ change: (inout MeetingRecord) -> Void) throws {

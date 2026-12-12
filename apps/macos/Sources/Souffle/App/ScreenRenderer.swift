@@ -94,13 +94,16 @@ enum ScreenRenderer {
         try render(meetings, "home-meeting-detail-transcript")
         try render(meetings, "home-meeting-detail-passage-large", size: large)
         // Notes en cours, puis en échec, sur une réunion sans compte rendu.
-        let records = MeetingSamples.records()
-        if let pending = records.first(where: { $0.status == .transcribed }) {
-            let writing = MeetingsModel.preview(records, writing: [pending.id])
-            writing.open(pending.id)
+        var records = MeetingSamples.records()
+        if let index = records.firstIndex(where: { $0.status == .transcribed }) {
+            let pending = records[index].id
+            let writing = MeetingsModel.preview(records, writing: [pending])
+            writing.open(pending)
             try render(writing, "home-meeting-notes-writing")
-            let failed = MeetingsModel.preview(records, failures: [pending.id: "Crédit Anthropic épuisé"])
-            failed.open(pending.id)
+            records[index].status = .notesFailed
+            records[index].notesFailure = "Crédit Anthropic épuisé"
+            let failed = MeetingsModel.preview(records)
+            failed.open(pending)
             try render(failed, "home-meeting-notes-failed")
         }
     }

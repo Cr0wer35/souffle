@@ -46,9 +46,8 @@ final class MeetingsModel {
     /// Voix en cours de nommage, et le nom tapé.
     var namingVoice: Int?
     var voiceDraft = ""
-    /// Réunions dont les notes s'écrivent en ce moment, et la raison du dernier échec, le temps de cette session.
+    /// Réunions dont les notes s'écrivent en ce moment.
     private(set) var notesInProgress: Set<UUID> = []
-    private(set) var notesFailures: [UUID: String] = [:]
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -57,21 +56,19 @@ final class MeetingsModel {
     /// Ouvre le stockage, ou rend celui déjà ouvert ; un échec laisse l'onglet en « illisible », réessayé à chaque
     /// lecture.
     private let openStore: () throws -> any MeetingStore
-    private let notesWriter: (UUID) async -> NotesOutcome
+    private let notesWriter: (UUID) async -> Void
 
-    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> NotesOutcome) {
+    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> Void) {
         self.openStore = openStore
         notesWriter = writeNotes
     }
 
-    /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours ou en
-    /// échec comprises.
-    static func preview(_ records: [MeetingRecord], writing: Set<UUID> = [], failures: [UUID: String] = [:]) -> MeetingsModel {
+    /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours comprises.
+    static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
-        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in .written })
+        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         model.notesInProgress = writing
-        model.notesFailures = failures
         return model
     }
 
@@ -196,13 +193,12 @@ final class MeetingsModel {
         await write { try await $0.saveNotes(notes, for: record.id) }
     }
 
-    /// Écrit (ou réécrit) le compte rendu ; une seule demande à la fois par réunion.
+    /// Écrit (ou réécrit) le compte rendu ; une seule demande à la fois par réunion. Le résultat, notes ou raison de
+    /// l'échec, est relu du stockage.
     func writeNotes(for id: UUID) async {
         guard notesInProgress.insert(id).inserted else { return }
-        notesFailures[id] = nil
-        let outcome = await notesWriter(id)
+        await notesWriter(id)
         notesInProgress.remove(id)
-        if case .failed(let reason) = outcome { notesFailures[id] = reason }
         await reload()
     }
 

@@ -108,11 +108,14 @@ struct InMemoryMeetingStoreUpdateTests {
         let notes = MeetingNotes(title: "T", summary: "S")
         try await store.saveNotes(notes, for: record.id)
         try await store.rename(record.id, to: "Nouveau")
-        try await store.markNotesFailed(record.id)
+        try await store.saveNotesFailure("Connexion impossible", status: .notesFailed, for: record.id)
         let loaded = try #require(try await store.load(record.id))
         #expect(loaded.title == "Nouveau")
         #expect(loaded.notes == notes)
         #expect(loaded.status == .notesFailed)
+        #expect(loaded.notesFailure == "Connexion impossible")
+        try await store.saveNotes(notes, for: record.id)
+        #expect(try await store.load(record.id)?.notesFailure == nil)
         await #expect(throws: MeetingStoreError.notFound(record.id)) { try await InMemoryMeetingStore().rename(record.id, to: "x") }
     }
 }

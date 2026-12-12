@@ -148,7 +148,8 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
     }
 
-    /// Un fichier v3 : la v4 ajoute la table des noms, vide ; ses réunions se lisent sans nom de voix.
+    /// Un fichier v3 : la v4 ajoute la table des noms, vide, et la raison d'un échec de notes, nulle ; ses réunions
+    /// se lisent sans nom de voix ni raison.
     @Test func version4AddsSpeakerNamesEmpty() async throws {
         let database = try TemporaryDatabase()
         let id = UUID()
@@ -162,6 +163,9 @@ struct SQLiteMeetingStoreSchemaTests {
         }
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)
         #expect(try await store.load(id)?.speakerNames == [:])
+        #expect(try await store.load(id)?.notesFailure == nil)
+        try await store.saveNotesFailure("Connexion impossible", status: .notesFailed, for: id)
+        #expect(try await store.load(id)?.notesFailure == "Connexion impossible")
         try await store.nameSpeaker(1, of: id, as: "Claire")
         #expect(try await store.load(id)?.speakerNames == [1: "Claire"])
         #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 4)

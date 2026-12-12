@@ -25,10 +25,14 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
     public var notes: MeetingNotes?
     /// Noms donnés aux voix du son du Mac, par numéro de voix (`speakerIndex`) : valent pour toute la réunion.
     public var speakerNames: [Int: String]
+    /// Pourquoi la dernière demande de notes a échoué (libellé court, sans contenu de la réunion) ; nil après des
+    /// notes écrites.
+    public var notesFailure: String?
 
     public init(id: UUID = UUID(), startedAt: Date, endedAt: Date? = nil, platform: CallPlatform? = nil,
                 title: String, status: MeetingStatus = .recording, segments: [TranscriptSegment] = [],
-                gaps: [TranscriptGap] = [], notes: MeetingNotes? = nil, speakerNames: [Int: String] = [:]) {
+                gaps: [TranscriptGap] = [], notes: MeetingNotes? = nil, speakerNames: [Int: String] = [:],
+                notesFailure: String? = nil) {
         self.id = id
         self.startedAt = startedAt
         self.endedAt = endedAt
@@ -39,6 +43,7 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
         self.gaps = gaps
         self.notes = notes
         self.speakerNames = speakerNames
+        self.notesFailure = notesFailure
     }
 
     /// Titre donné à l'enregistrement, avant les notes : « Appel Google Meet », ou « Réunion ».
