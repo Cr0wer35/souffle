@@ -130,10 +130,8 @@ private struct PaletteRow: View {
             }
         }
         .padding(.horizontal, 10).frame(height: 40)
-        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.lime50 : Color.clear))
-        .overlay(alignment: .leading) {
-            if selected { RoundedRectangle(cornerRadius: 2).fill(Theme.lime600).frame(width: 3, height: 22) }
-        }
+        // La ligne choisie : un fond, rien sur le bord (packages/design/AGENTS.md).
+        .background(RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.lime100 : Color.clear))
         .contentShape(Rectangle())
     }
 
