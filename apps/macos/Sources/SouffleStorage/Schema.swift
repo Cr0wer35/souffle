@@ -10,24 +10,32 @@ enum Schema {
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
+        // Plusieurs acteurs ouvrent le même fichier, chacun sa connexion : on attend l'autre au lieu d'échouer. En
+        // premier : passer en WAL prend déjà un verrou.
+        try connection.execute("PRAGMA busy_timeout = 5000")
         // Le mode WAL est gardé par le fichier mais ne peut pas changer dans une transaction : avant les migrations.
         try connection.execute("PRAGMA journal_mode = WAL")
         // Propre à la connexion, donc à chaque ouverture : ce qui est effacé est recouvert de zéros.
         try connection.execute("PRAGMA secure_delete = ON")
-        // Plusieurs acteurs ouvrent le même fichier, chacun sa connexion : on attend l'autre au lieu d'échouer.
-        try connection.execute("PRAGMA busy_timeout = 5000")
         try migrate(connection)
     }
 
+    /// Les migrations manquantes, d'un bloc. La version est relue sous le verrou d'écriture : deux ouvertures
+    /// simultanées d'un fichier neuf ne migrent qu'une fois, la seconde trouve le fichier à jour.
     static func migrate(_ connection: SQLiteConnection) throws {
-        let current = try connection.rows("PRAGMA user_version") { $0.int(0) }.first ?? 0
-        guard current <= migrations.count else { throw SQLiteError.newerSchema(version: current) }
-        for (index, sql) in migrations.enumerated().dropFirst(current) {
-            try connection.transaction {
+        guard try version(connection) != migrations.count else { return }
+        try connection.transaction {
+            let current = try version(connection)
+            guard current <= migrations.count else { throw SQLiteError.newerSchema(version: current) }
+            for (index, sql) in migrations.enumerated().dropFirst(current) {
                 try connection.execute(sql)
                 try connection.execute("PRAGMA user_version = \(index + 1)")
             }
         }
+    }
+
+    private static func version(_ connection: SQLiteConnection) throws -> Int {
+        try connection.rows("PRAGMA user_version") { $0.int(0) }.first ?? 0
     }
 
     private static let fullText = "tokenize = 'unicode61 remove_diacritics 2'"

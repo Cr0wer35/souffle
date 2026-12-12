@@ -34,6 +34,32 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try second.rows("SELECT count(*) FROM deleted_meetings") { $0.int(0) } == [1])
     }
 
+    /// Un fichier d'une version plus ancienne, ouvert par plusieurs connexions à la fois (la recherche, les dictées,
+    /// les réunions) : une seule migre, les autres attendent et le trouvent à jour, jamais « table already exists ».
+    /// Un fichier neuf, lui, n'est ouvert que par l'historique au lancement : SQLite ne sait pas faire attendre deux
+    /// connexions qui le passent en WAL en même temps.
+    @Test func concurrentOpeningsMigrateOnce() throws {
+        for _ in 0..<20 {
+            let database = try TemporaryDatabase()
+            do {
+                let version1 = try SQLiteConnection(fileURL: database.fileURL)
+                try version1.execute("PRAGMA journal_mode = WAL")
+                try version1.execute(Schema.migrations[0])
+                try version1.execute("PRAGMA user_version = 1")
+            }
+            let failures = Failures()
+            DispatchQueue.concurrentPerform(iterations: 6) { _ in
+                do {
+                    try Schema.prepare(SQLiteConnection(fileURL: database.fileURL))
+                } catch {
+                    failures.append(error)
+                }
+            }
+            #expect(failures.all.isEmpty, "\(failures.all)")
+            #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
+        }
+    }
+
     @Test func fileFromANewerVersionIsLeftUntouched() throws {
         let database = try TemporaryDatabase()
         let connection = try SQLiteConnection(fileURL: database.fileURL)
@@ -97,6 +123,10 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(written == ["title Point produit", "notes_title Produit", "summary On lance l’été", "decision Lancer lundi",
                             "decision Prix fixé", "action Écrire l'annonce", "action Relire"])
         #expect(try indexedNotes(of: record.id, in: migrated) == written)
+        // Les mêmes textes que la recherche en mémoire, transcription à part.
+        var withoutTranscript = record
+        withoutTranscript.segments = []
+        #expect(written.map { String($0.drop { $0 != " " }.dropFirst()) } == MeetingSearch.texts(of: withoutTranscript))
         #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).search("ete").map(\.id) == [record.id])
     }
 
@@ -123,5 +153,19 @@ struct SQLiteMeetingStoreSchemaTests {
         try connection.rows("SELECT kind, text FROM notes_fts WHERE meeting_id = ? ORDER BY rowid", [id.uuidString.lowercased()]) {
             "\($0.text(0)) \($0.text(1))"
         }
+    }
+}
+
+/// Erreurs recueillies depuis plusieurs fils.
+private final class Failures: @unchecked Sendable {
+    private let lock = NSLock()
+    private var errors: [any Error] = []
+
+    func append(_ error: any Error) {
+        lock.withLock { errors.append(error) }
+    }
+
+    var all: [any Error] {
+        lock.withLock { errors }
     }
 }

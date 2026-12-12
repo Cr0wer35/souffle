@@ -31,8 +31,8 @@ The same file is what a future server or Windows app would sync: no second forma
 ## Decisions (Claude, 2026-12-12, agreed with the lead)
 
 1. Structure, phases 1-2:
-   - `SouffleStorage/FullTextQuery.swift` holds the FTS5 query factored out of the meetings search. It keeps the
-     same meaning: one phrase, with a prefix on the last word.
+   - `SouffleStorage/FullTextQuery.swift` holds the FTS5 query factored out of the meetings search. One rule for
+     every search: every word, as a prefix, in any order (an AND of quoted prefixes; lead, 2026-12-12).
    - `SouffleStorage/SQLiteDictationStore.swift` is an actor, plus the one-time import of `history.json`.
    - `SouffleStorage/Search.swift` holds `SouffleSearch`:
      - one query, results grouped by kind;
@@ -47,7 +47,9 @@ The same file is what a future server or Windows app would sync: no second forma
    - Each actor has its own connection, with `PRAGMA busy_timeout = 5000` in `Schema.prepare`.
    - Dictations take migration v2. The Notetaker takes v3 on top.
 3. `history.imported.json` and `history.unreadable.json` are deleted only by an explicit erase from the user:
-   clearing the history, or turning off the history or its text. "Never deleted by us" means never automatically.
+   clearing the history, or erasing its texts, both confirmed in Confidentialité. Turning a switch off erases nothing
+   (#18): « Arrêter, garder les textes déjà enregistrés » keeps them, so the store never erases texts at launch.
+   "Never deleted by us" means never automatically (Claude, 2026-12-12, when merging main).
 4. An unreadable `history.json` is renamed `history.unreadable.json`. Nothing is imported from it and the import
    is never retried.
 5. No retention for dictations: Mathis keeps everything, and erasing by hand is enough.
@@ -57,6 +59,14 @@ The same file is what a future server or Windows app would sync: no second forma
 7. A dictation without text gets no index row.
 8. The import is an `INSERT OR IGNORE` by UUID, in one transaction, followed by the rename.
 9. Input made only of punctuation returns nothing, never an FTS5 error.
+10. If renaming `history.json` fails after its dictations were imported, the error is logged and the store opens
+    anyway. The file is read again at the next launch, without duplicates. The same goes for an unreadable `history.json` that cannot
+    be renamed: it is logged, the store opens, nothing is imported, and the next launch only tries again to set
+    it aside.
+11. `SouffleDatabase`, in the app, is the only place that gives the path of `souffle.db`.
+    - `HistoryStore` opens the file first at launch, which migrates it.
+    - The palette search and the Notetaker go through `SouffleDatabase` as well.
+    - `Schema` reads the version again under the write lock, so concurrent openings of an older file migrate it once.
 
 ## Ready for a server later
 
@@ -115,5 +125,5 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 ## Verification
 
 - [ ] Phase 1: `make test`; on Mathis's Mac, History shows the same dictations after the import.
-- [ ] Phase 2: `make test` (search tests).
+- [x] Phase 2: `make test` (search tests).
 - [ ] Phase 3: render; Mathis, live: ⌘K, type, ↩ lands on the right item.
