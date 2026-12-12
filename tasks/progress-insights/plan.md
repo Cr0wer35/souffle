@@ -33,7 +33,7 @@ Interfaces: `ProgressSnapshot.record(words:appName:style:at:calendar:goal:)` (st
 `ActivityCalendar(words: [DayKey: Int], weeks: Int, now: Date, calendar:)`, `UsageByStyle(counts: [AppStyle: Int])`.
 - [x] Snapshot: longer word history, counts per style, decoding of today's files unchanged (test with a saved JSON).
 - [x] `Streak.longest` with tests (gaps, single day, empty).
-- [ ] `ActivityCalendar` with tests (Monday start, today in the last column, levels by quartile, daylight saving).
+- [x] `ActivityCalendar` with tests (Monday start, today in the last column, levels by quartile, daylight saving).
 - [ ] `UsageByStyle` with tests (rounding to 100 %, empty).
 - [ ] Pipeline and store pass the style (`AppStyle.forApp(bundleID:)` already computed in `DictationPipeline`).
 Verification: `make test` from the repo root.
