@@ -41,6 +41,8 @@ enum ScreenRenderer {
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
         try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
+        home.revealedTab = .progress
+        try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-content", to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
