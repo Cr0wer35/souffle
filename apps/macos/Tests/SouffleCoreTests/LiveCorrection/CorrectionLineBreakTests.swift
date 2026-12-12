@@ -3,10 +3,10 @@ import Testing
 @testable import SouffleCore
 
 /// Les sauts de ligne d'une correction. Ce que `CorrectionDiff` refuse, vérifié sur le texte qui serait collé : une
-/// réponse qui n'a pas les mêmes sauts de ligne, et une réponse où un mot change de ligne (retiré d'une ligne et
-/// ajouté sur une autre, ou une ligne qui gagne un mot là où une autre en perd un). La limite de cette règle est
-/// écrite sur `CorrectionDiff.keepsLineBreaks`. Essai en direct du 2026-12-12 dans Notes : la réponse avait
-/// remplacé le saut de ligne par une espace, l'acceptation a collé les deux lignes.
+/// réponse qui n'a pas les mêmes sauts de ligne ; une réponse où un mot retiré d'une ligne est ajouté sur une autre ;
+/// une réponse où une ligne gagne un mot là où une autre en perd un. Ce que cette règle laisse passer est écrit sur
+/// `CorrectionDiff.movesWord(betweenLines:)`. Essai en direct du 2026-12-12 dans Notes : la réponse avait remplacé
+/// le saut de ligne par une espace, l'acceptation a collé les deux lignes.
 @Suite("Line breaks in a correction")
 struct CorrectionLineBreakTests {
     typealias Machine = LiveCorrectionMachine
@@ -59,7 +59,7 @@ struct CorrectionLineBreakTests {
         #expect(!Self.shows(Self.replyArrived("Courses pour ce soir\nacheter du pain\net des pommes")))
     }
 
-    /// Autant de lignes, les mêmes séparateurs, moins de la moitié des mots touchés : seul le mot qui change de ligne
+    /// Autant de lignes, les mêmes séparateurs, la moitié des mots touchés au plus : seul le mot qui change de ligne
     /// fait refuser ces réponses.
     static let wordMoves: [(String, String)] = [
         // Relecture « live fixes » : le mot passe d'une ligne à l'autre, le saut de ligne avec lui.
@@ -87,7 +87,7 @@ struct CorrectionLineBreakTests {
         ("- Courses pour ce\n- sior acheter du pian", "- Courses pour ce soir\n- acheter du pain"),
     ]
 
-    @Test("A reply that moves a word to another line is refused: no edit to paste, every break stays between the words it was typed between",
+    @Test("Refused: a word moved to another line as typed (case aside), or respelled while one line gains a word and the other loses one",
           arguments: wordMoves)
     func moved(typed: String, reply: String) {
         let diff = CorrectionDiff(original: typed, corrected: reply)

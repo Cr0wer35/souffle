@@ -93,14 +93,18 @@ public struct CorrectionDiff: Equatable, Sendable {
 
     /// Un mot change de ligne, d'après les mots seuls : marqueurs de liste, retraits, ponctuation et lignes inchangées
     /// n'y changent rien. Deux signes, entre deux lignes différentes, où qu'elles soient dans le paragraphe :
-    /// - un mot retiré de l'une est ajouté sur l'autre (« ce\nsoir » → « ce soir\n ») ;
+    /// - un mot retiré de l'une est ajouté sur l'autre, casse ignorée (« ce\nsoir » → « ce soir\n ») ;
     /// - un changement de l'une ajoute plus de mots qu'il n'en retire et un changement de l'autre en retire plus qu'il
-    ///   n'en ajoute : le mot déplacé a pu être corrigé en route (« ce\nsior » → « ce soir\n »).
+    ///   n'en ajoute (« ce\nsior » → « ce soir\n », où le mot déplacé est corrigé en route).
     /// Une faute corrigée sur chaque ligne (« sior\nachter » → « soir\nacheter ») n'est ni l'un ni l'autre.
-    /// Refusé à tort, par prudence : un mot manquant ajouté sur une ligne et un doublon retiré sur une autre ; deux
-    /// lignes qui échangent le même mot (« a »/« à »).
-    /// Pas vu : un mot déplacé, corrigé en route, quand l'une des deux lignes garde son compte de mots parce qu'il y
-    /// prend la place d'un autre (« ce ce\nsior » → « ce soir\n ») ; rien ne le distingue de deux corrections sans lien.
+    /// Refusé à tort, par prudence : un mot en plus sur une ligne et un mot en moins sur une autre, que ce dernier soit
+    /// un doublon retiré ou deux mots réunis (« c est » → « c'est » compte pour un mot perdu) ; deux lignes qui
+    /// échangent le même mot (« a »/« à »).
+    /// Limite : un mot déplacé et corrigé en route change encore de ligne quand l'une des deux lignes garde son compte
+    /// de mots dans chacun de ses changements : « ce ce\nsior » → « ce soir\n », « à le\nmarshé » → « au marché\n »,
+    /// un mot coupé ou collé (« acheter\n3pommes » → « acheter 3\npommes »). La réponse est alors proposée, et collée
+    /// si elle est acceptée. Comparer la ressemblance des mots retirés et ajoutés en fermerait une partie ; ce n'est
+    /// pas fait.
     static func movesWord(betweenLines hunksByLine: [[Hunk]]) -> Bool {
         let lines = hunksByLine.filter { !$0.isEmpty }.map(LineWords.init)
         return lines.indices.contains { from in
