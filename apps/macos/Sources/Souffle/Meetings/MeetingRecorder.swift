@@ -63,6 +63,7 @@ final class MeetingRecorder {
         }
         let now = Self.now
         active = ActiveMeeting(store: store, platform: platform, startUptime: now)
+        recordedSeconds = 0
         perform(machine.handle(.start(platform: platform, at: now)))
     }
 
@@ -100,14 +101,15 @@ final class MeetingRecorder {
                 case .paused: .paused
                 }
             case .hideIndicator:
-                break // la fin s'affiche quand la réunion est écrite (`closeMeeting`)
+                break // la fin s'affiche avec `closeMeeting`, qui connaît l'issue
             case .closeMeeting(let meetingStatus):
                 close(meeting, as: meetingStatus)
             case .requestNotes:
                 break // Phase 6 : les notes sont un travail à part
             }
         }
-        recordedSeconds = machine.recordedSeconds(at: Self.now)
+        // Après la fin, le temps reste celui de l'enregistrement, affiché avec « Réunion enregistrée ».
+        if machine.isRecording { recordedSeconds = machine.recordedSeconds(at: Self.now) }
     }
 
     /// La machine est déjà au repos : la réunion se termine à part, le temps que les transcriptions rendent leurs
@@ -119,13 +121,14 @@ final class MeetingRecorder {
         let outcome: Outcome = meetingStatus == .interrupted
             ? .stopped(reason: meeting.failureReason ?? "Source perdue")
             : .saved
+        // Plus rien n'est capté : la fin s'affiche tout de suite ; l'écriture finale suit en arrière-plan.
+        show(outcome)
         Task {
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             let record = meeting.record(status: meetingStatus, endedAt: Date())
             meeting.write { store in try await store.save(record) }
             await meeting.writesDone()
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps")
-            if active == nil { show(outcome) }
         }
     }
 
@@ -140,18 +143,30 @@ final class MeetingRecorder {
     // MARK: - Captures et transcriptions
 
     /// Une plage d'enregistrement, du début ou d'une reprise jusqu'à la pause ou l'arrêt : deux captures, deux
-    /// sessions de transcription, dont les positions sont replacées à `startMs` dans la réunion.
+    /// sessions de transcription. Les positions d'une source comptent depuis son premier morceau d'audio : elles
+    /// sont replacées à l'instant où ce morceau est arrivé (le son du Mac démarre jusqu'à 2 s après le micro).
     private func openSpan(for meeting: ActiveMeeting, atMs startMs: Int) {
         let transcriber = makeTranscriber()
         let span = CaptureSpan()
         meeting.span = span
+        let startUptime = meeting.startUptime
+        var onChunk: [TranscriptSource: @Sendable (AudioCapture.Chunk) -> Void] = [:]
         for source in TranscriptSource.allCases {
             let (audio, feed) = AsyncStream<Data>.makeStream()
             span.feeds[source] = feed
+            let firstChunkMs = OSAllocatedUnfairLock<Int?>(initialState: nil)
+            onChunk[source] = { chunk in
+                firstChunkMs.withLock { first in
+                    if first == nil { first = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded()) }
+                }
+                feed.yield(chunk.pcm)
+            }
             span.readers.append(Task { [weak self] in
                 do {
                     for try await output in transcriber.outputs(audio: audio, source: source) {
-                        self?.receive(output.shifted(by: startMs), from: source, for: meeting)
+                        // Une sortie suit toujours un premier morceau ; `startMs` n'est qu'un repli.
+                        let anchor = firstChunkMs.withLock { $0 } ?? startMs
+                        self?.receive(output.shifted(by: anchor), from: source, for: meeting)
                     }
                 } catch {
                     self?.lose(source, of: meeting, reason: error.localizedDescription)
@@ -159,9 +174,8 @@ final class MeetingRecorder {
             })
         }
         // Un échec au démarrage est traité après les actions en cours de la machine, jamais au milieu.
-        let microphoneFeed = span.feeds[.microphone]
         do {
-            try span.microphone.start(onChunk: { microphoneFeed?.yield($0.pcm) }, onFailure: { [weak self] in
+            try span.microphone.start(onChunk: onChunk[.microphone]!, onFailure: { [weak self] in
                 Task { @MainActor in self?.lose(.microphone, of: meeting, reason: "Micro perdu") }
             })
         } catch {
@@ -169,9 +183,8 @@ final class MeetingRecorder {
             Task { @MainActor [weak self] in self?.lose(.microphone, of: meeting, reason: reason) }
             return
         }
-        let systemFeed = span.feeds[.system]
         do {
-            try span.system.start(onChunk: { systemFeed?.yield($0.pcm) }, onFailure: { [weak self] failure in
+            try span.system.start(onChunk: onChunk[.system]!, onFailure: { [weak self] failure in
                 Task { @MainActor in self?.systemAudioFailed(failure, of: meeting) }
             })
         } catch {
