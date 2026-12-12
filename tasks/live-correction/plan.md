@@ -29,6 +29,13 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
 - Four correction modes (sur demande, discrète, suggestion, automatique), one per habit, each app can have its own;
   « Discrète » by default; the card is light, in Souffle's style, with only the change and one key (Mathis,
   2026-12-12, on the design boards).
+- The passive correction gesture is never the dictation key: right ⌘ when dictation uses right ⌥, right ⌥
+  otherwise. The rule lives in the core (`CorrectionGesture.for(dictationKey:)`, table-tested on the three dictation
+  keys); the card's hint follows it (lead, 2026-12-12, on Claude's proposal).
+- Six categories: accord, conjugaison, accent, typographie, homophone, orthographe (lead, 2026-12-12).
+- In `discreet`, the tap is armed and the passive gesture accepts only once something is on screen (underlines, or the
+  card when AX can place no underline at all): a Tab never applies a change the user could not see (Claude,
+  2026-12-12).
 - Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
 - Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
 - The pure core (`apps/macos/Sources/SouffleCore/LiveCorrection/`) may be written and tested before Phase 1's live stress test passes: it makes no system call and is not wired into the app, so it cannot touch input. Nothing that reads AX, posts or intercepts events, calls the network or shows UI starts before Phase 1 passes (Claude, 2026-12-11).
@@ -186,6 +193,22 @@ Mathis, 2026-12-12, on the boards « Correction · quatre façons » and « la b
 Souffle's style (no black), « vraiment épuré ».
 Services: macos
 Sensitive: yes (what is read and sent, the accept gesture)
+Structure: core `CorrectionMode` (the four modes, `discreet` by default; `automatic` behaves as `discreet` until Phase 6),
+`CorrectionSpan` (what is underlined, the category per span, the hover hit test, the underline rectangle rules),
+`CorrectionGesture` (the passive key: never the dictation key), `CorrectionReply.changes`, the machine taking a mode;
+`apps/macos/Sources/Souffle/LiveCorrection/Underline/UnderlineOverlay.swift` (transparent, click-through, never-key
+panel above the field: dotted lime underlines, the one-second lime flash),
+`.../Underline/UnderlineHover.swift` (mouse position polled every 50 ms and a passive scroll-wheel monitor, both only
+while underlines show); `SuggestionView.Content.change` (the short hover card); `FocusedTextReader.underlineRects`
+(AX bounds per range, through the same guarded read as `readField`); `Preferences.liveCorrectionMode` (one global mode,
+`discreet` by default, until Phase 5's per-app modes). `Underline/` depends on `SouffleCore` and the design system only.
+Interfaces: `CorrectionMode(storedValue:)`, `.default`; `LiveCorrectionMachine(timing:mode:)`, `.shown(token:at:)`
+(arms the tap once something is on screen), `Action.flash(ranges:)`; `CorrectionSpan.spans(of: Suggestion)`,
+`.index(at: CGPoint, in: [CGRect?])`, `.underlineRect(span:firstCharacter:)`; `CorrectionGesture.for(dictationKey:)`
+with `keyCode`, `label`, `isDown(modifierRawValue:)`; `FocusedTextReader.underlineRects(for ranges: [Range<Int>],
+fieldID: Int) async -> [CGRect?]` (nil per range AX cannot place, all nil if the focused field changed);
+`UnderlineOverlay.show(_ rects: [CGRect?])`, `.flash(_ rects: [CGRect?])`, `.hide()`;
+`UnderlineHover(onHover: (Int?) -> Void, onScroll: () -> Void)` with `start(rects:)`, `stop()`.
 - [x] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
   behaviour per mode, table-tested. Phases 2 and 3 are the `suggestion` mode.
 - [ ] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
