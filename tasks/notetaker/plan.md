@@ -66,6 +66,7 @@ Paths are relative to `apps/macos/`.
 - `committed_transcript_with_timestamps` and `diarized_transcript` carry `words[]` with `start` and `end` in seconds, as the batch format does (ElevenLabs docs say "same fields as batch"); the Phase 1 fixtures are written from the docs, not from a live frame — first live session in Phase 4 — to validate
 - An ElevenLabs realtime session holds 60 minutes with `commit_strategy=vad`; no limit found in the docs — 60-minute run in Phase 4 — to validate
 - Diarization with `scribe_v3_live` separates 2 to 4 French speakers usably — real call in Phase 4 — to validate
+- Structured output is sent as `output_config: {effort, format: {type: "json_schema", schema}}` (from the `claude-api` skill in exploration, not re-checked against the docs in Phase 6) — first live « Régénérer » — to validate
 - One Opus 5.5 call writes notes for a 60-minute transcript (about 15 000 tokens) in under 60 s — Phase 6 — to validate
 - Safari's microphone use is attributed to `com.apple.Safari` by the HAL, not only to a WebKit process; otherwise `CallSignalReader` maps the WebKit process to Safari before `CallDetector` — Phase 3 probe — to validate
 - The aggregate device built with the default output as its subdevice hands the IOProc only the tap's buffer, even when that output also has a microphone (AirPods): the probe logs the tap format and the buffer count of the first callback; more buffers than the format implies (1 interleaved, one per channel otherwise), or the AirPods microphone in `system.wav`, means the aggregate must drop the subdevice — Phase 3 probe — to validate
@@ -164,15 +165,19 @@ Interfaces: `MeetingsModel(store: any MeetingStore)`, `MeetingsModel.preview(_ r
 States: loading: placeholder rows; empty: "Aucune réunion. Quand un appel commence, Souffle vous propose de prendre des notes."; error: "Réunions illisibles", nothing deleted; success: newest first.
 Verification: `make test`; `cd apps/macos && swift build --build-system native && .build/debug/Souffle --render-screens /tmp/souffle-screens` gives `home-meetings.png`, `home-meeting-detail.png` (flag on in the renderer) and the other panes unchanged against a render from `feature/monorepo`; reviewed.
 
-### Phase 6: at the end of a meeting Mathis gets a summary, decisions and actions
+### Phase 6: at the end of a meeting Mathis gets a compte rendu: en bref, decisions, who does what, open points
 Services: macos
-Sensitive: yes (Formatting: shared Anthropic client)
-Structure: `Sources/Souffle/Claude/AnthropicMessagesClient.swift` extracted from `Sources/Souffle/Dictation/Formatting/ClaudeFormatter.swift:42-103` (headers, `fallbacks`, refusal, thinking retry, `FormattingError` mapping); `ClaudeFormatter` keeps its behaviour on top of it; `Sources/Souffle/Meetings/Notes/MeetingNotesWriter.swift` (prompt from `MeetingNotesPrompt`, structured output, `MeetingNotesParser`, saves).
-Interfaces: `AnthropicMessagesClient.send(system:user:model:effort:maxTokens:timeout:outputSchemaJSON:) async throws -> String?` (nil on refusal); `MeetingNotesWriter.write(for: UUID) async`; "Régénérer les notes" in the detail view.
+Sensitive: yes (Formatting: shared Anthropic client; migration v4; notes format v2)
+Structure: `Sources/Souffle/Claude/AnthropicMessagesClient.swift` extracted from `Sources/Souffle/Dictation/Formatting/ClaudeFormatter.swift:42-103` (headers, `fallbacks`, refusal, thinking retry, `FormattingError` mapping); `ClaudeFormatter` keeps its behaviour on top of it; `AnthropicRequest.body` gains `effort` and `outputSchema` with defaults, so the formatter bodies stay byte for byte (pinned by `AnthropicRequestTests`); `Sources/Souffle/Meetings/Notes/MeetingNotesWriter.swift` (prompt from `MeetingNotesPrompt`, structured output, `MeetingNotesParser`, saves). Core: `MeetingNotes` format 2 (`decisions` and `openQuestions` as `{text, atMs}`, actions with `atMs` and `done`; format 1 still read), `MeetingClock.milliseconds(fromLabel:)`, `SpeakerTurn.label(names:)`; storage: migration v4 `speaker_names(meeting_id, source, speaker_index, name, updated_at_ms)`, store methods `saveNotes`, `markNotesFailed`, `rename`, `nameSpeaker` that rewrite only their rows and `notes_fts`. UI in `Home/Meetings/`: times on decisions, actions and open points (a click highlights the passage with a fill, and opens the transcript panel when narrow), action checkboxes saved, « Régénérer », « Envoyer par mail », title renamed in place, a voice named with a click on its label.
+Interfaces: `AnthropicMessagesClient.send(system:user:model:effort:maxTokens:timeout:outputSchemaJSON:) async throws -> String?` (nil on refusal); `MeetingNotesWriter.write(for: UUID) async -> NotesOutcome`; « Régénérer » in the detail view; `MeetingRecorder` asks for notes after the final save of a meeting stopped normally.
 - [ ] Extract the client; formatter request bodies identical before and after (a test compares them).
-- [ ] Notes writer: Opus 5.5, effort medium, `max_tokens` 16 000, timeout 120 s (T12); refusal or failure → `notesFailed`, transcript kept.
-States: loading: "Notes en cours…" in the detail view and the panel; error: "Notes indisponibles : <raison>" + "Régénérer"; success: notes above the transcript.
-Verification: `make test`; **Mathis**: the Phase 4 meeting gets notes after "Régénérer"; time to notes read from the `meetings` log (`notes=<ms>`).
+- [ ] Notes format 2 and its parser (times from « mm:ss », open points, done), format 1 still read (test); open points in the search texts, the index and the Markdown.
+- [ ] Migration v4 `speaker_names` (test: a v3 file reads back with no names), names in load, Markdown and prompt; deleted with the meeting (deletion test).
+- [ ] Store updates `saveNotes`, `markNotesFailed`, `rename`, `nameSpeaker` (tests), in both stores.
+- [ ] Notes writer: Opus 5.5, effort medium, `max_tokens` 16 000, timeout 120 s (T12); refusal or failure → `notesFailed` with its reason, transcript kept; done flags kept for actions whose text is unchanged; started after the final save of a normally stopped meeting.
+- [ ] Detail view: notes with times, checkboxes, open points, « Régénérer », mail, rename, voice naming; renders.
+States: loading: « Notes en cours… » in the detail view; error: « Notes indisponibles : <raison> » + « Régénérer »; success: the compte rendu (empty sections hidden).
+Verification: `make test`; **Mathis**: the Phase 4 meeting gets notes after « Régénérer »; time to notes read from the `meetings` log (`notes=<ms>`); a decision's time stamp highlights its passage.
 
 ### Phase 7: when a call starts, Souffle offers to take notes
 Services: macos
