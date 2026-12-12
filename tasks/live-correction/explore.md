@@ -44,7 +44,7 @@ Paths starting with `Sources/`, `Tests/`, `Package.swift` or `scripts/` are rela
 ## Constraints
 
 - SwiftPM, Command Line Tools only, swift-tools 6.0, macOS 14 (`Package.swift:1-18`). Caret is an Xcode project with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor` and approachable concurrency (`~/perso/caret/Caret/Caret.xcodeproj/project.pbxproj:270-271`): its files rely on implicit main-actor isolation and use `nonisolated` on types; they do not compile as is in Souffle.
-- `SouffleCore` has no AppKit (`Package.swift:8`); CoreGraphics geometry types come through Foundation.
+- `SouffleCore` has no AppKit (`Package.swift:8`); CoreGraphics geometry (`CGRect.maxY`, `.width`…) needs `import CoreGraphics`: Foundation alone exposes the types without their members (seen building `GhostPlacement`, 2026-12-12).
 - No content in logs: no dictated text, context, keys or keys pressed (`Log.swift:3`).
 - Nothing read from or written into a password field (`docs/roadmap.md:27-28`).
 - The SDK's `CGEventTapInformation` exposes `enabled`, `minUsecLatency`, `avgUsecLatency`, `maxUsecLatency` per tap (`CGEventTypes.h:462-473`, checked in the local SDK on macOS 27.0.1); `kCGEventTapDisabledByTimeout` and `kCGEventTapDisabledByUserInput` exist (`CGEventTypes.h:130-131`).

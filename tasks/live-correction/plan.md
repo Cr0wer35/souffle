@@ -59,7 +59,7 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
 
 Coded and tested on 2026-12-12 (`make test`), not wired: every type below exists as described, with `TypingDebounce` as its own internal type.
 
-Pure Swift (Foundation only, no AppKit, no AX, no clock read: instants are passed in, as in
+Pure Swift (Foundation, plus CoreGraphics geometry in `GhostPlacement`; no AppKit, no AX, no clock read: instants are passed in, as in
 `FnStateMachine`), in `apps/macos/Sources/SouffleCore/LiveCorrection/` unless noted, tested with Swift
 Testing in `apps/macos/Tests/SouffleCoreTests/LiveCorrection/`. Offsets are UTF-16 (the unit AX uses)
 and absolute in the field.
