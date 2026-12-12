@@ -2,8 +2,8 @@ import SouffleCore
 import SwiftUI
 
 /// Le panneau de la correction en direct : la suggestion (le paragraphe tapé, mots retirés barrés, mots ajoutés en
-/// citron, et le geste qui l'applique), la carte courte d'un mot souligné, ou un court avis. Carte claire, filet
-/// citron à gauche.
+/// citron, et le geste qui l'applique), la carte courte d'un mot souligné, ou un court avis. Carte claire : fond blanc
+/// et ombre, jamais de barre colorée sur le bord (règle de `packages/design/AGENTS.md`).
 struct SuggestionView: View {
     enum Content {
         /// `changes` : plages UTF-16 dans `original`, le paragraphe tel qu'il a été tapé.
@@ -50,11 +50,9 @@ struct SuggestionView: View {
                     .foregroundStyle(Theme.ink)
             }
         }
-        .padding(.leading, 17)
-        .padding(.trailing, 14)
+        .padding(.horizontal, 14)
         .padding(.vertical, 12)
         .background(Color.white)
-        .overlay(alignment: .leading) { Rectangle().fill(Theme.lime400).frame(width: 3) }
         .clipShape(RoundedRectangle(cornerRadius: Self.radius))
         .overlay(RoundedRectangle(cornerRadius: Self.radius).stroke(Theme.border))
         .shadow(color: Theme.lime950.opacity(0.10), radius: 16, y: 6)

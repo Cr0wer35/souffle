@@ -24,9 +24,18 @@ final class LiveCorrectionController {
 
     /// Le geste qui a accepté : Tab avalé par le tap, ou la touche de correction tapée seule (observée, jamais
     /// interceptée ; ⌥ droite, ou ⌘ droite quand ⌥ droite dicte).
-    enum Gesture: String {
+    enum Gesture: Equatable {
         case tab
-        case option
+        case key(CorrectionGesture)
+
+        /// Pour le log : `tab`, `option` ou `command`.
+        var logName: String {
+            switch self {
+            case .tab: "tab"
+            case .key(.rightOption): "option"
+            case .key(.rightCommand): "command"
+            }
+        }
     }
 
     static let copiedNotice = "Copié — collez avec ⌘V"
@@ -100,7 +109,7 @@ final class LiveCorrectionController {
     private var failuresInARow = 0
     private var accept: Accept?
     /// Le geste de l'acceptation que la machine est en train de traiter.
-    private var gesture = Gesture.option
+    private var gesture = Gesture.key(.rightOption)
 
     init(rules: LiveCorrectionAppRules = LiveCorrectionAppRules(), mode: CorrectionMode = Preferences.liveCorrectionMode) {
         self.rules = rules
@@ -147,7 +156,7 @@ final class LiveCorrectionController {
     /// Sur demande, elle est le seul déclencheur : le tap n'y est jamais armé.
     func optionTapped() {
         guard acceptTap == nil || machine.mode == .onDemand else { return }
-        acceptGesture(.option, swallowedAt: nil)
+        acceptGesture(.key(.for(dictationKey: Preferences.dictationKey)), swallowedAt: nil)
     }
 
     /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ et ne part jamais.
@@ -467,7 +476,7 @@ final class LiveCorrectionController {
         let tab = gesture == .tab ? (tabReplayed ? "replayed" : "dropped") : "none"
         let ms = Int((Self.now - startedAt) * 1000)
         Log.liveCorrection.info("""
-        correction accept app=\(bundleID ?? "unknown", privacy: .public) gesture=\(gesture.rawValue, privacy: .public) \
+        correction accept app=\(bundleID ?? "unknown", privacy: .public) gesture=\(gesture.logName, privacy: .public) \
         outcome=\(outcome, privacy: .public) tab=\(tab, privacy: .public) ms=\(ms, privacy: .public)
         """)
     }

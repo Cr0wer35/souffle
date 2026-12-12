@@ -35,7 +35,9 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
 - Six categories: accord, conjugaison, accent, typographie, homophone, orthographe (lead, 2026-12-12).
 - In `discreet`, the tap is armed and the passive gesture accepts only once something is on screen (underlines, or the
   card when AX can place no underline at all): a Tab never applies a change the user could not see (Claude,
-  2026-12-12).
+  2026-12-12). When AX can place no underline at all, the card stands in (lead, 2026-12-12).
+- No colored bar on the edge of a card: the card stands out by its white background and its shadow (Mathis,
+  2026-12-12, rule in `packages/design/AGENTS.md`).
 - Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
 - Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
 - The pure core (`apps/macos/Sources/SouffleCore/LiveCorrection/`) may be written and tested before Phase 1's live stress test passes: it makes no system call and is not wired into the app, so it cannot touch input. Nothing that reads AX, posts or intercepts events, calls the network or shows UI starts before Phase 1 passes (Claude, 2026-12-11).
@@ -216,12 +218,14 @@ longer there as read, or over budget: nothing is shown; nil per range AX cannot 
 `UnderlineHover(onHover: (Int?) -> Void, onScroll: () -> Void)` with `start(rects:)`, `stop()`.
 - [x] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's
   behaviour per mode, table-tested. Phases 2 and 3 are the `suggestion` mode.
-- [x] `onDemand`: nothing is read or sent until right ⌥ is tapped alone; then the paragraph is read, corrected and
+- [x] `onDemand`: nothing is read or sent until the correction key (right ⌥, or right ⌘ when dictation uses right ⌥)
+  is tapped alone; then the paragraph is read, corrected and
   applied in place (Phase 3's inserter), the changed words flash lime for one second, one ⌘Z undoes.
 - [x] `discreet` (default): after the pause, each changed span gets a dotted lime underline drawn in Souffle's own
   click-through overlay window, positioned with `AXBoundsForRange` per span (pure span list from `CorrectionDiff`,
-  tested). Underlines vanish at the next keystroke, scroll, window move or app switch. Tab (the armed tap, as in
-  Phase 3) or right ⌥ applies every change of the paragraph; hovering an underline (mouse position polled while
+  tested). Underlines vanish at the next keystroke, scroll, window move or app switch. One gesture applies every change
+  of the paragraph, the one the card shows (as in Phase 3): Tab through the armed tap, or the correction key
+  (`CorrectionGesture`) only when there is no tap; hovering an underline (mouse position polled while
   underlines show, never a tap) shows the light card for that word: « envoi → envoie · conjugaison », « ⇥ corriger ».
 - [x] The reply carries a short French category per change (« accord », « conjugaison », « accent »,
   « typographie », « homophone »), parsed and tested in `CorrectionReply`; the card shows it.
