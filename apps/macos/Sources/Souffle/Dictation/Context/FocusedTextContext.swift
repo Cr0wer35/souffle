@@ -110,10 +110,6 @@ enum FocusedTextReader {
         stringAttribute(element, kAXSubroleAttribute) == (kAXSecureTextFieldSubrole as String)
     }
 
-    private static func isSearchField(_ element: AXUIElement) -> Bool {
-        stringAttribute(element, kAXSubroleAttribute) == (kAXSearchFieldSubrole as String)
-    }
-
     private static func elementAttribute(_ element: AXUIElement, _ attribute: String) -> AXUIElement? {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
@@ -165,11 +161,10 @@ extension FocusedTextReader {
     // MARK: - Lecture AX (thread quelconque)
 
     private static func readCorrectionField(pid: pid_t, bundleID: String?, window: Int) -> CorrectionField? {
-        // Saisie sécurisée et champ mot de passe d'abord : rien d'autre n'est lu.
-        guard !IsSecureEventInputEnabled(), let element = focusedElement(pid: pid), !isSecure(element) else { return nil }
-        // Le focus peut être dans le panneau d'une autre app (gestionnaire de mots de passe) : les règles par app
-        // ont été vérifiées sur l'app au premier plan, seul son champ est lu.
-        guard processID(of: element) == pid, !isSearchField(element) else { return nil }
+        // Saisie sécurisée d'abord ; puis le type du champ et son app, avant d'en lire le texte.
+        guard !IsSecureEventInputEnabled(), let element = focusedElement(pid: pid),
+              FocusedFieldRule.allowsReading(subrole: stringAttribute(element, kAXSubroleAttribute),
+                                             elementPID: processID(of: element), frontmostPID: pid) else { return nil }
         guard let value = stringAttribute(element, kAXValueAttribute), let selection = selectedRange(element) else { return nil }
 
         let snapshot = FieldSnapshot(bundleID: bundleID, fieldID: Int(bitPattern: CFHash(element)), value: value,
