@@ -20,8 +20,9 @@ fi
 "$ROOT/scripts/bundle.sh"
 
 # Second guard, on the binary itself (a build left over with the probe would carry its symbols).
-# grep without -q reads all of nm's output: with pipefail, an early exit would turn a match into a failure.
-if nm "$APP/Contents/MacOS/Souffle" | grep LiveCorrectionProbe >/dev/null; then
+# nm runs on its own so a failure to read the binary refuses the DMG instead of passing the guard.
+SYMBOLS="$(nm "$APP/Contents/MacOS/Souffle")" || { echo "nm could not read the binary: refusing to build the DMG." >&2; exit 1; }
+if grep LiveCorrectionProbe >/dev/null <<<"$SYMBOLS"; then
   echo "The binary contains the live-correction probe: rebuild without LIVE_CORRECTION_PROBE." >&2
   exit 1
 fi

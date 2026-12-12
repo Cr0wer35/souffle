@@ -82,7 +82,9 @@ final class LiveCorrectionKeyObserver {
         if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
         modifierTap.otherKey()
         if AcceptKeyRule.isPlainTab(keyCode: Int64(event.keyCode), flags: UInt64(event.modifierFlags.rawValue)) {
-            if wasArmed(event.timestamp) { tabsSeenWhileArmed += 1 }
+            // Les répétitions passent toujours (le tap ne les avale pas) : les compter fausserait la mesure
+            // « macOS remet-il aux moniteurs les Tab avalés ? ».
+            if !event.isARepeat, wasArmed(event.timestamp) { tabsSeenWhileArmed += 1 }
             return
         }
         if event.keyCode == Self.escapeKeyCode {
