@@ -1,5 +1,4 @@
 import AVFoundation
-import SouffleCore
 import os
 
 /// Capture le micro et le convertit en PCM 16 kHz mono 16 bits, prêt pour le streaming.
@@ -21,9 +20,8 @@ final class AudioCapture: @unchecked Sendable {
     private static let restartDelay: Duration = .milliseconds(300)
 
     private let engine = AVAudioEngine()
-    private let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
     /// Lu sur le thread audio, remplacé au changement de micro : protégé par un verrou.
-    private let converter = OSAllocatedUnfairLock<AVAudioConverter?>(uncheckedState: nil)
+    private let downsampler = OSAllocatedUnfairLock<PCMDownsampler?>(uncheckedState: nil)
     private var onChunk: (@Sendable (Chunk) -> Void)?
     private var onFailure: (@Sendable () -> Void)?
     private var configurationObserver: NSObjectProtocol?
@@ -47,7 +45,7 @@ final class AudioCapture: @unchecked Sendable {
         configurationObserver = nil
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
-        converter.withLockUnchecked { $0 = nil }
+        downsampler.withLockUnchecked { $0 = nil }
         onChunk = nil
         onFailure = nil
     }
@@ -58,12 +56,12 @@ final class AudioCapture: @unchecked Sendable {
         // une exception si on en pose une seconde sur le même bus.
         input.removeTap(onBus: 0)
         let inputFormat = input.outputFormat(forBus: 0)
-        guard inputFormat.sampleRate > 0, let newConverter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
+        guard inputFormat.sampleRate > 0, let newDownsampler = PCMDownsampler(inputFormat: inputFormat) else {
             throw AudioCaptureError.unsupportedInputFormat
         }
-        converter.withLockUnchecked { $0 = newConverter }
+        downsampler.withLockUnchecked { $0 = newDownsampler }
         input.installTap(onBus: 0, bufferSize: Self.bufferSize, format: inputFormat) { [weak self] buffer, _ in
-            guard let self, let chunk = self.convert(buffer) else { return }
+            guard let self, let chunk = self.downsampler.withLockUnchecked({ $0?.convert(buffer) }) else { return }
             self.onChunk?(chunk)
         }
         engine.prepare()
@@ -90,41 +88,6 @@ final class AudioCapture: @unchecked Sendable {
             guard let self, !Task.isCancelled, self.onChunk != nil else { return } // remplacée ou arrêtée
             self.onFailure?()
         }
-    }
-
-    private func convert(_ buffer: AVAudioPCMBuffer) -> Chunk? {
-        converter.withLockUnchecked { converter -> Chunk? in
-            guard let converter else { return nil }
-            let ratio = outputFormat.sampleRate / buffer.format.sampleRate
-            let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
-            guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
-
-            var consumed = false
-            var error: NSError?
-            converter.convert(to: output, error: &error) { _, status in
-                if consumed {
-                    status.pointee = .noDataNow
-                    return nil
-                }
-                consumed = true
-                status.pointee = .haveData
-                return buffer
-            }
-            guard error == nil, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return nil }
-
-            let count = Int(output.frameLength)
-            let data = Data(bytes: samples, count: count * MemoryLayout<Int16>.size)
-            return Chunk(pcm: data, level: AudioLevel.perceptual(rms: Self.rms(samples, count: count)))
-        }
-    }
-
-    private static func rms(_ samples: UnsafePointer<Int16>, count: Int) -> Float {
-        var sum: Float = 0
-        for index in 0..<count {
-            let value = Float(samples[index]) / Float(Int16.max)
-            sum += value * value
-        }
-        return (sum / Float(max(count, 1))).squareRoot()
     }
 }
 
