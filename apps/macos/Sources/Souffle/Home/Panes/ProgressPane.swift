@@ -29,7 +29,9 @@ struct ProgressContent: View {
                 StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
             .frame(height: 150)
-            ActivityCalendarCard(calendar: progress.activity(weeks: 26), shown: shown).reveal(shown, order: 3)
+            ActivityCalendarCard(calendar: progress.activity(weeks: 26), goal: progress.goal().target,
+                                 hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
+                .reveal(shown, order: 3)
             HStack(alignment: .top, spacing: 14) {
                 UsageCard(usage: progress.usage, shown: shown)
                 VStack(spacing: 14) {
