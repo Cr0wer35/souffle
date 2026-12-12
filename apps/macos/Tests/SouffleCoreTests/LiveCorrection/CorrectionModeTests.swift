@@ -126,13 +126,13 @@ struct CorrectionModeTests {
 
     // MARK: changement de mode et suggestions ignorées
 
-    @Test("setMode × showing → hidden, reported ignored, then the new mode applies")
+    @Test("setMode × showing → hidden, not counted as ignored (the user refused nothing), then the new mode applies")
     func setMode() {
         var machine = Self.shownDiscreet()
         _ = machine.shown(token: 1, at: 2.1)
         let actions = machine.setMode(.onDemand)
         #expect(actions.contains(.hide) && actions.contains(.disarm))
-        #expect(actions.contains { if case .ignored = $0 { true } else { false } })
+        #expect(!actions.contains { if case .ignored = $0 { true } else { false } })
         #expect(machine.mode == .onDemand)
         #expect(machine.keystroke(at: 5).isEmpty)
         #expect(!machine.needsTick)
@@ -158,8 +158,11 @@ struct CorrectionModeTests {
         #expect(isIgnored(clicked.focusChanged()))
     }
 
-    @Test("Not ignored: never seen (underlines not placed yet), or accepted")
+    @Test("Not ignored: dictation or pause starting (suspend), never seen, or accepted")
     func notIgnored() {
+        var suspended = Self.shownDiscreet()
+        _ = suspended.shown(token: 1, at: 2.1)
+        #expect(suspended.suspend() == [.hide, .disarm])
         var unseen = Self.shownDiscreet()
         #expect(!unseen.keystroke(at: 3).contains { if case .ignored = $0 { true } else { false } })
         var accepted = Self.shownDiscreet()

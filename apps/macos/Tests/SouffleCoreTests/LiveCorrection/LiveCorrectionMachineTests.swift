@@ -313,7 +313,7 @@ struct LiveCorrectionMachineTests {
     func suspendWhileShowing() {
         var machine = Machine()
         _ = Self.showing(&machine)
-        #expect(Self.hidesAndIgnores(machine.suspend()))
+        #expect(machine.suspend() == [.hide, .disarm])
     }
 
     @Test("After resume, the first read is a baseline: dictated text is never sent")

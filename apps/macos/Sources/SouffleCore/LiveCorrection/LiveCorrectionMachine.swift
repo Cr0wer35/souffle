@@ -183,7 +183,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// L'app au premier plan a un autre mode : ce qui était en cours s'arrête, le nouveau mode s'applique.
     public mutating func setMode(_ mode: CorrectionMode) -> [Action] {
         guard mode != self.mode else { return [] }
-        let actions = state == .suspended ? [] : leave(keyAt: nil)
+        let actions = state == .suspended ? [] : Self.withoutIgnored(leave(keyAt: nil))
         if state != .suspended { state = .idle }
         self.mode = mode
         return actions
@@ -240,8 +240,9 @@ public struct LiveCorrectionMachine: Sendable {
     }
 
     /// Dictée en cours, pause, réglage coupé : on arrête tout.
+    /// Une dictée commence, ou la pause : ce qui est montré part sans compter comme ignoré.
     public mutating func suspend() -> [Action] {
-        let actions = leave(keyAt: nil)
+        let actions = Self.withoutIgnored(leave(keyAt: nil))
         state = .suspended
         return actions
     }
@@ -289,6 +290,11 @@ public struct LiveCorrectionMachine: Sendable {
         guard let swallowedAt else { return [] }
         if let lastKeyAt, lastKeyAt > swallowedAt { return [] }
         return [.replayAcceptKey]
+    }
+
+    /// Pour un départ que l'utilisateur n'a pas décidé (dictée, pause, autre mode) : rien n'est appris.
+    private static func withoutIgnored(_ actions: [Action]) -> [Action] {
+        actions.filter { if case .ignored = $0 { false } else { true } }
     }
 
     private mutating func settle(_ text: String) {

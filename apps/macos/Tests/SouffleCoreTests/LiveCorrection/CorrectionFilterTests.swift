@@ -38,6 +38,15 @@ struct CorrectionFilterTests {
         #expect(!filtered.shouldCorrect)
     }
 
+    @Test("A rewrite stays a rewrite: filtering never brings it under the machine's limit")
+    func rewrite() {
+        let typed = "Bon ben le truc marche pas trop là Kubernets"
+        let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+        let rewrite = CorrectionReply(shouldCorrect: true, corrected: "Eh bien cette chose fonctionne mal ici Kubernetes")
+        #expect(CorrectionFilter.apply(rewrite, to: block, dictionary: ["Kubernets"], memory: CorrectionMemory(),
+                                       maxRewriteRatio: 0.5) == rewrite)
+    }
+
     @Test("A reply that corrects nothing is left as it is")
     func clean() {
         let clean = CorrectionReply(shouldCorrect: false, corrected: "")

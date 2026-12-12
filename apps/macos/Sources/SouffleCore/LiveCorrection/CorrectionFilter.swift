@@ -2,12 +2,16 @@ import Foundation
 
 /// Avant qu'une correction soit montrée, retire les changements qu'il ne faut pas proposer : un mot du dictionnaire,
 /// tel qu'il y est écrit, n'est jamais touché ; un mot ignoré deux fois n'est plus proposé. Le paragraphe corrigé
-/// est reconstruit avec les seuls changements gardés.
+/// est reconstruit avec les seuls changements gardés. Une réécriture (au-delà de `maxRewriteRatio`) reste intacte :
+/// retirer des changements ne doit jamais la faire passer sous la limite de la machine, qui la refuse.
 public enum CorrectionFilter {
     public static func apply(_ reply: CorrectionReply, to block: TextBlock, dictionary: [String],
-                             memory: CorrectionMemory) -> CorrectionReply {
+                             memory: CorrectionMemory,
+                             maxRewriteRatio: Double = LiveCorrectionMachine.Timing().maxRewriteRatio) -> CorrectionReply {
         guard reply.shouldCorrect else { return reply }
-        let changes = CorrectionDiff(original: block.text, corrected: reply.corrected).changes
+        let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
+        guard diff.changedWordRatio <= maxRewriteRatio else { return reply }
+        let changes = diff.changes
         let kept = changes.filter { change in
             guard let span = CorrectionSpan.span(for: change, in: block, described: []) else { return true }
             let typed = (block.text as NSString).substring(with: NSRange(change.utf16Range))
