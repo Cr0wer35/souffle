@@ -5,3 +5,7 @@ dist/
 xcuserdata/
 .DS_Store
 .env
+# Chantier worktrees (socle: .worktrees/<slug>), Python caches, local tool state.
+.worktrees/
+__pycache__/
+.serena/

@@ -1,10 +1,12 @@
 {
   "tasks_dir": "tasks",
   "base": "origin/main",
+  "worktree": ".worktrees/{slug}",
   "services": [
     {
-      "name": "app",
-      "dir": ".",
+      "name": "macos",
+      "dir": "apps/macos",
+      "remote": "Cr0wer35/souffle",
       "test": "./scripts/test.sh --filter '{pattern}'",
       "ci": "./scripts/test.sh && swift build --build-system native -c release",
       "sensitive": [
