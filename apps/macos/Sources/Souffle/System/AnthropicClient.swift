@@ -50,24 +50,18 @@ struct AnthropicClient: Sendable {
             throw AnthropicError(URLError(.unknown))
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-
-        guard status == 200 else {
-            let message = (object["error"] as? [String: Any])?["message"] as? String ?? ""
-            request.log.error("Claude request failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
-            throw AnthropicError(status: status, message: message)
-        }
-        if object["stop_reason"] as? String == "refusal" {
+        switch AnthropicResponse(status: status, data: data) {
+        case .text(let text):
+            return text
+        case .empty:
+            return nil
+        case .refused:
             request.log.notice("Claude declined the request")
             return nil
+        case .failed(let error, let message):
+            request.log.error("Claude request failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
+            throw error
         }
-        let blocks = object["content"] as? [[String: Any]] ?? []
-        let text = blocks
-            .filter { $0["type"] as? String == "text" }
-            .compactMap { $0["text"] as? String }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
     }
 
     private func makeURLRequest(_ request: Request, disablesThinking: Bool) -> URLRequest {
@@ -84,38 +78,5 @@ struct AnthropicClient: Sendable {
             maxTokens: request.maxTokens, disablesThinking: disablesThinking
         ))
         return urlRequest
-    }
-}
-
-/// Pourquoi une requête à Claude a échoué. Le message vu par l'utilisateur est choisi par chaque usage.
-enum AnthropicError: Error {
-    case missingAPIKey
-    case keyRejected
-    case noCredit
-    case overloaded
-    /// Pas de réseau (ou requête coupée) ; l'erreur système est gardée pour son message.
-    case offline(URLError)
-    case timeout(URLError)
-    case server(status: Int)
-    case invalidRequest(message: String)
-
-    init(status: Int, message: String) {
-        switch status {
-        case 400 where message.localizedCaseInsensitiveContains("thinking"): self = .invalidRequest(message: message)
-        case 401, 403: self = .keyRejected
-        case 400 where message.localizedCaseInsensitiveContains("credit"): self = .noCredit
-        case 429, 529: self = .overloaded
-        default: self = .server(status: status)
-        }
-    }
-
-    init(_ error: URLError) {
-        self = error.code == .timedOut ? .timeout(error) : .offline(error)
-    }
-
-    /// Requête refusée à cause du réglage de réflexion.
-    var mentionsThinking: Bool {
-        if case .invalidRequest = self { return true }
-        return false
     }
 }
