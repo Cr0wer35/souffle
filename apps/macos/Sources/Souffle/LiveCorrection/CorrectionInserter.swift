@@ -53,59 +53,60 @@ enum CorrectionInserter {
     /// Le curseur ne revient qu'une fois le collage visible dans le champ, même si une touche a annulé entre-temps :
     /// la sélection a été posée et Cmd+V est parti, sans cette remise la touche suivante tomberait au milieu du
     /// paragraphe. Ce qui a été tapé juste après le collage décale le curseur d'autant (`ApplyCancelRule.restoreStep`).
-    /// Focus parti : rien n'est écrit, `cancelledAfterPaste`. Curseur déplacé, texte modifié, collage pas vu : il reste
-    /// où il est.
+    /// Focus parti : rien n'est écrit, `cancelledAfterPaste`. Focus sans réponse : on attend le relevé suivant. Curseur
+    /// déplacé, texte modifié, collage pas vu à temps : il reste où il est.
     private static func restoreCursor(_ cursor: Int, after edit: TextEdit, original: String,
                                       in field: EditableField) async -> LiveCorrectionMachine.ApplyOutcome {
-        for _ in 0..<pastePolls {
-            // Relevé et écriture dans le même passage hors du thread principal : le moins d'écart possible.
-            let step = await offMain { () -> ApplyCancelRule.RestoreStep in
-                // L'app ne répond pas : on attend le relevé suivant.
-                guard let value = field.value() else { return .wait }
-                let step = ApplyCancelRule.restoreStep(edit, original: original, cursorAfter: cursor,
-                                                       value: value, selection: field.selection(),
-                                                       fieldLengthBefore: field.length,
-                                                       focusMovedAway: field.focusMovedAway())
-                if case .put(let caret) = step { _ = field.select(caret..<caret) }
-                return step
-            }
-            switch step {
-            case .wait:
-                try? await Task.sleep(for: pastePollInterval)
-            case .put:
-                return .applied
-            case .leave(let reason):
-                log(reason.rawValue)
-                return reason == .focusMoved ? .cancelledAfterPaste : .applied
-            }
+        let step = await pollCaret(in: field) { value, selection, focus in
+            ApplyCancelRule.restoreStep(edit, original: original, cursorAfter: cursor, value: value, selection: selection,
+                                        fieldLengthBefore: field.length, focus: focus)
         }
-        log("paste not seen in the field")
-        return .applied
+        switch step {
+        case .put:
+            return .applied
+        case .leave(let reason):
+            log(reason.rawValue)
+            return reason == .focusMoved ? .cancelledAfterPaste : .applied
+        case .wait, nil:
+            log("paste not seen in time")
+            return .applied
+        }
     }
 
     /// ⌘Z juste après un collage : une fois l'annulation passée dans l'app, si le paragraphe d'origine est revenu et
     /// que la plage remplacée est sélectionnée, le curseur revient à `cursorBefore` (`ApplyCancelRule.undoStep`).
     /// Seulement dans le champ du collage (`fieldID`), jamais dans un champ mot de passe ni sous saisie sécurisée
-    /// (`readEditableField`, puis `focusMovedAway` à chaque relevé). Vrai si le curseur a été remis.
+    /// (`readEditableField`, puis le focus à chaque relevé). Vrai si le curseur a été remis.
     static func restoreCaretAfterUndo(_ edit: TextEdit, expected: TextBlock, cursorBefore: Int, fieldID: Int) async -> Bool {
         guard let field = await FocusedTextReader.readEditableField(), field.snapshot.fieldID == fieldID else { return false }
+        let step = await pollCaret(in: field) { value, selection, focus in
+            ApplyCancelRule.undoStep(edit, expected: expected, cursorBefore: cursorBefore, value: value, selection: selection,
+                                     focus: focus)
+        }
+        if case .put = step { return true }
+        return false
+    }
+
+    /// Relève le champ jusqu'à `pastePolls` fois, tant que `rule` dit d'attendre ; le curseur est écrit dans le même
+    /// passage hors du thread principal que le relevé (le moins d'écart possible), seulement si `rule` l'a dit avec le
+    /// focus connu sur ce champ. nil : toujours en attente à la fin du budget.
+    private static func pollCaret(
+        in field: EditableField,
+        rule: @escaping @Sendable (_ value: String, _ selection: Range<Int>?,
+                                   _ focus: ApplyCancelRule.Focus) -> ApplyCancelRule.RestoreStep
+    ) async -> ApplyCancelRule.RestoreStep? {
         for _ in 0..<pastePolls {
-            // Relevé et écriture dans le même passage hors du thread principal : le moins d'écart possible.
             let step = await offMain { () -> ApplyCancelRule.RestoreStep in
                 // L'app ne répond pas : on attend le relevé suivant.
                 guard let value = field.value() else { return .wait }
-                let step = ApplyCancelRule.undoStep(edit, expected: expected, cursorBefore: cursorBefore, value: value,
-                                                    selection: field.selection(), focusMovedAway: field.focusMovedAway())
+                let step = rule(value, field.selection(), field.focus())
                 if case .put(let caret) = step { _ = field.select(caret..<caret) }
                 return step
             }
-            switch step {
-            case .wait: try? await Task.sleep(for: pastePollInterval)
-            case .put: return true
-            case .leave: return false
-            }
+            guard step == .wait else { return step }
+            try? await Task.sleep(for: pastePollInterval)
         }
-        return false
+        return nil
     }
 
     /// Annulée après la sélection : la plage ne doit pas rester sélectionnée sous la touche suivante. Si l'utilisateur

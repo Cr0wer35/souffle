@@ -15,6 +15,24 @@ public enum ApplyCancelRule {
         !focusIsReadField || secureInput || subrole.map(FocusedFieldRule.excludedSubroles.contains) ?? false
     }
 
+    /// Où est le focus, d'après une requête d'accessibilité.
+    public enum Focus: Equatable, Sendable {
+        case onReadField
+        /// Un autre élément, un champ mot de passe ou de recherche, ou la saisie sécurisée active.
+        case elsewhere
+        /// L'app n'a pas répondu à temps (occupée par le collage) : ne rien écrire, mais rien ne dit que le focus est
+        /// parti.
+        case unknown
+    }
+
+    /// `focusedIsReadField` nil : la requête du focus est restée sans réponse. La saisie sécurisée, elle, se sait
+    /// toujours : elle l'emporte.
+    public static func focus(focusedIsReadField: Bool?, subrole: String?, secureInput: Bool) -> Focus {
+        if secureInput { return .elsewhere }
+        guard let focusedIsReadField else { return .unknown }
+        return cancelsWrite(focusIsReadField: focusedIsReadField, subrole: subrole, secureInput: false) ? .elsewhere : .onReadField
+    }
+
     /// Le Tab avalé n'est rendu que si Cmd+V n'est pas parti : après le collage, il s'insérerait derrière la
     /// correction. Une annulation après le collage ne rend donc rien.
     public static func replaysSwallowedTab(after outcome: LiveCorrectionMachine.ApplyOutcome) -> Bool {
@@ -26,7 +44,8 @@ public enum ApplyCancelRule {
 
     /// Après Cmd+V, à chaque relevé du champ : que faire du curseur.
     public enum RestoreStep: Equatable, Sendable {
-        /// Le collage n'est pas encore dans le champ (le texte tapé y est encore), ou l'app ne répond pas.
+        /// Le collage n'est pas encore dans le champ (le texte tapé y est encore), ou l'app ne répond pas (valeur,
+        /// sélection ou focus).
         case wait
         /// Le remettre ici.
         case put(Int)
@@ -46,8 +65,12 @@ public enum ApplyCancelRule {
     /// Le collage se reconnaît au remplacement à sa place, suivi de ce qui a été tapé juste après (`typed` unités, le
     /// curseur juste derrière) ; le texte seul ne suffit pas (« de de » → « de » : « de » y est déjà avant).
     public static func restoreStep(_ edit: TextEdit, original: String, cursorAfter: Int, value: String,
-                                   selection: Range<Int>?, fieldLengthBefore: Int, focusMovedAway: Bool) -> RestoreStep {
-        if focusMovedAway { return .leave(.focusMoved) }
+                                   selection: Range<Int>?, fieldLengthBefore: Int, focus: Focus) -> RestoreStep {
+        switch focus {
+        case .elsewhere: return .leave(.focusMoved)
+        case .unknown: return .wait
+        case .onReadField: break
+        }
         let units = value.utf16
         let start = edit.utf16Range.lowerBound
         func holds(_ text: String) -> Bool { units.dropFirst(start).prefix(text.utf16.count).elementsEqual(text.utf16) }
@@ -66,8 +89,12 @@ public enum ApplyCancelRule {
     /// sélection est exactement la plage remplacée ; tant que la correction est là, l'annulation n'est pas encore
     /// passée. Tout le reste : ne rien écrire.
     public static func undoStep(_ edit: TextEdit, expected: TextBlock, cursorBefore: Int, value: String,
-                                selection: Range<Int>?, focusMovedAway: Bool) -> RestoreStep {
-        if focusMovedAway { return .leave(.focusMoved) }
+                                selection: Range<Int>?, focus: Focus) -> RestoreStep {
+        switch focus {
+        case .elsewhere: return .leave(.focusMoved)
+        case .unknown: return .wait
+        case .onReadField: break
+        }
         let units = value.utf16
         func holds(_ text: String, at start: Int) -> Bool {
             units.count >= start + text.utf16.count && units.dropFirst(start).prefix(text.utf16.count).elementsEqual(text.utf16)

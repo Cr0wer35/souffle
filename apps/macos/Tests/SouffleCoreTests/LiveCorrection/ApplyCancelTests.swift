@@ -24,6 +24,15 @@ struct ApplyCancelTests {
         #expect(ApplyCancelRule.cancelsWrite(focusIsReadField: true, subrole: nil, secureInput: true))
     }
 
+    @Test("Focus after the paste: an unanswered query is unknown, not moved; secure input is always elsewhere")
+    func focusKnownOrNot() {
+        #expect(ApplyCancelRule.focus(focusedIsReadField: true, subrole: nil, secureInput: false) == .onReadField)
+        #expect(ApplyCancelRule.focus(focusedIsReadField: false, subrole: nil, secureInput: false) == .elsewhere)
+        #expect(ApplyCancelRule.focus(focusedIsReadField: true, subrole: "AXSecureTextField", secureInput: false) == .elsewhere)
+        #expect(ApplyCancelRule.focus(focusedIsReadField: nil, subrole: nil, secureInput: false) == .unknown)
+        #expect(ApplyCancelRule.focus(focusedIsReadField: nil, subrole: nil, secureInput: true) == .elsewhere)
+    }
+
     @Test("applying (Tab accept) × the swallowed Tab's own copy → nothing; × a new Tab → cancel, no replay")
     func tabDuringTabAccept() {
         var machine = Machine()

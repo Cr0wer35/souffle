@@ -37,11 +37,12 @@ struct CorrectionApplyTests {
     private static let before = "Je suis en train de bossé sur le projet."
     private static let edit = TextEdit(utf16Range: 20..<25, replacement: "bosser")
 
-    private func step(_ value: String, _ selection: Range<Int>?, cursorAfter: Int = 41, focusMovedAway: Bool = false,
+    private func step(_ value: String, _ selection: Range<Int>?, cursorAfter: Int = 41,
+                      focus: ApplyCancelRule.Focus = .onReadField,
                       edit: TextEdit = Self.edit, original: String = "bossé",
                       lengthBefore: Int = 40) -> ApplyCancelRule.RestoreStep {
         ApplyCancelRule.restoreStep(edit, original: original, cursorAfter: cursorAfter, value: value,
-                                    selection: selection, fieldLengthBefore: lengthBefore, focusMovedAway: focusMovedAway)
+                                    selection: selection, fieldLengthBefore: lengthBefore, focus: focus)
     }
 
     @Test("Before the paste reaches the field: wait; once there with the caret behind it: put the cursor back")
@@ -85,8 +86,14 @@ struct CorrectionApplyTests {
 
     @Test("Focus left the field read (Tab, click, password field): nothing is written, whatever the field shows")
     func focusMoved() {
-        #expect(step("Je suis en train de bosser sur le projet.", 26..<26, focusMovedAway: true) == .leave(.focusMoved))
-        #expect(step(Self.before, 20..<25, focusMovedAway: true) == .leave(.focusMoved))
+        #expect(step("Je suis en train de bosser sur le projet.", 26..<26, focus: .elsewhere) == .leave(.focusMoved))
+        #expect(step(Self.before, 20..<25, focus: .elsewhere) == .leave(.focusMoved))
+    }
+
+    @Test("The focus query got no answer (the app busy with the paste): wait, nothing written, the caret not given up")
+    func focusUnknown() {
+        #expect(step("Je suis en train de bosser sur le projet.", 26..<26, focus: .unknown) == .wait)
+        #expect(step(Self.before, 20..<25, focus: .unknown) == .wait)
     }
 
     @Test("Cancelled after selecting: the span still selected → caret back where it was, shifted if after the span")
@@ -109,9 +116,10 @@ struct CorrectionApplyTests {
     /// sélectionné ; le curseur d'avant l'acceptation était en fin de phrase (40).
     private static let block = TextBlock(text: before, utf16Range: 0..<40)
 
-    private func undo(_ value: String, _ selection: Range<Int>?, focusMovedAway: Bool = false) -> ApplyCancelRule.RestoreStep {
+    private func undo(_ value: String, _ selection: Range<Int>?,
+                      focus: ApplyCancelRule.Focus = .onReadField) -> ApplyCancelRule.RestoreStep {
         ApplyCancelRule.undoStep(Self.edit, expected: Self.block, cursorBefore: 40, value: value, selection: selection,
-                                 focusMovedAway: focusMovedAway)
+                                 focus: focus)
     }
 
     @Test("⌘Z after an accept: wait while the correction is still there; the original back and selected → caret back")
@@ -131,6 +139,8 @@ struct CorrectionApplyTests {
         #expect(undo("Je suis en train de x sur le projet.", 21..<21) == .leave(.edited))
         // Le reste du paragraphe a changé : ce n'est plus le texte d'origine.
         #expect(undo("Tu es en train de bossé sur le projet.", 18..<23) == .leave(.edited))
-        #expect(undo(Self.before, 20..<25, focusMovedAway: true) == .leave(.focusMoved))
+        #expect(undo(Self.before, 20..<25, focus: .elsewhere) == .leave(.focusMoved))
+        // Pas de réponse sur le focus : on attend le relevé suivant.
+        #expect(undo(Self.before, 20..<25, focus: .unknown) == .wait)
     }
 }
