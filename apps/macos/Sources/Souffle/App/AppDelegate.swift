@@ -135,7 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { [weak self] id in
-            Task { await self?.meetings?.writeNotes(for: id) }
+            Task { await self?.writeNotes(afterRecording: id) }
         })
         let panel = RecordingPanel()
         panel.follow(recorder)
@@ -152,6 +152,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         followRecorderInMenuBar()
         markInterruptedRecordings()
+    }
+
+    /// Les notes d'une réunion qui vient d'être enregistrée ; écrites, la carte « Compte rendu prêt » les annonce sur
+    /// le bord droit, sauf si un nouvel enregistrement a commencé. Un échec se lit dans l'onglet Réunions.
+    private func writeNotes(afterRecording id: UUID) async {
+        guard let meetings else { return }
+        await meetings.writeNotes(for: id)
+        guard recorder?.isRecording == false, let record = try? await openMeetingStore().load(id),
+              record.notes != nil, record.notesFailure == nil else { return }
+        let detail = [MeetingLabels.duration(of: record), MeetingLabels.actions(of: record)].compactMap { $0 }.joined(separator: " · ")
+        recordingPanel?.notesReady(detail: detail) { [weak self] in self?.homeWindow.openMeeting(id) }
     }
 
     /// Au début d'un appel, la carte « Prendre des notes ? » ; à la fin d'un appel enregistré, l'arrêt.

@@ -18,9 +18,13 @@ struct RecordingTabView: View {
     private static let red = Color(hex: 0xFF3B30)
 
     var body: some View {
-        if case .offer(let platform) = model.phase {
-            CallOfferCard(platform: platform, onRecord: model.onRecordOffer, onDecline: model.onDeclineOffer)
-        } else {
+        switch model.phase {
+        case .offer(let platform):
+            CallOfferCard(platform: platform, consentCopied: model.consentCopied, onRecord: model.onRecordOffer,
+                          onDecline: model.onDeclineOffer, onCopyConsent: model.onCopyConsent)
+        case .notesReady(let detail):
+            NotesReadyCard(detail: detail, onOpen: model.onOpenNotes)
+        case .recording, .reconnecting, .paused, .saved, .stopped:
             tab
         }
     }
@@ -78,8 +82,8 @@ struct RecordingTabView: View {
         case .stopped(let reason):
             Text("Enregistrement arrêté : \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(MeetingColors.amber)
-        case .offer:
-            EmptyView() // la carte, montrée à la place de la languette
+        case .offer, .notesReady:
+            EmptyView() // une carte, montrée à la place de la languette
         }
     }
 
@@ -116,7 +120,7 @@ struct RecordingTabView: View {
         switch model.phase {
         case .recording, .reconnecting: model.isHovered
         case .paused: true
-        case .offer, .saved, .stopped: false
+        case .offer, .notesReady, .saved, .stopped: false
         }
     }
 

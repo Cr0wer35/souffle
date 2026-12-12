@@ -3,13 +3,18 @@ import SwiftUI
 
 /// La carte du début d'un appel, sur le bord droit, là où viendra la languette (tasks/notetaker/design.md, écran 1,
 /// état 1) : la mascotte et son carnet, « Prendre des notes ? », le service, « Enregistrer », « Pas cette fois », et
-/// de quoi prévenir les participants. Rien ne démarre sans un clic ; elle se retire seule (`CallOfferPolicy`).
+/// un lien qui copie un message pour prévenir les participants. Rien ne démarre sans un clic ; elle se retire seule
+/// (`CallOfferPolicy`).
 struct CallOfferCard: View {
     let platform: CallPlatform
+    let consentCopied: Bool
     let onRecord: () -> Void
     let onDecline: () -> Void
+    let onCopyConsent: () -> Void
 
-    static let width: CGFloat = 196
+    /// Copié pour le chat de l'appel. Texte à faire relire par un juriste avant diffusion (plan, Phase 7).
+    static let consentMessage = "Je prends des notes de cet appel avec Souffle : le son est transcrit et résumé par "
+        + "des services en ligne, sans enregistrement audio gardé. Dites-moi si vous préférez que je m’en abstienne."
 
     var body: some View {
         VStack(spacing: 10) {
@@ -23,20 +28,18 @@ struct CallOfferCard: View {
                 TabButton(title: "Enregistrer", systemImage: "record.circle", style: .prominent, action: onRecord)
                 TabButton(title: "Pas cette fois", systemImage: "xmark", style: .onDark, action: onDecline)
             }
-            Text("Pensez à prévenir les participants.").font(AppFont.font(11))
-                .foregroundStyle(Color(white: 0.96, opacity: 0.6))
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            Button(action: onCopyConsent) {
+                Text(consentCopied ? "Message copié" : "Copier un message pour prévenir")
+                    .font(AppFont.font(11, .medium))
+                    .underline(!consentCopied)
+                    .foregroundStyle(consentCopied ? Theme.lime400 : Color(white: 0.96, opacity: 0.7))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .buttonStyle(.plain)
+            .help(Self.consentMessage)
         }
-        .foregroundStyle(Color(white: 0.96))
-        .padding(.vertical, 16)
-        .padding(.horizontal, 14)
-        .frame(width: Self.width)
-        .background(
-            UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18)
-                .fill(Theme.ink)
-                .shadow(color: .black.opacity(0.22), radius: 10, x: -2, y: 4)
-        )
+        .edgeCard()
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(MeetingRecord.defaultTitle(platform: platform)) : prendre des notes ?")
     }

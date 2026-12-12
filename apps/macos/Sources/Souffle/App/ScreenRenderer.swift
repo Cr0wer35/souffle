@@ -113,7 +113,7 @@ enum ScreenRenderer {
     private static func renderRecordingTab(to directory: URL) throws {
         let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
             ("offer", .offer(.meet), false), ("rest", .recording, false), ("hover", .recording, true),
-            ("paused", .paused, false),
+            ("paused", .paused, false), ("notes-ready", .notesReady(detail: "42 min · 3 actions"), false),
         ]
         for state in states {
             let model = RecordingTabModel()

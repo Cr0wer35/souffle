@@ -3,20 +3,23 @@ import Observation
 import SouffleCore
 import SwiftUI
 
-/// Le bord droit du Notetaker : la carte « Prendre des notes ? » au début d'un appel, puis la languette
-/// d'enregistrement, au même endroit, centrée par défaut et déplaçable le long du bord.
+/// Le bord droit du Notetaker : la carte « Prendre des notes ? » au début d'un appel, la languette d'enregistrement,
+/// puis la carte « Compte rendu prêt », au même endroit, centré par défaut et déplaçable le long du bord.
 /// Panneau non activant : il ne prend jamais le focus, mais se clique (contrairement à la pastille de dictée, T3).
 /// Visible sur tous les bureaux et par-dessus une app en plein écran.
 @MainActor
 final class RecordingPanel {
     /// Position verticale mémorisée, en fraction de la hauteur utile de l'écran (0 en bas, 1 en haut).
     private static let positionKey = "recordingTabPosition"
+    /// La carte « Compte rendu prêt » se retire seule, comme celle d'un appel.
+    private static let notesReadyVisibleFor: Duration = .seconds(10)
 
     let model = RecordingTabModel()
     private let panel: NSPanel
     private let hosting: FirstClickHostingView<RecordingTabView>
     private var screen: NSScreen?
     private var dragStart: (mouseY: CGFloat, originY: CGFloat)?
+    private var cardTimeout: Task<Void, Never>?
 
     init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -61,18 +64,47 @@ final class RecordingPanel {
 
     /// La carte d'un appel qui commence ; ses boutons sont reliés par `follow(offers:)`.
     func offer(_ platform: CallPlatform) {
+        cardTimeout?.cancel()
+        model.consentCopied = false
         model.phase = .offer(platform)
         show()
     }
 
-    /// Retire la carte si elle est montrée ; la languette d'un enregistrement reste.
+    /// Retire la carte d'un appel si elle est montrée ; la languette d'un enregistrement reste.
     func withdrawOffer() {
         guard case .offer = model.phase else { return }
+        hideCard()
+    }
+
+    /// Les notes de la réunion qui vient d'être enregistrée sont écrites ; l'appelant ne l'annonce pas pendant un
+    /// nouvel enregistrement. Une carte d'appel montrée passe avant.
+    func notesReady(detail: String, open: @escaping () -> Void) {
+        guard !isOffering else { return }
+        model.onOpenNotes = { [weak self] in
+            self?.hideCard()
+            open()
+        }
+        model.phase = .notesReady(detail: detail)
+        show()
+        cardTimeout?.cancel()
+        cardTimeout = Task { [weak self] in
+            try? await Task.sleep(for: Self.notesReadyVisibleFor)
+            guard !Task.isCancelled, let self, case .notesReady = self.model.phase else { return }
+            self.hideCard()
+        }
+    }
+
+    private var isOffering: Bool {
+        if case .offer = model.phase { true } else { false }
+    }
+
+    private func hideCard() {
+        cardTimeout?.cancel()
         hide()
         model.phase = .recording
     }
 
-    /// Relie les boutons de la carte ; « Enregistrer » donne le service proposé.
+    /// Relie les boutons de la carte d'un appel ; « Enregistrer » donne le service proposé.
     func follow(offers onRecord: @escaping (CallPlatform) -> Void, decline onDecline: @escaping () -> Void) {
         model.onRecordOffer = { [weak self] in
             guard let self, case .offer(let platform) = model.phase else { return }
@@ -83,6 +115,11 @@ final class RecordingPanel {
             self?.withdrawOffer()
             onDecline()
         }
+        model.onCopyConsent = { [weak self] in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(CallOfferCard.consentMessage, forType: .string)
+            self?.model.consentCopied = true
+        }
     }
 
     private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double) {
@@ -90,7 +127,7 @@ final class RecordingPanel {
         switch status {
         case .idle:
             // Une carte montrée reste jusqu'à une réponse ou son retrait.
-            if case .offer = model.phase { return }
+            if model.phase.isCard { return }
             hide()
             return
         case .recording: model.phase = .recording

@@ -18,6 +18,12 @@ final class HomeWindowController {
     }
 
     /// Ouvre ce que la recherche a trouvé.
+    /// Le compte rendu d'une réunion, dans l'onglet Réunions.
+    func openMeeting(_ id: UUID) {
+        model.meetings?.open(id)
+        show(.meetings)
+    }
+
     func open(_ target: PaletteItem.Target) {
         switch target {
         case .dictation(let id):
