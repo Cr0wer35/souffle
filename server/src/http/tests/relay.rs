@@ -356,3 +356,20 @@ async fn a_token_refused_by_elevenlabs_is_our_problem_not_the_app_s(pool: PgPool
     assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
     assert_eq!(answer.body["code"], "upstream_unavailable");
 }
+
+#[sqlx::test]
+async fn an_answer_already_paid_for_is_returned_even_if_its_usage_row_fails(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    sqlx::query("ALTER TABLE usage_events ADD CONSTRAINT refuse_messages CHECK (kind <> 'messages')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let answer = api
+        .call(Method::POST, "/v1/messages", Some(&session), Some(haiku_body()))
+        .await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(answer.body, messages_answer("claude-haiku-5-5", "Texte mis en forme."));
+}

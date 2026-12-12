@@ -152,7 +152,10 @@ async fn messages(
     match state.anthropic.forward(&allowed).await {
         Ok(answer) => {
             let usage = AnswerUsage::of(&answer);
-            record_messages(&state, account_id, Some(&allowed.model), &usage, Status::Ok).await?;
+            // La réponse est déjà payée : elle part même si sa ligne d'usage ne s'écrit pas.
+            if let Err(error) = record_messages(&state, account_id, Some(&allowed.model), &usage, Status::Ok).await {
+                tracing::error!(error = %error, "usage row lost for an answer already paid for");
+            }
             Ok(([(header::CONTENT_TYPE, "application/json")], answer).into_response())
         }
         Err(failure) => {

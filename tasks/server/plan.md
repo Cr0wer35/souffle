@@ -65,6 +65,11 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - `invalid_code` and `internal` complete the closed list of error codes (Claude for Mathis, 2026-12-12).
 - `X-Souffle-Version` is checked on `/v1/*` only: `/health` and `/auth/open` take no version; a missing or unreadable
   header answers `upgrade_required` (Claude for Mathis, 2026-12-12).
+- Relay, as built in phase 2: an Anthropic 400, 404, 413 or 422 answers `invalid_request` (anything else
+  `upstream_unavailable`); `fallbacks` accepts only `"default"`, so no other model can be reached through it; Caddy
+  waits 155 s so the relay's 150 s time-out answers first with our code (Claude for Mathis, 2026-12-12).
+- An Anthropic answer already paid for is returned even if its usage row cannot be written; the failure is logged as
+  an error, without content (Claude for Mathis, 2026-12-12).
 
 ### Where data lives (analysis asked by Mathis, 2026-12-12)
 
@@ -170,8 +175,10 @@ Out of scope: dictation still uses the keys; no trial logic yet (`trial_ends_at`
 ### Phase 2: signed in, you dictate without any API key
 Services: server, macos
 Sensitive: yes
-Structure: `server/src/relay/` (`elevenlabs.rs` token minting, `anthropic.rs` forwarding with the allowlist,
-`routes.rs`); `server/src/usage/` (`record.rs`: one row per call, numbers only). macos: a `ServiceAccess` choice in
+Structure: `server/src/relay/` (`elevenlabs.rs` token minting, `anthropic.rs` forwarding, `allowlist.rs`, `error.rs`,
+`routes.rs`, `tests.rs`); `server/src/usage/` (`mod.rs`, `record.rs`: one row per call, numbers only);
+`server/src/http/request_log.rs` (the log line); `server/src/http/tests/` (`mod.rs` harness, `auth.rs`, `relay.rs`,
+`logs.rs`, `upstream.rs` the fake provider). macos: a `ServiceAccess` choice in
 Core (own keys or session), consumed by the transcriber and by the shared `AnthropicClient` (from the live-correction
 branch; the notetaker must have adopted it first), which gains a server mode built on `SouffleAPIRequest`; no second
 HTTP client.
@@ -239,7 +246,9 @@ Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}
 - [ ] Tests first: day boundaries in Europe/Paris, trial end exactly at 15 days, minted `max_seconds` never above the
       remaining allowance, reported seconds capped by the allowed ones, an unreported token counted in full after 15
       min, at most 300 tokens a day and 3 active meeting tokens per account, Opus counted at its price.
-- [ ] Limits as configuration, not code (recommended values in Open questions).
+- [ ] Limits as configuration, not code (recommended values in Open questions). Quotas count only `usage_events`
+      rows with `status = 'ok'`: refusals and provider failures are recorded, never counted (Claude for Mathis,
+      2026-12-12).
 - [ ] Sessions expire after 90 days without use (sliding), checked on each request; `last_seen` updated at most once
       an hour.
 - [ ] App: « Il vous reste N jours d'essai », quota message in the pill, « Essai terminé » with two exits: « Être
