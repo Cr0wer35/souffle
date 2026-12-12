@@ -1,6 +1,6 @@
 import Foundation
 
-/// Un fichier `meetings.sqlite` dans un dossier temporaire propre au test, retiré à la fin.
+/// Un fichier `souffle.db` dans un dossier temporaire propre au test, retiré à la fin.
 final class TemporaryDatabase {
     let directory: URL
     let fileURL: URL
@@ -8,7 +8,7 @@ final class TemporaryDatabase {
     init() throws {
         directory = FileManager.default.temporaryDirectory.appendingPathComponent("souffle-tests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        fileURL = directory.appendingPathComponent("meetings.sqlite")
+        fileURL = directory.appendingPathComponent("souffle.db")
     }
 
     deinit {
@@ -17,7 +17,7 @@ final class TemporaryDatabase {
 
     /// Octets bruts de la base et de son journal WAL (absent : vide), pour chercher ce qui reste lisible.
     func rawBytes() throws -> Data {
-        let wal = directory.appendingPathComponent("meetings.sqlite-wal")
+        let wal = URL(fileURLWithPath: fileURL.path + "-wal")
         let walBytes = FileManager.default.fileExists(atPath: wal.path) ? try Data(contentsOf: wal) : Data()
         return try Data(contentsOf: fileURL) + walBytes
     }

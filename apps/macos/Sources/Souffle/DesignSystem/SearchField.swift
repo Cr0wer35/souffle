@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Le champ de recherche commun aux onglets (Historique, Réunions) : même forme, même raccourci ⌘K partout.
-/// ⌘K le met au premier plan ; Échap efface, puis rend la main ; « ⌘K » s'affiche tant qu'il est au repos.
+/// Le champ de recherche commun aux onglets (Historique, Réunions) : même forme, même raccourci ⌘F partout.
+/// ⌘F le met au premier plan ; Échap efface, puis rend la main ; « ⌘F » s'affiche tant qu'il est au repos.
+/// ⌘K reste à la recherche partout (`PaletteController`).
 struct SearchField: View {
     let placeholder: String
     @Binding var text: String
@@ -42,14 +43,14 @@ struct SearchField: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Effacer la recherche")
         } else if !focused {
-            Keycap(label: "⌘K")
+            Keycap(label: "⌘F")
         }
     }
 
-    /// Bouton invisible : ⌘K dans la fenêtre de Souffle, jamais ailleurs (aucune écoute globale du clavier).
+    /// Bouton invisible : ⌘F dans la fenêtre de Souffle, jamais ailleurs (aucune écoute globale du clavier).
     private var shortcut: some View {
         Button("Rechercher") { focused = true }
-            .keyboardShortcut("k", modifiers: .command)
+            .keyboardShortcut("f", modifiers: .command)
             .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
     }
 
