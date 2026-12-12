@@ -30,7 +30,14 @@ enum ScreenRenderer {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                       name: "home-\(tab)", to: directory)
         }
-        // Les trois parties de Plume.
+        // Les parties de Plume ; Correction allumée, avec des apps d'exemple (rien n'est écrit dans les réglages).
+        home.liveCorrectionEnabled = true
+        home.correctionApps = ["Mail", "Notes", "Messages", "Terminal"].enumerated().map { index, name in
+            RecentApp(bundleID: "com.apple.\(name == "Messages" ? "MobileSMS" : name)", name: name,
+                      lastSeen: Date().addingTimeInterval(-Double(index) * 600))
+        }
+        home.correctionRules = LiveCorrectionAppRules(choices: ["com.apple.mail": .mode(.suggestion),
+                                                                "com.apple.mobilesms": .never])
         home.tab = .plume
         home.revealedTab = .plume
         for section in PlumeSection.allCases {

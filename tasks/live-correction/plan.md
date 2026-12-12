@@ -252,7 +252,7 @@ Menu bar, reread on each opening (`menuNeedsUpdate`): « Correction en direct : 
 mode), « Pause pendant 1 heure » or « Reprendre », « Jamais dans <app> ». `docs/architecture.md`: a live correction
 section. Slack (`AXManualAccessibility`) is out of Phase 5 (lead, 2026-12-12).
 - [x] Each app can have its own mode (`Preferences.liveCorrectionAppChoices`, « Jamais » being a choice); password managers, terminals and code editors as today.
-- [ ] The « Correction » tab of the « Plume » page (Dictionnaire, Raccourcis and Style are merging into « Plume »,
+- [x] The « Correction » tab of the « Plume » page (Dictionnaire, Raccourcis and Style are merging into « Plume »,
   Mathis 2026-12-12): on/off, default mode, apps seen recently with their mode, what is sent and where.
 - [x] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
 - [x] Learns: a change ignored twice for the same word is no longer proposed; dictionary words are never touched;

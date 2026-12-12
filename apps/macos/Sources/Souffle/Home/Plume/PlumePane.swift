@@ -14,6 +14,7 @@ struct PlumePane: View {
                 case .words: WordsSection(model: model)
                 case .shortcuts: ShortcutsSection(model: model)
                 case .tone: ToneSection(model: model)
+                case .correction: CorrectionSection(model: model)
                 }
             }
             .id(model.plumeSection)
@@ -23,7 +24,7 @@ struct PlumePane: View {
     }
 }
 
-/// Le choix de la partie : trois pastilles sur un rail clair, la choisie en carte blanche, son icône animée.
+/// Le choix de la partie : une pastille par partie sur un rail clair, la choisie en carte blanche, son icône animée.
 private struct PlumeSwitcher: View {
     @Binding var selection: PlumeSection
 
