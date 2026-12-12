@@ -153,7 +153,7 @@ Interfaces: `FocusedTextReader.readField(window: Int = 2000, budget: Duration = 
 - [ ] Per-app rules on the frontmost bundle ID before any read: blocked apps never read, never sent.
 - [x] `FocusedTextReader.readField` on the existing budgeted, off-main read (secure checks first, messaging timeout kept), wider window, `textStartUTF16` and clipping flags, element hash as `fieldID`, caret bounds from `kAXBoundsForRangeParameterizedAttribute` (caret's fallbacks: selection, next char, previous char).
 - [ ] `LiveCorrectionController`: observer and focus events into the machine; tick every 100 ms only while `needsTick`; actions executed (read, request with cancellation, show, hide); suspended during dictation, on pause and when the flag goes off.
-- [ ] Request: Haiku 5.5, effort low, thinking off, `max_tokens` from the block length, timeout 5 s.
+- [x] Request: Haiku 5.5, effort low, thinking off, `max_tokens` from the block length, timeout 5 s.
 - [ ] Panel: the corrected paragraph with the changed words highlighted, the accept gesture hint, never key or main, placed by `GhostPlacement`; reduced motion respected.
 - [ ] Log per request: `correction request app= ms= words= outcome=shown|clean|rewrite|stale|timeout|error`.
 States: loading: nothing near the caret (no spinner while typing); empty (nothing to correct): nothing; error: nothing near the caret, one log line, and after three errors in a row the menu bar item shows "Correction en direct : clé refusée" or "Correction en direct : hors ligne"; success: the panel, gone at the next key, at Esc, on a click, on focus change or after 15 s.
