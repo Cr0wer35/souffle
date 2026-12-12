@@ -301,7 +301,6 @@ final class LiveCorrectionController {
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
             case .ignored(let suggestion): if !ignoresNextDismissal { ignored(suggestion) }
-            case .correctedAlone: break
             case .undoneAlone(let suggestion): undoneAlone(suggestion)
             }
         }

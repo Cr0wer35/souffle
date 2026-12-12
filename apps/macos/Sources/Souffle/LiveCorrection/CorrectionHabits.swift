@@ -44,8 +44,7 @@ final class CorrectionHabits {
 
     /// ⌘Z après une correction automatique : ses mots tapés ne se corrigent plus seuls dans cette app.
     func undoneAlone(_ suggestion: LiveCorrectionMachine.Suggestion, in bundleID: String) {
-        let words = CorrectionSpan.spans(of: suggestion).flatMap { $0.from.split(whereSeparator: \.isWhitespace).map(String.init) }
-        learned.keepFromAutomatic(words, in: bundleID)
+        learned.keepFromAutomatic(CorrectionAutomatic.undoneWords(suggestion), in: bundleID)
     }
 
     /// « Ne plus corriger ce mot » : il rejoint les mots à laisser tels quels, sur ce Mac. Jamais le dictionnaire,

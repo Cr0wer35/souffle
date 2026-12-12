@@ -36,15 +36,15 @@ struct LiveCorrectionAutomaticTests {
         #expect(edit.replacement == "très")
     }
 
-    @Test("Once pasted: the words flash, the paste is reported, then the rest is underlined after the flash")
+    @Test("Once pasted: the words flash, then the rest is underlined after the flash")
     func flashThenRest() {
         var machine = Machine(mode: .automatic)
         let (token, actions) = Self.corrected(&machine)
-        guard actions.count == 2, case .flash = actions[0], case .correctedAlone(let alone) = actions[1] else {
-            Issue.record("expected flash and correctedAlone, got \(actions)")
+        guard actions.count == 1, case .flash(_, let corrected) = actions[0] else {
+            Issue.record("expected flash, got \(actions)")
             return
         }
-        #expect(alone.corrected == "Il est très content. Les chat dorment. Puis on part")
+        #expect(corrected.text == "Il est très content. Les chat dorment. Puis on part")
         #expect(machine.needsTick)
         #expect(machine.tick(at: 3.5).isEmpty)
         let shown = machine.tick(at: 4)

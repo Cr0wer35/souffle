@@ -283,7 +283,9 @@ the typographic apostrophe, non-breaking spaces, a capital at the start of a sen
 « accord » (an agreement can change the meaning, it stays underlined). For the same reason, an accent that turns one
 word into another stays underlined: a short list of French homographs (a/à, ou/où, la/là…), a final e → é (mange /
 mangé), a word already accented (Claude, 2026-12-12). Only changes wholly before the last `.`, `!`,
-`?` or `…` that precedes the cursor; the sentence being typed is never touched. Words of the app's « not alone » list
+`?` or `…` that precedes the cursor and is followed by a space or the cursor (« 3.5 », « exemple.com » finish
+nothing); the sentence being typed is never touched. Non-breaking spaces are only put or swapped in, never removed,
+and a breaking space is never added. Words of the app's « not alone » list
 are never sure. The machine in `automatic`: on the reply, the sure changes go through the accept path (`.apply`, a
 keystroke cancels before the paste), then `.flash` on them and, once the flash is over, the rest as `discreet`
 underlines (armed only after `shown`); with no sure change, `discreet` as is. A refused selection copies nothing.
@@ -296,9 +298,10 @@ machine. The « Automatique » card and per-app choice come back last, when all 
 corrigées seules, ⌘Z rend votre texte. »
 Interfaces: `CorrectionAutomatic.split(_ suggestion: LiveCorrectionMachine.Suggestion, neverAlone: [String]) -> Split?`
 (`Split.alone: Suggestion`, block → partial paragraph; `Split.rest: Suggestion?`); `LiveCorrectionMachine.neverAlone:
-[String]`, `.applyFinished(token:outcome:at:)`, `.undo(at:)`, `Action.correctedAlone(Suggestion)`,
-`Action.undoneAlone(Suggestion)`, `Timing.flash` (1 s), `Timing.undoWindow` (30 s); `UndoKeyRule.isUndo(characters:
-flags:)`; `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`; `CorrectionMode.offered` gains `.automatic`.
+[String]`, `.applyFinished(token:outcome:at:)`, `.undo(at:)`, `Action.undoneAlone(Suggestion)`, `Timing.flash` (1 s), `Timing.undoWindow` (30 s); `UndoKeyRule.isUndo(characters:
+flags:)`; `CorrectionAutomatic.undoneWords(_:)` (the words ⌘Z records are the ones `split` checks: for a space or an insertion,
+the word before it); `LearnedWords.neverAlone(in:)`, `.keepFromAutomatic(_:in:)`; « Automatique » is shown again from
+`CorrectionMode.allCases` (the list of offered modes goes).
 - [x] At the end of a sentence, only sure changes (above) are applied on their own; the corrected words flash; ⌘Z
   gives the text back and the words are then never auto-corrected again in that app. Everything else falls back to
   `discreet` underlines.

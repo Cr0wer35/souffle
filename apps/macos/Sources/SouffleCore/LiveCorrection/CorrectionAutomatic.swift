@@ -48,15 +48,24 @@ public enum CorrectionAutomatic {
         return Split(alone: alone, rest: rest)
     }
 
+    /// Les mots tapés que ⌘Z retire de la correction automatique dans cette app : ceux que `split` vérifie.
+    public static func undoneWords(_ alone: LiveCorrectionMachine.Suggestion) -> [String] {
+        alone.diff.changes.flatMap { words(of: $0, in: alone.block) }
+    }
+
     /// La fin (UTF-16, ponctuation comprise) de la dernière phrase finie avant le curseur ; nil s'il n'y en a pas.
+    /// Une ponctuation finale ne finit la phrase que suivie d'un espace, ou juste avant le curseur : « 3.5 » et
+    /// « exemple.com » ne finissent rien.
     static func finishedEnd(_ text: String, before cursor: Int) -> Int? {
+        let characters = Array(text)
         var end: Int?
         var offset = 0
-        for character in text {
+        for (index, character) in characters.enumerated() {
             let length = character.utf16.count
             guard offset + length <= cursor else { break }
             offset += length
-            if sentenceEnds.contains(character) { end = offset }
+            guard sentenceEnds.contains(character) else { continue }
+            if offset == cursor || index + 1 == characters.count || characters[index + 1].isWhitespace { end = offset }
         }
         return end
     }
@@ -65,14 +74,25 @@ public enum CorrectionAutomatic {
                                never: Set<String>) -> Bool {
         guard let category = category(of: change, in: block, described: described),
               sureCategories.contains(category) else { return false }
+        if words(of: change, in: block).contains(where: { never.contains($0.lowercased()) }) { return false }
         let typed = (block.text as NSString).substring(with: NSRange(change.utf16Range))
-        let typedWords = words(typed)
-        if typedWords.contains(where: { never.contains($0.lowercased()) }) { return false }
-        for (old, new) in zip(typedWords, words(change.replacement)) where old != new && changesMeaning(old, new) {
+        for (old, new) in zip(words(typed), words(change.replacement)) where old != new && changesMeaning(old, new) {
             return false
         }
         let changed = CorrectionFilter.rebuild(block.text, keeping: [change])
-        return skeleton(capitalizingSentenceStart(block.text, at: change.utf16Range)) == skeleton(changed)
+        return sameButTypography(capitalizingSentenceStart(block.text, at: change.utf16Range), changed)
+    }
+
+    /// Les mots d'un changement : ceux qu'il touche ; pour un ajout ou un échange d'espaces, le mot qui le précède
+    /// (à défaut, celui qui le suit).
+    private static func words(of change: TextEdit, in block: TextBlock) -> [String] {
+        let text = block.text as NSString
+        let touched = words(text.substring(with: NSRange(change.utf16Range)))
+        guard touched.isEmpty else { return touched }
+        let tokens = Token.split(block.text).filter(\.isWord)
+        let neighbour = tokens.last { $0.range.upperBound <= change.utf16Range.lowerBound }
+            ?? tokens.first { $0.range.lowerBound >= change.utf16Range.upperBound }
+        return neighbour.map { [String($0.text)] } ?? []
     }
 
     /// La catégorie que le modèle donne au changement. Un échange d'espaces (« Bonjour ! » → « Bonjour !» insécable)
@@ -99,14 +119,32 @@ public enum CorrectionAutomatic {
             && (ending.hasSuffix("é") || ending.hasSuffix("és"))
     }
 
-    /// Ce qui reste d'un texte quand on oublie accents, apostrophe typographique et espaces insécables : deux textes
-    /// de même squelette ne diffèrent que par eux.
-    static func skeleton(_ text: String) -> String {
+    /// Le texte corrigé ne diffère du texte tapé que par les accents, l'apostrophe typographique et des espaces
+    /// insécables devant ; : ! ? » ou après « (posés ou mis à la place d'un espace, jamais retirés). Retirer un
+    /// espace ou en ajouter un sécable n'est pas sûr.
+    static func sameButTypography(_ typed: String, _ corrected: String) -> Bool {
+        let spaceAnyKind = "[ \u{00A0}\u{202F}]"
+        let nonBreaking = "[\u{00A0}\u{202F}]"
+        let typedSkeleton = skeleton(typed, removingSpaces: spaceAnyKind)
+        let correctedSkeleton = skeleton(corrected, removingSpaces: nonBreaking)
+        return typedSkeleton == correctedSkeleton
+            && typographicSpaces(in: corrected, of: nonBreaking) >= typographicSpaces(in: typed, of: spaceAnyKind)
+    }
+
+    private static func skeleton(_ text: String, removingSpaces space: String) -> String {
         text.folding(options: .diacriticInsensitive, locale: nil)
             .replacingOccurrences(of: "’", with: "'")
-            .replacingOccurrences(of: "[\u{00A0}\u{202F}]", with: " ", options: .regularExpression)
-            .replacingOccurrences(of: " +(?=[;:!?»])", with: "", options: .regularExpression)
-            .replacingOccurrences(of: "(?<=«) +", with: "", options: .regularExpression)
+            .replacingOccurrences(of: typographicSpace(space), with: "", options: .regularExpression)
+    }
+
+    /// Un espace devant ; : ! ? », ou après «.
+    private static func typographicSpace(_ space: String) -> String {
+        "\(space)(?=[;:!?»])|(?<=«)\(space)"
+    }
+
+    private static func typographicSpaces(in text: String, of space: String) -> Int {
+        let regex = try? NSRegularExpression(pattern: typographicSpace(space))
+        return regex?.numberOfMatches(in: text, range: NSRange(location: 0, length: (text as NSString).length)) ?? 0
     }
 
     /// Le texte avec une majuscule au premier mot du changement, s'il commence une phrase.

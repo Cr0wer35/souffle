@@ -130,4 +130,47 @@ struct CorrectionAutomaticTests {
         #expect(split?.rest?.corrected == fixed)
         #expect(split?.rest?.diff.changes.count == 2)
     }
+
+    @Test("A period that does not end a sentence (3.5, exemple.com) does not finish it")
+    func periodInsideSentence() {
+        #expect(Self.alone("Il est tres content de la version 3.5 et", "Il est très content de la version 3.5 et",
+                           [Change(from: "tres", to: "très", category: "accent")]) == nil)
+        #expect(Self.alone("Il est tres content de exemple.com et", "Il est très content de exemple.com et",
+                           [Change(from: "tres", to: "très", category: "accent")]) == nil)
+        // Juste avant le curseur, elle finit la phrase.
+        #expect(Self.alone("Il est tres content.", "Il est très content.",
+                           [Change(from: "tres", to: "très", category: "accent")]) == "Il est très content.")
+    }
+
+    @Test("Only non-breaking spaces: removing a space or adding a breaking one is not sure; a narrow one is")
+    func onlyNonBreakingSpaces() {
+        #expect(Self.alone("Tu viens ? Puis", "Tu viens? Puis",
+                           [Change(from: "viens ?", to: "viens?", category: "typographie")]) == nil)
+        #expect(Self.alone("Tu viens? Puis", "Tu viens ? Puis",
+                           [Change(from: "viens?", to: "viens ?", category: "typographie")]) == nil)
+        #expect(Self.alone("Tu viens ? Puis", "Tu viens\u{202F}? Puis",
+                           [Change(from: "viens ?", to: "viens\u{202F}?", category: "typographie")])
+                == "Tu viens\u{202F}? Puis")
+        #expect(Self.alone("Un bon\u{00A0}jour. Puis", "Un bonjour. Puis",
+                           [Change(from: "bon\u{00A0}jour", to: "bonjour", category: "typographie")]) == nil)
+    }
+
+    @Test("After ⌘Z, the same changes never correct themselves again: spaces, insertions and accents alike")
+    func undoneWordsBlock() {
+        let cases: [(String, String, Change)] = [
+            ("Bonjour! Puis", "Bonjour\u{00A0}! Puis", Change(from: "Bonjour!", to: "Bonjour\u{00A0}!", category: "typographie")),
+            ("Bonjour ! Puis", "Bonjour\u{00A0}! Puis", Change(from: "Bonjour !", to: "Bonjour\u{00A0}!", category: "typographie")),
+            ("Il est tres content. Puis", "Il est très content. Puis", Change(from: "tres", to: "très", category: "accent")),
+        ]
+        for (typed, fixed, change) in cases {
+            let suggestion = Self.suggestion(typed, fixed, [change])
+            guard let split = CorrectionAutomatic.split(suggestion, neverAlone: []) else {
+                Issue.record("not sure: \(typed)")
+                continue
+            }
+            let words = CorrectionAutomatic.undoneWords(split.alone)
+            #expect(!words.isEmpty)
+            #expect(CorrectionAutomatic.split(suggestion, neverAlone: words) == nil)
+        }
+    }
 }

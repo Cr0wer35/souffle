@@ -57,8 +57,6 @@ public struct LiveCorrectionMachine: Sendable {
         /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
         /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
         case flash(ranges: [Range<Int>], in: TextBlock)
-        /// Mode automatique : ces changements sûrs viennent d'être collés sans geste.
-        case correctedAlone(Suggestion)
         /// ⌘Z juste après : l'app a rendu le texte ; ces mots ne doivent plus se corriger seuls dans cette app.
         case undoneAlone(Suggestion)
     }
@@ -314,7 +312,7 @@ public struct LiveCorrectionMachine: Sendable {
             settle(alone.corrected)
             undoable = Undoable(suggestion: alone, appliedAt: time)
             if let rest { state = .flashing(rest: rest, until: time + timing.flash) }
-            return [Self.flash(alone), .correctedAlone(alone)]
+            return [Self.flash(alone)]
         case .refused:
             // Personne n'a rien demandé : rien ne part dans le presse-papier.
             settle(alone.block.text)
