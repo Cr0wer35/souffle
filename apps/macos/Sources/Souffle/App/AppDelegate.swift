@@ -167,8 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let observer = LiveCorrectionKeyObserver(
             gesture: { CorrectionGesture.for(dictationKey: Preferences.dictationKey) },
             onKeystroke: { [weak liveCorrection] time in liveCorrection?.keystroke(at: time) },
+            onPlainTab: { [weak liveCorrection] time, isRepeat in liveCorrection?.plainTab(at: time, isRepeat: isRepeat) },
             onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.optionTapped() },
-            onDismiss: { [weak liveCorrection] _ in liveCorrection?.dismiss() },
+            onDismiss: { [weak liveCorrection] time in liveCorrection?.escape(at: time) },
             onUndo: { [weak liveCorrection] time in liveCorrection?.undo(at: time) },
             onFocusMoved: { [weak liveCorrection] _ in liveCorrection?.focusMoved() }
         )

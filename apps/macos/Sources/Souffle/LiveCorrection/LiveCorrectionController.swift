@@ -240,6 +240,16 @@ final class LiveCorrectionController {
         execute(machine.dismissGesture())
     }
 
+    /// Échap, vu passivement : annule une application en cours, sinon écarte la suggestion.
+    func escape(at time: Double) {
+        execute(machine.escape(at: time))
+    }
+
+    /// Un Tab seul, vu passivement : le tap ne peut l'avoir avalé que s'il existe et que ce n'est pas une répétition.
+    func plainTab(at time: Double, isRepeat: Bool) {
+        execute(machine.plainTab(at: time, swallowable: acceptTap != nil && !isRepeat))
+    }
+
     /// ⌘Z, vu passivement : il rend peut-être une correction automatique.
     func undo(at time: Double) {
         execute(machine.undo(at: time))

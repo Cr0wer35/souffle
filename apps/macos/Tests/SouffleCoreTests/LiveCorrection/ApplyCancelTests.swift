@@ -1,0 +1,91 @@
+import Testing
+@testable import SouffleCore
+
+/// Pendant qu'une correction s'applique, toute touche qui atteint l'app l'annule, Tab compris ; et rien n'est collé
+/// ailleurs que dans le champ lu (relecture de 2026-12-12, deux constats critiques).
+@Suite("ApplyCancel")
+struct ApplyCancelTests {
+    typealias Machine = LiveCorrectionMachine
+
+    @Test("A plain Tab reached the app unless the armed tap swallowed it (not a repeat, within the lease)")
+    func tabReachedApp() {
+        #expect(!ApplyCancelRule.plainTabReachedApp(at: 1.0, swallowable: true, armedUntil: 1.5))
+        #expect(ApplyCancelRule.plainTabReachedApp(at: 1.5, swallowable: true, armedUntil: 1.5))
+        #expect(ApplyCancelRule.plainTabReachedApp(at: 1.0, swallowable: false, armedUntil: 1.5))
+        #expect(ApplyCancelRule.plainTabReachedApp(at: 1.0, swallowable: true, armedUntil: 0))
+    }
+
+    @Test("Right before Cmd+V: paste only into the field that was read, neither secure nor under secure input")
+    func beforePaste() {
+        #expect(!ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: nil, secureInput: false))
+        #expect(!ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: "AXTextArea", secureInput: false))
+        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: false, subrole: nil, secureInput: false))
+        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: "AXSecureTextField", secureInput: false))
+        #expect(ApplyCancelRule.cancelsBeforePaste(focusIsReadField: true, subrole: nil, secureInput: true))
+    }
+
+    @Test("applying (Tab accept) × the swallowed Tab's own copy → nothing; × a new Tab → cancel, no replay")
+    func tabDuringTabAccept() {
+        var machine = Machine()
+        let token = LiveCorrectionMachineTests.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 2.2)
+        #expect(machine.plainTab(at: 2.15, swallowable: true).isEmpty)
+        #expect(machine.plainTab(at: 2.3, swallowable: true) == [.cancelApply(token: token)])
+    }
+
+    @Test("applying (right ⌥ accept) × a plain Tab → cancel, even inside the lease the suggestion had")
+    func tabDuringPassiveAccept() {
+        var machine = Machine()
+        let token = LiveCorrectionMachineTests.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: nil)
+        #expect(machine.plainTab(at: 2.1, swallowable: true) == [.cancelApply(token: token)])
+    }
+
+    @Test("Automatic paste × a plain Tab → cancel")
+    func tabDuringAutomatic() {
+        var machine = Machine(mode: .automatic)
+        let (token, _) = LiveCorrectionAutomaticTests.replied(&machine)
+        #expect(machine.plainTab(at: 2.5, swallowable: true) == [.cancelApply(token: token)])
+    }
+
+    @Test("applying × Escape → cancel like any key")
+    func escapeDuringApply() {
+        var machine = Machine()
+        let token = LiveCorrectionMachineTests.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: nil)
+        #expect(machine.escape(at: 2.3) == [.cancelApply(token: token)])
+    }
+
+    @Test("showing × Escape → dismissed and ignored, as before")
+    func escapeWhileShowing() {
+        var machine = Machine()
+        _ = LiveCorrectionMachineTests.showing(&machine)
+        #expect(LiveCorrectionMachineTests.hidesAndIgnores(machine.escape(at: 2.3)))
+    }
+
+    @Test("A Tab that reached the app while a suggestion shows is a key: the suggestion leaves, nothing is accepted after")
+    func tabBeforeAccept() {
+        var machine = Machine()
+        _ = LiveCorrectionMachineTests.showing(&machine)
+        #expect(LiveCorrectionMachineTests.hidesAndIgnores(machine.plainTab(at: 2.2, swallowable: false)))
+        #expect(machine.acceptGesture(swallowedAt: 3) == [.replayAcceptKey])
+        #expect(machine.acceptGesture(swallowedAt: nil).isEmpty)
+    }
+
+    @Test("A Tab swallowed by the armed tap, seen before its accept signal, does not block the accept")
+    func swallowedTabSeenFirst() {
+        var machine = Machine()
+        _ = LiveCorrectionMachineTests.showing(&machine)
+        #expect(machine.plainTab(at: 2.2, swallowable: true).isEmpty)
+        #expect(machine.acceptGesture(swallowedAt: 2.21).contains { if case .apply = $0 { true } else { false } })
+    }
+
+    @Test("One timestamp for the last key: typing waits on it, and the pause is measured from it")
+    func oneTimestamp() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        _ = machine.plainTab(at: 0.5, swallowable: false)
+        #expect(machine.tick(at: 1.0).isEmpty)
+        #expect(machine.tick(at: 1.3) == [.readField(token: 1)])
+    }
+}

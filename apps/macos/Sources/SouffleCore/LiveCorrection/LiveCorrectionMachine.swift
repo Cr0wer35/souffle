@@ -63,7 +63,8 @@ public struct LiveCorrectionMachine: Sendable {
 
     enum State: Equatable {
         case idle
-        case typing(lastKeyAt: Double)
+        /// La pause se mesure depuis `lastKeyAt`, le seul horodatage de la dernière frappe.
+        case typing
         case reading(token: UInt64)
         case requesting(token: UInt64, block: TextBlock, cursor: Int, since: Double)
         /// `onScreen` : la suggestion est visible (carte, ou soulignements placés) ; avant, rien ne l'accepte.
@@ -89,8 +90,15 @@ public struct LiveCorrectionMachine: Sendable {
     private let timing: Timing
     private var debounce: TypingDebounce
     private var lastToken: UInt64 = 0
-    /// Dernière frappe vue, même suspendue : un Tab avalé avant elle ne doit plus être rendu.
+    /// Dernière touche vue qui a atteint l'app (lettre, Tab, Échap, ⌘Z…), même suspendue : le seul horodatage de la
+    /// frappe. La pause se mesure depuis elle, un Tab avalé avant elle n'est plus rendu, et rien n'est accepté si elle
+    /// suit la lecture.
     private var lastKeyAt: Double?
+    /// Début de la lecture qui a produit la suggestion montrée.
+    private var readAt: Double = 0
+    /// Fin du bail demandé au tap : un Tab simple vu avant a été avalé par lui, il n'a pas atteint l'app. Remis à
+    /// l'instant du Tab qui accepte, ou à zéro, quand le tap est désarmé.
+    private var armedUntil: Double = 0
     /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
     private var undoable: Undoable?
@@ -120,7 +128,7 @@ public struct LiveCorrectionMachine: Sendable {
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
         // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
-        state = mode.readsAfterPause ? .typing(lastKeyAt: time) : .idle
+        state = mode.readsAfterPause ? .typing : .idle
         return actions
     }
 
@@ -135,8 +143,9 @@ public struct LiveCorrectionMachine: Sendable {
 
     public mutating func tick(at time: Double) -> [Action] {
         switch state {
-        case .typing(let lastKeyAt) where time - lastKeyAt >= timing.idle:
+        case .typing where time - (lastKeyAt ?? time) >= timing.idle:
             lastToken += 1
+            readAt = time
             state = .reading(token: lastToken)
             return [.readField(token: lastToken)]
         case .requesting(let token, _, _, let since) where time - since >= timing.requestTimeout:
@@ -146,9 +155,10 @@ public struct LiveCorrectionMachine: Sendable {
             guard time - shownAt < timing.suggestionLifetime else {
                 settle(suggestion.block.text)
                 state = .idle
+                armedUntil = 0
                 return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
             }
-            return onScreen ? [.arm(untilSeconds: time + timing.armLease)] : []
+            return onScreen ? [arm(at: time)] : []
         case .flashing(let rest, let until) where time >= until:
             state = .showing(rest, shownAt: time, onScreen: false)
             return [.show(rest)]
@@ -195,14 +205,14 @@ public struct LiveCorrectionMachine: Sendable {
         // La carte s'affiche d'un coup ; les soulignements attendent leurs rectangles (`shown`).
         let onScreen = !mode.showsAfterPlacement
         state = .showing(suggestion, shownAt: time, onScreen: onScreen)
-        return onScreen ? [.show(suggestion), .arm(untilSeconds: time + timing.armLease)] : [.show(suggestion)]
+        return onScreen ? [.show(suggestion), arm(at: time)] : [.show(suggestion)]
     }
 
     /// La suggestion est à l'écran (soulignements placés, ou la carte à leur place) : le tap peut s'armer.
     public mutating func shown(token: UInt64, at time: Double) -> [Action] {
         guard case .showing(let suggestion, let shownAt, false) = state, suggestion.token == token else { return [] }
         state = .showing(suggestion, shownAt: shownAt, onScreen: true)
-        return [.arm(untilSeconds: time + timing.armLease)]
+        return [arm(at: time)]
     }
 
     public mutating func requestFailed(token: UInt64) -> [Action] {
@@ -229,9 +239,33 @@ public struct LiveCorrectionMachine: Sendable {
             state = .reading(token: lastToken)
             return [.readField(token: lastToken)]
         }
-        // Rien n'accepte une suggestion que l'on n'a pas vue.
-        guard case .showing(let suggestion, _, true) = state else { return replay(swallowedAt: swallowedAt) }
+        // Rien n'accepte une suggestion que l'on n'a pas vue, ni après une touche arrivée depuis la lecture.
+        guard case .showing(let suggestion, _, true) = state, (lastKeyAt ?? readAt) <= readAt else {
+            return replay(swallowedAt: swallowedAt)
+        }
+        armedUntil = swallowedAt ?? 0
         return [.disarm, .hide] + apply(suggestion, swallowedAt: swallowedAt)
+    }
+
+    /// Un Tab simple vu par l'observateur passif. S'il a atteint l'app (le tap ne l'a pas avalé), c'est une touche
+    /// comme une autre : elle annule une application en cours et la suggestion montrée. `swallowable` : un tap existe
+    /// et ce n'est pas une répétition.
+    public mutating func plainTab(at time: Double, swallowable: Bool) -> [Action] {
+        guard ApplyCancelRule.plainTabReachedApp(at: time, swallowable: swallowable, armedUntil: armedUntil) else {
+            return []
+        }
+        return keystroke(at: time)
+    }
+
+    /// Échap : pendant une application, une touche comme une autre ; sinon, on ne veut pas de la suggestion.
+    public mutating func escape(at time: Double) -> [Action] {
+        switch state {
+        case .applying, .correctingAlone:
+            return keystroke(at: time)
+        default:
+            lastKeyAt = max(lastKeyAt ?? time, time)
+            return dismissGesture()
+        }
     }
 
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
@@ -241,6 +275,7 @@ public struct LiveCorrectionMachine: Sendable {
         case .showing(let suggestion, _, let onScreen):
             settle(suggestion.block.text)
             state = .idle
+            armedUntil = 0
             return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
         case .requesting(let token, let block, _, _):
             settle(block.text)
@@ -304,6 +339,12 @@ public struct LiveCorrectionMachine: Sendable {
 
     // MARK: - Interne
 
+    /// Le bail du tap, renouvelé tant que la suggestion est à l'écran.
+    private mutating func arm(at time: Double) -> Action {
+        armedUntil = time + timing.armLease
+        return .arm(untilSeconds: armedUntil)
+    }
+
     private mutating func correctedAlone(_ alone: Suggestion, rest: Suggestion?, outcome: ApplyOutcome,
                                          at time: Double) -> [Action] {
         state = .idle
@@ -349,6 +390,7 @@ public struct LiveCorrectionMachine: Sendable {
             return [.cancelRequest(token: token)]
         case .showing(let suggestion, _, let onScreen):
             settle(suggestion.block.text)
+            armedUntil = 0
             return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false

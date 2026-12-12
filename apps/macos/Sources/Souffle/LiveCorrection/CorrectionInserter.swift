@@ -28,19 +28,22 @@ enum CorrectionInserter {
             _ = await offMain { field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16) }
             return .refused
         }
-        guard PasteInserter.paste(paste, if: { !isCancelled() }) else {
+        // Juste avant Cmd+V : le focus doit être sur le champ lu, ni mot de passe ni saisie sécurisée (un Tab a pu
+        // l'emmener ailleurs). Lu hors du thread principal : la garde ne fait plus qu'un appel sans attente.
+        let focusMoved = await offMain { field.focusMovedAway() }
+        guard PasteInserter.paste(paste, if: { !focusMoved && !isCancelled() }) else {
             await releaseSelection(of: edit, in: field)
             return .cancelled
         }
-        await restoreCursor(cursorAfter, after: edit, in: field, isCancelled: isCancelled)
+        await restoreCursor(cursorAfter, after: edit, in: field)
         return .applied
     }
 
-    /// Le curseur ne revient qu'une fois le collage visible dans le champ ; sinon, ou si l'utilisateur tape déjà,
-    /// il reste en fin de remplacement, là où le collage le laisse.
-    private static func restoreCursor(_ cursor: Int, after edit: TextEdit, in field: EditableField,
-                                      isCancelled: @Sendable () -> Bool) async {
-        for _ in 0..<pastePolls where !isCancelled() {
+    /// Le curseur ne revient qu'une fois le collage visible dans le champ, même si une touche a annulé entre-temps :
+    /// la sélection a été posée et Cmd+V est parti, sans cette remise la touche suivante tomberait au milieu du
+    /// paragraphe. Si le collage n'est pas vu, il reste en fin de remplacement, là où le collage le laisse.
+    private static func restoreCursor(_ cursor: Int, after edit: TextEdit, in field: EditableField) async {
+        for _ in 0..<pastePolls {
             let applied = await offMain { field.value().map { edit.isApplied(in: $0, fieldLengthBefore: field.length) } ?? false }
             if applied {
                 _ = await offMain { field.select(cursor..<cursor) }
@@ -48,7 +51,7 @@ enum CorrectionInserter {
             }
             try? await Task.sleep(for: pastePollInterval)
         }
-        Log.liveCorrection.notice("correction cursor not restored: paste not seen in the field, or the user typed")
+        Log.liveCorrection.notice("correction cursor not restored: paste not seen in the field")
     }
 
     /// Annulée après la sélection : la plage ne doit pas rester sélectionnée sous la touche suivante. Si l'utilisateur

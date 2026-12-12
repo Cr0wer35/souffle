@@ -93,7 +93,7 @@ enum FocusedTextReader {
         return context
     }
 
-    private static func focusedElement(pid: pid_t?) -> AXUIElement? {
+    fileprivate static func focusedElement(pid: pid_t?) -> AXUIElement? {
         let systemWide = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(systemWide, messagingTimeout)
         if let element = elementAttribute(systemWide, kAXFocusedUIElementAttribute) {
@@ -228,7 +228,7 @@ extension FocusedTextReader {
                                elementFrame: frame(of: field.element))
     }
 
-    private static func processID(of element: AXUIElement) -> pid_t? {
+    fileprivate static func processID(of element: AXUIElement) -> pid_t? {
         var pid: pid_t = 0
         return AXUIElementGetPid(element, &pid) == .success ? pid : nil
     }
@@ -284,6 +284,17 @@ struct EditableField: @unchecked Sendable {
     /// La sélection actuelle, ou nil si l'app ne répond pas.
     func selection() -> Range<Int>? {
         FocusedTextReader.selectedRange(element).map { $0.location..<($0.location + $0.length) }
+    }
+
+    /// Juste avant de coller : le focus a-t-il quitté ce champ, ou est-il passé dans un champ mot de passe ou sous
+    /// saisie sécurisée ? (`ApplyCancelRule`). Un élément qui ne répond pas compte comme parti.
+    func focusMovedAway() -> Bool {
+        let focused = FocusedTextReader.focusedElement(pid: FocusedTextReader.processID(of: element))
+        return ApplyCancelRule.cancelsBeforePaste(
+            focusIsReadField: focused.map { CFEqual($0, element) } ?? false,
+            subrole: focused.flatMap { FocusedTextReader.stringAttribute($0, kAXSubroleAttribute) },
+            secureInput: IsSecureEventInputEnabled()
+        )
     }
 
     /// La valeur entière du champ, ou nil si l'app ne répond pas.

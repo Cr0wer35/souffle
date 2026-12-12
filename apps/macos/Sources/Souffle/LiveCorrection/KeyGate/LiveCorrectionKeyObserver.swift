@@ -5,14 +5,16 @@ import SouffleCore
 ///
 /// Moniteurs NSEvent passifs (global + local), comme `FnKeyMonitor` : macOS leur remet une copie des événements,
 /// de façon asynchrone ; un Souffle lent ne retarde aucune touche. Seul le tap d'acceptation (`AcceptKeyTap`) peut
-/// avaler une touche, et seulement Tab : ici, Tab seul est ignoré, pour qu'une copie du Tab qui accepte ne puisse pas
-/// annuler la suggestion qu'il accepte.
+/// avaler une touche, et seulement Tab : ici, chaque Tab seul est transmis avec son instant et s'il pouvait être
+/// avalé ; la machine écarte celui que le tap a avalé (`ApplyCancelRule`) et traite les autres comme toute touche.
 @MainActor
 final class LiveCorrectionKeyObserver {
     /// `kVK_Escape`.
     private static let escapeKeyCode: UInt16 = 0x35
 
     private let onKeystroke: (Double) -> Void
+    /// Un Tab seul : son instant, et si c'est une répétition (que le tap n'avale jamais).
+    private let onPlainTab: (Double, Bool) -> Void
     private let onAcceptGesture: (Double) -> Void
     private let onDismiss: (Double) -> Void
     private let onUndo: (Double) -> Void
@@ -32,11 +34,13 @@ final class LiveCorrectionKeyObserver {
 
     /// Chaque instant est `NSEvent.timestamp` : secondes depuis le démarrage, l'horloge de la machine à états.
     init(gesture: @escaping () -> CorrectionGesture,
-         onKeystroke: @escaping (Double) -> Void, onAcceptGesture: @escaping (Double) -> Void,
+         onKeystroke: @escaping (Double) -> Void, onPlainTab: @escaping (Double, Bool) -> Void,
+         onAcceptGesture: @escaping (Double) -> Void,
          onDismiss: @escaping (Double) -> Void, onUndo: @escaping (Double) -> Void,
          onFocusMoved: @escaping (Double) -> Void) {
         self.gesture = gesture
         self.onKeystroke = onKeystroke
+        self.onPlainTab = onPlainTab
         self.onAcceptGesture = onAcceptGesture
         self.onDismiss = onDismiss
         self.onUndo = onUndo
@@ -97,6 +101,7 @@ final class LiveCorrectionKeyObserver {
             // Les répétitions passent toujours (le tap ne les avale pas) : les compter fausserait la mesure
             // « macOS remet-il aux moniteurs les Tab avalés ? ».
             if !event.isARepeat, wasArmed(event.timestamp) { tabsSeenWhileArmed += 1 }
+            onPlainTab(event.timestamp, event.isARepeat)
             return
         }
         if event.keyCode == Self.escapeKeyCode {

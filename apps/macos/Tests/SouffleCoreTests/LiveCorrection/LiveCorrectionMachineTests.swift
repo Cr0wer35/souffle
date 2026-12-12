@@ -107,7 +107,7 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.requesting(&machine)
         #expect(machine.keystroke(at: 1.5) == [.cancelRequest(token: token)])
-        #expect(machine.state == .typing(lastKeyAt: 1.5))
+        #expect(machine.state == .typing)
     }
 
     @Test("requesting × tick past the timeout → cancelRequest")
@@ -287,7 +287,7 @@ struct LiveCorrectionMachineTests {
         _ = machine.acceptGesture(swallowedAt: 3)
         _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
         #expect(machine.keystroke(at: 3.2).isEmpty)
-        #expect(machine.state == .typing(lastKeyAt: 3.2))
+        #expect(machine.state == .typing)
     }
 
     @Test("Cursor after the edit: shifted when after, end of replacement when inside, unchanged before")
