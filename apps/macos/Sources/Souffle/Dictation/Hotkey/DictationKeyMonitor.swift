@@ -85,7 +85,7 @@ final class DictationKeyMonitor {
             setHeld(key.isDown(modifierRawValue: event.modifierFlags.rawValue), at: event.timestamp)
         case .keyDown:
             // Le Cmd+V envoyé par Souffle pour coller n'est pas une frappe de l'utilisateur.
-            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == PasteInserter.syntheticEventMarker { return }
+            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
             // Touche utilisée comme modificateur (fn+Suppr, ⌘ droite+Tab) ou frappe juste après un tap.
             emit(machine.otherKeyPressed(at: event.timestamp))
             watchIfNeeded()

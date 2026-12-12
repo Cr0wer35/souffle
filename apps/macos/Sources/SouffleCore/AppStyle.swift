@@ -19,9 +19,7 @@ public enum AppStyle: String, Codable, CodingKeyRepresentable, Sendable {
     /// Éditeurs de code dont Cmd+C sans sélection copie la ligne courante : on ne peut pas y lire la sélection
     /// par une copie sans risquer de prendre cette ligne pour une sélection.
     public static func copiesLineWithoutSelection(bundleID: String?) -> Bool {
-        guard let bundleID = bundleID?.lowercased() else { return false }
-        return ["com.microsoft.vscode", "com.todesktop.", "com.google.antigravity", "dev.zed.", "com.jetbrains.",
-                "com.sublimetext.", "com.apple.dt.xcode", "com.exafunction.windsurf"].contains { bundleID.hasPrefix($0) }
+        AppCategory.matches(bundleID, AppCategory.codeEditors)
     }
 
     /// Consigne donnée à Claude pour ce style.
@@ -42,12 +40,7 @@ public enum AppStyle: String, Codable, CodingKeyRepresentable, Sendable {
 
     /// Préfixes d'identifiants d'app (en minuscules). Un préfixe couvre les variantes (bêta, Insiders…).
     private static let table: [AppStyle: [String]] = [
-        .technical: [
-            "com.apple.terminal", "com.googlecode.iterm2", "dev.warp.", "com.mitchellh.ghostty", "net.kovidgoyal.kitty",
-            "org.alacritty", "com.github.wez.wezterm", "com.stablyai.orca", "com.microsoft.vscode", "com.todesktop.",
-            "com.google.antigravity", "dev.zed.", "com.apple.dt.xcode", "com.jetbrains.", "com.sublimetext.",
-            "com.anthropic.claudefordesktop", "com.openai.", "com.exafunction.windsurf",
-        ],
+        .technical: AppCategory.terminals + AppCategory.codeEditors + AppCategory.aiAssistants,
         .message: [
             "com.tinyspeck.slackmacgap", "com.apple.mobilesms", "net.whatsapp.", "ru.keepcoder.telegram",
             "org.telegram.", "com.hnc.discord", "org.whispersystems.signal", "com.microsoft.teams",

@@ -18,7 +18,10 @@
         "Sources/Souffle/Dictation/Context/**",
         "Resources/Souffle.entitlements",
         "scripts/bundle.sh",
-        "scripts/make-dmg.sh"
+        "scripts/make-dmg.sh",
+        "Sources/SouffleCore/SyntheticEvent.swift",
+        "Sources/SouffleCore/LiveCorrection/AcceptKeyRule.swift",
+        "Sources/SouffleCore/LiveCorrection/TapHealth.swift"
       ]
     },
     {
