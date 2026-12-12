@@ -141,7 +141,7 @@ Interfaces: `protocol MeetingTranscriber: Sendable { func outputs(audio: AsyncSt
 - [x] `RecorderMachine` pause, table-tested: pause, resume, stop or call end while paused, 3 h of recorded time.
 - [x] Recording tab (`RecordingPanel`, `RecordingTabModel`, `RecordingTabView`) and its three renders (rest, hover, paused).
 - [x] `ElevenLabsRequest` shared, `ScribeLiveSession` with reconnects, replay buffer, gaps.
-- [ ] `MeetingRecorder`: meeting saved at start as `recording`, segments appended every 5 s, closed as `transcribed` or `interrupted`; maximum 3 h.
+- [x] `MeetingRecorder`: meeting saved at start as `recording`, segments appended every 5 s, closed as `transcribed` or `interrupted`; maximum 3 h.
 - [ ] Tab and menu bar wired to `MeetingRecorder`, independent of the dictation pill (T3); fn dictation keeps working (T4).
 - [ ] Echo filter in `TranscriptAssembler`, only if the Phase 3 probe showed echo (T8).
 States: recording: mascot writing, red dot, timer, « Pause » and « Arrêter » on hover; paused: amber border, mascot asleep, « En pause · mm:ss », « Reprendre », timer stopped; connection lost: "Transcription interrompue, reprise…", timer keeps running; failed for good: "Enregistrement arrêté : <raison>", meeting kept as interrupted; success: "Réunion enregistrée" for 3 s.
