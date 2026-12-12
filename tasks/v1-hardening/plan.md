@@ -24,7 +24,8 @@ shareable as a DMG.
 - The whole chantier ships as one PR (#7), one commit per subject; Claude works autonomously while Mathis is away and leaves runtime checks for his return (Mathis, 2026-12-11).
 - Nothing is dictated into a secure field: no audio is sent, nothing is formatted or pasted (Claude, 2026-12-11).
 - Nothing is shown and no audio is sent before a press is confirmed as a dictation (fn held past a tap, or hands-free). The microphone and the connection still start at the press for speed, so the macOS mic indicator flashes briefly on a Globe tap or fn+arrow (Claude, 2026-12-11, review of #7).
-- The main window shows only what exists: Accueil, Réglages, Confidentialité; history stores metadata only until Mathis decides otherwise (Claude, 2026-12-11).
+- The main window shows only what exists: Accueil, Réglages, Confidentialité (Claude, 2026-12-11).
+- Formatting defaults to `claude-haiku-5-5` (effort low, no server-side fallback, which Haiku rejects), Opus selectable in Réglages; history keeps the dictated text only when the user turns it on, off by default (Claude, 2026-12-11, while Mathis was away; both reversible in the app).
 
 ## Hypotheses
 - `NSEvent` global monitors on `.flagsChanged` need Accessibility only, not Input Monitoring: hotkey installed and dictations pasted with Accessibility alone — validated (Claude, 2026-12-11)
@@ -125,6 +126,4 @@ Each phase is one PR: revert it. Phase 1 must not be reverted (it removes the ke
 ## Open questions
 - Hands-free: keep double-tap fn? — recommended: yes, fn+space needs an active tap, the exact thing that froze the Mac (Mathis)
 - Microphone at fn press: keep it (fast start, mic indicator flashes on fn+arrow and Globe taps), open only the connection at confirm, or also start the mic at confirm (no flash, risks clipping the first ~250 ms)? — recommended: open the connection at confirm, keep the mic at press; decide after the live check (Mathis)
-- History in the main window: keep the dictated text on this Mac, or only metadata (date, app, words, timings)? — recommended: metadata only by default, text as an opt-in, because it is personal data (Mathis)
-- Formatting model: `claude-opus-5-5` at effort low, or `claude-haiku-5-5` for speed? — recommended: decide after phase 3 measures the formatting stage (Mathis)
 - Download Inter from the official `rsms/inter` GitHub release (≈ 10 MB zip, OFL)? — recommended: yes, the mock-ups are drawn with it (Mathis)
