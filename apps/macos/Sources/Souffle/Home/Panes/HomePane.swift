@@ -10,14 +10,14 @@ struct HomePane: View {
         let stats = model.stats
         let shown = model.revealedTab == .home
         VStack(alignment: .leading, spacing: 22) {
-            ProgressHeader(progress: model.progress, shown: shown)
+            ProgressHeader(progress: model.progress, dictationKey: model.dictationKey, shown: shown)
             HStack(spacing: 16) {
                 WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)
                 WeekBarsCard(days: stats.days, shown: shown).reveal(shown, order: 2)
-                LatencyCard(medianMs: stats.medianLatencyMs).reveal(shown, order: 3)
+                LatencyCard(medianMs: stats.medianLatencyMs, dictationKey: model.dictationKey).reveal(shown, order: 3)
             }
             .frame(height: 170)
-            RecentList(records: model.recent, shown: shown)
+            RecentList(records: model.recent, dictationKey: model.dictationKey, shown: shown) { model.tab = .history }
         }
     }
 }
@@ -79,13 +79,14 @@ private struct WeekBarsCard: View {
 
 private struct LatencyCard: View {
     let medianMs: Int?
+    let dictationKey: DictationKey
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text("Délai médian").font(AppFont.font(14, .medium))
             Spacer()
             Text(medianMs.map(LatencyFormat.seconds) ?? "–").headline(44)
-            Text("du relâchement de fn au texte collé").font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+            Text("du relâchement de \(dictationKey.label) au texte collé").font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
@@ -95,13 +96,23 @@ private struct LatencyCard: View {
 
 private struct RecentList: View {
     let records: [DictationRecord]
+    let dictationKey: DictationKey
     let shown: Bool
+    let showAll: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("Récemment").font(AppFont.font(15, .semibold)).padding(.bottom, 8).reveal(shown, order: 4)
+            HStack {
+                Text("Récemment").font(AppFont.font(15, .semibold))
+                Spacer()
+                if !records.isEmpty {
+                    Button("Tout voir", action: showAll).buttonStyle(.plain)
+                        .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime700)
+                }
+            }
+            .padding(.bottom, 8).reveal(shown, order: 4)
             if records.isEmpty {
-                Text("Aucune dictée pour l’instant. Maintenez fn dans n’importe quelle app, parlez, relâchez.")
+                Text("Aucune dictée pour l’instant. Maintenez \(dictationKey.label) dans n’importe quelle app, parlez, relâchez.")
                     .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
                     .padding(.vertical, 12)
             }

@@ -1,7 +1,7 @@
 import AppKit
 import SouffleCore
 
-/// Réagit aux actions de fn et montre l'état dans la pastille.
+/// Réagit aux actions de la touche de dictée et montre l'état dans la pastille.
 /// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
 ///
 /// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
@@ -12,13 +12,13 @@ final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
     /// Sur l'échelle perçue de AudioLevel : en dessous, le micro n'a rien capté.
     private static let silenceThreshold: Float = 0.05
-    /// Filet de sécurité si un relâchement de fn n'arrive jamais.
+    /// Filet de sécurité si un relâchement de la touche n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
 
     private let openSettings: () -> Void
     private let pipeline: DictationPipeline
     private let pill = PillPanel()
-    private lazy var hotkey = FnKeyMonitor { [weak self] actions in self?.handle(actions) }
+    private lazy var hotkey = DictationKeyMonitor { [weak self] actions in self?.handle(actions) }
     private var trustWatchdog: Task<Void, Never>?
 
     /// Capture préparée à l'appui, ou raison du refus, en attente de confirmation.
@@ -30,7 +30,7 @@ final class DictationController {
         self.openSettings = openSettings
     }
 
-    /// Démarre l'écoute de fn, et la coupe dès que l'Accessibilité n'est plus accordée.
+    /// Démarre l'écoute de la touche de dictée, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
         hotkey.start()
         trustWatchdog = Task { @MainActor [weak self] in
@@ -97,7 +97,7 @@ final class DictationController {
             explain(refusal)
             return
         }
-        // ctrl tenu avec fn, à l'appui ou au moment où le maintien est confirmé : mode commande.
+        // ctrl tenu avec la touche de dictée, à l'appui ou au moment où le maintien est confirmé : mode commande.
         if Self.controlIsDown { self.session?.isCommand = true }
         guard let session else { return }
         pill.show(.listening(handsFree: false, command: session.isCommand))
@@ -108,7 +108,7 @@ final class DictationController {
     }
 
     private static var controlIsDown: Bool {
-        NSEvent.modifierFlags.contains(.control)
+        DictationKey.isControlDown(modifierRawValue: NSEvent.modifierFlags.rawValue)
     }
 
     private func explain(_ reason: DictationSession.Refusal) {

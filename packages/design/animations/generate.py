@@ -151,11 +151,19 @@ def mascot_idle():
     float_y = animated(
         [(0, list(FEET)), (120, [FEET[0], FEET[1] - 3]), (240, list(FEET))]
     )
+    # Deux clignements, le second double, comme quelqu'un qui attend.
     blink = animated(
-        [(0, [100, 100]), (150, [100, 100]), (154, [100, 10]), (158, [100, 100])]
+        [(0, [100, 100]), (70, [100, 100]), (74, [100, 10]), (78, [100, 100]),
+         (196, [100, 100]), (200, [100, 10]), (204, [100, 100]), (210, [100, 10]), (214, [100, 100])]
+    )
+    # Le regard part à droite, revient, puis à gauche : elle observe autour d'elle.
+    look = animated(
+        [(0, [0, 0]), (100, [0, 0]), (108, [4, 0]), (140, [4, 0]), (150, [-4, 0]), (176, [-4, 0]), (186, [0, 0])],
+        EASE_OUT,
     )
     layers = [rig(breath, float_y)]
-    layers += mascot_layers([*open_eyes(blink), smile(6, 5)], extras=[puffs(20), puffs(140)])
+    eyes = group(open_eyes(blink), shape_transform(position=look))
+    layers += mascot_layers([eyes, smile(6, 5)], extras=[puffs(20), puffs(140)])
     layers.append(
         shadow(animated([(0, [100, 100]), (120, [94, 94]), (240, [100, 100])]))
     )

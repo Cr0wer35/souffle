@@ -7,7 +7,7 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, progress, dictionary, snippets, style, settings, privacy
+        case home, history, progress, dictionary, snippets, style, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
@@ -16,6 +16,7 @@ final class HomeModel {
         var title: String {
             switch self {
             case .home: "Accueil"
+            case .history: "Historique"
             case .progress: "Progression"
             case .dictionary: "Dictionnaire"
             case .snippets: "Raccourcis"
@@ -29,6 +30,7 @@ final class HomeModel {
         var icon: SouffleAnimation {
             switch self {
             case .home: .iconHome
+            case .history: .iconHistory
             case .progress: .iconInsights
             case .dictionary: .iconDictionary
             case .snippets: .iconSnippets
@@ -40,13 +42,26 @@ final class HomeModel {
     }
 
     var tab: Tab = .home
+    /// Onglet survolé : sa bulle de nom s'affiche quand la barre est repliée.
+    var hoveredTab: Tab?
+    /// Barre latérale repliée en icônes ; retenu d'un lancement à l'autre.
+    var sidebarCollapsed = UserDefaults.standard.bool(forKey: "sidebarCollapsed") {
+        didSet { UserDefaults.standard.set(sidebarCollapsed, forKey: "sidebarCollapsed") }
+    }
     /// Onglet dont le contenu est révélé (animation d'arrivée) ; nil le temps de rejouer l'animation.
     var revealedTab: Tab?
     /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
     @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
     let progress: ProgressStore
+    let historyBrowser = HistoryBrowser()
     let keys: APIKeysForm
+    /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
+    var dictationKey = Preferences.dictationKey {
+        didSet { Preferences.dictationKey = dictationKey }
+    }
+    /// fn ouvre aussi un panneau de macOS ; relu par les Réglages à chaque retour dans l'app.
+    var globeKeyHasAction = MacKeyboardConflicts.globeKeyHasAction
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
     }
@@ -78,6 +93,9 @@ final class HomeModel {
     func showNextCelebration() {
         celebration = progress.popCelebration()
     }
+
+    /// Confirmation en cours avant de perdre des données (page Confidentialité).
+    var privacyPrompt: PrivacyPrompt?
 
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}

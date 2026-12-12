@@ -92,6 +92,12 @@ def insights():
     return icon("insights", bars, [rounded(10, 8, 4, 12, 1.5)], (12, 20))
 
 
+def history():
+    face = circle(12, 12, 8.5)
+    hands = poly((12, 7.5), (12, 12), (15, 14))
+    return icon("history", [face, hands], [circle(12, 12, 8.5)], (12, 12))
+
+
 def dictionary():
     book = rounded(5, 4, 14, 17, 2)
     spine = poly((5, 17), (19, 17))
@@ -142,4 +148,4 @@ def privacy():
     )
 
 
-ALL = [home, insights, dictionary, snippets, style, settings, privacy]
+ALL = [home, history, insights, dictionary, snippets, style, settings, privacy]
