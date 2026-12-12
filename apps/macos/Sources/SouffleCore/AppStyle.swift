@@ -1,5 +1,5 @@
 /// Ton de la mise en forme, choisi d'après l'app au premier plan.
-public enum AppStyle: String, Sendable {
+public enum AppStyle: String, Codable, CodingKeyRepresentable, Sendable {
     /// Terminaux, éditeurs de code, assistants IA : on y dicte des consignes et des termes techniques.
     case technical
     /// Messageries : court et naturel.

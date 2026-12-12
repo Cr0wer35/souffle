@@ -14,7 +14,9 @@ final class HomeWindowController {
         model.tab = tab
         if !(window?.isVisible ?? false) { model.keys.reload() }
         if window == nil {
-            window = AppWindow(title: "Souffle", transparentTitlebar: true, rootView: HomeView(model: model))
+            window = AppWindow(title: "Souffle", transparentTitlebar: true,
+                               resizing: .init(size: HomeView.minimumSize, autosaveName: "SouffleHome"),
+                               rootView: HomeView(model: model))
         }
         let wasVisible = window?.isVisible ?? false
         window?.show()

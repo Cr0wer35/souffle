@@ -1,14 +1,15 @@
 import Foundation
 import Security
+import SouffleCore
 
 /// Clés API de l'utilisateur, stockées dans le Trousseau (jamais sur disque en clair).
 ///
-/// Lues une fois puis gardées en mémoire : chaque lecture du Trousseau peut afficher une demande
-/// d'autorisation macOS et bloquer le thread principal. `preload()` au lancement fait que cette demande,
-/// si elle a lieu, arrive au démarrage et jamais au milieu d'une dictée.
+/// Les deux clés tiennent dans un seul élément (`APIKeyBundle`) : quand macOS demande l'autorisation de le lire
+/// (signature changée), il ne le demande qu'une fois. Lu une fois puis gardé en mémoire : `preload()` au lancement
+/// fait que cette demande arrive au démarrage, jamais au milieu d'une dictée.
 ///
-/// Seuls deux résultats sont mémorisés : clé trouvée, ou clé absente. Un refus ou une annulation de la
-/// demande macOS n'est pas mémorisé : la lecture sera retentée à l'usage suivant.
+/// Un refus ou une annulation de la demande macOS n'est pas mémorisé : la lecture sera retentée à l'usage suivant.
+/// Tant que le paquet n'a pas pu être lu, aucune écriture : elle effacerait l'autre clé.
 @MainActor
 enum Credentials {
     enum Key: String, CaseIterable {
@@ -17,69 +18,101 @@ enum Credentials {
     }
 
     private static let service = "com.cr0wer35.souffle"
-    private static var cache: [Key: String?] = [:]
+    /// Élément unique qui porte toutes les clés.
+    private static let bundleAccount = "api-keys"
+    private static var cache: APIKeyBundle?
 
     static var isComplete: Bool {
         Key.allCases.allSatisfy { !(get($0) ?? "").isEmpty }
     }
 
     static func preload() {
-        Key.allCases.forEach { _ = get($0) }
+        _ = loaded()
     }
 
     /// Outils de développement (rendu des écrans) : clés tenues pour absentes, le Trousseau n'est jamais lu.
-    /// Un binaire non signé qui le lit déclenche une demande macOS par clé.
     static func disableKeychainForTools() {
-        Key.allCases.forEach { cache[$0] = .some(nil) }
+        cache = APIKeyBundle()
     }
 
     static func get(_ key: Key) -> String? {
-        if let cached = cache[key] { return cached }
-        switch read(key) {
-        case .found(let value):
-            cache[key] = .some(value)
-            return value
-        case .missing:
-            cache[key] = .some(nil)
-            return nil
-        case .failed(let status):
-            Log.credentials.error("Keychain read failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
-            return nil
-        }
+        loaded()?[key.rawValue]
     }
 
-    /// Enregistre la clé (ou la supprime si `value` est vide). Renvoie false si le Trousseau a refusé :
-    /// l'appelant doit alors le dire, la clé n'est pas gardée en mémoire.
+    /// Enregistre la clé (ou la retire si `value` est vide). Renvoie false si le Trousseau a refusé, ou si les clés
+    /// existantes n'ont pas pu être lues : l'appelant doit alors le dire.
     @discardableResult
     static func set(_ value: String, for key: Key) -> Bool {
-        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let status = trimmed.isEmpty ? delete(key) : write(trimmed, for: key)
+        guard let current = loaded() else { return false }
+        let updated = current.setting(value, for: key.rawValue)
+        let status = write(updated.data, account: bundleAccount)
         guard status == errSecSuccess else {
             Log.credentials.error("Keychain write failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
             return false
         }
-        cache[key] = .some(trimmed.isEmpty ? nil : trimmed)
+        cache = updated
         return true
+    }
+
+    // MARK: - Lecture et migration
+
+    /// Le paquet de clés, lu une fois. nil si le Trousseau a refusé ou si l'élément est illisible.
+    private static func loaded() -> APIKeyBundle? {
+        if let cache { return cache }
+        switch read(account: bundleAccount) {
+        case .found(let data):
+            guard let bundle = APIKeyBundle(data: data) else {
+                Log.credentials.error("Keychain item api-keys unreadable")
+                return nil
+            }
+            cache = bundle
+        case .missing:
+            cache = migrateLegacyItems()
+        case .failed(let status):
+            Log.credentials.error("Keychain read failed for api-keys: OSStatus \(status, privacy: .public)")
+            return nil
+        }
+        return cache
+    }
+
+    /// Avant ce paquet, chaque clé avait son propre élément. On les réunit une fois, puis on retire les anciens.
+    /// Si l'écriture échoue, les anciens éléments restent et la migration sera retentée au prochain lancement.
+    private static func migrateLegacyItems() -> APIKeyBundle {
+        var bundle = APIKeyBundle()
+        for key in Key.allCases {
+            if case .found(let data) = read(account: key.rawValue), let value = String(data: data, encoding: .utf8) {
+                bundle = bundle.setting(value, for: key.rawValue)
+            }
+        }
+        guard !bundle.keys.isEmpty else { return bundle }
+        let status = write(bundle.data, account: bundleAccount)
+        guard status == errSecSuccess else {
+            Log.credentials.error("Keychain migration write failed: OSStatus \(status, privacy: .public)")
+            return bundle
+        }
+        Key.allCases.forEach { _ = delete(account: $0.rawValue) }
+        Log.credentials.info("API keys moved into one Keychain item")
+        return bundle
     }
 
     // MARK: - Trousseau
 
     private enum ReadResult {
-        case found(String)
+        case found(Data)
         case missing
         case failed(OSStatus)
     }
 
-    private static func read(_ key: Key) -> ReadResult {
-        var query = baseQuery(key)
+    private static func read(account: String) -> ReadResult {
+        var query = baseQuery(account)
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
         switch status {
         case errSecSuccess:
-            guard let data = result as? Data, let value = String(data: data, encoding: .utf8) else { return .failed(status) }
-            return .found(value)
+            guard let data = result as? Data else { return .failed(status) }
+            return .found(data)
         case errSecItemNotFound:
             return .missing
         default:
@@ -88,26 +121,25 @@ enum Credentials {
     }
 
     /// Met à jour l'élément s'il existe, sinon le crée.
-    private static func write(_ value: String, for key: Key) -> OSStatus {
-        let data = Data(value.utf8)
-        let update = SecItemUpdate(baseQuery(key) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+    private static func write(_ data: Data, account: String) -> OSStatus {
+        let update = SecItemUpdate(baseQuery(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
         guard update == errSecItemNotFound else { return update }
-        var item = baseQuery(key)
+        var item = baseQuery(account)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(item as CFDictionary, nil)
     }
 
-    private static func delete(_ key: Key) -> OSStatus {
-        let status = SecItemDelete(baseQuery(key) as CFDictionary)
+    private static func delete(account: String) -> OSStatus {
+        let status = SecItemDelete(baseQuery(account) as CFDictionary)
         return status == errSecItemNotFound ? errSecSuccess : status
     }
 
-    private static func baseQuery(_ key: Key) -> [String: Any] {
+    private static func baseQuery(_ account: String) -> [String: Any] {
         [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: key.rawValue,
+            kSecAttrAccount as String: account,
         ]
     }
 }

@@ -3,6 +3,8 @@ import AppKit
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
+    /// « Terminer la configuration… » : visible seulement tant qu'il manque une permission ou une clé.
+    private weak var setupItem: NSMenuItem?
     private var controller: DictationController?
     private let history = HistoryStore()
     private lazy var progress = ProgressStore(seed: history.records)
@@ -48,15 +50,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.setAccessibilityLabel("Souffle")
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "Maintenez fn pour dicter", action: nil, keyEquivalent: "").isEnabled = false
+        menu.addItem(withTitle: Self.holdHint, action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(.separator())
         menu.addItem(withTitle: "Ouvrir Souffle", action: #selector(openHome), keyEquivalent: "o").target = self
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
-        menu.addItem(withTitle: "Configuration guidée…", action: #selector(openOnboarding), keyEquivalent: "").target = self
+        let setup = menu.addItem(withTitle: "Terminer la configuration…", action: #selector(openOnboarding), keyEquivalent: "")
+        setup.target = self
+        setupItem = setup
+        menu.delegate = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.delegate = self
         item.menu = menu
         statusItem = item
+    }
+
+    private static var holdHint: String {
+        "Maintenez \(Preferences.dictationKey.label) pour dicter"
     }
 
     @objc private func openHome() {
@@ -78,5 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             homeWindow.show(.settings)
         }
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    /// Relu à chaque ouverture du menu : la touche de dictée a pu changer dans les Réglages, et une fois tout
+    /// réglé, la configuration guidée n'est plus proposée.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.first?.title = Self.holdHint
+        setupItem?.isHidden = !OnboardingModel.isNeeded
     }
 }
