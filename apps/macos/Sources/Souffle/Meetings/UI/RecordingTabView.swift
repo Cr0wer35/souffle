@@ -18,6 +18,14 @@ struct RecordingTabView: View {
     private static let red = Color(hex: 0xFF3B30)
 
     var body: some View {
+        if case .offer(let platform) = model.phase {
+            CallOfferCard(platform: platform, onRecord: model.onRecordOffer, onDecline: model.onDeclineOffer)
+        } else {
+            tab
+        }
+    }
+
+    private var tab: some View {
         VStack(spacing: 8) {
             mascot.frame(width: 48, height: 48)
             status
@@ -70,6 +78,8 @@ struct RecordingTabView: View {
         case .stopped(let reason):
             Text("Enregistrement arrêté : \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(MeetingColors.amber)
+        case .offer:
+            EmptyView() // la carte, montrée à la place de la languette
         }
     }
 
@@ -106,7 +116,7 @@ struct RecordingTabView: View {
         switch model.phase {
         case .recording, .reconnecting: model.isHovered
         case .paused: true
-        case .saved, .stopped: false
+        case .offer, .saved, .stopped: false
         }
     }
 
@@ -119,8 +129,8 @@ struct RecordingTabView: View {
     }
 }
 
-/// La mascotte de la languette. Tant que son animation n'est pas livrée, la mascotte au repos, immobile.
-private struct MascotAnimation: View {
+/// La mascotte du bord droit. Tant que son animation n'est pas livrée, la mascotte au repos, immobile.
+struct MascotAnimation: View {
     let animation: SouffleAnimation
     let grayed: Bool
 
@@ -137,7 +147,8 @@ private struct MascotAnimation: View {
     }
 }
 
-private struct TabButton: View {
+/// Bouton du bord droit, en capsule, sur fond sombre ou clair.
+struct TabButton: View {
     enum Style {
         /// Citron : l'action attendue (Reprendre).
         case prominent

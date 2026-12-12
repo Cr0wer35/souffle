@@ -1,8 +1,10 @@
 import AppKit
 import Observation
+import SouffleCore
 import SwiftUI
 
-/// La languette d'enregistrement, collée au bord droit de l'écran, centrée par défaut et déplaçable le long du bord.
+/// Le bord droit du Notetaker : la carte « Prendre des notes ? » au début d'un appel, puis la languette
+/// d'enregistrement, au même endroit, centrée par défaut et déplaçable le long du bord.
 /// Panneau non activant : il ne prend jamais le focus, mais se clique (contrairement à la pastille de dictée, T3).
 /// Visible sur tous les bureaux et par-dessus une app en plein écran.
 @MainActor
@@ -57,10 +59,38 @@ final class RecordingPanel {
         }
     }
 
+    /// La carte d'un appel qui commence ; ses boutons sont reliés par `follow(offers:)`.
+    func offer(_ platform: CallPlatform) {
+        model.phase = .offer(platform)
+        show()
+    }
+
+    /// Retire la carte si elle est montrée ; la languette d'un enregistrement reste.
+    func withdrawOffer() {
+        guard case .offer = model.phase else { return }
+        hide()
+        model.phase = .recording
+    }
+
+    /// Relie les boutons de la carte ; « Enregistrer » donne le service proposé.
+    func follow(offers onRecord: @escaping (CallPlatform) -> Void, decline onDecline: @escaping () -> Void) {
+        model.onRecordOffer = { [weak self] in
+            guard let self, case .offer(let platform) = model.phase else { return }
+            withdrawOffer()
+            onRecord(platform)
+        }
+        model.onDeclineOffer = { [weak self] in
+            self?.withdrawOffer()
+            onDecline()
+        }
+    }
+
     private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double) {
         model.recordedSeconds = recordedSeconds
         switch status {
         case .idle:
+            // Une carte montrée reste jusqu'à une réponse ou son retrait.
+            if case .offer = model.phase { return }
             hide()
             return
         case .recording: model.phase = .recording

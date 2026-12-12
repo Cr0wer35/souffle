@@ -17,6 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Prise de notes des réunions : créée seulement quand le drapeau est allumé.
     private var recorder: MeetingRecorder?
     private var recordingPanel: RecordingPanel?
+    private var callWatcher: CallWatcher?
     private weak var recordItem: NSMenuItem?
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
@@ -140,6 +141,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.follow(recorder)
         self.recorder = recorder
         recordingPanel = panel
+        watchCalls(recorder: recorder, panel: panel)
 
         if let menu = statusItem?.menu {
             let item = NSMenuItem(title: Self.recordTitle(recording: false), action: #selector(toggleRecording), keyEquivalent: "")
@@ -150,6 +152,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         followRecorderInMenuBar()
         markInterruptedRecordings()
+    }
+
+    /// Au début d'un appel, la carte « Prendre des notes ? » ; à la fin d'un appel enregistré, l'arrêt.
+    private func watchCalls(recorder: MeetingRecorder, panel: RecordingPanel) {
+        let watcher = CallWatcher { [weak recorder] in recorder?.isRecording ?? false }
+        panel.follow(offers: { [weak self] platform in
+            self?.startRecording(platform: platform)
+        }, decline: { [weak watcher] in
+            watcher?.decline()
+        })
+        watcher.start { [weak panel, weak recorder] action in
+            switch action {
+            case .offer(let call):
+                panel?.offer(call.platform)
+            case .withdraw:
+                panel?.withdrawOffer()
+            case .callEnded:
+                recorder?.callEnded()
+            }
+        }
+        callWatcher = watcher
     }
 
     /// Toujours après `HistoryStore` (créé avec l'`AppDelegate`), qui crée et migre le fichier au lancement.
@@ -176,8 +199,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let recorder else { return }
         if recorder.isRecording {
             recorder.stop()
-        } else if Credentials.get(.transcription)?.isEmpty == false {
-            recorder.start(platform: nil)
+        } else {
+            startRecording(platform: nil)
+        }
+    }
+
+    private func startRecording(platform: CallPlatform?) {
+        guard let recorder, !recorder.isRecording else { return }
+        if Credentials.get(.transcription)?.isEmpty == false {
+            recorder.start(platform: platform)
         } else {
             openSettings() // sans clé ElevenLabs, rien ne serait transcrit
         }

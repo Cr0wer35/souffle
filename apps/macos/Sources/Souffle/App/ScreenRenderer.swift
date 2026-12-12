@@ -108,10 +108,12 @@ enum ScreenRenderer {
         }
     }
 
-    /// La languette d'enregistrement d'une réunion dans ses trois états, sur un fond d'écran neutre, collée à droite.
+    /// Le bord droit d'une réunion : la carte du début d'un appel, puis la languette dans ses trois états, sur un
+    /// fond d'écran neutre, collée à droite.
     private static func renderRecordingTab(to directory: URL) throws {
         let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
-            ("rest", .recording, false), ("hover", .recording, true), ("paused", .paused, false),
+            ("offer", .offer(.meet), false), ("rest", .recording, false), ("hover", .recording, true),
+            ("paused", .paused, false),
         ]
         for state in states {
             let model = RecordingTabModel()
