@@ -100,6 +100,28 @@ public actor SQLiteDictationStore {
     }
 }
 
+/// Un effacement demandé par l'utilisateur : la base et les anciennes copies JSON, qui gardent les textes en clair.
+/// Chacun est tenté même si l'autre échoue, ou si la base n'a pas pu s'ouvrir (`store` nul) ; la première erreur
+/// est rendue ensuite.
+public enum HistoryErase {
+    /// Effacer l'historique, ou le désactiver.
+    public static func everything(in store: SQLiteDictationStore?, legacyDirectory: URL) async throws {
+        try await both({ try await store?.deleteAll() }, legacyDirectory: legacyDirectory)
+    }
+
+    /// Ne plus garder le texte des dictées.
+    public static func texts(in store: SQLiteDictationStore?, legacyDirectory: URL) async throws {
+        try await both({ try await store?.eraseTexts() }, legacyDirectory: legacyDirectory)
+    }
+
+    private static func both(_ database: () async throws -> Void, legacyDirectory: URL) async throws {
+        var failure: (any Error)?
+        do { try await database() } catch { failure = error }
+        do { try LegacyHistory.removeFiles(in: legacyDirectory) } catch { failure = failure ?? error }
+        if let failure { throw failure }
+    }
+}
+
 /// L'ancien historique, `history.json` (les 500 dernières dictées, avant SQLite). Importé une seule fois puis
 /// renommé ; jamais supprimé automatiquement : seul un effacement demandé par l'utilisateur le retire.
 public enum LegacyHistory {

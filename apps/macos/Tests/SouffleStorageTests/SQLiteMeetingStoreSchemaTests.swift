@@ -97,6 +97,10 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(written == ["title Point produit", "notes_title Produit", "summary On lance l’été", "decision Lancer lundi",
                             "decision Prix fixé", "action Écrire l'annonce", "action Relire"])
         #expect(try indexedNotes(of: record.id, in: migrated) == written)
+        // Les mêmes textes que la recherche en mémoire, transcription à part.
+        var withoutTranscript = record
+        withoutTranscript.segments = []
+        #expect(written.map { String($0.drop { $0 != " " }.dropFirst()) } == MeetingSearch.texts(of: withoutTranscript))
         #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).search("ete").map(\.id) == [record.id])
     }
 

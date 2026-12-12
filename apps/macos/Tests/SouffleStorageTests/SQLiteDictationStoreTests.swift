@@ -174,3 +174,52 @@ struct SQLiteDictationStoreErasingTests {
         #expect(try count("SELECT count(*) FROM dictations_fts", in: database) == 1)
     }
 }
+
+/// Un effacement demandé par l'utilisateur ne laisse le texte d'aucune dictée dans aucun fichier du dossier :
+/// ni la base, ni son journal, ni les anciennes copies JSON.
+@Suite("HistoryErase")
+struct HistoryEraseTests {
+    private static let markers = ["vxlegacymark", "yxunreadablemark", "kxdictationmark"]
+
+    /// Un ancien historique importé, un autre mis de côté comme illisible, une dictée ajoutée depuis.
+    private func seeded(_ database: TemporaryDatabase) async throws -> SQLiteDictationStore {
+        try Dictations.writeLegacy([Dictations.record(1, text: "Ancienne vxlegacymark")], in: database.directory)
+        let opening = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: database.directory)
+        #expect(opening.legacyImport == .imported(count: 1))
+        try Data("[{\"text\": \"yxunreadablemark\"".utf8).write(to: database.directory.appendingPathComponent("history.json"))
+        _ = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: database.directory)
+        try await opening.store.insert(Dictations.record(2, text: "Nouvelle kxdictationmark"))
+        for marker in Self.markers { #expect(try readableAnywhere(marker, in: database), "\(marker) written") }
+        return opening.store
+    }
+
+    private func readableAnywhere(_ marker: String, in database: TemporaryDatabase) throws -> Bool {
+        let names = try FileManager.default.contentsOfDirectory(atPath: database.directory.path)
+        return try names.contains { name in
+            try Data(contentsOf: database.directory.appendingPathComponent(name)).range(of: Data(marker.utf8)) != nil
+        }
+    }
+
+    @Test func erasingEverythingLeavesNoTextInAnyFile() async throws {
+        let database = try TemporaryDatabase()
+        let store = try await seeded(database)
+        try await HistoryErase.everything(in: store, legacyDirectory: database.directory)
+        for marker in Self.markers { #expect(try readableAnywhere(marker, in: database) == false, "\(marker) still readable") }
+        #expect(try await store.records().isEmpty)
+    }
+
+    @Test func erasingTextsLeavesNoTextInAnyFileAndKeepsTheDictations() async throws {
+        let database = try TemporaryDatabase()
+        let store = try await seeded(database)
+        try await HistoryErase.texts(in: store, legacyDirectory: database.directory)
+        for marker in Self.markers { #expect(try readableAnywhere(marker, in: database) == false, "\(marker) still readable") }
+        #expect(try await store.records().map(\.text) == [nil, nil])
+    }
+
+    @Test func withoutADatabaseTheOldCopiesAreStillRemoved() async throws {
+        let database = try TemporaryDatabase()
+        try Dictations.writeLegacy([Dictations.record(1, text: "vxlegacymark")], in: database.directory)
+        try await HistoryErase.everything(in: nil, legacyDirectory: database.directory)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: database.directory.path).isEmpty)
+    }
+}

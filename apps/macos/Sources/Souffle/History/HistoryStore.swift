@@ -53,8 +53,9 @@ final class HistoryStore {
             database = nil
             Log.history.error("History unreadable, starting empty: \(error.localizedDescription, privacy: .public)")
         }
-        // Textes restés sur disque alors que l'option est coupée (effacement échoué, ou ancien fichier) : on les retire.
-        if !keepsText { eraseTexts() }
+        // Textes restés alors que l'option est coupée (effacement échoué, ou ancien fichier importé) : on les retire.
+        // Seulement s'il y en a : sans texte à réparer, les anciennes copies ne sont jamais retirées d'office.
+        if !keepsText && records.contains(where: { $0.text != nil }) { eraseTexts() }
     }
 
     /// Appelé après la coche : la mémoire tout de suite, le disque hors du fil principal.
@@ -62,26 +63,25 @@ final class HistoryStore {
         guard isEnabled else { return }
         let kept = keepsText ? record : record.withoutText()
         records.append(kept)
-        write("History not saved") { try await $0.insert(kept) }
+        guard let database else { return }
+        write("History not saved") { try await database.insert(kept) }
     }
 
     func clear() {
         records.removeAll()
-        let directory = directory
-        write("History not cleared") { database in
-            try await database.deleteAll()
-            try LegacyHistory.removeFiles(in: directory)
+        let (database, directory) = (database, directory)
+        write("History not cleared") {
+            try await HistoryErase.everything(in: database, legacyDirectory: directory)
             Log.history.info("History cleared")
         }
     }
 
+    /// Toujours jusqu'au disque, même sans texte en mémoire : l'ancien historique mis de côté peut en garder.
     private func eraseTexts() {
-        guard records.contains(where: { $0.text != nil }) else { return }
         records = records.map { $0.withoutText() }
-        let directory = directory
-        write("History texts not erased") { database in
-            try await database.eraseTexts()
-            try LegacyHistory.removeFiles(in: directory)
+        let (database, directory) = (database, directory)
+        write("History texts not erased") {
+            try await HistoryErase.texts(in: database, legacyDirectory: directory)
             Log.history.info("History texts erased")
         }
     }
@@ -93,14 +93,13 @@ final class HistoryStore {
             .appendingPathComponent("Souffle", isDirectory: true)
     }
 
-    /// Les écritures passent une à une, dans l'ordre où elles ont été demandées, sur l'acteur du fichier.
-    private func write(_ failure: String, _ operation: @escaping @Sendable (SQLiteDictationStore) async throws -> Void) {
-        guard let database else { return }
+    /// Les écritures passent une à une, dans l'ordre où elles ont été demandées, hors du fil principal pour SQLite.
+    private func write(_ failure: String, _ operation: @escaping @Sendable () async throws -> Void) {
         let previous = lastWrite
         lastWrite = Task {
             await previous?.value
             do {
-                try await operation(database)
+                try await operation()
             } catch {
                 Log.history.error("\(failure, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }

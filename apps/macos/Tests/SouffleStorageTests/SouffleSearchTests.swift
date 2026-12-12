@@ -125,5 +125,7 @@ struct SouffleSearchTests {
         try await SQLiteDictationStore(fileURL: database.fileURL).eraseTexts()
         try await SQLiteMeetingStore(fileURL: database.fileURL).delete(meeting.id)
         #expect(try await search.search("secret").isEmpty)
+        // La connexion de la recherche est restée ouverte pendant l'effacement : rien ne reste lisible pour autant.
+        #expect(try database.contains("secret") == false)
     }
 }
