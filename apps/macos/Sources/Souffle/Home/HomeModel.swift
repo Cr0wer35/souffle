@@ -88,6 +88,9 @@ final class HomeModel {
         celebration = progress.popCelebration()
     }
 
+    /// Confirmation en cours avant de perdre des données (page Confidentialité).
+    var privacyPrompt: PrivacyPrompt?
+
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
