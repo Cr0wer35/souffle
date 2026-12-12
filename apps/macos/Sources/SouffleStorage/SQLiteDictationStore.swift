@@ -131,6 +131,9 @@ public enum LegacyHistory {
         case nothing
         /// Dictées lues et écrites dans la base ; le fichier est devenu `history.imported.json`.
         case imported(count: Int)
+        /// Dictées écrites dans la base, mais `history.json` n'a pas pu être renommé : il reste en place et sera relu
+        /// au prochain lancement, sans doublon (une dictée déjà présente n'est pas réécrite).
+        case importedButNotSetAside(count: Int)
         /// Fichier illisible (non lu ou non décodé) : renommé `history.unreadable.json`, rien importé, jamais réessayé.
         case unreadable
     }
@@ -151,7 +154,12 @@ public enum LegacyHistory {
             return .unreadable
         }
         try write(records)
-        try moveAside(source, as: importedName, in: directory)
+        do {
+            try moveAside(source, as: importedName, in: directory)
+        } catch {
+            // Les dictées sont déjà dans la base : un renommage raté ne doit pas priver la session de son historique.
+            return .importedButNotSetAside(count: records.count)
+        }
         return .imported(count: records.count)
     }
 

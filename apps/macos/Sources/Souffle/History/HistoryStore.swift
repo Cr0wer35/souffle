@@ -113,6 +113,8 @@ final class HistoryStore {
             break
         case .imported(let count):
             Log.history.info("Old history imported: \(count, privacy: .public) dictations")
+        case .importedButNotSetAside(let count):
+            Log.history.error("Old history imported (\(count, privacy: .public) dictations) but not renamed: read again next launch")
         case .unreadable:
             Log.history.error("Old history unreadable, kept aside as history.unreadable.json")
         }

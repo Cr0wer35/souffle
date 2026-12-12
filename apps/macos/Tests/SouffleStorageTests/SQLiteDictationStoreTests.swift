@@ -88,6 +88,32 @@ struct SQLiteDictationStoreImportTests {
         #expect(try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM dictations_fts") { $0.int(0) } == [4])
     }
 
+    /// Le renommage échoue (dossier de l'ancien historique en lecture seule) : l'ouverture réussit quand même, et le
+    /// fichier resté en place est relu au lancement suivant sans doublon.
+    @Test func aFailedRenameAfterTheImportKeepsTheHistoryUsable() throws {
+        let database = try TemporaryDatabase()
+        let legacyDirectory = database.directory.appendingPathComponent("legacy")
+        try FileManager.default.createDirectory(at: legacyDirectory, withIntermediateDirectories: true)
+        let records = (0..<2).map { Dictations.record($0, text: "texte \($0)") }
+        try Dictations.writeLegacy(records, in: legacyDirectory)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: legacyDirectory.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: legacyDirectory.path) }
+
+        let first = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(first.legacyImport == .importedButNotSetAside(count: 2))
+        #expect(first.records == records)
+        let second = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(second.legacyImport == .importedButNotSetAside(count: 2))
+        #expect(second.records == records)
+        #expect(try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM dictations_fts") { $0.int(0) } == [2])
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: legacyDirectory.path)
+        let third = try SQLiteDictationStore.open(fileURL: database.fileURL, legacyDirectory: legacyDirectory)
+        #expect(third.legacyImport == .imported(count: 2))
+        #expect(third.records == records)
+        #expect(FileManager.default.fileExists(atPath: legacyDirectory.appendingPathComponent("history.imported.json").path))
+    }
+
     @Test(arguments: ["pas du json", "", "[{\"id\": 1}]"])
     func anUnreadableOldHistoryIsKeptAsideAndNeverRetried(content: String) throws {
         let database = try TemporaryDatabase()
