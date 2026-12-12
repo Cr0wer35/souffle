@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-12)
 branch: feature/server
 services: server, macos
 track: full
@@ -37,6 +37,26 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - Admin statistics for us (Mathis, 2026-12-12): aggregate numbers in this chantier (phase 5); the back office screen
   is a later chantier.
 - No Apple Developer account until there are real users (Mathis, 2026-12-12).
+- Where data lives: the table below, as is; no card at the start of the trial; text relayed with the prompts kept in
+  the app; Mathis's own account on plan `friend` (no limit, keys kept as long as he wants); phase 1 starts now,
+  phase 2 after the live-correction and notetaker PRs are merged (Mathis, 2026-12-12, « reco »).
+- Trial limits per day and per person: 60 min of dictation audio, 3 h of meetings, as configuration (Mathis,
+  2026-12-12).
+- The ten architect findings are applied (Mathis, 2026-12-12), written in the phases below:
+  - Rollback is fix-forward; the dump is for disaster recovery only.
+  - Quotas count audio seconds reported by the app after each socket, capped by what the token allowed; a token never
+    reported counts in full after 15 min. Trust boundary: the app reports, the server caps. Also at most N active
+    tokens per account and per day.
+  - The session has its own accessor in the keychain bundle, outside `Credentials.Key`: `isComplete` keeps meaning
+    « two own keys » until phase 3.
+  - One `SouffleAPIRequest` / `SouffleAPIError` in Core for every call to our server; the server never passes an
+    upstream 401, 403 or 429 through as is; our codes: `signed_out`, `trial_over`, `daily_limit_reached`,
+    `upgrade_required`, `rate_limited`, `upstream_unavailable`, `invalid_request`.
+  - Every call carries `X-Souffle-Version`; the server answers `upgrade_required` below a minimum version kept in
+    configuration (no auto-update exists, so `/v1` must stay readable by old builds).
+  - `DELETE /v1/me` deletes the account and its sessions; `usage_events.account_id` is `ON DELETE SET NULL` so admin
+    totals survive (RGPD).
+  - The notetaker adopts the shared `AnthropicClient` before phase 2 (already asked, 2026-12-12).
 - Split (proposed by Claude, 2026-12-12): Stripe → chantier `billing`; back office → chantier `admin`; synchronisation
   between devices → chantier `sync`. This keeps this chantier at 5 phases that each ship.
 
@@ -69,17 +89,28 @@ forme transite par notre serveur sans y être gardé ».
 - The app chooses per call: own keys if the user set them (advanced settings), otherwise the server with the session.
 
 ## Hypotheses
-- ElevenLabs realtime transcription can be opened with a single-use token minted by our server, so audio goes straight
-  to ElevenLabs: `POST /v1/single-use-token/realtime_scribe`, passed as `token` query parameter, 15 min, single use
-  (https://elevenlabs.io/docs/api-reference/tokens/create, read 2026-12-12) — validated by documentation (Claude,
-  2026-12-12); proven live in phase 2.
-- Scribe realtime costs 0.22 $ per hour, billed per second (https://elevenlabs.io/pricing/api, read 2026-12-12) —
-  validated by documentation (Claude, 2026-12-12).
-- Whether ElevenLabs bills a realtime session on connection time or audio sent is not documented — to validate
-  (phase 2: one 60 s session with 10 s of speech, read the usage the next hour).
-- A `souffle://` URL scheme declared in Info.plist opens the app signed « Souffle Dev » from Mail and Safari, without
-  notarisation — to validate (phase 1, on Mathis's Mac).
-- The OVH VPS can host Docker Compose with ports 80 and 443 free — to validate (Mathis, phase 5).
+Accepted by Mathis as risks checked during the phases, each with its fallback (2026-12-12).
+- ElevenLabs realtime transcription opens with a single-use token minted by our server (`POST
+  /v1/single-use-token/realtime_scribe`, `token` query parameter, 15 min, single use; docs read 2026-12-12); proven
+  live in phase 2 — validated (Mathis, 2026-12-12)
+- The current query items (`keyterms`, `no_verbatim`, `diarize`, `commit_strategy`, `include_timestamps`) work with
+  `?token=`; proven in phase 2; fallback: the token route returns the query items the server allows — validated
+  (Mathis, 2026-12-12)
+- `max_session_duration_seconds` closes the session at the given length; proven in phase 2 with a 20 s token;
+  fallback: the quota relies on reported seconds and token counts only — validated (Mathis, 2026-12-12)
+- Scribe realtime costs 0.22 $ per hour, billed per second (elevenlabs.io/pricing/api, read 2026-12-12) — validated
+  (Mathis, 2026-12-12)
+- The billing basis of a realtime session (connection time or audio sent) is measured in phase 2 (a 60 s socket with
+  10 s of speech); fallback: dictation sockets close right after the commit, as today — validated (Mathis, 2026-12-12)
+- Minting a token before each socket adds under 150 ms to the start of a dictation (`mint_ms` logged in phase 2);
+  fallback: the app keeps one fresh token ahead, renewed before its 15 min — validated (Mathis, 2026-12-12)
+- One ElevenLabs plan and one Anthropic tier hold the concurrent sockets and requests of the first testers (a meeting
+  holds 2 sockets for hours); limits read and written in the runbook in phase 2; fallback: active tokens per account
+  capped in phase 4 — validated (Mathis, 2026-12-12)
+- A `souffle://` URL scheme in Info.plist opens the app signed « Souffle Dev » from Mail and Safari; proven in phase
+  1; fallback: the 6-digit code — validated (Mathis, 2026-12-12)
+- The OVH VPS hosts Docker Compose with ports 80 and 443 free; checked by Mathis at phase 5 — validated (Mathis,
+  2026-12-12)
 
 ## Phases
 
@@ -95,24 +126,32 @@ Structure:
 - `server/deploy/` (Dockerfile with cargo-chef, `compose.yaml` with api + postgres, `Caddyfile`), `server/AGENTS.md`.
 - macos: `SouffleCore/Account/` (pure: request and response types, errors, sign-in URL parsing),
   `Sources/Souffle/Account/` (`AccountClient` HTTP, `AccountModel` observable state, sign-in view in Réglages).
-  Session token stored as a third field of `APIKeyBundle` (same keychain item, no new prompt).
+  Session token stored in `APIKeyBundle` (same keychain item, no new prompt) with its own accessor, outside
+  `Credentials.Key`: `Credentials.isComplete` and the legacy migration still loop over the two keys only.
+  `SouffleCore/API/`: `SouffleAPIRequest` (base URL, `Authorization: Bearer`, `X-Souffle-Version`) and
+  `SouffleAPIError` (decodes `{code}` once), used by every call to our server in this and later phases.
 Interfaces:
 - `POST /v1/auth/link` `{email, device_name}` → 202 always (same body whether the e-mail is known or not).
 - The e-mail holds an https link `https://<api>/auth/open?token=…` (a page with « Ouvrir Souffle » that goes to
   `souffle://signin?token=…`) and the same sign-in as a 6-digit code, for a mail read on another device.
 - `POST /v1/auth/session` `{token | email+code, device_name, app_version}` → `{session, account}`;
   `GET /v1/me` → `{email, trial_ends_at, plan}`; `DELETE /v1/session` signs out; all with `Authorization: Bearer`.
+- `DELETE /v1/me` deletes the account and its sessions (RGPD).
+- Every request carries `X-Souffle-Version`; below the configured minimum the answer is `upgrade_required`.
 - Errors: `{code, message}` with `code` in a closed list (`invalid_link`, `expired_link`, `rate_limited`,
-  `unauthorized`, …), mapped once in `SouffleCore/Account/AccountError.swift` to French strings.
+  `signed_out`, `upgrade_required`, `invalid_request`, …), mapped once in `SouffleAPIError` to French strings.
 - Info.plist gains `CFBundleURLTypes` `souffle`; `AppDelegate` handles the open-URL event.
 - [ ] Add the `server` service to `.claude/socle.json` (test, ci, sensitive: `src/auth/**`, `src/relay/**`,
       `src/usage/**`, `migrations/**`), `rust-toolchain.toml`, and a `server` job in `.github/workflows/ci.yml`
       (fmt, clippy, `cargo sqlx prepare --check`, tests against a Postgres service).
-- [ ] Migrations: `accounts`, `login_tokens` (hash, purpose, expires, used_at), `sessions` (hash, device, last_seen).
+- [ ] Migrations: `accounts`, `login_tokens` (hash, purpose, expires, used_at), `sessions` (hash, device, last_seen),
+      all `ON DELETE CASCADE` from `accounts`. The migrator ignores migrations it does not know, and a test proves
+      the previous image starts on the newer schema (fix-forward rollback).
+- [ ] CI: a Linux job with a Postgres service and `DATABASE_URL`, apart from the macOS job.
 - [ ] Sign-in rules with tests first: expired, reused, wrong code, 5 wrong codes lock the token, rate limits.
 - [ ] Brevo mailer and the French e-mail (vouvoiement, typography), with a console mailer for local runs.
-- [ ] App: URL scheme, `AccountClient`, Réglages › Compte (e-mail field, « Recevoir le lien », code field, signed-in
-      state, « Se déconnecter »).
+- [ ] App: URL scheme, `AccountClient` on `SouffleAPIRequest`, Réglages › Compte (e-mail field, « Recevoir le lien »,
+      code field, signed-in state, « Se déconnecter », « Supprimer mon compte » with confirmation).
 States: sending: button busy; sent: « Un lien vient de partir vers … » and the code field; error: the French message
 under the field; signed in: the e-mail and « Se déconnecter ».
 Verification: `cd server && cargo test` passes (sign-in rules included); `docker compose -f server/deploy/compose.yaml
@@ -125,25 +164,41 @@ Services: server, macos
 Sensitive: yes
 Structure: `server/src/relay/` (`elevenlabs.rs` token minting, `anthropic.rs` forwarding with the allowlist,
 `routes.rs`); `server/src/usage/` (`record.rs`: one row per call, numbers only). macos: a `ServiceAccess` choice in
-Core (own keys or session), consumed by the transcriber and by the shared Anthropic client of the live-correction
-branch (`AnthropicClient`), which gains a server mode; no second HTTP client.
+Core (own keys or session), consumed by the transcriber and by the shared `AnthropicClient` (from the live-correction
+branch; the notetaker must have adopted it first), which gains a server mode built on `SouffleAPIRequest`; no second
+HTTP client.
 Interfaces:
-- `POST /v1/transcription/token` `{purpose: dictation|meeting_mic|meeting_system}` → `{token, expires_at,
-  max_seconds}`; the app opens `wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…` with today's query items.
-- `POST /v1/messages` with a Messages API body → Anthropic's answer unchanged, or `{code}` (`model_not_allowed`,
-  `too_large`, `quota_reached`, `upstream_error`).
-- `usage_events` table: account, kind, model, audio_seconds_allowed, input_tokens, output_tokens, status, at.
-- `TranscriptionError` and the Anthropic errors gain `signedOut` and `quotaReached` with French strings.
+- `POST /v1/transcription/token` `{purpose: dictation|meeting_mic|meeting_system}` → `{token_id, token, expires_at,
+  max_seconds}`; dictation: `max_seconds` 600; meetings: longer than a meeting (4 h) so the cap never forces a
+  reconnection, and a reconnection after a cap is not counted as a failure by `ScribeLiveSession`. The app opens
+  `wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…` with today's query items.
+- `POST /v1/transcription/usage` `{token_id, seconds}` after each socket closes; the server keeps
+  `min(seconds, max_seconds)`.
+- `POST /v1/messages`: forwarded headers `anthropic-version` (set by the server, `2026-10-21`) and `anthropic-beta`
+  (only `server-side-fallback-2026-07-01`); allowed top-level fields `model`, `max_tokens`, `system`, `messages`,
+  `output_config` (`effort`, `format` of type `json_schema`), `thinking`, `fallbacks`, `metadata` (overwritten);
+  `max_tokens` at most 8 000 for Haiku and 16 000 for Opus; anything else → `invalid_request`. The answer is
+  Anthropic's body on success; on failure only our `{code}` (`upstream_unavailable` for an upstream 5xx or 429,
+  `invalid_request` for a 400). The quota prices the `model` of the answer (fallbacks may change it). Relay and Caddy
+  time-outs: 150 s (meeting notes wait up to 120 s).
+- `usage_events` table: account (`ON DELETE SET NULL`), kind, model, seconds_allowed, seconds_reported,
+  input_tokens, output_tokens, status, at.
+- The app maps `SouffleAPIError` (`signed_out`, `daily_limit_reached`, `trial_over`, `upgrade_required`,
+  `upstream_unavailable`) to French strings; the existing `TranscriptionError.quotaReached` stays the ElevenLabs
+  account case for own keys.
 - [ ] Tests first: allowlist (model, max_tokens, tools refused), token minting refused without session, usage rows
       written without any text.
 - [ ] Server log policy: method, route, status, duration, account id; never a body (a test asserts it).
 - [ ] App: every call site (dictation, command mode, live correction, meetings, notes) asks `ServiceAccess`; own keys
       win when present.
-- [ ] Measure: latency added by the relay on formatting (log `relay_ms`), target under 80 ms from France.
+- [ ] Measure: `relay_ms` on formatting (target under 80 ms from France) and `mint_ms` at dictation start (target
+      under 150 ms); a 20 s token proves `max_session_duration_seconds`; one 60 s socket with 10 s of speech shows the
+      billing basis; provider concurrency limits written in the runbook.
 Verification: on a Mac with no keys and a signed-in account, 10 dictations paste formatted text; `usage_events` has
 10 transcription and 10 formatting rows with tokens and no text; `grep` of the server logs finds none of the dictated
 words; with the server stopped, the pill says « Serveur Souffle injoignable » in under 3 s.
 Out of scope: quotas (counted, not enforced), the onboarding.
+Precondition: the live-correction and notetaker PRs are merged, and the notetaker uses `AnthropicClient`.
 
 ### Phase 3: the onboarding asks for an e-mail instead of keys, then shows what Souffle can do
 Services: macos
@@ -153,8 +208,8 @@ Réglages › Avancé › « Utiliser mes propres clés ». `OnboardingModel.isN
 one `ServiceAccess.isReady`, replacing the two meanings of `isComplete`.
 Interfaces: `OnboardingModel.Step`: `signIn, microphone, accessibility, dictationKey, tryIt, done`; `Credentials`
 unchanged except the session field from phase 1.
-- [ ] Sign-in step reusing the phase 1 view; key choice (fn or ⌥ droite) with the fn/emoji conflict warning; end
-      screen (⌘K, Plume, the daily goal) built from existing components.
+- [ ] Sign-in step reusing the phase 1 view; key choice (fn or ⌥ droite) reusing `KeyChoice`, `SettingWarning` and
+      `MacKeyboardConflicts`; end screen (⌘K, Plume, the daily goal) built from existing components.
 - [ ] Existing users with keys are never sent back to the onboarding.
 - [ ] Copy rewritten: what goes where (the table above), vouvoiement, no « hébergé en France ».
 States: each step as today; sign-in step: sending, sent, code, error, done.
@@ -171,10 +226,11 @@ Structure: `server/src/usage/quota.rs` (pure: allowance from plan, trial end and
 relay before minting or forwarding. macos: trial banner in Accueil, trial state in Réglages › Compte, an « Essai
 terminé » sheet.
 Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}, limits}`; relay answers
-`{code: trial_over}` or `{code: quota_reached, resets_at}`; plans in the database: `trial`, `expired`, `paid` (set by
+`{code: trial_over}` or `{code: daily_limit_reached, resets_at}`; plans in the database: `trial`, `expired`, `paid` (set by
 `billing` later), `friend` (set by hand, no limit).
 - [ ] Tests first: day boundaries in Europe/Paris, trial end exactly at 15 days, minted `max_seconds` never above the
-      remaining allowance, Opus counted at its price.
+      remaining allowance, reported seconds capped by the allowed ones, an unreported token counted in full after 15
+      min, at most 300 tokens a day and 3 active meeting tokens per account, Opus counted at its price.
 - [ ] Limits as configuration, not code (recommended values in Open questions).
 - [ ] App: « Il vous reste N jours d'essai », quota message in the pill, « Essai terminé » with two exits: « Être
       prévenu de l'abonnement » (records the wish) and « Utiliser mes propres clés ».
@@ -207,20 +263,12 @@ Out of scope: the back office screen (chantier `admin`), alerts and monitoring b
 - Developer ID, notarisation, Sign in with Apple: with real users.
 
 ## Rollback
-Each phase keeps own keys working: removing the server URL or a failing server sends users back to « Utiliser mes
-propres clés ». Server migrations are additive; a bad deploy is rolled back by `compose up` on the previous image tag;
-the database is restored from the nightly dump. Signing out deletes only the session row.
+Each phase keeps own keys working: a failing server sends users back to « Utiliser mes propres clés ». Server
+migrations are additive and fixed forward: a bad migration is corrected by a new one, and the previous image still
+starts on the newer schema (tested in phase 1), so `compose up` on the previous image tag rolls back the code. The
+nightly dump is for disaster recovery only (it loses what happened since). Signing out deletes only the session row.
 
 ## Open questions
-- Where data lives: the table above — recommended: as is (Mathis).
-- Card at the start of the trial — recommended: no card (Stripe allows it with `payment_method_collection=if_required`);
-  fewer people drop out, and the trial costs us under 1.50 $ (Mathis).
-- Fair-use limits during the trial — recommended: 60 min of dictation audio a day, 3 h of meetings a day, Opus notes
-  only for meetings; about 3 × Mathis's heaviest day, under 10 $ worst case per trial (Mathis).
-- Text relay shape: generic `/v1/messages` with an allowlist, prompts in the app — recommended: yes; the alternative
-  (prompts on the server) protects our key better but couples every prompt change to a server release (Mathis).
-- Mathis's own account — recommended: plan `friend`, no limit; you keep your keys as long as you want (Mathis).
-- Domain for the API and the e-mails, VPS details (OS, RAM, what already runs), off-VPS backup target — needed at
-  phase 5, not before (Mathis).
-- Start the code after the live-correction and notetaker PRs are merged — recommended: yes, phase 1 can start now
-  (server side and Réglages › Compte touch neither), phase 2 waits for both (it changes their network code) (Mathis).
+- Domain for the API and the e-mails, VPS details (OS, RAM, what already runs), off-VPS backup target: needed at
+  phase 5 (Mathis).
+- E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
