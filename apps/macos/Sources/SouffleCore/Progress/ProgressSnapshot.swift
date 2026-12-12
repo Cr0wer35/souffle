@@ -10,6 +10,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
     /// Mots par jour, pour l'objectif du jour et le calendrier d'activité ; seuls les 371 derniers jours (53 semaines)
     /// sont gardés, les plus anciens ne restent que dans `activeDays`.
     public private(set) var wordsByDay: [DayKey: Int] = [:]
+    /// Dictées par jour, gardées comme `wordsByDay` ; vide pour les jours d'avant cette version.
+    public private(set) var dictationsByDay: [DayKey: Int] = [:]
     public private(set) var unlocked: [Achievement: Date] = [:]
     /// Mots et dictées par style d'app (messages, e-mails, prompts…), pour l'usage par type d'app.
     public private(set) var wordsByStyle: [AppStyle: Int] = [:]
@@ -30,6 +32,7 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         unlocked = try container.decode([Achievement: Date].self, forKey: .unlocked)
         wordsByStyle = try container.decodeIfPresent([AppStyle: Int].self, forKey: .wordsByStyle) ?? [:]
         dictationsByStyle = try container.decodeIfPresent([AppStyle: Int].self, forKey: .dictationsByStyle) ?? [:]
+        dictationsByDay = try container.decodeIfPresent([DayKey: Int].self, forKey: .dictationsByDay) ?? [:]
     }
 
     /// Ce qu'une dictée a changé, pour célébrer au bon moment.
@@ -55,6 +58,8 @@ public struct ProgressSnapshot: Codable, Equatable, Sendable {
         wordsByDay[day, default: 0] += max(0, count)
         let oldestKept = Self.oldestKept(from: day, calendar: calendar)
         wordsByDay = wordsByDay.filter { $0.key >= oldestKept }
+        dictationsByDay[day, default: 0] += 1
+        dictationsByDay = dictationsByDay.filter { $0.key >= oldestKept }
         wordsByStyle[style ?? .neutral, default: 0] += max(0, count)
         dictationsByStyle[style ?? .neutral, default: 0] += 1
 

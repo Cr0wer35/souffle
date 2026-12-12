@@ -186,6 +186,25 @@ struct StyleCountTests {
         #expect(Set(progress.unlocked.keys) == [.earlyBird, .firstBreath])
         #expect(progress.wordsByStyle.isEmpty)
         #expect(progress.dictationsByStyle.isEmpty)
+        #expect(progress.dictationsByDay.isEmpty)
+    }
+
+    @Test("Dictations are counted per day, and the calendar shows them; unknown days stay unknown")
+    func dictationsPerDay() {
+        var progress = ProgressSnapshot()
+        progress.record(words: 5, appName: nil, at: date("2026-12-10T09:00:00"), calendar: paris)
+        progress.record(words: 7, appName: nil, at: date("2026-12-11T09:00:00"), calendar: paris)
+        progress.record(words: 3, appName: nil, at: date("2026-12-11T23:59:00"), calendar: paris)
+        #expect(progress.dictationsByDay.mapKeys(\.description) == ["2026-12-10": 1, "2026-12-11": 2])
+        let grid = ActivityCalendar(words: progress.wordsByDay, dictations: progress.dictationsByDay, weeks: 1,
+                                    now: date("2026-12-11T18:00:00"), calendar: paris)
+        #expect(grid.weeks.flatMap { $0 }.map(\.dictations) == [nil, nil, nil, 1, 2])
+    }
+}
+
+private extension Dictionary {
+    func mapKeys<T: Hashable>(_ transform: (Key) -> T) -> [T: Value] {
+        Dictionary<T, Value>(uniqueKeysWithValues: map { (transform($0.key), $0.value) })
     }
 }
 

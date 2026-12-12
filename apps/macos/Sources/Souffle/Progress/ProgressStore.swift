@@ -69,7 +69,7 @@ final class ProgressStore {
     func activity(weeks: Int, now: Date = Date()) -> ActivityCalendar {
         var words = snapshot.wordsByDay
         for day in snapshot.activeDays where words[day] == nil { words[day] = 1 }
-        return ActivityCalendar(words: words, weeks: weeks, now: now, calendar: calendar)
+        return ActivityCalendar(words: words, dictations: snapshot.dictationsByDay, weeks: weeks, now: now, calendar: calendar)
     }
     var usage: UsageByStyle { UsageByStyle(counts: snapshot.dictationsByStyle) }
     func isStreakWaiting(now: Date = Date()) -> Bool { Streak.isWaiting(snapshot.activeDays, now: now, calendar: calendar) }
