@@ -75,6 +75,7 @@ struct MeetingsPane: View {
             rows {
                 ForEach(day.meetings) { record in
                     MeetingRow(record: record, hovered: meetings.hovered == record.id,
+                               writingNotes: meetings.notesInProgress.contains(record.id),
                                onHover: { inside in meetings.hovered = inside ? record.id : nil },
                                onOpen: { meetings.open(record.id) })
                     if record.id != day.meetings.last?.id { Rectangle().fill(Theme.border).frame(height: 1) }

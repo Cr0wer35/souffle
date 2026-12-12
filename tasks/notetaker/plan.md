@@ -175,7 +175,7 @@ Interfaces: `AnthropicMessagesClient.send(system:user:model:effort:maxTokens:tim
 - [x] Migration v4 `speaker_names` (test: a v3 file reads back with no names), names in load, Markdown and prompt; deleted with the meeting (deletion test).
 - [x] Store updates `saveNotes`, `markNotesFailed`, `rename`, `nameSpeaker` (tests), in both stores.
 - [x] Notes writer: Opus 5.5, effort medium, `max_tokens` 16 000, timeout 120 s (T12); refusal or failure → `notesFailed` with its reason, transcript kept; done flags kept for actions whose text is unchanged; started after the final save of a normally stopped meeting.
-- [ ] Detail view: notes with times, checkboxes, open points, « Régénérer », mail, rename, voice naming; renders.
+- [x] Detail view: notes with times, checkboxes, open points, « Régénérer », mail, rename, voice naming; renders.
 States: loading: « Notes en cours… » in the detail view; error: « Notes indisponibles : <raison> » + « Régénérer »; success: the compte rendu (empty sections hidden).
 Verification: `make test`; **Mathis**: the Phase 4 meeting gets notes after « Régénérer »; time to notes read from the `meetings` log (`notes=<ms>`); a decision's time stamp highlights its passage.
 

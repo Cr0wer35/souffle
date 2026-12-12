@@ -6,6 +6,7 @@ import SwiftUI
 struct MeetingRow: View {
     let record: MeetingRecord
     let hovered: Bool
+    let writingNotes: Bool
     let onHover: (Bool) -> Void
     let onOpen: () -> Void
 
@@ -27,7 +28,7 @@ struct MeetingRow: View {
                 if let actions = MeetingLabels.actions(of: record) {
                     MeetingChip(text: actions, icon: "checkmark")
                 }
-                let status = MeetingLabels.status(record.status)
+                let status = MeetingLabels.status(record.status, writingNotes: writingNotes)
                 MeetingChip(text: status.text, style: status.style, icon: record.status == .recording ? "circle.fill" : nil)
                 Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(hovered ? Theme.ink : Theme.muted)

@@ -64,10 +64,12 @@ enum MeetingColors {
 
 /// Ce qu'on dit d'une réunion dans la liste et dans l'en-tête du compte rendu.
 enum MeetingLabels {
-    static func status(_ status: MeetingStatus) -> (text: String, style: MeetingChip.Style) {
-        switch status {
+    /// `writingNotes` : une demande de notes est en cours pour cette réunion.
+    static func status(_ status: MeetingStatus, writingNotes: Bool) -> (text: String, style: MeetingChip.Style) {
+        if writingNotes { return ("Rédaction…", .neutral) }
+        return switch status {
         case .recording: ("En cours", .red)
-        case .transcribed: ("Rédaction…", .neutral)
+        case .transcribed: ("Transcrite", .neutral)
         case .notesReady: ("Compte rendu prêt", .lime)
         case .notesFailed: ("Sans compte rendu", .neutral)
         case .interrupted: ("Interrompue", .amber)

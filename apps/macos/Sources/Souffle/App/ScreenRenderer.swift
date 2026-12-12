@@ -87,8 +87,20 @@ enum ScreenRenderer {
         }
         try render(meetings, "home-meeting-detail")
         try render(meetings, "home-meeting-detail-large", size: large)
-        meetings.transcriptPanelOpen = true
+        // Un clic sur l'heure d'une ligne : le passage est mis en valeur, en panneau dans une fenêtre étroite.
+        meetings.show(passageAt: 61_000)
         try render(meetings, "home-meeting-detail-transcript")
+        try render(meetings, "home-meeting-detail-passage-large", size: large)
+        // Notes en cours, puis en échec, sur une réunion sans compte rendu.
+        let records = MeetingSamples.records()
+        if let pending = records.first(where: { $0.status == .transcribed }) {
+            let writing = MeetingsModel.preview(records, writing: [pending.id])
+            writing.open(pending.id)
+            try render(writing, "home-meeting-notes-writing")
+            let failed = MeetingsModel.preview(records, failures: [pending.id: "Crédit Anthropic épuisé"])
+            failed.open(pending.id)
+            try render(failed, "home-meeting-notes-failed")
+        }
     }
 
     /// La languette d'enregistrement d'une réunion dans ses trois états, sur un fond d'écran neutre, collée à droite.

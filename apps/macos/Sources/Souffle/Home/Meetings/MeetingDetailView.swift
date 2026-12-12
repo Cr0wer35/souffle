@@ -1,12 +1,17 @@
 import SouffleCore
 import SwiftUI
 
-/// Le compte rendu d'une réunion : en-tête (fil « Réunions › », titre, étiquettes), actions, puis le
+/// Le compte rendu d'une réunion : en-tête (fil « Réunions › », titre modifiable, étiquettes), actions, puis le
 /// compte rendu à gauche et la transcription à droite. Sous la largeur confortable, une seule colonne : la
 /// transcription s'ouvre en panneau depuis le bouton « Transcription ».
 struct MeetingDetailView: View {
     /// Largeur du contenu à partir de laquelle les deux colonnes tiennent côte à côte.
     static let twoColumnsWidth: CGFloat = 860
+
+    /// Il y a une transcription à lire, et l'enregistrement est fini.
+    static func canWriteNotes(_ record: MeetingRecord) -> Bool {
+        record.status != .recording && !record.segments.isEmpty
+    }
 
     @Bindable var meetings: MeetingsModel
     let record: MeetingRecord
@@ -24,12 +29,12 @@ struct MeetingDetailView: View {
                 Group {
                     if wide {
                         HStack(alignment: .top, spacing: 28) {
-                            ScrollIfLive { MeetingNotesColumn(record: record).padding(.bottom, 24) }
+                            ScrollIfLive { MeetingNotesColumn(meetings: meetings, record: record).padding(.bottom, 24) }
                                 .frame(maxWidth: .infinity)
                             transcriptColumn.frame(width: proxy.size.width * 0.44)
                         }
                     } else {
-                        ScrollIfLive { MeetingNotesColumn(record: record).padding(.bottom, 24) }
+                        ScrollIfLive { MeetingNotesColumn(meetings: meetings, record: record).padding(.bottom, 24) }
                     }
                 }
                 .reveal(shown, order: 2)
@@ -67,14 +72,32 @@ struct MeetingDetailView: View {
                 MeetingChip(text: MeetingLabels.dateAndTime(record.startedAt))
                 MeetingChip(text: MeetingLabels.duration(of: record))
                 MeetingChip(text: MeetingLabels.voices(of: record))
-                let status = MeetingLabels.status(record.status)
+                let status = MeetingLabels.status(record.status, writingNotes: meetings.notesInProgress.contains(record.id))
                 MeetingChip(text: status.text, style: status.style, icon: record.status == .recording ? "circle.fill" : nil)
             }
         }
     }
 
+    /// Le titre, modifié en place : un clic sur le crayon, Entrée enregistre, Échap annule.
+    @ViewBuilder
     private var title: some View {
-        Text(record.title).headline(30).lineLimit(2)
+        if meetings.titleDraft != nil {
+            TextField("Titre de la réunion", text: Binding(get: { meetings.titleDraft ?? "" }, set: { meetings.titleDraft = $0 }))
+                .textFieldStyle(.plain)
+                .font(AppFont.font(28, .semibold))
+                .onSubmit { Task { await meetings.commitTitle() } }
+                .onExitCommand { meetings.titleDraft = nil }
+        } else {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(record.title).headline(30).lineLimit(2)
+                Button { meetings.titleDraft = record.title } label: {
+                    Image(systemName: "pencil").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)
+                }
+                .buttonStyle(.plain)
+                .help("Renommer")
+                .accessibilityLabel("Renommer la réunion")
+            }
+        }
     }
 
     // MARK: - Actions
@@ -83,6 +106,15 @@ struct MeetingDetailView: View {
         HStack(spacing: 8) {
             Button { meetings.copy(record) } label: { Text("Copier le compte rendu").lineLimit(1).fixedSize() }
                 .buttonStyle(PrimaryButtonStyle(accent: true))
+            if record.notes != nil {
+                Button("Envoyer par mail") { meetings.email(record) }
+                    .buttonStyle(SecondaryButtonStyle())
+            }
+            if record.notes != nil, Self.canWriteNotes(record), !meetings.notesInProgress.contains(record.id) {
+                Button("Régénérer") { Task { await meetings.writeNotes(for: record.id) } }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .help("Réécrire le compte rendu à partir de la transcription")
+            }
             if !wide {
                 Button { meetings.transcriptPanelOpen.toggle() } label: {
                     Label("Transcription", systemImage: "text.bubble")
