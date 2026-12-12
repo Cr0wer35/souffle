@@ -30,6 +30,19 @@
       "remote": "Cr0wer35/souffle",
       "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift",
       "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift"
+    },
+    {
+      "name": "server",
+      "dir": "server",
+      "remote": "Cr0wer35/souffle",
+      "test": "cargo test '{pattern}'",
+      "ci": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && SQLX_OFFLINE=true cargo build --release && cargo test",
+      "sensitive": [
+        "src/auth/**",
+        "src/relay/**",
+        "src/usage/**",
+        "migrations/**"
+      ]
     }
   ]
 }
