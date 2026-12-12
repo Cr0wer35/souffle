@@ -250,6 +250,7 @@ to "validated" or into "Tried and failed".
 - [ ] Turn the Notetaker off: the tab, the call offer and the menu item disappear without a relaunch; Confidentialité still shows « Vos réunions » and « Supprimer toutes les réunions » with the count; a meeting aged past the retention, relaunch with the flag off: it is purged.
 - [ ] « Supprimer toutes les réunions »: the confirmation names the count; afterwards the block disappears (flag off) and `select count(*) from meetings` is 0.
 - [ ] ⌘K with the Notetaker off: no « Réunions » under « Aller à », nor when typing « réu ».
+- [ ] With the « Supprimer toutes les réunions » confirmation open, start a recording from the call card or the menu bar (both must still be clickable), then confirm: the meeting being recorded survives, the row says to wait for its end, and once stopped it is saved normally.
 - [ ] If a macOS 14.4 Mac is at hand: the FTS5 `secure-delete` behaviour of the store holds with that system SQLite (Phase 2 hypothesis).
 
 ## Out of scope
