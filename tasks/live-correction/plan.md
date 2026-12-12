@@ -170,7 +170,7 @@ Interfaces: `CorrectionInserter.apply(_ edit: TextEdit, expected: TextBlock, cur
 - [ ] Arm while shown (lease), disarm on hide.
 - [ ] Accept: re-read the field, require the same paragraph text at the same place, select `edit.utf16Range`, paste `edit.replacement` (transient, previous clipboard restored), set the selection to `cursorAfter`.
 - [ ] A keystroke during the accept cancels it before Cmd+V (`cancelled`); `stale` → nothing changed; `refused` → corrected paragraph copied, panel says « Copié — collez avec ⌘V » for 2 s; Tab replayed or dropped as the machine decides.
-- [ ] Dismissed or ignored paragraph never suggested again until its text changes.
+- [x] Dismissed or ignored paragraph never suggested again until its text changes.
 - [ ] Log: `correction accept app= gesture=tab|option outcome=applied|stale|refused|cancelled tab=replayed|dropped ms=`.
 If select-then-paste misbehaves in an app of the matrix (wrong span, two undo steps, formatting lost outside the span): that app falls back to `refused` (copy + message) through a list in `LiveCorrectionAppRules`, and the result is written here.
 Verification: `make test` passes (machine and diff tables); live matrix in TextEdit, Notes, Mail, Safari (textarea) and Messages: a typo in a paragraph with bold text elsewhere → accept → only the typo changed, bold kept, the cursor where it was, one ⌘Z restores the original, the clipboard holds what it held before; Tab then a letter within 100 ms while the panel is shown → no replacement, the letter in place, no stray Tab; a letter then Tab → no replacement, the Tab in the text; `swift apps/macos/scripts/live-correction/taplist.swift` while a panel is shown and after it hides → Souffle's tap enabled, then disabled.

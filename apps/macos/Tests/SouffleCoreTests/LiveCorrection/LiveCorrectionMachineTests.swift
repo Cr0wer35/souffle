@@ -182,6 +182,21 @@ struct LiveCorrectionMachineTests {
         #expect(other.focusChanged() == [.hide, .disarm])
     }
 
+    @Test("A dismissed paragraph is not asked again until its text changes")
+    func dismissedUntilChanged() {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        _ = machine.dismissGesture()
+        _ = machine.keystroke(at: 3)
+        _ = machine.tick(at: 4)
+        #expect(machine.fieldRead(Self.field(), token: token + 1, at: 4.1).isEmpty)
+        _ = machine.keystroke(at: 5)
+        _ = machine.tick(at: 6)
+        let changed = Self.typed + " Et voilà."
+        let actions = machine.fieldRead(Self.field(changed), token: token + 2, at: 6.1)
+        #expect(actions == [.request(token: token + 2, block: TextBlock(text: changed, utf16Range: 1_008..<(1_008 + changed.utf16.count)))])
+    }
+
     // MARK: acceptation
 
     @Test("showing × accept → disarm, hide, apply the covering edit shifted into the field")
