@@ -36,6 +36,11 @@ public struct SearchExcerpt: Equatable, Sendable {
 public struct SearchHit: Equatable, Sendable {
     public let target: SearchTarget
     public let excerpt: SearchExcerpt
+
+    public init(target: SearchTarget, excerpt: SearchExcerpt) {
+        self.target = target
+        self.excerpt = excerpt
+    }
 }
 
 /// Résultats groupés par nature ; dans chaque groupe, le plus pertinent d'abord (`bm25`). Deux index différents ne
@@ -49,6 +54,12 @@ public struct SearchResults: Equatable, Sendable {
 
     public var isEmpty: Bool {
         dictations.isEmpty && meetings.isEmpty && notes.isEmpty
+    }
+
+    public init(dictations: [SearchHit] = [], meetings: [SearchHit] = [], notes: [SearchHit] = []) {
+        self.dictations = dictations
+        self.meetings = meetings
+        self.notes = notes
     }
 }
 

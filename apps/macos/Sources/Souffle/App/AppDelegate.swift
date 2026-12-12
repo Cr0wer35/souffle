@@ -15,6 +15,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
+    /// La recherche partout. Ouverte après l'historique, qui crée et migre `souffle.db` au lancement.
+    private lazy var palette: PaletteController = {
+        let search = try? SouffleDatabase.search()
+        let model = PaletteModel(history: history) { search }
+        model.onOpen = { [weak self] target in
+            NSApp.activate()
+            self?.homeWindow.open(target)
+        }
+        return PaletteController(model: model)
+    }()
+    private lazy var searchHotKey = GlobalHotKey { [weak self] in self?.palette.toggle() }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
@@ -23,6 +34,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
         Credentials.preload()
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
+
+        let accepted = searchHotKey.register(.stored)
+        homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0) ?? false }, refused: !accepted)
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.start()

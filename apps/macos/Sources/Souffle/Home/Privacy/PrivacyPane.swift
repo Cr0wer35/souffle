@@ -82,7 +82,7 @@ struct PrivacyContent: View {
             }
         )
         return SettingRow(title: "Garder l’historique des dictées",
-                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées.") {
+                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches ⌘K").") {
             Toggle("Garder l’historique des dictées", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
         }
     }
@@ -120,6 +120,12 @@ struct PrivacyContent: View {
         }
     }
 
+    /// Les recherches récentes peuvent contenir des mots dictés : elles partent avec l'historique.
+    private func clearHistory() {
+        model.history.clear()
+        RecentSearches.clear()
+    }
+
     // MARK: - Confirmations
 
     private var promptShown: Binding<Bool> {
@@ -134,10 +140,10 @@ struct PrivacyContent: View {
             Button("Arrêter, garder les \(PrivacyPrompt.dictations(count))") { history.isEnabled = false }
             Button("Arrêter et effacer les \(PrivacyPrompt.dictations(count))", role: .destructive) {
                 history.isEnabled = false
-                history.clear()
+                clearHistory()
             }
         case .clearHistory(let count):
-            Button("Effacer \(PrivacyPrompt.dictations(count))", role: .destructive) { history.clear() }
+            Button("Effacer \(PrivacyPrompt.dictations(count))", role: .destructive) { clearHistory() }
         case .stopTexts(let count):
             Button("Arrêter, garder les textes déjà enregistrés") { history.keepsText = false }
             Button("Arrêter et effacer le texte des \(PrivacyPrompt.dictations(count))", role: .destructive) {

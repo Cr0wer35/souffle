@@ -28,12 +28,25 @@ struct SettingsContent: View {
                                    detail: "Celle que vous maintenez pour parler, dans n’importe quelle app. Les touches ⌥ et ⌘ de gauche gardent leur rôle.") {
                             HStack(spacing: 8) {
                                 ForEach(DictationKey.allCases, id: \.self) { key in
-                                    KeyChoice(key: key, selected: model.dictationKey == key) { model.dictationKey = key }
+                                    KeyChoice(label: key.label, selected: model.dictationKey == key) { model.dictationKey = key }
                                 }
                             }
                         }
                         if model.dictationKey == .fn, model.globeKeyHasAction {
-                            GlobeKeyWarning()
+                            SettingWarning(message: "fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥ droite.",
+                                           button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
+                        }
+                        SettingDivider()
+                        SettingRow(title: "Recherche partout",
+                                   detail: "Ouvre la recherche depuis n’importe quelle app. Tant que Souffle tourne, les autres apps ne reçoivent plus ce raccourci.") {
+                            HStack(spacing: 8) {
+                                ForEach(SearchShortcut.allCases, id: \.self) { shortcut in
+                                    KeyChoice(label: shortcut.label, selected: model.searchShortcut == shortcut) { model.searchShortcut = shortcut }
+                                }
+                            }
+                        }
+                        if model.searchShortcutRefused {
+                            SettingWarning(message: "\(model.searchShortcut.label) est déjà pris par une autre app : la recherche ne s’ouvre pas avec. Choisissez-en un autre.")
                         }
                         SettingDivider()
                         SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
@@ -162,14 +175,15 @@ struct SettingsContent: View {
 
 /// Une touche proposée comme touche de dictée, dessinée en touche de clavier ; la choisie est enfoncée.
 private struct KeyChoice: View {
-    let key: DictationKey
+    let label: String
     let selected: Bool
     let choose: () -> Void
 
     var body: some View {
         Button(action: choose) {
-            Text(key.label)
+            Text(label)
                 .font(AppFont.font(14, .semibold))
+                .lineLimit(1).fixedSize()
                 .foregroundStyle(Theme.ink)
                 .padding(.horizontal, 14)
                 .frame(minWidth: 48)
@@ -184,21 +198,24 @@ private struct KeyChoice: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(key.label)
+        .accessibilityLabel(label)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
-/// fn ouvre aussi un panneau de macOS (emoji, langue) : Souffle ne peut pas l'empêcher, il renvoie au réglage.
-private struct GlobeKeyWarning: View {
+/// Un avertissement sous un réglage, en orange : ce que Souffle ne peut pas régler seul, et où le régler.
+private struct SettingWarning: View {
+    let message: String
+    var button: (title: String, action: () -> Void)?
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Color(hex: 0xC26A00))
-            Text("fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥ droite.")
+            Text(message)
                 .font(AppFont.font(13)).foregroundStyle(Color(hex: 0x8A4B00))
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button("Ouvrir les réglages Clavier", action: MacKeyboardConflicts.openKeyboardSettings)
+            if let button { Button(button.title, action: button.action) }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(hex: 0xFFF4E0)))

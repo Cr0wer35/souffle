@@ -110,20 +110,20 @@ Mathis, 2026-12-12: piste A of the board « Recherche partout » (a card in the 
 and ⌘K as the global shortcut, from any app (Mathis, 2026-12-12: « ⌘+K pour la recherche rapide »). ⌥ Espace is not
 used: it types the French non-breaking space. Known cost: while Souffle runs, ⌘K no longer reaches Slack, browsers,
 Notion or Linear; the presets let the user pick another.
-- [ ] `System/GlobalHotKey`: the shortcut is registered with macOS (`RegisterEventHotKey`), never an event tap. Three
+- [x] `System/GlobalHotKey`: the shortcut is registered with macOS (`RegisterEventHotKey`), never an event tap. Three
   presets in Réglages (⌘K by default, ⇧⌘ Espace, ⌃⌥ Espace); when macOS refuses one (another app holds it),
   Réglages says so and the others stay available.
-- [ ] `Palette/`: a non-activating panel centred on the screen with the mouse; the app you came from stays in front,
+- [x] `Palette/`: a non-activating panel centred on the screen with the mouse; the app you came from stays in front,
   Échap or a click outside closes it. Only ↩ on a result activates Souffle.
-- [ ] Empty: recent searches, then « Aller à » built from the window's tabs. Results: dictations (excerpt with the
+- [x] Empty: recent searches, then « Aller à » built from the window's tabs. Results: dictations (excerpt with the
   found words in lime, app and date), then pages. Nothing found: the mascot and one concrete tip.
-- [ ] ↑↓ choose, ↩ opens (a dictation: History, filter cleared, scrolled to it and highlighted), ⌘↩ copies a
+- [x] ↑↓ choose, ↩ opens (a dictation: History, filter cleared, scrolled to it and highlighted), ⌘↩ copies a
   dictation's text. No hint is shown for a key that does nothing.
 - [ ] Meetings join the results when the Réunions tab exists (Notetaker Phase 5), with ↩ to the passage.
-- [ ] Searches run off the main thread, debounced; an older answer never replaces a newer one.
-- [ ] Recent searches can hold dictated words: « Effacer l'historique » clears them and Confidentialité lists them.
-- [ ] The in-page fields move to ⌘F.
-- [ ] `--render-screens` renders the palette empty, with results, and with nothing found.
+- [x] Searches run off the main thread, debounced; an older answer never replaces a newer one.
+- [x] Recent searches can hold dictated words: « Effacer l'historique » clears them and Confidentialité lists them.
+- [x] The in-page fields move to ⌘F.
+- [x] `--render-screens` renders the palette empty, with results, and with nothing found.
 - [ ] Live, at the end with Mathis: the shortcut from Notes, Safari and a full-screen app; Échap returns to the app.
 
 ## Questions for Mathis
