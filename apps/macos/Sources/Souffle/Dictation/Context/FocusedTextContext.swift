@@ -184,15 +184,11 @@ extension FocusedTextReader {
         return AXUIElementGetPid(element, &pid) == .success ? pid : nil
     }
 
-    /// L'accessibilité refuse souvent une plage vide : la sélection si elle existe, sinon le caractère qui suit le
-    /// curseur, sinon celui qui le précède (curseur en fin de texte).
     private static func caretRect(_ element: AXUIElement, selection: CFRange, length: Int) -> CGRect? {
-        if selection.length > 0 { return bounds(element, selection) }
-        if selection.location < length, let next = bounds(element, CFRange(location: selection.location, length: 1)) {
-            return next
-        }
-        guard selection.location > 0 else { return nil }
-        return bounds(element, CFRange(location: min(selection.location, length) - 1, length: 1))
+        CaretRect.probes(selectionLocation: selection.location, selectionLength: selection.length, textLength: length)
+            .lazy
+            .compactMap { bounds(element, CFRange(location: $0.lowerBound, length: $0.count)) }
+            .first
     }
 
     private static func bounds(_ element: AXUIElement, _ range: CFRange) -> CGRect? {

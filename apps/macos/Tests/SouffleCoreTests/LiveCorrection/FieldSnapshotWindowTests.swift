@@ -50,6 +50,25 @@ struct FieldSnapshotWindowTests {
         #expect(right.textStartUTF16 == 5)
     }
 
+    @Test("A window edge never splits a composed accent or a multi-unit emoji")
+    func composedCharacters() {
+        // « é » écrit e + accent combinant (2 unités), puis un drapeau (4 unités) et une famille ZWJ (8 unités).
+        let value = "ze\u{0301}z🇫🇷z👩‍👩‍👧z"
+        // Bord gauche entre « e » et son accent : la fenêtre recule jusqu'à « e ».
+        let accent = read(value, cursor: 3, window: 1)
+        #expect(accent.text == "e\u{0301}z")
+        #expect(accent.textStartUTF16 == 1)
+        // Bords au milieu du drapeau (unités 4-7) : le drapeau entier.
+        let flag = read(value, cursor: 6, window: 1)
+        #expect(flag.text == "🇫🇷")
+        #expect(flag.textStartUTF16 == 4)
+        // Au milieu de la famille (unités 9-16) : la famille entière.
+        let family = read(value, cursor: 12, window: 2)
+        #expect(family.text == "👩‍👩‍👧")
+        #expect(family.textStartUTF16 == 9)
+        #expect((family.text as NSString).length == 8)
+    }
+
     @Test("A cursor outside the field (missing or stale range) is clamped")
     func clampedCursor() {
         #expect(read("Bonjour", cursor: -1, window: 10).cursorUTF16 == 0)
