@@ -62,7 +62,17 @@ public struct CorrectionSpan: Equatable, Sendable {
     /// un groupe plus large que le diff mot à mot).
     private static func category(from: String, to: String, in described: [CorrectionReply.Change]) -> String? {
         let exact = described.first { $0.from == from && $0.to == to }
-        let wider = described.first { $0.from.contains(from) && $0.to.contains(to) }
+        let wider = described.first { containsWords($0.from, from) && containsWords($0.to, to) }
         return (exact ?? wider)?.category
+    }
+
+    /// `part` se retrouve dans `whole` mot pour mot : « a » n'est pas dans « la ».
+    private static func containsWords(_ whole: String, _ part: String) -> Bool {
+        let wholeTokens = Token.split(whole).map(\.text)
+        let partTokens = Token.split(part).map(\.text)
+        guard !partTokens.isEmpty, partTokens.count <= wholeTokens.count else { return false }
+        return (0...(wholeTokens.count - partTokens.count)).contains { start in
+            wholeTokens[start..<(start + partTokens.count)].elementsEqual(partTokens)
+        }
     }
 }

@@ -36,6 +36,13 @@ struct CorrectionSpanTests {
         #expect(spans.first?.category == "typographie")
     }
 
+    @Test("A short word never borrows the category of a longer one that contains it")
+    func wholeWords() {
+        let described = [CorrectionReply.Change(from: "la", to: "là", category: "homophone")]
+        let spans = CorrectionSpan.spans(of: suggestion("Il a mangé", "Il à mangé", described: described))
+        #expect(spans.map(\.category) == [nil])
+    }
+
     @Test("An insertion is shown on the word before it: « penses » → « penses que »")
     func insertion() {
         let spans = CorrectionSpan.spans(of: suggestion("tu penses je peux", "tu penses que je peux"))
