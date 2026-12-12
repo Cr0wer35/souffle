@@ -188,7 +188,7 @@ final class LiveCorrectionController {
             case .copyFallback(let corrected): copyFallback(corrected)
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
-            case .flash(let ranges): flash(ranges)
+            case .flash(let ranges, let corrected): flash(ranges, in: corrected)
             }
         }
         updateTicking()
@@ -324,9 +324,15 @@ final class LiveCorrectionController {
         let fieldID = anchor?.token == token ? anchor?.fieldID : nil
         Task { [weak self] in
             guard let self else { return }
-            let rects = await underlineRects(for: spans.map(\.range), fieldID: fieldID)
+            let rects = await underlineRects(for: spans.map(\.range), in: suggestion.block, fieldID: fieldID)
             // Cachée entre-temps (frappe, clic, défilement, autre app) : rien à montrer.
             guard showingToken == token else { return }
+            // Autre champ, ou paragraphe changé (un Tab passé avant l'armement) : les plages ne désignent plus les
+            // mêmes mots. Rien n'est montré, la suggestion est abandonnée.
+            guard let rects else {
+                execute(machine.focusChanged())
+                return
+            }
             let screenRects = rects.map { $0.map(Self.screenRect) }
             if screenRects.contains(where: { $0 != nil }) {
                 underlined = Underlined(spans: spans, accessibilityRects: rects)
@@ -340,13 +346,12 @@ final class LiveCorrectionController {
     }
 
     /// Même contrôle que la lecture : l'app au premier plan, prise dans le même tour du thread principal, doit être
-    /// permise ; le champ doit être celui qui a été lu.
-    private func underlineRects(for ranges: [Range<Int>], fieldID: Int?) async -> [CGRect?] {
-        let none = [CGRect?](repeating: nil, count: ranges.count)
+    /// permise ; le champ doit être celui qui a été lu, le paragraphe `expected` toujours là.
+    private func underlineRects(for ranges: [Range<Int>], in expected: TextBlock, fieldID: Int?) async -> [CGRect?]? {
         guard let fieldID, rules.isEnabled(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
-            return none
+            return nil
         }
-        return await FocusedTextReader.underlineRects(for: ranges, fieldID: fieldID)
+        return await FocusedTextReader.underlineRects(for: ranges, in: expected, fieldID: fieldID)
     }
 
     private static func screenRect(_ accessibilityRect: CGRect) -> CGRect {
@@ -368,12 +373,12 @@ final class LiveCorrectionController {
         panel.show(span, at: origin)
     }
 
-    /// Mode sur demande, après le collage : les mots corrigés brillent une seconde, à leur place dans le champ.
-    private func flash(_ ranges: [Range<Int>]) {
+    /// Mode sur demande, après le collage : les mots corrigés brillent une seconde, à leur place dans le champ, si le
+    /// paragraphe corrigé y est encore tel quel.
+    private func flash(_ ranges: [Range<Int>], in corrected: TextBlock) {
         let fieldID = anchor?.fieldID
         Task { [weak self] in
-            guard let self else { return }
-            let rects = await underlineRects(for: ranges, fieldID: fieldID)
+            guard let self, let rects = await underlineRects(for: ranges, in: corrected, fieldID: fieldID) else { return }
             overlay.flash(rects.map { $0.map(Self.screenRect) })
         }
     }
@@ -384,9 +389,11 @@ final class LiveCorrectionController {
         self.gesture = gesture
         let actions = machine.acceptGesture(swallowedAt: swallowedAt)
         let applies = actions.contains { if case .apply = $0 { true } else { false } }
+        let reads = actions.contains { if case .readField = $0 { true } else { false } }
         execute(actions)
-        // Rien à appliquer : le geste est journalisé quand même, avec le sort du Tab.
-        if !applies {
+        // Rien à appliquer : le geste est journalisé quand même, avec le sort du Tab ; sauf le déclenchement sur
+        // demande, qui n'accepte rien (son acceptation est journalisée à l'application).
+        if !applies, !reads {
             logAccept(gesture: gesture, bundleID: nil, outcome: "none",
                       tabReplayed: actions.contains(.replayAcceptKey), startedAt: Self.now)
         }
@@ -429,7 +436,11 @@ final class LiveCorrectionController {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(corrected, forType: .string)
-        panel.flash(Self.copiedNotice, for: Self.noticeDuration)
+        // Près du curseur lu : en « Discrète » ou sur demande, aucune carte n'a forcément été montrée avant.
+        let size = panel.size(forNotice: Self.copiedNotice)
+        let origin = GhostPlacement.origin(panelSize: size, caret: anchor?.caret, element: anchor?.element,
+                                           screens: Self.screens)
+        panel.flash(Self.copiedNotice, at: origin, for: Self.noticeDuration)
     }
 
     // MARK: - Échecs de suite

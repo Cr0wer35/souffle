@@ -60,10 +60,16 @@ final class SuggestionPanel {
         present(content(for: span), at: origin)
     }
 
-    /// Un court avis là où était la dernière suggestion, le temps de `duration`, sauf si autre chose le remplace.
-    func flash(_ message: String, for duration: Duration) {
-        let margin = SuggestionView.shadowMargin
-        present(.notice(message), at: CGPoint(x: panel.frame.minX + margin, y: panel.frame.minY + margin))
+    /// Taille de l'avis, sans la marge de son ombre.
+    func size(forNotice message: String) -> CGSize {
+        let size = measure(.notice(message))
+        let margin = 2 * SuggestionView.shadowMargin
+        return CGSize(width: size.width - margin, height: size.height - margin)
+    }
+
+    /// Un court avis à `origin` (coin bas gauche de la carte), le temps de `duration`, sauf si autre chose le remplace.
+    func flash(_ message: String, at origin: CGPoint, for duration: Duration) {
+        present(.notice(message), at: origin)
         noticeCount += 1
         let notice = noticeCount
         Task { @MainActor [weak self] in
@@ -107,10 +113,4 @@ final class SuggestionPanel {
     private func content(for span: CorrectionSpan) -> SuggestionView.Content {
         .change(from: span.from, to: span.to, category: span.category, hint: acceptHint)
     }
-}
-
-/// Un panneau sans bord peut parfois devenir clé ; celui-ci jamais.
-final class NonKeyPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
-    override var canBecomeMain: Bool { false }
 }

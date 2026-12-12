@@ -173,16 +173,19 @@ extension FocusedTextReader {
     }
 
     /// Où souligner chaque plage (UTF-16, absolue dans le champ), en coordonnées d'accessibilité, avec les mêmes
-    /// contrôles que `readField`. nil pour une plage que l'accessibilité ne sait pas placer sur une ligne ; tout nil
-    /// si le champ focalisé n'est plus celui lu (`fieldID`) ou si le budget est dépassé.
+    /// contrôles que `readField`, dans la même lecture que la vérification du paragraphe. nil pour le tout si le champ
+    /// focalisé n'est plus celui lu (`fieldID`), si `expected` n'y est plus tel quel (les plages ne désignent plus
+    /// les mêmes mots) ou si le budget est dépassé ; nil pour une plage que l'accessibilité ne sait pas placer sur
+    /// une ligne.
     @MainActor
-    static func underlineRects(for ranges: [Range<Int>], fieldID: Int,
-                               budget: Duration = .milliseconds(300)) async -> [CGRect?] {
-        let none = [CGRect?](repeating: nil, count: ranges.count)
-        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return none }
+    static func underlineRects(for ranges: [Range<Int>], in expected: TextBlock, fieldID: Int,
+                               budget: Duration = .milliseconds(300)) async -> [CGRect?]? {
+        guard AXIsProcessTrusted(), let app = NSWorkspace.shared.frontmostApplication else { return nil }
         let pid = app.processIdentifier
-        return await race(budget: budget, fallback: none) { () -> [CGRect?] in
-            guard let field = readableField(pid: pid), Int(bitPattern: CFHash(field.element)) == fieldID else { return none }
+        let bundleID = app.bundleIdentifier
+        return await race(budget: budget, fallback: nil) { () -> [CGRect?]? in
+            guard let field = readableField(pid: pid), Int(bitPattern: CFHash(field.element)) == fieldID,
+                  expected.isUnchanged(in: field.snapshot(bundleID: bundleID, window: 2000)) else { return nil }
             let length = (field.value as NSString).length
             return ranges.map { range in
                 guard !range.isEmpty, range.upperBound <= length else { return nil }

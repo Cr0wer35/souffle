@@ -197,16 +197,21 @@ Structure: core `CorrectionMode` (the four modes, `discreet` by default; `automa
 `CorrectionSpan` (what is underlined, the category per span, the hover hit test, the underline rectangle rules),
 `CorrectionGesture` (the passive key: never the dictation key), `CorrectionReply.changes`, the machine taking a mode;
 `apps/macos/Sources/Souffle/LiveCorrection/Underline/UnderlineOverlay.swift` (transparent, click-through, never-key
-panel above the field: dotted lime underlines, the one-second lime flash),
+panel above the field: dotted lime underlines, the one-second lime flash), `.../Underline/UnderlineView.swift` (what
+the overlay draws, also used by the render), `.../LiveCorrection/NonKeyPanel.swift` (shared by the card and the
+overlay),
 `.../Underline/UnderlineHover.swift` (mouse position polled every 50 ms and a passive scroll-wheel monitor, both only
 while underlines show); `SuggestionView.Content.change` (the short hover card); `FocusedTextReader.underlineRects`
 (AX bounds per range, through the same guarded read as `readField`); `Preferences.liveCorrectionMode` (one global mode,
-`discreet` by default, until Phase 5's per-app modes). `Underline/` depends on `SouffleCore` and the design system only.
+`discreet` by default, until Phase 5's per-app modes). `Underline/` depends on `SouffleCore`, the design system and
+`NonKeyPanel` only.
 Interfaces: `CorrectionMode(storedValue:)`, `.default`; `LiveCorrectionMachine(timing:mode:)`, `.shown(token:at:)`
-(arms the tap once something is on screen), `Action.flash(ranges:)`; `CorrectionSpan.spans(of: Suggestion)`,
-`.index(at: CGPoint, in: [CGRect?])`, `.underlineRect(span:firstCharacter:)`; `CorrectionGesture.for(dictationKey:)`
+(arms the tap once something is on screen), `CorrectionSpan.spans(of: Suggestion)`,
+`.index(at: CGPoint, in: [CGRect?])`, `.underlineRect(span:firstCharacter:)`,
+`.screenRect(fromAccessibility:primaryScreenHeight:)`; `Action.flash(ranges:in:)` (the corrected paragraph to check); `CorrectionGesture.for(dictationKey:)`
 with `keyCode`, `label`, `isDown(modifierRawValue:)`; `FocusedTextReader.underlineRects(for ranges: [Range<Int>],
-fieldID: Int) async -> [CGRect?]` (nil per range AX cannot place, all nil if the focused field changed);
+in expected: TextBlock, fieldID: Int) async -> [CGRect?]?` (nil if the focused field changed, the paragraph is no
+longer there as read, or over budget: nothing is shown; nil per range AX cannot place on one line);
 `UnderlineOverlay.show(_ rects: [CGRect?])`, `.flash(_ rects: [CGRect?])`, `.hide()`;
 `UnderlineHover(onHover: (Int?) -> Void, onScroll: () -> Void)` with `start(rects:)`, `stop()`.
 - [x] `SouffleCore/LiveCorrection/CorrectionMode`: `onDemand` | `discreet` | `suggestion` | `automatic`, the machine's

@@ -204,8 +204,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func updateKeyTapMenuItem() {
+        // Tab coupée, la touche de correction (jamais celle de la dictée) est le seul geste : la ligne la nomme.
+        let gesture = CorrectionGesture.for(dictationKey: Preferences.dictationKey)
         keyTapMenuItem?.title = acceptTap == nil
-            ? "Touche Tab coupée — réactiver"
+            ? "Touche Tab coupée, \(gesture.label) pour corriger — réactiver"
             : "Couper la touche Tab de la correction en direct"
         liveCorrection?.acceptTap = acceptTap
     }
@@ -239,5 +241,6 @@ extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
+        updateKeyTapMenuItem()
     }
 }

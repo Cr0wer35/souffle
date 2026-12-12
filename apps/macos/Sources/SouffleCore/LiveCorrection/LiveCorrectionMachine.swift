@@ -47,8 +47,9 @@ public struct LiveCorrectionMachine: Sendable {
         case copyFallback(String)
         /// Le Tab avalé n'a rien accepté : le rendre à l'app.
         case replayAcceptKey
-        /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant.
-        case flash(ranges: [Range<Int>])
+        /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
+        /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
+        case flash(ranges: [Range<Int>], in: TextBlock)
     }
 
     enum State: Equatable {
@@ -214,7 +215,10 @@ public struct LiveCorrectionMachine: Sendable {
             settle(suggestion.corrected)
             guard !mode.readsAfterPause else { return [] }
             let start = suggestion.block.utf16Range.lowerBound
-            return [.flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) })]
+            let corrected = TextBlock(text: suggestion.corrected,
+                                      utf16Range: start..<(start + suggestion.corrected.utf16.count))
+            return [.flash(ranges: suggestion.diff.highlights.map { ($0.lowerBound + start)..<($0.upperBound + start) },
+                           in: corrected)]
         case .refused:
             settle(suggestion.block.text)
             return [.copyFallback(suggestion.corrected)] + replay
