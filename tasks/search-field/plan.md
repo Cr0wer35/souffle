@@ -17,4 +17,4 @@ Commande K. Et pareil pour l'historique : il faudra avoir une sorte d'harmonie e
 ## Verification
 
 - [x] `make build`; `--render-screens`: History shows the field with the ⌘K keycap.
-- [ ] Mathis, live: ⌘K in the History tab focuses the field; typing filters and shows the count; Esc clears, Esc again leaves.
+- [x] Mathis, live (2026-12-12): ⌘K in the History tab focuses the field; typing filters and shows the count; Esc clears, Esc again leaves.
