@@ -88,10 +88,18 @@ struct DictationSession {
         gate.open()
     }
 
-    /// Fin de la parole : plus de micro. L'audio retenu ne part pas encore (voir `sendRemainingAudio`).
-    mutating func stopCapture() {
-        audio.stop()
+    /// Le micro reste ouvert un court instant après le relâchement : on relâche souvent la touche pendant la
+    /// dernière syllabe, qui serait sinon coupée (« la 20- »).
+    static let releaseTail: Duration = .milliseconds(200)
+
+    /// Touche relâchée : l'heure compte pour les mesures de latence.
+    mutating func markReleased() {
         timeline.markReleased()
+    }
+
+    /// Fin de la parole : plus de micro. L'audio retenu ne part pas encore (voir `sendRemainingAudio`).
+    func stopMicrophone() {
+        audio.stop()
     }
 
     /// Envoie l'audio retenu et clôt le flux. À n'appeler qu'une fois le champ vérifié non sécurisé.
