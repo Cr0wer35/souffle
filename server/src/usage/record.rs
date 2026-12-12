@@ -1,10 +1,8 @@
 //! One `usage_events` row per relayed call. Never a text, a prompt or an audio: the table has no column for them.
 
 use serde::Deserialize;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
-
-use super::quota::Refusal;
 
 /// A transcription socket, as the app asks for it. Each one has its own daily allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -51,20 +49,10 @@ impl Status {
     }
 }
 
-impl From<&Refusal> for Status {
-    fn from(refusal: &Refusal) -> Self {
-        match refusal {
-            Refusal::TrialOver => Self::TrialOver,
-            Refusal::DailyLimitReached { .. } => Self::DailyLimitReached,
-            Refusal::TooManyActiveMeetings => Self::RateLimited,
-        }
-    }
-}
-
 /// A transcription token handed out (or refused, then without `seconds_allowed`). Its id is the `token_id` the app
 /// reports against.
 pub async fn transcription_token(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     account_id: Uuid,
     stream: Stream,
     seconds_allowed: Option<i32>,
@@ -77,8 +65,20 @@ pub async fn transcription_token(
         seconds_allowed,
         status.as_str()
     )
-    .fetch_one(pool)
+    .fetch_one(conn)
     .await
+}
+
+/// A token reserved, then refused by the provider: it stops counting.
+pub async fn token_not_minted(pool: &PgPool, token_id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE usage_events SET status = $2 WHERE id = $1",
+        token_id,
+        Status::UpstreamUnavailable.as_str()
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// `Kept` also when an earlier report already counted: the first one wins, the app need not care.

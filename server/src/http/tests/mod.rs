@@ -122,6 +122,15 @@ impl Api {
         headers: &[(&str, &str)],
         body: Option<Value>,
     ) -> Answer {
+        let mut request = self.request(method, path, session, body);
+        for (name, value) in headers {
+            let name = axum::http::HeaderName::try_from(*name).unwrap();
+            request.headers_mut().insert(name, value.parse().unwrap());
+        }
+        self.send(request).await
+    }
+
+    fn request(&self, method: Method, path: &str, session: Option<&str>, body: Option<Value>) -> Request<Body> {
         let mut request = Request::builder()
             .method(method)
             .uri(path)
@@ -129,16 +138,19 @@ impl Api {
         if let Some(session) = session {
             request = request.header("authorization", format!("Bearer {session}"));
         }
-        for (name, value) in headers {
-            request = request.header(*name, *value);
-        }
         let request = match body {
             Some(body) => request
                 .header("content-type", "application/json")
                 .body(Body::from(body.to_string())),
             None => request.body(Body::empty()),
         };
-        self.send(request.unwrap()).await
+        request.unwrap()
+    }
+
+    /// For requests sent at once from several tasks.
+    fn send_owned(&self, request: Request<Body>) -> impl Future<Output = StatusCode> + Send + 'static {
+        let router = self.router.clone();
+        async move { router.oneshot(request).await.unwrap().status() }
     }
 
     async fn send(&self, request: Request<Body>) -> Answer {

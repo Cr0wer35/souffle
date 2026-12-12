@@ -238,7 +238,8 @@ Out of scope: payment screens.
 Services: server, macos
 Sensitive: yes
 Structure: `server/src/usage/quota.rs` (pure: allowance from plan, trial end and the day's usage), checked by the
-relay before minting or forwarding. macos: trial banner in Accueil, trial state in Réglages › Compte, an « Essai
+relay before minting or forwarding; `server/src/usage/today.rs` (today's usage, Europe/Paris day, read by Postgres),
+`server/src/usage/tests/`, `server/src/auth/tests/sessions.rs`, `server/src/http/tests/quota.rs`. macos: trial banner in Accueil, trial state in Réglages › Compte, an « Essai
 terminé » sheet.
 Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}, limits}`; relay answers
 `{code: trial_over}` or `{code: daily_limit_reached, resets_at}`; plans in the database: `trial`, `expired`, `paid` (set by

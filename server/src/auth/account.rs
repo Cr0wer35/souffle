@@ -1,7 +1,7 @@
 //! Accounts: created on the first successful sign-in, deleted on request (RGPD).
 
 use serde::Serialize;
-use sqlx::{PgConnection, PgPool};
+use sqlx::{PgConnection, PgExecutor, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -43,13 +43,24 @@ pub async fn find_or_create(conn: &mut PgConnection, email: &str) -> Result<Acco
     .await
 }
 
-pub async fn find(pool: &PgPool, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
+pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
         "SELECT id, email, trial_ends_at, plan FROM accounts WHERE id = $1",
         id
     )
-    .fetch_optional(pool)
+    .fetch_optional(executor)
+    .await
+}
+
+/// The account, locked until the end of the transaction: two quota decisions for one account never overlap.
+pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
+    sqlx::query_as!(
+        Account,
+        "SELECT id, email, trial_ends_at, plan FROM accounts WHERE id = $1 FOR UPDATE",
+        id
+    )
+    .fetch_optional(conn)
     .await
 }
 

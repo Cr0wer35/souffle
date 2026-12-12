@@ -140,7 +140,7 @@ async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<
         .await?
         .ok_or(AuthError::SignedOut)?;
     let now = OffsetDateTime::now_utc();
-    let today = today::read(&state.pool, account.id, now).await?;
+    let today = today::read(&mut *state.pool.acquire().await?, account.id, now).await?;
     let access = Access::of(&account.plan, account.trial_ends_at);
     let usage = quota::summary(access, &today, &state.quotas, now);
     Ok(Json(Me { account, usage }))

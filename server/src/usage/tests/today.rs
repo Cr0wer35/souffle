@@ -55,7 +55,9 @@ async fn the_day_starts_at_midnight_in_paris_in_winter(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-01-15 22:59 UTC), Some(100))).await;
     insert(&pool, id, dictation(datetime!(2026-01-15 23:30 UTC), Some(40))).await;
 
-    let today = today::read(&pool, id, datetime!(2026-01-16 08:00 UTC)).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-01-16 08:00 UTC))
+        .await
+        .unwrap();
 
     assert_eq!(today.dictation_seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-01-16 23:00 UTC));
@@ -68,7 +70,9 @@ async fn the_day_starts_at_midnight_in_paris_in_summer(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-06-30 21:30 UTC), Some(100))).await;
     insert(&pool, id, dictation(datetime!(2026-06-30 22:30 UTC), Some(40))).await;
 
-    let today = today::read(&pool, id, datetime!(2026-07-01 21:30 UTC)).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-07-01 21:30 UTC))
+        .await
+        .unwrap();
 
     assert_eq!(today.dictation_seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-07-01 22:00 UTC));
@@ -82,7 +86,7 @@ async fn an_unreported_token_counts_in_full(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-12-12 09:59 UTC), None)).await;
     insert(&pool, id, dictation(datetime!(2026-12-12 09:00 UTC), Some(30))).await;
 
-    let today = today::read(&pool, id, now).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
     assert_eq!(today.dictation_seconds, 600 + 600 + 30);
     assert_eq!(today.transcription_tokens, 3);
@@ -109,7 +113,7 @@ async fn refusals_and_failures_are_not_counted(pool: PgPool) {
         .await;
     }
 
-    let today = today::read(&pool, id, now).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
     assert_eq!(today.dictation_seconds, 0);
     assert_eq!(today.transcription_tokens, 0);
@@ -150,7 +154,7 @@ async fn meeting_streams_and_active_meeting_tokens(pool: PgPool) {
     // Une réunion de la veille terminée depuis longtemps : plus active.
     insert(&pool, id, meeting("meeting_mic", datetime!(2026-12-11 12:00 UTC), None)).await;
 
-    let today = today::read(&pool, id, now).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
     assert_eq!(today.meeting_mic_seconds, 1800 + 4 * 3600);
     assert_eq!(today.meeting_system_seconds, 4 * 3600);
@@ -171,7 +175,9 @@ async fn text_is_priced_per_model(pool: PgPool) {
     .await
     .unwrap();
 
-    let today = today::read(&pool, id, datetime!(2026-12-12 10:00 UTC)).await.unwrap();
+    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-12-12 10:00 UTC))
+        .await
+        .unwrap();
 
     assert_eq!(today.text_microdollars, 600 + 24_000);
     assert_eq!(today.transcription_tokens, 0, "messages are not transcription tokens");

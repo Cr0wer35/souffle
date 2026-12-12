@@ -105,7 +105,8 @@ pub fn transcription_seconds(
     }
 }
 
-/// One call may overshoot the budget by its own cost; the next one is refused.
+/// Checked before each call, not reserved: calls running at the same time all pass while the day's cost is under
+/// the budget, so the overshoot is their number times the cost of one call.
 pub fn messages(access: Access, today: &Today, limits: &Limits, now: OffsetDateTime) -> Result<(), Refusal> {
     if access.limited(now)? && today.text_microdollars >= limits.text_microdollars {
         return Err(Refusal::DailyLimitReached {

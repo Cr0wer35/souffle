@@ -168,3 +168,23 @@ async fn a_session_unused_for_90_days_is_signed_out(pool: PgPool) {
     assert_eq!(me.status, StatusCode::UNAUTHORIZED);
     assert_eq!(me.body["code"], "signed_out");
 }
+
+#[sqlx::test]
+async fn tokens_asked_for_at_once_never_exceed_the_day(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+
+    let mut asks = tokio::task::JoinSet::new();
+    for _ in 0..10 {
+        let request = api.request(Method::POST, "/v1/transcription/token", Some(&session), dictation());
+        asks.spawn(api.send_owned(request));
+    }
+    asks.join_all().await;
+
+    let reserved: i64 =
+        sqlx::query_scalar("SELECT COALESCE(SUM(seconds_allowed), 0) FROM usage_events WHERE status = 'ok'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(reserved <= 3600, "{reserved} s handed out for a 3600 s day");
+}

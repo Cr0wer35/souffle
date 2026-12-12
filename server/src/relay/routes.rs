@@ -8,6 +8,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -18,7 +19,7 @@ use super::elevenlabs::TOKEN_LIFETIME;
 use super::error::RelayError;
 use crate::auth::account;
 use crate::auth::session::SignedIn;
-use crate::usage::quota::{self, Access, Today};
+use crate::usage::quota::{self, Access, Refusal, Today};
 use crate::usage::record::{self, MessagesUsage, Report, Status, Stream};
 use crate::usage::today;
 
@@ -58,42 +59,72 @@ async fn transcription_token(
     payload: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Result<Json<TokenAnswer>, RelayError> {
     let Json(TokenRequest { purpose: stream }) = payload?;
-    let account_id = signed_in.account_id;
     let now = OffsetDateTime::now_utc();
-    let (access, today) = standing(&state, account_id, now).await?;
-    let allowed = quota::transcription_seconds(access, &today, &state.quotas, stream, socket_cap(stream), now);
-    let max_seconds = match allowed {
-        Ok(seconds) => seconds,
-        Err(refusal) => {
-            record::transcription_token(&state.pool, account_id, stream, None, Status::from(&refusal)).await?;
-            return Err(RelayError::Refused(refusal));
+    let (token_id, max_seconds) = reserve(&state, signed_in.account_id, stream, now).await?;
+    // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
+    let token = match state.elevenlabs.mint_realtime_token(max_seconds).await {
+        Ok(token) => token,
+        Err(failure) => {
+            record::token_not_minted(&state.pool, token_id).await?;
+            return Err(RelayError::UpstreamUnavailable(failure));
         }
     };
-    // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
-    let minted = state.elevenlabs.mint_realtime_token(max_seconds).await;
-    let status = if minted.is_ok() {
-        Status::Ok
-    } else {
-        Status::UpstreamUnavailable
-    };
-    let seconds_allowed = i32::try_from(max_seconds).expect("caps fit in i32");
-    let token_id = record::transcription_token(&state.pool, account_id, stream, Some(seconds_allowed), status).await?;
     Ok(Json(TokenAnswer {
         token_id,
-        token: minted.map_err(RelayError::UpstreamUnavailable)?,
+        token,
         expires_at: now + TOKEN_LIFETIME,
         max_seconds,
     }))
 }
 
+/// Decides and records the token's seconds in one transaction, the account locked: requests sent at once are
+/// decided one after the other and cannot hand out more than the day.
+async fn reserve(
+    state: &RelayState,
+    account_id: Uuid,
+    stream: Stream,
+    now: OffsetDateTime,
+) -> Result<(Uuid, u32), RelayError> {
+    let mut tx = state.pool.begin().await?;
+    let (access, today) = standing(&mut tx, account_id, now, Lock::ForUpdate).await?;
+    let decision = quota::transcription_seconds(access, &today, &state.quotas, stream, socket_cap(stream), now);
+    let (seconds_allowed, status) = match &decision {
+        Ok(seconds) => (Some(i32::try_from(*seconds).expect("caps fit in i32")), Status::Ok),
+        Err(refusal) => (None, refusal_status(refusal)),
+    };
+    let token_id = record::transcription_token(&mut tx, account_id, stream, seconds_allowed, status).await?;
+    tx.commit().await?;
+    decision.map(|seconds| (token_id, seconds)).map_err(RelayError::Refused)
+}
+
+enum Lock {
+    ForUpdate,
+    None,
+}
+
 /// The plan and today's usage of the account, read before any provider call.
-async fn standing(state: &RelayState, account_id: Uuid, now: OffsetDateTime) -> Result<(Access, Today), RelayError> {
+async fn standing(
+    conn: &mut PgConnection,
+    account_id: Uuid,
+    now: OffsetDateTime,
+    lock: Lock,
+) -> Result<(Access, Today), RelayError> {
+    let account = match lock {
+        Lock::ForUpdate => account::find_for_update(conn, account_id).await?,
+        Lock::None => account::find(&mut *conn, account_id).await?,
+    };
     // La session vient d'être lue et part avec le compte : un compte absent ici est une erreur interne.
-    let account = account::find(&state.pool, account_id)
-        .await?
-        .ok_or(sqlx::Error::RowNotFound)?;
-    let today = today::read(&state.pool, account_id, now).await?;
+    let account = account.ok_or(sqlx::Error::RowNotFound)?;
+    let today = today::read(conn, account_id, now).await?;
     Ok((Access::of(&account.plan, account.trial_ends_at), today))
+}
+
+fn refusal_status(refusal: &Refusal) -> Status {
+    match refusal {
+        Refusal::TrialOver => Status::TrialOver,
+        Refusal::DailyLimitReached { .. } => Status::DailyLimitReached,
+        Refusal::TooManyActiveMeetings => Status::RateLimited,
+    }
 }
 
 #[derive(Deserialize)]
@@ -147,9 +178,9 @@ async fn messages(
         }
     };
     let now = OffsetDateTime::now_utc();
-    let (access, today) = standing(&state, account_id, now).await?;
+    let (access, today) = standing(&mut *state.pool.acquire().await?, account_id, now, Lock::None).await?;
     if let Err(refusal) = quota::messages(access, &today, &state.quotas, now) {
-        let status = Status::from(&refusal);
+        let status = refusal_status(&refusal);
         record_messages(
             &state,
             account_id,

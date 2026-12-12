@@ -1,7 +1,7 @@
 //! Today's usage of one account, read from `usage_events`. The day is the Europe/Paris calendar day: Postgres
 //! converts with its own time zone database, summer and winter time included.
 
-use sqlx::PgPool;
+use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -9,7 +9,7 @@ use super::quota::{self, Today};
 
 /// Counted: rows with status `ok`; an unreported token counts in full (`seconds_allowed`) until its seconds are
 /// reported, so tokens minted in parallel cannot exceed the day.
-pub async fn read(pool: &PgPool, account_id: Uuid, now: OffsetDateTime) -> Result<Today, sqlx::Error> {
+pub async fn read(conn: &mut PgConnection, account_id: Uuid, now: OffsetDateTime) -> Result<Today, sqlx::Error> {
     let day = sqlx::query!(
         r#"WITH bounds AS (
                SELECT date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') AS local_midnight
@@ -33,22 +33,22 @@ pub async fn read(pool: &PgPool, account_id: Uuid, now: OffsetDateTime) -> Resul
         account_id,
         now
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *conn)
     .await?;
     Ok(Today {
         dictation_seconds: clamp_u32(day.dictation),
         meeting_mic_seconds: clamp_u32(day.meeting_mic),
         meeting_system_seconds: clamp_u32(day.meeting_system),
-        text_microdollars: text_cost(pool, account_id, day.day_start, day.resets_at).await?,
+        text_microdollars: text_cost(conn, account_id, day.day_start, day.resets_at).await?,
         transcription_tokens: clamp_u32(day.tokens),
-        active_meeting_tokens: active_meeting_tokens(pool, account_id, now).await?,
+        active_meeting_tokens: active_meeting_tokens(conn, account_id, now).await?,
         resets_at: day.resets_at,
     })
 }
 
 /// Text spent today at each model's price (the model that answered, as recorded).
 async fn text_cost(
-    pool: &PgPool,
+    conn: &mut PgConnection,
     account_id: Uuid,
     day_start: OffsetDateTime,
     resets_at: OffsetDateTime,
@@ -63,7 +63,7 @@ async fn text_cost(
         day_start,
         resets_at
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *conn)
     .await?;
     let cost = per_model.iter().map(|row| {
         let input = u64::try_from(row.input).unwrap_or(0);
@@ -75,7 +75,11 @@ async fn text_cost(
 
 /// Meeting tokens not reported yet whose socket may still be open: minted less than 15 minutes (the token's
 /// life) plus its allowed length ago. Not tied to the day: a meeting may run past midnight.
-async fn active_meeting_tokens(pool: &PgPool, account_id: Uuid, now: OffsetDateTime) -> Result<u32, sqlx::Error> {
+async fn active_meeting_tokens(
+    conn: &mut PgConnection,
+    account_id: Uuid,
+    now: OffsetDateTime,
+) -> Result<u32, sqlx::Error> {
     let count = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!" FROM usage_events
            WHERE account_id = $1 AND status = 'ok' AND kind IN ('meeting_mic', 'meeting_system')
@@ -84,7 +88,7 @@ async fn active_meeting_tokens(pool: &PgPool, account_id: Uuid, now: OffsetDateT
         account_id,
         now
     )
-    .fetch_one(pool)
+    .fetch_one(&mut *conn)
     .await?;
     Ok(clamp_u32(count))
 }
