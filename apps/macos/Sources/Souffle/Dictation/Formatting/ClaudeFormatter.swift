@@ -1,8 +1,7 @@
 import Foundation
-import os
 import SouffleCore
 
-/// Met en forme la transcription brute avec Claude (API Messages, HTTP direct : pas de SDK Swift officiel).
+/// Met en forme la transcription brute avec Claude (API Messages, par `AnthropicMessagesClient`).
 struct ClaudeFormatter: Sendable {
     let apiKey: String
     let model: FormattingModel
@@ -35,55 +34,10 @@ struct ClaudeFormatter: Sendable {
         [style.instruction, tone?.instruction].compactMap { $0 }.joined(separator: " ")
     }
 
-    /// L'API a refusé une requête sans réflexion : on ne la coupe plus jusqu'au prochain lancement.
-    private static let thinkingCannotBeDisabled = OSAllocatedUnfairLock(initialState: false)
-
     /// Envoie la requête ; renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
     private func send(system: String, userMessage: String) async throws -> String? {
-        let disablesThinking = model.allowsDisablingThinking && !Self.thinkingCannotBeDisabled.withLock { $0 }
-        do {
-            return try await send(system: system, userMessage: userMessage, disablesThinking: disablesThinking)
-        } catch let error as FormattingError where disablesThinking && error.mentionsThinking {
-            // Filet de sécurité : un réglage refusé par l'API ne doit jamais bloquer la dictée.
-            Log.dictation.error("Thinking cannot be disabled for this model, retrying with it")
-            Self.thinkingCannotBeDisabled.withLock { $0 = true }
-            return try await send(system: system, userMessage: userMessage, disablesThinking: false)
-        }
-    }
-
-    private func send(system: String, userMessage: String, disablesThinking: Bool) async throws -> String? {
-        guard !apiKey.isEmpty else { throw FormattingError.missingAPIKey }
-
-        var request = URLRequest(url: AnthropicRequest.url)
-        request.httpMethod = "POST"
-        request.timeoutInterval = 30
-        for (field, value) in AnthropicRequest.headers(apiKey: apiKey, model: model) {
-            request.setValue(value, forHTTPHeaderField: field)
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: AnthropicRequest.body(
-            system: system, userMessage: userMessage, model: model, maxTokens: 8000, disablesThinking: disablesThinking
-        ))
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
-
-        guard status == 200 else {
-            let message = (object["error"] as? [String: Any])?["message"] as? String ?? ""
-            Log.dictation.error("Formatting failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
-            throw FormattingError(status: status, message: message)
-        }
-        if object["stop_reason"] as? String == "refusal" {
-            Log.dictation.notice("Claude declined the request")
-            return nil
-        }
-        let blocks = object["content"] as? [[String: Any]] ?? []
-        let text = blocks
-            .filter { $0["type"] as? String == "text" }
-            .compactMap { $0["text"] as? String }
-            .joined()
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
+        try await AnthropicMessagesClient(apiKey: apiKey, log: Log.dictation)
+            .send(system: system, user: userMessage, model: model, maxTokens: 8000, timeout: 30)
     }
 
     private func userMessage(transcript: String, context: FocusedTextContext, style: String,

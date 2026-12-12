@@ -20,13 +20,25 @@ public enum AnthropicRequest {
         return headers
     }
 
+    /// Effort de réflexion demandé au modèle.
+    public enum Effort: String, Sendable {
+        /// Réécrire une dictée : court et rapide.
+        case low
+        /// Rédiger les notes d'une réunion.
+        case medium
+    }
+
     /// `disablesThinking` : à n'envoyer qu'aux modèles qui l'acceptent (`FormattingModel.allowsDisablingThinking`).
+    /// `outputSchema` : schéma JSON imposé à la réponse (sortie structurée), placé dans `output_config.format`.
     public static func body(system: String, userMessage: String, model: FormattingModel, maxTokens: Int,
-                            disablesThinking: Bool) -> [String: Any] {
+                            disablesThinking: Bool, effort: Effort = .low,
+                            outputSchema: [String: Any]? = nil) -> [String: Any] {
+        var outputConfig: [String: Any] = ["effort": effort.rawValue]
+        if let outputSchema { outputConfig["format"] = ["type": "json_schema", "schema": outputSchema] }
         var body: [String: Any] = [
             "model": model.rawValue,
             "max_tokens": maxTokens,
-            "output_config": ["effort": "low"],
+            "output_config": outputConfig,
             "system": system,
             "messages": [["role": "user", "content": userMessage]],
         ]
