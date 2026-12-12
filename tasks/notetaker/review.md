@@ -1,0 +1,22 @@
+# Review: notetaker
+
+## Review of 2026-12-12
+
+Reviewer: s:reviewer (Opus), fresh context, diff `origin/main...feature/notetaker-settings` (102 files, 6557 lines, phases 1 to 8).
+
+### FINDINGS
+
+- [critical] `MeetingRecorder.swift:134-139` (with `MeetingDetailView.swift:125`, `PrivacyPane.swift:117-120`): the recorder's final write upserts the meeting, so a meeting deleted during recording, or by « Supprimer toutes les réunions » in the ≤ 10 s closing window, is re-inserted whole (segments, FTS) and its transcript is then sent to Anthropic for notes. The confirmation had promised it could not be recovered.
+- [major] `PaletteModel.swift:119,135` (cause: `.meetings` in `Tab.allCases`): with the Notetaker off, ⌘K offers « Réunions » and ↩ opens an empty pane.
+- [major] `MeetingRecorder.swift:317-321` + `SQLiteMeetingStore` upsert: a title renamed during recording is overwritten by the default title at close, then replaced by Claude's.
+- [major] `StoredMeetings.swift:49-57, 97-108`: « Supprimer toutes les réunions » and the retention purge fail silently (log only); the purge stops at the first failing delete until 24 h later. Same class as 298bb27 for dictations.
+- [major] `MeetingRecorder.swift:133-138`: « Réunion enregistrée » shows before the final write; a failed final write leaves the meeting `recording` with no message.
+
+### UNVERIFIED
+- No `quality` section in `.claude/socle.json`: duplicate detection by hand only.
+- SwiftUI render views and Core Audio capture skimmed only; capture is proven by the live probe.
+- Live hypotheses (Souffle excluded from the tap, `Privacy_AudioCapture` anchor, FTS5 secure-delete on macOS 14.4) cannot be read from code.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
