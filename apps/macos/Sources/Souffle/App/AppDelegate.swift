@@ -142,7 +142,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if enabled, notetaker == nil {
             notetaker = Notetaker(openStore: { [unowned self] in try self.openMeetingStore() }, statusItem: statusItem,
                                   openSettings: { [weak self] in self?.openSettings() },
-                                  openMeeting: { [weak self] id in self?.homeWindow.openMeeting(id) })
+                                  openMeeting: { [weak self] id in self?.homeWindow.openMeeting(id) },
+                                  recordingClosed: { [weak self] in Task { await self?.storedMeetings.refresh() } })
             storedMeetings.keepPurging()
         } else if !enabled, let notetaker {
             notetaker.shutDown()

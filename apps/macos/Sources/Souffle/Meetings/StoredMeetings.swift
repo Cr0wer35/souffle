@@ -8,7 +8,8 @@ import SouffleCore
 @Observable
 final class StoredMeetings {
     /// Réunions terminées : ce que « Supprimer toutes les réunions » efface (jamais une réunion en cours).
-    private(set) var count = 0
+    private(set) var finishedIDs: Set<UUID> = []
+    var count: Int { finishedIDs.count }
     /// La dernière suppression qui a échoué, montrée dans Confidentialité jusqu'à ce qu'une suivante réussisse.
     private(set) var failure: Failure?
     /// Ce qu'un raccourcissement de la durée supprimerait, en attente de confirmation (Réglages).
@@ -55,7 +56,7 @@ final class StoredMeetings {
     /// Pour le rendu des écrans en image : un nombre posé, sans fichier.
     static func preview(count: Int, failure: Failure? = nil) -> StoredMeetings {
         let stored = StoredMeetings(openStore: { InMemoryMeetingStore() }, notetakerOn: { false })
-        stored.count = count
+        stored.finishedIDs = Set((0..<count).map { _ in UUID() })
         stored.failure = failure
         return stored
     }
@@ -76,16 +77,20 @@ final class StoredMeetings {
 
     func refresh() async {
         do {
-            count = try await openStore().list().filter { $0.status != .recording }.count
+            finishedIDs = Set(try await openStore().list().filter { $0.status != .recording }.map(\.id))
         } catch {
             Log.meetings.error("Meeting store unreadable: \(error.localizedDescription, privacy: .public)")
         }
     }
 
     /// « Supprimer toutes les réunions » (Confidentialité), après confirmation.
-    func deleteAll() async {
+    /// Efface les réunions comptées dans la confirmation, rien d'autre ; un écart (une réunion déjà partie) se journalise.
+    func deleteAll(_ ids: Set<UUID>) async {
         do {
-            try await openStore().deleteAll()
+            let deleted = try await openStore().deleteAll(ids)
+            if deleted != ids.count {
+                Log.meetings.notice("Delete all: \(ids.count, privacy: .public) counted, \(deleted, privacy: .public) deleted")
+            }
             failure = nil
         } catch {
             Log.meetings.error("Deleting all meetings failed: \(error.localizedDescription, privacy: .public)")

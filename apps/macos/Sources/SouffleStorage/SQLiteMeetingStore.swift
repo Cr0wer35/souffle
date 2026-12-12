@@ -124,18 +124,29 @@ public actor SQLiteMeetingStore: MeetingStore {
         if deleted { try connection.checkpointTruncate() }
     }
 
-    public func deleteAll() throws {
-        // Une réunion qu'on enregistre reste : son écriture finale l'attend.
+    public func markInterrupted(_ id: UUID) throws {
+        try connection.run("UPDATE meetings SET status = ?, updated_at_ms = ? WHERE id = ? AND status = ?",
+                           [MeetingStatus.interrupted.rawValue, StorageFormat.milliseconds(Date()), StorageFormat.key(id),
+                            MeetingStatus.recording.rawValue])
+    }
+
+    public func deleteAll(_ ids: Set<UUID>) throws -> Int {
+        let now = StorageFormat.milliseconds(Date())
         let recording = MeetingStatus.recording.rawValue
-        try connection.transaction {
-            try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) SELECT id, ? FROM meetings WHERE status <> ?",
-                               [StorageFormat.milliseconds(Date()), recording])
-            for table in Self.contentTables {
-                try connection.run("DELETE FROM \(table) WHERE meeting_id IN (SELECT id FROM meetings WHERE status <> ?)", [recording])
+        let deleted = try connection.transaction {
+            var deleted = 0
+            for key in ids.map(StorageFormat.key) {
+                // Une réunion qu'on enregistre reste : son écriture finale l'attend.
+                try connection.run("DELETE FROM meetings WHERE id = ? AND status <> ?", [key, recording])
+                guard connection.changes == 1 else { continue }
+                try removeContent(of: key, tables: Self.contentTables)
+                try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) VALUES (?, ?)", [key, now])
+                deleted += 1
             }
-            try connection.run("DELETE FROM meetings WHERE status <> ?", [recording])
+            return deleted
         }
-        try connection.checkpointTruncate()
+        if deleted > 0 { try connection.checkpointTruncate() }
+        return deleted
     }
 
     public func rename(_ id: UUID, to title: String) throws {

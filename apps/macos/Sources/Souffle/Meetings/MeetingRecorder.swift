@@ -31,6 +31,8 @@ final class MeetingRecorder {
     private var starting: ActiveMeeting?
     /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
     private var closingIDs: Set<UUID> = []
+    /// Fins à montrer après celle en cours (`announce`).
+    private var queuedEnds: [RecordingEnd] = []
 
     private static let appendInterval = 5
     private static let finishedVisibleFor: Duration = .seconds(3)
@@ -42,17 +44,20 @@ final class MeetingRecorder {
     private let makeStore: () throws -> any MeetingStore
     private let makeTranscriber: () -> any MeetingTranscriber
     private let requestNotes: (UUID) -> Void
+    private let closed: () -> Void
     private var machine = RecorderMachine()
     private var active: ActiveMeeting?
     private var ticker: Task<Void, Never>?
 
     /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `requestNotes` :
     /// une réunion arrêtée normalement est écrite entière ; ses notes peuvent commencer.
+    /// `closed` : une réunion vient d'être fermée, quelle qu'en soit l'issue (les réunions gardées ont changé).
     init(makeStore: @escaping () throws -> any MeetingStore, makeTranscriber: @escaping () -> any MeetingTranscriber,
-         requestNotes: @escaping (UUID) -> Void) {
+         requestNotes: @escaping (UUID) -> Void, closed: @escaping () -> Void) {
         self.makeStore = makeStore
         self.makeTranscriber = makeTranscriber
         self.requestNotes = requestNotes
+        self.closed = closed
     }
 
     var isRecording: Bool { machine.isRecording }
@@ -72,24 +77,24 @@ final class MeetingRecorder {
             store = try makeStore()
         } catch {
             Log.meetings.error("Meeting store unavailable: \(error.localizedDescription, privacy: .public)")
-            show(.notSaved)
+            announce(.notSaved)
             return
         }
         let now = Self.now
         let meeting = ActiveMeeting(store: store, platform: platform, startUptime: now)
         starting = meeting
         Task {
-            let created = await RecordingStart.begin(meeting.record(status: .recording), in: store) {
-                meeting.created = true
-                active = meeting
-                recordedSeconds = 0
-                perform(machine.handle(.start(platform: platform, at: now)))
+            do {
+                try await RecordingStart.begin(meeting.record(status: .recording), in: store) {
+                    active = meeting
+                    recordedSeconds = 0
+                    perform(machine.handle(.start(platform: platform, at: now)))
+                }
+            } catch {
+                Log.meetings.error("Meeting creation failed, nothing captured: \(error.localizedDescription, privacy: .public)")
+                announce(.notSaved)
             }
             starting = nil
-            if !created {
-                Log.meetings.error("Meeting creation failed; nothing captured")
-                show(.notSaved)
-            }
         }
     }
 
@@ -150,10 +155,11 @@ final class MeetingRecorder {
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))
             let close = RecordingClose(status: meetingStatus, failureReason: meeting.failureReason,
-                                       wantsNotes: meeting.wantsNotes, created: meeting.created, write: write)
+                                       wantsNotes: meeting.wantsNotes, write: write)
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps, final write \(String(describing: write), privacy: .public)")
             guard let self else { return }
             closingIDs.remove(meeting.id)
+            closed()
             if close.requestsNotes { requestNotes(meeting.id) }
             end(close.end)
         }
@@ -165,16 +171,33 @@ final class MeetingRecorder {
         show(end)
     }
 
-    /// Une réunion supprimée ne montre rien ; les autres fins restent quelques secondes.
+    /// Une fin qui n'est pas celle de la réunion qui se ferme (une création ratée) attend que celle-ci soit montrée :
+    /// jamais l'une par-dessus l'autre.
+    private func announce(_ end: RecordingEnd) {
+        switch status {
+        case .saving, .finished: queuedEnds.append(end)
+        case .idle, .recording, .reconnecting, .paused: show(end)
+        }
+    }
+
+    /// Une réunion supprimée ne montre rien ; les autres fins restent quelques secondes, puis la suivante en attente.
     private func show(_ end: RecordingEnd) {
         guard end != .deleted else {
-            status = .idle
+            showNextOrIdle()
             return
         }
         status = .finished(end)
         Task {
             try? await Task.sleep(for: Self.finishedVisibleFor)
-            if status == .finished(end) { status = .idle }
+            if status == .finished(end) { showNextOrIdle() }
+        }
+    }
+
+    private func showNextOrIdle() {
+        if queuedEnds.isEmpty {
+            status = .idle
+        } else {
+            show(queuedEnds.removeFirst())
         }
     }
 
@@ -327,8 +350,6 @@ private final class ActiveMeeting {
     var failureReason: String?
     /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
     var wantsNotes = false
-    /// Créée sur disque au départ : à la fermeture, une réunion absente n'est une suppression que dans ce cas.
-    var created = false
     private var gapsCollected = 0
     private var closingSpans: [CaptureSpan] = []
     private let store: any MeetingStore
@@ -386,6 +407,12 @@ private final class ActiveMeeting {
             return .meetingGone
         } catch {
             Log.meetings.error("Final meeting write failed: \(error.localizedDescription, privacy: .public)")
+            // Sans attendre le prochain lancement : comptée, purgeable et supprimable comme les autres.
+            do {
+                try await store.markInterrupted(record.id)
+            } catch {
+                Log.meetings.error("Marking the meeting interrupted failed: \(error.localizedDescription, privacy: .public)")
+            }
             return .failed
         }
     }

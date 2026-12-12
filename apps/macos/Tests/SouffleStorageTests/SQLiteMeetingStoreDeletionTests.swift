@@ -69,7 +69,7 @@ struct SQLiteMeetingStoreDeletionTests {
             try await store.nameSpeaker(0, of: secret.id, as: "vxnamemark")
             try await store.save(Meetings.record("Autre", hoursAgo: 2, text: "autre chose"))
             for marker in Self.markers { #expect(try database.contains(marker), "\(marker) written before the delete") }
-            try await store.deleteAll()
+            #expect(try await store.deleteAll(Set(try await store.list().map(\.id))) == 2)
             for marker in Self.markers { #expect(try database.contains(marker) == false, "\(marker) readable before closing") }
         }
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)
@@ -141,13 +141,45 @@ struct SQLiteMeetingStoreDeletionTests {
         try await store.save(recording)
         try await store.append([TranscriptSegment(source: .microphone, startMs: 2_000, endMs: 3_000, text: "suite")],
                                gaps: [], to: recording.id)
-        try await store.deleteAll()
+        #expect(try await store.deleteAll([finished.id, recording.id]) == 1)
 
         #expect(try await store.list().map(\.id) == [recording.id])
         #expect(try await store.load(recording.id)?.segments.count == 2)
         #expect(try await store.search("toujours").map(\.id) == [recording.id])
         for marker in ["zxtitlemark", "wxnotesmark"] { #expect(try database.contains(marker) == false, "\(marker) still readable") }
         #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
+    }
+
+    /// Le nombre annoncé est celui effacé : une réunion terminée après la confirmation n'est pas emportée.
+    @Test func deletingEverythingErasesOnlyTheCountedMeetings() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let counted = Self.secret()
+        let endedSince = Meetings.record("Finie depuis", hoursAgo: 0.2, text: "pas comptée")
+        try await store.save(counted)
+        try await store.save(endedSince)
+        #expect(try await store.deleteAll([counted.id]) == 1)
+        #expect(try await store.list().map(\.id) == [endedSince.id])
+        #expect(try await store.search("comptee").map(\.id) == [endedSince.id])
+        for marker in ["zxtitlemark", "wxnotesmark"] { #expect(try database.contains(marker) == false, "\(marker) still readable") }
+        #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
+    }
+
+    /// Une écriture finale ratée (autre qu'une suppression) : la réunion passe en « interrompue » tout de suite, et
+    /// redevient comptée, purgeable et supprimable ; une réunion terminée n'est pas touchée.
+    @Test func aFailedFinalWriteMarksOnlyThatRecordingInterrupted() async throws {
+        let database = try TemporaryDatabase()
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let failed = Meetings.record("Ratée", hoursAgo: 1, status: .recording)
+        let other = Meetings.record("En cours", hoursAgo: 0.1, status: .recording)
+        let done = Meetings.record("Finie", hoursAgo: 2, status: .notesReady)
+        for record in [failed, other, done] { try await store.save(record) }
+        try await store.markInterrupted(failed.id)
+        try await store.markInterrupted(done.id)
+        #expect(try await store.load(failed.id)?.status == .interrupted)
+        #expect(try await store.load(other.id)?.status == .recording)
+        #expect(try await store.load(done.id)?.status == .notesReady)
+        #expect(try await store.deleteAll([failed.id, other.id, done.id]) == 2)
     }
 
     @Test func deletingAnUnknownMeetingRecordsNothing() async throws {

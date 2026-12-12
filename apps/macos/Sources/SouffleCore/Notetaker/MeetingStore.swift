@@ -16,13 +16,17 @@ public protocol MeetingStore: Sendable {
     func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws
     /// Au lancement : les réunions restées « en cours » passent en « interrompue ». Renvoie leur nombre.
     func markInterruptedRecordings() async throws -> Int
+    /// L'écriture finale d'un enregistrement a échoué : la réunion, encore « en cours », passe en « interrompue » tout
+    /// de suite (comptée, purgeable, supprimable). Sans effet sur une réunion terminée.
+    func markInterrupted(_ id: UUID) async throws
     /// Réunions dont le titre, la transcription ou les notes contiennent la requête (casse et accents ignorés).
     func search(_ query: String) async throws -> [MeetingSummary]
     /// Supprime pour de bon : rien de la réunion ne doit rester lisible.
     func delete(_ id: UUID) async throws
-    /// Toutes les réunions sauf celles qu'on enregistre (statut `recording`) : la garde tient même si l'interface
-    /// se trompe.
-    func deleteAll() async throws
+    /// « Supprimer toutes les réunions » : exactement celles comptées dans la confirmation (`ids`), jamais une réunion
+    /// qu'on enregistre (statut `recording`), même si l'interface se trompe. Renvoie le nombre supprimé.
+    @discardableResult
+    func deleteAll(_ ids: Set<UUID>) async throws -> Int
 
     // Modifications ciblées : chacune ne réécrit que ce qu'elle change, jamais la transcription.
     func rename(_ id: UUID, to title: String) async throws
@@ -91,8 +95,15 @@ public actor InMemoryMeetingStore: MeetingStore {
         records[id] = nil
     }
 
-    public func deleteAll() {
-        records = records.filter { $0.value.status == .recording }
+    public func deleteAll(_ ids: Set<UUID>) -> Int {
+        let doomed = ids.filter { records[$0].map { $0.status != .recording } ?? false }
+        doomed.forEach { records[$0] = nil }
+        return doomed.count
+    }
+
+    public func markInterrupted(_ id: UUID) {
+        guard records[id]?.status == .recording else { return }
+        records[id]?.status = .interrupted
     }
 
     public func rename(_ id: UUID, to title: String) throws {

@@ -9,7 +9,8 @@ enum PrivacyPrompt: Identifiable, Equatable {
     /// Ne plus garder le texte alors que des textes sont gardés : garder les anciens, ou les effacer.
     case stopTexts(count: Int)
     case resetProgress
-    case deleteMeetings(count: Int)
+    /// Les réunions comptées au clic : exactement celles que la confirmation efface.
+    case deleteMeetings(ids: Set<UUID>)
 
     var id: String {
         switch self {
@@ -27,7 +28,7 @@ enum PrivacyPrompt: Identifiable, Equatable {
         case .clearHistory(let count): "Effacer \(Self.dictations(count)) ?"
         case .stopTexts: "Ne plus garder le texte des dictées ?"
         case .resetProgress: "Remettre la progression à zéro ?"
-        case .deleteMeetings(let count): "Supprimer \(Self.meetings(count)) ?"
+        case .deleteMeetings(let ids): "Supprimer \(Self.meetings(ids.count)) ?"
         }
     }
 

@@ -21,8 +21,10 @@ final class Notetaker {
     private var running = true
 
     /// `openStore` : toujours après `HistoryStore`, qui crée et migre `souffle.db` au lancement.
+    /// `recordingClosed` : une réunion enregistrée vient d'être fermée (les réunions gardées ont changé).
     init(openStore: @escaping () throws -> any MeetingStore, statusItem: NSStatusItem?,
-         openSettings: @escaping () -> Void, openMeeting: @escaping (UUID) -> Void) {
+         openSettings: @escaping () -> Void, openMeeting: @escaping (UUID) -> Void,
+         recordingClosed: @escaping () -> Void) {
         self.openStore = openStore
         self.openSettings = openSettings
         self.openMeeting = openMeeting
@@ -37,7 +39,7 @@ final class Notetaker {
             ScribeLiveSession(apiKey: Credentials.get(.transcription) ?? "",
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
-        }, requestNotes: { requestNotes($0) })
+        }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         requestNotes = { [weak self] id in Task { await self?.writeNotes(afterRecording: id) } }
 

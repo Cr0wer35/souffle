@@ -75,15 +75,37 @@ struct MeetingStoreTests {
         try await store.delete(first.id)
         #expect(try await store.load(first.id) == nil)
         #expect(try await store.list().count == 1)
-        try await store.deleteAll()
+        try await store.deleteAll(Set(try await store.list().map(\.id)))
         #expect(try await store.list().isEmpty)
     }
 
     @Test func deleteAllSparesARecordingInProgress() async throws {
         let recording = meeting("En cours", hoursAgo: 0, status: .recording)
-        let store = InMemoryMeetingStore([recording, meeting("Finie", hoursAgo: 2)])
-        try await store.deleteAll()
+        let finished = meeting("Finie", hoursAgo: 2)
+        let store = InMemoryMeetingStore([recording, finished])
+        #expect(try await store.deleteAll([recording.id, finished.id]) == 1)
         #expect(try await store.list().map(\.id) == [recording.id])
+    }
+
+    /// Ce qui est effacé est ce qui a été compté : une réunion terminée après la confirmation reste.
+    @Test func deleteAllErasesOnlyTheCountedMeetings() async throws {
+        let counted = [meeting("A", hoursAgo: 3), meeting("B", hoursAgo: 2)]
+        let endedSince = meeting("Finie depuis", hoursAgo: 1)
+        let store = InMemoryMeetingStore(counted + [endedSince])
+        #expect(try await store.deleteAll(Set(counted.map(\.id))) == 2)
+        #expect(try await store.list().map(\.id) == [endedSince.id])
+    }
+
+    @Test func aFailedFinalWriteMarksOnlyThatRecordingInterrupted() async throws {
+        let failed = meeting("Ratée", hoursAgo: 1, status: .recording)
+        let other = meeting("En cours", hoursAgo: 0, status: .recording)
+        let done = meeting("Finie", hoursAgo: 2, status: .notesReady)
+        let store = InMemoryMeetingStore([failed, other, done])
+        try await store.markInterrupted(failed.id)
+        try await store.markInterrupted(done.id)
+        #expect(try await store.load(failed.id)?.status == .interrupted)
+        #expect(try await store.load(other.id)?.status == .recording)
+        #expect(try await store.load(done.id)?.status == .notesReady)
     }
 }
 

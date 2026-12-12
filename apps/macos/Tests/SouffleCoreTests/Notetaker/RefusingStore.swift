@@ -33,7 +33,8 @@ actor RefusingStore: MeetingStore {
     }
     func markInterruptedRecordings() async throws -> Int { try await inner.markInterruptedRecordings() }
     func search(_ query: String) async throws -> [MeetingSummary] { try await inner.search(query) }
-    func deleteAll() async throws { try await inner.deleteAll() }
+    func deleteAll(_ ids: Set<UUID>) async throws -> Int { try await inner.deleteAll(ids) }
+    func markInterrupted(_ id: UUID) async throws { try await inner.markInterrupted(id) }
     func rename(_ id: UUID, to title: String) async throws { try await inner.rename(id, to: title) }
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws {
         try await inner.nameSpeaker(speakerIndex, of: id, as: name)

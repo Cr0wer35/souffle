@@ -118,7 +118,14 @@ struct PrivacyContent: View {
                    detail: model.meetings?.isRecording == true
                        ? "Possible une fois l’enregistrement en cours arrêté."
                        : "\(PrivacyPrompt.meetings(count)) gardées sur ce Mac. Vos dictées ne sont pas touchées.") {
-            Button("Supprimer…") { model.privacyPrompt = .deleteMeetings(count: count) }
+            Button("Supprimer…") {
+                // Recompté au clic : une réunion a pu se terminer depuis l'affichage.
+                Task {
+                    await model.storedMeetings.refresh()
+                    let ids = model.storedMeetings.finishedIDs
+                    if !ids.isEmpty { model.privacyPrompt = .deleteMeetings(ids: ids) }
+                }
+            }
                 .foregroundStyle(.red)
                 .disabled(count == 0 || model.meetings?.isRecording == true)
         }
@@ -194,12 +201,12 @@ struct PrivacyContent: View {
             }
         case .resetProgress:
             Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
-        case .deleteMeetings(let count):
-            Button("Supprimer \(PrivacyPrompt.meetings(count))", role: .destructive) {
+        case .deleteMeetings(let ids):
+            Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {
                 // Un enregistrement a pu commencer pendant la question : la ligne dit alors d'attendre sa fin. Le
                 // stockage, lui, n'efface jamais une réunion en cours.
                 guard model.meetings?.isRecording != true else { return }
-                Task { await model.storedMeetings.deleteAll() }
+                Task { await model.storedMeetings.deleteAll(ids) }
             }
         }
         Button("Annuler", role: .cancel) {}
