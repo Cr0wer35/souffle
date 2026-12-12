@@ -38,3 +38,23 @@ Reviewer: s:reviewer (Opus), fresh context. First-review findings: resurrection 
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-12 (third pass, after 0c94ded..ad2ce56)
+
+Reviewer: s:reviewer (Opus), fresh context. Second-pass findings all closed: capture starts only after the meeting row is written; the dialog re-checks recordings and storage spares `recording` rows; one end enum. The narrowed test loses no coverage.
+
+### FINDINGS
+
+- [major] `StoredMeetings.swift:79` + `PrivacyPane.swift:15,109,120`: the meeting count is refreshed only when the pane appears and after a deletion; stopping a recording while the pane is open leaves « Supprimer 3 réunions » announced while 4 are erased.
+- [minor] `ActiveMeeting.created` is always true when read; the `.meetingGone → .notSaved` branch is unreachable and its test covers no production state.
+- [minor] `MeetingRecorder.swift:89-92`: a failed creation shows `.notSaved` over a meeting still closing, whose own result is then never shown.
+- [minor] `RecordingStart.begin` drops the error cause from the log.
+- [minor] A final write that fails (other than `notFound`) leaves the row `recording` until next launch: spared by deleteAll and the purge, left out of the count.
+
+### UNVERIFIED
+- Call card and menu bar clickable under the SwiftUI dialog: live only.
+- Launch-time Task ordering (marking interrupted vs first refresh/purge): FIFO in practice, not guaranteed.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
