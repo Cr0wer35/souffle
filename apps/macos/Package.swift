@@ -12,9 +12,11 @@ let package = Package(
     targets: [
         // Logique pure, sans AppKit : testable.
         .target(name: "SouffleCore", path: "Sources/SouffleCore"),
+        // Stockage des réunions sur disque (SQLite du système, sans dépendance) : séparé pour tester la suppression.
+        .target(name: "SouffleStorage", dependencies: ["SouffleCore"], path: "Sources/SouffleStorage"),
         .executableTarget(
             name: "Souffle",
-            dependencies: ["SouffleCore", .product(name: "Lottie", package: "lottie-spm")],
+            dependencies: ["SouffleCore", "SouffleStorage", .product(name: "Lottie", package: "lottie-spm")],
             path: "Sources/Souffle",
             linkerSettings: [
                 .linkedFramework("Carbon"),
@@ -23,5 +25,6 @@ let package = Package(
             ]
         ),
         .testTarget(name: "SouffleCoreTests", dependencies: ["SouffleCore"], path: "Tests/SouffleCoreTests"),
+        .testTarget(name: "SouffleStorageTests", dependencies: ["SouffleStorage", "SouffleCore"], path: "Tests/SouffleStorageTests"),
     ]
 )
