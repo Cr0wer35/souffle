@@ -36,6 +36,18 @@ enum ScreenRenderer {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
+        try renderSuggestions(to: directory)
+    }
+
+    /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation.
+    private static func renderSuggestions(to directory: URL) throws {
+        let typed = "Bon ben la je suis en train de bossé sur le projet, j’ai fini la partie front et je m’occupe des test demain."
+        let corrected = "Bon ben là je suis en train de bosser sur le projet, j’ai fini la partie front et je m’occupe des tests demain."
+        let diff = CorrectionDiff(original: typed, corrected: corrected)
+        for (hint, name) in [(SuggestionView.AcceptHint.tab, "tab"), (.rightOption, "right-option")] {
+            try write(SuggestionView(corrected: corrected, highlights: diff.highlights, hint: hint),
+                      name: "live-correction-suggestion-\(name)", to: directory, width: SuggestionView.maxWidth)
+        }
     }
 
     private static func sampleRecords() -> [DictationRecord] {
@@ -54,8 +66,10 @@ enum ScreenRenderer {
         }
     }
 
-    private static func write<V: View>(_ view: V, name: String, to directory: URL) throws {
+    /// `width` : largeur proposée, pour un texte qui revient à la ligne comme dans son panneau.
+    private static func write<V: View>(_ view: V, name: String, to directory: URL, width: CGFloat? = nil) throws {
         let renderer = ImageRenderer(content: view.environment(\.rendersStillAnimations, true))
+        renderer.proposedSize = ProposedViewSize(width: width, height: nil)
         renderer.scale = 2
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
               let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
