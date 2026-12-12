@@ -86,3 +86,33 @@ struct RetentionPolicyTests {
         #expect(RetentionPolicy(days: 1).expired([summary(daysAgo: 5, status: .recording)], now: now).isEmpty)
     }
 }
+
+/// Les mêmes règles que le stockage SQLite pour les modifications ciblées.
+@Suite("InMemoryMeetingStore updates")
+struct InMemoryMeetingStoreUpdateTests {
+    private let record = MeetingRecord(startedAt: Date(timeIntervalSince1970: 0), title: "Point", status: .transcribed,
+                                       segments: [TranscriptSegment(source: .system, speakerIndex: 0, startMs: 0, endMs: 1, text: "bonjour")])
+
+    @Test func namesSurviveSavesAndAreSearched() async throws {
+        let store = InMemoryMeetingStore([record])
+        try await store.nameSpeaker(0, of: record.id, as: " Claire ")
+        try await store.save(record)
+        #expect(try await store.load(record.id)?.speakerNames == [0: "Claire"])
+        #expect(try await store.search("claire").map(\.id) == [record.id])
+        try await store.nameSpeaker(0, of: record.id, as: "")
+        #expect(try await store.load(record.id)?.speakerNames == [:])
+    }
+
+    @Test func notesRenameAndFailure() async throws {
+        let store = InMemoryMeetingStore([record])
+        let notes = MeetingNotes(title: "T", summary: "S")
+        try await store.saveNotes(notes, for: record.id)
+        try await store.rename(record.id, to: "Nouveau")
+        try await store.markNotesFailed(record.id)
+        let loaded = try #require(try await store.load(record.id))
+        #expect(loaded.title == "Nouveau")
+        #expect(loaded.notes == notes)
+        #expect(loaded.status == .notesFailed)
+        await #expect(throws: MeetingStoreError.notFound(record.id)) { try await InMemoryMeetingStore().rename(record.id, to: "x") }
+    }
+}

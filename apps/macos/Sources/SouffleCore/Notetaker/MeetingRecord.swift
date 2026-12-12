@@ -23,10 +23,12 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
     public var segments: [TranscriptSegment]
     public var gaps: [TranscriptGap]
     public var notes: MeetingNotes?
+    /// Noms donnés aux voix du son du Mac, par numéro de voix (`speakerIndex`) : valent pour toute la réunion.
+    public var speakerNames: [Int: String]
 
     public init(id: UUID = UUID(), startedAt: Date, endedAt: Date? = nil, platform: CallPlatform? = nil,
                 title: String, status: MeetingStatus = .recording, segments: [TranscriptSegment] = [],
-                gaps: [TranscriptGap] = [], notes: MeetingNotes? = nil) {
+                gaps: [TranscriptGap] = [], notes: MeetingNotes? = nil, speakerNames: [Int: String] = [:]) {
         self.id = id
         self.startedAt = startedAt
         self.endedAt = endedAt
@@ -36,6 +38,7 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
         self.segments = segments
         self.gaps = gaps
         self.notes = notes
+        self.speakerNames = speakerNames
     }
 
     public var wordCount: Int {

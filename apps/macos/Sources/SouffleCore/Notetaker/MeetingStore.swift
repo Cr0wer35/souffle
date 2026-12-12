@@ -6,7 +6,7 @@ public protocol MeetingStore: Sendable {
     /// Les réunions, les plus récentes d'abord, sans leur transcription.
     func list() async throws -> [MeetingSummary]
     func load(_ id: UUID) async throws -> MeetingRecord?
-    /// Crée la réunion ou la remplace entièrement.
+    /// Crée la réunion ou la remplace entièrement, sauf les noms des voix : seul `nameSpeaker` les change.
     func save(_ record: MeetingRecord) async throws
     /// Ajoute des segments et des trous pendant l'enregistrement : un plantage ne perd que les dernières secondes.
     func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws
@@ -17,6 +17,15 @@ public protocol MeetingStore: Sendable {
     /// Supprime pour de bon : rien de la réunion ne doit rester lisible.
     func delete(_ id: UUID) async throws
     func deleteAll() async throws
+
+    // Modifications ciblées : chacune ne réécrit que ce qu'elle change, jamais la transcription.
+    func rename(_ id: UUID, to title: String) async throws
+    /// Nomme une voix du son du Mac pour toute la réunion ; un nom vide la renomme « Voix n ».
+    func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
+    /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt ».
+    func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
+    /// Les notes n'ont pas pu être écrites ; celles d'avant, s'il y en a, restent.
+    func markNotesFailed(_ id: UUID) async throws
 }
 
 public enum MeetingStoreError: Error, Equatable {
@@ -40,7 +49,9 @@ public actor InMemoryMeetingStore: MeetingStore {
     }
 
     public func save(_ record: MeetingRecord) {
-        records[record.id] = record
+        var saved = record
+        saved.speakerNames = records[record.id]?.speakerNames ?? [:]
+        records[record.id] = saved
     }
 
     public func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) throws {
@@ -69,6 +80,32 @@ public actor InMemoryMeetingStore: MeetingStore {
         records.removeAll()
     }
 
+    public func rename(_ id: UUID, to title: String) throws {
+        try update(id) { $0.title = title }
+    }
+
+    public func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try update(id) { $0.speakerNames[speakerIndex] = trimmed.isEmpty ? nil : trimmed }
+    }
+
+    public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
+        try update(id) {
+            $0.notes = notes
+            $0.status = .notesReady
+        }
+    }
+
+    public func markNotesFailed(_ id: UUID) throws {
+        try update(id) { $0.status = .notesFailed }
+    }
+
+    private func update(_ id: UUID, _ change: (inout MeetingRecord) -> Void) throws {
+        guard var record = records[id] else { throw MeetingStoreError.notFound(id) }
+        change(&record)
+        records[id] = record
+    }
+
     private static func newestFirst(_ records: some Sequence<MeetingRecord>) -> [MeetingSummary] {
         records.sorted { $0.startedAt > $1.startedAt }.map(MeetingSummary.init)
     }
@@ -78,7 +115,7 @@ public actor InMemoryMeetingStore: MeetingStore {
 public enum MeetingSearch {
     /// Textes où chercher : titre, transcription, notes.
     public static func texts(of record: MeetingRecord) -> [String] {
-        var texts = [record.title] + record.segments.map(\.text)
+        var texts = [record.title] + record.segments.map(\.text) + record.speakerNames.values.sorted()
         if let notes = record.notes {
             texts += [notes.title, notes.summary] + notes.decisions + notes.actions.map(\.text)
         }

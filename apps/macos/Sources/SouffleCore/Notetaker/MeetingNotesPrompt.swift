@@ -10,9 +10,11 @@ public struct NotesRequest: Equatable, Sendable {
 
 /// Construit la demande de notes envoyée à Claude à la fin d'une réunion.
 public enum MeetingNotesPrompt {
-    public static func make(turns: [SpeakerTurn], platform: CallPlatform?, startedAt: Date,
+    /// `names` : les voix déjà nommées par l'utilisateur, montrées sous leur nom.
+    public static func make(turns: [SpeakerTurn], names: [Int: String] = [:], platform: CallPlatform?, startedAt: Date,
                             languageCode: String?) -> NotesRequest {
-        let transcript = turns.map { "[\(MeetingClock.label($0.startMs))] \($0.label): \($0.text)" }.joined(separator: "\n")
+        let transcript = turns.map { "[\(MeetingClock.label($0.startMs))] \($0.label(names: names)): \($0.text)" }
+            .joined(separator: "\n")
         let user = """
         <meeting platform="\(platform?.displayName ?? "unknown")" started_at="\(iso8601(startedAt))" language="\(languageCode ?? "auto")" />
         <transcript>

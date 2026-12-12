@@ -10,6 +10,8 @@ public enum MeetingTextKind: String, Sendable, CaseIterable {
     case summary
     case decision
     case action
+    /// Nom donné à une voix.
+    case speaker
 }
 
 /// Les réunions dans le fichier SQLite de Souffle sur ce Mac (`souffle.db`). Format décrit dans `Schema`.
@@ -51,6 +53,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             "SELECT \(Self.segmentColumns) FROM segments WHERE meeting_id = ? ORDER BY start_ms, rowid", [key], Self.segment)
         record.gaps = try connection.rows(
             "SELECT source, start_ms, end_ms, kind FROM gaps WHERE meeting_id = ? ORDER BY start_ms, rowid", [key], Self.gap)
+        record.speakerNames = try speakerNames(of: key)
         return record
     }
 
@@ -59,9 +62,9 @@ public actor SQLiteMeetingStore: MeetingStore {
         let now = StorageFormat.milliseconds(Date())
         try connection.transaction {
             try upsertMeeting(record, at: now)
-            try removeContent(of: key)
+            try removeContent(of: key, tables: Self.transcriptTables)
             try insert(record.segments, gaps: record.gaps, into: key, at: now)
-            try indexTitleAndNotes(of: record)
+            try reindexTexts(of: key)
         }
     }
 
@@ -98,7 +101,7 @@ public actor SQLiteMeetingStore: MeetingStore {
     public func delete(_ id: UUID) throws {
         let key = StorageFormat.key(id)
         let deleted = try connection.transaction {
-            try removeContent(of: key)
+            try removeContent(of: key, tables: Self.contentTables)
             try connection.run("DELETE FROM meetings WHERE id = ?", [key])
             guard connection.changes == 1 else { return false }
             try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) VALUES (?, ?)",
@@ -119,17 +122,69 @@ public actor SQLiteMeetingStore: MeetingStore {
         try connection.checkpointTruncate()
     }
 
+    public func rename(_ id: UUID, to title: String) throws {
+        try update(id, set: "title = ?", [title])
+    }
+
+    public func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) throws {
+        let key = StorageFormat.key(id)
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let now = StorageFormat.milliseconds(Date())
+        try connection.transaction {
+            try touch(id, at: now)
+            let voice: [any SQLiteBindable] = [key, TranscriptSource.system.rawValue, speakerIndex]
+            if trimmed.isEmpty {
+                try connection.run("DELETE FROM speaker_names WHERE meeting_id = ? AND source = ? AND speaker_index = ?", voice)
+            } else {
+                try connection.run("""
+                    INSERT INTO speaker_names (meeting_id, source, speaker_index, name, updated_at_ms) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT (meeting_id, source, speaker_index) DO UPDATE SET name = excluded.name, updated_at_ms = excluded.updated_at_ms
+                    """, voice + [trimmed, now])
+            }
+            try reindexTexts(of: key)
+        }
+    }
+
+    public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
+        try update(id, set: "notes_json = ?, notes_version = ?, status = ?",
+                   [try Self.json(notes), MeetingNotes.formatVersion, MeetingStatus.notesReady.rawValue])
+    }
+
+    public func markNotesFailed(_ id: UUID) throws {
+        try update(id, set: "status = ?", [MeetingStatus.notesFailed.rawValue])
+    }
+
     // MARK: - Écriture
 
-    /// Tables qui portent le contenu d'une réunion, par `meeting_id`.
-    private static let contentTables = ["segments", "gaps", "segments_fts", "notes_fts"]
+    /// Tables qui portent la transcription d'une réunion et son index, réécrites par `save`.
+    private static let transcriptTables = ["segments", "gaps", "segments_fts", "notes_fts"]
+    /// Tout le contenu d'une réunion, par `meeting_id` : ce que la suppression efface.
+    private static let contentTables = transcriptTables + ["speaker_names"]
+
+    /// Change des colonnes de la réunion, puis refait l'index de ses textes.
+    private func update(_ id: UUID, set assignments: String, _ values: [any SQLiteBindable]) throws {
+        let key = StorageFormat.key(id)
+        try connection.transaction {
+            try connection.run("UPDATE meetings SET \(assignments), updated_at_ms = ? WHERE id = ?",
+                               values + [StorageFormat.milliseconds(Date()), key])
+            guard connection.changes == 1 else { throw MeetingStoreError.notFound(id) }
+            try reindexTexts(of: key)
+        }
+    }
+
+    private func touch(_ id: UUID, at now: Int) throws {
+        try connection.run("UPDATE meetings SET updated_at_ms = ? WHERE id = ?", [now, StorageFormat.key(id)])
+        guard connection.changes == 1 else { throw MeetingStoreError.notFound(id) }
+    }
+
+    private static func json(_ notes: MeetingNotes) throws -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        return String(decoding: try encoder.encode(notes), as: UTF8.self)
+    }
 
     private func upsertMeeting(_ record: MeetingRecord, at now: Int) throws {
-        let notesJSON = try record.notes.map { notes in
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            return String(decoding: try encoder.encode(notes), as: UTF8.self)
-        }
+        let notesJSON = try record.notes.map(Self.json)
         try connection.run("""
             INSERT INTO meetings (id, started_at_ms, ended_at_ms, platform, title, status, notes_json, notes_version, updated_at_ms)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -141,8 +196,8 @@ public actor SQLiteMeetingStore: MeetingStore {
                   record.notes == nil ? nil : MeetingNotes.formatVersion, now])
     }
 
-    private func removeContent(of key: String) throws {
-        for table in Self.contentTables {
+    private func removeContent(of key: String, tables: [String]) throws {
+        for table in tables {
             try connection.run("DELETE FROM \(table) WHERE meeting_id = ?", [key])
         }
     }
@@ -162,18 +217,30 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
-    /// Titre et notes, une ligne par texte avec sa nature : les mêmes textes que la recherche en mémoire
-    /// (`MeetingSearch.texts`), transcription à part. La migration v2 refait le même index depuis les tables.
-    private func indexTitleAndNotes(of record: MeetingRecord) throws {
-        var texts: [(MeetingTextKind, String)] = [(.title, record.title)]
-        if let notes = record.notes {
+    /// Titre, notes et noms des voix, une ligne par texte avec sa nature, relus dans la base : les mêmes textes que
+    /// la recherche en mémoire (`MeetingSearch.texts`), transcription à part. La migration v2 refait le même index
+    /// depuis les tables.
+    private func reindexTexts(of key: String) throws {
+        try connection.run("DELETE FROM notes_fts WHERE meeting_id = ?", [key])
+        guard let (title, notesJSON) = try connection.rows("SELECT title, notes_json FROM meetings WHERE id = ?", [key], {
+            ($0.text(0), $0.optionalText(1))
+        }).first else { return }
+        var texts: [(MeetingTextKind, String)] = [(.title, title)]
+        if let notes = try notesJSON.map({ try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }) {
             texts += [(.notesTitle, notes.title), (.summary, notes.summary)]
             texts += notes.decisions.map { (.decision, $0) } + notes.actions.map { (.action, $0.text) }
         }
+        texts += try speakerNames(of: key).sorted { $0.key < $1.key }.map { (.speaker, $0.value) }
         let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, ?, ?)")
         for (kind, text) in texts {
-            try row.run([StorageFormat.key(record.id), kind.rawValue, text])
+            try row.run([key, kind.rawValue, text])
         }
+    }
+
+    private func speakerNames(of key: String) throws -> [Int: String] {
+        let names = try connection.rows("SELECT speaker_index, name FROM speaker_names WHERE meeting_id = ? AND source = ?",
+                                        [key, TranscriptSource.system.rawValue]) { ($0.int(0), $0.text(1)) }
+        return Dictionary(names, uniquingKeysWith: { first, _ in first })
     }
 
     // MARK: - Lecture

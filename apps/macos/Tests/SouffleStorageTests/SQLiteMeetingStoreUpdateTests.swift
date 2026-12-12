@@ -1,0 +1,75 @@
+import Foundation
+import Testing
+import SouffleCore
+@testable import SouffleStorage
+
+/// Les modifications ciblées : chacune change ce qu'elle dit, refait l'index des textes, et ne touche jamais à la
+/// transcription.
+@Suite("SQLiteMeetingStore updates")
+struct SQLiteMeetingStoreUpdateTests {
+    /// `database` est gardé par le test : son dossier disparaît avec lui.
+    private func stored(_ record: MeetingRecord, in database: TemporaryDatabase) async throws -> SQLiteMeetingStore {
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        try await store.save(record)
+        return store
+    }
+
+    @Test func renamingChangesTheTitleAndWhatSearchFinds() async throws {
+        let record = Meetings.record("Réunion", text: "le budget")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.rename(record.id, to: "Point budget printemps")
+        let loaded = try #require(try await store.load(record.id))
+        #expect(loaded.title == "Point budget printemps")
+        #expect(loaded.segments == record.segments)
+        #expect(try await store.search("printemps").map(\.id) == [record.id])
+        #expect(try await store.search("reunion").isEmpty)
+    }
+
+    @Test func aNamedVoiceIsKeptAcrossSavesSearchedAndUnnamedByAnEmptyName() async throws {
+        let record = Meetings.record("Point", text: "bonjour")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.nameSpeaker(0, of: record.id, as: "  Claire ")
+        try await store.nameSpeaker(2, of: record.id, as: "Karim")
+        #expect(try await store.load(record.id)?.speakerNames == [0: "Claire", 2: "Karim"])
+        #expect(try await store.search("clai").map(\.id) == [record.id])
+        // La sauvegarde finale d'un enregistrement ne porte pas de noms : ceux déjà donnés restent.
+        try await store.save(record)
+        #expect(try await store.load(record.id)?.speakerNames == [0: "Claire", 2: "Karim"])
+        try await store.nameSpeaker(0, of: record.id, as: " ")
+        #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).load(record.id)?.speakerNames == [2: "Karim"])
+        #expect(try await store.search("claire").isEmpty)
+    }
+
+    @Test func notesSavedThenFailedKeepTheTranscriptAndThePreviousNotes() async throws {
+        let record = Meetings.record("Point", status: .transcribed, text: "on lance lundi")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        let notes = MeetingNotes(title: "Lancement", summary: "On lance lundi.", decisions: ["Lancer lundi"])
+        try await store.saveNotes(notes, for: record.id)
+        var loaded = try #require(try await store.load(record.id))
+        #expect(loaded.notes == notes)
+        #expect(loaded.status == .notesReady)
+        #expect(loaded.segments == record.segments)
+        #expect(try await store.search("lancement").map(\.id) == [record.id])
+        try await store.markNotesFailed(record.id)
+        loaded = try #require(try await store.load(record.id))
+        #expect(loaded.status == .notesFailed)
+        #expect(loaded.notes == notes)
+    }
+
+    @Test func updatingAnUnknownMeetingThrowsAndWritesNothing() async throws {
+        let database = try TemporaryDatabase()
+        let store = try await stored(Meetings.record("Gardée"), in: database)
+        let unknown = UUID()
+        await #expect(throws: MeetingStoreError.notFound(unknown)) { try await store.rename(unknown, to: "x") }
+        await #expect(throws: MeetingStoreError.notFound(unknown)) { try await store.nameSpeaker(0, of: unknown, as: "x") }
+        await #expect(throws: MeetingStoreError.notFound(unknown)) {
+            try await store.saveNotes(MeetingNotes(title: "", summary: "x"), for: unknown)
+        }
+        await #expect(throws: MeetingStoreError.notFound(unknown)) { try await store.markNotesFailed(unknown) }
+        let names = try SQLiteConnection(fileURL: database.fileURL).rows("SELECT count(*) FROM speaker_names") { $0.int(0) }
+        #expect(names == [0])
+    }
+}

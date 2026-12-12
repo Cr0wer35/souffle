@@ -51,6 +51,12 @@ public struct SpeakerTurn: Equatable, Sendable {
         return speakerIndex.map { "Voix \($0 + 2)" } ?? "Voix ?"
     }
 
+    /// Le nom donné à cette voix pour la réunion, sinon `label`.
+    public func label(names: [Int: String]) -> String {
+        guard source == .system, let speakerIndex, let name = names[speakerIndex] else { return label }
+        return name
+    }
+
     /// Réunit les segments consécutifs (dans l'ordre donné) d'un même locuteur.
     public static func turns(from segments: [TranscriptSegment]) -> [SpeakerTurn] {
         segments.reduce(into: []) { turns, segment in

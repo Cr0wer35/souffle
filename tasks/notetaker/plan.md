@@ -172,8 +172,8 @@ Structure: `Sources/Souffle/Claude/AnthropicMessagesClient.swift` extracted from
 Interfaces: `AnthropicMessagesClient.send(system:user:model:effort:maxTokens:timeout:outputSchemaJSON:) async throws -> String?` (nil on refusal); `MeetingNotesWriter.write(for: UUID) async -> NotesOutcome`; « Régénérer » in the detail view; `MeetingRecorder` asks for notes after the final save of a meeting stopped normally.
 - [x] Extract the client; formatter request bodies identical before and after (a test compares them).
 - [ ] Notes format 2 and its parser (times from « mm:ss », open points, done), format 1 still read (test); open points in the search texts, the index and the Markdown.
-- [ ] Migration v4 `speaker_names` (test: a v3 file reads back with no names), names in load, Markdown and prompt; deleted with the meeting (deletion test).
-- [ ] Store updates `saveNotes`, `markNotesFailed`, `rename`, `nameSpeaker` (tests), in both stores.
+- [x] Migration v4 `speaker_names` (test: a v3 file reads back with no names), names in load, Markdown and prompt; deleted with the meeting (deletion test).
+- [x] Store updates `saveNotes`, `markNotesFailed`, `rename`, `nameSpeaker` (tests), in both stores.
 - [ ] Notes writer: Opus 5.5, effort medium, `max_tokens` 16 000, timeout 120 s (T12); refusal or failure → `notesFailed` with its reason, transcript kept; done flags kept for actions whose text is unchanged; started after the final save of a normally stopped meeting.
 - [ ] Detail view: notes with times, checkboxes, open points, « Régénérer », mail, rename, voice naming; renders.
 States: loading: « Notes en cours… » in the detail view; error: « Notes indisponibles : <raison> » + « Régénérer »; success: the compte rendu (empty sections hidden).

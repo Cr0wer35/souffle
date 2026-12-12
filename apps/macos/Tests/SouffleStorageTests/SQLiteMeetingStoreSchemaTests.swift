@@ -16,7 +16,7 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try userVersion(connection) == Schema.migrations.count)
         let tables = try connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
         for table in ["meetings", "segments", "gaps", "deleted_meetings", "segments_fts", "notes_fts",
-                      "dictations", "deleted_dictations", "dictations_fts"] {
+                      "dictations", "deleted_dictations", "dictations_fts", "speaker_names"] {
             #expect(tables.contains(table), "\(table) missing")
         }
         #expect(try connection.rows("PRAGMA journal_mode") { $0.text(0) } == ["wal"])
@@ -147,6 +147,25 @@ struct SQLiteMeetingStoreSchemaTests {
         let loaded = try await SQLiteMeetingStore(fileURL: database.fileURL).load(id)
         #expect(loaded?.gaps == [TranscriptGap(source: .system, startMs: 3_000, endMs: 8_000, kind: .connection)])
         #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
+    }
+
+    /// Un fichier v3 : la v4 ajoute la table des noms, vide ; ses réunions se lisent sans nom de voix.
+    @Test func version4AddsSpeakerNamesEmpty() async throws {
+        let database = try TemporaryDatabase()
+        let id = UUID()
+        do {
+            let version3 = try SQLiteConnection(fileURL: database.fileURL)
+            for migration in Schema.migrations.prefix(3) { try version3.execute(migration) }
+            try version3.execute("PRAGMA user_version = 3")
+            try version3.run("""
+                INSERT INTO meetings (id, started_at_ms, title, status, updated_at_ms) VALUES (?, 1765000000000, 'Point', 'transcribed', 1)
+                """, [id.uuidString.lowercased()])
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        #expect(try await store.load(id)?.speakerNames == [:])
+        try await store.nameSpeaker(1, of: id, as: "Claire")
+        #expect(try await store.load(id)?.speakerNames == [1: "Claire"])
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 4)
     }
 
     private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {

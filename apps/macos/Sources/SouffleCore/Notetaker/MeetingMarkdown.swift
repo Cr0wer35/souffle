@@ -16,7 +16,9 @@ public enum MeetingMarkdown {
         let turns = SpeakerTurn.turns(from: record.segments)
         if !turns.isEmpty {
             // Espace insécable avant les deux-points : typographie française.
-            lines += ["", "## Transcription", ""] + turns.map { "[\(MeetingClock.label($0.startMs))] \($0.label)\u{00A0}: \($0.text)" }
+            lines += ["", "## Transcription", ""] + turns.map {
+                "[\(MeetingClock.label($0.startMs))] \($0.label(names: record.speakerNames))\u{00A0}: \($0.text)"
+            }
         }
         return lines.joined(separator: "\n") + "\n"
     }
