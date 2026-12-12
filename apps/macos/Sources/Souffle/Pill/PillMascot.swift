@@ -2,12 +2,13 @@ import SwiftUI
 
 /// La mascotte en petit dans la pastille, dessinée à chaque image pour suivre la voix sans retard :
 /// à l'écoute, sa bouche s'ouvre avec la voix ; pendant la mise en forme, elle regarde de côté et d'autre ;
-/// une fois le texte collé, elle saute, les yeux rieurs. Avec « Réduire les animations », elle reste immobile.
+/// une fois le texte collé, elle saute, les yeux rieurs, et une coche se trace sur elle : c'est elle, la confirmation.
+/// Avec « Réduire les animations », elle reste immobile (la coche est là d'emblée).
 struct PillMascot: View {
     let model: PillModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    static let size = CGSize(width: 16, height: 30)
+    static let size = CGSize(width: 18, height: 32)
 
     var body: some View {
         TimelineView(.animation(paused: reduceMotion)) { _ in
@@ -47,6 +48,18 @@ struct PillMascot: View {
             }
         }
 
+        // Collé : une coche sombre se trace sur le ventre, à la place de la bouche.
+        if pose.check > 0 {
+            var check = Path()
+            let base = CGPoint(x: size.width / 2, y: body.minY + height * 0.66)
+            check.move(to: CGPoint(x: base.x - 4.2, y: base.y))
+            check.addLine(to: CGPoint(x: base.x - 1.2, y: base.y + 3))
+            check.addLine(to: CGPoint(x: base.x + 4.4, y: base.y - 3.4))
+            canvas.stroke(check.trimmedPath(from: 0, to: pose.check), with: .color(Theme.ink),
+                          style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
+            return
+        }
+
         // La bouche : un petit trait au repos, un ovale qui s'ouvre avec la voix.
         let mouthCenter = CGPoint(x: size.width / 2 + pose.look * 0.5, y: eyeY + 5.5)
         let open = max(0.6, 4 * pose.mouth)
@@ -62,6 +75,8 @@ private struct Pose {
     var hop = 0.0
     var blink = 1.0
     var happy = false
+    /// Avancée du tracé de la coche, de 0 à 1.
+    var check = 0.0
 
     init(phase: PillModel.Phase, level: Double, sinceInserted: Double, time: Double, still: Bool) {
         switch phase {
@@ -74,6 +89,8 @@ private struct Pose {
             // Un saut de 0,45 s : monte, retombe, petit rebond.
             let t = sinceInserted
             hop = still || t > 0.45 ? 0 : 6 * sin(.pi * min(1, t / 0.45))
+            // La coche se trace pendant le saut (0,1 à 0,4 s).
+            check = still ? 1 : min(1, max(0, (t - 0.1) / 0.3))
         case .hidden, .warning:
             break
         }
