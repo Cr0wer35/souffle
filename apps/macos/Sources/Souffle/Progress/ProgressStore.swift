@@ -21,7 +21,7 @@ final class ProgressStore {
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let calendar: Calendar
 
-    init(directory: URL = HistoryStore.defaultDirectory, seed: [DictationRecord] = [], calendar: Calendar = .current) {
+    init(directory: URL = SouffleDatabase.defaultDirectory, seed: [DictationRecord] = [], calendar: Calendar = .current) {
         fileURL = directory.appendingPathComponent("progress.json")
         self.calendar = calendar
         if let loaded = Self.load(fileURL) {

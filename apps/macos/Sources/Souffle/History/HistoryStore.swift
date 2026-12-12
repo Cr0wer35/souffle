@@ -4,8 +4,8 @@ import SouffleCore
 import SouffleStorage
 
 /// Historique local des dictées : date, app, mots, délai ; le texte collé seulement si l'utilisateur l'active.
-/// Toutes les dictées, dans `souffle.db` (~/Library/Application Support/Souffle/), jusqu'à ce que l'utilisateur les
-/// efface. L'ancien `history.json` y est importé une fois au lancement.
+/// Toutes les dictées, dans `souffle.db` (`SouffleDatabase`), jusqu'à ce que l'utilisateur les efface. L'ancien
+/// `history.json` y est importé une fois au lancement ; c'est cette ouverture qui migre le fichier.
 @MainActor
 @Observable
 final class HistoryStore {
@@ -37,15 +37,14 @@ final class HistoryStore {
     /// Dernière écriture lancée : chacune attend la précédente, pour qu'un effacement passe après l'ajout qui le précède.
     @ObservationIgnored private var lastWrite: Task<Void, Never>?
 
-    init(directory: URL = HistoryStore.defaultDirectory, defaults: UserDefaults = .standard) {
+    init(directory: URL = SouffleDatabase.defaultDirectory, defaults: UserDefaults = .standard) {
         self.directory = directory
         self.defaults = defaults
         isEnabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         keepsText = defaults.object(forKey: Self.keepsTextKey) as? Bool ?? true
         // Lecture synchrone, comme l'ancien fichier : la progression part de ces dictées dès le lancement.
         do {
-            let opening = try SQLiteDictationStore.open(fileURL: directory.appendingPathComponent("souffle.db"),
-                                                        legacyDirectory: directory)
+            let opening = try SQLiteDictationStore.open(fileURL: SouffleDatabase.fileURL(in: directory), legacyDirectory: directory)
             database = opening.store
             records = opening.records
             Self.log(opening.legacyImport)
@@ -87,11 +86,6 @@ final class HistoryStore {
     }
 
     // MARK: - Fichier
-
-    static var defaultDirectory: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Souffle", isDirectory: true)
-    }
 
     /// Les écritures passent une à une, dans l'ordre où elles ont été demandées, hors du fil principal pour SQLite.
     private func write(_ failure: String, _ operation: @escaping @Sendable () async throws -> Void) {
