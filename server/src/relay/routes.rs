@@ -75,6 +75,7 @@ async fn transcription_token(
     let Json(request) = payload?;
     let max_seconds = request.purpose.max_seconds();
     let expires_at = OffsetDateTime::now_utc() + TOKEN_LIFETIME;
+    // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
     let minted = state.elevenlabs.mint_realtime_token(max_seconds).await;
     let status = if minted.is_ok() {
         Status::Ok
@@ -92,7 +93,7 @@ async fn transcription_token(
     .await?;
     Ok(Json(TokenAnswer {
         token_id,
-        token: minted?,
+        token: minted.map_err(RelayError::UpstreamUnavailable)?,
         expires_at,
         max_seconds,
     }))

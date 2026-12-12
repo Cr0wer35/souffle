@@ -338,3 +338,21 @@ async fn usage_rows_outlive_a_deleted_account(pool: PgPool) {
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["account_id"], Value::Null);
 }
+
+#[sqlx::test]
+async fn a_token_refused_by_elevenlabs_is_our_problem_not_the_app_s(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    api.upstream.reply_with(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        json!({ "detail": "invalid duration" }),
+    );
+
+    let body = json!({ "purpose": "meeting_mic" });
+    let answer = api
+        .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
+        .await;
+
+    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(answer.body["code"], "upstream_unavailable");
+}

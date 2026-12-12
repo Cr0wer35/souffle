@@ -9,7 +9,7 @@ use sqlx::PgPool;
 use tracing_subscriber::fmt::MakeWriter;
 
 use super::Api;
-use super::upstream::messages_answer;
+use super::upstream::{ANTHROPIC_KEY, ELEVENLABS_KEY, MINTED_TOKEN, messages_answer};
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -92,6 +92,10 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     )
     .await;
 
+    let token = json!({ "purpose": "dictation" });
+    api.call(Method::POST, "/v1/transcription/token", Some(&session), Some(token))
+        .await;
+
     let logs = captured.text();
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
         .fetch_one(&pool)
@@ -102,7 +106,7 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     assert!(logs.contains("status=200"), "{logs}");
     assert!(logs.contains("duration_ms="), "{logs}");
     assert!(logs.contains(&format!("account_id={account_id}")), "{logs}");
-    for secret in [
+    let secrets = [
         "Lemoine",
         "Consigne secrète",
         &session,
@@ -110,7 +114,11 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         &code,
         "camille@example.fr",
         "token=",
-    ] {
+        MINTED_TOKEN,
+        ELEVENLABS_KEY,
+        ANTHROPIC_KEY,
+    ];
+    for secret in secrets {
         assert!(!logs.contains(secret), "{secret:?} leaked into the logs:\n{logs}");
     }
 }
