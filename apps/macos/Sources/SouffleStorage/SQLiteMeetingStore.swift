@@ -1,7 +1,18 @@
 import Foundation
 import SouffleCore
 
-/// Les réunions dans un fichier SQLite sur ce Mac (`meetings.sqlite`). Format décrit dans `Schema`.
+/// Nature d'un texte de réunion hors transcription, gardée dans l'index des notes pour grouper et ouvrir un résultat.
+public enum MeetingTextKind: String, Sendable, CaseIterable {
+    /// Titre de la réunion.
+    case title
+    /// Titre écrit dans les notes.
+    case notesTitle = "notes_title"
+    case summary
+    case decision
+    case action
+}
+
+/// Les réunions dans le fichier SQLite de Souffle sur ce Mac (`souffle.db`). Format décrit dans `Schema`.
 /// Supprimer efface pour de bon : lignes, index de recherche, pages libérées recouvertes, journal WAL vidé.
 public actor SQLiteMeetingStore: MeetingStore {
     private let connection: SQLiteConnection
@@ -27,7 +38,7 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func load(_ id: UUID) throws -> MeetingRecord? {
-        let key = Self.key(id)
+        let key = StorageFormat.key(id)
         let sql = "SELECT \(Self.meetingColumns), notes_json FROM meetings WHERE id = ?"
         guard var record = try connection.rows(sql, [key], { row in
             var record = try Self.meeting(row)
@@ -44,8 +55,8 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func save(_ record: MeetingRecord) throws {
-        let key = Self.key(record.id)
-        let now = Self.milliseconds(Date())
+        let key = StorageFormat.key(record.id)
+        let now = StorageFormat.milliseconds(Date())
         try connection.transaction {
             try upsertMeeting(record, at: now)
             try removeContent(of: key)
@@ -55,8 +66,8 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) throws {
-        let key = Self.key(id)
-        let now = Self.milliseconds(Date())
+        let key = StorageFormat.key(id)
+        let now = StorageFormat.milliseconds(Date())
         try connection.transaction {
             try connection.run("UPDATE meetings SET updated_at_ms = ? WHERE id = ?", [now, key])
             guard connection.changes == 1 else { throw MeetingStoreError.notFound(id) }
@@ -66,17 +77,15 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     public func markInterruptedRecordings() throws -> Int {
         try connection.run("UPDATE meetings SET status = ?, updated_at_ms = ? WHERE status = ?",
-                           [MeetingStatus.interrupted.rawValue, Self.milliseconds(Date()), MeetingStatus.recording.rawValue])
+                           [MeetingStatus.interrupted.rawValue, StorageFormat.milliseconds(Date()), MeetingStatus.recording.rawValue])
         return connection.changes
     }
 
     /// Mots entiers ou débuts de mots, dans l'ordre : « ecrire a clai » trouve « Écrire à Claire ».
     /// Contrairement au stockage en mémoire, un morceau pris au milieu d'un mot (« cret ») ne trouve rien.
     public func search(_ query: String) throws -> [MeetingSummary] {
-        let needle = MeetingSearch.normalized(query)
-        guard !needle.isEmpty else { return try list() }
-        // Une seule phrase entre guillemets, préfixe sur le dernier mot : la saisie n'est jamais lue comme syntaxe FTS5.
-        let phrase = "\"" + needle.replacingOccurrences(of: "\"", with: "\"\"") + "\"*"
+        guard !MeetingSearch.normalized(query).isEmpty else { return try list() }
+        guard let phrase = FullTextQuery.phrase(query) else { return [] }
         let keys = try connection.rows("""
             SELECT meeting_id FROM segments_fts WHERE segments_fts MATCH ?1
             UNION SELECT meeting_id FROM notes_fts WHERE notes_fts MATCH ?1
@@ -86,13 +95,13 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func delete(_ id: UUID) throws {
-        let key = Self.key(id)
+        let key = StorageFormat.key(id)
         let deleted = try connection.transaction {
             try removeContent(of: key)
             try connection.run("DELETE FROM meetings WHERE id = ?", [key])
             guard connection.changes == 1 else { return false }
             try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) VALUES (?, ?)",
-                               [key, Self.milliseconds(Date())])
+                               [key, StorageFormat.milliseconds(Date())])
             return true
         }
         if deleted { try connection.checkpointTruncate() }
@@ -101,7 +110,7 @@ public actor SQLiteMeetingStore: MeetingStore {
     public func deleteAll() throws {
         try connection.transaction {
             try connection.run("INSERT OR REPLACE INTO deleted_meetings (id, deleted_at_ms) SELECT id, ? FROM meetings",
-                               [Self.milliseconds(Date())])
+                               [StorageFormat.milliseconds(Date())])
             for table in Self.contentTables + ["meetings"] {
                 try connection.execute("DELETE FROM \(table)")
             }
@@ -126,7 +135,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             ON CONFLICT (id) DO UPDATE SET started_at_ms = excluded.started_at_ms, ended_at_ms = excluded.ended_at_ms,
                 platform = excluded.platform, title = excluded.title, status = excluded.status, notes_json = excluded.notes_json,
                 notes_version = excluded.notes_version, updated_at_ms = excluded.updated_at_ms
-            """, [Self.key(record.id), Self.milliseconds(record.startedAt), record.endedAt.map(Self.milliseconds),
+            """, [StorageFormat.key(record.id), StorageFormat.milliseconds(record.startedAt), record.endedAt.map(StorageFormat.milliseconds),
                   record.platform?.rawValue, record.title, record.status.rawValue, notesJSON,
                   record.notes == nil ? nil : MeetingNotes.formatVersion, now])
     }
@@ -141,10 +150,10 @@ public actor SQLiteMeetingStore: MeetingStore {
         let segmentRow = try connection.prepare("""
             INSERT INTO segments (meeting_id, source, speaker_index, start_ms, end_ms, text, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
             """)
-        let segmentIndex = try connection.prepare("INSERT INTO segments_fts (meeting_id, text) VALUES (?, ?)")
+        let segmentIndex = try connection.prepare("INSERT INTO segments_fts (meeting_id, start_ms, text) VALUES (?, ?, ?)")
         for segment in segments {
             try segmentRow.run([key, segment.source.rawValue, segment.speakerIndex, segment.startMs, segment.endMs, segment.text, now])
-            try segmentIndex.run([key, segment.text])
+            try segmentIndex.run([key, segment.startMs, segment.text])
         }
         let gapRow = try connection.prepare("INSERT INTO gaps (meeting_id, source, start_ms, end_ms) VALUES (?, ?, ?, ?)")
         for gap in gaps {
@@ -152,13 +161,17 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
-    /// Titre et notes, une ligne par texte : les mêmes textes que la recherche en mémoire, transcription à part.
+    /// Titre et notes, une ligne par texte avec sa nature : les mêmes textes que la recherche en mémoire
+    /// (`MeetingSearch.texts`), transcription à part. La migration v2 refait le même index depuis les tables.
     private func indexTitleAndNotes(of record: MeetingRecord) throws {
-        var withoutTranscript = record
-        withoutTranscript.segments = []
-        let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, text) VALUES (?, ?)")
-        for text in MeetingSearch.texts(of: withoutTranscript) {
-            try row.run([Self.key(record.id), text])
+        var texts: [(MeetingTextKind, String)] = [(.title, record.title)]
+        if let notes = record.notes {
+            texts += [(.notesTitle, notes.title), (.summary, notes.summary)]
+            texts += notes.decisions.map { (.decision, $0) } + notes.actions.map { (.action, $0.text) }
+        }
+        let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, ?, ?)")
+        for (kind, text) in texts {
+            try row.run([StorageFormat.key(record.id), kind.rawValue, text])
         }
     }
 
@@ -182,7 +195,7 @@ public actor SQLiteMeetingStore: MeetingStore {
     private static func meeting(_ row: SQLiteRow) throws -> MeetingRecord {
         guard let id = UUID(uuidString: row.text(0)) else { throw SQLiteError.invalidValue(column: "meetings.id") }
         guard let status = MeetingStatus(rawValue: row.text(5)) else { throw SQLiteError.invalidValue(column: "meetings.status") }
-        return MeetingRecord(id: id, startedAt: date(row.int(1)), endedAt: row.optionalInt(2).map(date),
+        return MeetingRecord(id: id, startedAt: StorageFormat.date(row.int(1)), endedAt: row.optionalInt(2).map(StorageFormat.date),
                              platform: row.optionalText(3).flatMap(CallPlatform.init(rawValue:)), title: row.text(4),
                              status: status)
     }
@@ -199,20 +212,5 @@ public actor SQLiteMeetingStore: MeetingStore {
     private static func source(_ value: String) throws -> TranscriptSource {
         guard let source = TranscriptSource(rawValue: value) else { throw SQLiteError.invalidValue(column: "source") }
         return source
-    }
-
-    // MARK: - Conversions du format
-
-    /// Identifiant en minuscules (forme canonique des UUID).
-    private static func key(_ id: UUID) -> String {
-        id.uuidString.lowercased()
-    }
-
-    private static func milliseconds(_ date: Date) -> Int {
-        Int((date.timeIntervalSince1970 * 1000).rounded())
-    }
-
-    private static func date(_ milliseconds: Int) -> Date {
-        Date(timeIntervalSince1970: Double(milliseconds) / 1000)
     }
 }
