@@ -1,4 +1,5 @@
 import SwiftUI
+import SouffleCore
 
 /// Barre latérale de la fenêtre principale. Repliée, elle ne garde que les icônes (le nom de l'onglet passe en
 /// infobulle) ; elle se replie et se déplie avec un ressort.
@@ -31,7 +32,7 @@ struct HomeSidebar: View {
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            ShortcutChip(collapsed: collapsed) { model.tab = .settings }
+            ShortcutChip(key: model.dictationKey, collapsed: collapsed) { model.tab = .settings }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
@@ -98,13 +99,14 @@ private struct TabBubble: View {
 
 /// En bas de la barre : la touche de dictée. Un clic ouvre les Réglages, où elle se change.
 private struct ShortcutChip: View {
+    let key: DictationKey
     let collapsed: Bool
     let open: () -> Void
 
     var body: some View {
         Button(action: open) {
             HStack(spacing: 8) {
-                Keycap(label: "fn")
+                Keycap(label: key.label)
                 if !collapsed {
                     Text("maintenir pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
                         .lineLimit(1).transition(.opacity)
@@ -115,7 +117,7 @@ private struct ShortcutChip: View {
         }
         .buttonStyle(.plain)
         .help("Touche de dictée : maintenez-la pour dicter. Cliquez pour la changer.")
-        .accessibilityLabel("Touche de dictée : fn. Ouvrir les réglages.")
+        .accessibilityLabel("Touche de dictée : \(key.label). Ouvrir les réglages.")
     }
 }
 

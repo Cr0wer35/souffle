@@ -50,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.setAccessibilityLabel("Souffle")
 
         let menu = NSMenu()
-        menu.addItem(withTitle: "Maintenez fn pour dicter", action: nil, keyEquivalent: "").isEnabled = false
+        menu.addItem(withTitle: Self.holdHint, action: nil, keyEquivalent: "").isEnabled = false
         menu.addItem(.separator())
         menu.addItem(withTitle: "Ouvrir Souffle", action: #selector(openHome), keyEquivalent: "o").target = self
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
@@ -60,8 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.delegate = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.delegate = self
         item.menu = menu
         statusItem = item
+    }
+
+    private static var holdHint: String {
+        "Maintenez \(Preferences.dictationKey.label) pour dicter"
     }
 
     @objc private func openHome() {
@@ -87,8 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuDelegate {
-    /// Relu à chaque ouverture du menu : une fois tout réglé, la configuration guidée n'est plus proposée.
+    /// Relu à chaque ouverture du menu : la touche de dictée a pu changer dans les Réglages, et une fois tout
+    /// réglé, la configuration guidée n'est plus proposée.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
     }
 }
