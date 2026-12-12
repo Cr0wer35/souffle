@@ -3,7 +3,14 @@
 Where Souffle goes, step by step. One step = one chantier = one plan in `tasks/<name>/plan.md` = one PR on `main`.
 A step starts only when the one before it is merged and checked live.
 
+Validated as a whole by Mathis on 2026-12-12 (each chantier's plan is still validated on its own).
+
 Decided with Mathis on 2026-12-11:
+- **Made for France.** A simple tool that knows French better than the American ones: correct typography,
+  vouvoiement, French names. "Conçu en France" is said; sovereignty (European models, French hosting) will be
+  claimed only the day it is true.
+- **One brand.** Everything is Souffle. The mascot is the cursor itself (a lime capsule with eyes); the logo,
+  the app icon and the menu bar icon follow it.
 - **Local first.** Native Swift on macOS. Everything (history, snippets, meeting notes) is stored on the Mac.
 - **Ready to scale, not built for it yet.** The repo is laid out as a monorepo so that a server (accounts, roles,
   billing, sync) and a Windows app can be added later without moving the Mac app again.
@@ -43,20 +50,20 @@ on 2026-12-11); nothing is read from or dictated into a password field; no conte
 | | |
 |---|---|
 | Goal | The structure that lets Souffle grow without rework. |
-| Layout | `apps/macos/` (the Swift package moved as is), `packages/design/` (colours, type scale, radii, motion durations as `tokens.json`, generated into Swift `Theme`), `docs/`, `tasks/`, `scripts/`. Reserved, empty until needed: `server/`, `apps/windows/`. |
+| Layout | `apps/macos/` (the Swift package moved as is), `packages/design/` (colours, type scale, radii, motion durations as `tokens.json`, generated into Swift `Theme`; the Lottie generator), `docs/`, `tasks/`, root `Makefile`. Reserved, created by the chantier that needs them: `apps/web/` (public site, Astro), `apps/windows/`, `server/`. |
 | Content | Move without behaviour change; token generator script; storage behind small protocols (`HistoryStore`, `SnippetStore`, later `MeetingStore`) so a sync backend can replace local files later; CI paths updated; `docs/architecture.md` rewritten for the monorepo. |
 | Done when | `./scripts/test.sh`, release build and DMG work from the new layout; the app looks identical (screens compared). |
 | Size | 1 day. Only after #7 and #8 are merged (otherwise every file conflicts). |
 
-## Step 3 — Caret mode: live correction while typing
+## Step 3 — Correction en direct (live correction while typing)
 
 | | |
 |---|---|
 | Goal | While Mathis types anywhere, Souffle suggests corrections next to the cursor (ghost text), accepted with Tab. The original idea, which Wispr does not have. |
 | Source | Port the engine of the `caret` repo (block correction, ghost text window, accept by paste), already built over 8 milestones. |
-| Hard part | Accepting with Tab needs to swallow the Tab key, which needs an active event tap. Caret runs it on the main run loop, the exact pattern that froze the Mac. Design: tap on its own thread, callback that only reads a flag and returns in microseconds, automatic disable on timeout, kill switch; or a different accept gesture that needs no interception. Decided in the plan, proven by a stress test before anything else. |
+| Hard part | Accepting with Tab needs to swallow the Tab key, which needs an active event tap. The old `caret` prototype runs it on the main run loop, the exact pattern that froze the Mac. Design: tap on its own thread, callback that only reads a flag and returns in microseconds, automatic disable on timeout, kill switch; or a different accept gesture that needs no interception. Decided in the plan, proven by a stress test before anything else. |
 | Phases | 1. Safe key capture (stress-tested). 2. Typed-text buffer from Accessibility. 3. Correction requests (Haiku, debounced, cancelled on keystroke). 4. Ghost text overlay. 5. Accept and dismiss. 6. Per-app on/off, pause, settings tab. |
-| Done when | Typing 10 minutes in Notes, Slack, Mail and Orca with Caret on: no lag, no lost key, corrections accepted with Tab; `CGGetEventTapList` shows the tap healthy. |
+| Done when | Typing 10 minutes in Notes, Slack, Mail and Orca with live correction on: no lag, no lost key, corrections accepted with Tab; `CGGetEventTapList` shows the tap healthy. |
 | Size | 1 to 2 weeks. |
 
 ## Step 4 — Notetaker, local
@@ -97,7 +104,7 @@ platform anyway; Wispr Flow itself ships a native Swift helper inside its Electr
 | 0. Ship V1.1 | — | ½ day |
 | 1. Alive and instant | 0 | 1–2 days |
 | 2. Monorepo and design package | 0 | 1 day |
-| 3. Caret mode | 2 | 1–2 weeks |
+| 3. Correction en direct | 2 | 1–2 weeks |
 | 4. Notetaker | 2 | 2–3 weeks |
 | 5. Share it properly | 1 | 2 days + Apple |
 | 6. Scale | a trigger above | — |
