@@ -188,9 +188,11 @@ final class DictationController {
         // ctrl ajouté pendant le maintien, après la confirmation : c'est quand même une commande.
         if Self.controlIsDown { session.isCommand = true }
         self.session = nil
-        session.stopCapture()
+        session.markReleased()
         pill.show(.processing)
-        Task { @MainActor in
+        Task { @MainActor [session] in
+            try? await Task.sleep(for: DictationSession.releaseTail)
+            session.stopMicrophone()
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
             guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()
