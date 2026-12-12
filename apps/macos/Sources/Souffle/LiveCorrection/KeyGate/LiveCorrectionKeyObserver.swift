@@ -11,14 +11,16 @@ import SouffleCore
 final class LiveCorrectionKeyObserver {
     /// `kVK_Escape`.
     private static let escapeKeyCode: UInt16 = 0x35
-    /// `NX_DEVICERALTKEYMASK` : ⌥ droite enfoncée, distincte de ⌥ gauche.
-    private static let rightOptionDeviceFlag: UInt = 0x40
 
     private let onKeystroke: (Double) -> Void
     private let onAcceptGesture: (Double) -> Void
     private let onDismiss: (Double) -> Void
     private let onFocusMoved: (Double) -> Void
+    /// Le geste de correction, relu à chaque événement : il suit la touche de dictée sans relance.
+    private let gesture: () -> CorrectionGesture
     private var modifierTap = ModifierTap()
+    /// La touche que suit `modifierTap`.
+    private var tapKeyCode = ModifierTap.rightOption
     private var monitors: [Any] = []
 
     /// Le tap était-il armé à cet instant (secondes depuis le démarrage) ? Sert seulement à compter les Tab vus.
@@ -28,8 +30,10 @@ final class LiveCorrectionKeyObserver {
     private(set) var tabsSeenWhileArmed = 0
 
     /// Chaque instant est `NSEvent.timestamp` : secondes depuis le démarrage, l'horloge de la machine à états.
-    init(onKeystroke: @escaping (Double) -> Void, onAcceptGesture: @escaping (Double) -> Void,
+    init(gesture: @escaping () -> CorrectionGesture,
+         onKeystroke: @escaping (Double) -> Void, onAcceptGesture: @escaping (Double) -> Void,
          onDismiss: @escaping (Double) -> Void, onFocusMoved: @escaping (Double) -> Void) {
+        self.gesture = gesture
         self.onKeystroke = onKeystroke
         self.onAcceptGesture = onAcceptGesture
         self.onDismiss = onDismiss
@@ -56,7 +60,7 @@ final class LiveCorrectionKeyObserver {
     func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
-        modifierTap = ModifierTap()
+        modifierTap = ModifierTap(keyCode: tapKeyCode)
     }
 
     private func handle(_ event: NSEvent) {
@@ -64,8 +68,13 @@ final class LiveCorrectionKeyObserver {
         case .keyDown:
             handleKeyDown(event)
         case .flagsChanged:
+            let gesture = gesture()
+            if gesture.keyCode != tapKeyCode {
+                tapKeyCode = gesture.keyCode
+                modifierTap = ModifierTap(keyCode: tapKeyCode)
+            }
             // Pour un autre modificateur, l'état importe peu : pressé ou relâché, il annule le geste.
-            let isDown = event.modifierFlags.rawValue & Self.rightOptionDeviceFlag != 0
+            let isDown = gesture.isDown(modifierRawValue: event.modifierFlags.rawValue)
             if modifierTap.modifier(keyCode: event.keyCode, isDown: isDown, at: event.timestamp) {
                 onAcceptGesture(event.timestamp)
             }

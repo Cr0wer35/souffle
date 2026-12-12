@@ -21,7 +21,8 @@ final class LiveCorrectionController {
         }
     }
 
-    /// Le geste qui a accepté : Tab avalé par le tap, ou ⌥ droite tapée seule (observée, jamais interceptée).
+    /// Le geste qui a accepté : Tab avalé par le tap, ou la touche de correction tapée seule (observée, jamais
+    /// interceptée ; ⌥ droite, ou ⌘ droite quand ⌥ droite dicte).
     enum Gesture: String {
         case tab
         case option
@@ -66,9 +67,9 @@ final class LiveCorrectionController {
 
     /// Appelé quand l'état à montrer dans la barre des menus change (nil : rien à signaler).
     var onStatusChanged: (Status?) -> Void = { _ in }
-    /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : ⌥ droite est le seul geste.
+    /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : la touche de correction est le seul geste.
     var acceptTap: AcceptKeyTap? {
-        didSet { panel.acceptHint = acceptTap == nil ? .rightOption : .tab }
+        didSet { updateHint() }
     }
 
     private var machine = LiveCorrectionMachine()
@@ -123,7 +124,7 @@ final class LiveCorrectionController {
         acceptGesture(.tab, swallowedAt: swallowedAt)
     }
 
-    /// ⌥ droite n'accepte que sans tap de Tab : un seul geste à la fois, celui que montre le panneau.
+    /// La touche de correction n'accepte que sans tap de Tab : un seul geste à la fois, celui que montre le panneau.
     func optionTapped() {
         guard acceptTap == nil else { return }
         acceptGesture(.option, swallowedAt: nil)
@@ -132,6 +133,11 @@ final class LiveCorrectionController {
     /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ et ne part jamais.
     func dictationActiveChanged(_ isActive: Bool) {
         execute(isActive ? machine.suspend() : machine.resume(at: Self.now))
+    }
+
+    /// L'indice suit le tap et la touche de dictée, relue à chaque suggestion.
+    private func updateHint() {
+        panel.acceptHint = acceptTap == nil ? .gesture(.for(dictationKey: Preferences.dictationKey)) : .tab
     }
 
     private func tick() {
@@ -261,6 +267,7 @@ final class LiveCorrectionController {
     }
 
     private func show(_ suggestion: LiveCorrectionMachine.Suggestion) {
+        updateHint()
         let anchor = self.anchor?.token == suggestion.token ? self.anchor : nil
         let screens = NSScreen.screens.map { GhostPlacement.ScreenFrame(frame: $0.frame, visibleFrame: $0.visibleFrame) }
         let origin = GhostPlacement.origin(panelSize: panel.size(for: suggestion), caret: anchor?.caret,

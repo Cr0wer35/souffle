@@ -56,7 +56,8 @@ enum ScreenRenderer {
         let typed = "Bon ben la je suis en train de bossé sur le projet, j’ai fini la partie front et je m’occupe des test demain."
         let corrected = "Bon ben là je suis en train de bosser sur le projet, j’ai fini la partie front et je m’occupe des tests demain."
         let diff = CorrectionDiff(original: typed, corrected: corrected)
-        for (hint, name) in [(SuggestionView.AcceptHint.tab, "tab"), (.rightOption, "right-option")] {
+        for (hint, name) in [(SuggestionView.AcceptHint.tab, "tab"), (.gesture(.rightOption), "right-option"),
+                             (.gesture(.rightCommand), "right-command")] {
             try write(SuggestionView(content: .suggestion(original: typed, changes: diff.changes, hint: hint)),
                       name: "live-correction-suggestion-\(name)", to: directory, width: SuggestionView.maxWidth)
         }

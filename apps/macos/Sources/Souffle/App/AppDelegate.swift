@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -116,6 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         liveCorrection.start()
         self.liveCorrection = liveCorrection
         let observer = LiveCorrectionKeyObserver(
+            gesture: { CorrectionGesture.for(dictationKey: Preferences.dictationKey) },
             onKeystroke: { [weak liveCorrection] time in liveCorrection?.keystroke(at: time) },
             onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.optionTapped() },
             onDismiss: { [weak liveCorrection] _ in liveCorrection?.dismiss() },

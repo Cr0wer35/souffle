@@ -11,15 +11,16 @@ struct SuggestionView: View {
         case notice(String)
     }
 
-    /// Le geste montré pour appliquer : Tab tant que le tap existe, sinon ⌥ droite.
+    /// Le geste montré pour appliquer : Tab tant que le tap existe, sinon la touche de correction (jamais celle de
+    /// la dictée).
     enum AcceptHint {
         case tab
-        case rightOption
+        case gesture(CorrectionGesture)
 
         var keyLabel: String {
             switch self {
             case .tab: "⇥"
-            case .rightOption: "⌥ droite"
+            case .gesture(let gesture): gesture.label
             }
         }
     }

@@ -60,7 +60,7 @@ enum Preferences {
     }
 
     /// Tab n'est plus jamais capté : tap abandonné après une désactivation par macOS, ou coupé depuis le menu.
-    /// Seul le geste ⌥ droite accepte alors une correction.
+    /// Seule la touche de correction (`CorrectionGesture`) accepte alors une correction.
     static var liveCorrectionKeyTapDisabled: Bool {
         get { UserDefaults.standard.bool(forKey: "liveCorrectionKeyTapDisabled") }
         set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionKeyTapDisabled") }

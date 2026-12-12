@@ -9,7 +9,7 @@ final class SuggestionPanel {
     private static let fadeIn: TimeInterval = 0.12
 
     /// Le geste affiché pour accepter.
-    var acceptHint: SuggestionView.AcceptHint = .rightOption
+    var acceptHint: SuggestionView.AcceptHint = .gesture(.rightOption)
     private let panel: NSPanel
     /// Un contrôleur plutôt qu'une simple vue : lui seul sait mesurer la vue pour une largeur donnée.
     private let hosting: NSHostingController<SuggestionView>
