@@ -161,6 +161,26 @@ Setup, before anything:
 | S7 lifecycle | Menu "Couper la touche Tab…", `taplist`; quit, `taplist`; `defaults write com.cr0wer35.souffle liveCorrectionKeyTapDisabled -bool true`, relaunch, arm, right ⌥ tap | No Souffle tap after each stop (within 1 s); with the tap disabled, none is created and the right-⌥ tap logs a `correction accept … gesture=option …` line (from Phase 3: `correction accept app=… gesture=option outcome=none tab=none ms=…` when no suggestion shows). |
 | S8 forced timeout (optional, last, only with Mathis's go that day) | Dead-man 60 s; "Callback lent", presses Tab once in TextEdit, types 30 s | Keyboard back within 2 s and stays normal; then either the log shows `correction tap given up reason=timeout`, `liveCorrectionKeyTapDisabled` is true and `taplist` shows no Souffle tap, or no disable was logged at all (the system did not time out at 1.5 s). Either passes; a second slow event never happens. |
 
+Results (Mathis live, Claude reading the log and `taplist`, 2026-12-12, test build with the probe, signed « Souffle Dev »):
+
+| Step | Result |
+|---|---|
+| S0 | pass: `taplist` ran with no prompt, listed Raycast, Siri, universalaccessd, AXVisualSupportAgent…; no Souffle row |
+| S1 | pass: Souffle running, no Souffle tap, no stats line |
+| S1b | pass: tap `enabled` false after the arming stopped, counters unchanged by a minute of typing |
+| S1c | pass (unplanned): an older dead-man killed Souffle while armed; tap gone at once, keyboard normal (hypothesis 2 validated) |
+| S2 | pass on feel and numbers: no lag felt, Tab never in the document, ⇧Tab ⌥Tab ⌘Tab normal, 100 % of callbacks under 100 µs, `maxUs` 77, `observerSawTab=0` (hypothesis 3 answered: the passive monitor does not see a swallowed Tab). **Open: `disables=2`, criterion is 0** |
+| S3 | pass: 2,940 `a` and 0 tabs in the document, `swallowed` 60, `events` 3,041, `maxUs` 32. `disables=1`, counted before the burst |
+| S4 | pass with space (letters do not repeat on this Mac, accent popup): 26 spaces; held Tab: 1 swallowed, 25 repeats in the document |
+| S5 | pass: 42 letters and 9 tabs typed during the 3 s block all in the document, tap stopped after 8 events, `swallowed=0`. `disables=2` |
+| S6 | pass: two dictations (held fn, hands-free) pasted as usual, no tap, nothing swallowed |
+| S7 | pass: no Souffle tap within 1 s of « Couper la touche Tab », none after relaunch with the tap disabled; right ⌥ logged `correction accept app=unknown gesture=option outcome=none tab=none ms=0` |
+| S8 | pass (second branch): one Tab delayed 1.5 s (`arrOver=1`), no `given up` logged, `liveCorrectionKeyTapDisabled` stayed false, keyboard normal after (50 letters, 34 tabs, `maxUs` 38) |
+
+Open point before merge: every run counts 1 to 3 `disables` even idle, with no `given up` (a timeout would have given up),
+so they are `userInput` disables, which `AcceptKeyTap.systemDisabled` also counts after our own lease end. Not proven:
+the counter keeps no reason. Next: count `disablesTimeout` and `disablesUserInput` apart, then redo S2.
+
 Failing any step stops the protocol. `liveCorrectionEnabled` goes back to false, the log goes into "Tried and failed",
 and the plan continues with the right-⌥ gesture only.
 
