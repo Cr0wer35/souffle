@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes
 branch: feature/live-correction
 services: macos
 track: full
@@ -20,6 +20,11 @@ forbid one on the main thread (`docs/roadmap.md:27`, `AGENTS.md:39`).
 Paths start at the repository root; the sensitive globs of `.claude/socle.json` are relative to `apps/macos/`.
 
 ## Decisions
+- Accept with Tab through the isolated tap of Phase 1, which reopens architecture decision 7, or the right-⌥ tap only, with no interception at all? → the isolated tap. Tab is the gesture the product promises; the five differences remove what froze the Mac (off except while a suggestion shows, main thread never in the path, tap disabled by its own thread when main is stuck, given up at the first timeout). It ships only if the stress test passes, and the passive gesture exists anyway. (Mathis, 2026-12-12: recommendation accepted)
+- The roadmap's done-when names Slack and Orca. Slack gives AX no text today (caret's matrix), and Orca (an agent terminal) is in live correction's off-by-default list. → judge done-when on Notes, Mail, Safari and Messages. Slack becomes a Phase 4 opt-in experiment (`AXManualAccessibility`, unproven). Orca stays off by default, and you can turn it on in the « Correction en direct » tab. (Mathis, 2026-12-12: recommendation accepted)
+- Which gesture needs no interception? → right ⌥ tapped alone. It types nothing, chords are excluded, dictation doesn't use it, and the "alone" rule spares AZERTY ⌥ characters. Click on the panel: no, since the panel would have to accept mouse events. (Mathis, 2026-12-12: recommendation accepted)
+- Every paragraph typed in an enabled app goes to Anthropic after a 0.8 s pause. → yes. Password managers and secure fields are never read, terminals and code editors are off by default, apps can be turned off one by one, and the « Correction en direct » tab says so in plain words. (Mathis, 2026-12-12: recommendation accepted)
+- One PR for the chantier, or Phase 1 alone first? → Phase 1 in its own PR, merged only after the stress test, so the risky part is reviewed, measured and revertable on its own. Phases 2 to 4 go in a second PR. (Mathis, 2026-12-12: recommendation accepted)
 - Everything ships under the Souffle brand: the feature is "live correction", « Correction en direct » in the interface. No type, flag, folder, log category or UI text is named Caret; `~/perso/caret` is only the source of the engine (Mathis, 2026-12-11).
 - Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
 - Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
@@ -193,8 +198,5 @@ Verification: `make test` passes; `apps/macos/.build/debug/Souffle --render-scre
 `defaults write com.cr0wer35.souffle liveCorrectionEnabled -bool false` (or the « Correction en direct » tab toggle): nothing is created at the next launch, and the toggle tears everything down at once. `liveCorrectionKeyTapDisabled` keeps live correction without any tap. Then revert the PR. No data migration: the new preference keys stay unused. The core commits (`SyntheticEvent`, `AnthropicRequest`) change no behaviour and can stay.
 
 ## Open questions
-- Accept with Tab through the isolated tap of Phase 1, which reopens architecture decision 7, or the right-⌥ tap only, with no interception at all? — recommended: the isolated tap. Tab is the gesture the product promises; the five differences remove what froze the Mac (off except while a suggestion shows, main thread never in the path, tap disabled by its own thread when main is stuck, given up at the first timeout). It ships only if the stress test passes, and the passive gesture exists anyway. (Mathis)
-- The roadmap's done-when names Slack and Orca. Slack gives AX no text today (caret's matrix), and Orca (an agent terminal) is in live correction's off-by-default list. — recommended: judge done-when on Notes, Mail, Safari and Messages. Slack becomes a Phase 4 opt-in experiment (`AXManualAccessibility`, unproven). Orca stays off by default, and you can turn it on in the « Correction en direct » tab. (Mathis)
-- Which gesture needs no interception? — recommended: right ⌥ tapped alone. It types nothing, chords are excluded, dictation doesn't use it, and the "alone" rule spares AZERTY ⌥ characters. Click on the panel: no, since the panel would have to accept mouse events. (Mathis)
-- Every paragraph typed in an enabled app goes to Anthropic after a 0.8 s pause. — recommended: yes. Password managers and secure fields are never read, terminals and code editors are off by default, apps can be turned off one by one, and the « Correction en direct » tab says so in plain words. (Mathis)
-- One PR for the chantier, or Phase 1 alone first? — recommended: Phase 1 in its own PR, merged only after the stress test, so the risky part is reviewed, measured and revertable on its own. Phases 2 to 4 go in a second PR. (Mathis)
+- None: Mathis answered all of them on 2026-12-12 (see Decisions) and validated the plan.
+
