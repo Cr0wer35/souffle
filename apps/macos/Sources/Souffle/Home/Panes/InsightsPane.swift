@@ -16,14 +16,16 @@ struct InsightsPane: View {
                     .reveal(shown, order: 1)
                 StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute de parole", shown: shown)
                     .reveal(shown, order: 2)
-                StatCard(label: "Série", number: insights.streakDays,
-                         caption: insights.streakDays > 1 ? "jours d’affilée" : "jour d’affilée", shown: shown)
+                let streak = model.progress.streak()
+                StatCard(label: "Série", number: streak,
+                         caption: streak > 1 ? "jours d’affilée" : "jour d’affilée", shown: shown)
                     .reveal(shown, order: 3)
                 StatCard(label: "Total", number: insights.totalWords, caption: "mots en \(insights.totalDictations) dictées", shown: shown)
                     .reveal(shown, order: 4)
             }
-            .frame(height: 150)
+            .frame(height: 130)
             TopApps(apps: insights.topApps, shown: shown).reveal(shown, order: 5)
+            AchievementsRow(unlocked: model.progress.snapshot.unlocked, shown: shown).reveal(shown, order: 6)
         }
     }
 

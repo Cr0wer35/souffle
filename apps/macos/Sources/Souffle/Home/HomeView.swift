@@ -30,6 +30,18 @@ struct HomeView: View {
         }
         .frame(width: 1000, height: 660)
         .background(Color.white)
+        .overlay {
+            if let celebration = model.celebration {
+                CelebrationView(celebration: celebration) { model.showNextCelebration() }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(Motion.reveal, value: model.celebration)
+        // Ce qui a été gagné fenêtre fermée est fêté à l'ouverture, puis à chaque nouvelle dictée.
+        .onAppear { if model.celebration == nil { model.showNextCelebration() } }
+        .onChange(of: model.progress.pending.count) { _, count in
+            if count > 0, model.celebration == nil { model.showNextCelebration() }
+        }
         .animation(.easeOut(duration: 0.2), value: model.tab)
     }
 }

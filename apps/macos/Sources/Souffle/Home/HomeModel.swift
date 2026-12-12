@@ -46,6 +46,7 @@ final class HomeModel {
     /// Faux pour le rendu des écrans en image : le contenu est montré tout de suite.
     @ObservationIgnored var animatesReveal = true
     let history: HistoryStore
+    let progress: ProgressStore
     let keys: APIKeysForm
     var languageCode = Preferences.languageCode {
         didSet { Preferences.languageCode = languageCode }
@@ -75,11 +76,19 @@ final class HomeModel {
     /// Relu à chaque changement de ton pour redessiner l'onglet Style.
     private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
 
+    /// Célébration montrée par-dessus la fenêtre ; la suivante sort de la file au clic sur « Continuer ».
+    var celebration: ProgressStore.Celebration?
+
+    func showNextCelebration() {
+        celebration = progress.popCelebration()
+    }
+
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, keys: APIKeysForm) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm) {
         self.history = history
+        self.progress = progress
         self.keys = keys
     }
 
@@ -128,8 +137,8 @@ final class HomeModel {
         snippets.removeAll { $0.id == snippet.id }
     }
 
-    /// Les plus récentes d'abord ; 6 tiennent dans la fenêtre sans défilement.
+    /// Les plus récentes d'abord ; 5 tiennent sous l'en-tête sans défilement.
     var recent: [DictationRecord] {
-        Array(history.records.suffix(6).reversed())
+        Array(history.records.suffix(5).reversed())
     }
 }
