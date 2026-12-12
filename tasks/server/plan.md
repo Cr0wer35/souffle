@@ -156,7 +156,7 @@ Interfaces:
 - [x] CI: a Linux job with a Postgres service and `DATABASE_URL`, apart from the macOS job.
 - [x] Sign-in rules with tests first: expired, reused, wrong code, 5 wrong codes lock the token, rate limits.
 - [x] Brevo mailer and the French e-mail (vouvoiement, typography), with a console mailer for local runs.
-- [ ] App: URL scheme, `AccountClient` on `SouffleAPIRequest`, Réglages › Compte (e-mail field, « Recevoir le lien »,
+- [x] App: URL scheme, `AccountClient` on `SouffleAPIRequest`, Réglages › Compte (e-mail field, « Recevoir le lien »,
       code field, signed-in state, « Se déconnecter », « Supprimer mon compte » with confirmation).
 States: sending: button busy; sent: « Un lien vient de partir vers … » and the code field; error: the French message
 under the field; signed in: the e-mail and « Se déconnecter ».
