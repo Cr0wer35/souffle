@@ -115,5 +115,5 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 ## Verification
 
 - [ ] Phase 1: `make test`; on Mathis's Mac, History shows the same dictations after the import.
-- [ ] Phase 2: `make test` (search tests).
+- [x] Phase 2: `make test` (search tests).
 - [ ] Phase 3: render; Mathis, live: ⌘K, type, ↩ lands on the right item.
