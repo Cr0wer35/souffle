@@ -81,7 +81,7 @@ final class FnKeyMonitor {
             setFn(down: event.modifierFlags.contains(.function), at: event.timestamp)
         case .keyDown:
             // Le Cmd+V envoyé par Souffle pour coller n'est pas une frappe de l'utilisateur.
-            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == PasteInserter.syntheticEventMarker { return }
+            if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
             // fn utilisé comme modificateur (fn+Suppr, fn+flèche) ou frappe juste après un tap.
             emit(machine.otherKeyPressed(at: event.timestamp))
             watchIfNeeded()
