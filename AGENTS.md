@@ -26,7 +26,8 @@ that needs it, never empty in advance.
 
 - The `s` plugin (claude-socle) runs the cycle: `/s:an` opens a chantier (branch + worktree in
   `.worktrees/<slug>` + plan skeleton), `/s:explore`, `/s:plan`, `/s:build`, `/s:ship`. Config:
-  `.claude/socle.json`.
+  `.claude/socle.json`. Install once: `claude plugin marketplace add Cr0wer35/claude-socle`, then the
+  project's `.claude/settings.json` enables the plugin.
 - One chantier = one branch `feature/<slug>` (or `fix/`, `refactor/`) = one worktree = one PR on `main`.
   The primary checkout stays on `main`; work happens in worktrees.
 - Code is written only against a plan Mathis has set to `validated: yes`. Mathis merges; nobody else.
