@@ -53,7 +53,7 @@ final class PaletteModel {
             query = text
             return
         }
-        RecentSearches.remember(query)
+        rememberQuery()
         onClose()
         onOpen(item.target)
     }
@@ -61,7 +61,7 @@ final class PaletteModel {
     /// ⌘↩ : copie le texte de la dictée choisie, puis ferme.
     func copySelection() -> String? {
         guard let text = selectedItem?.copyText else { return nil }
-        RecentSearches.remember(query)
+        rememberQuery()
         onClose()
         return text
     }
@@ -89,11 +89,24 @@ final class PaletteModel {
         pending = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(60))
             guard !Task.isCancelled else { return }
-            let found = (try? await search?.search(text)) ?? SearchResults()
+            let found: SearchResults
+            do {
+                found = try await search?.search(text) ?? SearchResults()
+            } catch {
+                // Jamais le détail : une erreur FTS5 peut citer la saisie.
+                Log.search.error("Search failed")
+                found = SearchResults()
+            }
             guard !Task.isCancelled, let self, self.query == text else { return }
             self.searching = false
             self.show(self.resultSections(found, query: text))
         }
+    }
+
+    /// Une recherche peut contenir des mots dictés : gardée seulement si l'historique garde les textes.
+    private func rememberQuery() {
+        guard history.isEnabled, history.keepsText else { return }
+        RecentSearches.remember(query)
     }
 
     private func show(_ sections: [PaletteSection]) {

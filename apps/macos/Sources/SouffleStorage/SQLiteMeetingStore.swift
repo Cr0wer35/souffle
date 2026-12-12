@@ -19,10 +19,7 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     /// Ouvre le fichier (créé au besoin, avec son dossier) et l'amène à la dernière version du format.
     public init(fileURL: URL) throws {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let connection = try SQLiteConnection(fileURL: fileURL)
-        try Schema.prepare(connection)
-        self.connection = connection
+        connection = try SQLiteConnection.prepared(fileURL)
     }
 
     public func list() throws -> [MeetingSummary] {

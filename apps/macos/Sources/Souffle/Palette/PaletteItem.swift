@@ -61,8 +61,8 @@ struct PaletteSection: Identifiable, Equatable {
     var id: String { title }
 }
 
-/// Les dernières recherches ouvertes, sur ce Mac. Elles peuvent contenir des mots dictés : Confidentialité les compte,
-/// et effacer l'historique les efface aussi.
+/// Les dernières recherches ouvertes, sur ce Mac, seulement quand l'historique garde les textes. Elles peuvent contenir
+/// des mots dictés : Confidentialité les compte, et effacer l'historique ou ses textes les efface aussi.
 enum RecentSearches {
     private static let key = "paletteRecentSearches"
     private static let limit = 5

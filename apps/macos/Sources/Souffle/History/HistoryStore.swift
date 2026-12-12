@@ -26,6 +26,10 @@ final class HistoryStore {
         didSet { defaults.set(keepsText, forKey: Self.keepsTextKey) }
     }
 
+    /// Faux si `souffle.db` n'a pas pu s'ouvrir : l'historique de cette session reste en mémoire, et rien de ce qui
+    /// est sur le disque ne peut être effacé avant un relancement.
+    var isSaved: Bool { database != nil }
+
     /// Dictées gardées avec leur texte.
     var textCount: Int { records.filter { $0.text != nil }.count }
 
@@ -81,6 +85,11 @@ final class HistoryStore {
             try await HistoryErase.texts(in: database, legacyDirectory: directory)
             Log.history.info("History texts erased")
         }
+    }
+
+    /// Avant de quitter : la dernière dictée et un effacement confirmé doivent être sur le disque.
+    func flush() async {
+        await lastWrite?.value
     }
 
     // MARK: - Fichier

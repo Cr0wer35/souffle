@@ -17,7 +17,7 @@ public actor SQLiteDictationStore {
 
     /// Ouvre le fichier (créé au besoin, avec son dossier) et l'amène à la dernière version du format.
     public init(fileURL: URL) throws {
-        self.init(connection: try Self.connect(fileURL))
+        self.init(connection: try SQLiteConnection.prepared(fileURL))
     }
 
     private init(connection: SQLiteConnection) {
@@ -27,7 +27,7 @@ public actor SQLiteDictationStore {
     /// Au lancement, sur le fil de l'appelant : ouvre le fichier, importe une fois l'ancien `history.json` de
     /// `legacyDirectory`, puis lit toutes les dictées. Synchrone, pour qui doit les avoir avant de continuer.
     public static func open(fileURL: URL, legacyDirectory: URL) throws -> Opening {
-        let connection = try connect(fileURL)
+        let connection = try SQLiteConnection.prepared(fileURL)
         let legacyImport = try LegacyHistory.importOnce(from: legacyDirectory) { records in
             try connection.transaction {
                 for record in records { try insert(record, into: connection) }
@@ -69,19 +69,14 @@ public actor SQLiteDictationStore {
 
     // MARK: - Format
 
-    private static func connect(_ fileURL: URL) throws -> SQLiteConnection {
-        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let connection = try SQLiteConnection(fileURL: fileURL)
-        try Schema.prepare(connection)
-        return connection
-    }
-
-    /// Une dictée sans texte n'a pas de ligne dans l'index.
+    /// Une dictée sans texte n'a pas de ligne dans l'index. Une dictée effacée (`deleted_dictations`) n'est jamais
+    /// réécrite, même relue d'un ancien fichier qui n'a pas pu être supprimé.
     private static func insert(_ record: DictationRecord, into connection: SQLiteConnection) throws {
         let key = StorageFormat.key(record.id)
         try connection.run("""
             INSERT OR IGNORE INTO dictations (id, created_at_ms, app_name, words, latency_ms, speaking_ms, text, updated_at_ms)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM deleted_dictations WHERE id = ?1)
             """, [key, StorageFormat.milliseconds(record.date), record.appName, record.words, record.latencyMs,
                   record.speakingMs, record.text, StorageFormat.milliseconds(Date())])
         guard connection.changes == 1, let text = record.text else { return }
@@ -101,17 +96,27 @@ public actor SQLiteDictationStore {
 }
 
 /// Un effacement demandé par l'utilisateur : la base et les anciennes copies JSON, qui gardent les textes en clair.
-/// Chacun est tenté même si l'autre échoue, ou si la base n'a pas pu s'ouvrir (`store` nul) ; la première erreur
-/// est rendue ensuite.
+/// Les anciennes copies sont retirées même si la base échoue ou n'a pas pu s'ouvrir (`store` nul) ; la première
+/// erreur est rendue ensuite. Sans base, l'effacement échoue toujours : `souffle.db` n'a pas été touché.
 public enum HistoryErase {
+    public enum Failure: Error, Equatable {
+        /// `souffle.db` n'a pas pu s'ouvrir au lancement : ses dictées sont toujours sur le disque.
+        case databaseUnavailable
+    }
+
     /// Effacer l'historique, ou le désactiver.
     public static func everything(in store: SQLiteDictationStore?, legacyDirectory: URL) async throws {
-        try await both({ try await store?.deleteAll() }, legacyDirectory: legacyDirectory)
+        try await both({ try await required(store).deleteAll() }, legacyDirectory: legacyDirectory)
     }
 
     /// Ne plus garder le texte des dictées.
     public static func texts(in store: SQLiteDictationStore?, legacyDirectory: URL) async throws {
-        try await both({ try await store?.eraseTexts() }, legacyDirectory: legacyDirectory)
+        try await both({ try await required(store).eraseTexts() }, legacyDirectory: legacyDirectory)
+    }
+
+    private static func required(_ store: SQLiteDictationStore?) throws -> SQLiteDictationStore {
+        guard let store else { throw Failure.databaseUnavailable }
+        return store
     }
 
     private static func both(_ database: () async throws -> Void, legacyDirectory: URL) async throws {

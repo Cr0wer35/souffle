@@ -1,4 +1,5 @@
 import AppKit
+import SouffleStorage
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -15,10 +16,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
         self?.onboardingWindow.show()
     }
-    /// La recherche partout. Ouverte après l'historique, qui crée et migre `souffle.db` au lancement.
+    /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
+    private var searchIndex: SouffleSearch?
+    /// La recherche partout.
     private lazy var palette: PaletteController = {
-        let search = try? SouffleDatabase.search()
-        let model = PaletteModel(history: history) { search }
+        let model = PaletteModel(history: history) { [weak self] in self?.openSearchIndex() }
         model.onOpen = { [weak self] target in
             NSApp.activate()
             self?.homeWindow.open(target)
@@ -46,6 +48,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
         }
+    }
+
+    /// Un échec (fichier verrouillé un instant) est réessayé à la recherche suivante, et journalisé.
+    private func openSearchIndex() -> SouffleSearch? {
+        if let searchIndex { return searchIndex }
+        do {
+            searchIndex = try SouffleDatabase.search()
+        } catch {
+            Log.search.error("Search index unavailable: \(error.localizedDescription, privacy: .public)")
+        }
+        return searchIndex
+    }
+
+    /// Quitter attend les écritures de l'historique en cours (au plus 3 s) : un effacement confirmé juste avant ⌘Q
+    /// ne doit pas revenir au lancement suivant.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let reply = TerminateReply()
+        Task { [history] in
+            await history.flush()
+            reply.send()
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            reply.send()
+        }
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -111,5 +139,17 @@ extension AppDelegate: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
+    }
+}
+
+/// Répond une seule fois à `applicationShouldTerminate`, au premier des deux : écritures finies ou délai écoulé.
+@MainActor
+private final class TerminateReply {
+    private var sent = false
+
+    func send() {
+        guard !sent else { return }
+        sent = true
+        NSApp.reply(toApplicationShouldTerminate: true)
     }
 }

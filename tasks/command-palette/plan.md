@@ -84,7 +84,7 @@ The local file is shaped so a later sync is a plain upload, not a rewrite:
 
 - Opening from any app uses a registered hot key (`RegisterEventHotKey`), never an event tap: the rule against
   intercepting the keyboard holds.
-- Not ⌘K globally: Slack, browsers and Notion use it. Default **⌥ Espace**, changeable in Réglages; if macOS refuses
+- Superseded by Mathis (2026-12-12): ⌘K globally, see Phase 3. Was: not ⌘K globally (Slack, browsers and Notion use it), default ⌥ Espace; if macOS refuses
   the registration (taken by another app), Réglages says so and offers another.
 - The palette is a floating panel over the current app; Esc or a click outside closes it and gives focus back.
 
@@ -140,3 +140,19 @@ Notion or Linear; the presets let the user pick another.
 - [ ] Phase 1: `make test`; on Mathis's Mac, History shows the same dictations after the import.
 - [x] Phase 2: `make test` (search tests).
 - [ ] Phase 3: render; Mathis, live: ⌘K, type, ↩ lands on the right item.
+## Review (2026-12-12), fixed before the PR
+
+- An erase confirmed while `souffle.db` could not be opened touched nothing yet logged success: it now removes the old
+  copies and fails (`HistoryErase.Failure.databaseUnavailable`, tested), and Confidentialité says the saved history
+  could not be opened.
+- Writes became asynchronous: quitting now waits for them, 3 s at most (`applicationShouldTerminate`).
+- An erased dictation came back from an old `history.json` whose removal failed: the import skips `deleted_dictations`
+  (tested, failed before the fix).
+- The search index opened once and silently stayed `nil`: it retries at the next search and logs; a failed search logs
+  without detail (an FTS5 error can quote the query).
+- One opener for the three stores (`SQLiteConnection.prepared`).
+- Recent searches are kept only while the history keeps texts, cleared with the texts, and labelled with the chosen
+  shortcut.
+- Deferred, not done: settings rows (« clé ElevenLabs », « touche de dictée ») in the palette's in-memory search; only
+  tabs and Plume parts are searched for now.
+
