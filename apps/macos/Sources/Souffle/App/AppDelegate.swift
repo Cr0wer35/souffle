@@ -20,7 +20,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private weak var recordItem: NSMenuItem?
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
-    private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
+    private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys,
+                                                       meetings: Self.meetingsTab()) { [weak self] in
         self?.onboardingWindow.show()
     }
 
@@ -75,6 +76,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Réunions (drapeau `notetakerEnabled`)
+
+    /// L'onglet Réunions, drapeau allumé seulement. Pour l'instant sur des réunions d'exemple, en mémoire : le
+    /// branchement sur `souffle.db` vient ensuite (décision de la Phase 5).
+    private static func meetingsTab() -> MeetingsModel? {
+        guard Preferences.notetakerEnabled else { return nil }
+        return MeetingsModel(store: InMemoryMeetingStore(MeetingSamples.records()))
+    }
 
     private func setUpMeetings() {
         let recorder = MeetingRecorder(makeStore: { [unowned self] in try self.openMeetingStore() }, makeTranscriber: {

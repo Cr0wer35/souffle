@@ -14,6 +14,7 @@ enum SouffleAnimation: String, CaseIterable {
     // Icônes de la barre latérale (scripts/animations/icons.py).
     case iconHome = "icon-home"
     case iconHistory = "icon-history"
+    case iconMeetings = "icon-meetings"
     case iconInsights = "icon-insights"
     case iconDictionary = "icon-dictionary"
     case iconSnippets = "icon-snippets"

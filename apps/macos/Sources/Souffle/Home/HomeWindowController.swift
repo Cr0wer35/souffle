@@ -5,8 +5,9 @@ final class HomeWindowController {
     private let model: HomeModel
     private var window: AppWindow?
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, openOnboarding: @escaping () -> Void) {
-        model = HomeModel(history: history, progress: progress, keys: keys)
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel?,
+         openOnboarding: @escaping () -> Void) {
+        model = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings)
         model.openOnboarding = openOnboarding
     }
 

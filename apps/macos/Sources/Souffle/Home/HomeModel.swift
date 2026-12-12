@@ -7,16 +7,16 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, history, progress, plume, settings, privacy
+        case home, history, meetings, progress, plume, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
-        static var primary: [Tab] { allCases.filter { !secondary.contains($0) } }
 
         var title: String {
             switch self {
             case .home: "Accueil"
             case .history: "Historique"
+            case .meetings: "Réunions"
             case .progress: "Progression"
             case .plume: "Plume"
             case .settings: "Réglages"
@@ -29,6 +29,7 @@ final class HomeModel {
             switch self {
             case .home: .iconHome
             case .history: .iconHistory
+            case .meetings: .iconMeetings
             case .progress: .iconInsights
             case .plume: .iconStyle
             case .settings: .iconSettings
@@ -55,6 +56,8 @@ final class HomeModel {
     let history: HistoryStore
     let progress: ProgressStore
     let historyBrowser = HistoryBrowser()
+    /// L'onglet Réunions ; nil quand le Notetaker est éteint (drapeau `notetakerEnabled`).
+    let meetings: MeetingsModel?
     let keys: APIKeysForm
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
@@ -100,10 +103,16 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel? = nil) {
         self.history = history
         self.progress = progress
         self.keys = keys
+        self.meetings = meetings
+    }
+
+    /// Onglets du haut de la barre latérale : Réunions seulement quand le Notetaker est allumé.
+    var visibleTabs: [Tab] {
+        Tab.allCases.filter { !Tab.secondary.contains($0) && ($0 != .meetings || meetings != nil) }
     }
 
     var stats: DictationStats {

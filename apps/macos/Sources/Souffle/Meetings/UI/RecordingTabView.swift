@@ -16,8 +16,6 @@ struct RecordingTabView: View {
 
     static let width: CGFloat = 136
     private static let red = Color(hex: 0xFF3B30)
-    private static let amber = Color(hex: 0xFFB454)
-    private static let amberText = Color(hex: 0x8A4B00)
 
     var body: some View {
         VStack(spacing: 8) {
@@ -61,17 +59,17 @@ struct RecordingTabView: View {
             VStack(spacing: 2) {
                 Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
                 Text("Transcription interrompue, reprise…").multilineTextAlignment(.center).font(AppFont.font(11))
-                    .foregroundStyle(Self.amber)
+                    .foregroundStyle(MeetingColors.amber)
             }
         case .paused:
             Text("En pause · \(clock)").font(AppFont.font(12, .semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(Self.amberText)
+                .foregroundStyle(MeetingColors.amberText)
         case .saved:
             Text("Réunion enregistrée").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
         case .stopped(let reason):
             Text("Enregistrement arrêté : \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
-                .foregroundStyle(Self.amber)
+                .foregroundStyle(MeetingColors.amber)
         }
     }
 
@@ -95,7 +93,7 @@ struct RecordingTabView: View {
         let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18)
         return shape
             .fill(isPaused ? Theme.surface : Theme.ink)
-            .overlay(shape.strokeBorder(isPaused ? Self.amber : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(isPaused ? MeetingColors.amber : Color.clear, lineWidth: 2))
             .shadow(color: .black.opacity(0.22), radius: 10, x: -2, y: 4)
     }
 

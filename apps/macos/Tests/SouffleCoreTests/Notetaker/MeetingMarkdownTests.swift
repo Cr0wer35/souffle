@@ -39,7 +39,7 @@ struct MeetingMarkdownTests {
 
         ## Transcription
 
-        [00:00] Intervenant 1\u{00A0}: On valide ?
+        [00:00] Voix 2\u{00A0}: On valide ?
         [01:04] Moi\u{00A0}: Oui. J'envoie le devis.
 
         """

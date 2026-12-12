@@ -44,10 +44,11 @@ public struct SpeakerTurn: Equatable, Sendable {
         self.text = text
     }
 
-    /// « Moi », « Intervenant 1 », ou « Intervenant ? » quand le locuteur n'a pas été reconnu.
+    /// « Moi » (la voix 1), puis « Voix 2 », « Voix 3 »… pour les autres ; « Voix ? » quand la voix n'a pas été
+    /// reconnue.
     public var label: String {
         if source == .microphone { return "Moi" }
-        return speakerIndex.map { "Intervenant \($0 + 1)" } ?? "Intervenant ?"
+        return speakerIndex.map { "Voix \($0 + 2)" } ?? "Voix ?"
     }
 
     /// Réunit les segments consécutifs (dans l'ordre donné) d'un même locuteur.

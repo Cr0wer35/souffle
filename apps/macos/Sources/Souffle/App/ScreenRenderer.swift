@@ -24,7 +24,7 @@ enum ScreenRenderer {
                                      seed: history.records)
         let home = HomeModel(history: history, progress: progress, keys: keys)
         home.animatesReveal = false
-        for tab in HomeModel.Tab.allCases {
+        for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
@@ -57,11 +57,38 @@ enum ScreenRenderer {
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
         home.hoveredActivityDay = nil
         try renderRecordingTab(to: directory)
+        try renderMeetings(history: history, progress: progress, keys: keys, to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
+    }
+
+    /// L'onglet Réunions, Notetaker allumé, sur les réunions d'exemple : la liste, vide et remplie, et le compte
+    /// rendu en une colonne (panneau de transcription fermé, puis ouvert), à la taille minimale de la fenêtre et en
+    /// grand (deux colonnes).
+    private static func renderMeetings(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm,
+                                       to directory: URL) throws {
+        let large = CGSize(width: 1440, height: 900)
+        func render(_ meetings: MeetingsModel, _ name: String, size: CGSize = HomeView.minimumSize) throws {
+            let home = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings)
+            home.animatesReveal = false
+            home.tab = .meetings
+            home.revealedTab = .meetings
+            try write(HomeView(model: home).frame(width: size.width, height: size.height), name: name, to: directory)
+        }
+        try render(.preview([]), "home-meetings-empty")
+        let meetings = MeetingsModel.preview(MeetingSamples.records())
+        try render(meetings, "home-meetings")
+        try render(meetings, "home-meetings-large", size: large)
+        if let review = meetings.records.first(where: { $0.notes != nil && !$0.gaps.isEmpty }) {
+            meetings.open(review.id)
+        }
+        try render(meetings, "home-meeting-detail")
+        try render(meetings, "home-meeting-detail-large", size: large)
+        meetings.transcriptPanelOpen = true
+        try render(meetings, "home-meeting-detail-transcript")
     }
 
     /// La languette d'enregistrement d'une réunion dans ses trois états, sur un fond d'écran neutre, collée à droite.

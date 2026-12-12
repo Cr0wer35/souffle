@@ -16,6 +16,7 @@ struct HomeView: View {
                 switch model.tab {
                 case .home: HomePane(model: model)
                 case .history: HistoryPane(model: model)
+                case .meetings: if let meetings = model.meetings { MeetingsPane(model: model, meetings: meetings) }
                 case .progress: ProgressPane(model: model)
                 case .plume: PlumePane(model: model)
                 case .settings: SettingsPane(model: model)

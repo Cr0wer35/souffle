@@ -58,7 +58,7 @@ struct TranscriptAssemblerTests {
         assembler.apply(systemEvent(0, [word("Eux", 1.0, 2.0, speaker: "speaker_0")]), from: .system)
         assembler.apply(micEvent([word("Encore", 6.0, 6.5)]), from: .microphone)
         #expect(assembler.segments.map(\.text) == ["Eux", "Moi", "Encore"])
-        #expect(assembler.turns().map(\.label) == ["Intervenant 1", "Moi"])
+        #expect(assembler.turns().map(\.label) == ["Voix 2", "Moi"])
         #expect(assembler.turns().last?.text == "Moi Encore")
     }
 
