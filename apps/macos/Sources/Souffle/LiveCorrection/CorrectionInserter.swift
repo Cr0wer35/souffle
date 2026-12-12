@@ -53,7 +53,8 @@ enum CorrectionInserter {
     /// Le curseur ne revient qu'une fois le collage visible dans le champ, même si une touche a annulé entre-temps :
     /// la sélection a été posée et Cmd+V est parti, sans cette remise la touche suivante tomberait au milieu du
     /// paragraphe. Ce qui a été tapé juste après le collage décale le curseur d'autant (`ApplyCancelRule.restoreStep`).
-    /// Focus parti : rien n'est écrit, `cancelled`. Curseur déplacé, texte modifié, collage pas vu : il reste où il est.
+    /// Focus parti : rien n'est écrit, `cancelledAfterPaste`. Curseur déplacé, texte modifié, collage pas vu : il reste
+    /// où il est.
     private static func restoreCursor(_ cursor: Int, after edit: TextEdit, original: String,
                                       in field: EditableField) async -> LiveCorrectionMachine.ApplyOutcome {
         for _ in 0..<pastePolls {
@@ -75,7 +76,7 @@ enum CorrectionInserter {
                 return .applied
             case .leave(let reason):
                 log(reason.rawValue)
-                return reason == .focusMoved ? .cancelled : .applied
+                return reason == .focusMoved ? .cancelledAfterPaste : .applied
             }
         }
         log("paste not seen in the field")

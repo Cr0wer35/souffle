@@ -15,6 +15,15 @@ public enum ApplyCancelRule {
         !focusIsReadField || secureInput || subrole.map(FocusedFieldRule.excludedSubroles.contains) ?? false
     }
 
+    /// Le Tab avalé n'est rendu que si Cmd+V n'est pas parti : après le collage, il s'insérerait derrière la
+    /// correction. Une annulation après le collage ne rend donc rien.
+    public static func replaysSwallowedTab(after outcome: LiveCorrectionMachine.ApplyOutcome) -> Bool {
+        switch outcome {
+        case .stale, .refused, .cancelled: true
+        case .applied, .cancelledAfterPaste: false
+        }
+    }
+
     /// Après Cmd+V, à chaque relevé du champ : que faire du curseur.
     public enum RestoreStep: Equatable, Sendable {
         /// Le collage n'est pas encore dans le champ (le texte tapé y est encore), ou l'app ne répond pas.

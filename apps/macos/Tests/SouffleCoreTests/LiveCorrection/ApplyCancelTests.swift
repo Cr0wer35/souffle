@@ -106,4 +106,21 @@ struct ApplyCancelTests {
         #expect(!machine.needsTick)
         #expect(machine.tick(at: 2).isEmpty)
     }
+
+    @Test("The swallowed Tab is replayed only if Cmd+V never left: after the paste, it would land after the correction")
+    func replayOnlyBeforePaste() {
+        #expect(ApplyCancelRule.replaysSwallowedTab(after: .stale))
+        #expect(ApplyCancelRule.replaysSwallowedTab(after: .refused))
+        #expect(ApplyCancelRule.replaysSwallowedTab(after: .cancelled))
+        #expect(!ApplyCancelRule.replaysSwallowedTab(after: .applied))
+        #expect(!ApplyCancelRule.replaysSwallowedTab(after: .cancelledAfterPaste))
+    }
+
+    @Test("applying × cancelled after the paste (focus left while the cursor was restored) → nothing is replayed")
+    func noReplayAfterPaste() {
+        var machine = Machine()
+        let token = LiveCorrectionMachineTests.showing(&machine)
+        _ = machine.acceptGesture(swallowedAt: 3)
+        #expect(machine.applyFinished(token: token, outcome: .cancelledAfterPaste, at: 3).isEmpty)
+    }
 }

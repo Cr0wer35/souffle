@@ -88,7 +88,8 @@ final class LiveCorrectionController {
         let startedAt: Double
         /// Lu par `CorrectionInserter` juste avant Cmd+V.
         let cancelled = OSAllocatedUnfairLock(initialState: false)
-        /// Le Tab à rendre attend la fin de l'application : rendu pendant, il remplacerait la plage sélectionnée.
+        /// Le Tab à rendre attend la fin de l'application : rendu pendant, il remplacerait la plage sélectionnée ;
+        /// après Cmd+V, il n'est plus rendu (`ApplyCancelRule.replaysSwallowedTab`).
         var replayPending = false
     }
 
@@ -568,9 +569,11 @@ final class LiveCorrectionController {
         guard let accept else { return }
         self.accept = nil
         if outcome == .applied, let shown, shown.token == token { habits.accepted(shown, in: accept.bundleID) }
-        if accept.replayPending { AcceptKeyTap.replayTab() }
+        // Une frappe a pu demander le Tab alors que Cmd+V était déjà parti : il n'est alors plus rendu.
+        let replaysTab = accept.replayPending && ApplyCancelRule.replaysSwallowedTab(after: outcome)
+        if replaysTab { AcceptKeyTap.replayTab() }
         logAccept(gesture: accept.gesture, bundleID: accept.bundleID, outcome: "\(outcome)",
-                  tabReplayed: accept.replayPending, startedAt: accept.startedAt)
+                  tabReplayed: replaysTab, startedAt: accept.startedAt)
     }
 
     // MARK: - Ce qui s'apprend

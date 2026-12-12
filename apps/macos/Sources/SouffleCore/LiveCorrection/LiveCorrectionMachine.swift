@@ -33,7 +33,11 @@ public struct LiveCorrectionMachine: Sendable {
     }
 
     public enum ApplyOutcome: Equatable, Sendable {
-        case applied, stale, refused, cancelled
+        case applied, stale, refused
+        /// Annulée avant Cmd+V : rien n'a été collé.
+        case cancelled
+        /// Cmd+V est parti, puis le focus a quitté le champ avant que le curseur ne revienne.
+        case cancelledAfterPaste
     }
 
     public enum Action: Equatable, Sendable {
@@ -294,7 +298,7 @@ public struct LiveCorrectionMachine: Sendable {
         }
         guard case .applying(let suggestion, let swallowedAt) = state, suggestion.token == token else { return [] }
         state = .idle
-        let replay = replay(swallowedAt: swallowedAt)
+        let replay = ApplyCancelRule.replaysSwallowedTab(after: outcome) ? replay(swallowedAt: swallowedAt) : []
         switch outcome {
         case .applied:
             settle(suggestion.corrected)
@@ -303,7 +307,7 @@ public struct LiveCorrectionMachine: Sendable {
         case .refused:
             settle(suggestion.block.text)
             return [.copyFallback(suggestion.corrected)] + replay
-        case .stale, .cancelled:
+        case .stale, .cancelled, .cancelledAfterPaste:
             return replay
         }
     }
@@ -361,7 +365,7 @@ public struct LiveCorrectionMachine: Sendable {
             // Personne n'a rien demandé : rien ne part dans le presse-papier.
             settle(alone.block.text)
             return []
-        case .stale, .cancelled:
+        case .stale, .cancelled, .cancelledAfterPaste:
             return []
         }
     }
