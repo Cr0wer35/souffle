@@ -39,28 +39,30 @@ final class MeetingsModel {
     /// Fenêtre étroite : la transcription s'ouvre en panneau par-dessus le compte rendu.
     var transcriptPanelOpen = false
     var transcriptQuery = ""
-    /// Titre en cours de modification (nil : pas en modification).
-    var titleDraft: String?
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
     private(set) var writeError: String?
 
-    private let store: any MeetingStore
+    /// Ouvre le stockage, ou rend celui déjà ouvert ; un échec laisse l'onglet en « illisible », réessayé à chaque
+    /// lecture.
+    private let openStore: () throws -> any MeetingStore
 
-    init(store: any MeetingStore) {
-        self.store = store
+    init(openStore: @escaping () throws -> any MeetingStore) {
+        self.openStore = openStore
     }
 
     /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image.
     static func preview(_ records: [MeetingRecord]) -> MeetingsModel {
-        let model = MeetingsModel(store: InMemoryMeetingStore(records))
+        let store = InMemoryMeetingStore(records)
+        let model = MeetingsModel { store }
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         return model
     }
 
     func reload() async {
         do {
+            let store = try openStore()
             var records: [MeetingRecord] = []
             for summary in try await store.list() {
                 if let record = try await store.load(summary.id) { records.append(record) }
@@ -117,34 +119,17 @@ final class MeetingsModel {
         openedID = id
         transcriptPanelOpen = false
         transcriptQuery = ""
-        titleDraft = nil
     }
 
     func backToList() {
         openedID = nil
         transcriptPanelOpen = false
-        titleDraft = nil
     }
 
     /// Le compte rendu en Markdown, prêt pour un mail ou Notion.
     func copy(_ record: MeetingRecord) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(MeetingMarkdown.render(record), forType: .string)
-    }
-
-    /// Ouvre un nouveau mail avec le compte rendu, dans l'app de mail de l'utilisateur.
-    func email(_ record: MeetingRecord) {
-        guard let service = NSSharingService(named: .composeEmail) else { return }
-        service.subject = record.title
-        service.perform(withItems: [MeetingMarkdown.render(record)])
-    }
-
-    func commitTitle() async {
-        guard let draft = titleDraft?.trimmingCharacters(in: .whitespacesAndNewlines), var record = opened else { return }
-        titleDraft = nil
-        guard !draft.isEmpty, draft != record.title else { return }
-        record.title = draft
-        await write { try await $0.save(record) }
     }
 
     func confirmDeletion() async {
@@ -157,7 +142,7 @@ final class MeetingsModel {
     /// Écrit, puis relit tout : la liste montre toujours ce que le stockage contient.
     private func write(_ operation: (any MeetingStore) async throws -> Void) async {
         do {
-            try await operation(store)
+            try await operation(try openStore())
             writeError = nil
         } catch {
             Log.meetings.error("Meeting write refused: \(error.localizedDescription, privacy: .public)")

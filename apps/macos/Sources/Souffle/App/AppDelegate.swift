@@ -21,7 +21,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow = HomeWindowController(history: history, progress: progress, keys: keys,
-                                                       meetings: Self.meetingsTab()) { [weak self] in
+                                                       meetings: meetingsTab()) { [weak self] in
         self?.onboardingWindow.show()
     }
 
@@ -77,11 +77,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Réunions (drapeau `notetakerEnabled`)
 
-    /// L'onglet Réunions, drapeau allumé seulement. Pour l'instant sur des réunions d'exemple, en mémoire : le
-    /// branchement sur `souffle.db` vient ensuite (décision de la Phase 5).
-    private static func meetingsTab() -> MeetingsModel? {
+    /// L'onglet Réunions, drapeau allumé seulement, sur les réunions de `souffle.db`.
+    private func meetingsTab() -> MeetingsModel? {
         guard Preferences.notetakerEnabled else { return nil }
-        return MeetingsModel(store: InMemoryMeetingStore(MeetingSamples.records()))
+        return MeetingsModel { [unowned self] in try self.openMeetingStore() }
     }
 
     private func setUpMeetings() {
@@ -106,9 +105,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         markInterruptedRecordings()
     }
 
+    /// Toujours après `HistoryStore` (créé avec l'`AppDelegate`), qui crée et migre le fichier au lancement.
     private func openMeetingStore() throws -> SQLiteMeetingStore {
         if let meetingStore { return meetingStore }
-        let store = try SQLiteMeetingStore(fileURL: HistoryStore.defaultDirectory.appendingPathComponent("souffle.db"))
+        let store = try SouffleDatabase.meetings()
         meetingStore = store
         return store
     }

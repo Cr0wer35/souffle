@@ -1,8 +1,7 @@
 import Foundation
 import SouffleCore
 
-/// Réunions d'exemple, datées par rapport à maintenant : rendu des écrans, et onglet Réunions tant qu'il n'est pas
-/// branché sur `souffle.db`.
+/// Réunions d'exemple, datées par rapport à maintenant, pour le rendu des écrans en image.
 enum MeetingSamples {
     static func records(now: Date = Date(), calendar: Calendar = .current) -> [MeetingRecord] {
         let today = calendar.startOfDay(for: now)

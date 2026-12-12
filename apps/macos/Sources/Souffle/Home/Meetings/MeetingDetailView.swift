@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Le compte rendu d'une réunion : en-tête (fil « Réunions › », titre modifiable, étiquettes), actions, puis le
+/// Le compte rendu d'une réunion : en-tête (fil « Réunions › », titre, étiquettes), actions, puis le
 /// compte rendu à gauche et la transcription à droite. Sous la largeur confortable, une seule colonne : la
 /// transcription s'ouvre en panneau depuis le bouton « Transcription ».
 struct MeetingDetailView: View {
@@ -73,26 +73,8 @@ struct MeetingDetailView: View {
         }
     }
 
-    /// Le titre, modifié en place : un clic sur le crayon, Entrée enregistre, Échap annule.
-    @ViewBuilder
     private var title: some View {
-        if meetings.titleDraft != nil {
-            TextField("Titre de la réunion", text: Binding(get: { meetings.titleDraft ?? "" }, set: { meetings.titleDraft = $0 }))
-                .textFieldStyle(.plain)
-                .font(AppFont.font(28, .semibold))
-                .onSubmit { Task { await meetings.commitTitle() } }
-                .onExitCommand { meetings.titleDraft = nil }
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(record.title).headline(30).lineLimit(2)
-                Button { meetings.titleDraft = record.title } label: {
-                    Image(systemName: "pencil").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)
-                }
-                .buttonStyle(.plain)
-                .help("Renommer")
-                .accessibilityLabel("Renommer la réunion")
-            }
-        }
+        Text(record.title).headline(30).lineLimit(2)
     }
 
     // MARK: - Actions
@@ -101,13 +83,6 @@ struct MeetingDetailView: View {
         HStack(spacing: 8) {
             Button { meetings.copy(record) } label: { Text("Copier le compte rendu").lineLimit(1).fixedSize() }
                 .buttonStyle(PrimaryButtonStyle(accent: true))
-            Button("Envoyer par mail") { meetings.email(record) }
-                .buttonStyle(SecondaryButtonStyle())
-            // Les comptes rendus sont écrits à partir de la Phase 6 : rien à régénérer avant.
-            Button("Régénérer") {}
-                .buttonStyle(SecondaryButtonStyle())
-                .disabled(true)
-                .help("Disponible avec les comptes rendus")
             if !wide {
                 Button { meetings.transcriptPanelOpen.toggle() } label: {
                     Label("Transcription", systemImage: "text.bubble")
@@ -169,13 +144,12 @@ struct MeetingDetailView: View {
 /// Bouton secondaire : contour fin sur fond clair, à côté d'un bouton principal.
 private struct SecondaryButtonStyle: ButtonStyle {
     var selected = false
-    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .lineLimit(1).fixedSize()
             .font(AppFont.font(14, .semibold))
-            .foregroundStyle(isEnabled ? Theme.ink : Theme.muted)
+            .foregroundStyle(Theme.ink)
             .padding(.horizontal, 16)
             .frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Theme.lime100 : Color.white))

@@ -57,9 +57,8 @@ struct MeetingNotesColumn: View {
             sectionTitle("Qui fait quoi")
             VStack(spacing: 0) {
                 ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                    // Pas de case à cocher tant qu'une action cochée n'est pas enregistrée (Phase 6).
                     HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        RoundedRectangle(cornerRadius: 4).stroke(Theme.muted, lineWidth: 1.5).frame(width: 14, height: 14)
-                            .alignmentGuide(.firstTextBaseline) { $0.height - 2 }
                         Text(action.text).font(AppFont.font(14)).foregroundStyle(Theme.ink).textSelection(.enabled)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .fixedSize(horizontal: false, vertical: true)
