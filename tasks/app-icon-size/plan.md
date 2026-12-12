@@ -8,10 +8,10 @@ services: macos
 # App icon on Apple's grid
 
 ## Context
-In the Dock the Souffle icon looks larger than its neighbours: `LogoImage.appIcon` fills the whole canvas, while macOS icons draw their rounded tile at 824 of 1024 px, with a transparent margin and a soft shadow (Mathis's screenshot, 2026-12-12).
+In the Dock the Souffle icon looks larger than its neighbours (Mathis's screenshot, 2026-12-12). The bundled `AppIcon.icns` already keeps Apple's margin (`IconsetExporter`, tile at 80 % of the canvas), but `AppDelegate` replaces it at launch with `NSApp.applicationIconImage = LogoImage.appIcon()`, the tile drawn edge to edge.
 
 ## Decisions
-- Tile inset 100/1024 on each side, corner radius 0.225 of the tile, soft drop shadow under it; the mascot keeps its proportions relative to the tile (Mathis agreed to the fix, 2026-12-12).
+- Drop the runtime override: the Dock shows the bundle's `AppIcon.icns`, one drawing for Finder and Dock (Mathis agreed to the fix, 2026-12-12; cause found after the first attempt, Claude for Mathis).
 
 ## Phases
 
@@ -19,11 +19,14 @@ In the Dock the Souffle icon looks larger than its neighbours: `LogoImage.appIco
 Services: macos
 Sensitive: no
 Interfaces: none
-- [ ] `LogoImage.appIcon` draws the tile on Apple's grid (inset, corner, shadow) and scales the mark to the tile.
-Verification: `--render-iconset` then the 512 px icon reviewed next to a system icon (Finder) at the same size: same tile size and margin; `make build` passes.
+- [x] `AppDelegate` no longer sets `applicationIconImage`; the bundle icon (already on Apple's grid) is used.
+Verification: `--render-iconset` 512 px icon next to Finder's (same tile size, reviewed); `make build` passes; live: relaunch, the Dock icon matches its neighbours.
 
 ## Hypotheses
-- Apple's macOS icon template puts the tile at 824 × 824 in a 1024 canvas — validated (Mathis, 2026-12-12, by agreeing to the fix as described).
+- Apple's macOS icon template puts the tile at about 824 × 824 in a 1024 canvas — validated (Mathis, 2026-12-12, by agreeing to the fix as described).
+
+## Tried and failed
+- Insetting the tile inside `LogoImage.appIcon` (2026-12-12): the iconset exporter already adds the margin, so the Finder icon shrank to 67 %. Reverted; the cause was the runtime override.
 
 ## Out of scope
 - The menu bar icon and the mascot drawing.
