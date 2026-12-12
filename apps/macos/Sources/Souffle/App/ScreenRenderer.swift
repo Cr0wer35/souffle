@@ -39,6 +39,7 @@ enum ScreenRenderer {
         }
         home.correctionRules = LiveCorrectionAppRules(choices: ["com.apple.mail": .mode(.suggestion),
                                                                 "com.apple.mobilesms": .never])
+        home.correctionKeptWords = ["Kubernets", "bossé", "ouf"]
         home.tab = .plume
         home.revealedTab = .plume
         for section in PlumeSection.allCases {

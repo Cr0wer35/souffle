@@ -160,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard Preferences.liveCorrectionEnabled, liveCorrection == nil else { return }
         let liveCorrection = LiveCorrectionController()
         liveCorrection.onStatusChanged = { [weak self] status in self?.showLiveCorrectionStatus(status) }
-        liveCorrection.onDictionaryChanged = { [weak self] in self?.homeWindow.dictionaryChanged() }
+        liveCorrection.onKeptWordsChanged = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
         liveCorrection.onRulesChanged = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
         liveCorrection.start()
         self.liveCorrection = liveCorrection

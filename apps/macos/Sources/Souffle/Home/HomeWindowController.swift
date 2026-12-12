@@ -16,12 +16,8 @@ final class HomeWindowController {
         set { model.onLiveCorrectionChanged = newValue }
     }
 
-    /// Un mot est entré dans le dictionnaire hors de la page (« Ne plus corriger ce mot »).
-    func dictionaryChanged() {
-        model.dictionaryText = Preferences.dictionary.joined(separator: ", ")
-    }
-
-    /// Un choix de correction a changé hors de la page (menu, retrait « Sur demande »).
+    /// Un choix de correction ou un mot à laisser tel quel a changé hors de la page (menu, retrait « Sur demande »,
+    /// « Ne plus corriger »).
     func liveCorrectionChanged() {
         model.reloadCorrection()
     }

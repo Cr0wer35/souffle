@@ -38,6 +38,10 @@ Paths start at the repository root; the sensitive globs of `.claude/socle.json` 
   2026-12-12). When AX can place no underline at all, the card stands in (lead, 2026-12-12).
 - No colored bar on the edge of a card: the card stands out by its white background and its shadow (Mathis,
   2026-12-12, rule in `packages/design/AGENTS.md`).
+- Learnt words are typed words: ignored counts and the words to leave as they are hold 200 entries each (the oldest
+  leave) and are erased with the history or its texts, like recent searches. « Ne plus corriger » never touches the
+  dictionary, which is sent and billed with every dictation. « Automatique » is not offered in the interface until it
+  does more than « Discrète »; the case stays in the core (lead, 2026-12-12).
 - Mathis chose "plans + pure core coded" before validation: the pure core and its tests are written now, nothing is wired, no flag is read (Mathis, 2026-12-12, relayed by the lead).
 - Live correction is behind `liveCorrectionEnabled`, off by default. Off means no live-correction object is created: no monitor, no tap, no request (Claude, 2026-12-11).
 - The pure core (`apps/macos/Sources/SouffleCore/LiveCorrection/`) may be written and tested before Phase 1's live stress test passes: it makes no system call and is not wired into the app, so it cannot touch input. Nothing that reads AX, posts or intercepts events, calls the network or shows UI starts before Phase 1 passes (Claude, 2026-12-11).
@@ -238,15 +242,17 @@ Structure: core `LiveCorrectionAppRules` (a choice per app: `AppChoice` `.never`
 default mode), the machine's `setMode` and `Action.ignored`, `CorrectionMemory` (ignored count per typed word),
 `CorrectionFilter` (drops silenced and dictionary words before the machine sees the reply), `CorrectionStepBack`;
 `Preferences.liveCorrectionAppChoices` (`[bundleID: "never" | mode]`), `.liveCorrectionPausedUntil`,
-`.liveCorrectionRecentApps` (12 at most: ID, name, last seen), `.liveCorrectionIgnoredWords`,
-`.liveCorrectionSteppedBack`; no migration (no per-app choice was stored before). `LiveCorrectionController`: the mode
+`.liveCorrectionRecentApps` (12 at most: ID, name, last seen), `.liveCorrectionSteppedBack`; core `LearnedWords`
+(ignored counts and « Mots à laisser tels quels », 200 each at most, cleared with the history or its texts); no migration (no per-app choice was stored before). `LiveCorrectionController`: the mode
 follows the frontmost app (`setMode` on activation), the pause suspends the machine until it ends, ignored suggestions
 feed the memory and the step-back rule, the reply goes through the filter. Only the hover card takes the mouse (never
 the underline overlay; never key, never activates Souffle), and stays while the mouse is on it: its right click offers
-« Ne plus corriger ce mot », which adds the typed word to `Preferences.dictionary`.
+« Ne plus corriger ce mot », which adds the typed word to the local « Mots à laisser tels quels » (never the dictionary,
+sent and billed with every dictation), read only by `CorrectionFilter`.
 `apps/macos/Sources/Souffle/Home/Plume/CorrectionSection.swift` and `PlumeSection.correction` (« Correction »): on/off
 toggle (the section's content scrolls under its sentence, like Raccourcis; creates or tears down the controller at once, through a `HomeModel` callback to `AppDelegate`), the default mode
-as four cards in `ChoiceCard` (`ToneCard` extracted, look unchanged), recently seen apps each with a menu (four modes + « Jamais »), what is sent and where.
+as cards in `ChoiceCard` (three: « Automatique » is not offered until Phase 6) (`ToneCard` extracted, look unchanged), recently seen apps each with a menu (the offered modes + « Jamais »), the words to leave as they are with a cross to
+remove each, what is sent and where.
 Icon `SouffleAnimation.iconCorrection`, provisionally the `iconStyle` file until the lead draws `icon-correction`.
 Menu bar, reread on each opening (`menuNeedsUpdate`): « Correction en direct : <mode> » (disabled, the frontmost app's
 mode), « Pause pendant 1 heure » or « Reprendre », « Jamais dans <app> ». `docs/architecture.md`: a live correction
@@ -256,7 +262,7 @@ section. Slack (`AXManualAccessibility`) is out of Phase 5 (lead, 2026-12-12).
   Mathis 2026-12-12): on/off, default mode, apps seen recently with their mode, what is sent and where.
 - [x] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
 - [x] Learns: a change ignored twice for the same word is no longer proposed; dictionary words are never touched;
-  « Ne plus corriger ce mot » (right click on the card) adds it to the dictionary. Pure, tested.
+  « Ne plus corriger ce mot » (right click on the card) adds it to the local words to leave as they are. Pure, tested.
 - [x] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
   Pure, tested.
 - [x] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).

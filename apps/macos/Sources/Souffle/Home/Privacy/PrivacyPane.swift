@@ -123,15 +123,18 @@ struct PrivacyContent: View {
         }
     }
 
-    /// Les recherches récentes peuvent contenir des mots dictés : elles partent avec l'historique, et avec les textes.
+    /// Les recherches récentes peuvent contenir des mots dictés, et les mots appris par la correction sont des mots
+    /// tapés : ils partent avec l'historique, et avec les textes.
     private func clearHistory() {
         model.history.clear()
         RecentSearches.clear()
+        model.eraseLearnedWords()
     }
 
     private func eraseTexts() {
         model.history.eraseTexts()
         RecentSearches.clear()
+        model.eraseLearnedWords()
     }
 
     // MARK: - Confirmations

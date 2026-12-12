@@ -103,6 +103,8 @@ final class HomeModel {
     /// Les apps où l'on a tapé récemment, et ce qui s'y applique.
     var correctionApps = Preferences.liveCorrectionRecentApps
     var correctionRules = Preferences.liveCorrectionRules
+    /// « Mots à laisser tels quels », du plus récent au plus ancien.
+    var correctionKeptWords: [String] = LearnedWords().kept.reversed()
     /// Prévient l'app qu'un réglage de la correction en direct a changé.
     @ObservationIgnored var onLiveCorrectionChanged: () -> Void = {}
 
@@ -174,6 +176,18 @@ final class HomeModel {
     func reloadCorrection() {
         correctionApps = Preferences.liveCorrectionRecentApps
         correctionRules = Preferences.liveCorrectionRules
+        correctionKeptWords = LearnedWords().kept.reversed()
+    }
+
+    func removeKeptWord(_ word: String) {
+        LearnedWords().unkeep(word)
+        correctionKeptWords = LearnedWords().kept.reversed()
+    }
+
+    /// Effacer l'historique ou ses textes efface aussi les mots appris par la correction : ce sont des mots tapés.
+    func eraseLearnedWords() {
+        LearnedWords().clear()
+        correctionKeptWords = []
     }
 
     func setTone(_ tone: Tone, for style: AppStyle) {

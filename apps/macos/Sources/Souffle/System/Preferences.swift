@@ -95,12 +95,6 @@ enum Preferences {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "liveCorrectionRecentApps") }
     }
 
-    /// Combien de fois chaque mot tapé a été laissé sans correction (`CorrectionMemory`). Reste sur ce Mac.
-    static var liveCorrectionIgnoredWords: [String: Int] {
-        get { UserDefaults.standard.dictionary(forKey: "liveCorrectionIgnoredWords") as? [String: Int] ?? [:] }
-        set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionIgnoredWords") }
-    }
-
     /// Apps passées « Sur demande » d'elles-mêmes (`CorrectionStepBack`) : on ne le refait ni ne le redit.
     static var liveCorrectionSteppedBack: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "liveCorrectionSteppedBack") ?? []) }

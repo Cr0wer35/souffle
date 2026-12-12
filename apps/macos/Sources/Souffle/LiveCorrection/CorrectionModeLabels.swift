@@ -2,6 +2,10 @@ import SouffleCore
 
 /// Les mots de l'interface pour les modes de correction (menu, Plume › Correction).
 extension CorrectionMode {
+    /// Les modes proposés dans l'interface. « Automatique » n'y est pas tant qu'il ne fait rien de plus que
+    /// « Discrète » : on n'affiche rien qui ne fait pas ce qu'il annonce.
+    static let offered: [CorrectionMode] = [.onDemand, .discreet, .suggestion]
+
     var title: String {
         switch self {
         case .onDemand: "Sur demande"
@@ -30,5 +34,5 @@ extension AppChoice {
         }
     }
 
-    static let all: [AppChoice] = CorrectionMode.allCases.map(AppChoice.mode) + [.never]
+    static let all: [AppChoice] = CorrectionMode.offered.map(AppChoice.mode) + [.never]
 }

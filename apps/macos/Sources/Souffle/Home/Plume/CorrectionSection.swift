@@ -40,8 +40,9 @@ struct CorrectionContent: View {
             if model.liveCorrectionEnabled {
                 defaultMode.reveal(shown, order: 2)
                 apps.reveal(shown, order: 3)
+                keptWords.reveal(shown, order: 4)
             }
-            privacy.reveal(shown, order: 4)
+            privacy.reveal(shown, order: 5)
         }
         .animation(.easeOut(duration: 0.18), value: model.liveCorrectionEnabled)
     }
@@ -51,7 +52,7 @@ struct CorrectionContent: View {
         return VStack(alignment: .leading, spacing: 10) {
             Text("Par défaut").font(AppFont.font(15, .semibold))
             HStack(spacing: 10) {
-                ForEach(CorrectionMode.allCases, id: \.self) { mode in
+                ForEach(CorrectionMode.offered, id: \.self) { mode in
                     ChoiceCard(title: mode.title, detail: mode.detail(gesture: gesture),
                                selected: model.correctionRules.defaultMode == mode) {
                         model.setCorrectionDefaultMode(mode)
@@ -80,8 +81,26 @@ struct CorrectionContent: View {
         }
     }
 
+    /// « Ne plus corriger » au clic droit d'un mot souligné les met ici ; une croix les rend à la correction.
+    private var keptWords: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Mots à laisser tels quels").font(AppFont.font(15, .semibold))
+            if model.correctionKeptWords.isEmpty {
+                Text("Clic droit sur un mot souligné, « Ne plus corriger » : il apparaîtra ici.")
+                    .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
+                          alignment: .leading, spacing: 8) {
+                    ForEach(model.correctionKeptWords, id: \.self) { word in
+                        KeptWordChip(word: word) { model.removeKeptWord(word) }
+                    }
+                }
+            }
+        }
+    }
+
     private var privacy: some View {
-        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, à Claude (Anthropic), après une pause de frappe. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac.")
+        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, à Claude (Anthropic), après une pause de frappe. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac, et partent quand vous effacez l’historique.")
             .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -101,5 +120,24 @@ private struct AppModeRow: View {
             .labelsHidden()
             .frame(width: 180, alignment: .trailing)
         }
+    }
+}
+
+/// Un mot à laisser tel quel, et sa croix.
+private struct KeptWordChip: View {
+    let word: String
+    let remove: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(word).font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime950).lineLimit(1)
+            Button(action: remove) {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondaryText)
+            }
+            .buttonStyle(.plain)
+            .help("Corriger à nouveau ce mot")
+        }
+        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 6)
+        .background(Capsule().fill(Theme.lime100))
     }
 }

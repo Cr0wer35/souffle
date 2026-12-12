@@ -91,8 +91,8 @@ final class LiveCorrectionController {
 
     /// Appelé quand l'état à montrer dans la barre des menus change (nil : rien à signaler).
     var onStatusChanged: (Status?) -> Void = { _ in }
-    /// Un mot vient d'entrer dans le dictionnaire (« Ne plus corriger ce mot ») : la page Plume le relit.
-    var onDictionaryChanged: () -> Void = {}
+    /// Un mot vient d'entrer dans les mots à laisser tels quels (« Ne plus corriger ») : la page Plume le relit.
+    var onKeptWordsChanged: () -> Void = {}
     /// Un choix d'app a changé tout seul (retrait « Sur demande ») : Plume et le menu le relisent.
     var onRulesChanged: () -> Void = {}
     /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : la touche de correction est le seul geste.
@@ -570,7 +570,7 @@ final class LiveCorrectionController {
     /// comme ignorée.
     private func neverCorrect(_ span: CorrectionSpan) {
         habits.neverCorrect(span.from)
-        onDictionaryChanged()
+        onKeptWordsChanged()
         ignoresNextDismissal = true
         dismiss()
         ignoresNextDismissal = false
