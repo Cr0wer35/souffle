@@ -24,6 +24,8 @@ public struct LiveCorrectionMachine: Sendable {
         public let diff: CorrectionDiff
         /// Curseur au moment de la lecture, absolu dans le champ.
         public let cursorUTF16: Int
+        /// Les changements tels que le modèle les décrit, avec leur catégorie.
+        public let described: [CorrectionReply.Change]
     }
 
     public enum ApplyOutcome: Equatable, Sendable {
@@ -151,7 +153,8 @@ public struct LiveCorrectionMachine: Sendable {
             settle(block.text)
             return []
         }
-        let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor)
+        let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor,
+                                    described: reply.changes)
         guard mode.readsAfterPause else { return apply(suggestion, swallowedAt: nil) }
         state = .showing(suggestion, shownAt: time)
         return [.show(suggestion), .arm(untilSeconds: time + timing.armLease)]
