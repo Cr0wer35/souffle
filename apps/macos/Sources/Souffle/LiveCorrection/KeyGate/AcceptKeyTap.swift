@@ -300,6 +300,9 @@ private final class TapState: @unchecked Sendable {
     /// réactivation seulement si le bail court encore, quelques fois par minute au plus.
     func systemDisabled(_ reason: TapHealth.Reason) {
         guard !isGivingUp else { return }
+        // Déjà coupé par nous (fin de bail) : une coupure « saisie » ne doit pas compter contre le tap.
+        // Un dépassement de délai, lui, compte toujours.
+        if reason == .userInput, !enabledByUs { return }
         // macOS l'a coupé et nous savons pourquoi : applyLease peut le rallumer si la règle le permet.
         enabledByUs = false
         let now = AcceptKeyTap.nowNanos()
