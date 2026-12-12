@@ -21,7 +21,10 @@
         "scripts/make-dmg.sh",
         "Sources/SouffleCore/SyntheticEvent.swift",
         "Sources/SouffleCore/LiveCorrection/AcceptKeyRule.swift",
-        "Sources/SouffleCore/LiveCorrection/TapHealth.swift"
+        "Sources/SouffleCore/LiveCorrection/TapHealth.swift",
+        "Sources/Souffle/LiveCorrection/KeyGate/**",
+        "Sources/Souffle/LiveCorrection/CorrectionInserter.swift",
+        "Sources/Souffle/System/AnthropicClient.swift"
       ]
     },
     {
