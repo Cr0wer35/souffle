@@ -31,10 +31,29 @@ enum ScreenRenderer {
         }
         // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
         try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
+        try renderRecordingTab(to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
+        }
+    }
+
+    /// La languette d'enregistrement d'une réunion dans ses trois états, sur un fond d'écran neutre, collée à droite.
+    private static func renderRecordingTab(to directory: URL) throws {
+        let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
+            ("rest", .recording, false), ("hover", .recording, true), ("paused", .paused, false),
+        ]
+        for state in states {
+            let model = RecordingTabModel()
+            model.phase = state.phase
+            model.isHovered = state.hovered
+            model.recordedSeconds = 724
+            let view = RecordingTabView(model: model)
+                .padding(.vertical, 40)
+                .padding(.leading, 40)
+                .background(Color(white: 0.86))
+            try write(view, name: "recording-tab-\(state.name)", to: directory)
         }
     }
 

@@ -6,6 +6,9 @@ enum SouffleAnimation: String, CaseIterable {
     case mascotIdle = "mascot-idle"
     case mascotHappy = "mascot-happy"
     case mascotSleepy = "mascot-sleepy"
+    /// Pendant l'enregistrement d'une réunion (en boucle) et en pause.
+    case mascotWriting = "mascot-writing"
+    case mascotAsleep = "mascot-asleep"
     case flame
     case confetti
     case goalCheck = "goal-check"
@@ -39,6 +42,8 @@ struct AnimationView: View {
         case once
         /// Joue jusqu'au bout quand `on` devient vrai, revient au début quand il redevient faux (icône d'onglet).
         case toggle(on: Bool)
+        /// Immobile sur sa première image.
+        case still
     }
 
     let animation: SouffleAnimation
@@ -69,6 +74,7 @@ struct AnimationView: View {
         case .loop: 0.5
         case .once: 1
         case .toggle(let on): on ? 1 : 0
+        case .still: 0
         }
     }
 
@@ -79,6 +85,8 @@ struct AnimationView: View {
         case .once: return .playing(.fromProgress(0, toProgress: 1, loopMode: .playOnce))
         case .toggle(let on):
             return on ? .playing(.fromProgress(0, toProgress: 1, loopMode: .playOnce)) : .paused(at: .progress(0))
+        case .still:
+            return .paused(at: .progress(0))
         }
     }
 }
