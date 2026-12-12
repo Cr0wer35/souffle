@@ -31,9 +31,9 @@ struct SuggestionView: View {
                 .foregroundStyle(Color(white: 0.96))
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 6) {
-                Keycap(hint.keyLabel)
+                Keycap(label: hint.keyLabel)
                 Text("accepter").padding(.trailing, 8)
-                Keycap("Échap")
+                Keycap(label: "Échap")
                 Text("ignorer")
             }
             .font(AppFont.font(11, .medium))
@@ -61,21 +61,5 @@ struct SuggestionView: View {
         }
         result += AttributedString(text.substring(from: position))
         return result
-    }
-}
-
-private struct Keycap: View {
-    let label: String
-
-    init(_ label: String) {
-        self.label = label
-    }
-
-    var body: some View {
-        Text(label)
-            .foregroundStyle(Color(white: 0.9))
-            .padding(.horizontal, 6)
-            .frame(height: 18)
-            .background(RoundedRectangle(cornerRadius: 5).fill(Color.white.opacity(0.12)))
     }
 }
