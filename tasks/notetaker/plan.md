@@ -54,7 +54,7 @@ Paths are relative to `apps/macos/`.
 - Diarization with `scribe_v3_live` separates 2 to 4 French speakers usably — real call in Phase 4 — to validate
 - One Opus 5.5 call writes notes for a 60-minute transcript (about 15 000 tokens) in under 60 s — Phase 6 — to validate
 - Safari's microphone use is attributed to `com.apple.Safari` by the HAL, not only to a WebKit process; otherwise `CallSignalReader` maps the WebKit process to Safari before `CallDetector` — Phase 3 probe — to validate
-- The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — to validate
+- The `SQLite3` library linked by the app has FTS5 and its `secure-delete` option (the `sqlite3` 3.54 CLI has `ENABLE_FTS5`) — Phase 2 store tests — validated on macOS 27 (system SQLite 3.54: FTS5, its `secure-delete` option, `remove_diacritics 2`), 2026-12-12; unverified on the 14.4 floor, where the OS ships an older `libsqlite3` (FTS5 `secure-delete` needs 3.44)
 
 ## Tried and failed
 - (none yet)
@@ -104,7 +104,7 @@ Interfaces: `SQLiteMeetingStore(fileURL: URL)` conforming to `MeetingStore`. Sch
 `PRAGMA secure_delete = ON`, WAL; `delete` removes the rows and FTS entries, inserts into `deleted_meetings`, then `wal_checkpoint(TRUNCATE)` (T15).
 - [x] Schema v1 and migration runner.
 - [x] Save, append, mark interrupted, load, list (newest first), search.
-- [ ] Delete one, delete all.
+- [x] Delete one, delete all.
 Verification: `cd apps/macos && ./scripts/test.sh --filter SQLiteMeetingStore` on a temporary file: save 3 meetings, search a word with and without accent, append segments then close without `stop` and reopen (`markInterruptedRecordings` returns 1, segments present), delete one, reopen: no row, no FTS hit, one `deleted_meetings` row, and the raw bytes of `meetings.sqlite` and `-wal` no longer contain a marker word of the deleted meeting.
 
 ### Phase 3: Mathis proves on his Mac that both sides of a call can be captured
