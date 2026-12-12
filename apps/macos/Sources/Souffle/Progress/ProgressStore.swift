@@ -37,8 +37,8 @@ final class ProgressStore {
         }
     }
 
-    func record(words: Int, appName: String?, at date: Date = Date()) {
-        let change = snapshot.record(words: words, appName: appName, at: date, calendar: calendar)
+    func record(words: Int, appName: String?, style: AppStyle, at date: Date = Date()) {
+        let change = snapshot.record(words: words, appName: appName, style: style, at: date, calendar: calendar)
         pending += change.newAchievements.map(Celebration.achievement)
         if change.levelUp { pending.append(.level(Level(totalWords: snapshot.words).number)) }
         if change.goalJustReached { pending.append(.goal) }

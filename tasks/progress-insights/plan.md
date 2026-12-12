@@ -35,5 +35,5 @@ Interfaces: `ProgressSnapshot.record(words:appName:style:at:calendar:goal:)` (st
 - [x] `Streak.longest` with tests (gaps, single day, empty).
 - [x] `ActivityCalendar` with tests (Monday start, today in the last column, levels by quartile, daylight saving).
 - [x] `UsageByStyle` with tests (rounding to 100 %, empty).
-- [ ] Pipeline and store pass the style (`AppStyle.forApp(bundleID:)` already computed in `DictationPipeline`).
+- [x] Pipeline and store pass the style (`AppStyle.forApp(bundleID:)` already computed in `DictationPipeline`).
 Verification: `make test` from the repo root.
