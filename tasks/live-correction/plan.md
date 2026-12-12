@@ -234,8 +234,24 @@ longer there as read, or over budget: nothing is shown; nil per range AX cannot 
 ### Phase 5: per-app modes and the rules that keep it from being annoying
 Services: macos
 Sensitive: yes
-- [ ] Each app can have its own mode (`Preferences.liveCorrectionModes: [bundleID: CorrectionMode]`, « Jamais » being
-  a mode); password managers, terminals and code editors as today.
+Structure: core `LiveCorrectionAppRules` (a choice per app: `AppChoice` `.never` | `.mode(CorrectionMode)`, and a
+default mode), the machine's `setMode` and `Action.ignored`, `CorrectionMemory` (ignored count per typed word),
+`CorrectionFilter` (drops silenced and dictionary words before the machine sees the reply), `CorrectionStepBack`;
+`Preferences.liveCorrectionAppChoices` (`[bundleID: "never" | mode]`), `.liveCorrectionPausedUntil`,
+`.liveCorrectionRecentApps` (12 at most: ID, name, last seen), `.liveCorrectionIgnoredWords`,
+`.liveCorrectionSteppedBack`; no migration (no per-app choice was stored before). `LiveCorrectionController`: the mode
+follows the frontmost app (`setMode` on activation), the pause suspends the machine until it ends, ignored suggestions
+feed the memory and the step-back rule, the reply goes through the filter. Only the hover card takes the mouse (never
+the underline overlay; never key, never activates Souffle), and stays while the mouse is on it: its right click offers
+« Ne plus corriger ce mot », which adds the typed word to `Preferences.dictionary`.
+`apps/macos/Sources/Souffle/Home/Plume/CorrectionSection.swift` and `PlumeSection.correction` (« Correction »): on/off
+toggle (creates or tears down the controller at once, through a `HomeModel` callback to `AppDelegate`), the default mode
+as four cards reusing `ToneCard`, recently seen apps each with a menu (four modes + « Jamais »), what is sent and where.
+Icon `SouffleAnimation.iconCorrection`, provisionally the `iconStyle` file until the lead draws `icon-correction`.
+Menu bar, reread on each opening (`menuNeedsUpdate`): « Correction en direct : <mode> » (disabled, the frontmost app's
+mode), « Pause pendant 1 heure » or « Reprendre », « Jamais dans <app> ». `docs/architecture.md`: a live correction
+section. Slack (`AXManualAccessibility`) is out of Phase 5 (lead, 2026-12-12).
+- [ ] Each app can have its own mode (`Preferences.liveCorrectionAppChoices`, « Jamais » being a choice); password managers, terminals and code editors as today.
 - [ ] The « Correction » tab of the « Plume » page (Dictionnaire, Raccourcis and Style are merging into « Plume »,
   Mathis 2026-12-12): on/off, default mode, apps seen recently with their mode, what is sent and where.
 - [ ] Menu bar: « Correction en direct » with the current app's mode, « Pause pendant 1 heure », « Jamais dans <app> ».
@@ -243,9 +259,9 @@ Sensitive: yes
   « Ne plus corriger ce mot » (right click on the card) adds it to the dictionary. Pure, tested.
 - [ ] Steps back: everything ignored for 10 minutes in one app switches that app to `onDemand` and says so once.
   Pure, tested.
-- [ ] Only if Mathis keeps Slack (open question 2): per-app opt-in that sets `AXManualAccessibility` on that app.
 - [ ] `docs/architecture.md`: a live correction section (modules, the key gate, the overlay, privacy).
-Verification: `make test`; renders of the « Correction » tab and the menu reviewed; live, the roadmap's done-when:
+Verification: `make test`; render of the « Correction » part of Plume reviewed (1000 × 660, large), the menu's titles
+listed in the report (an `NSMenu` does not render off screen); live, the roadmap's done-when:
 10 minutes of typing in Notes, Mail, Safari and Messages in `discreet` mode → no felt lag, S3 burst rerun passes,
 at least 5 corrections accepted, `taplist` shows Souffle's tap `avg` ≤ 250 µs and `max` ≤ 10,000 µs, no `given up`.
 
