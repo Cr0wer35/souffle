@@ -8,6 +8,8 @@ final class Bench {
     let store: SQLiteMeetingStore
     let recorder: MeetingRecorder
     private(set) var startUptime = 0.0
+    /// Ce que les pannes jouées au hasard peuvent coûter au plus (`soak`).
+    var mayLose = 0.0
     private let began = ContinuousClock.now
 
     init(store: SQLiteMeetingStore, access: ServiceAccess) {
@@ -44,6 +46,8 @@ final class Bench {
     func closed() async { while !recorder.meetingsInProgress.isEmpty { await wait(0.05) } }
 
     func verdict(_ expected: Verdict.Expectation) async throws -> Verdict {
+        var expected = expected
+        expected.lostAtMost += mayLose
         let heard = FakeMac.shared.heard
         guard let id = try await store.list().first?.id, let record = try await store.load(id) else {
             return Verdict(problems: ["no meeting on disk"])
@@ -54,6 +58,9 @@ final class Bench {
         await SouffleServer.transcriptionTokens.reportPending(session: "bench")
         let left = SouffleServer.fake.unreported
         if left > 0 { verdict.problems.append("\(left) tokens never reported") }
+        let minted = SouffleServer.fake.minted
+        if minted > expected.tokensAtMost { verdict.problems.append("\(minted) tokens used, at most \(expected.tokensAtMost) expected") }
+        verdict.summary += "\(minted) tokens"
         return verdict
     }
 }
@@ -117,22 +124,71 @@ struct Scenario {
             FakeScribe.shared.limitSockets(to: 9)
             await b.start(); await b.wait(26); await b.stop()
         },
-        Scenario(name: "quit", expected: .init(tailMayMiss: 4)) { b in
+        // Souffle ne s'accorde que 2 s : ce qui n'est pas arrivé est un trou, jamais un silence.
+        Scenario(name: "quit", expected: .init(lostAtMost: 4)) { b in
             await b.start(); await b.wait(10); await b.recorder.closeForQuit()
+        },
+        Scenario(name: "freeze-stop", expected: .init(lostAtMost: 11)) { b in
+            await b.start(); await b.wait(8)
+            async let outage: Void = FakeScribe.shared.freeze(for: 25)
+            await b.wait(6); await b.stop(); await outage
+        },
+        Scenario(name: "freeze-pause") { b in
+            await b.start(); await b.wait(8)
+            async let outage: Void = FakeScribe.shared.freeze(for: 10)
+            await b.wait(6); b.recorder.pause(); await outage; b.recorder.resume(); await b.wait(25); await b.stop()
+        },
+        Scenario(name: "freeze-at-open") { b in
+            await b.start(); await b.wait(1.5); await FakeScribe.shared.freeze(for: 10); await b.wait(25); await b.stop()
+        },
+        Scenario(name: "cut-after-stop") { b in
+            await b.start(); await b.wait(10); b.recorder.stop(); await b.wait(0.1); FakeScribe.shared.cut(); await b.closed()
+        },
+        Scenario(name: "cut-after-pause") { b in
+            await b.start(); await b.wait(10); b.recorder.pause(); await b.wait(0.1); FakeScribe.shared.cut()
+            await b.wait(1); b.recorder.resume(); await b.wait(15); await b.stop()
+        },
+        // Deux coupures pendant que l'on écoute : la seconde ne fait pas croire perdu tout ce qui les sépare.
+        Scenario(name: "listener", expected: .init(lostAtMost: 18, silentGapsAtMost: 28)) { b in
+            FakeMac.shared.silence([.microphone])
+            await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(40)
+            await FakeScribe.shared.refuse(for: 25); await b.wait(20); await b.stop()
+        },
+    ]
+
+    /// Les pannes qui durent.
+    static let long: [Scenario] = [
+        // La plage d'avant la pause ne doit ni arrêter la réunion dix minutes plus tard, ni garder ses mots pour elle.
+        Scenario(name: "pause-offline-10m") { b in
+            await b.start(); await b.wait(8)
+            async let outage: Void = FakeScribe.shared.refuse(for: 5)
+            await b.wait(3); b.recorder.pause(); await outage; await b.wait(2); b.recorder.resume(); await b.wait(640); await b.stop()
+        },
+        Scenario(name: "elevenlabs-down-9m", expected: .init(lostAtMost: 570, tokensAtMost: 80)) { b in
+            await b.start(); await b.wait(8); await FakeScribe.shared.refuse(for: 540, souffleAnswers: true); await b.wait(45); await b.stop()
+        },
+        Scenario(name: "no-network-9m", expected: .init(lostAtMost: 540)) { b in
+            await b.start(); await b.wait(8); await FakeScribe.shared.refuse(for: 540); await b.wait(25); await b.stop()
         },
     ]
 
     /// Une longue réunion, avec de quoi la bousculer au hasard toutes les 20 à 90 s.
     static func soak(seconds: Double) -> Scenario {
-        Scenario(name: "soak", expected: .init(lostAtMost: seconds)) { b in
+        Scenario(name: "soak", expected: .init(tokensAtMost: 300)) { b in
             await b.start()
             let end = ContinuousClock.now + .seconds(seconds)
             while ContinuousClock.now < end {
                 await b.wait(.random(in: 20...90))
                 switch Int.random(in: 0..<5) {
                 case 0: b.say("cut"); FakeScribe.shared.cut()
-                case 1: b.say("no network"); await FakeScribe.shared.refuse(for: .random(in: 2...20))
-                case 2: b.say("frozen network"); await FakeScribe.shared.freeze(for: .random(in: 5...25))
+                case 1:
+                    let seconds = Double.random(in: 2...20)
+                    b.say("no network"); await FakeScribe.shared.refuse(for: seconds)
+                    b.mayLose += max(0, seconds - 8) // jusqu'à 12 s de plus pour revenir, 20 s gardées
+                case 2:
+                    let seconds = Double.random(in: 5...25)
+                    b.say("frozen network"); await FakeScribe.shared.freeze(for: seconds)
+                    b.mayLose += max(0, seconds - 3) // une ouverture commencée pendant le silence tient 8 s
                 case 3: b.say("headphones"); await FakeMac.shared.unplug(both, for: .random(in: 1.3...3))
                 default: b.say("pause"); b.recorder.pause(); await b.wait(.random(in: 0.3...8)); b.recorder.resume()
                 }

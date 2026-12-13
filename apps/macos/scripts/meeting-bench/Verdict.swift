@@ -12,6 +12,9 @@ struct Verdict {
         var lostAtMost: Double = 0
         /// Mots de la fin qui peuvent manquer sans trou : un plantage perd ce qui n'était pas encore écrit.
         var tailMayMiss: Double = 0
+        /// Secondes de trous au plus, pour une source où personne ne parle : un trou sans rien de perdu inquiète à tort.
+        var silentGapsAtMost: Double = 0
+        var tokensAtMost = 40
     }
 
     static func of(_ record: MeetingRecord, heard: [FakeMac.Heard], startUptime: Double, expecting expected: Expectation) -> Verdict {
@@ -33,6 +36,18 @@ struct Verdict {
                     && word.value < end - expected.tailMayMiss * 1000
             }
             if !silent.isEmpty { verdict.problems.append("\(name): lost without a trace: \(ranges(silent.keys))") }
+            let covered = said.filter { word in
+                written.contains(word.key) && gaps.contains { Double($0.startMs) + 100 < word.value && word.value + 600 < Double($0.endMs) }
+            }
+            if !covered.isEmpty { verdict.problems.append("\(name): written, yet inside a gap: \(ranges(covered.keys))") }
+            let gapSeconds = Double(gaps.reduce(0) { $0 + $1.endMs - $1.startMs }) / 1000
+            if said.isEmpty, gapSeconds > expected.silentGapsAtMost {
+                verdict.problems.append("\(name): nobody spoke, yet \(gapSeconds) s of gaps, at most \(expected.silentGapsAtMost) expected")
+            }
+            let voices = Dictionary(grouping: segments.filter { $0.speakerIndex != nil }, by: { $0.speakerIndex! }).mapValues { segments in
+                Set(segments.flatMap { $0.text.split(separator: " ").compactMap { Int($0.dropFirst()) } }.map { $0 / FakeMac.wordsPerVoice % 2 })
+            }
+            if let mixed = voices.first(where: { $0.value.count > 1 }) { verdict.problems.append("\(name): two people under voice \(mixed.key)") }
             let lost = Double(missing.count) / 2
             if lost > expected.lostAtMost + expected.tailMayMiss { verdict.problems.append("\(name): \(lost) s lost, at most \(expected.lostAtMost) expected") }
             let doubled = Dictionary(grouping: written, by: { $0 }).filter { $0.value.count > 1 }.keys

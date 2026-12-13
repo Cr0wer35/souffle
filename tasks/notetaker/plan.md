@@ -78,7 +78,22 @@ Paths are relative to `apps/macos/`.
 - `x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture` opens the system-audio list in Réglages Système (anchor not documented by Apple; otherwise the Confidentialité et sécurité pane opens) — Phase 8, « Ouvrir Réglages Système » on the « Son du Mac bloqué ? » card — live check pending
 
 ## Tried and failed
-- (none yet)
+- 2026-12-13, first attempt: a session retried for 31 s, « sent » taken for « received » (before f0d7c89). Showed (bench): a
+  silent network lost everything after it without a trace, and 31 s without network stopped the meeting. Retry only if: never.
+- 2026-12-13, second attempt: `TranscribedPosition`, one per connection, pings watched after a first pong, 10 minutes of
+  retries (f0d7c89, 76c6ee3). Showed (review, then replayed by the stricter bench, 8 scenarios red): « what is safe » was guessed in
+  three places (socket, position, assembler), so a pause or a stop during a silent network, a freeze in the first 3 s, a cut
+  just after the stop lost words without a gap; a stream from before a pause stopped the healthy meeting 10 minutes later;
+  the delay between attempts overflowed. Retry only if: never. Replaced by one fact, below.
+
+### The rule now (Claude's choice, for Mathis to confirm)
+« Settled » is the only truth: for each stream, up to where everything said is written. It moves only on proof: a dated
+commit, or audio the server confirmed receiving followed by 4 s without any text. It survives reconnections. Whatever is
+not settled when a connection, a pause, a stop or the app ends is a gap. Interfaces: `TranscriberOutput` gains
+`.settled(untilMs:)` and `.ended`; the assembler and the recorder name the span (between two pauses) an output belongs to; a
+stream whose audio is over never stops the meeting.
+Not verified, to look at in the first live meeting: that ElevenLabs answers pings (if two sessions in a row get no answer,
+Souffle stops counting on them and works as before), and that a partial text always comes within 4 s of what is said.
 
 ## Phases
 

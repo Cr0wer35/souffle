@@ -8,11 +8,14 @@ import os
 final class FakeSouffle: TranscriptionTokenServer {
     private struct Row { let kind: String; let allowed: Int; var reported: Int? }
     private static let allowance = 3 * 3600
+    /// Jetons par jour et par compte, dictée comprise, comme le serveur par défaut.
+    private static let tokensPerDay = 300
     private let rows = OSAllocatedUnfairLock(initialState: [UUID: Row]())
     /// Ce qu'un jeton laisse à son socket, quand un scénario veut l'épuiser.
     let cap = OSAllocatedUnfairLock(initialState: 4 * 3600)
 
     var unreported: Int { rows.withLock { $0.values.filter { $0.reported == nil }.count } }
+    var minted: Int { rows.withLock { $0.count } }
     var reportedSeconds: Int { rows.withLock { $0.values.compactMap(\.reported).reduce(0, +) } }
 
     func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
@@ -22,7 +25,7 @@ final class FakeSouffle: TranscriptionTokenServer {
         let seconds: Int? = rows.withLock { rows in
             let used = rows.values.filter { $0.kind == kind }.reduce(0) { $0 + ($1.reported ?? $1.allowed) }
             let left = min(Self.allowance - used, cap)
-            guard left > 0 else { return nil }
+            guard left > 0, rows.count < Self.tokensPerDay else { return nil }
             rows[id] = Row(kind: kind, allowed: left)
             return left
         }
@@ -38,7 +41,7 @@ final class FakeSouffle: TranscriptionTokenServer {
     }
 
     private func travel() async throws(SouffleAPIError) {
-        if FakeScribe.shared.isDown { throw .offline }
+        if FakeScribe.shared.souffleIsDown { throw .offline }
         try? await Task.sleep(for: .milliseconds(Int.random(in: 10...60)))
     }
 }
@@ -58,12 +61,14 @@ final class FakeScribe: @unchecked Sendable {
     private var listener: NWListener?
     private var connections: [Connection] = []
     private var refusing = false
+    /// ElevenLabs seul est en panne : le serveur de Souffle répond et donne des jetons.
+    private var souffleAnswers = false
     private var frozen = false
     private(set) var opened = 0
     /// Nil : le socket vit tant que l'app le garde.
     private var lifetime: Double?
 
-    var isDown: Bool { queue.sync { refusing || frozen } }
+    var souffleIsDown: Bool { queue.sync { (refusing || frozen) && !souffleAnswers } }
 
     func listen(on port: UInt16) throws {
         let webSocket = NWProtocolWebSocket.Options()
@@ -82,10 +87,10 @@ final class FakeScribe: @unchecked Sendable {
     func cut() { queue.async { [self] in dropAll() } }
 
     /// Réseau absent, et dit comme tel : tout est refusé.
-    func refuse(for seconds: Double) async {
-        queue.sync { refusing = true; dropAll() }
+    func refuse(for seconds: Double, souffleAnswers: Bool = false) async {
+        queue.sync { refusing = true; self.souffleAnswers = souffleAnswers; dropAll() }
         try? await Task.sleep(for: .seconds(seconds))
-        queue.sync { refusing = false }
+        queue.sync { refusing = false; self.souffleAnswers = false }
     }
 
     /// Réseau muet (Wi-Fi changé, tunnel, Mac réveillé) : rien ne tombe, rien ne répond. Les connexions d'avant et celles
@@ -132,6 +137,8 @@ private final class Connection: @unchecked Sendable {
     private var current: (sample: Int16, start: Int, count: Int)?
     private var words: [[String: Any]] = []
     private var segment = 0
+    /// Numérotées par ordre d'apparition dans la session, comme le fait ElevenLabs.
+    private var voices: [Int] = []
     private static let rate = 16_000
 
     init(_ link: NWConnection) { self.link = link }
@@ -185,13 +192,17 @@ private final class Connection: @unchecked Sendable {
         defer { current = nil }
         guard let current, current.sample != 0, current.count * 2 >= Self.rate / 2 else { return }
         let number = abs(Int(current.sample))
-        words.append(["type": "word", "text": "w\(number)", "speaker_id": "speaker_\(number / 20 % 2)",
+        let voice = number / FakeMac.wordsPerVoice % 2
+        if !voices.contains(voice) { voices.append(voice) }
+        words.append(["type": "word", "text": "w\(number)", "speaker_id": "speaker_\(voices.firstIndex(of: voice)!)",
                       "start": Double(current.start) / Double(Self.rate),
                       "end": Double(current.start + current.count) / Double(Self.rate)])
     }
 
     private func commit() {
         sinceCommit = 0
+        // Rien n'a été dit : rien n'est validé. ElevenLabs ne promet pas le contraire.
+        guard !words.isEmpty else { return }
         let text = words.compactMap { $0["text"] as? String }.joined(separator: " ")
         send(["message_type": "committed_transcript", "text": text, "segment_index": segment], after: 0.3)
         send(["message_type": "committed_transcript_with_timestamps", "text": text, "words": words], after: 0.4)

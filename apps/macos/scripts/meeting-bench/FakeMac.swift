@@ -8,6 +8,8 @@ final class FakeMac: @unchecked Sendable {
     static let shared = FakeMac()
     static let chunkMs = 100
     static let chunksPerWord = 5
+    /// Deux personnes se parlent, dix secondes chacune.
+    static let wordsPerVoice = 20
 
     struct Heard: Codable { let word: Int; let source: TranscriptSource; let uptime: Double }
 
@@ -18,6 +20,7 @@ final class FakeMac: @unchecked Sendable {
     private var ticks = 0
     private var listeners: [ObjectIdentifier: (source: TranscriptSource, deliver: @Sendable (AudioCapture.Chunk) -> Void)] = [:]
     private var unplugged: Set<TranscriptSource> = []
+    private var silent: Set<TranscriptSource> = []
     private var heardChunks: [Heard] = []
 
     var heard: [Heard] { lock.withLock { heardChunks } }
@@ -44,6 +47,9 @@ final class FakeMac: @unchecked Sendable {
         lock.withLock { unplugged = [] }
     }
 
+    /// Quelqu'un qui écoute : le son arrive, personne n'y parle.
+    func silence(_ sources: Set<TranscriptSource>) { lock.withLock { silent = sources } }
+
     private func tick() {
         let now = ProcessInfo.processInfo.systemUptime
         while Double(ticks + 1) * Double(Self.chunkMs) / 1000 <= now - began {
@@ -51,12 +57,13 @@ final class FakeMac: @unchecked Sendable {
             ticks += 1
             let targets = lock.withLock {
                 listeners.values.filter { !unplugged.contains($0.source) }.map { target in
-                    heardChunks.append(Heard(word: word, source: target.source, uptime: now - Double(Self.chunkMs) / 1000))
-                    return target
+                    let said = silent.contains(target.source) ? 0 : word
+                    if said > 0 { heardChunks.append(Heard(word: said, source: target.source, uptime: now - Double(Self.chunkMs) / 1000)) }
+                    return (source: target.source, deliver: target.deliver, word: said)
                 }
             }
             for target in targets {
-                let sample = Int16(target.source == .microphone ? word : -word)
+                let sample = Int16(target.source == .microphone ? target.word : -target.word)
                 let pcm = [Int16](repeating: sample, count: 16 * Self.chunkMs).withUnsafeBytes { Data($0) }
                 target.deliver(AudioCapture.Chunk(pcm: pcm))
             }

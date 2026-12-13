@@ -6,6 +6,7 @@
 #   ./scripts/meeting-bench/run.sh            every scenario, about two minutes
 #   ./scripts/meeting-bench/run.sh freeze     one scenario
 #   ./scripts/meeting-bench/run.sh soak 3600  an hour of meeting with random cuts
+#   ./scripts/meeting-bench/run.sh long       the outages that last, about twelve minutes
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/../.."
@@ -39,7 +40,9 @@ fi
 bench="$work/runs/bench-$$"
 cp "$work/.build/debug/MeetingBench" "$bench"
 
-if [[ $# -gt 0 ]]; then
+if [[ ${1:-} == long ]]; then
+  IFS=' ' read -r -a scenarios <<< "$("$bench" long-list)"; shift
+elif [[ $# -gt 0 ]]; then
   scenarios=("$1"); shift
 else
   IFS=' ' read -r -a scenarios <<< "$("$bench" list) after-crash"
