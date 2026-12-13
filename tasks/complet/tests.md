@@ -1,0 +1,83 @@
+# Live tests: one round, one app
+
+One build holds everything: `apps/macos/dist/Souffle.app` of this branch. Claude follows the log and writes each result
+here. Order: short and certain first, what needs a call or an account last. About 1 h 15, plus one real call.
+
+Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called working before it is `ok`.
+
+## 0. Before (2 min)
+- Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
+  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/Souffle.app`
+- AZERTY keyboard, live correction on, mode « Discrète ».
+- Keep music at hand, and the AirPods in their case.
+
+## 1. Dictation (5 min)
+| # | Do | See | Result |
+|---|---|---|---|
+| 1.1 | Notes: hold `fn`, « On décale le point à jeudi quatorze heures », release | The sentence, punctuated, in about a second | |
+| 1.2 | Ten short dictations, released fast | None ends with a dash, no last word missing | |
+| 1.3 | A text selected, `fn` + `ctrl`, « plus court » | The selection is replaced by a shorter one | |
+| 1.4 | ⌘K from Notes, then from a full-screen app, type `devis`, ↩ ; again, Échap | The right item opens; Échap returns to the app | |
+
+## 2. Sound cut while dictating (10 min)
+| # | Do | See | Result |
+|---|---|---|---|
+| 2.1 | Music on the speakers, hold `fn`, speak, release | Silence while speaking, music back before the text | |
+| 2.2 | A quick tap on `fn` | No blink in the music | |
+| 2.3 | Two taps (hands-free), speak, one tap | Silence until the last tap | |
+| 2.4 | Mute the Mac, dictate | Still muted after | |
+| 2.5 | Unmute during a dictation | The sound stays as you put it | |
+| 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | |
+| 2.7 | Same loss, then quit Souffle, AirPods back, launch Souffle | They have sound | |
+| 2.8 | AirPods as microphone and output, dictate | The text is right, the sound comes back | |
+| 2.9 | Dictate; meanwhile, in a terminal, `pkill -9 -x Souffle`; launch again | The sound comes back at launch | |
+
+## 3. Live correction (20 min)
+Type, stop, wait for the dotted line or the card.
+
+| # | Where | Do | See | Result |
+|---|---|---|---|---|
+| 3.1 | Gmail (Chrome) | `les enfant sont partit a la mer`, then in one movement Tab and ` ok merci` | « … partis à la mer ok merci », no letter lost or moved | |
+| 3.2 | Gmail | `Bonjour,` ↩ `je vous envoi le devis` Tab | « Copié, collez avec ⌘V »: nothing is replaced on two lines | |
+| 3.3 | A sign-in page | `il on oublier sa` in the e-mail field, wait, Tab twice | The password field stays empty and no card shows in it | |
+| 3.4 | Mail, first line | `je te renvoi sa demain matin` Tab | Corrected in place | |
+| 3.5 | Notes | `je vais a la plage`, Échap, then ` demain` | « a » is not offered again | |
+| 3.6 | Notes | Same line corrected with Tab, then ⌘Z | The text as typed, the cursor where it was | |
+| 3.7 | Notes | After a correction, backspace at once | The last letter goes, nothing else | |
+| 3.8 | Messages | `ta vu le match` Tab | Corrected, the chat tone kept, nothing sent | |
+| 3.9 | Notes | Right click on the card, « Ne plus corriger » | The word is not offered again, and shows in Plume › Correction | |
+| 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
+| 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
+| 3.12 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
+
+## 4. Window (5 min)
+| # | Do | See | Result |
+|---|---|---|---|
+| 4.1 | Open each page, at the smallest size then large | Nothing cut; the known defects are in `ui-review.md` | |
+| 4.2 | Plume: add a word, a shortcut, change a tone | Kept after a relaunch, used by the next dictation | |
+| 4.3 | Réglages: dictation key to ⌥ droite, dictate, back to `fn` | Both keys work in turn | |
+
+## 5. Notetaker (25 min, plus a real call)
+The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live checks for Mathis ». The path that matters:
+
+| # | Do | See | Result |
+|---|---|---|---|
+| 5.1 | Réglages › Réunions, switch it on | No macOS prompt; Réunions appears without a relaunch | |
+| 5.2 | Join a Meet in Chrome | The offer within 5 s, on the right edge | |
+| 5.3 | « Enregistrer » | The macOS prompt for the system audio, now and not before | |
+| 5.4 | Talk 10 min, with a video or someone on the other side | The mascot takes notes, the timer runs | |
+| 5.5 | « Pause » for 1 min, « Reprendre » | The timer stops, then goes on | |
+| 5.6 | Dictate with `fn` in Notes during the call | The text is pasted; the other side is still in the transcript around it | |
+| 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | |
+| 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |
+| 5.9 | Rename the meeting, « Copier le compte rendu », paste | Your title, not Claude's | |
+| 5.10 | A YouTube video alone | No offer | |
+| 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | |
+| 5.12 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
+
+## 6. Account and dictation without keys
+Written when that part is merged. Needs provider accounts for the live part.
+
+## 7. After
+- Quit the test app, launch the usual one.
+- Claude writes the results above, and fixes what is `no`.

@@ -29,7 +29,7 @@ Fixing the list below is phase 2 of `plan.md`, not started: the plan is not vali
 | 13 | The warning block is narrower than the card below it | Same width |
 | 14 | « Réunions › » in a meeting looks like a path and is a way back | « ‹ Réunions » |
 | 15 | Empty Réunions: one grey line on a white page | The note-taking mascot, one sentence, one button to record |
-| 16 | Réglages is 2,600 pt long: account, keys, dictation, formatting, meetings, permissions in one column | Same parts as Plume at the top (Dictée, Compte, Réunions, Avancé); keys under « Avancé » once signed in |
+| 16 | Réglages is 1,850 pt long: account, keys, dictation, formatting, meetings, permissions in one column | Same parts as Plume at the top (Dictée, Compte, Réunions, Avancé); keys under « Avancé » once signed in |
 
 ## Menu bar
 
