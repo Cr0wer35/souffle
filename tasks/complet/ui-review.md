@@ -4,6 +4,8 @@ Every screen of `--render-screens` (63 images, branch `feature/souffle-complet`,
 same component for the same thing, says what is true, light and quiet, nothing cut at 1000 × 660.
 Not defects: yellow blocks and empty areas are AppKit views, Lottie icons and scroll content the renderer cannot draw.
 Fixing the list below is phase 2 of `plan.md`, not started: the plan is not validated.
+Sketch of the result (menu, Accueil, Progression, Réglages, meeting card), for Mathis to accept or refuse:
+https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM
 
 ## Wrong: to fix
 
