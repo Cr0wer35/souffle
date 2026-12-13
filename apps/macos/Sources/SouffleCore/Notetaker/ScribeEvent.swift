@@ -32,7 +32,7 @@ public enum ScribeEvent: Equatable, Sendable {
     /// Envoyé après `committed` quand `include_timestamps=true`.
     case committedWithTimestamps(text: String, words: [ScribeWord])
     /// Envoyé après chaque `committed` quand `diarize=true`, même si aucun locuteur n'a été reconnu.
-    case diarized(segmentIndex: Int, words: [ScribeWord])
+    case diarized(segmentIndex: Int, text: String, words: [ScribeWord])
     case failure(ScribeFailure)
     /// Message sans effet sur la transcription (mots-clés mis à jour, type inconnu, JSON illisible).
     case ignored
@@ -56,7 +56,7 @@ public enum ScribeEventDecoder {
             return .committedWithTimestamps(text: text, words: words(in: object))
         case "diarized_transcript":
             guard let index = object["segment_index"] as? Int else { return .ignored }
-            return .diarized(segmentIndex: index, words: words(in: object))
+            return .diarized(segmentIndex: index, text: text, words: words(in: object))
         default:
             return failure(type: type, object: object).map(ScribeEvent.failure) ?? .ignored
         }

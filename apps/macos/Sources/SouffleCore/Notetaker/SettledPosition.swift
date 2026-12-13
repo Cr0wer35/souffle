@@ -60,9 +60,10 @@ public struct SettledPosition: Equatable, Sendable {
             isSpeaking = false
             if !text.isEmpty { undated += 1 }
             lastTextAt = at
-        case (.committedWithTimestamps(_, let words), .timestamped), (.diarized(_, let words), .diarized):
+        case (.committedWithTimestamps(let text, let words), .timestamped), (.diarized(_, let text, let words), .diarized):
             lastTextAt = at
-            guard !words.isEmpty else { return }
+            // Un commit sans texte ne compte pas, sa réponse non plus.
+            guard !text.isEmpty || !words.isEmpty else { return }
             if let end = words.compactMap(\.endSeconds).max() { ms = max(ms, startMs + Int(end * 1000)) }
             if undated > 0 { undated -= 1 } else { isSpeaking = false }
         case (.committedWithTimestamps, _), (.diarized, _):

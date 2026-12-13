@@ -22,12 +22,12 @@ struct ScribeEventTests {
 
     @Test func diarizedFromTheDocs() {
         let event = decode(#"{"message_type":"diarized_transcript","segment_index":0,"text":"Hello.","words":[{"text":"Hello.","speaker_id":"speaker_0"}]}"#)
-        #expect(event == .diarized(segmentIndex: 0, words: [ScribeWord(text: "Hello.", speakerID: "speaker_0")]))
+        #expect(event == .diarized(segmentIndex: 0, text: "Hello.", words: [ScribeWord(text: "Hello.", speakerID: "speaker_0")]))
     }
 
     @Test func diarizedWithUnresolvedSpeakerAndTimes() {
         let event = decode(#"{"message_type":"diarized_transcript","segment_index":3,"text":"Oui","words":[{"text":"Oui","speaker_id":null,"start":1.25,"end":1.5,"type":"word"}]}"#)
-        #expect(event == .diarized(segmentIndex: 3, words: [ScribeWord(text: "Oui", speakerID: nil, startSeconds: 1.25, endSeconds: 1.5)]))
+        #expect(event == .diarized(segmentIndex: 3, text: "Oui", words: [ScribeWord(text: "Oui", speakerID: nil, startSeconds: 1.25, endSeconds: 1.5)]))
     }
 
     @Test func diarizedWithoutIndexIsIgnored() {

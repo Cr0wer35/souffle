@@ -218,7 +218,7 @@ private final class Connection: @unchecked Sendable {
         let text = words.compactMap { $0["text"] as? String }.joined(separator: " ")
         send(["message_type": "committed_transcript", "text": text, "segment_index": segment], after: datedAfter - 0.2)
         send(["message_type": "committed_transcript_with_timestamps", "text": text, "words": words], after: datedAfter - 0.1)
-        send(["message_type": "diarized_transcript", "segment_index": segment, "words": words], after: datedAfter)
+        send(["message_type": "diarized_transcript", "segment_index": segment, "text": text, "words": words], after: datedAfter)
         segment += 1
         words = []
     }

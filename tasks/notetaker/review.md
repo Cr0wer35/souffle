@@ -362,3 +362,4 @@ Each finding was seen red on the bench or in a unit test first: 23 of 66 swept s
 | 9 | A connection that holds less than a minute does not reset the pace: 8 s between attempts, under the 20 s kept |
 | 10 | Left, as before |
 | 11 | Comments and plan brought up to date |
+| + | Found while answering (the « UNVERIFIED » on an answer without words): a laugh has a text and no word. On the Mac's side it would have held the position for good (a long false gap) and its text was dropped; on both sides a text without times, placed when it arrived, made the next sentence pass for a duplicate, lost without a gap. The answer now keeps its text, and only dated words decide what is a duplicate |

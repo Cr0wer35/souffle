@@ -222,13 +222,11 @@ public struct TranscriptAssembler: Sendable {
         let words: [TimedWord]
         switch (event, kind) {
         case (.committed(let text, _), .plain):
-            words = [TimedWord(text: text, speaker: nil, startMs: received, endMs: received)]
-        case (.committedWithTimestamps(let text, let scribeWords), .timestamped):
+            words = [TimedWord(text: text, arrivedAtMs: received)]
+        case (.committedWithTimestamps(let text, let scribeWords), .timestamped), (.diarized(_, let text, let scribeWords), .diarized):
             words = scribeWords.isEmpty
-                ? [TimedWord(text: text, speaker: nil, startMs: received, endMs: received)]
-                : scribeWords.map { TimedWord($0, offset: offset, received: received) }
-        case (.diarized(_, let scribeWords), .diarized):
-            words = scribeWords.map { TimedWord($0, offset: offset, received: received) }
+                ? [TimedWord(text: text, arrivedAtMs: received)]
+                : TimedWord.placed(scribeWords, offset: offset, received: received)
         default:
             return []
         }
@@ -240,7 +238,8 @@ public struct TranscriptAssembler: Sendable {
             span.voices[voice] = voiceCount
             return voiceCount
         }
-        if let end = built.map(\.endMs).max() { span.committedUntilMs = max(span.committedUntilMs, end) }
+        // Un instant d'arrivée est en retard sur la parole : il ferait passer la phrase suivante pour un doublon.
+        if let end = fresh.filter(\.isDated).map(\.endMs).max() { span.committedUntilMs = max(span.committedUntilMs, end) }
         return built
     }
 
@@ -268,18 +267,32 @@ private struct TimedWord {
     var speaker: Int?
     var startMs: Int
     var endMs: Int
+    /// Le serveur a donné son instant.
+    var isDated: Bool
 
-    init(text: String, speaker: Int?, startMs: Int, endMs: Int) {
+    /// Un texte que le serveur ne date pas : placé à son arrivée.
+    init(text: String, arrivedAtMs: Int) {
+        self.init(text: text, speaker: nil, startMs: arrivedAtMs, endMs: arrivedAtMs, isDated: false)
+    }
+
+    private init(text: String, speaker: Int?, startMs: Int, endMs: Int, isDated: Bool) {
         self.text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         self.speaker = speaker
         self.startMs = startMs
         self.endMs = endMs
+        self.isDated = isDated
     }
 
-    init(_ word: ScribeWord, offset: Int, received: Int) {
-        let start = word.startSeconds.map { offset + Int(($0 * 1000).rounded()) } ?? received
-        let end = word.endSeconds.map { offset + Int(($0 * 1000).rounded()) } ?? start
-        self.init(text: word.text, speaker: Self.speakerNumber(word.speakerID), startMs: start, endMs: max(start, end))
+    /// Les mots d'une réponse ; un mot sans instant suit celui d'avant.
+    static func placed(_ words: [ScribeWord], offset: Int, received: Int) -> [TimedWord] {
+        var previousEndMs: Int?
+        return words.map { word in
+            let dated = word.startSeconds.map { offset + Int(($0 * 1000).rounded()) }
+            let start = dated ?? previousEndMs ?? received
+            let end = max(start, word.endSeconds.map { offset + Int(($0 * 1000).rounded()) } ?? start)
+            if dated != nil { previousEndMs = end }
+            return TimedWord(text: word.text, speaker: speakerNumber(word.speakerID), startMs: start, endMs: end, isDated: dated != nil)
+        }
     }
 
     /// « speaker_2 » → 2 ; tout autre libellé, ou aucun, → nil.

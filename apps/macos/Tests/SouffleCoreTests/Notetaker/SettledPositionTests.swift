@@ -69,7 +69,7 @@ struct SettledPositionTests {
         position.received(untilMs: 5_000, at: 3)
         position.received(untilMs: 9_000, at: 9)
         #expect(position.ms == 0)
-        position.apply(.diarized(segmentIndex: 0, words: [ScribeWord(text: "un", startSeconds: 1, endSeconds: 2)]), from: 0, at: 9.1)
+        position.apply(.diarized(segmentIndex: 0, text: "un", words: [ScribeWord(text: "un", startSeconds: 1, endSeconds: 2)]), from: 0, at: 9.1)
         #expect(position.ms == 2_000)
     }
 
@@ -115,9 +115,23 @@ struct SettledPositionTests {
         position.apply(.committed(text: "un", segmentIndex: 0), from: 0, at: 2)
         position.received(untilMs: 3_000, at: 3)
         position.apply(.committed(text: "", segmentIndex: 1), from: 0, at: 3.1)
-        position.apply(.diarized(segmentIndex: 1, words: []), from: 0, at: 3.2)
+        position.apply(.diarized(segmentIndex: 1, text: "", words: []), from: 0, at: 3.2)
         position.received(untilMs: 3_000, at: 9)
         #expect(position.ms == 0)
+    }
+
+    /// Un rire, par exemple : le texte est écrit, aucun mot n'est daté.
+    @Test("An answer whose text has no dated word still answers its commit", arguments: [CommitKind.timestamped, .diarized])
+    func textWithoutWords(written: CommitKind) {
+        var position = SettledPosition(written: written)
+        position.opened(atMs: 0)
+        position.apply(.partial(text: "(rires)"), from: 0, at: 1)
+        position.apply(.committed(text: "(rires)", segmentIndex: 0), from: 0, at: 2)
+        position.received(untilMs: 3_000, at: 3)
+        position.apply(written == .diarized ? .diarized(segmentIndex: 0, text: "(rires)", words: [])
+                                            : .committedWithTimestamps(text: "(rires)", words: []), from: 0, at: 3.1)
+        position.received(untilMs: 3_000, at: 8)
+        #expect(position.ms == 3_000)
     }
 
     @Test("A partial text taken back no longer holds anything")

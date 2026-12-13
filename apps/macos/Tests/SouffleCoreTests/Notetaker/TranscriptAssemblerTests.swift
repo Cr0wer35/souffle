@@ -13,7 +13,7 @@ struct TranscriptAssemblerTests {
     }
 
     private func systemEvent(_ index: Int, _ words: [ScribeWord], offset: Int = 0, received: Int = 0) -> TranscriberOutput {
-        .event(.diarized(segmentIndex: index, words: words), sessionOffsetMs: offset, receivedAtMs: received)
+        .event(.diarized(segmentIndex: index, text: words.map(\.text).joined(separator: " "), words: words), sessionOffsetMs: offset, receivedAtMs: received)
     }
 
     @Test func microphoneSegmentIsTimedFromItsWordsAndTheSessionOffset() {
@@ -50,6 +50,26 @@ struct TranscriptAssemblerTests {
         var assembler = TranscriptAssembler()
         let new = assembler.apply(systemEvent(0, [ScribeWord(text: "Hello.", speakerID: "speaker_0")], offset: 0, received: 7_000), from: .system)
         #expect(new.first?.startMs == 7_000)
+    }
+
+    /// Un texte sans mot daté (un rire) est placé à son arrivée, après le début de la phrase suivante.
+    @Test(arguments: TranscriptSource.allCases)
+    func aTextWithoutTimesNeverHidesTheWordsThatFollow(source: TranscriptSource) {
+        var assembler = TranscriptAssembler()
+        let laugh: ScribeEvent = source == .system ? .diarized(segmentIndex: 0, text: "(rires)", words: [])
+                                                   : .committedWithTimestamps(text: "(rires)", words: [])
+        assembler.apply(.event(laugh, sessionOffsetMs: 0, receivedAtMs: 9_000), from: source)
+        let next = source == .system ? systemEvent(1, [word("Donc", 7.5, 7.9)], received: 12_000) : micEvent([word("Donc", 7.5, 7.9)], received: 12_000)
+        assembler.apply(next, from: source)
+        #expect(assembler.segments.map(\.text) == ["Donc", "(rires)"])
+    }
+
+    @Test func aWordWithoutTimesFollowsTheOneBefore() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(micEvent([word("un", 1.0, 1.4), ScribeWord(text: "deux"), word("trois", 1.8, 2.0)], received: 9_000), from: .microphone)
+        let next = assembler.apply(micEvent([word("quatre", 3.0, 3.4)], received: 12_000), from: .microphone)
+        #expect(assembler.segments.first == TranscriptSegment(source: .microphone, startMs: 1_000, endMs: 2_000, text: "un deux trois"))
+        #expect(next.map(\.text) == ["quatre"])
     }
 
     @Test func segmentsOfBothSourcesAreOrderedInTime() {
