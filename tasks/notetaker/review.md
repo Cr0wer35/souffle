@@ -58,3 +58,144 @@ Reviewer: s:reviewer (Opus), fresh context. Second-pass findings all closed: cap
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (reliability fixes, f0d7c89 and 76c6ee3)
+
+Reviewer: s:reviewer (Opus), fresh context. Replayed with a private copy of the bench (loopback only, the app's own files, the
+app's real delays unless said otherwise). Paths are relative to `apps/macos/Sources/`. No test suite run, app not launched,
+real ElevenLabs not called. The replayed files are those of 76c6ee3 (compared); only two delays were made adjustable, at their
+real values for findings 1 to 4. The soak in progress was left alone, but the replays ran beside it from about 21:05 to 21:25.
+
+### FINDINGS
+
+1. **[critical] `Souffle/Meetings/Transcription/ScribeLiveSession.swift:93` (with `:133-134` and `:165`): a pause or a stop
+   hides what the network never delivered.** `audioEnded` is believed as soon as 4 s have passed after the commit, or as
+   soon as the connection falls after the end of the audio. `TranscribedPosition` is not looked at, so no gap is written.
+   - Scenario A: the network goes silent, the user stops (or pauses) 6 s later. Replayed: 8.5 s lost on each side, 0 gaps,
+     « Réunion enregistrée ».
+   - Scenario B: the network is cut 0.1 s after a pause or a stop. Replayed: 2.5 s lost, 0 gaps.
+   - Claim 2 (« never lost silently ») and the plan's line « Pause or stop while the network is away » are false there.
+   - Way out: when the audio ends, compare `progress` with the end of the audio; reconnect, or yield `connectionLost`.
+
+2. **[critical] `Souffle/Dictation/Transcription/ScribeSocket.swift:132` and `:115`: a network that goes silent in the first
+   3 s of a session is never detected.** Silence counts only after a first pong, and the first ping leaves after 3 s.
+   Until then `confirmedMs` is all that was sent.
+   - Scenario: the session opens (start, resume, or any reconnection), the Wi-Fi goes silent 1.5 s later for 10 s.
+     Replayed: the network came back, yet 51.5 s out of 51.5 s lost on both sides, 0 gaps, meeting saved as complete.
+     On a real network macOS may end up closing the socket after minutes; what was sent before that is still lost
+     without a trace, because `confirmedMs` counts it as received.
+   - Way out: ping at once, keep « this server answers pings » across sessions, and confirm nothing before a pong once
+     that is known.
+
+3. **[critical] `ScribeLiveSession.swift:112` with `Souffle/Meetings/MeetingRecorder.swift:303`: the session from before a
+   pause stops the live meeting ten minutes later.** On a plan with a daily allowance, one token holds the day. After a
+   pause offline, the old session sleeps between two attempts; the resumed one asks first and keeps the token until the
+   end. The old one gets `rateLimited` for 10 minutes, throws `unexpectedClose`, and `lose` closes the meeting.
+   - Scenario: trial or paid account, network away 5 s, pause during it, resume when it is back. Replayed at real speed,
+     3 of 3: a healthy recording stopped at 613.8 s, « Transcription interrompue », no notes.
+   - « The oldest has its audio first » (`TranscriptionTokens.swift:27`) is false: a session waiting to retry is not in
+     line. The bench shows the symptom: `pause-offline` takes the whole 10 s budget to close.
+   - Way out: a session whose audio has ended never fails the source (it ends with a gap), and keeps its place in line or
+     has a short limit.
+
+4. **[critical] `ScribeLiveSession.swift:108`: the delay between attempts overflows.** `1 << attempts` is negative at 63 and 0
+   from 64, so `min(…, 8)` gives no delay at all. With attempts that fail at once, this starts about 490 s into an outage.
+   - Scenario: ElevenLabs refuses connections while Souffle's server answers. Replayed at real speed, with the server's
+     default of 300 tokens a day added to the fake server: 126 tokens after 498 s, then 300 at 520 s. The meeting stops on
+     « Limite du jour atteinte »; the 300 are shared with dictation (`server/src/usage/quota.rs`), refused until midnight.
+   - Offline or with the user's own keys: a loop with no pause for up to 110 s, on both sides.
+   - Even without the overflow, one 10-minute outage costs up to about 150 tokens, so two can use up the day.
+   - Way out: bound the exponent; do not ask for a token per attempt without limit.
+
+5. **[major] `SouffleCore/Notetaker/TranscribedPosition.swift:26` and `:40` (`case .committed`): the gap can start
+   too late, and words go missing without a trace.** « Received » is taken for « transcribed », less 2 s.
+   - Scenario A: after a reconnection 20 s of audio are resent and received at once. The server commits the first 3 s, then
+     the connection falls again for more than 20 s. Computed with the real type: committed until 43 s, gap from 58 s; 15 s
+     have neither text nor gap.
+   - Scenario B: the connection falls between `committed_transcript` and its dated words, which are the ones written.
+     Computed: the gap moves from 48 s to 58 s, and the sentence is lost if the outage outlasts the 20 s kept.
+   - Way out: until the server has caught up, start from the last committed word; let only the dated message commit.
+
+6. **[major] `TranscribedPosition.swift:20` (`pendingFromMs` inherited): a false gap that can cover most of the meeting.** What
+   the previous session left stays « pending » until a commit, even if nobody speaks.
+   - Scenario: the user only listens; one cut, then another 30 minutes later. Computed: a microphone gap from 20 s to
+     29 min 45 s, shown in the transcript, though nothing was said or lost. `TranscribedPositionTests.inherited` fixes this
+     behaviour. Depends on ElevenLabs sending no commit for silence: not verified.
+   - Way out: drop the inheritance once the resent audio is confirmed and no partial text has come.
+
+7. **[major] `ScribeLiveSession.swift:53`: the 10 minutes run while the Mac sleeps.** `ContinuousClock` counts sleep; the
+   meeting's clock (`systemUptime`) does not.
+   - Scenario: the connection falls as the lid closes, the Mac sleeps 15 minutes; the first attempt on waking fails because
+     the Wi-Fi is not back, and the meeting stops, interrupted. Read, not replayed.
+   - Way out: `SuspendingClock`.
+
+8. **[major] `apps/macos/scripts/meeting-bench/Scenarios.swift:127` and `Verdict.swift:30`: the verdict can pass while the claims are false.** It does run the app's own recorder,
+   sessions, connector, token rules and store. But:
+   - `soak` accepts any loss (`lostAtMost: seconds`): a meeting lost whole under one gap is « ok »;
+   - a gap over words that were written is never a problem, nor is a gap wider than the loss;
+   - the fake Souffle is down whenever the fake ElevenLabs is, and has no limit on the number of tokens;
+   - speakers are not compared; every half second is speech; no refusal (key, trial, quota) is played;
+   - no scenario for findings 1 to 4: freeze then stop or pause, freeze right after opening, recording on for 10 minutes
+     after a pause offline, an outage over 8 minutes. The one-hour soak never goes offline for more than 25 s.
+
+9. **[minor] `SouffleCore/Notetaker/TranscriptAssembler.swift:100` and `:59`: voices mixed up around a pause.** A session from
+   before the pause that reconnects after it restarts its numbers at 0, and no base is moved: its first voice takes the
+   name of the earlier `speaker_0`. The new test expects it. Likewise a new voice in the last words that arrive after a
+   quick resume gets the number of the first voice of the next session (computed: Bob 1, Carol 1).
+
+10. **[minor] `ScribeLiveSession.swift:86` with `SouffleCore/TranscriptionError.swift:51`: refusals that will not pass are now retried for 10 minutes instead of 31 s**
+    (`unaccepted_terms`, HTTP 400, 402 or 404 with the user's keys). « Reconnexion » is shown meanwhile. Read.
+
+11. **[minor] `ScribeLiveSession.swift:106`: `openedAt` is taken before the token and the handshake.** An opening that took over
+    10 s and falls at once counts as « settled » and restarts the 10 minutes. Read.
+
+12. **[minor] `SouffleCore/API/TranscriptionTokens.swift:69`: dictation is not quite unchanged.** Day used up and a closed token
+    whose report keeps failing: the refusal came at once, it now comes after 6 s. In the
+    same case a meeting shows « Reconnexion » for 10 minutes instead of « Limite du jour atteinte ». Read.
+
+### The claims
+
+| Claim | Holds? |
+|---|---|
+| 1. Served in order; limit final only without a token of ours | The limit rule, yes. The order, no (finding 3) |
+| 2. Silence detected, 10 minutes of retries, 8 s to open, nothing lost silently | 8 s: yes. The rest: findings 1, 2, 4, 5 |
+| 3. Last words kept after a pause; final gap | Text kept, yes. Speakers: finding 9. Final gap: only if the loss was noticed (1, 2) |
+| 4. Dictation unchanged | Yes for the socket (no ping, no opening limit); finding 12 for the tokens |
+
+Nothing found (read, the doubled words also replayed) on: a ping on a closed socket (the watcher ends with its group), a token never reported after a cancel or a
+time-out, the last seconds of two sockets closed together, words doubled after a reconnection, a key refused or a trial
+ended (still final at once), the meeting stopped offline (cut after the 10 s budget).
+
+### The findings of the last section of `tasks/server/review.md`
+
+| # | Closed? | How checked |
+|---|---|---|
+| 1. Two waiters, false daily limit | Yes; but waiting sessions can now starve for good (finding 3 here) | read; the bench results of `pause-quick` and `headphones-pause` read, not rerun |
+| 2. Words between two close restarts lost | Yes for the case described | read |
+| 3. Second socket reported with an old count | Yes (`TranscriptionTokens.swift:139-141`) | read |
+| 4. A report that overtakes its late request | No, unchanged and already accepted as « Left » | read |
+| 5. Sign-in link opens the wrong tab | Yes | read |
+| 6. Window opened right after the paste | Yes, after 1 s | read, not tried |
+| 7. « Plume › Correction » in a comment | Yes | read |
+
+### For Mathis to confirm (plan)
+- 10 minutes without network before the meeting stops (marked « Claude's choice » in the plan), and 20 s of audio kept.
+
+### ALREADY SEEN
+- Finding 3: the token that holds the day until reported, third form of the same trap.
+- Finding 2: an unanswered call that switches a check off instead of refusing.
+
+### UNVERIFIED
+- Real ElevenLabs: answers to pings, commits on silence, time to transcribe 20 s sent at once.
+- A slow uplink: pongs delayed behind the 20 s resent could pass for silence and restart the session in a loop. Not replayed.
+- Finding 7 on a real sleep; findings 10 to 12 read only.
+- Result of the one-hour soak: not finished when this was written.
+- Duplicates by tool: `socle-quality` has no `quality` section for this repo. By hand: none found.
+
+The verdict rests on findings 1 to 4. 3 and 4 are regressions of this change; 1 and 2 existed before, and are now declared
+closed.
+
+MAX SEVERITY: critical
+CONFIDENCE: 0.95
+VERDICT: ship: no
+Ship allowed: no

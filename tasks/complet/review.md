@@ -186,3 +186,110 @@ Ship allowed: yes
   removed before any capture (`RecordingStart`, test failed to compile before: the case had no name); `start` refuses
   during a quit.
 - Notetaker plan: the silent detector described as it is.
+
+## Review of 2026-12-13 (76c6ee3..d85ba0d)
+
+Scope: live correction e119bc0, the Réunions page a47bd5d, the interface 1bc978b and d85ba0d. Read only: no build, no
+test suite, no launch. The results quoted for `CorrectionRestraint` come from a Python port of the rule and of
+`CorrectionDiff`, which gives the expected result on five of the repo's own fixtures; the Swift code itself was not run.
+
+**The offsets are safe, but the new guard writes wrong words: « sncf », rightly corrected to « SNCF », becomes « sNCF ».**
+
+### critical
+- `CorrectionRestraint.swift:54-57`: only the first letter of a change goes back to lower case, so a right correction of an
+  acronym or a brand at the start of a sentence becomes a wrong word, shown and then pasted. It applies outside mail and
+  documents: chats, but also every browser and unknown app.
+
+  | Typed | Model | Offered and pasted |
+  |---|---|---|
+  | `sncf en retard encore ce matin` | `SNCF en retard…` | `sNCF en retard…` |
+  | `linkedin marche plus chez moi` | `LinkedIn marche…` | `linkedIn marche…` |
+  | `ok. rdv demain a midi` | `ok. RDV demain à midi` | `ok. rDV demain à midi` |
+
+  New in this range: before, the model's word was pasted as it was. No fixture has a capital after the first letter.
+  Direction: give the small letter back only when the first letter is the word's only capital; otherwise keep the model's
+  word. Test with the three lines.
+
+### major
+- `CorrectionRestraint.swift:37-46`: the end of the line is not kept open « quoi que réponde le modèle », as the header and
+  `plan.md` say.
+  - The line must end with a letter or a digit. `j'ai pas eu le temps ` (a space typed before the pause) with the reply
+    `J'ai pas eu le temps.` pastes the final point and removes the space. Same point after an emoji or a bracket.
+  - Only the last word is compared. `je vous écris concernant le` with `…concernant le projet` pastes « projet ».
+  - Direction: ignore trailing spaces when looking at the end, give them back, and drop words added after the last typed one.
+- `CorrectionRestraint.swift:44` with `LiveCorrectionMachine.swift:222` and `:484`: a right correction of the last word is
+  thrown away, and never asked again once the word is finished.
+  Sequence: `voici les deux voiture`, pause. The model answers « voitures », the guard takes it for a completed word, and
+  the line is settled as clean. The user types a space and pauses: the settled key ignores trailing spaces, so nothing is
+  asked. The test « once it is finished, it is corrected » calls the rule alone and does not see it. « Sur demande » has
+  the first half too: the user asks, and nothing comes.
+  Direction: do not settle a line whose last word was held back.
+- `CorrectionRestraint.swift:34`: an opening sign that the model replaced, not lost, is put twice.
+  `"bonjour" dit-il au client ce matin` in Mail, with `« Bonjour » dit-il…`, gives `"« Bonjour » dit-il…`.
+  `...je sais pas` with `… je sais pas` gives `...… je sais pas`. `- rappeler` with `– Rappeler` gives `-– Rappeler`.
+  The prompt asks to keep list markers, so it needs a model that disobeys; that is the case this guard exists for.
+  Direction: put the marker back only when the new text starts with a letter or a digit.
+- `Notetaker.swift:138` and `:142`: every meeting is read again from the disk every second during a whole recording, pauses
+  included, once Réunions has been opened, even after leaving the page or closing the window.
+  `followRecorder` now reads `recorder.isRecording`, so it observes `machine`, which each tick changes
+  (`MeetingRecorder.swift:353`, `mutating func handle`). Each change calls `recordingChanged()`, then `reload()`: the list,
+  then every meeting with its segments, its gaps and its notes, then a redraw of the page.
+  Scenario: 60 stored meetings and a one-hour call: about 3,600 full reads, while the sound is being transcribed. The 5 s
+  refresh of `MeetingDetailView.swift:51` is then useless. The cost was not measured.
+  Direction: reload only when `recordingIDs` or `canStopRecording` really changed.
+- `MeetingDetailView.swift:114` with `RecordingButton.swift:11`: the stop button of a meeting that is closing stops another one.
+  Sequence: stop A, stay on its page; within the 10 s of its closing, accept the card of a new call (B). A's page shows
+  « Arrêter l’enregistrement » again; a click stops B.
+  Direction: the detail page needs to know which meeting is being captured, not only that one is.
+- `RecordingButton.swift:11`: the same button changes meaning under the pointer, so a double click can do the opposite of
+  what was asked. Found by reading; the timing was not measured.
+  - Recording paused for a while, « Arrêter » double-clicked in the list: nothing is left to wait for, the closing takes one
+    write, the button is « Enregistrer » again, and the second click starts a new recording.
+  - « Enregistrer » double-clicked: if the captures open before the second click, it stops the recording that just started.
+  Direction: ignore a click for about half a second after the previous one.
+
+### minor
+- `CorrectionRestraint.swift:54`: names at the start of a chat sentence are no longer corrected: `paris est loin`, `M. dupont`
+  (the point of « M. » counts as the end of a sentence), and the English `i think`. The wish for small letters explains it; the
+  plan does not say it.
+- `CorrectionRestraint.swift:55`: `t'es là ?on arrive` with `t'es là ? On arrive` keeps the capital, because the change starts
+  with a space.
+- `RecordingButton.swift:19`: while a meeting closes, the window refuses to start another one (« Fin… », up to 10 s), while the
+  menu accepts. The comment says they are the same gestures. The button also says « Fin… » while a recording is being created.
+- `MeetingDetailView.swift:118`: « Copier la transcription » is disabled when empty but looks active; the other disabled
+  buttons are dimmed.
+- `DictationSettings.swift:55`: an ordinary space is left in « en anglais »…. `InterfaceTypographyTests` misses it because it only
+  looks at a sign followed by a space or the end of the text.
+
+### Checked, nothing found
+| Point | Result |
+|---|---|
+| Offsets | Ranges come from whole tokens and stay in UTF-16; emoji and combining accents are not cut |
+| Empty or blank answer, several lines | Refused as a rewrite or by the line break check; `TextBlock` sends one line, three words or more |
+| Non-breaking spaces | An ordinary space proposed in place of a U+00A0 is cancelled |
+| Only small-letter or final-point changes | The answer becomes « nothing to correct » |
+| Register | Fixed words only; unknown apps and browsers are `casual`, so Gmail in a browser is too, as the prompt says |
+| Escaping | The line goes between the tags as typed, as before this range; a typed `</paragraph>` is not escaped, and the JSON and rewrite checks still apply |
+| Logs | Counts, app, outcome: no typed text. The bench sends only its corpus |
+| Recording that fails to start | « La réunion n’a pas pu être enregistrée » on the right edge, nothing captured; without keys, Réglages opens |
+| Double start | Refused by `starting` and `isRecording` |
+| Title being edited, voice name, pending deletion, chosen passage | Kept in the model, untouched by a refresh; `finishRecording` does not rewrite the title |
+| 5 s refresh | Stops with the recording or when the view leaves; the reload above does not |
+| Retain cycles | None found: `stopRecording` holds the recorder, which does not hold the model; `onChunk` is now weak |
+| `FlowLayout` | Width absent: one line. Width zero: one chip per line. No crash |
+| `ActivityCalendarCard` | Width zero or negative: one week. `GeometryReader` gives a finite width |
+| Changed tests | The two edited tests follow the new tag and the non-breaking space; nothing is accepted that was refused before |
+
+### UNVERIFIED
+- The Swift code of `CorrectionRestraint` was not run on these lines: the builds were reserved. Add them as tests first.
+- How often the model gives these answers. « SNCF » and « LinkedIn » are ordinary right answers; the others are less common.
+- The cost of the reload every second, and the timing of the double clicks, on a Mac.
+- Scroll position while the transcript grows: nothing in the code moves it, not seen on a screen.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+### ALREADY SEEN
+- `trap-structure-check-counts-only`: same family. A guard says « whatever the model answers » and checks only one form of it.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
