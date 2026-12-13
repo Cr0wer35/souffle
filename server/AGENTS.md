@@ -59,7 +59,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
   otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
-- `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind Caddy, which appends the client IP to `X-Forwarded-For`.
+- `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind Caddy, which sets `X-Forwarded-For` to the real client IP and drops a
+  forged one.
 
 ## Configuration
 

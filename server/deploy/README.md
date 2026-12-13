@@ -66,8 +66,14 @@ limits at the providers » below, and fill its table.
 ```
 
 Debian or Ubuntu, nothing listening on 80 and 443 (the last command prints nothing). The image is compiled here: below
-4 GB of RAM, add swap first (`fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile`),
-and keep 10 GB of disk free.
+4 GB of RAM, add swap first, kept after a reboot; and keep 10 GB of disk free.
+
+```sh
+fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile &&
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+```
+
+Then:
 
 ```sh
 apt-get update && apt-get install -y ca-certificates curl git openssl cron
@@ -87,7 +93,12 @@ The repo is private: the VPS gets its own read-only key.
 
 ```sh
 ssh-keygen -t ed25519 -N '' -f /root/.ssh/souffle_deploy -C souffle-vps
-cat /root/.ssh/souffle_deploy.pub      # GitHub › repo › Settings › Deploy keys, without write access
+cat /root/.ssh/souffle_deploy.pub
+```
+
+Add the line it prints on GitHub (repo › Settings › Deploy keys, **without** write access). Only then:
+
+```sh
 git clone -c core.sshCommand='ssh -i /root/.ssh/souffle_deploy' git@github.com:Cr0wer35/souffle.git /opt/souffle
 cd /opt/souffle/server/deploy
 ```
@@ -97,32 +108,38 @@ cd /opt/souffle/server/deploy
 
 ## 6. The secrets
 
-Run **once**, before the first start: the database keeps the password it was created with. The keys are typed, not
-shown, and stay out of the shell history. The owners matter: the api runs as uid 10001 and Postgres as 999, and a file
-they cannot read stops them.
+Run **once**, before the first start: the database keeps the password it was created with. The owners matter:
+the api runs as uid 10001 and Postgres as 999, and a file they cannot read stops them.
 
 ```sh
-install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets
-secret() { install -m 400 -o "$2" -g "$2" /dev/stdin "$1"; } # secret <file> <uid>
+install -d -m 700 /etc/souffle/secrets
+secret() { install -m 400 -o "$2" -g "$2" /dev/stdin "/etc/souffle/secrets/$1"; } # secret <file> <uid>
 password="$(openssl rand -hex 32)"
 printf %s "$password" | secret postgres.password 999
 printf 'postgres://souffle:%s@postgres:5432/souffle' "$password" | secret database.url 10001
 unset password
+```
+
+Then the three keys, typed one by one, not shown, out of the shell history. Paste this block **alone** and wait for its
+first question: anything pasted after it would be read as a key.
+
+```sh
 for name in brevo elevenlabs anthropic; do
   read -rsp "$name key: " key; echo
   printf %s "$key" | secret "$name.key" 10001
 done; unset key
-cd /opt/souffle/server/deploy
 ```
 
 - **Check**: `ls -ln /etc/souffle/secrets` lists five files in `-r--------`, `postgres.password` owned by 999, the others
-  by 10001, none empty.
+  by 10001, none empty. Each key is in its own file:
+  `for f in /etc/souffle/secrets/*.key; do echo "$f: $(head -c 8 "$f")…"; done` shows the first characters each console
+  shows for its key.
 - **Back**: to change one provider's key later:
 
 ```sh
-read -rsp 'new key: ' key; echo
-printf %s "$key" | install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/<name>.key; unset key
-docker compose up -d --force-recreate --wait api
+{ read -rsp 'new key: ' key; echo
+  printf %s "$key" | install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/<name>.key; unset key
+  docker compose up -d --force-recreate --wait api; }
 ```
 
 ## 7. The settings
@@ -144,8 +161,10 @@ Optional, with their defaults: `SOUFFLE_DAILY_DICTATION_MINUTES=60`, `SOUFFLE_DA
 `SOUFFLE_DAILY_TEXT_MICRODOLLARS=500000`, `SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and
 `SOUFFLE_BACKUP_REMOTE` (step 10). After a change: `docker compose up -d --wait`.
 
-- **Check**: `docker compose config --quiet` prints nothing; it names a missing setting otherwise.
-- **Back**: run the block again, it replaces the file.
+- **Check**: `grep '<' .env; docker compose config --quiet` prints nothing. Otherwise the first shows a `<…>` left to
+  fill, the second names a missing setting.
+- **Back**: correct the line in `.env`. Running the block again replaces the whole file: after step 10 that would lose
+  `SOUFFLE_BACKUP_REMOTE`, and with it the off-VPS copy.
 
 ## 8. Start
 
@@ -193,7 +212,10 @@ EOF
 **Off the VPS, to be chosen by Mathis.** Until then every run logs `WARNING: NO COPY OFF THE VPS`: a lost VPS loses
 every account. The target is any [rclone](https://rclone.org) remote (S3-compatible storage, SFTP…), on another
 provider or at least another site. The dumps hold the accounts' e-mails: put an rclone `crypt` remote over the storage,
-and keep its passwords somewhere else than on the VPS, or the copies cannot be read the day it is lost.
+and keep its passwords and the storage's access somewhere else than on the VPS (a password manager), or the copies
+cannot be read the day it is lost.
+
+On a server rebuilt after a loss, set this only once the accounts are restored (« Restore », « On a new VPS »).
 
 ```sh
 apt-get install -y rclone
@@ -217,8 +239,12 @@ cd /opt/souffle/server/deploy
 git pull --ff-only
 sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$(git rev-parse --short HEAD)/" .env
 docker compose up -d --build --wait
+docker compose up -d --force-recreate --no-deps --wait caddy
 curl -i https://api.souffle.mathis-fumel.fr/health
 ```
+
+The second `up` applies the `Caddyfile`: Compose does not see that a mounted file changed, and Caddy would keep the old
+one. `docker compose exec caddy cat /etc/caddy/Caddyfile` shows the one in use.
 
 Each update builds an image tagged with its commit, so the previous one stays available for a rollback; the api is away
 for a few seconds. Once a month, `docker compose pull postgres caddy && docker compose up -d --wait` takes their
@@ -235,20 +261,27 @@ sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<previous hash>/" .env
 docker compose up -d --no-build --wait api
 ```
 
-`--no-build` matters: without it a missing tag would be rebuilt from the current code. Then fix on a branch and deploy
+`--no-build` matters: without it a missing tag would be rebuilt from the current code. If the `Caddyfile` is what
+broke: `git checkout <previous hash> -- Caddyfile`, then the second `up` of « Update ». Then fix on a branch and deploy
 the fix. A dump restore is never a rollback: it loses everything since the night before.
 
 ## Backups
 
-`backup.sh` writes `pg_dump -Fc` (files `chmod 600`), checks that the dump is readable, removes the dumps at least
-`SOUFFLE_BACKUP_KEEP_DAYS` days old, then copies the new one to `SOUFFLE_BACKUP_REMOTE` and removes the old ones there
-too. A failed night removes nothing and logs `ERROR: backup failed`; a failed copy does the same but keeps the local
-dump. Nobody is alerted: look at `journalctl -t souffle-backup` from time to time.
+`backup.sh` writes `pg_dump -Fc` (files `chmod 600`), reads it back in full, copies it to `SOUFFLE_BACKUP_REMOTE`, then
+removes the old dumps on both sides. A failed backup or a failed copy removes nothing, logs `ERROR: backup failed`, and
+a failed copy keeps the new local dump. Nobody is alerted: look at `journalctl -t souffle-backup` from time to time.
+
+A dump is removed when it is both older than `SOUFFLE_BACKUP_KEEP_DAYS` days and not among the 14 newest: two weeks
+without backups, or a rebuilt and still empty server, do not cost the last real dumps at the first good night. Each
+run counts, so an empty server left running pushes them out after 14 backups: restore before step 10. Only files named
+`souffle-<date>.dump` at the top of the folder or of the remote are removed; to keep a dump for good, put it in a
+subfolder or rename it.
 
 `restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
 `usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
 
-`test.sh` proves the three scripts on a throwaway stack of its own, on any machine with Docker.
+`test.sh` proves the three scripts and the Caddy setup on a throwaway copy of this configuration, on any machine with
+Docker.
 
 ## Restore
 
@@ -260,7 +293,9 @@ sign in again.
 ```
 
 The dump is first restored beside the live database, then swapped with it while the api is stopped: a dump that does
-not restore changes nothing. The previous database stays, under the name the script prints. Check the service, then
+not restore changes nothing. The script prints `restored: N accounts` and the name of the previous database as soon as
+they are swapped: from that line on the dump is live, even if the api then fails to start (it says so, and exits with an
+error). The previous database stays. Check the service, then
 drop it with the command it prints: it holds personal data.
 
 To go back to the previous database instead:
@@ -272,11 +307,52 @@ docker compose exec postgres psql -U souffle -d postgres --single-transaction \
 docker compose up -d --no-build --wait api
 ```
 
-If Postgres itself no longer starts, set its volume aside first (`docker compose down`, then copy and remove
-`souffle_postgres-data`), start again with `docker compose up -d --wait`, and restore.
+### If Postgres itself no longer starts
 
-On a new VPS: steps 1 and 4 to 8 above, with new secrets, then
-`rclone copy souffle-backups:<file>.dump /var/backups/souffle/` and `./restore.sh`.
+Set its volume aside, as a copy, then restore into a new one:
+
+```sh
+docker compose down
+docker run --rm -v souffle_postgres-data:/from:ro -v souffle_postgres-aside:/to postgres:17 cp -a /from/. /to/ &&
+  docker volume rm souffle_postgres-data
+./restore.sh /var/backups/souffle/<file>.dump
+docker compose up -d --wait
+```
+
+The volume is removed only if the copy succeeded; a full disk stops there. Once the service is checked,
+`docker volume rm souffle_postgres-aside`: it holds personal data.
+
+### On a new VPS
+
+The accounts come back **before** anyone can reach the server and **before** any backup runs: an empty database must
+never be served, nor copied over the real dumps. You need the storage's access and the `crypt` passwords kept off the
+VPS.
+
+1. Steps 4 to 7 of the first install, with new secrets. In step 7, leave `SOUFFLE_BACKUP_REMOTE` out. If Brevo restricts
+   its API to known addresses, allow the new one. Neither step 8 nor the DNS yet.
+2. rclone, with the same storage and the same `crypt` passwords, to read only for now:
+
+   ```sh
+   apt-get install -y rclone
+   rclone config                          # same remotes as step 10
+   rclone lsl souffle-backups:            # the sizes tell a real dump from an empty one (about 10 KB)
+   ```
+
+3. The newest real dump, then the database from it. The api needs its image first:
+
+   ```sh
+   install -d -m 700 /var/backups/souffle
+   rclone copy souffle-backups:<file>.dump /var/backups/souffle/
+   docker compose build api
+   ./restore.sh /var/backups/souffle/<file>.dump
+   ```
+
+   **Check**: `restored: N accounts`, with the N you expect.
+4. Open the server: `docker compose up -d --wait`, then the A record of step 1 to the new address, then the checks of
+   step 8. Caddy asks for its certificate again until the DNS has spread.
+5. Backups again: the whole of step 10, rclone being configured already. **Check**: `copied off the VPS: …`, and the
+   old dumps still listed by `rclone lsl souffle-backups:`.
+6. At Brevo, ElevenLabs and Anthropic, delete the keys of the lost server, and its deploy key on GitHub.
 
 ## Spend limits at the providers
 
@@ -336,4 +412,5 @@ written. To move to a dedicated domain:
 ## Logs
 
 `docker compose logs -f api`: one line per request (method, route, status, duration, account id), never an
-address, a token or a text. Caddy keeps no access log on purpose (sign-in links carry their token).
+address, a token or a text. Caddy keeps no access log on purpose (sign-in links carry their token). It still logs the
+requests it could not pass to the api, with their path but neither query nor headers, and everything about certificates.
