@@ -52,7 +52,7 @@ struct OutputMuteKeeperTests {
         #expect(keeper.dictationStarted(at: start) == .cut)
         #expect(outputs.isMuted("speakers") == true)
         #expect(outputs.savedAtWrite.first?.map(\.deviceUID) == ["speakers"])
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start)
         #expect(outputs.isMuted("speakers") == false)
         #expect(outputs.saved.isEmpty)
     }
@@ -63,7 +63,7 @@ struct OutputMuteKeeperTests {
         var keeper = keeper()
         #expect(keeper.dictationStarted(at: start) == .cut)
         #expect(outputs.controls["speakers"]?.volume == 0)
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start)
         #expect(outputs.controls["speakers"]?.volume == 0.5)
     }
 
@@ -72,7 +72,7 @@ struct OutputMuteKeeperTests {
         var keeper = keeper()
         _ = keeper.dictationStarted(at: start)
         #expect(keeper.dictationStarted(at: start + 1) == .cut)
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start + 1)
         #expect(outputs.isMuted("speakers") == false)
     }
 
@@ -83,13 +83,13 @@ struct OutputMuteKeeperTests {
         _ = keeper.dictationStarted(at: start)
         outputs.unplugged = ["airpods"]
         outputs.current = "speakers"
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start)
         _ = keeper.dictationStarted(at: start + 60)
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start + 60)
         #expect(outputs.isMuted("speakers") == false)
         #expect(!keeper.needsRetry)
         outputs.unplugged = []
-        keeper.giveBackPending()
+        keeper.giveBackPending(at: start + 60)
         #expect(outputs.isMuted("airpods") == false)
         #expect(outputs.saved.isEmpty)
     }
@@ -99,7 +99,7 @@ struct OutputMuteKeeperTests {
         outputs.current = "airpods"
         var keeper = keeper()
         _ = keeper.dictationStarted(at: start)
-        keeper.giveBackPending()
+        keeper.giveBackPending(at: start)
         #expect(outputs.isMuted("airpods") == true)
     }
 
@@ -108,14 +108,14 @@ struct OutputMuteKeeperTests {
         var keeper = keeper()
         _ = keeper.dictationStarted(at: start)
         outputs.isDeaf = true
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start)
         #expect(keeper.needsRetry)
         outputs.isDeaf = false
         outputs.refusesWrites = true
-        keeper.giveBackPending()
+        keeper.giveBackPending(at: start)
         #expect(keeper.needsRetry)
         outputs.refusesWrites = false
-        keeper.giveBackPending()
+        keeper.giveBackPending(at: start)
         #expect(outputs.isMuted("speakers") == false)
         #expect(!keeper.needsRetry)
     }
@@ -125,10 +125,10 @@ struct OutputMuteKeeperTests {
         var keeper = keeper()
         _ = keeper.dictationStarted(at: start)
         outputs.controls["speakers"]?.isMuted = false
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start)
         outputs.controls["speakers"]?.isMuted = true
         #expect(keeper.dictationStarted(at: start + 60) == .alreadySilent)
-        keeper.dictationEnded()
+        keeper.dictationEnded(at: start + 60)
         #expect(outputs.isMuted("speakers") == true)
     }
 
@@ -137,7 +137,7 @@ struct OutputMuteKeeperTests {
         var first = keeper()
         _ = first.dictationStarted(at: start)
         var late = keeper(after: 2 * 3600)
-        late.giveBackPending()
+        late.giveBackPending(at: start + 2 * 3600)
         #expect(outputs.isMuted("speakers") == true)
         #expect(outputs.saved.isEmpty)
 
@@ -145,7 +145,7 @@ struct OutputMuteKeeperTests {
         var second = keeper()
         _ = second.dictationStarted(at: start)
         var relaunched = keeper(after: 60)
-        relaunched.giveBackPending()
+        relaunched.giveBackPending(at: start + 60)
         #expect(outputs.isMuted("speakers") == false)
         #expect(outputs.saved.isEmpty)
     }
@@ -157,11 +157,11 @@ struct OutputMuteKeeperTests {
         var evening = keeper()
         _ = evening.dictationStarted(at: start)
         outputs.unplugged = ["airpods"]
-        evening.dictationEnded()
+        evening.dictationEnded(at: start)
         var morning = keeper(after: 14 * 3600)
-        morning.giveBackPending()
+        morning.giveBackPending(at: start + 14 * 3600)
         outputs.unplugged = []
-        morning.giveBackPending()
+        morning.giveBackPending(at: start + 14 * 3600)
         #expect(outputs.isMuted("airpods") == false)
         #expect(outputs.saved.isEmpty)
     }
@@ -172,10 +172,10 @@ struct OutputMuteKeeperTests {
         var evening = keeper()
         _ = evening.dictationStarted(at: start)
         outputs.unplugged = ["airpods"]
-        evening.giveBackPending()
+        evening.giveBackPending(at: start)
         var morning = keeper(after: 14 * 3600)
         outputs.unplugged = []
-        morning.giveBackPending()
+        morning.giveBackPending(at: start + 14 * 3600)
         #expect(outputs.isMuted("airpods") == false)
     }
 
@@ -185,17 +185,37 @@ struct OutputMuteKeeperTests {
         var first = keeper()
         _ = first.dictationStarted(at: start)
         outputs.unplugged = ["airpods"]
-        first.dictationEnded()
+        first.dictationEnded(at: start)
         outputs.unplugged = []
         if !deviceEventSeen { _ = first.dictationStarted(at: start + 60) } else {
             outputs.isDeaf = true
             _ = first.dictationStarted(at: start + 60)
             outputs.isDeaf = false
-            first.giveBackPending()
+            first.giveBackPending(at: start + 60)
         }
         var later = keeper(after: 72 * 3600)
-        later.giveBackPending()
+        later.giveBackPending(at: start + 72 * 3600)
         #expect(outputs.isMuted("airpods") == true)
+        #expect(outputs.saved.isEmpty)
+    }
+
+    /// Relecture de bbc72b1 : la note perdait sa marque « débranchée » en gardant la date de la veille, donc déjà périmée.
+    @Test("Lost yesterday, back this morning, then a crash: the relaunch gives the sound back", arguments: [true, false])
+    func crashSoonAfterReturn(isDeafOnReturn: Bool) {
+        outputs.current = "airpods"
+        var first = keeper()
+        _ = first.dictationStarted(at: start)
+        outputs.unplugged = ["airpods"]
+        first.dictationEnded(at: start)
+        outputs.unplugged = []
+        outputs.isDeaf = isDeafOnReturn
+        let morning = TimeInterval(14 * 3600)
+        _ = first.dictationStarted(at: start + morning)
+        outputs.isDeaf = false
+        // Sans réponse, rien n'a été vu : la note vaut encore le lendemain.
+        var relaunched = keeper(after: morning + (isDeafOnReturn ? 24 * 3600 : 60))
+        relaunched.giveBackPending(at: start + morning + (isDeafOnReturn ? 24 * 3600 : 60))
+        #expect(outputs.isMuted("airpods") == false)
         #expect(outputs.saved.isEmpty)
     }
 

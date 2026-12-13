@@ -40,7 +40,7 @@ final class OutputMuter: @unchecked Sendable {
 
     func restore() {
         queue.async {
-            self.keeper.dictationEnded()
+            self.keeper.dictationEnded(at: Date())
             self.retriesLeft = Self.maxRetries
             self.retryIfNeeded()
         }
@@ -50,7 +50,7 @@ final class OutputMuter: @unchecked Sendable {
     func restoreBeforeQuitting() {
         let done = DispatchSemaphore(value: 0)
         queue.async {
-            self.keeper.dictationEnded()
+            self.keeper.dictationEnded(at: Date())
             done.signal()
         }
         if done.wait(timeout: .now() + Self.quitBudget) == .timedOut {
@@ -60,12 +60,13 @@ final class OutputMuter: @unchecked Sendable {
 
     private func devicesChanged() {
         guard !keeper.records.isEmpty else { return }
+        keeper.noteUnplugged()
         retriesLeft = Self.maxRetries
         scheduleGiveBack(after: Self.settleDelay)
     }
 
     private func giveBackPending() {
-        keeper.giveBackPending()
+        keeper.giveBackPending(at: Date())
         retryIfNeeded()
     }
 

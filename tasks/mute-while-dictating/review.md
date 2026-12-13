@@ -175,9 +175,10 @@ The two crash scenarios of the 58df169 review and the misplaced comment are clos
 
 ### major
 - `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:54` and `:86`: clearing the mark puts the record back under the one-hour limit, but its date is still the day the output was lost, so the record is already expired.
-  Failure scenario 1: AirPods lost while speaking yesterday. This morning they come back, a dictation starts (on them, or on the speakers) and Souffle crashes during it. The relaunch, even a minute later, finds a 14-hour-old record without a mark and deletes it: the AirPods stay muted for good. Before this commit the mark stayed, and the sound came back.
+  Failure scenario 1: AirPods lost while speaking yesterday. This morning they come back, a dictation starts (on them, or on the speakers) and Souffle crashes during it. The relaunch, even a minute later, finds a 14-hour-old record without a mark and deletes it: the AirPods stay muted for good.
   Failure scenario 2, without a crash: the AirPods come back but answer no call for a while. A dictation on them clears the mark anyway (line 54 does not tell « still muted » from « no answer »), the ten retries fail, the user quits. The next day the record is deleted.
-  Checked in: both replayed on the real code with simulated devices. Major for the reason given in the 58df169 section: each needs a crash during a dictation, or a headset that answers nothing for several seconds and then a quit.
+  Checked in: both replayed on the real code with simulated devices. The same replays on 58df169 gave the sound back: this commit introduces the regression.
+  Why major and not critical: the ordinary paths are right, and each scenario needs an abnormal event. The first needs a crash during the dictation that follows the return; the second needs a headset that answers nothing from the start of a dictation until about 5 s after its end, then no other dictation or device event before the quit. The fix is a few lines and is advised before the merge.
   Direction: when the output is seen still muted by Souffle, clear the mark and set the record's date to now, since that is the last moment the record is known to be true. On « no answer », change neither. Add a test with a relaunch one minute after the crash.
 
 ### minor

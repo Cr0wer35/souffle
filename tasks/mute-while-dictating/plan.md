@@ -38,6 +38,9 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
   unanswered was taken for the user's own change. Now one record per output, cleared only once the sound is given back or
   really changed by the user, tried again every 0.5 s for 5 s and when a device appears; after a crash, a record older
   than one hour is dropped, unless its output was unplugged (second review: headphones lost in the evening, Mac shut down) — retry only if: never
+- A record with a date and a separate « unplugged » mark (58df169, bbc72b1) — showed (third review, replayed): the mark was
+  cleared without renewing the date, so headphones back the next morning stayed muted for good after a crash. Now a record
+  holds one last-known state, « seen at this time » or « unplugged »: neither can change without the other — retry only if: never
 
 ## Phases
 
