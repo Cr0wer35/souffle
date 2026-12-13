@@ -6,11 +6,15 @@ import os
 /// transcriptions : une par session, chacune après la précédente de sa source.
 @MainActor
 final class CaptureSpan {
+    /// Sa place parmi les plages de la réunion (`TranscriptAssembler.currentSpan`).
+    let index: Int
     let microphone = AudioCapture()
     let system = SystemAudioCapture()
     var routes: [TranscriptSource: SourceRoute] = [:]
     private(set) var readers: [Task<Void, Never>] = []
     private var lastReader: [TranscriptSource: Task<Void, Never>] = [:]
+
+    init(index: Int) { self.index = index }
 
     /// Lit les sorties d'une session de `source`, après la fin de la précédente (ou au plus tard après `budget`).
     func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, source: TranscriptSource,

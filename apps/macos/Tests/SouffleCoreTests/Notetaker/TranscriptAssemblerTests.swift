@@ -65,7 +65,8 @@ struct TranscriptAssemblerTests {
     @Test func audioResentAfterAReconnectDoesNotDuplicateText() {
         var assembler = TranscriptAssembler()
         assembler.apply(micEvent([word("un", 0.0, 0.5), word("deux", 0.6, 1.0)]), from: .microphone)
-        assembler.apply(.connectionLost(atMs: 1_200), from: .microphone)
+        assembler.apply(.settled(untilMs: 1_000), from: .microphone)
+        assembler.apply(.connectionLost, from: .microphone)
         assembler.apply(.sessionRestarted(offsetMs: 500), from: .microphone)
         // La nouvelle session repart à 500 ms : « deux » est renvoyé, puis vient « trois ».
         let new = assembler.apply(micEvent([word("deux", 0.1, 0.5), word("trois", 0.8, 1.2)], offset: 500), from: .microphone)
@@ -75,8 +76,8 @@ struct TranscriptAssemblerTests {
 
     @Test func aLongOutageIsRecordedAsAGap() {
         var assembler = TranscriptAssembler()
-        assembler.apply(.connectionLost(atMs: 60_000), from: .system)
-        assembler.apply(.connectionLost(atMs: 61_000), from: .system)
+        assembler.apply(.settled(untilMs: 60_000), from: .system)
+        assembler.apply(.connectionLost, from: .system)
         assembler.apply(.sessionRestarted(offsetMs: 95_000), from: .system)
         #expect(assembler.gaps == [TranscriptGap(source: .system, startMs: 60_000, endMs: 95_000)])
     }
@@ -111,34 +112,90 @@ struct TranscriptAssemblerTests {
         #expect(assembler.gaps == expected)
     }
 
-    @Test func aConnectionLostBeforeThePauseEndsWhereThePauseStarts() {
+    // MARK: - Ce qui n'a pas été rendu
+
+    @Test func whatThePausedSessionNeverGaveBackIsAGapUpToThePause() {
         var assembler = TranscriptAssembler()
-        assembler.apply(.connectionLost(atMs: 40_000), from: .system)
-        let new = assembler.markPause(fromMs: 60_000, toMs: 90_000)
-        #expect(new.contains(TranscriptGap(source: .system, startMs: 40_000, endMs: 60_000, kind: .connection)))
-        #expect(new.filter { $0.kind == .pause }.count == 2)
+        assembler.sessionStarts(atMs: 0, from: .system, in: 0)
+        assembler.apply(.settled(untilMs: 40_000), from: .system)
+        assembler.markPause(fromMs: 60_000, toMs: 90_000)
+        assembler.sessionStarts(atMs: 90_000, from: .system, in: 1)
+        assembler.apply(.settled(untilMs: 100_000), from: .system)
+        assembler.apply(.ended, from: .system)
+        assembler.markEnd(atMs: 101_000)
+        assembler.markEnd(atMs: 110_000)
+        #expect(assembler.gaps.filter { $0.kind == .connection } == [TranscriptGap(source: .system, startMs: 40_000, endMs: 60_000)])
     }
 
     /// Réseau coupé à la pause, revenu après la reprise : la session d'avant rend ses derniers mots après les premiers de
     /// la suivante.
     @Test func lastWordsBeforeAPauseMayArriveAfterTheNextOnes() {
         var assembler = TranscriptAssembler()
-        assembler.apply(systemEvent(0, [word("Un", 1.0, 1.5, speaker: "speaker_0")]), from: .system)
+        assembler.sessionStarts(atMs: 0, from: .system, in: 0)
+        assembler.apply(systemEvent(0, [word("Un", 1.0, 1.5, speaker: "speaker_0")]), from: .system, in: 0)
         assembler.markPause(fromMs: 10_000, toMs: 20_000)
-        assembler.apply(systemEvent(0, [word("Trois", 0.5, 1.0, speaker: "speaker_0")]).shifted(by: 20_000), from: .system)
-        assembler.apply(.sessionRestarted(offsetMs: 0), from: .system)
-        assembler.apply(systemEvent(1, [word("Un", 1.0, 1.5, speaker: "speaker_0"), word("Deux", 8.0, 8.5, speaker: "speaker_0")]), from: .system)
-        assembler.apply(systemEvent(1, [word("Quatre", 2.0, 2.5, speaker: "speaker_0")]).shifted(by: 20_000), from: .system)
+        assembler.sessionStarts(atMs: 20_000, from: .system, in: 1)
+        assembler.apply(systemEvent(0, [word("Trois", 0.5, 1.0, speaker: "speaker_0")]).shifted(by: 20_000), from: .system, in: 1)
+        assembler.apply(.sessionRestarted(offsetMs: 0), from: .system, in: 0)
+        assembler.apply(systemEvent(1, [word("Un", 1.0, 1.5, speaker: "speaker_0"), word("Deux", 8.0, 8.5, speaker: "speaker_0")]), from: .system, in: 0)
+        assembler.apply(.ended, from: .system, in: 0)
+        assembler.apply(systemEvent(1, [word("Quatre", 2.0, 2.5, speaker: "speaker_0")]).shifted(by: 20_000), from: .system, in: 1)
+        assembler.apply(.ended, from: .system, in: 1)
+        assembler.markEnd(atMs: 30_000)
         #expect(assembler.segments.map(\.text) == ["Un", "Deux", "Trois", "Quatre"])
-        #expect(assembler.segments.map(\.speakerIndex) == [0, 0, 1, 1])
+        // « Deux » vient d'une autre session que « Un » : rien ne dit que c'est la même personne.
+        #expect(assembler.segments.map(\.speakerIndex) == [0, 2, 1, 1])
+        #expect(assembler.gaps.allSatisfy { $0.kind == .pause })
     }
 
-    @Test func aConnectionNeverRestoredIsAGapUntilTheEnd() {
+    @Test func aNewVoiceInTheLastWordsDoesNotTakeTheNumberOfTheNextSession() {
         var assembler = TranscriptAssembler()
-        assembler.apply(.connectionLost(atMs: 40_000), from: .system)
+        assembler.apply(systemEvent(0, [word("Alice", 1.0, 1.5, speaker: "speaker_0")]), from: .system, in: 0)
+        assembler.markPause(fromMs: 10_000, toMs: 11_000)
+        assembler.apply(systemEvent(1, [word("Bob", 9.0, 9.5, speaker: "speaker_1")]), from: .system, in: 0)
+        assembler.apply(systemEvent(0, [word("Carol", 0.5, 1.0, speaker: "speaker_0")]).shifted(by: 11_000), from: .system, in: 1)
+        #expect(assembler.segments.map(\.speakerIndex) == [0, 1, 2])
+    }
+
+    @Test func aMeetingClosedBeforeItsLastWordsCameSaysWhatIsMissing() {
+        var assembler = TranscriptAssembler()
+        for source in TranscriptSource.allCases { assembler.sessionStarts(atMs: 0, from: source, in: 0) }
+        assembler.apply(.settled(untilMs: 55_000), from: .microphone)
+        assembler.apply(.ended, from: .microphone)
+        assembler.apply(.settled(untilMs: 52_000), from: .system)
         assembler.markEnd(atMs: 55_000)
-        assembler.markEnd(atMs: 60_000)
-        #expect(assembler.gaps == [TranscriptGap(source: .system, startMs: 40_000, endMs: 55_000)])
+        #expect(assembler.gaps == [TranscriptGap(source: .system, startMs: 52_000, endMs: 55_000)])
+    }
+
+    @Test func theFirstChunkAFewMillisecondsLateIsNotAGap() {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 7_500, from: .microphone, in: 0)
+        assembler.apply(.sessionRestarted(offsetMs: 7_560), from: .microphone)
+        #expect(assembler.gaps == [TranscriptGap(source: .microphone, startMs: 0, endMs: 7_500)])
+    }
+
+    /// Casque branché puis arrêt : la session d'après n'a pas eu le temps d'être lue.
+    @Test func aRestartedCaptureNeverReadIsAGap() {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 0, from: .microphone, in: 0)
+        assembler.sessionAwaited(from: .microphone, in: 0)
+        assembler.apply(.settled(untilMs: 30_000), from: .microphone)
+        assembler.apply(.ended, from: .microphone)
+        assembler.markEnd(atMs: 36_000)
+        #expect(assembler.gaps == [TranscriptGap(source: .microphone, startMs: 30_000, endMs: 36_000)])
+    }
+
+    @Test func aRestartedCaptureLeavesTheTimeWithoutSoundAsAGap() {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 0, from: .microphone, in: 0)
+        assembler.sessionAwaited(from: .microphone, in: 0)
+        assembler.apply(.settled(untilMs: 30_000), from: .microphone)
+        assembler.apply(.ended, from: .microphone)
+        assembler.sessionStarts(atMs: 32_000, from: .microphone, in: 0)
+        assembler.apply(.settled(untilMs: 40_000), from: .microphone)
+        assembler.apply(.ended, from: .microphone)
+        assembler.markEnd(atMs: 40_050)
+        #expect(assembler.gaps == [TranscriptGap(source: .microphone, startMs: 30_000, endMs: 32_000)])
     }
 
     @Test func speakersAfterAPauseAreNumberedApart() {
@@ -150,7 +207,8 @@ struct TranscriptAssemblerTests {
     }
 
     @Test func shiftingMovesEveryPosition() {
-        #expect(TranscriberOutput.connectionLost(atMs: 5).shifted(by: 100) == .connectionLost(atMs: 105))
+        #expect(TranscriberOutput.settled(untilMs: 5).shifted(by: 100) == .settled(untilMs: 105))
+        #expect(TranscriberOutput.ended.shifted(by: 100) == .ended)
         #expect(TranscriberOutput.sessionRestarted(offsetMs: 5).shifted(by: 100) == .sessionRestarted(offsetMs: 105))
         #expect(TranscriberOutput.event(.sessionStarted, sessionOffsetMs: 1, receivedAtMs: 2).shifted(by: 100)
                 == .event(.sessionStarted, sessionOffsetMs: 101, receivedAtMs: 102))

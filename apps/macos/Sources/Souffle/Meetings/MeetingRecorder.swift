@@ -232,7 +232,7 @@ final class MeetingRecorder {
     /// sur une nouvelle session ancrée à la reprise.
     private func openSpan(for meeting: ActiveMeeting, atMs startMs: Int) {
         let transcriber = makeTranscriber()
-        let span = CaptureSpan()
+        let span = CaptureSpan(index: meeting.assembler.currentSpan)
         meeting.span = span
         let startUptime = meeting.startUptime
         var onChunk: [TranscriptSource: @Sendable (AudioCapture.Chunk) -> Void] = [:]
@@ -240,10 +240,11 @@ final class MeetingRecorder {
         let systemSoundSeen = OSAllocatedUnfairLock(initialState: false)
         for source in TranscriptSource.allCases {
             let session = SourceSession(anchorMs: nil)
+            meeting.assembler.sessionStarts(atMs: startMs, from: source, in: span.index)
             let route = SourceRoute(session: session)
             span.routes[source] = route
             span.read(transcriber.outputs(audio: session.audio, source: source), source: source) { [weak self] outputs in
-                await self?.read(outputs, of: session, from: source, for: meeting, fallbackAnchorMs: startMs)
+                await self?.read(outputs, of: session, from: source, in: span.index, for: meeting, fallbackAnchorMs: startMs)
             }
             onChunk[source] = { [weak self] chunk in
                 if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
@@ -293,11 +294,11 @@ final class MeetingRecorder {
     }
 
     private func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, of session: SourceSession,
-                      from source: TranscriptSource, for meeting: ActiveMeeting, fallbackAnchorMs: Int) async {
+                      from source: TranscriptSource, in span: Int, for meeting: ActiveMeeting, fallbackAnchorMs: Int) async {
         do {
             for try await output in outputs {
                 // Une sortie suit toujours un premier morceau ; le début de la plage n'est qu'un repli.
-                receive(output.shifted(by: session.anchor ?? fallbackAnchorMs), from: source, for: meeting)
+                receive(output.shifted(by: session.anchor ?? fallbackAnchorMs), from: source, in: span, for: meeting)
             }
         } catch {
             // Une session que Souffle a cessé d'attendre (`waitForAll`) n'est pas une source perdue : la suivante la remplace.
@@ -307,32 +308,36 @@ final class MeetingRecorder {
     }
 
     /// Capture relancée : rien n'a été capté pendant le trou, la source repart sur une nouvelle session. Ses sorties
-    /// attendent la fin de la précédente (ses derniers mots, datés avant le trou, ne passent pas pour des doublons) ;
-    /// le trou est alors inscrit comme une connexion perdue, sans passer par l'indicateur.
+    /// attendent la fin de la précédente (ses derniers mots, datés avant le trou, ne passent pas pour des doublons).
     private func reopen(_ source: TranscriptSource, after restart: SourceRoute.Restart, of meeting: ActiveMeeting,
                         in span: CaptureSpan, with transcriber: any MeetingTranscriber) {
         Log.meetings.notice("Capture \(source.rawValue, privacy: .public) restarted after \(restart.toMs - restart.fromMs, privacy: .public) ms without audio")
+        meeting.assembler.sessionAwaited(from: source, in: span.index)
         span.read(transcriber.outputs(audio: restart.session.audio, source: source), source: source,
                   afterPreviousWithin: Self.previousSessionBudget) { [weak self] outputs in
             guard let self else { return }
-            meeting.assembler.apply(.connectionLost(atMs: restart.fromMs), from: source)
-            meeting.assembler.apply(.sessionRestarted(offsetMs: restart.toMs), from: source)
+            meeting.assembler.sessionStarts(atMs: restart.toMs, from: source, in: span.index)
             meeting.collectGaps()
             // L'ancienne session se reconnectait peut-être : elle est fermée et ne dira jamais qu'elle est revenue.
-            if meeting === self.active { self.perform(self.machine.handle(.connectionRestored(source))) }
-            await self.read(outputs, of: restart.session, from: source, for: meeting, fallbackAnchorMs: restart.toMs)
+            if self.isCurrent(span.index, of: meeting) { self.perform(self.machine.handle(.connectionRestored(source))) }
+            await self.read(outputs, of: restart.session, from: source, in: span.index, for: meeting, fallbackAnchorMs: restart.toMs)
         }
     }
 
-    private func receive(_ output: TranscriberOutput, from source: TranscriptSource, for meeting: ActiveMeeting) {
-        meeting.pendingSegments += meeting.assembler.apply(output, from: source)
+    private func receive(_ output: TranscriberOutput, from source: TranscriptSource, in span: Int, for meeting: ActiveMeeting) {
+        meeting.pendingSegments += meeting.assembler.apply(output, from: source, in: span)
         meeting.collectGaps()
-        guard meeting === active else { return } // derniers mots d'une réunion déjà close
+        // Derniers mots d'une réunion close, ou d'avant une pause : l'indicateur montre l'enregistrement en cours.
+        guard isCurrent(span, of: meeting) else { return }
         switch output {
         case .connectionLost: perform(machine.handle(.connectionLost(source)))
         case .sessionRestarted: perform(machine.handle(.connectionRestored(source)))
-        case .event: break
+        case .event, .settled, .ended: break
         }
+    }
+
+    private func isCurrent(_ span: Int, of meeting: ActiveMeeting) -> Bool {
+        meeting === active && meeting.assembler.currentSpan == span
     }
 
     private func lose(_ source: TranscriptSource, of meeting: ActiveMeeting, reason: String) {

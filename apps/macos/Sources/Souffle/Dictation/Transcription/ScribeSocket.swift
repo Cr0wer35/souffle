@@ -13,8 +13,15 @@ struct ScribeConnector: Sendable {
     /// Une réunion n'attend pas une connexion muette : elle en ouvre une autre, tant que l'audio retenu la couvre.
     private static let meetingOpenLimit: Duration = .seconds(8)
 
+    /// Chaque socket prend un jeton à la journée du compte ; avec ses propres clés, aucun.
+    var usesTokens: Bool { if case .souffle = access { true } else { false } }
+
+    /// Le flux `stream` n'ouvrira plus de socket : il rend sa place dans la file des jetons.
+    func leave(_ stream: UUID) async { await tokens.leave(stream) }
+
     /// Ouvre un socket, attend que la session commence, le donne à `body`, puis le ferme quoi qu'il arrive.
-    func withSocket<Value: Sendable>(_ request: ElevenLabsRequest,
+    /// `stream` : voir `TranscriptionTokens.token`.
+    func withSocket<Value: Sendable>(_ request: ElevenLabsRequest, stream: UUID? = nil,
                                      _ body: (ScribeSocket) async throws -> Value) async throws -> Value {
         switch access {
         case .missing:
@@ -25,7 +32,7 @@ struct ScribeConnector: Sendable {
             try await Self.waitForStart(of: socket, request.purpose)
             return try await body(socket)
         case .souffle(let session):
-            let token = try await mint(for: request.purpose, session: session)
+            let token = try await mint(for: request.purpose, session: session, stream: stream)
             let socket = ScribeSocket(request.urlRequest(token: token.token), purpose: request.purpose, access: access, token: token)
             let progress = Task { [tokens] in
                 while !Task.isCancelled {
@@ -60,11 +67,11 @@ struct ScribeConnector: Sendable {
         }
     }
 
-    private func mint(for purpose: ElevenLabsRequest.Purpose, session: String) async throws(TranscriptionError) -> TranscriptionToken {
+    private func mint(for purpose: ElevenLabsRequest.Purpose, session: String, stream: UUID?) async throws(TranscriptionError) -> TranscriptionToken {
         let log = ScribeSocket.log(for: purpose)
         let started = ContinuousClock.now
         do {
-            let token = try await tokens.token(for: purpose, session: session)
+            let token = try await tokens.token(for: purpose, session: session, stream: stream)
             log.info("Transcription token, mint_ms=\(started.elapsedMilliseconds, privacy: .public)")
             return token
         } catch {
@@ -86,16 +93,20 @@ final class ScribeSocket: Sendable {
 
     private struct Traffic {
         var sentBytes = 0
-        /// Ce que le serveur a reçu, d'après son dernier signe de vie.
-        var confirmedBytes = 0
+        /// Ce que le serveur a reçu : l'audio envoyé avant le dernier ping auquel il a répondu.
+        var receivedBytes = 0
+        /// Son dernier message ou sa dernière réponse.
         var lastSign = ContinuousClock.now
-        /// Il a déjà répondu à un ping : son silence veut dire quelque chose.
-        var answersPings = false
+        var lastPing: ContinuousClock.Instant?
+        /// Le plus ancien ping encore sans réponse.
+        var unanswered: ContinuousClock.Instant?
+        var hasAnswered = false
     }
 
-    private static let pingInterval: Duration = .seconds(3)
-    /// Trois pings sans réponse : le réseau a changé ou s'est tu, et rien d'autre ne le dirait avant de longues minutes.
-    private static let silenceLimit: Duration = .seconds(9)
+    /// Assez pour juger qu'un ping est resté sans réponse, même sur une liaison lente.
+    private static let pingPatience: Duration = .seconds(9)
+    /// Commun à tous les sockets : ce qu'un serveur fait des pings ne change pas d'une session à l'autre.
+    private static let pongs = OSAllocatedUnfairLock(initialState: PongHabit())
 
     init(_ request: URLRequest, purpose: ElevenLabsRequest.Purpose, access: ServiceAccess, token: TranscriptionToken?) {
         self.token = token
@@ -109,10 +120,11 @@ final class ScribeSocket: Sendable {
         Double(traffic.withLock(\.sentBytes)) / Double(ReplayBuffer.bytesPerMillisecond * 1_000)
     }
 
-    /// L'audio arrivé chez le serveur, en ms depuis le début de la session. S'il ne répond pas aux pings, tout l'envoyé :
+    /// L'audio arrivé chez le serveur, en ms depuis le début de la session. S'il ne répond jamais aux pings, tout l'envoyé :
     /// on ne sait pas mieux.
-    var confirmedMs: Int {
-        traffic.withLock { $0.answersPings ? $0.confirmedBytes : $0.sentBytes } / ReplayBuffer.bytesPerMillisecond
+    var receivedMs: Int {
+        let answers = Self.pongs.withLock(\.isExpected)
+        return traffic.withLock { answers ? $0.receivedBytes : $0.sentBytes } / ReplayBuffer.bytesPerMillisecond
     }
 
     /// La coupure vient de la limite de son jeton : un nouveau socket prend la suite, rien n'est en panne.
@@ -125,21 +137,53 @@ final class ScribeSocket: Sendable {
         traffic.withLock { $0.sentBytes += pcm.count }
     }
 
-    /// Rend la main quand le serveur ne donne plus signe de vie alors qu'il répondait.
-    func waitForSilence() async throws {
-        while true {
-            try await Task.sleep(for: Self.pingInterval)
-            if traffic.withLock({ $0.answersPings && $0.lastSign.duration(to: .now) > Self.silenceLimit }) { return }
-            let sent = traffic.withLock(\.sentBytes)
-            task.sendPing { [traffic] error in
-                guard error == nil else { return }
-                traffic.withLock {
-                    $0.answersPings = true
-                    $0.lastSign = .now
-                    // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
-                    $0.confirmedBytes = max($0.confirmedBytes, sent)
-                }
+    /// Demande un signe de vie, au plus une fois par `interval`.
+    func ping(every interval: Duration) {
+        let sent: Int? = traffic.withLock { traffic in
+            if let last = traffic.lastPing, last.duration(to: .now) < interval { return nil }
+            traffic.lastPing = .now
+            traffic.unanswered = traffic.unanswered ?? .now
+            return traffic.sentBytes
+        }
+        guard let sent else { return }
+        task.sendPing { [traffic] error in
+            guard error == nil else { return }
+            Self.pongs.withLock { $0.answered() }
+            traffic.withLock {
+                $0.hasAnswered = true
+                $0.unanswered = nil
+                $0.lastSign = .now
+                // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
+                $0.receivedBytes = max($0.receivedBytes, sent)
             }
+        }
+    }
+
+    /// Le serveur ne donne plus signe de vie depuis `limit` : le réseau a changé ou s'est tu, et rien d'autre ne le dirait
+    /// avant de longues minutes. Toujours faux avec un serveur qui ne répond jamais aux pings.
+    func isSilent(for limit: Duration) -> Bool {
+        let now = ContinuousClock.now
+        let traffic = traffic.withLock { $0 }
+        if !traffic.hasAnswered, let ping = traffic.unanswered, ping.duration(to: now) > Self.pingPatience {
+            if ping.duration(to: traffic.lastSign) > Self.pingPatience / 2 {
+                Self.pongs.withLock { $0.spokeWithoutAnswering() }
+            } else if traffic.lastSign.duration(to: now) > limit {
+                Self.pongs.withLock { $0.silence(openedAt: Self.uptime(openedAt), at: Self.uptime(now)) }
+            }
+        }
+        return Self.pongs.withLock(\.isExpected) && traffic.lastSign.duration(to: now) > limit
+    }
+
+    private static let origin = ContinuousClock.now
+    private static func uptime(_ instant: ContinuousClock.Instant) -> Double { origin.duration(to: instant) / .seconds(1) }
+
+    /// Attend que tout l'audio envoyé soit arrivé : renvoyer 20 s d'un coup sur une liaison lente ferait attendre les
+    /// réponses derrière lui, et passer la lenteur pour du silence.
+    func waitUntilReceived() async throws {
+        let sent = traffic.withLock(\.sentBytes)
+        while Self.pongs.withLock(\.isExpected), traffic.withLock({ $0.receivedBytes < sent }) {
+            ping(every: .milliseconds(250))
+            try await Task.sleep(for: .milliseconds(20))
         }
     }
 

@@ -1,13 +1,17 @@
 import Foundation
 
-/// Ce que le flux de transcription d'une source renvoie : des messages du serveur, et les coupures de connexion.
+/// Ce que le flux de transcription d'une source renvoie. Les positions comptent depuis le début du flux, en ms.
 public enum TranscriberOutput: Equatable, Sendable {
-    /// `sessionOffsetMs` : position, dans l'audio de la réunion, du début de la session en cours.
+    /// `sessionOffsetMs` : position du début de la session en cours.
     /// `receivedAtMs` : position de l'audio au moment où le message est arrivé (repli quand le serveur ne date pas).
     case event(ScribeEvent, sessionOffsetMs: Int, receivedAtMs: Int)
-    case connectionLost(atMs: Int)
+    case connectionLost
     /// Nouvelle session ; `offsetMs` est la position du premier audio qui lui est envoyé (audio retenu compris).
     case sessionRestarted(offsetMs: Int)
+    /// Tout ce qui a été dit jusque-là est écrit.
+    case settled(untilMs: Int)
+    /// L'audio est fini et tout ce qui a été dit est écrit. Un flux qui se termine sans l'avoir dit laisse un trou.
+    case ended
 }
 
 extension TranscriberOutput {
@@ -16,10 +20,12 @@ extension TranscriberOutput {
         switch self {
         case .event(let event, let offset, let received):
             .event(event, sessionOffsetMs: offset + ms, receivedAtMs: received + ms)
-        case .connectionLost(let atMs):
-            .connectionLost(atMs: atMs + ms)
         case .sessionRestarted(let offsetMs):
             .sessionRestarted(offsetMs: offsetMs + ms)
+        case .settled(let untilMs):
+            .settled(untilMs: untilMs + ms)
+        case .connectionLost, .ended:
+            self
         }
     }
 }
@@ -32,32 +38,43 @@ public enum CommitKind: Sendable {
     case timestamped
     /// Ni l'un ni l'autre : `committed_transcript`, daté à l'arrivée.
     case plain
+
+    /// Celui d'une réunion (`ElevenLabsRequest`). Le serveur peut envoyer les autres aussi : ils n'écrivent rien.
+    public static func inMeeting(_ source: TranscriptSource) -> CommitKind {
+        switch source {
+        case .microphone: .timestamped
+        case .system: .diarized
+        }
+    }
 }
 
 /// Assemble les deux flux (micro et son du Mac) en segments datés, puis en prises de parole.
 ///
-/// Par source, un mot qui commence avant la fin de ce qui a déjà été validé est écarté : l'audio renvoyé
-/// après une reconnexion ne produit jamais de texte en double. Les numéros de locuteurs d'une nouvelle
-/// session ne sont pas confondus avec ceux de la précédente : le serveur les attribue session par session.
+/// Une réunion est une suite de plages, séparées par les pauses ; chaque sortie dit la sienne, car les derniers mots d'une
+/// plage peuvent arriver après les premiers de la suivante. Dans une plage, un mot qui commence avant la fin de ce qui a
+/// déjà été validé est écarté : l'audio renvoyé après une reconnexion ne produit jamais de texte en double.
 public struct TranscriptAssembler: Sendable {
+    /// Une source, dans une plage.
+    private struct Span: Sendable {
+        /// Fin de la plage, connue à la pause.
+        var endMs: Int?
+        /// Tout ce qui a été dit jusque-là est écrit ou déjà dans un trou.
+        var settledMs: Int
+        /// Une session est ouverte et n'a pas dit avoir tout rendu.
+        var isOpen = false
+        /// Captures relancées dont la session attend la fin de la précédente.
+        var waiting = 0
+        var committedUntilMs = 0
+        /// Les numéros donnés aux voix de la session en cours : le serveur recompte les siennes à chaque session, deux
+        /// sessions ne partagent donc jamais un numéro.
+        var voices: [Int: Int] = [:]
+
+        var owesWords: Bool { isOpen || waiting > 0 }
+    }
+
     private struct Lane: Sendable {
-        /// Ce qui est validé d'une plage, et à partir de quel numéro compter ses locuteurs.
-        struct Span: Sendable {
-            var committedUntilMs = 0
-            var speakerBase = 0
-        }
-
-        var current = Span()
-        /// Plages fermées par une pause (`endMs`). Leurs derniers mots peuvent arriver après les premiers de la suivante,
-        /// si le réseau manquait à la pause : ce ne sont pas des doublons.
-        var paused: [(endMs: Int, span: Span)] = []
-        var highestSpeaker = -1
-        var lostAtMs: Int?
-
-        mutating func close(atMs endMs: Int) {
-            paused.append((endMs, current))
-            current.speakerBase = highestSpeaker + 1
-        }
+        var spans = [Span(settledMs: 0)]
+        var voiceCount = 0
     }
 
     public private(set) var gaps: [TranscriptGap] = []
@@ -66,8 +83,11 @@ public struct TranscriptAssembler: Sendable {
     private let commitKinds: [TranscriptSource: CommitKind]
     /// Marge pour les arrondis des instants : deux mots qui se touchent ne sont pas pris pour un doublon.
     private static let overlapTolerance = 100
+    private static let shortestGap = 150
+    /// La dernière plage, à donner aux sorties de ses sessions.
+    public private(set) var currentSpan = 0
 
-    public init(commitKinds: [TranscriptSource: CommitKind] = [.microphone: .timestamped, .system: .diarized]) {
+    public init(commitKinds: [TranscriptSource: CommitKind] = [:]) {
         self.commitKinds = commitKinds
     }
 
@@ -82,65 +102,101 @@ public struct TranscriptAssembler: Sendable {
         SpeakerTurn.turns(from: segments)
     }
 
-    /// Prend en compte une sortie du flux d'une source ; renvoie les segments nouveaux, à enregistrer.
+    /// Une session commence à `startMs`, dans la plage en cours ou après une capture relancée (`sessionAwaited`). Ce que la
+    /// précédente n'a pas rendu ne viendra plus.
+    public mutating func sessionStarts(atMs startMs: Int, from source: TranscriptSource, in span: Int) {
+        withSpan(span, of: source) { span, gaps in
+            if span.waiting > 0 { span.waiting -= 1 }
+            span.isOpen = true
+            Self.restart(&span, atMs: startMs, from: source, gaps: &gaps)
+        }
+    }
+
+    /// La capture a été relancée : une autre session suivra, même si la réunion s'arrête avant.
+    public mutating func sessionAwaited(from source: TranscriptSource, in span: Int) {
+        withSpan(span, of: source) { span, _ in span.waiting += 1 }
+    }
+
+    /// Prend en compte une sortie du flux d'une source ; renvoie les segments nouveaux, à enregistrer. `span` : la plage où
+    /// sa session a été ouverte ; la plage en cours si rien n'est dit.
     @discardableResult
-    public mutating func apply(_ output: TranscriberOutput, from source: TranscriptSource) -> [TranscriptSegment] {
-        var lane = lanes[source] ?? Lane()
-        defer { lanes[source] = lane }
+    public mutating func apply(_ output: TranscriberOutput, from source: TranscriptSource, in span: Int? = nil) -> [TranscriptSegment] {
+        let index = span ?? currentSpan
         switch output {
-        case .connectionLost(let atMs):
-            lane.lostAtMs = lane.lostAtMs ?? atMs
+        case .connectionLost:
             return []
         case .sessionRestarted(let offsetMs):
-            if let lost = lane.lostAtMs, offsetMs > lost {
-                gaps.append(TranscriptGap(source: source, startMs: lost, endMs: offsetMs))
-            }
-            lane.lostAtMs = nil
-            // Le retour d'une session d'avant la pause ne renumérote pas les voix d'après.
-            if !lane.paused.contains(where: { offsetMs < $0.endMs }) { lane.current.speakerBase = lane.highestSpeaker + 1 }
+            withSpan(index, of: source) { span, gaps in Self.restart(&span, atMs: offsetMs, from: source, gaps: &gaps) }
+            return []
+        case .settled(let untilMs):
+            withSpan(index, of: source) { span, _ in span.settledMs = max(span.settledMs, untilMs) }
+            return []
+        case .ended:
+            withSpan(index, of: source) { span, _ in span.isOpen = false }
             return []
         case .event(let event, let offset, let received):
-            let new = segments(from: event, source: source, offset: offset, received: received, lane: &lane)
+            var lane = lanes[source] ?? Lane()
+            let new = segments(from: event, source: source, offset: offset, received: received,
+                               span: &lane.spans[index], voiceCount: &lane.voiceCount)
+            lanes[source] = lane
             collected += new
             return new
         }
     }
 
-    /// Une pause, de `fromMs` à `toMs`, pour les deux sources : un trou de type pause par source. Les sessions de
-    /// transcription ont été fermées à la pause : une connexion perdue avant s'arrête là, et les locuteurs des
-    /// sessions suivantes sont numérotés à part (T7). Renvoie les trous nouveaux, à enregistrer.
+    /// Une pause, de `fromMs` à `toMs`, pour les deux sources : un trou de type pause par source, et une nouvelle plage. Ce
+    /// que la plage d'avant n'a pas encore rendu peut encore venir : son trou s'écrit à la fin (`markEnd`).
+    /// Renvoie les trous nouveaux, à enregistrer.
     @discardableResult
     public mutating func markPause(fromMs: Int, toMs: Int) -> [TranscriptGap] {
-        var new: [TranscriptGap] = []
         for source in TranscriptSource.allCases {
             var lane = lanes[source] ?? Lane()
-            if let lost = lane.lostAtMs, fromMs > lost {
-                new.append(TranscriptGap(source: source, startMs: lost, endMs: fromMs))
-            }
-            lane.lostAtMs = nil
-            lane.close(atMs: fromMs)
+            lane.spans[currentSpan].endMs = fromMs
+            lane.spans.append(Span(settledMs: toMs))
             lanes[source] = lane
-            if toMs > fromMs {
-                new.append(TranscriptGap(source: source, startMs: fromMs, endMs: toMs, kind: .pause))
-            }
         }
+        currentSpan += 1
+        guard toMs > fromMs else { return [] }
+        let new = TranscriptSource.allCases.map { TranscriptGap(source: $0, startMs: fromMs, endMs: toMs, kind: .pause) }
         gaps += new
         return new
     }
 
-    /// La réunion est finie : une connexion jamais revenue laisse un trou jusqu'à `atMs`, au lieu de mots qui manquent sans
-    /// que rien ne le dise.
+    /// La réunion est finie à `atMs` : une session qui n'a pas tout rendu laisse un trou jusqu'à la fin de sa plage, au lieu
+    /// de mots qui manquent sans que rien ne le dise.
     public mutating func markEnd(atMs: Int) {
         for source in TranscriptSource.allCases {
-            guard let lost = lanes[source]?.lostAtMs else { continue }
-            lanes[source]?.lostAtMs = nil
-            if atMs > lost { gaps.append(TranscriptGap(source: source, startMs: lost, endMs: atMs)) }
+            for index in (lanes[source] ?? Lane()).spans.indices {
+                withSpan(index, of: source) { span, gaps in
+                    let endMs = span.endMs ?? atMs
+                    if span.owesWords { Self.addGap(from: span.settledMs, to: endMs, of: source, to: &gaps) }
+                    (span.isOpen, span.waiting) = (false, 0)
+                }
+            }
         }
     }
 
+    private mutating func withSpan(_ index: Int, of source: TranscriptSource, _ change: (inout Span, inout [TranscriptGap]) -> Void) {
+        var lane = lanes[source] ?? Lane()
+        change(&lane.spans[index], &gaps)
+        lanes[source] = lane
+    }
+
+    /// Plus court qu'un mot, ce n'est que l'écart entre l'horloge et le premier morceau d'audio.
+    private static func addGap(from startMs: Int, to endMs: Int, of source: TranscriptSource, to gaps: inout [TranscriptGap]) {
+        guard endMs - startMs > shortestGap else { return }
+        gaps.append(TranscriptGap(source: source, startMs: startMs, endMs: endMs))
+    }
+
+    private static func restart(_ span: inout Span, atMs startMs: Int, from source: TranscriptSource, gaps: inout [TranscriptGap]) {
+        addGap(from: span.settledMs, to: startMs, of: source, to: &gaps)
+        span.settledMs = max(span.settledMs, startMs)
+        span.voices = [:]
+    }
+
     private func segments(from event: ScribeEvent, source: TranscriptSource, offset: Int, received: Int,
-                          lane: inout Lane) -> [TranscriptSegment] {
-        let kind = commitKinds[source] ?? .plain
+                          span: inout Span, voiceCount: inout Int) -> [TranscriptSegment] {
+        let kind = commitKinds[source] ?? .inMeeting(source)
         let words: [TimedWord]
         switch (event, kind) {
         case (.committed(let text, _), .plain):
@@ -154,22 +210,23 @@ public struct TranscriptAssembler: Sendable {
         default:
             return []
         }
-        let closed = words.first.flatMap { first in lane.paused.firstIndex { first.startMs < $0.endMs } }
-        var span = closed.map { lane.paused[$0].span } ?? lane.current
-        let fresh = words.filter { $0.startMs + Self.overlapTolerance >= span.committedUntilMs && !$0.text.isEmpty }
-        let built = Self.group(fresh, source: source, speakerBase: span.speakerBase, highestSpeaker: &lane.highestSpeaker)
+        let committedUntilMs = span.committedUntilMs
+        let fresh = words.filter { $0.startMs + Self.overlapTolerance >= committedUntilMs && !$0.text.isEmpty }
+        let built = Self.group(fresh, source: source) { voice in
+            if let known = span.voices[voice] { return known }
+            defer { voiceCount += 1 }
+            span.voices[voice] = voiceCount
+            return voiceCount
+        }
         if let end = built.map(\.endMs).max() { span.committedUntilMs = max(span.committedUntilMs, end) }
-        if let closed { lane.paused[closed].span = span } else { lane.current = span }
         return built
     }
 
-    /// Regroupe des mots consécutifs du même locuteur en segments.
-    private static func group(_ words: [TimedWord], source: TranscriptSource, speakerBase: Int,
-                              highestSpeaker: inout Int) -> [TranscriptSegment] {
+    /// Regroupe des mots consécutifs du même locuteur en segments. `number` : le numéro d'une voix de la session.
+    private static func group(_ words: [TimedWord], source: TranscriptSource, number: (Int) -> Int) -> [TranscriptSegment] {
         var result: [TranscriptSegment] = []
         for word in words {
-            let speaker = source == .microphone ? nil : word.speaker.map { $0 + speakerBase }
-            if let speaker { highestSpeaker = max(highestSpeaker, speaker) }
+            let speaker = source == .microphone ? nil : word.speaker.map(number)
             if var last = result.last, last.speakerIndex == speaker {
                 last.text += " " + word.text
                 last.endMs = max(last.endMs, word.endMs)

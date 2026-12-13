@@ -58,7 +58,7 @@ struct Verdict {
                 return abs(Double(segment.startMs) - at)
             }.max() ?? 0
             if drift > 700 { verdict.problems.append("\(name): a passage is dated \(Int(drift)) ms off") }
-            verdict.summary += "\(name) \(written.count)/\(said.count) words, \(String(format: "%.1f", lost)) s lost, \(gaps.count) gaps, \(Int(drift)) ms off; "
+            verdict.summary += "\(name) \(written.count)/\(said.count) words, \(String(format: "%.1f", lost)) s lost, \(gaps.count) gaps\(gaps.isEmpty ? "" : " [" + gaps.map { String(format: "%.1f–%.1f", Double($0.startMs) / 1000, Double($0.endMs) / 1000) }.joined(separator: " ") + "]"), \(Int(drift)) ms off; "
         }
         return verdict
     }

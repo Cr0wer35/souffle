@@ -75,8 +75,8 @@ struct TranscriptionTokensTests {
     private let disk = Disk()
 
     /// Un lancement de l'app : repart de ce que le précédent a laissé sur le disque.
-    private func launch(releaseLimit: Duration = .seconds(5)) -> TranscriptionTokens {
-        TranscriptionTokens(server: server, saved: disk.content, releaseLimit: releaseLimit) { [disk] entries in
+    private func launch(releaseLimit: Duration = .seconds(5), turnLimit: Duration = .seconds(5)) -> TranscriptionTokens {
+        TranscriptionTokens(server: server, saved: disk.content, releaseLimit: releaseLimit, turnLimit: turnLimit) { [disk] entries in
             disk.saved.withLock { $0 = entries }
         }
     }
@@ -247,6 +247,39 @@ struct TranscriptionTokensTests {
         try await second.value
         try await third.value
         #expect(served.withLock { $0 } == ["second", "third"])
+    }
+
+    /// Pause pendant une coupure : les derniers mots d'avant passent avant la reprise, qui prendrait le jeton de la journée.
+    @Test("A stream that retries keeps its place; the next one waits for it, not for ever")
+    func keepsItsPlace() async throws {
+        let tokens = launch(turnLimit: .milliseconds(400))
+        let paused = UUID()
+        server.set { $0.mintFailure = .offline }
+        await #expect(throws: SouffleAPIError.offline) { try await tokens.token(for: .meeting(.microphone), session: "s", stream: paused) }
+        server.set { $0.mintFailure = nil; $0.oneTokenHoldsTheDay = true }
+        let resumed = Task { try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID()) }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(server.state.withLock(\.minted) == 0)
+        let last = try await tokens.token(for: .meeting(.microphone), session: "s", stream: paused)
+        await tokens.closed(last.tokenId, seconds: 5, session: "s")
+        let token = try await resumed.value
+        await tokens.closed(token.tokenId, seconds: 5, session: "s")
+
+        server.set { $0.mintFailure = .offline }
+        await #expect(throws: SouffleAPIError.offline) { try await tokens.token(for: .meeting(.microphone), session: "s", stream: paused) }
+        server.set { $0.mintFailure = nil }
+        _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
+    }
+
+    @Test("A dictation refused for the day is told at once, even if a report is late")
+    func dictationDoesNotWait() async throws {
+        let tokens = launch(releaseLimit: .seconds(30))
+        let first = try await tokens.token(for: .dictation, session: "s")
+        server.set { $0.reportFailure = .internal; $0.mintFailure = .dailyLimitReached }
+        await tokens.closed(first.tokenId, seconds: 5, session: "s")
+        let asked = ContinuousClock.now
+        await #expect(throws: SouffleAPIError.dailyLimitReached) { try await tokens.token(for: .dictation, session: "s") }
+        #expect(asked.duration(to: .now) < .seconds(5))
     }
 
     @Test("A refusal decided before our token was given back is not final, even if it arrives after")

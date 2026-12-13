@@ -24,30 +24,43 @@ public actor TranscriptionTokens {
     /// Jetons demandés dont le socket n'est pas fermé, et leur flux : jamais déclarés, le serveur garderait ce premier
     /// nombre.
     private var open: [UUID: ElevenLabsRequest.Purpose] = [:]
-    /// Demandes en cours de chaque flux de réunion, servies dans l'ordre : la plus ancienne a l'audio à envoyer d'abord,
-    /// et deux reprises rapprochées ne se prennent pas le jeton l'une à l'autre.
+    /// Combien de temps laisser passer un flux qui se reconnecte : au-delà, l'audio gardé du suivant se perdrait.
+    private let turnLimit: Duration
+    /// Flux de réunion qui attendent un jeton, par source, servis dans l'ordre : le plus ancien a ses derniers mots à
+    /// envoyer, et deux reprises rapprochées ne se prennent pas le jeton l'une à l'autre.
     private var lines: [ElevenLabsRequest.Purpose: [UUID]] = [:]
     private var reporting: Task<SouffleAPIError?, Never>?
 
     /// `saved` : ce que le lancement précédent n'a pas pu déclarer ; ses sockets sont tous fermés.
     public init(server: any TranscriptionTokenServer, saved: [UUID: Double], releaseLimit: Duration = .seconds(6),
-                save: @escaping @Sendable ([UUID: Double]) -> Void) {
+                turnLimit: Duration = .seconds(10), save: @escaping @Sendable ([UUID: Double]) -> Void) {
         self.server = server
         self.releaseLimit = releaseLimit
+        self.turnLimit = turnLimit
         self.save = save
         seconds = saved
     }
 
     /// Un jeton pour un socket. Va jusqu'au bout même si la dictée est annulée entre-temps : une demande coupée en
     /// route laisserait un jeton que personne ne déclarerait.
-    public func token(for purpose: ElevenLabsRequest.Purpose, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+    /// `stream` : le flux d'une réunion, qui garde sa place d'un essai à l'autre jusqu'au jeton ou à `leave`.
+    public func token(for purpose: ElevenLabsRequest.Purpose, session: String,
+                      stream: UUID? = nil) async throws(SouffleAPIError) -> TranscriptionToken {
         // Une dictée n'attend pas la précédente : son jeton ne retient que dix minutes de la journée.
         guard purpose != .dictation else { return try await grantedToken(for: purpose, session: session) }
-        let place = UUID()
-        lines[purpose, default: []].append(place)
-        defer { lines[purpose]?.removeAll { $0 == place } }
-        while lines[purpose]?.first != place { try await pause() }
-        return try await grantedToken(for: purpose, session: session)
+        let place = stream ?? UUID()
+        if lines[purpose]?.contains(place) != true { lines[purpose, default: []].append(place) }
+        defer { if stream == nil { leave(place) } }
+        let deadline = ContinuousClock.now + turnLimit
+        while lines[purpose]?.first != place, ContinuousClock.now < deadline { try await pause() }
+        let token = try await grantedToken(for: purpose, session: session)
+        leave(place)
+        return token
+    }
+
+    /// Ce flux ne demandera plus de jeton.
+    public func leave(_ stream: UUID) {
+        for purpose in lines.keys { lines[purpose]?.removeAll { $0 == stream } }
     }
 
     /// « Limite du jour » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
@@ -63,7 +76,8 @@ public actor TranscriptionTokens {
                 return try await mintToTheEnd(purpose, session: session)
             } catch .dailyLimitReached {
                 let after = counting(purpose)
-                guard !before.isEmpty || !after.isEmpty else { throw .dailyLimitReached }
+                // Une dictée ne fait pas attendre, et son jeton d'avant ne retenait que dix minutes.
+                guard purpose != .dictation, !before.isEmpty || !after.isEmpty else { throw .dailyLimitReached }
                 // Toujours pas rendu : attendre encore peut suffire, la limite du jour n'est pas prouvée.
                 guard ContinuousClock.now < deadline else { throw .rateLimited }
                 while !after.isEmpty, counting(purpose) == after, ContinuousClock.now < deadline { try await pause() }

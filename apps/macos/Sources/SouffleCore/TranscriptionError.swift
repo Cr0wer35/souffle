@@ -43,6 +43,24 @@ public enum TranscriptionError: LocalizedError, Equatable {
         }
     }
 
+    /// L'essai a échoué avant d'obtenir un jeton du serveur de Souffle : il n'a rien pris à la journée.
+    public var isBeforeItsToken: Bool {
+        switch self {
+        case .souffle(.upstreamUnavailable): false // aussi la réponse d'ElevenLabs à un jeton déjà pris
+        case .souffle: true
+        default: false
+        }
+    }
+
+    /// La demande elle-même est refusée : recommencer dix minutes n'y changerait rien.
+    public var isRefusal: Bool {
+        switch self {
+        case .connectionRefused(let status?): (400..<500).contains(status) && status != 408
+        case .server(let type): ["unaccepted_terms", "input_error", "invalid_request"].contains(type)
+        default: false
+        }
+    }
+
     /// Rien ne sert de se reconnecter : la clé, le quota ou le compte ne le permettent pas.
     public var endsTheMeeting: Bool {
         switch self {

@@ -9,38 +9,46 @@ import os
 /// est sorti de la fenêtre devient un trou. Un réseau muet compte comme une coupure. Une clé refusée, un quota atteint ou
 /// un essai terminé arrêtent tout de suite. Par le serveur de Souffle, chaque socket a son jeton ; un jeton épuisé n'est
 /// pas une panne.
+///
+/// Ce qui est écrit est annoncé au fur et à mesure (`settled`). L'audio fini (arrêt, pause, casque changé), le flux ne lève
+/// plus d'erreur : il rend ses derniers mots et le dit (`ended`), ou se tait, et ce qui manque est un trou.
 struct ScribeLiveSession: MeetingTranscriber {
     let connector: ScribeConnector
     let languageCode: String?
     let keyterms: [String]
 
-    /// Au-delà, plus personne ne compte sur ces notes : la réunion se ferme, avec ce qu'elle a.
+    /// Au-delà, plus personne ne compte sur ces notes : la réunion se ferme, avec ce qu'elle a. Le temps où le Mac dort ne
+    /// compte pas : au réveil, le Wi-Fi n'est pas encore revenu.
     private static let maximumOutage: Duration = .seconds(600)
+    /// Une demande refusée telle quelle (dictionnaire, requête) : le temps d'écarter un incident.
+    private static let maximumRefusal: Duration = .seconds(30)
     /// Une session tombée plus tôt n'a pas mis fin à la panne.
     private static let settledAfter: Duration = .seconds(10)
-    private static let longestRetryDelay = 8
-    /// Après le dernier audio : le temps laissé au serveur pour valider et dater les derniers mots.
-    private static let flushDelay: Duration = .seconds(4)
-    /// Audio renvoyé après une reprise, en morceaux d'une seconde.
+    /// Audio renvoyé après une reprise, en morceaux d'une seconde, confirmés par blocs.
     private static let replayChunkBytes = 1_000 * ReplayBuffer.bytesPerMillisecond
+    private static let replayBlockChunks = 5
+
+    private typealias Output = AsyncThrowingStream<TranscriberOutput, Error>.Continuation
 
     func outputs(audio: AsyncStream<Data>, source: TranscriptSource) -> AsyncThrowingStream<TranscriberOutput, Error> {
-        AsyncThrowingStream { continuation in
+        AsyncThrowingStream { output in
             let feed = AudioFeed()
             let pump = Task {
                 for await pcm in audio { feed.receive(pcm) }
                 feed.finish()
             }
             let request = ElevenLabsRequest(purpose: .meeting(source), languageCode: languageCode, keyterms: keyterms)
+            let stream = UUID()
             let connection = Task {
                 do {
-                    try await run(request, source: source, feed: feed, continuation: continuation)
-                    continuation.finish()
+                    try await run(request, stream: stream, source: source, feed: feed, output: output)
+                    output.finish()
                 } catch {
-                    continuation.finish(throwing: error)
+                    output.finish(throwing: error)
                 }
+                await connector.leave(stream)
             }
-            continuation.onTermination = { _ in
+            output.onTermination = { _ in
                 pump.cancel()
                 connection.cancel()
             }
@@ -50,110 +58,118 @@ struct ScribeLiveSession: MeetingTranscriber {
     // MARK: - Connexions successives
 
     private struct Outage {
-        let since = ContinuousClock.now
-        var attempts = 0
+        let since = SuspendingClock.now
+        var refusedSince: SuspendingClock.Instant?
+        var pace = RetryPace()
+        var hurried = false
+
+        var isOver: Bool {
+            since.duration(to: .now) >= maximumOutage || refusedSince.map { $0.duration(to: .now) >= maximumRefusal } ?? false
+        }
     }
 
     private enum ConnectionEnd {
-        /// L'audio est terminé (arrêt ou pause) et les derniers mots ont eu le temps d'arriver.
-        case audioEnded
+        /// L'audio est fini et tout ce qui a été dit est écrit.
+        case complete
         case lost
+        /// L'audio est fini et reçu, mais ses derniers mots ne viennent pas.
+        case unanswered
         /// Fermée par la limite de son jeton : la suivante prend la suite aussitôt.
         case tokenUsedUp
     }
 
-    private func run(_ request: ElevenLabsRequest, source: TranscriptSource, feed: AudioFeed,
-                     continuation: AsyncThrowingStream<TranscriberOutput, Error>.Continuation) async throws {
+    private func run(_ request: ElevenLabsRequest, stream: UUID, source: TranscriptSource, feed: AudioFeed,
+                     output: Output) async throws {
+        let ledger = Ledger(output, source: source)
         var outage: Outage?
-        var lostAtMs: Int?
-        while true {
+        var hasOpened = false, isDown = false, unanswered = 0
+        // Tout est déjà écrit quand l'audio finit pendant une coupure où personne ne parlait.
+        while !(feed.hasEnded && ledger.position.isSettled(endMs: feed.endMs)) {
             try Task.checkCancellation()
-            let end: ConnectionEnd
-            let progress = OSAllocatedUnfairLock<TranscribedPosition?>(initialState: nil)
-            let openedAt = ContinuousClock.now
-            let missingFromMs = lostAtMs
+            var end = ConnectionEnd.lost
+            var failure: TranscriptionError?
+            var openedAt: ContinuousClock.Instant?
             do {
-                end = try await connector.withSocket(request) { socket in
+                end = try await connector.withSocket(request, stream: stream) { socket in
+                    openedAt = .now
                     let opened = feed.open()
-                    if let missingFromMs {
-                        continuation.yield(.sessionRestarted(offsetMs: opened.startMs))
-                        Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) restored, \(opened.replay.count / ReplayBuffer.bytesPerMillisecond, privacy: .public) ms resent, \(max(0, opened.startMs - missingFromMs), privacy: .public) ms missing")
+                    if hasOpened || isDown {
+                        // Le son du Mac commence parfois deux secondes après la plage : ce retard n'est pas un trou.
+                        output.yield(.settled(untilMs: ledger.position.ms))
+                        output.yield(.sessionRestarted(offsetMs: opened.startMs))
+                        Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) restored, \(opened.replay.count / ReplayBuffer.bytesPerMillisecond, privacy: .public) ms resent, \(max(0, opened.startMs - ledger.position.ms), privacy: .public) ms missing")
                     }
-                    progress.withLock { $0 = TranscribedPosition(startMs: opened.startMs, pendingFromMs: missingFromMs) }
-                    let end = try await Self.stream(socket, opened: opened, feed: feed, progress: progress, continuation: continuation)
+                    (hasOpened, isDown) = (true, false)
+                    ledger.update { $0.opened(atMs: opened.startMs) }
+                    let end = try await Self.stream(socket, opened: opened, feed: feed, ledger: ledger, output: output)
                     return end == .lost && socket.usedUpItsToken ? .tokenUsedUp : end
                 }
-            } catch let error as TranscriptionError where error.endsTheMeeting {
-                throw error
+            } catch let error as TranscriptionError {
+                // Après la fin de l'audio, la réunion continue sans ce flux : c'est la session suivante qui dira le refus.
+                if error.endsTheMeeting { if feed.hasEnded { return } else { throw error } }
+                failure = error
             } catch is CancellationError {
                 throw CancellationError()
-            } catch {
-                end = .lost
-            }
-            if end == .audioEnded { return }
-
+            } catch {}
             feed.close()
-            // Jamais ouverte, la session n'a rien changé à ce qui manque : tout, pour la toute première.
-            if lostAtMs == nil || progress.withLock({ $0 != nil }) {
-                lostAtMs = progress.withLock { $0?.lostAtMs } ?? 0
-                continuation.yield(.connectionLost(atMs: lostAtMs ?? 0))
-            }
+            if end == .complete { break }
+            if end == .unanswered { unanswered += 1 }
+            // Deux fois tout l'audio reçu sans ses mots : une troisième n'y changerait rien.
+            if unanswered == 2 { return }
+            if !isDown { output.yield(.connectionLost) }
+            isDown = true
             if end == .tokenUsedUp {
                 Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) token used up, opening another")
                 outage = nil
                 continue
             }
-            if progress.withLock({ $0 != nil }), openedAt.duration(to: .now) > Self.settledAfter { outage = nil }
-            var current = outage ?? Outage()
-            let delay = min(1 << current.attempts, Self.longestRetryDelay)
-            current.attempts += 1
+            let held = openedAt.map { $0.duration(to: .now) > Self.settledAfter } ?? false
+            var current = held && !feed.hasEnded ? Outage() : outage ?? Outage()
+            current.refusedSince = failure?.isRefusal == true ? current.refusedSince ?? .now : nil
+            guard !current.isOver else {
+                if feed.hasEnded { return }
+                throw failure ?? TranscriptionError.unexpectedClose
+            }
+            if feed.hasEnded, !current.hurried { (current.hurried, current.pace) = (true, RetryPace()) }
+            let delay = current.pace.next(usesToken: connector.usesTokens && failure?.isBeforeItsToken != true, hurried: current.hurried)
             outage = current
-            Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) lost, attempt \(current.attempts, privacy: .public)")
-            guard current.since.duration(to: .now) < Self.maximumOutage else { throw TranscriptionError.unexpectedClose }
-            try await Task.sleep(for: .seconds(delay))
+            Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) lost, next attempt in \(delay, privacy: .public) s")
+            try await feed.sleep(for: delay)
         }
+        output.yield(.ended)
     }
 
-    /// Une connexion ouverte : l'audio retenu d'abord, puis l'audio en direct ; les messages du serveur remontent,
-    /// datés depuis le début de cette session.
-    private static func stream(_ socket: ScribeSocket, opened: AudioFeed.Opened, feed: AudioFeed,
-                               progress: OSAllocatedUnfairLock<TranscribedPosition?>,
-                               continuation: AsyncThrowingStream<TranscriberOutput, Error>.Continuation) async throws -> ConnectionEnd {
+    // MARK: - Une connexion
+
+    /// L'audio retenu d'abord, puis l'audio en direct ; les messages du serveur remontent, datés depuis le début de cette
+    /// session. `Watch` dit quand s'arrêter.
+    private static func stream(_ socket: ScribeSocket, opened: AudioFeed.Opened, feed: AudioFeed, ledger: Ledger,
+                               output: Output) async throws -> ConnectionEnd {
         try await withThrowingTaskGroup(of: ConnectionEnd.self) { group in
+            defer { group.cancelAll() }
             group.addTask {
-                var offset = 0
-                while offset < opened.replay.count {
-                    let end = min(offset + replayChunkBytes, opened.replay.count)
-                    try await socket.send(opened.replay.subdata(in: offset..<end))
-                    offset = end
+                for (index, start) in stride(from: 0, to: opened.replay.count, by: replayChunkBytes).enumerated() {
+                    if index > 0, index.isMultiple(of: replayBlockChunks) { try await socket.waitUntilReceived() }
+                    try await socket.send(opened.replay.subdata(in: start..<min(start + replayChunkBytes, opened.replay.count)))
                 }
                 for await pcm in opened.live { try await socket.send(pcm) }
                 guard feed.hasEnded else { return .lost }
                 try await socket.send(Data(), commit: true)
-                try await Task.sleep(for: flushDelay)
-                return .audioEnded
+                while true { try await Task.sleep(for: .seconds(60)) } // `watch` dira quand c'est fini
             }
             group.addTask {
                 while true {
                     let event = try await socket.receive()
-                    progress.withLock { $0?.confirm(untilMs: opened.startMs + socket.confirmedMs); $0?.apply(event) }
+                    let receivedAtMs = feed.endMs
                     switch event {
-                    case .sessionStarted, .partial, .ignored, .failure:
-                        continue
+                    case .sessionStarted, .partial, .ignored, .failure: break
                     case .committed, .committedWithTimestamps, .diarized:
-                        continuation.yield(.event(event, sessionOffsetMs: opened.startMs, receivedAtMs: feed.endMs))
+                        output.yield(.event(event, sessionOffsetMs: opened.startMs, receivedAtMs: receivedAtMs))
                     }
+                    ledger.update { $0.apply(event, from: opened.startMs, at: ledger.now) }
                 }
             }
-            group.addTask {
-                try await socket.waitForSilence()
-                Log.meetings.notice("Transcription silent, reopening")
-                return .lost
-            }
-            defer {
-                progress.withLock { $0?.confirm(untilMs: opened.startMs + socket.confirmedMs) }
-                group.cancelAll()
-            }
+            group.addTask { try await watch(socket, startMs: opened.startMs, feed: feed, ledger: ledger) }
             do {
                 return try await group.next() ?? .lost
             } catch let error as TranscriptionError where error.endsTheMeeting {
@@ -161,9 +177,60 @@ struct ScribeLiveSession: MeetingTranscriber {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // Le serveur ferme parfois dès le dernier commit : après l'arrêt, ce n'est pas une coupure.
-                return feed.hasEnded ? .audioEnded : .lost
+                // Le serveur ferme parfois dès le dernier commit : s'il a rendu les derniers mots, ce n'est pas une coupure.
+                return feed.hasEnded && ledger.position.hasLastWords(endMs: feed.endMs) ? .complete : .lost
             }
+        }
+    }
+
+    /// Suit ce que le serveur a reçu, et voit trois choses que la connexion ne dit pas : le réseau s'est tu, tout est écrit,
+    /// ou les derniers mots ne viendront pas.
+    private static func watch(_ socket: ScribeSocket, startMs: Int, feed: AudioFeed, ledger: Ledger) async throws -> ConnectionEnd {
+        // Trois pings sans réponse ; à l'arrêt, on n'a que quelques secondes pour s'en apercevoir et recommencer.
+        let live = (ping: Duration.seconds(3), silence: Duration.seconds(9))
+        let closing = (ping: Duration.milliseconds(500), silence: Duration.seconds(3))
+        var receivedAllAt: ContinuousClock.Instant?
+        while true {
+            let pace = feed.hasEnded ? closing : live
+            socket.ping(every: pace.ping)
+            if socket.isSilent(for: pace.silence) {
+                Log.meetings.notice("Transcription silent, reopening")
+                return .lost
+            }
+            ledger.update { $0.received(untilMs: startMs + socket.receivedMs, at: ledger.now) }
+            if feed.hasEnded {
+                let (position, endMs) = (ledger.position, feed.endMs)
+                if position.isSettled(endMs: endMs) { return .complete }
+                if position.hasReceived(endMs: endMs) { receivedAllAt = receivedAllAt ?? .now }
+                if let receivedAllAt, receivedAllAt.duration(to: .now) > lastWordsLimit { return .unanswered }
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    /// Les derniers mots arrivent en une seconde ou deux ; leur silence, quatre secondes plus tard, dit que c'est fini.
+    private static let lastWordsLimit: Duration = .seconds(15)
+}
+
+/// Où en est un flux, d'une connexion à l'autre. Annonce chaque avancée.
+private final class Ledger: Sendable {
+    private let state: OSAllocatedUnfairLock<SettledPosition>
+    private let output: AsyncThrowingStream<TranscriberOutput, Error>.Continuation
+    private let start = ContinuousClock.now
+
+    init(_ output: AsyncThrowingStream<TranscriberOutput, Error>.Continuation, source: TranscriptSource) {
+        self.output = output
+        state = OSAllocatedUnfairLock(initialState: SettledPosition(written: .inMeeting(source)))
+    }
+
+    var position: SettledPosition { state.withLock { $0 } }
+    var now: Double { start.duration(to: .now) / .seconds(1) }
+
+    func update(_ change: @Sendable (inout SettledPosition) -> Void) {
+        state.withLock { position in
+            let before = position.ms
+            change(&position)
+            if position.ms > before { output.yield(.settled(untilMs: position.ms)) }
         }
     }
 }
@@ -219,5 +286,12 @@ private final class AudioFeed: Sendable {
             state.outbox?.finish()
             state.outbox = nil
         }
+    }
+
+    /// Attend entre deux essais ; l'audio qui finit entre-temps (arrêt, pause) n'a plus que quelques secondes devant lui.
+    func sleep(for seconds: Int) async throws {
+        let deadline = ContinuousClock.now + .seconds(seconds)
+        let wasEnded = hasEnded
+        while ContinuousClock.now < deadline, hasEnded == wasEnded { try await Task.sleep(for: .milliseconds(100)) }
     }
 }
