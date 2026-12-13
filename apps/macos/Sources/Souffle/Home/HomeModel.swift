@@ -75,6 +75,8 @@ final class HomeModel {
     @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
     let keys: APIKeysForm
     let account: AccountModel
+    /// Faux tant que Souffle n'a pas de serveur : rien ne parle de compte. Le rendu des écrans pose les deux cas.
+    @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }

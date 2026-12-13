@@ -10,6 +10,12 @@ enum SouffleServer {
         UserDefaults.standard.string(forKey: "serverURL").flatMap(URL.init(string:)) ?? SouffleAPIRequest.releaseBaseURL
     }
 
+    /// Il y a un serveur à joindre. Sinon, rien ne parle de compte : Réglages, configuration guidée, pastille et
+    /// Confidentialité s'en tiennent aux clés de l'utilisateur.
+    static var isAvailable: Bool {
+        SouffleAPIRequest.reachesServer(at: baseURL)
+    }
+
     /// Version de l'app, envoyée à chaque appel. « 0.0.0 » hors paquet (binaire de développement) : le serveur
     /// la refusera, ce qui se voit tout de suite.
     static var appVersion: String {

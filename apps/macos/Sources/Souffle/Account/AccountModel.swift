@@ -55,6 +55,14 @@ final class AccountModel {
         return false
     }
 
+    /// Une session est ouverte sur ce Mac, que le compte ait pu être lu ou non.
+    var hasSession: Bool {
+        switch phase {
+        case .restoring, .unreachable, .signedIn, .leaving: true
+        case .signedOut, .sendingLink, .linkSent, .openingSession: false
+        }
+    }
+
     private var isBusy: Bool {
         switch phase {
         case .sendingLink, .openingSession, .restoring, .leaving: true

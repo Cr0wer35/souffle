@@ -110,6 +110,9 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - Onboarding, as built in phase 3 (Claude, 2026-12-13): with both own keys and the two permissions it never opens,
   whether it was once finished or not. Once finished, it reopens only on what is missing (permission, access) and closes
   when that is repaired, without going through the new steps.
+- Until phase 5 sets the real release address, `SouffleServer.isAvailable` is false in a published build: no Compte
+  section, and the onboarding's first step asks for own keys. A `serverURL` default or the real address turns accounts on
+  (merge review, 2026-12-13).
 - The trial days are computed in the app from `trial_ends_at` with the server's rule: a menu-bar app stays open for
   days. `GET /v1/me` answers `{dictation_seconds, meeting_seconds, text_microdollars, resets_at}` under `today`, not the
   `{audio_seconds, tokens}` of phase 4's Interfaces line (Claude, 2026-12-13).

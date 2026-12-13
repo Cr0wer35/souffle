@@ -30,6 +30,7 @@ enum ScreenRenderer {
         ))
         let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
         home.animatesReveal = false
+        home.offersAccount = true
         for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
@@ -79,6 +80,7 @@ enum ScreenRenderer {
         let kept = HomeModel(history: history, progress: progress, keys: keys, account: account,
                              storedMeetings: .preview(count: records.count, failure: .purge(failed: 2)))
         kept.notetakerEnabled = false
+        kept.offersAccount = true
         kept.meetingRetention = RetentionPolicy(days: 90)
         try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-off-kept", to: directory)
         kept.notetakerEnabled = true
@@ -96,15 +98,20 @@ enum ScreenRenderer {
         try renderMeetings(history: history, progress: progress, keys: keys, account: account, to: directory)
         try renderAccount(account, to: directory)
         try renderPalette(history: history, to: directory)
-        try renderOnboarding(account, to: directory)
+        try renderOnboarding(account, keys: keys, to: directory)
         try renderTrial(home, to: directory)
         try renderSuggestions(to: directory)
     }
 
     /// Chaque étape, avec la connexion dans ses états : adresse, code attendu, code faux, connecté. Le choix de la touche
     /// n'est pas touché : il écrit dans les réglages.
-    private static func renderOnboarding(_ account: AccountModel, to directory: URL) throws {
-        let onboarding = OnboardingModel(account: account)
+    private static func renderOnboarding(_ account: AccountModel, keys: APIKeysForm, to directory: URL) throws {
+        let onboarding = OnboardingModel(account: account, keys: keys)
+        // Tant que Souffle n'a pas de serveur : la première étape demande les clés.
+        onboarding.offersAccount = false
+        onboarding.step = .signIn
+        try write(OnboardingView(model: onboarding), name: "onboarding-1-no-server", to: directory)
+        onboarding.offersAccount = true
         for step in OnboardingStep.allCases {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
@@ -144,8 +151,14 @@ enum ScreenRenderer {
         let own = HomeModel(history: home.history, progress: home.progress,
                             keys: APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "sk-ant-example", areInUse: true),
                             account: home.account)
+        own.offersAccount = true
+        home.account.showForRendering(.signedIn(sampleAccount(daysLeft: 12)))
         try write(SettingsContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-own-keys", to: directory)
         try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-own-keys", to: directory)
+        home.account.showForRendering(.signedOut)
+        own.offersAccount = false
+        try write(SettingsContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-no-server", to: directory)
+        try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-no-server", to: directory)
     }
 
     private static func sampleAccount(daysLeft: Int) -> Account {

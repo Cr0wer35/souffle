@@ -9,6 +9,8 @@ About two minutes, start to finish.
 3. Open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** next to Souffle, confirm with your password.
 
 ## 2. Guided setup (in Souffle)
+Until Souffle's server is online, the first step asks for your own two keys (see below) instead of an e-mail.
+
 1. **E-mail**: Souffle sends you a link. Open it on this Mac, or type the 6-digit code from the same e-mail.
 2. **Microphone**: allow.
 3. **Accessibility**: click the button, switch Souffle on in the list. Souffle uses it to read the text around the cursor and paste.

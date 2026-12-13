@@ -10,11 +10,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: DictationController?
     private let history = HistoryStore()
     private lazy var progress = ProgressStore(seed: history.records)
-    /// La saisie des clés (Réglages › Avancé). Créée au premier usage, après `Credentials.preload()`.
+    /// Une seule saisie des clés, pour les Réglages et la configuration guidée. Créée au premier usage, après `Credentials.preload()`.
     private lazy var keys = APIKeysForm()
     /// Le compte Souffle ; créé au premier usage, qui peut être un lien `souffle://` ouvert au lancement.
     private lazy var account = AccountModel(client: SouffleServer.accountClient())
-    private lazy var onboardingWindow = OnboardingWindowController(account: account)
+    private lazy var onboardingWindow = OnboardingWindowController(account: account, keys: keys)
     /// Prise de notes des réunions : seulement quand le drapeau est allumé.
     private var notetaker: Notetaker? {
         didSet { homeWindow.notetaker(meetings: notetaker?.meetings) }

@@ -12,8 +12,13 @@ public struct SouffleAPIRequest: Sendable {
 
     public static let versionHeader = "X-Souffle-Version"
     /// Adresse des versions publiées. Provisoire jusqu'au déploiement (phase 5) : `.invalid` ne se résout jamais,
-    /// une version publiée avant dit donc « impossible de joindre Souffle » au lieu d'appeler un inconnu.
+    /// une version publiée avant n'appelle donc jamais un inconnu, et ne propose pas de compte (`reachesServer`).
     public static let releaseBaseURL = URL(string: "https://api.souffle.invalid")!
+
+    /// Faux tant que l'adresse est la provisoire : il n'y a pas de serveur à joindre, donc pas de compte à proposer.
+    public static func reachesServer(at baseURL: URL) -> Bool {
+        baseURL.host()?.hasSuffix(".invalid") == false
+    }
 
     public let baseURL: URL
     /// `CFBundleShortVersionString` de l'app, « 0.1.0 ».

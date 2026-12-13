@@ -32,8 +32,10 @@ struct SettingsContent: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 28) {
                 Text("Réglages").headline(30)
-                section("Compte") {
-                    AccountSection(model: model.account)
+                if model.offersAccount {
+                    section("Compte") {
+                        AccountSection(model: model.account)
+                    }
                 }
                 section("Dictée") {
                     SettingGroup {
@@ -131,7 +133,7 @@ struct SettingsContent: View {
                         }
                     }
                 }
-                AdvancedSettingsSection(keys: model.keys)
+                AdvancedSettingsSection(keys: model.keys, offersAccount: model.offersAccount)
                 about
             }
             .frame(maxWidth: 640, alignment: .leading)

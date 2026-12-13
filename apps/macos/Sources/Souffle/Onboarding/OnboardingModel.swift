@@ -19,6 +19,10 @@ final class OnboardingModel {
     var accessibilityGranted: Bool { isDone(.accessibility) }
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
+    /// Les clés de l'utilisateur, demandées à la première étape tant que Souffle n'a pas de serveur.
+    let keys: APIKeysForm
+    /// Faux tant que Souffle n'a pas de serveur. Le rendu des écrans pose les deux cas.
+    @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     /// « J'ai déjà mes clés » : ouvre Réglages › Avancé ; les clés enregistrées, la configuration avance seule.
     @ObservationIgnored var openOwnKeys: () -> Void = {}
     var tryText = ""
@@ -39,8 +43,9 @@ final class OnboardingModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored var onFinish: () -> Void = {}
 
-    init(account: AccountModel) {
+    init(account: AccountModel, keys: APIKeysForm) {
         self.account = account
+        self.keys = keys
     }
 
     static var isNeeded: Bool { currentProgress(access: Credentials.access).isNeeded }
@@ -158,9 +163,9 @@ final class OnboardingModel {
 }
 
 extension OnboardingStep {
-    var title: String {
+    func title(offersAccount: Bool) -> String {
         switch self {
-        case .signIn: "Compte"
+        case .signIn: offersAccount ? "Compte" : "Clés API"
         case .microphone: "Micro"
         case .accessibility: "Accessibilité"
         case .dictationKey: "Touche"
@@ -169,9 +174,9 @@ extension OnboardingStep {
         }
     }
 
-    func subtitle(dictationKey: DictationKey) -> String {
+    func subtitle(dictationKey: DictationKey, offersAccount: Bool) -> String {
         switch self {
-        case .signIn: "Un lien par e-mail"
+        case .signIn: offersAccount ? "Un lien par e-mail" : "ElevenLabs et Anthropic"
         case .microphone: "Pour entendre votre voix"
         case .accessibility: "Pour écrire partout"
         case .dictationKey: "À maintenir pour parler"
