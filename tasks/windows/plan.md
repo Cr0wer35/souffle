@@ -34,6 +34,7 @@ Verification: 20 dictations in four apps on a real Windows 11 PC; the stress pro
 ### Phase 2: account, onboarding, settings, history
 Services: windows
 Sensitive: yes
+Interfaces: none, the server's `/v1` as it is
 - [ ] Sign-in by link (`souffle://`) or code; session in the Windows credential store
 - [ ] The same pages as the Mac, from the same tokens
 Verification: a new user goes from the installer to a first dictation in under 2 minutes.
@@ -41,6 +42,7 @@ Verification: a new user goes from the installer to a first dictation in under 2
 ### Phase 3: it installs and updates without a warning
 Services: windows
 Sensitive: yes
+Interfaces: none
 - [ ] Signed installer, automatic updates
 Verification: on a clean PC, no SmartScreen warning; version N updates to N+1.
 

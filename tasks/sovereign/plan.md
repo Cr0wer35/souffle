@@ -47,6 +47,7 @@ Verification: ten dictations on each provider, switched on the server between tw
 ### Phase 3: « Vos mots restent en Europe » is true, and shown
 Services: macos, server
 Sensitive: yes
+Interfaces: none
 - [ ] Contracts signed and read (EU-only processing in writing, data not kept, not used for training)
 - [ ] Confidentialité, onboarding and site say exactly what is true, meetings apart
 Verification: each sentence has its proof (contract clause or page) listed here.
