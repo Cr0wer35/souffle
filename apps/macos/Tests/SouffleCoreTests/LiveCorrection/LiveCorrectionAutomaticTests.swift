@@ -53,7 +53,7 @@ struct LiveCorrectionAutomaticTests {
             return
         }
         #expect(rest.corrected == Self.fixed)
-        #expect(machine.shown(token: token, at: 4.1) == [.arm(untilSeconds: 4.6)])
+        #expect(machine.shown(token: token, at: 4.1, asCard: false) == [.arm(untilSeconds: 4.6)])
     }
 
     @Test("Nothing sure: the suggestion is underlined, as in Discrète")
@@ -106,7 +106,7 @@ struct LiveCorrectionAutomaticTests {
         var machine = Machine(mode: .automatic)
         let (token, _) = Self.corrected(&machine)
         _ = machine.tick(at: 4)
-        _ = machine.shown(token: token, at: 4.1)
+        _ = machine.shown(token: token, at: 4.1, asCard: false)
         let actions = machine.undo(at: 10)
         guard actions.count == 4, Array(actions.prefix(2)) == [.hide, .disarm], case .restoreCaretAfterUndo = actions[2],
               case .undoneAlone(let alone) = actions[3] else {

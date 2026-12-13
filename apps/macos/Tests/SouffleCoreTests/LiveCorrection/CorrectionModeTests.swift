@@ -61,8 +61,8 @@ struct CorrectionModeTests {
     @Test("discreet × on screen → armed, renewed by the tick, and the gesture applies")
     func discreetShown() {
         var machine = Self.shownDiscreet()
-        #expect(machine.shown(token: 2, at: 2.1).isEmpty)
-        #expect(machine.shown(token: 1, at: 2.1) == [.arm(untilSeconds: 2.6)])
+        #expect(machine.shown(token: 2, at: 2.1, asCard: false).isEmpty)
+        #expect(machine.shown(token: 1, at: 2.1, asCard: false) == [.arm(untilSeconds: 2.6)])
         #expect(machine.tick(at: 2.2) == [.arm(untilSeconds: 2.7)])
         let actions = machine.acceptGesture(swallowedAt: nil)
         guard case .apply = actions.last else { Issue.record("not applied"); return }
@@ -71,7 +71,7 @@ struct CorrectionModeTests {
     @Test("discreet × hidden then shown again (a new suggestion) → it waits for its own display")
     func discreetNewSuggestion() {
         var machine = Self.shownDiscreet()
-        _ = machine.shown(token: 1, at: 2.1)
+        _ = machine.shown(token: 1, at: 2.1, asCard: false)
         _ = machine.keystroke(at: 3)
         _ = machine.tick(at: 4)
         _ = machine.fieldRead(LiveCorrectionMachineTests.field(), token: 2, at: 4.1)
@@ -140,7 +140,7 @@ struct CorrectionModeTests {
     @Test("setMode × showing → hidden, not counted as ignored (the user refused nothing), then the new mode applies")
     func setMode() {
         var machine = Self.shownDiscreet()
-        _ = machine.shown(token: 1, at: 2.1)
+        _ = machine.shown(token: 1, at: 2.1, asCard: false)
         let actions = machine.setMode(.onDemand)
         #expect(actions.contains(.hide) && actions.contains(.disarm))
         #expect(!actions.contains { if case .ignored = $0 { true } else { false } })
@@ -151,7 +151,7 @@ struct CorrectionModeTests {
 
     private static func seen() -> Machine {
         var machine = shownDiscreet()
-        _ = machine.shown(token: 1, at: 2.1)
+        _ = machine.shown(token: 1, at: 2.1, asCard: false)
         return machine
     }
 
@@ -172,6 +172,8 @@ struct CorrectionModeTests {
         let leaves: [(inout Machine) -> [LiveCorrectionMachine.Action]] = [
             { $0.focusChanged() },
             { $0.keystroke(at: 3, kind: .other) },
+            // ⌘S peut ouvrir un panneau : le nom de fichier tapé ensuite n'est pas un refus.
+            { $0.keystroke(at: 3, kind: .neutral) },
             { $0.plainTab(at: 3, swallowable: false) },
         ]
         for leave in leaves {
@@ -196,23 +198,35 @@ struct CorrectionModeTests {
             == [.request(token: token + 1, block: Self.block)])
     }
 
-    @Test("The underlines stay until something is done, and ⌘S leaves them acceptable")
-    func underlinesStay() {
-        var machine = Self.seen()
-        #expect(machine.tick(at: 600) == [.arm(untilSeconds: 600.5)])
-        #expect(machine.keystroke(at: 601, kind: .neutral).isEmpty)
-        #expect(machine.acceptGesture(swallowedAt: 602).contains { if case .apply = $0 { true } else { false } })
+    @Test("The underlines stay until something is done; the card shown in their place hides after 15 s")
+    func timeOnScreen() {
+        var underlines = Self.seen()
+        #expect(underlines.tick(at: 600) == [.arm(untilSeconds: 600.5)])
+        #expect(underlines.acceptGesture(swallowedAt: 602).contains { if case .apply = $0 { true } else { false } })
+        var card = Self.shownDiscreet()
+        _ = card.shown(token: 1, at: 2.1, asCard: true)
+        #expect(card.tick(at: 17) == [.arm(untilSeconds: 17.5)])
+        #expect(card.tick(at: 17.2) == [.hide, .disarm])
+    }
+
+    @Test("Nothing could be placed: the line is not asked again at every pause")
+    func notPlaced() {
+        var machine = Self.shownDiscreet()
+        #expect(machine.dismissGesture() == [.hide, .disarm])
+        _ = machine.keystroke(at: 6)
+        #expect(machine.tick(at: 7) == [.readField(token: 2)])
+        #expect(machine.fieldRead(LiveCorrectionMachineTests.field(), token: 2, at: 7.1).isEmpty)
     }
 
     @Test("Not ignored: dictation or pause starting (suspend), never seen, or accepted")
     func notIgnored() {
         var suspended = Self.shownDiscreet()
-        _ = suspended.shown(token: 1, at: 2.1)
+        _ = suspended.shown(token: 1, at: 2.1, asCard: false)
         #expect(suspended.suspend() == [.hide, .disarm])
         var unseen = Self.shownDiscreet()
         #expect(!unseen.keystroke(at: 3).contains { if case .ignored = $0 { true } else { false } })
         var accepted = Self.shownDiscreet()
-        _ = accepted.shown(token: 1, at: 2.1)
+        _ = accepted.shown(token: 1, at: 2.1, asCard: false)
         let actions = accepted.acceptGesture(swallowedAt: 2.2)
         #expect(!actions.contains { if case .ignored = $0 { true } else { false } })
     }

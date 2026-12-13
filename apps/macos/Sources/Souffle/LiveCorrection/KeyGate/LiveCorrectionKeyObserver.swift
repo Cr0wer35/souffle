@@ -49,7 +49,7 @@ final class LiveCorrectionKeyObserver {
 
     func start() {
         guard monitors.isEmpty else { return }
-        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown]
+        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }) {
@@ -85,7 +85,7 @@ final class LiveCorrectionKeyObserver {
             if modifierTap.modifier(keyCode: event.keyCode, isDown: isDown, at: event.timestamp) {
                 onAcceptGesture(event.timestamp)
             }
-        case .leftMouseDown:
+        case .leftMouseDown, .rightMouseDown:
             modifierTap.otherKey()
             onFocusMoved(event.timestamp)
         default:

@@ -69,8 +69,8 @@ public struct CorrectionDiff: Equatable, Sendable {
     }
 
     private static let maxChangedWords = 0.5
-    /// Choisi sur des paires écrites à la main (relecture du 2026-12-13) : les corrections restent à 0,60 au plus. Des
-    /// traductions entre mots qui se ressemblent passent dessous : aucun compte de lettres ne les sépare des fautes.
+    /// Choisi sur des paires écrites à la main (relecture du 2026-12-13). Aucun seuil ne sépare tout : une traduction
+    /// entre mots qui se ressemblent passe dessous, une ligne très courte en phonétique (« ta vu sa ») est refusée.
     private static let maxChangedLetters = 0.65
 
     /// Part des lettres changées dans les seuls mots touchés, de 0 à 1 : ceux qui restent n'excusent pas une réécriture.

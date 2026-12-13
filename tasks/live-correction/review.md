@@ -304,3 +304,45 @@ The reported case is fixed: « les enfant sont aller a la plage » is offered, a
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (refusals)
+
+Reviewer: s:reviewer (Opus), `git diff 3c68319..eafcbde` (b511931, eafcbde). No test suite run. Ten sequences were replayed on the real `LiveCorrectionMachine`, compiled in the scratchpad at 3c68319 ("old") and eafcbde ("new"). The overlay, the tap and the controller were read, not run.
+
+The rule does what Mathis asked: a click, an arrow, ⌘V, a Tab that reached the app, a dictation or a mode change hides, teaches nothing, and one key typed in the line asks again. b511931 closes the previous major: it is the formula measured in the last review.
+
+### FINDINGS
+
+- [major] `LiveCorrectionMachine.swift:180-186`: in « Discrète », the default mode, the fallback card never hides.
+  - The 15 s limit is skipped when `mode.showsAfterPlacement`, which describes the mode and not what is on screen. When no word can be placed, `LiveCorrectionController.underline` shows the card, then calls `shown`.
+  - Failure scenario: an app whose accessibility gives no rectangle. Type a line with a typo, pause, do nothing: the card stays over the text. Replayed: at 600 s the machine renews the lease, where old hid it at 15 s. Scrolling does not hide it either, since `hover.start`, which watches the scroll, only runs for underlines.
+  - It is against the rule just written (`plan.md:100`, and the comment on `cardLifetime`: « La carte couvre du texte : elle s'efface seule »). `underlinesStay` tests discreet mode without telling a card from underlines.
+  - Direction: `shown` says which of the two is on screen; the limit and the scroll watch follow that.
+- [major] `LiveCorrectionMachine.swift:180-186`, `LiveCorrectionController.swift` (`underline`), `LiveCorrectionKeyObserver.swift:52`: nothing checks that the underlines still match what is under them, and the time limit that bounded this is gone.
+  - What hides them is a list of events: key, left click, scroll over a placed underline, app activated, Space changed. These move or change the text without one: a right click (the mask has `.leftMouseDown` only), a page that inserts content or moves the focus, a shared document edited by someone else, system dictation or Voice Control, trackpad zoom, a window closed or minimised by its app, Mission Control, sleep and screen lock. The dotted lines, on a panel above every window and on every Space, then stay over other words or over nothing.
+  - Tab meanwhile: the accept reads the field again, so nothing wrong is pasted. If the text at that place changed, or the focus is elsewhere, the outcome is `stale` and the Tab is given back, late by the reading time (budget 300 ms), or dropped if a key came after it: those letters then land in the field the user wanted to leave.
+  - False refusal: ⌘S on an untitled document keeps the suggestion and opens the save panel; typing the file name counts as typing on. Replayed as a key typed elsewhere: `ignored`. Twice, and the word is silenced, which is what this commit set out to stop.
+  - The Tab tap stays enabled as long as the underlines show. Decision 7 holds to the letter (only while shown, 0.5 s lease), but the plan Mathis approved says « seconds, not the app's life » (`plan.md:122`), and the stress test covers minutes. Away from the Mac, the 10 Hz tick and the 20 Hz mouse poll also run for as long as the underlines show.
+  - Why not critical: every write is still checked against the text and the focus, and the main thread is never in a key's path.
+  - Direction: while shown, check again every second or two with the existing `underlineRects` (same field, same line, same rectangles, off the main thread) and leave without a refusal if anything differs; leave on `.rightMouseDown`, sleep and lock too. Then have Mathis confirm in the plan that the tap may stay on for minutes.
+- [minor] `LiveCorrectionController.swift` (`underline`, rects nil → `focusChanged`): a placement that fails now forgets the request. In an app where it always fails (element identity changing between reads, or reading over 300 ms), every typing pause sends a request and nothing is ever shown. Replayed, one word typed per pause: 12 requests, old 4. This path should not forget.
+- [minor] `plan.md:158,255` still give `suggestionLifetime` and « gone … after 15 s »; `plan.md:268` still says an ignored paragraph waits for its text to change. `CorrectionDiff.swift:72` says corrections stay at 0.60 at most: « ta vu sa » is at 0.86 and « c la vi » at 0.75, which the plan does say.
+
+### CHECKED, NO DEFECT
+- Privacy: `forgetLastRequest` only clears a word count, never `untypedLines` nor the pending baseline. After a dictation that interrupts a suggestion or a request, a key typed and erased on either dictated line sends nothing, and neither does one key typed at the end of a line with a dictation in it. A paste while a suggestion shows, then an arrow: no read. The known limit (first read in another field, then a key typed and erased) is the same in old and new.
+- Request loops: no request without a key typed and a 0.8 s pause. Ten click, type, pause cycles on one line make ten requests (old: one): what the rule asks for, at the user's own pace. A line answered as clean is still settled.
+- `lastRequested`: while a suggestion shows, it is always that suggestion's field. It can point elsewhere after « Sur demande », which does not set it: a click during such a request clears the count of the last discreet field. Effect replayed: that line is asked again at the first key typed in it. Nothing untyped leaves.
+- `keystroke(.neutral)` while showing: `lastKeyAt` is left as it was, so the suggestion stays acceptable; a Tab then applies, and a `stale` outcome gives it back. `undoable` can only be set there in « Automatique », and ⌘S does not change what ⌘Z would undo.
+- Edited expectations: changed by the rule, not weakened. `tabBeforeAccept`, `lease` and `dismiss` now require exactly `[.hide, .disarm]`, so a refusal there would fail them. Esc and typing still require `ignored`.
+- `activeSpaceDidChangeNotification` goes through `focusMoved`, which does nothing during a dictation. Both observers are removed by `stop`.
+
+### UNVERIFIED
+- Screen lock or a password field taking secure input while the tap is armed. `TapHealth` gives up after three cut-offs in 60 s, and `applyLease` gives up at once if it finds the tap off before the notice arrives; both are remembered, so Tab stays off until it is turned back on. The window for this was 15 s and is now open-ended. Try it live: leave underlines on, lock, wait, unlock, then look for `correction tap given up`.
+- Which apps give no rectangles or change element identity, and whether a global monitor sees a click inside another app's context menu.
+
+### ALREADY SEEN
+- `trap-paste-focus-inputs`: inputs that move the focus without the observer seeing them. The accept is covered by its checks; the display and the refusal are not.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes

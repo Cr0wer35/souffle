@@ -46,6 +46,8 @@ final class LiveCorrectionController {
     private typealias Action = LiveCorrectionMachine.Action
 
     private static let tickInterval: TimeInterval = 0.1
+    /// Les soulignements restent tant que rien ne bouge : leur place et leur texte sont relus à ce rythme.
+    private static let placementCheckInterval: Duration = .seconds(1)
     private static let failuresBeforeStatus = 3
     private static let noticeDuration: Duration = .seconds(2)
     private static let stepBackNoticeDuration: Duration = .seconds(4)
@@ -164,11 +166,14 @@ final class LiveCorrectionController {
                 let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 MainActor.assumeIsolated { self?.appActivated(app) }
             },
-            // Les soulignements restent tant que rien ne bouge : un autre bureau, au trackpad, ne doit pas les garder.
-            center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.focusMoved() }
-            },
         ]
+        // Un autre bureau (au trackpad), la veille : sans touche ni clic, les soulignements resteraient par-dessus.
+        let departures = [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidSleepNotification]
+        workspaceObservers += departures.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.focusMoved() }
+            }
+        }
         appActivated(NSWorkspace.shared.frontmostApplication)
         if let until = Preferences.liveCorrectionPausedUntil, until > Date() { pause(until: until) }
     }
@@ -479,20 +484,42 @@ final class LiveCorrectionController {
             // Cachée entre-temps (frappe, clic, défilement, autre app) : rien à montrer.
             guard showingToken == token else { return }
             // Autre champ, ou paragraphe changé (un Tab passé avant l'armement) : les plages ne désignent plus les
-            // mêmes mots. Rien n'est montré, la suggestion est abandonnée.
+            // mêmes mots. Jamais vue, donc pas refusée ; mais redemander à chaque pause ne la placerait pas mieux.
             guard let rects else {
-                execute(machine.focusChanged())
+                dismiss()
                 return
             }
-            let screenRects = rects.map { $0.map(Self.screenRect) }
-            if screenRects.contains(where: { $0 != nil }) {
-                underlined = Underlined(spans: spans, accessibilityRects: rects, screenRects: screenRects)
-                overlay.show(screenRects)
-                hover.start(rects: screenRects)
-            } else {
-                showCard(suggestion)
+            let isPlaced = place(spans, at: rects)
+            if !isPlaced { showCard(suggestion) }
+            execute(machine.shown(token: token, at: Self.now, asCard: !isPlaced))
+            if isPlaced { await followPlacement(of: spans, in: suggestion, fieldID: fieldID) }
+        }
+    }
+
+    /// Faux si aucun mot n'a de place à l'écran.
+    private func place(_ spans: [CorrectionSpan], at rects: [CGRect?]) -> Bool {
+        let screenRects = rects.map { $0.map(Self.screenRect) }
+        guard screenRects.contains(where: { $0 != nil }) else { return false }
+        panel.hide()
+        underlined = Underlined(spans: spans, accessibilityRects: rects, screenRects: screenRects)
+        overlay.show(screenRects)
+        hover.start(rects: screenRects)
+        return true
+    }
+
+    /// Une page qui se recompose, un document partagé, une fenêtre fermée par son app : rien de tout cela n'est une
+    /// touche ni un clic. Les soulignements suivent leurs mots, ou partent avec eux, sans compter comme un refus.
+    private func followPlacement(of spans: [CorrectionSpan], in suggestion: LiveCorrectionMachine.Suggestion, fieldID: Int?) async {
+        while showingToken == suggestion.token {
+            try? await Task.sleep(for: Self.placementCheckInterval)
+            guard showingToken == suggestion.token else { return }
+            let rects = await underlineRects(for: spans.map(\.range), in: suggestion.block, fieldID: fieldID)
+            guard showingToken == suggestion.token else { return }
+            if let rects, rects == underlined?.accessibilityRects { continue }
+            guard let rects, place(spans, at: rects) else {
+                focusMoved()
+                return
             }
-            execute(machine.shown(token: token, at: Self.now))
         }
     }
 
