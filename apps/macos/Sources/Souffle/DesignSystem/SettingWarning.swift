@@ -19,3 +19,11 @@ struct SettingWarning: View {
         .padding(.horizontal, 20).padding(.bottom, 14)
     }
 }
+
+extension SettingWarning {
+    /// fn choisie pour dicter alors que macOS s'en sert aussi (`MacKeyboardConflicts.globeKeyHasAction`).
+    static var globeKey: SettingWarning {
+        SettingWarning(message: "fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥\u{00A0}droite.",
+                       button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
+    }
+}

@@ -140,7 +140,24 @@ final class HomeModel {
     /// Confirmation en cours avant de perdre des données (page Confidentialité).
     var privacyPrompt: PrivacyPrompt?
 
-    /// Ouvre la configuration guidée (permissions, clés, essai).
+    /// Les Réglages doivent défiler jusqu'à « Utiliser mes propres clés ».
+    var showsOwnKeys = false
+    /// « Essai terminé » par-dessus la fenêtre, après une dictée refusée.
+    var showsTrialOver = false
+
+    /// L'essai à annoncer. Avec ses propres clés, l'utilisateur n'en dépend pas : rien n'est dit.
+    var trial: Trial {
+        guard !keys.areInUse, case .signedIn(let account) = account.phase else { return .notInTrial }
+        return Trial(account, now: Date())
+    }
+
+    func openOwnKeys() {
+        showsTrialOver = false
+        showsOwnKeys = true
+        tab = .settings
+    }
+
+    /// Ouvre la configuration guidée (compte, permissions, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
     init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, account: AccountModel,
@@ -219,6 +236,19 @@ final class HomeModel {
         Preferences.liveCorrectionAppChoices = choices
         correctionRules = Preferences.liveCorrectionRules
         onLiveCorrectionChanged()
+    }
+
+    /// À l'ouverture de la fenêtre : ce qui a pu changer ailleurs (menu, serveur) est relu.
+    func reload() {
+        keys.reload()
+        account.refresh()
+        reloadCorrection()
+    }
+
+    /// La configuration guidée a pu la changer, fenêtre ouverte comprise.
+    func reloadDictationKey() {
+        let key = Preferences.dictationKey
+        if key != dictationKey { dictationKey = key }
     }
 
     /// Relu à l'ouverture de la fenêtre, et quand le menu ou la correction elle-même change un choix.

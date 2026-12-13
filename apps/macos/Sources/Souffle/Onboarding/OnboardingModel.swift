@@ -8,44 +8,26 @@ import SwiftUI
 @MainActor
 @Observable
 final class OnboardingModel {
-    enum Step: Int, CaseIterable {
-        case microphone, accessibility, keys, tryIt
-
-        var title: String {
-            switch self {
-            case .microphone: "Micro"
-            case .accessibility: "Accessibilité"
-            case .keys: "Clés API"
-            case .tryIt: "Essai"
-            }
-        }
-
-        var subtitle: String {
-            switch self {
-            case .microphone: "Pour entendre votre voix"
-            case .accessibility: "Pour écrire partout"
-            case .keys: "Transcription et mise en forme"
-            case .tryIt: "\(Preferences.dictationKey.label) maintenu ou double appui"
-            }
-        }
-    }
+    typealias Step = OnboardingStep
 
     private static let completedKey = "onboardingCompleted"
 
-    var step: Step = .microphone
-    var microphoneGranted = false
-    var accessibilityGranted = false
-    /// Saisie des clés, partagée avec les Réglages.
-    let keys: APIKeysForm
-
-    init(keys: APIKeysForm) {
-        self.keys = keys
-    }
+    var step: Step = .signIn
+    /// Ce qui est réglé, relu chaque seconde tant que la fenêtre est ouverte.
+    private var progress = OnboardingProgress(access: .missing, microphoneGranted: false, accessibilityGranted: false, completed: false)
+    var microphoneGranted: Bool { isDone(.microphone) }
+    var accessibilityGranted: Bool { isDone(.accessibility) }
+    /// Le compte, partagé avec Réglages › Compte.
+    let account: AccountModel
+    /// « J'ai déjà mes clés » : ouvre Réglages › Avancé ; les clés enregistrées, la configuration avance seule.
+    @ObservationIgnored var openOwnKeys: () -> Void = {}
     var tryText = ""
-    /// Touche choisie dans les Réglages, relue à chaque affichage.
-    var dictationKey: DictationKey { Preferences.dictationKey }
-    /// Message si la touche Globe déclenche aussi une action macOS.
-    var globeWarning: String?
+    var dictationKey = Preferences.dictationKey {
+        didSet { Preferences.dictationKey = dictationKey }
+    }
+    /// fn déclenche aussi une action macOS.
+    private(set) var globeKeyHasAction = MacKeyboardConflicts.globeKeyHasAction
+    private(set) var macDictationEnabled = MacKeyboardConflicts.macDictationEnabled
     /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.
     var showAccessibilityRepair = false
     @ObservationIgnored private var accessibilityRequestedAt: Date?
@@ -57,29 +39,20 @@ final class OnboardingModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored var onFinish: () -> Void = {}
 
-    static var isNeeded: Bool {
-        !UserDefaults.standard.bool(forKey: completedKey)
-            || !Permissions.isAccessibilityTrusted
-            || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized
-            || !Credentials.access.isReady
+    init(account: AccountModel) {
+        self.account = account
     }
 
-    /// Première étape encore à faire : rouvrir la configuration ne refait pas ce qui est déjà accordé.
-    static var firstPendingStep: Step {
-        if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return .microphone }
-        if !Permissions.isAccessibilityTrusted { return .accessibility }
-        if !Credentials.access.isReady { return .keys }
-        return .tryIt
+    static var isNeeded: Bool { currentProgress(access: Credentials.access).isNeeded }
+
+    private static func currentProgress(access: ServiceAccess) -> OnboardingProgress {
+        OnboardingProgress(access: access,
+                           microphoneGranted: AVCaptureDevice.authorizationStatus(for: .audio) == .authorized,
+                           accessibilityGranted: Permissions.isAccessibilityTrusted,
+                           completed: UserDefaults.standard.bool(forKey: completedKey))
     }
 
-    func isDone(_ step: Step) -> Bool {
-        switch step {
-        case .microphone: microphoneGranted
-        case .accessibility: accessibilityGranted
-        case .keys: Credentials.access.isReady
-        case .tryIt: false
-        }
-    }
+    func isDone(_ step: Step) -> Bool { progress.isDone(step, current: self.step) }
 
     /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
     /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
@@ -87,9 +60,9 @@ final class OnboardingModel {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            microphoneGranted = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-            accessibilityGranted = Permissions.isAccessibilityTrusted
-            step = Self.firstPendingStep
+            progress = Self.currentProgress(access: Credentials.access)
+            step = progress.firstPendingStep
+            dictationKey = Preferences.dictationKey
             lastCompleted = nil
             showAccessibilityRepair = false
         }
@@ -136,40 +109,42 @@ final class OnboardingModel {
     }
 
     func next() {
-        if step == .keys, !keys.save() { return }
-        if let following = Step(rawValue: step.rawValue + 1) {
+        if let following = progress.step(after: step) {
             step = following
         } else {
             finish()
         }
     }
 
+    /// Sans compte ni clés, aucune dictée ne partirait : retour à la première étape.
     func finish() {
-        guard keys.save() else { return }
+        guard Credentials.access.isReady else {
+            step = .signIn
+            return
+        }
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         stopPolling()
         onFinish()
     }
 
     private func refresh() {
-        let microphoneWasGranted = microphoneGranted
-        let accessibilityWasGranted = accessibilityGranted
+        let before = progress
         // N'affecter que ce qui change : @Observable notifie même à valeur égale,
         // et l'onboarding entier se redessinait chaque seconde.
-        let microphone = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-        let accessibility = Permissions.isAccessibilityTrusted
-        let globe = Self.globeKeyWarning()
-        if microphone != microphoneGranted { microphoneGranted = microphone }
-        if accessibility != accessibilityGranted { accessibilityGranted = accessibility }
-        if globe != globeWarning { globeWarning = globe }
+        let current = Self.currentProgress(access: Credentials.loadedAccess)
+        let globe = MacKeyboardConflicts.globeKeyHasAction
+        let macDictation = MacKeyboardConflicts.macDictationEnabled
+        if current != progress { progress = current }
+        if globe != globeKeyHasAction { globeKeyHasAction = globe }
+        if macDictation != macDictationEnabled { macDictationEnabled = macDictation }
 
-        let needsRepair = !accessibility
+        let needsRepair = !accessibilityGranted
             && (accessibilityRequestedAt.map { Date().timeIntervalSince($0) > Self.repairDelay } ?? false)
         if needsRepair != showAccessibilityRepair { showAccessibilityRepair = needsRepair }
 
-        // Une permission vient d'être accordée sur l'étape affichée : on célèbre puis on avance seul.
-        if !microphoneWasGranted, microphoneGranted, step == .microphone { completeAndAdvance(.microphone) }
-        if !accessibilityWasGranted, accessibilityGranted, step == .accessibility { completeAndAdvance(.accessibility) }
+        // La connexion ou une permission vient d'être obtenue sur l'étape affichée : on célèbre puis on avance seul.
+        // Les étapes qui ne règlent rien ne changent pas ici : seul « Continuer » les passe.
+        if !before.isDone(step, current: step), isDone(step) { completeAndAdvance(step) }
     }
 
     private func completeAndAdvance(_ completed: Step) {
@@ -180,17 +155,28 @@ final class OnboardingModel {
             self.next()
         }
     }
+}
 
-    /// Conflits avec les raccourcis de macOS, que Souffle ne peut pas bloquer (voir MacKeyboardConflicts).
-    private static func globeKeyWarning() -> String? {
-        var lines: [String] = []
-        // Seulement si l'on dicte avec fn : ⌥ ou ⌘ droite ne déclenchent pas l'action de la touche Globe.
-        if Preferences.dictationKey == .fn, MacKeyboardConflicts.globeKeyHasAction {
-            lines.append("La touche fn/Globe déclenche aussi une action macOS : réglez « Appuyer sur la touche » sur « Ne rien faire » dans Réglages Système › Clavier.")
+extension OnboardingStep {
+    var title: String {
+        switch self {
+        case .signIn: "Compte"
+        case .microphone: "Micro"
+        case .accessibility: "Accessibilité"
+        case .dictationKey: "Touche"
+        case .tryIt: "Essai"
+        case .done: "C’est prêt"
         }
-        if MacKeyboardConflicts.macDictationEnabled {
-            lines.append("Si la Dictée de macOS se lance en même temps que Souffle, changez son raccourci dans Réglages Système › Clavier › Dictée.")
+    }
+
+    func subtitle(dictationKey: DictationKey) -> String {
+        switch self {
+        case .signIn: "Un lien par e-mail"
+        case .microphone: "Pour entendre votre voix"
+        case .accessibility: "Pour écrire partout"
+        case .dictationKey: "À maintenir pour parler"
+        case .tryIt: "Maintenez \(dictationKey.label), parlez"
+        case .done: "Pour aller plus loin"
         }
-        return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 }

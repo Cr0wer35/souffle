@@ -96,12 +96,61 @@ enum ScreenRenderer {
         try renderMeetings(history: history, progress: progress, keys: keys, account: account, to: directory)
         try renderAccount(account, to: directory)
         try renderPalette(history: history, to: directory)
-        let onboarding = OnboardingModel(keys: keys)
-        for step in OnboardingModel.Step.allCases {
+        try renderOnboarding(account, to: directory)
+        try renderTrial(home, to: directory)
+        try renderSuggestions(to: directory)
+    }
+
+    /// Chaque étape, avec la connexion dans ses états : adresse, code attendu, code faux, connecté. Le choix de la touche
+    /// n'est pas touché : il écrit dans les réglages.
+    private static func renderOnboarding(_ account: AccountModel, to directory: URL) throws {
+        let onboarding = OnboardingModel(account: account)
+        for step in OnboardingStep.allCases {
             onboarding.step = step
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
-        try renderSuggestions(to: directory)
+        onboarding.step = .signIn
+        let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
+            ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(email: "claire@exemple.fr"), nil),
+            ("wrong-code", .linkSent(email: "claire@exemple.fr"), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
+        ]
+        for (name, phase, error) in states {
+            account.showForRendering(phase, error: error?.message)
+            try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
+        }
+        account.showForRendering(.signedOut)
+    }
+
+    /// L'essai dans l'Accueil (12 jours, dernier jour, terminé), la feuille « Essai terminé », et les pages qui changent
+    /// avec ses propres clés.
+    private static func renderTrial(_ home: HomeModel, to directory: URL) throws {
+        func render(_ name: String) throws {
+            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                      name: name, to: directory)
+        }
+        home.tab = .home
+        home.revealedTab = .home
+        for (name, days) in [("trial-12-days", 12), ("trial-last-day", 1), ("trial-over", 0)] {
+            home.account.showForRendering(.signedIn(sampleAccount(daysLeft: days)))
+            try render("home-\(name)")
+            try write(AccountSection(model: home.account).frame(width: 640).padding(40).background(Color.white),
+                      name: "account-\(name)", to: directory)
+        }
+        home.showsTrialOver = true
+        try render("home-trial-over-sheet")
+        home.showsTrialOver = false
+        home.account.showForRendering(.signedOut)
+
+        let own = HomeModel(history: home.history, progress: home.progress,
+                            keys: APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "sk-ant-example", areInUse: true),
+                            account: home.account)
+        try write(SettingsContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-own-keys", to: directory)
+        try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-own-keys", to: directory)
+    }
+
+    private static func sampleAccount(daysLeft: Int) -> Account {
+        // Une heure avant la fin du dernier jour compté, pour un nombre stable pendant le rendu.
+        Account(email: "claire@exemple.fr", trialEndsAt: Date().addingTimeInterval(Double(daysLeft) * 86_400 - 3_600), plan: "trial")
     }
 
     /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation, et l'avis « Copié ».
@@ -210,7 +259,7 @@ enum ScreenRenderer {
     /// Réglages › Compte dans chacun de ses états. Les champs de saisie sont des vues AppKit : ImageRenderer les
     /// laisse vides.
     private static func renderAccount(_ account: AccountModel, to directory: URL) throws {
-        let sample = Account(email: "claire@exemple.fr", trialEndsAt: Date(timeIntervalSince1970: 1_798_365_600), plan: "trial")
+        let sample = sampleAccount(daysLeft: 15)
         let states: [(String, AccountModel.Phase, String, String, SouffleAPIError?)] = [
             ("signed-out", .signedOut, "", "", nil),
             ("signed-out-error", .signedOut, "claire@exemple.fr", "", .offline),

@@ -2,15 +2,24 @@ import AppKit
 import SouffleCore
 import SwiftUI
 
-/// Réglages : compte, clés, langue, modèle, raccourci, réunions, permissions.
+/// Réglages : compte, langue, modèle, raccourci, réunions, permissions, propres clés.
 struct SettingsPane: View {
     let model: HomeModel
 
     var body: some View {
-        ScrollView {
-            SettingsContent(model: model)
+        ScrollViewReader { proxy in
+            ScrollView {
+                SettingsContent(model: model)
+            }
+            .scrollIndicators(.never)
+            .task(id: model.showsOwnKeys) {
+                guard model.showsOwnKeys else { return }
+                // Le temps que la page soit posée : elle vient souvent d'être ouverte par ce même clic.
+                try? await Task.sleep(for: .milliseconds(50))
+                withAnimation(Motion.reveal) { proxy.scrollTo(AdvancedSettingsSection.anchor, anchor: .top) }
+                model.showsOwnKeys = false
+            }
         }
-        .scrollIndicators(.never)
         // Les enregistrements ont pu changer ce qu'on sait du son du Mac.
         .onAppear { model.systemAudioAccess = Preferences.systemAudioAccess }
     }
@@ -26,7 +35,6 @@ struct SettingsContent: View {
                 section("Compte") {
                     AccountSection(model: model.account)
                 }
-                keysSection
                 section("Dictée") {
                     SettingGroup {
                         SettingRow(title: "Touche de dictée",
@@ -38,8 +46,7 @@ struct SettingsContent: View {
                             }
                         }
                         if model.dictationKey == .fn, model.globeKeyHasAction {
-                            SettingWarning(message: "fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez « Appuyer sur la touche 🌐 » sur « Ne rien faire », ou choisissez ⌥ droite.",
-                                           button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
+                            SettingWarning.globeKey
                         }
                         SettingDivider()
                         SettingRow(title: "Recherche partout",
@@ -124,6 +131,7 @@ struct SettingsContent: View {
                         }
                     }
                 }
+                AdvancedSettingsSection(keys: model.keys)
                 about
             }
             .frame(maxWidth: 640, alignment: .leading)
@@ -148,71 +156,10 @@ struct SettingsContent: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
     }
 
-    private var keysSection: some View {
-        let keys = Bindable(model.keys)
-        return section("Clés API") {
-            KeyRow(title: "ElevenLabs", subtitle: "Transcription", placeholder: "sk_…",
-                   text: keys.transcriptionKey, valid: model.keys.transcriptionKeyValid) {
-                model.keys.openCreationPage(for: .transcription)
-            }
-            KeyRow(title: "Anthropic", subtitle: "Mise en forme", placeholder: "sk-ant-…",
-                   text: keys.anthropicKey, valid: model.keys.anthropicKeyValid) {
-                model.keys.openCreationPage(for: .anthropic)
-            }
-            HStack(spacing: 12) {
-                Button {
-                    model.keys.pasteFromClipboard()
-                } label: {
-                    Label("Coller une clé", systemImage: "doc.on.clipboard")
-                }
-                .buttonStyle(PrimaryButtonStyle())
-                Button("Enregistrer") {
-                    if model.keys.save() { model.keys.feedback = "Clés enregistrées dans le Trousseau." }
-                }
-                .buttonStyle(PrimaryButtonStyle(accent: true))
-                .disabled(!model.keys.isComplete)
-                .opacity(model.keys.isComplete ? 1 : 0.45)
-                if let feedback = model.keys.feedback {
-                    Text(feedback).font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
-                }
-            }
-        }
-    }
-
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(title).font(AppFont.font(15, .semibold))
             content()
         }
-    }
-}
-
-/// Une touche proposée comme touche de dictée, dessinée en touche de clavier ; la choisie est enfoncée.
-private struct KeyChoice: View {
-    let label: String
-    let selected: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        Button(action: choose) {
-            Text(label)
-                .font(AppFont.font(14, .semibold))
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(Theme.ink)
-                .padding(.horizontal, 14)
-                .frame(minWidth: 48)
-                .frame(height: 40)
-                // Ombre sur le fond seul : sur le texte, elle le dédoublerait.
-                .background(
-                    RoundedRectangle(cornerRadius: 10).fill(selected ? Theme.lime200 : Color.white)
-                        .shadow(color: .black.opacity(selected ? 0.02 : 0.12), radius: selected ? 1 : 0, y: selected ? 1 : 3)
-                )
-                .overlay(RoundedRectangle(cornerRadius: 10).stroke(selected ? Theme.lime600 : Theme.border))
-                .offset(y: selected ? 2 : 0)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }

@@ -40,8 +40,13 @@ struct PrivacyContent: View {
                                 "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes.")
                         SettingDivider()
                     }
-                    infoRow("key", "Avec vos propres clés",
-                            "Souffle n’a pas de serveur : rien ne passe par nous. Aucune télémétrie.")
+                    if model.keys.areInUse {
+                        infoRow("key", "Avec vos propres clés",
+                                "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez ElevenLabs et Anthropic. Si vous avez aussi un compte Souffle, ils gardent votre e-mail, le nom de ce Mac et l’usage fait sans vos clés.")
+                    } else {
+                        infoRow("server.rack", "Par le serveur de Souffle",
+                                "Vos textes le traversent pour aller chez Anthropic\u{00A0}: ils n’y sont ni gardés ni journalisés. Votre voix n’y passe pas. Il garde votre e-mail, le nom de ce Mac, la version de Souffle et un relevé d’usage\u{00A0}: date, durée des dictées, modèle et taille des textes.")
+                    }
                 }
             }
             section("Vos données sur ce Mac") {
@@ -70,7 +75,7 @@ struct PrivacyContent: View {
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     SettingDivider()
-                    infoRow("lock", "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
+                    infoRow("lock", "Votre connexion et vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
                 }
             }
             Text("Rien n’est jamais dicté dans un champ mot de passe : ni audio envoyé, ni texte collé.")

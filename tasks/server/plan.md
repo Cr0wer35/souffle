@@ -107,6 +107,12 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - Domain, free to start: the API on `api.souffle.mathis-fumel.fr`, the e-mails from `souffle.mathis-fumel.fr`; a
   dedicated domain is bought later. The app's base URL stays a single setting (`SouffleAPIRequest.releaseBaseURL`) and
   the old name stays served by Caddy while app versions call it (Mathis, 2026-12-12).
+- Onboarding, as built in phase 3 (Claude, 2026-12-13): with both own keys and the two permissions it never opens,
+  whether it was once finished or not. Once finished, it reopens only on what is missing (permission, access) and closes
+  when that is repaired, without going through the new steps.
+- The trial days are computed in the app from `trial_ends_at` with the server's rule: a menu-bar app stays open for
+  days. `GET /v1/me` answers `{dictation_seconds, meeting_seconds, text_microdollars, resets_at}` under `today`, not the
+  `{audio_seconds, tokens}` of phase 4's Interfaces line (Claude, 2026-12-13).
 - App side of the relay, as built in phase 2 (Claude, 2026-12-13):
   - Own keys are used only when both are there; one key alone never mixes with the session.
   - Through the server, a dictation asks for its token once the press is confirmed and the field checked, not at the
@@ -272,10 +278,10 @@ Réglages › Avancé › « Utiliser mes propres clés ». `OnboardingModel.isN
 one `ServiceAccess.isReady`, replacing the two meanings of `isComplete`.
 Interfaces: `OnboardingModel.Step`: `signIn, microphone, accessibility, dictationKey, tryIt, done`; `Credentials`
 unchanged except the session field from phase 1.
-- [ ] Sign-in step reusing the phase 1 view; key choice (fn or ⌥ droite) reusing `KeyChoice`, `SettingWarning` and
+- [x] Sign-in step reusing the phase 1 view; key choice (fn or ⌥ droite) reusing `KeyChoice`, `SettingWarning` and
       `MacKeyboardConflicts`; end screen (⌘K, Plume, the daily goal) built from existing components.
-- [ ] Existing users with keys are never sent back to the onboarding.
-- [ ] Copy rewritten: what goes where (the table above), vouvoiement, no « hébergé en France ».
+- [x] Existing users with keys are never sent back to the onboarding.
+- [x] Copy rewritten: what goes where (the table above), vouvoiement, no « hébergé en France ».
 States: each step as today; sign-in step: sending, sent, code, error, done.
 Verification: `defaults delete com.cr0wer35.souffle` and a keychain without the item, launch a test build: the
 onboarding goes e-mail → link → micro → accessibilité → touche → essai → fin, and the first dictation works without
@@ -302,7 +308,8 @@ Interfaces: `GET /v1/me` gains `{trial_days_left, today: {audio_seconds, tokens}
 - [x] Sessions expire after 90 days without use (sliding), checked on each request; `last_seen` updated at most once
       an hour.
 - [ ] App: « Il vous reste N jours d'essai », quota message in the pill, « Essai terminé » with two exits: « Être
-      prévenu de l'abonnement » (records the wish) and « Utiliser mes propres clés ».
+      prévenu de l'abonnement » (records the wish) and « Utiliser mes propres clés ». (2026-12-13: done except « Être
+      prévenu de l'abonnement », left out because the server has no route to record the wish.)
 Verification: `cargo test` covers the rules; with an account whose `trial_ends_at` is set to yesterday by SQL, a
 dictation shows « Essai terminé » and nothing reaches ElevenLabs or Anthropic (usage_events shows the refusal); with
 own keys added, dictation works again.

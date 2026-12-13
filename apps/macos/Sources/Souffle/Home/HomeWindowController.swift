@@ -47,6 +47,18 @@ final class HomeWindowController {
         show(.meetings)
     }
 
+    /// Réglages › Avancé › « Utiliser mes propres clés ».
+    func showOwnKeys() {
+        show(.settings)
+        model.openOwnKeys()
+    }
+
+    /// Une dictée vient d'être refusée parce que l'essai est terminé.
+    func showTrialOver() {
+        show(.home)
+        model.showsTrialOver = true
+    }
+
     func open(_ target: PaletteItem.Target) {
         switch target {
         case .dictation(let id):
@@ -64,10 +76,8 @@ final class HomeWindowController {
 
     func show(_ tab: HomeModel.Tab = .home) {
         model.tab = tab
-        if !(window?.isVisible ?? false) {
-            model.keys.reload()
-            model.reloadCorrection()
-        }
+        model.reloadDictationKey()
+        if !(window?.isVisible ?? false) { model.reload() }
         if window == nil {
             window = AppWindow(title: "Souffle", transparentTitlebar: true,
                                resizing: .init(size: HomeView.minimumSize, autosaveName: "SouffleHome"),

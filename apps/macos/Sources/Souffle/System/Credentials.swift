@@ -24,6 +24,11 @@ enum Credentials {
         loaded().map(ServiceAccess.init) ?? .missing
     }
 
+    /// Le même, sans jamais lire le Trousseau : à interroger en boucle sans rouvrir une demande macOS refusée.
+    static var loadedAccess: ServiceAccess {
+        cache.map(ServiceAccess.init) ?? .missing
+    }
+
     static func preload() {
         _ = loaded()
     }
