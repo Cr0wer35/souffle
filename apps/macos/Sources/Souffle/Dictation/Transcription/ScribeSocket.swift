@@ -149,13 +149,14 @@ final class ScribeSocket: Sendable {
         task.sendPing { [traffic] error in
             guard error == nil else { return }
             Self.pongs.withLock { $0.answered() }
-            let isFirst = traffic.withLock {
-                defer { $0.hasAnswered = true }
-                $0.unanswered = nil
-                $0.lastSign = .now
+            let isFirst = traffic.withLock { traffic in
+                let isFirst = !traffic.hasAnswered
+                traffic.hasAnswered = true
+                traffic.unanswered = nil
+                traffic.lastSign = .now
                 // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
-                $0.receivedBytes = max($0.receivedBytes, sent)
-                return !$0.hasAnswered
+                traffic.receivedBytes = max(traffic.receivedBytes, sent)
+                return isFirst
             }
             if isFirst { Log.meetings.notice("Transcription server answers pings") }
         }
