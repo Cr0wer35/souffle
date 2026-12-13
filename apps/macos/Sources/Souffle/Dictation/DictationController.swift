@@ -18,6 +18,7 @@ final class DictationController {
     private let openSettings: () -> Void
     private let pipeline: DictationPipeline
     private let pill = PillPanel()
+    private let outputMuter = OutputMuter()
     private lazy var hotkey = DictationKeyMonitor { [weak self] actions in self?.handle(actions) }
     private var trustWatchdog: Task<Void, Never>?
 
@@ -32,6 +33,8 @@ final class DictationController {
 
     /// Démarre l'écoute de la touche de dictée, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
+        // Souffle s'est arrêté net pendant une dictée : le son qu'il avait coupé revient.
+        outputMuter.restore()
         hotkey.start()
         trustWatchdog = Task { @MainActor [weak self] in
             while !Task.isCancelled {
@@ -46,6 +49,7 @@ final class DictationController {
         trustWatchdog?.cancel()
         hotkey.stop()
         cancel()
+        outputMuter.restoreBeforeQuitting()
     }
 
     private func syncHotkeyWithTrust() {
@@ -100,6 +104,7 @@ final class DictationController {
         // ctrl tenu avec la touche de dictée, à l'appui ou au moment où le maintien est confirmé : mode commande.
         if Self.controlIsDown { self.session?.isCommand = true }
         guard let session else { return }
+        if Preferences.mutesWhileDictating { outputMuter.mute() }
         pill.show(.listening(handsFree: false, command: session.isCommand))
         Log.dictation.info("Dictation started\(session.isCommand ? " (command)" : "", privacy: .public)")
         watchForSilentMicrophone(sessionID: session.id)
@@ -174,6 +179,7 @@ final class DictationController {
         guard let session else { return }
         self.session = nil
         session.discard()
+        outputMuter.restore()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
     }
@@ -193,6 +199,8 @@ final class DictationController {
         Task { @MainActor [session] in
             try? await Task.sleep(for: DictationSession.releaseTail)
             session.stopMicrophone()
+            // Une autre dictée a pu commencer entre-temps : c'est elle qui rendra le son.
+            if self.session == nil { outputMuter.restore() }
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
             guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()

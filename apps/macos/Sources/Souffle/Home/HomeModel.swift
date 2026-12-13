@@ -81,6 +81,9 @@ final class HomeModel {
     var keepsDictationInClipboard = Preferences.keepsDictationInClipboard {
         didSet { Preferences.keepsDictationInClipboard = keepsDictationInClipboard }
     }
+    var mutesWhileDictating = Preferences.mutesWhileDictating {
+        didSet { Preferences.mutesWhileDictating = mutesWhileDictating }
+    }
     var formatsWithClaude = Preferences.formatsWithClaude {
         didSet { Preferences.formatsWithClaude = formatsWithClaude }
     }

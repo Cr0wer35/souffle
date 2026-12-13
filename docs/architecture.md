@@ -22,7 +22,7 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/Brand/` | Logo, app icon, colours, font |
 | `Souffle/System/` | Permissions, Keychain, preferences, logs |
 | `Souffle/DesignSystem/` | Shared UI pieces: buttons, cards, key field, decoration |
-| `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/` |
+| `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/`. `Audio/OutputMuter` cuts the Mac's sound while you speak and gives it back before the paste |
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
 | `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
 | `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Réglages, Confidentialité |

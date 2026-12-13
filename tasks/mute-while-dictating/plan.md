@@ -38,17 +38,17 @@ Structure: `Sources/SouffleCore/OutputMuteRule.swift` (pure: from the device's s
 the state now, what to give back); `Sources/Souffle/Dictation/Audio/OutputMuter.swift` (Core Audio, off the main
 thread, calls in order); `DictationController` calls it, `SettingsPane` shows the option.
 Interfaces: `OutputMuter.mute()`, `OutputMuter.restore()`, `OutputMuter.restoreAfterCrash()`; `Preferences.mutesWhileDictating: Bool` (default true)
-- [ ] `OutputMuteRule` with its tests, failing first: already muted or at 0 → nothing is cut, nothing is given back;
+- [x] `OutputMuteRule` with its tests, failing first: already muted or at 0 → nothing is cut, nothing is given back;
       mute when settable, else volume 0; the user changed the sound during the dictation → their choice stays; a cut left
       by a crash is given back once
-- [ ] `OutputMuter`: mutes the default output at `confirm`; gives back that same device, even if another output became
+- [x] `OutputMuter`: mutes the default output at `confirm`; gives back that same device, even if another output became
       the default meanwhile; writes what it cut to `UserDefaults` before cutting
-- [ ] `DictationController`: cut in `confirm`, given back in `finish` (after the release tail) and in `cancel`, so every
+- [x] `DictationController`: cut in `confirm`, given back in `finish` (after the release tail) and in `cancel`, so every
       end is covered (secure field, lost microphone, ten-minute limit, permission removed, app quit)
-- [ ] At launch, give back a cut left by a crash
-- [ ] Settings › Dictée: « Couper le son pendant la dictée », « La musique et les vidéos se taisent quand vous parlez, puis
+- [x] At launch, give back a cut left by a crash
+- [x] Settings › Dictée: « Couper le son pendant la dictée », « La musique et les vidéos se taisent quand vous parlez, puis
       reprennent. »
-- [ ] `docs/architecture.md`: one line
+- [x] `docs/architecture.md`: one line
 States: the option is a switch, no loading, empty or error state; a device that cannot be cut changes nothing on screen.
 Verification: `make test` and `make build` pass. Live, with music playing: hold the key and speak → silence, release →
 the music is back before the text is pasted; a quick tap on the key → no blink; hands-free → silence until the second

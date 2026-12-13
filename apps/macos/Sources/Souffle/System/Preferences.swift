@@ -29,6 +29,12 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "keepsDictationInClipboard") }
     }
 
+    /// Couper le son du Mac (musique, vidéos) pendant que l'on dicte.
+    static var mutesWhileDictating: Bool {
+        get { UserDefaults.standard.object(forKey: "mutesWhileDictating") as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: "mutesWhileDictating") }
+    }
+
     /// Dictionnaire personnel : mots à écrire exactement (noms propres, jargon). Reste sur ce Mac.
     static var dictionary: [String] {
         get { UserDefaults.standard.stringArray(forKey: "dictionary") ?? [] }
