@@ -33,8 +33,7 @@ final class DictationController {
 
     /// Démarre l'écoute de la touche de dictée, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
-        // Souffle s'est arrêté net pendant une dictée : le son qu'il avait coupé revient.
-        outputMuter.restore()
+        outputMuter.start()
         hotkey.start()
         trustWatchdog = Task { @MainActor [weak self] in
             while !Task.isCancelled {

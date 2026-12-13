@@ -1,78 +1,76 @@
 import Foundation
 import SouffleCore
 
-/// Coupe le son du Mac pendant une dictée, puis le rend comme il était.
+/// Coupe le son du Mac pendant une dictée, puis le rend comme il était (`OutputMuteKeeper`).
 /// Core Audio peut répondre lentement (casque Bluetooth) : tout passe par une file à part, dans l'ordre des appels.
-final class OutputMuter: Sendable {
-    /// Ce qui a été coupé, et sur quelle sortie : c'est elle que l'on rend, même si une autre a été choisie entre-temps.
-    private struct Held: Codable {
-        let deviceUID: String
-        let cut: OutputCut
+/// `@unchecked Sendable` : `keeper` n'est touché que sur cette file.
+final class OutputMuter: @unchecked Sendable {
+    private static let recordsKey = "outputCutsWhileDictating"
+    private static let retryDelay: DispatchTimeInterval = .milliseconds(500)
+    private static let maxRetries = 10
+    /// Une sortie bloquée ne retient pas la fermeture de l'app : le prochain lancement rendra le son.
+    private static let quitBudget: DispatchTimeInterval = .seconds(1)
+
+    private let queue = DispatchQueue(label: "com.cr0wer35.souffle.output-muter", qos: .userInitiated)
+    private var keeper = OutputMuteKeeper(outputs: SystemOutputs(), saved: OutputMuter.savedRecords, now: Date(),
+                                          save: { OutputMuter.savedRecords = $0 })
+
+    /// Au lancement : rend ce qu'un arrêt brutal a laissé coupé, et guette le retour des sorties débranchées.
+    func start() {
+        SystemOutputs.onDevicesChanged(queue: queue) { [weak self] in self?.giveBackPending() }
+        queue.async { self.giveBackPending() }
     }
 
-    private static let heldKey = "outputCutWhileDictating"
-    private let queue = DispatchQueue(label: "com.cr0wer35.souffle.output-muter", qos: .userInitiated)
-
     func mute() {
-        queue.async { Self.cutCurrentOutput() }
+        queue.async {
+            switch self.keeper.dictationStarted(at: Date()) {
+            case .cut, .alreadySilent: break
+            case .noControl: Log.audio.notice("Output has no mute and no volume: sound left on while dictating")
+            case .refused: Log.audio.notice("Output refused to be muted")
+            case .noOutput: Log.audio.notice("No output to mute")
+            }
+        }
     }
 
     func restore() {
-        queue.async { Self.giveBack() }
+        queue.async {
+            self.keeper.dictationEnded()
+            self.retryIfNeeded()
+        }
     }
 
     /// À l'arrêt de l'app : le son est rendu avant que le processus ne se termine.
     func restoreBeforeQuitting() {
-        queue.sync { Self.giveBack() }
+        let done = DispatchSemaphore(value: 0)
+        queue.async {
+            self.keeper.dictationEnded()
+            done.signal()
+        }
+        if done.wait(timeout: .now() + Self.quitBudget) == .timedOut {
+            Log.audio.error("Output did not answer before quitting")
+        }
     }
 
-    private static func cutCurrentOutput() {
-        guard let output = OutputDevice.current else { return }
-        if let held {
-            // Dictées rapprochées : la sortie est déjà coupée, son état d'origine est déjà noté.
-            guard held.deviceUID != output.uid else { return }
-            giveBack()
-        }
-        let controls = output.controls
-        guard let cut = OutputMuteRule.cut(controls) else {
-            if controls.isMuted == nil, controls.volume == nil {
-                Log.audio.notice("Output has no mute and no volume: sound left on while dictating")
-            }
+    private func giveBackPending(retriesLeft: Int = maxRetries) {
+        keeper.giveBackPending()
+        retryIfNeeded(retriesLeft: retriesLeft)
+    }
+
+    private func retryIfNeeded(retriesLeft: Int = maxRetries) {
+        guard keeper.needsRetry else { return }
+        guard retriesLeft > 0 else {
+            Log.audio.error("Output could not be turned back on")
             return
         }
-        // Noté avant de couper : si Souffle s'arrête net, le prochain lancement rend le son.
-        held = Held(deviceUID: output.uid, cut: cut)
-        let isCut = switch cut {
-        case .mute: output.setMuted(true)
-        case .volume: output.setVolume(0)
-        }
-        if !isCut {
-            held = nil
-            Log.audio.notice("Output refused to be muted")
-        }
+        queue.asyncAfter(deadline: .now() + Self.retryDelay) { self.giveBackPending(retriesLeft: retriesLeft - 1) }
     }
 
-    private static func giveBack() {
-        // Sortie débranchée pendant la dictée : elle reste notée, et sera rendue à la prochaine occasion.
-        guard let held, let output = OutputDevice.connected(uid: held.deviceUID) else { return }
-        defer { self.held = nil }
-        guard OutputMuteRule.shouldGiveBack(held.cut, now: output.controls) else { return }
-        let isBack = switch held.cut {
-        case .mute: output.setMuted(false)
-        case .volume(let level): output.setVolume(level)
+    /// Dans les réglages, pas seulement en mémoire : ils survivent à un arrêt brutal.
+    private static var savedRecords: [OutputCutRecord] {
+        get {
+            UserDefaults.standard.data(forKey: recordsKey)
+                .flatMap { try? JSONDecoder().decode([OutputCutRecord].self, from: $0) } ?? []
         }
-        if !isBack { Log.audio.error("Output could not be turned back on") }
-    }
-
-    /// Gardé dans les réglages, pas en mémoire : il survit à un arrêt brutal.
-    private static var held: Held? {
-        get { UserDefaults.standard.data(forKey: heldKey).flatMap { try? JSONDecoder().decode(Held.self, from: $0) } }
-        set {
-            if let newValue, let data = try? JSONEncoder().encode(newValue) {
-                UserDefaults.standard.set(data, forKey: heldKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: heldKey)
-            }
-        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: recordsKey) }
     }
 }

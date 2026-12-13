@@ -82,3 +82,30 @@ struct OutputDevice {
         return AudioObjectSetPropertyData(id, &address, 0, nil, UInt32(MemoryLayout<Value>.size), &value) == noErr
     }
 }
+
+/// Les vraies sorties du Mac, pour `OutputMuteKeeper`.
+struct SystemOutputs: AudioOutputs {
+    func currentUID() -> String? {
+        OutputDevice.current?.uid
+    }
+
+    func controls(of uid: String) -> OutputControls? {
+        OutputDevice.connected(uid: uid)?.controls
+    }
+
+    func setMuted(_ isMuted: Bool, on uid: String) -> Bool {
+        OutputDevice.connected(uid: uid)?.setMuted(isMuted) ?? false
+    }
+
+    func setVolume(_ volume: Float, on uid: String) -> Bool {
+        OutputDevice.connected(uid: uid)?.setVolume(volume) ?? false
+    }
+
+    /// `handler` est appelé sur `queue` quand une sortie ou une entrée est branchée ou débranchée, pendant toute la vie
+    /// de l'app.
+    static func onDevicesChanged(queue: DispatchQueue, _ handler: @escaping @Sendable () -> Void) {
+        var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, queue) { _, _ in handler() }
+    }
+}

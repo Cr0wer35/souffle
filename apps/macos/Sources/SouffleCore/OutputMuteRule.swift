@@ -27,11 +27,18 @@ public enum OutputMuteRule {
         return controls.volume.map { .volume(was: $0) }
     }
 
-    /// Faux si l'utilisateur a touché au son pendant la dictée : son choix reste.
-    public static func shouldGiveBack(_ cut: OutputCut, now: OutputControls) -> Bool {
+    public enum GiveBack: Equatable, Sendable {
+        case giveBack
+        /// L'utilisateur a touché au son pendant la dictée : son choix reste.
+        case leave
+        /// L'appareil ne répond pas : ne rien conclure, réessayer.
+        case unreadable
+    }
+
+    public static func giveBack(_ cut: OutputCut, now: OutputControls) -> GiveBack {
         switch cut {
-        case .mute: now.isMuted == true
-        case .volume: isSilent(now.volume)
+        case .mute: now.isMuted.map { $0 ? .giveBack : .leave } ?? .unreadable
+        case .volume: now.volume == nil ? .unreadable : isSilent(now.volume) ? .giveBack : .leave
         }
     }
 

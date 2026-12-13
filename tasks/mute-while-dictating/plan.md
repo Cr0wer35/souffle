@@ -29,15 +29,23 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 - A device without a settable mute takes a volume of 0 instead (Hammerspoon and Wispr do so). Some USB and HDMI outputs
   have neither: nothing is cut there, one log line, the dictation goes on; checked live on the devices Mathis has — validated (Mathis, with the plan, 2026-12-13)
 
+## Tried and failed
+- One record for the last output cut, cleared at the end of the dictation (b1b5649) — showed (review, simulated devices):
+  headphones lost while speaking stayed muted for good, since the next dictation overwrote their record; a read left
+  unanswered was taken for the user's own change. Now one record per output, cleared only once the sound is given back or
+  really changed by the user, tried again every 0.5 s for 5 s and when a device appears; after a crash, a record older
+  than one hour is dropped — retry only if: never
+
 ## Phases
 
 ### Phase 1: music and videos go silent while you speak, and come back when you stop
 Services: macos
 Sensitive: no
-Structure: `Sources/SouffleCore/OutputMuteRule.swift` (pure: from the device's state, what to cut; from what was cut and
-the state now, what to give back); `Sources/Souffle/Dictation/Audio/OutputMuter.swift` (Core Audio, off the main
-thread, calls in order); `DictationController` calls it, `SettingsPane` shows the option.
-Interfaces: `OutputMuter.mute()`, `OutputMuter.restore()`, `OutputMuter.restoreAfterCrash()`; `Preferences.mutesWhileDictating: Bool` (default true)
+Structure: `Sources/SouffleCore/OutputMuteRule.swift` (what to cut, what to give back) and `OutputMuteKeeper.swift` (one
+record per output, when it is written and cleared), pure and tested on simulated devices;
+`Sources/Souffle/Dictation/Audio/OutputDevice.swift` (Core Audio) and `OutputMuter.swift` (its own queue, retries, the
+list of devices watched); `DictationController` calls it, `SettingsPane` shows the option.
+Interfaces: `OutputMuter.start()`, `mute()`, `restore()`, `restoreBeforeQuitting()`; `Preferences.mutesWhileDictating: Bool` (default true)
 - [x] `OutputMuteRule` with its tests, failing first: already muted or at 0 → nothing is cut, nothing is given back;
       mute when settable, else volume 0; the user changed the sound during the dictation → their choice stays; a cut left
       by a crash is given back once
@@ -53,7 +61,8 @@ States: the option is a switch, no loading, empty or error state; a device that 
 Verification: `make test` and `make build` pass. Live, with music playing: hold the key and speak → silence, release →
 the music is back before the text is pasted; a quick tap on the key → no blink; hands-free → silence until the second
 tap; sound already muted → still muted after; AirPods connected during a dictation → the speakers are not left muted;
-`kill -9` during a dictation, then relaunch → the sound is back.
+AirPods unplugged during a dictation, then a dictation on the speakers, then AirPods back → both have sound; AirPods as
+microphone and output; quitting during a dictation → the sound is back; `kill -9` during a dictation, then relaunch → the sound is back.
 Out of scope: pausing the player; meetings recorded by the Notetaker.
 
 ## Out of scope

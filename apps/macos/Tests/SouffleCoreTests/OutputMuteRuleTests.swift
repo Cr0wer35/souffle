@@ -18,13 +18,15 @@ struct OutputMuteRuleTests {
         #expect(OutputMuteRule.cut(OutputControls(isMuted: nil, volume: 0)) == nil)
     }
 
-    @Test("Given back only if still as Souffle left it: the user's own change stays")
+    @Test("Given back only if still as Souffle left it; no answer is never taken for the user's own change")
     func giveBack() {
-        #expect(OutputMuteRule.shouldGiveBack(.mute, now: OutputControls(isMuted: true, volume: 0.6)))
-        #expect(!OutputMuteRule.shouldGiveBack(.mute, now: OutputControls(isMuted: false, volume: 0.3)))
-        #expect(OutputMuteRule.shouldGiveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0)))
-        #expect(!OutputMuteRule.shouldGiveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0.2)))
+        #expect(OutputMuteRule.giveBack(.mute, now: OutputControls(isMuted: true, volume: 0.6)) == .giveBack)
+        #expect(OutputMuteRule.giveBack(.mute, now: OutputControls(isMuted: false, volume: 0.3)) == .leave)
+        #expect(OutputMuteRule.giveBack(.mute, now: OutputControls(isMuted: nil, volume: 0.3)) == .unreadable)
+        #expect(OutputMuteRule.giveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0)) == .giveBack)
+        #expect(OutputMuteRule.giveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0.2)) == .leave)
+        #expect(OutputMuteRule.giveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: nil)) == .unreadable)
         // Un appareil arrondit le 0 demandé : le son doit revenir quand même.
-        #expect(OutputMuteRule.shouldGiveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0.004)))
+        #expect(OutputMuteRule.giveBack(.volume(was: 0.6), now: OutputControls(isMuted: nil, volume: 0.004)) == .giveBack)
     }
 }
