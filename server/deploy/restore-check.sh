@@ -3,13 +3,12 @@
 # Usage: restore-check.sh <dump>. Touches nothing live: the live database is only read (SELECT count).
 set -euo pipefail
 
-dump="${1:?usage: restore-check.sh <dump>}"
-here="$(cd "$(dirname "$0")" && pwd)"
-compose=(docker compose -f "$here/compose.yaml")
+dump="$(realpath "${1:?usage: restore-check.sh <dump>}")"
+cd "$(dirname "$0")" # compose y lit .env, donc COMPOSE_FILE
 scratch="souffle-restore-check"
 
-docker run -d --rm --name "$scratch" -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
-trap 'docker rm -f "$scratch" >/dev/null' EXIT
+docker run -d --name "$scratch" -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
+trap 'docker rm -fv "$scratch" >/dev/null' EXIT
 
 # TCP only: the image's first-run server listens on the socket alone, before the real start.
 for _ in $(seq 60); do
@@ -22,7 +21,7 @@ docker exec -i "$scratch" pg_restore -h 127.0.0.1 -U postgres -d souffle --no-ow
 status=0
 for table in accounts usage_events; do
   restored="$(docker exec "$scratch" psql -h 127.0.0.1 -U postgres -d souffle -tAc "SELECT count(*) FROM $table")"
-  live="$("${compose[@]}" exec -T postgres psql -U souffle -d souffle -tAc "SELECT count(*) FROM $table")"
+  live="$(docker compose exec -T postgres psql -U souffle -d souffle -tAc "SELECT count(*) FROM $table")"
   echo "$table: restored $restored, live $live"
   # Une écriture entre le dump et ce contrôle fait échouer : le lancer juste après le dump.
   [ "$restored" = "$live" ] || status=1
