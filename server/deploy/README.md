@@ -235,13 +235,17 @@ Only then does the app's `SouffleAPIRequest.releaseBaseURL` move to this server.
 
 ```sh
 cd /opt/souffle/server/deploy
-./backup.sh
-git pull --ff-only
-sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$(git rev-parse --short HEAD)/" .env
-docker compose up -d --build --wait
-docker compose up -d --force-recreate --no-deps --wait caddy
-curl -i https://api.souffle.mathis-fumel.fr/health
+./backup.sh &&
+  git checkout HEAD -- Caddyfile &&
+  git pull --ff-only &&
+  sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$(git rev-parse --short HEAD)/" .env &&
+  docker compose up -d --build --wait &&
+  docker compose up -d --force-recreate --no-deps --wait caddy &&
+  curl -i https://api.souffle.mathis-fumel.fr/health
 ```
+
+It stops at the first command that fails: without the pull, the rest would deploy the old code again. The `checkout`
+drops a `Caddyfile` put back by hand during a rollback, which would block the pull.
 
 The second `up` applies the `Caddyfile`: Compose does not see that a mounted file changed, and Caddy would keep the old
 one. `docker compose exec caddy cat /etc/caddy/Caddyfile` shows the one in use.
@@ -309,18 +313,25 @@ docker compose up -d --no-build --wait api
 
 ### If Postgres itself no longer starts
 
-Set its volume aside, as a copy, then restore into a new one:
+Once only, set its volume aside, as a copy:
 
 ```sh
+aside="souffle_postgres-aside-$(date -u +%Y%m%d%H%M%S)"
 docker compose down
-docker run --rm -v souffle_postgres-data:/from:ro -v souffle_postgres-aside:/to postgres:17 cp -a /from/. /to/ &&
-  docker volume rm souffle_postgres-data
-./restore.sh /var/backups/souffle/<file>.dump
-docker compose up -d --wait
+docker run --rm -v souffle_postgres-data:/from:ro -v "$aside:/to" postgres:17 cp -a /from/. /to/ &&
+  docker volume rm souffle_postgres-data && echo "set aside as $aside"
 ```
 
-The volume is removed only if the copy succeeded; a full disk stops there. Once the service is checked,
-`docker volume rm souffle_postgres-aside`: it holds personal data.
+The volume is removed only if the copy succeeded; a full disk stops there. The name is dated: run again by mistake, it
+never writes over the first copy. Then restore into a new volume, as many times as it takes (wrong file name, bad dump);
+the server opens only after a restore that worked:
+
+```sh
+./restore.sh /var/backups/souffle/<file>.dump && docker compose up -d --wait
+```
+
+Once the service is checked, `docker volume ls -q -f name=souffle_postgres-aside` gives the copies to remove with
+`docker volume rm`: they hold personal data.
 
 ### On a new VPS
 
