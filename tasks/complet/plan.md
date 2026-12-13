@@ -41,7 +41,7 @@ Services: macos, design
 Sensitive: no
 Structure: `Souffle/App/` (menu), `Souffle/Home/`, `Souffle/DesignSystem/`
 Interfaces: none
-- [ ] Menu: at most seven lines; everything else in the window
+- [x] Menu: at most seven lines; everything else in the window (asked again by Mathis on 2026-12-13: « pourquoi cela n'a pas changé »)
 - [x] Réglages in tabs, one per module
 - [ ] Every screen rendered at the minimum and at a large size, reviewed against the same list, differences fixed
 Verification: `--render-screens` images reviewed; `make test`.

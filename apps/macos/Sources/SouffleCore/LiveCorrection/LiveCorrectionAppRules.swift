@@ -55,7 +55,8 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
         mode(for: bundleID).map(AppChoice.mode) ?? .never
     }
 
-    /// Faux pour les gestionnaires de mots de passe et pour Souffle : jamais lus, aucun choix ne les ouvre.
+    /// Faux pour les gestionnaires de mots de passe, les fenêtres de mot de passe de macOS et Souffle : jamais lus,
+    /// aucun choix ne les ouvre.
     public func canChoose(for bundleID: String?) -> Bool {
         guard let id = bundleID?.lowercased() else { return false }
         return id != Self.souffle && !AppCategory.matches(id, Self.alwaysBlocked)
@@ -74,10 +75,12 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
     /// la prose à corriger.
     private static let souffle = "com.cr0wer35.souffle"
 
-    /// Gestionnaires de mots de passe : jamais lus, quel que soit le réglage.
+    /// Gestionnaires de mots de passe, et fenêtres où macOS demande un mot de passe : jamais lus, quel que soit le
+    /// réglage.
     public static let alwaysBlocked = [
         "com.1password.", "com.agilebits.onepassword", "com.apple.passwords", "com.apple.keychainaccess",
         "com.bitwarden.", "com.dashlane.", "com.lastpass.", "com.callpod.keepermac", "org.keepassxc.",
+        "com.apple.securityagent", "com.apple.loginwindow", "com.apple.localauthentication.",
     ]
 
     /// Terminaux et éditeurs de code : on y tape des commandes et du code, pas de la prose. Activables à la main.

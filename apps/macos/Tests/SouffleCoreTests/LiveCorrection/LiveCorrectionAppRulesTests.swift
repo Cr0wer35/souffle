@@ -29,6 +29,15 @@ struct LiveCorrectionAppRulesTests {
         #expect(!rules.isEnabled(bundleID: "com.apple.Passwords"))
     }
 
+    @Test("The password and unlock windows of macOS are never read nor offered")
+    func systemPrompts() {
+        let rules = LiveCorrectionAppRules()
+        for id in ["com.apple.SecurityAgent", "com.apple.loginwindow", "com.apple.LocalAuthentication.UIAgent"] {
+            #expect(!rules.isEnabled(bundleID: id), "\(id)")
+            #expect(!rules.canChoose(for: id), "\(id)")
+        }
+    }
+
     @Test("Souffle's own fields (meeting titles, searches, dictionary) are never read, even when turned on by hand")
     func ownFields() {
         let rules = LiveCorrectionAppRules(choices: ["com.cr0wer35.souffle": .mode(.discreet)])

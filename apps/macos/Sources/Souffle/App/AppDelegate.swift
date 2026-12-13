@@ -52,13 +52,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return PaletteController(model: model)
     }()
     private lazy var searchHotKey = GlobalHotKey { [weak self] in self?.palette.toggle() }
-    // Correction en direct. Rien n'existe si le réglage est désactivé : ses lignes du menu restent cachées.
+    // Correction en direct. Rien n'existe si le réglage est désactivé : sa ligne du menu reste cachée.
     private var liveCorrection: LiveCorrectionController?
-    private let liveCorrectionStatusItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private var keyObserver: LiveCorrectionKeyObserver?
     private var acceptTap: AcceptKeyTap?
     private var tapStatsTimer: Timer?
-    private let keyTapMenuItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")
     private let liveCorrectionMenu = LiveCorrectionMenu()
     private let liveCorrectionSeparator = NSMenuItem.separator()
     #if LIVE_CORRECTION_PROBE
@@ -167,29 +165,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = LogoImage.menuBarTemplate()
         item.button?.setAccessibilityLabel("Souffle")
 
+        // Sept lignes au plus : le reste est dans la fenêtre. Le Notetaker y ajoute la sienne, sous « Ouvrir Souffle ».
         let menu = NSMenu()
-        menu.addItem(withTitle: Self.holdHint, action: nil, keyEquivalent: "").isEnabled = false
-        menu.addItem(.separator())
         menu.addItem(withTitle: "Ouvrir Souffle", action: #selector(openHome), keyEquivalent: "o").target = self
-        menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
+        menu.addItem(liveCorrectionSeparator)
+        menu.addItem(liveCorrectionMenu.item)
+        menu.addItem(.separator())
         let setup = menu.addItem(withTitle: "Terminer la configuration…", action: #selector(openOnboarding), keyEquivalent: "")
         setup.target = self
         setupItem = setup
-        menu.addItem(liveCorrectionSeparator)
-        liveCorrectionMenu.items.forEach(menu.addItem)
-        menu.addItem(liveCorrectionStatusItem)
-        menu.addItem(keyTapMenuItem)
-        liveCorrectionMenu.controller = { [weak self] in self?.liveCorrection }
-        liveCorrectionMenu.onChange = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
-        updateLiveCorrectionMenu()
-        #if LIVE_CORRECTION_PROBE
-        if let probe { menu.addItem(probe.makeMenuItem()) }
-        #endif
-        menu.addItem(.separator())
+        menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        connectLiveCorrectionMenu()
         menu.delegate = self
         item.menu = menu
         statusItem = item
+    }
+
+    private func connectLiveCorrectionMenu() {
+        liveCorrectionMenu.controller = { [weak self] in self?.liveCorrection }
+        liveCorrectionMenu.onChange = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
+        liveCorrectionMenu.onOpenSettings = { [weak self] in self?.homeWindow.open(.settings(.correction)) }
+        liveCorrectionMenu.isTabOn = { [weak self] in self?.acceptTap != nil }
+        liveCorrectionMenu.onToggleTab = { [weak self] in self?.toggleAcceptTap() }
+        #if LIVE_CORRECTION_PROBE
+        if let probe { liveCorrectionMenu.append(probe.makeMenuItem()) }
+        #endif
+        updateLiveCorrectionMenu()
     }
 
     // MARK: - Réunions (drapeau `notetakerEnabled`)
@@ -214,10 +216,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let store = try SouffleDatabase.meetings()
         meetingStore = store
         return store
-    }
-
-    private static var holdHint: String {
-        "Maintenez \(Preferences.dictationKey.label) pour dicter"
     }
 
     @objc private func openHome() {
@@ -258,7 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !Preferences.liveCorrectionKeyTapDisabled {
             acceptTap = makeAcceptTap()
         }
-        updateLiveCorrectionMenu()
+        acceptTapChanged()
         tapStatsTimer = Timer.scheduledTimer(withTimeInterval: 10, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.logTapStats() }
         }
@@ -285,7 +283,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         probe = nil
         #endif
         showLiveCorrectionStatus(nil)
-        updateLiveCorrectionMenu()
     }
 
     /// Réglages › Correction a changé un réglage : allumer, éteindre, ou relire les modes.
@@ -301,14 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateLiveCorrectionMenu() {
         liveCorrectionMenu.update()
-        let isOn = liveCorrection != nil
-        liveCorrectionStatusItem.isEnabled = false
-        if !isOn { liveCorrectionStatusItem.isHidden = true }
-        keyTapMenuItem.isHidden = !isOn
-        liveCorrectionSeparator.isHidden = !isOn
-        keyTapMenuItem.target = self
-        keyTapMenuItem.action = #selector(toggleAcceptTap)
-        updateKeyTapMenuItem()
+        liveCorrectionSeparator.isHidden = liveCorrection == nil
     }
 
     private func makeAcceptTap(callback: CGEventTapCallBack = AcceptKeyTap.callback) -> AcceptKeyTap {
@@ -337,7 +327,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard !Preferences.liveCorrectionKeyTapDisabled else { return }
         acceptTap?.stop()
         acceptTap = makeAcceptTap(callback: callback)
-        updateKeyTapMenuItem()
+        acceptTapChanged()
     }
     #endif
 
@@ -350,10 +340,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Preferences.liveCorrectionKeyTapDisabled = true
         }
         acceptTap = nil
-        updateKeyTapMenuItem()
+        acceptTapChanged()
     }
 
-    @objc private func toggleAcceptTap() {
+    private func toggleAcceptTap() {
         if let acceptTap {
             acceptTap.stop()
             self.acceptTap = nil
@@ -364,22 +354,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             acceptTap = makeAcceptTap()
             Log.liveCorrection.notice("correction tap re-enabled from the menu")
         }
-        updateKeyTapMenuItem()
+        acceptTapChanged()
     }
 
-    private func updateKeyTapMenuItem() {
-        // Tab coupée, la touche de correction (jamais celle de la dictée) est le seul geste : la ligne la nomme.
-        let gesture = CorrectionGesture.for(dictationKey: Preferences.dictationKey)
-        keyTapMenuItem.title = acceptTap == nil
-            ? "Touche Tab coupée, \(gesture.label) pour corriger — réactiver"
-            : "Couper la touche Tab de la correction en direct"
+    private func acceptTapChanged() {
         liveCorrection?.acceptTap = acceptTap
+        updateLiveCorrectionMenu()
     }
 
     /// Après trois échecs de suite : la clé refusée ou le réseau absent, jusqu'à la prochaine réponse.
     private func showLiveCorrectionStatus(_ status: LiveCorrectionController.Status?) {
-        liveCorrectionStatusItem.title = status?.menuTitle ?? ""
-        liveCorrectionStatusItem.isHidden = status == nil
+        liveCorrectionMenu.status = status
+        updateLiveCorrectionMenu()
     }
 
     /// Comptes seulement, toutes les 10 s tant que le tap existe.
@@ -400,10 +386,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 extension AppDelegate: NSMenuDelegate {
-    /// Relu à chaque ouverture du menu : la touche de dictée a pu changer dans les Réglages, et une fois tout
-    /// réglé, la configuration guidée n'est plus proposée.
+    /// Relu à chaque ouverture du menu : l'app au premier plan a pu changer, et une fois tout réglé, la configuration
+    /// guidée n'est plus proposée.
     func menuNeedsUpdate(_ menu: NSMenu) {
-        menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
         updateLiveCorrectionMenu()
         notetaker?.refreshMenu()

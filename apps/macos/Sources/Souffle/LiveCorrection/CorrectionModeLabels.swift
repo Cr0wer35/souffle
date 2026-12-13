@@ -1,6 +1,6 @@
 import SouffleCore
 
-/// Les mots de l'interface pour les modes de correction (menu, Plume › Correction).
+/// Les mots de l'interface pour les modes de correction (menu, Réglages › Correction).
 extension CorrectionMode {
     var title: String {
         switch self {
@@ -11,12 +11,12 @@ extension CorrectionMode {
         }
     }
 
-    /// Une ligne, vraie : ce que le mode fait.
+    /// Ce que vous voyez, et ce que vous faites.
     func detail(gesture: CorrectionGesture) -> String {
         switch self {
-        case .onDemand: "Rien n’est lu avant \(gesture.label)."
-        case .discreet: "Fautes soulignées, Tab corrige."
-        case .suggestion: "Le paragraphe corrigé près du curseur."
+        case .onDemand: "Rien ne s’affiche. \(gesture.label) corrige le paragraphe."
+        case .discreet: "Les fautes sont soulignées. Tab les corrige."
+        case .suggestion: "Le paragraphe corrigé s’affiche à côté. Tab l’accepte."
         case .automatic: "Fautes sûres corrigées seules, ⌘Z rend votre texte."
         }
     }

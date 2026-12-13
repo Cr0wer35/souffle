@@ -118,7 +118,10 @@ enum Preferences {
     static var liveCorrectionRecentApps: [RecentApp] {
         get {
             guard let data = UserDefaults.standard.data(forKey: "liveCorrectionRecentApps") else { return [] }
-            return (try? JSONDecoder().decode([RecentApp].self, from: data)) ?? []
+            let apps = (try? JSONDecoder().decode([RecentApp].self, from: data)) ?? []
+            // Une app notée avant d'être interdite ne reste pas dans la liste.
+            let rules = LiveCorrectionAppRules()
+            return apps.filter { rules.canChoose(for: $0.bundleID) }
         }
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "liveCorrectionRecentApps") }
     }

@@ -17,7 +17,7 @@ final class Notetaker {
     private let openMeeting: (UUID) -> Void
     private weak var statusButton: NSStatusBarButton?
     private weak var menu: NSMenu?
-    private var menuItems: [NSMenuItem] = []
+    private var menuItem: NSMenuItem?
     private var running = true
 
     /// `openStore` : toujours après `HistoryStore`, qui crée et migre `souffle.db` au lancement.
@@ -45,7 +45,7 @@ final class Notetaker {
 
         panel.follow(recorder)
         watchCalls()
-        addMenuItems()
+        addMenuItem()
         followRecorder()
     }
 
@@ -55,8 +55,8 @@ final class Notetaker {
         running = false
         watcher.stop()
         panel.hide()
-        menuItems.forEach { menu?.removeItem($0) }
-        menuItems = []
+        if let menuItem { menu?.removeItem(menuItem) }
+        menuItem = nil
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
@@ -67,7 +67,7 @@ final class Notetaker {
 
     /// Relu à chaque ouverture du menu.
     func refreshMenu() {
-        menuItems.first?.title = Self.recordTitle(recording: recorder.isRecording)
+        menuItem?.title = Self.recordTitle(recording: recorder.isRecording)
     }
 
     // MARK: - Enregistrement
@@ -117,14 +117,13 @@ final class Notetaker {
 
     // MARK: - Menu et barre des menus
 
-    private func addMenuItems() {
+    private func addMenuItem() {
         guard let menu else { return }
         let item = NSMenuItem(title: Self.recordTitle(recording: false), action: #selector(toggleRecording), keyEquivalent: "")
         item.target = self
-        let separator = NSMenuItem.separator()
-        menu.insertItem(item, at: 2)
-        menu.insertItem(separator, at: 3)
-        menuItems = [item, separator]
+        // Juste sous « Ouvrir Souffle ».
+        menu.insertItem(item, at: 1)
+        menuItem = item
     }
 
     /// Point rouge dans la barre des menus pendant que le son est capté ; l'onglet Réunions sait qu'on enregistre.
