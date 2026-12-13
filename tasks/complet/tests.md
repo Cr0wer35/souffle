@@ -31,7 +31,7 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 | 2.5c | Music on; hold `fn` a little too long, then press an arrow. Ten times, on the speakers then on the AirPods. **Listen before touching anything** | The music is back each time, within a second | |
 | 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | |
 | 2.7 | Same loss, then quit Souffle, AirPods back, launch Souffle | They have sound | |
-| 2.8 | AirPods as microphone and output, dictate | The text is right, the sound comes back. Three times: their profile changes when the microphone opens | |
+| 2.8 | AirPods as microphone and output, dictate. **Listen before touching anything** | The text is right, the sound comes back. Three times: their profile changes when the microphone opens | |
 | 2.9 | Dictate; meanwhile, in a terminal, `pkill -9 -x Souffle`; launch again | The sound comes back at launch | |
 
 ## 3. Live correction (20 min)
