@@ -161,12 +161,12 @@ struct LiveCorrectionMachineTests {
 
     // MARK: suggestion affichée
 
-    @Test("showing × tick → the lease is renewed; after 15 s → hidden")
+    @Test("showing × tick → the lease is renewed; after 15 s the card, which covers the text, hides without a refusal")
     func lease() {
         var machine = Machine()
         _ = Self.showing(&machine)
         #expect(machine.tick(at: 3) == [.arm(untilSeconds: 3.5)])
-        #expect(Self.hidesAndIgnores(machine.tick(at: 17)))
+        #expect(machine.tick(at: 17) == [.hide, .disarm])
     }
 
     @Test("showing × keystroke → hide and disarm; the ignored paragraph is not asked again")
@@ -185,7 +185,7 @@ struct LiveCorrectionMachineTests {
         #expect(Self.hidesAndIgnores(machine.dismissGesture()))
         var other = Machine()
         _ = Self.showing(&other)
-        #expect(Self.hidesAndIgnores(other.focusChanged()))
+        #expect(other.focusChanged() == [.hide, .disarm])
     }
 
     @Test("A dismissed paragraph is not asked again until its text changes")

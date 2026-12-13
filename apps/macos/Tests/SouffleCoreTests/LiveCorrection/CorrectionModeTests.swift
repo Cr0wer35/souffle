@@ -149,24 +149,59 @@ struct CorrectionModeTests {
         #expect(!machine.needsTick)
     }
 
-    @Test("A suggestion seen and left without accepting is ignored: Esc, expiry, typing, click")
+    private static func seen() -> Machine {
+        var machine = shownDiscreet()
+        _ = machine.shown(token: 1, at: 2.1)
+        return machine
+    }
+
+    @Test("Only Esc and typing on refuse a suggestion")
     func ignored() {
-        func seen() -> Machine {
-            var machine = Self.shownDiscreet()
-            _ = machine.shown(token: 1, at: 2.1)
-            return machine
-        }
         func isIgnored(_ actions: [LiveCorrectionMachine.Action]) -> Bool {
             actions.contains { if case .ignored(let suggestion) = $0 { suggestion.token == 1 } else { false } }
         }
-        var esc = seen()
-        #expect(isIgnored(esc.dismissGesture()))
-        var expired = seen()
-        #expect(isIgnored(expired.tick(at: 30)))
-        var typed = seen()
+        var esc = Self.seen()
+        #expect(isIgnored(esc.escape(at: 3)))
+        var typed = Self.seen()
         #expect(isIgnored(typed.keystroke(at: 3)))
-        var clicked = seen()
-        #expect(isIgnored(clicked.focusChanged()))
+    }
+
+    /// Essai en direct du 2026-12-13 : une capture d'écran faisait partir les soulignements pour de bon.
+    @Test("A click, a screenshot, an arrow or another app hides without refusing: the line comes back once typed in")
+    func leftWithoutRefusing() {
+        let leaves: [(inout Machine) -> [LiveCorrectionMachine.Action]] = [
+            { $0.focusChanged() },
+            { $0.keystroke(at: 3, kind: .other) },
+            { $0.plainTab(at: 3, swallowable: false) },
+        ]
+        for leave in leaves {
+            var machine = Self.seen()
+            #expect(leave(&machine) == [.hide, .disarm])
+            #expect(machine.tick(at: 5).isEmpty) // rien ne repart sans frappe
+            _ = machine.keystroke(at: 6)
+            #expect(machine.tick(at: 7) == [.readField(token: 2)])
+            #expect(machine.fieldRead(LiveCorrectionMachineTests.field(), token: 2, at: 7.1)
+                == [.request(token: 2, block: Self.block)])
+        }
+    }
+
+    @Test("A click during the request: the line is asked again once typed in")
+    func clickDuringRequest() {
+        var machine = Machine(mode: .discreet)
+        let token = LiveCorrectionMachineTests.requesting(&machine)
+        #expect(machine.focusChanged() == [.cancelRequest(token: token)])
+        _ = machine.keystroke(at: 6)
+        _ = machine.tick(at: 7)
+        #expect(machine.fieldRead(LiveCorrectionMachineTests.field(), token: token + 1, at: 7.1)
+            == [.request(token: token + 1, block: Self.block)])
+    }
+
+    @Test("The underlines stay until something is done, and ⌘S leaves them acceptable")
+    func underlinesStay() {
+        var machine = Self.seen()
+        #expect(machine.tick(at: 600) == [.arm(untilSeconds: 600.5)])
+        #expect(machine.keystroke(at: 601, kind: .neutral).isEmpty)
+        #expect(machine.acceptGesture(swallowedAt: 602).contains { if case .apply = $0 { true } else { false } })
     }
 
     @Test("Not ignored: dictation or pause starting (suspend), never seen, or accepted")

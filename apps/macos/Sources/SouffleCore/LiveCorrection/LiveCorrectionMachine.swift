@@ -7,7 +7,8 @@ public struct LiveCorrectionMachine: Sendable {
         public var idle: Double = 0.8
         public var minNewWords = 3
         public var requestTimeout: Double = 5
-        public var suggestionLifetime: Double = 15
+        /// La carte couvre du texte : elle s'efface seule. Les soulignements restent.
+        public var cardLifetime: Double = 15
         /// Durée du bail du tap clavier, renouvelé à chaque `tick` tant que la suggestion est affichée.
         public var armLease: Double = 0.5
         /// Mode automatique : le reste n'est souligné qu'une fois le flash des mots corrigés passé.
@@ -53,8 +54,8 @@ public struct LiveCorrectionMachine: Sendable {
         case copyFallback(String)
         /// Le Tab avalé n'a rien accepté : le rendre à l'app.
         case replayAcceptKey
-        /// Une suggestion vue puis laissée sans être acceptée (Échap, expiration, frappe, clic, autre app, autre mode) :
-        /// de quoi apprendre les mots que l'on ne veut pas voir corrigés.
+        /// Une suggestion vue puis refusée (Échap, ou l'on continue à taper) : de quoi apprendre les mots que l'on ne
+        /// veut pas voir corrigés.
         case ignored(Suggestion)
         /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
         /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
@@ -136,12 +137,14 @@ public struct LiveCorrectionMachine: Sendable {
     // MARK: - Événements
 
     /// Toute touche de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`). Toutes
-    /// écartent ce qui est montré ; seule une vraie frappe (`TypingKeyRule`) fait lire la ligne après la pause.
+    /// écartent ce qui est montré, sauf ⌘S ; seule une vraie frappe (`TypingKeyRule`) fait lire la ligne après la pause.
     public mutating func keystroke(at time: Double, kind: TypingKeyRule.Kind = .typing) -> [Action] {
+        // Ni le texte ni le curseur n'ont changé : la suggestion vaut toujours.
+        if case .showing = state, kind == .neutral { return [] }
         lastKeyAt = max(lastKeyAt ?? time, time)
         undoable = nil
         if state == .suspended { return [] }
-        let actions = leave(keyAt: time)
+        let actions = leave(keyAt: time, typed: kind == .typing)
         // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
         state = mode.readsAfterPause && awaitsRead(after: kind) ? .typing : .idle
         return actions
@@ -159,7 +162,7 @@ public struct LiveCorrectionMachine: Sendable {
     public mutating func focusChanged() -> [Action] {
         undoable = nil
         if state == .suspended { return [] }
-        let actions = leave(keyAt: nil)
+        let actions = leave()
         state = .idle
         return actions
     }
@@ -174,12 +177,11 @@ public struct LiveCorrectionMachine: Sendable {
         case .requesting(let token, _, _, let since) where time - since >= timing.requestTimeout:
             state = .idle
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, let shownAt, let onScreen):
-            guard time - shownAt < timing.suggestionLifetime else {
-                settle(suggestion.block.text)
+        case .showing(_, let shownAt, let onScreen):
+            guard mode.showsAfterPlacement || time - shownAt < timing.cardLifetime else {
+                let actions = leave()
                 state = .idle
-                armedUntil = 0
-                return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
+                return actions
             }
             return onScreen ? [arm(at: time)] : []
         case .flashing(let rest, let until) where time >= until:
@@ -248,7 +250,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// L'app au premier plan a un autre mode : ce qui était en cours s'arrête, le nouveau mode s'applique.
     public mutating func setMode(_ mode: CorrectionMode) -> [Action] {
         guard mode != self.mode else { return [] }
-        let actions = state == .suspended ? [] : Self.withoutIgnored(leave(keyAt: nil))
+        let actions = state == .suspended ? [] : leave()
         if state != .suspended { state = .idle }
         self.mode = mode
         return actions
@@ -337,7 +339,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Une dictée commence, ou la pause : ce qui est montré part sans compter comme ignoré.
     public mutating func suspend() -> [Action] {
         undoable = nil
-        let actions = Self.withoutIgnored(leave(keyAt: nil))
+        let actions = leave()
         state = .suspended
         return actions
     }
@@ -365,7 +367,7 @@ public struct LiveCorrectionMachine: Sendable {
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
             self.undoable = nil
-            let actions = Self.withoutIgnored(leave(keyAt: nil))
+            let actions = leave()
             settle(undoable.suggestion.block.text)
             state = .idle
             return actions + caret + [.undoneAlone(undoable.suggestion)]
@@ -425,14 +427,20 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Ce qu'il faut défaire en quittant l'état courant. `keyAt` : instant d'une frappe qui provoque la sortie.
     /// Pendant une application, une frappe annule le collage ; le Tab avalé n'est rendu que si la frappe le précède
-    /// (sinon il passerait après des touches tapées plus tard).
-    private mutating func leave(keyAt: Double?) -> [Action] {
+    /// (sinon il passerait après des touches tapées plus tard). `typed` : on continue à taper, c'est un refus. Tout autre
+    /// départ (clic, flèche, autre app, dictée) n'en est pas un : la ligne sera redemandée dès que l'on y retape.
+    private mutating func leave(keyAt: Double? = nil, typed: Bool = false) -> [Action] {
         switch state {
         case .requesting(let token, _, _, _):
+            if !typed { debounce.forgetLastRequest() }
             return [.cancelRequest(token: token)]
         case .showing(let suggestion, _, let onScreen):
-            settle(suggestion.block.text)
             armedUntil = 0
+            guard typed else {
+                debounce.forgetLastRequest()
+                return [.hide, .disarm]
+            }
+            settle(suggestion.block.text)
             return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
@@ -450,11 +458,6 @@ public struct LiveCorrectionMachine: Sendable {
         guard let swallowedAt else { return [] }
         if let lastKeyAt, lastKeyAt > swallowedAt { return [] }
         return [.replayAcceptKey]
-    }
-
-    /// Pour un départ que l'utilisateur n'a pas décidé (dictée, pause, autre mode) : rien n'est appris.
-    private static func withoutIgnored(_ actions: [Action]) -> [Action] {
-        actions.filter { if case .ignored = $0 { false } else { true } }
     }
 
     private mutating func settle(_ text: String) {

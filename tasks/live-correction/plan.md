@@ -94,6 +94,11 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   letters changed over the whole line (0.7): the words left alone diluted a real rewrite (review "rewrite limit").
   Kept: letters changed over the letters of the changed words only, limit 0.65. Known limits: a translation between
   similar words can pass, a very short phonetic line (« c la vi ») can still be refused.
+- 2026-12-13, every departure counted as a refusal (click, screenshot, arrow, other app, 15 s). Showed live in Notes: a
+  screenshot hid the underlines for good, and two such departures would have silenced « a » and « les ». Now (Mathis)
+  only Esc and typing on refuse. Any other departure hides, teaches nothing, and the line is asked again once a key is
+  typed in it. The underlines stay until something moves (also another Space); the card still hides after 15 s, since
+  it covers text. ⌘S changes neither text nor cursor and leaves the suggestion shown.
 - 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
   baseline after a dictation covered one block: moving to another dictated line sent it. Now only real typing starts a
   read (`TypingKeyRule`), and the first read after a dictation sets every line of the window aside until something is
@@ -143,7 +148,7 @@ and absolute in the field.
 
 `LiveCorrectionMachine` (one machine for debounce, request, suggestion and accept, so the states cannot
 disagree):
-- `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5 }`. Instants are seconds since boot.
+- `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; cardLifetime = 15; armLease = 0.5 }`. Instants are seconds since boot.
 - States: `idle`, `typing` (the pause is measured from the machine's single `lastKeyAt`), `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
 - `struct Suggestion { token: UInt64; block: TextBlock; corrected: String; diff: CorrectionDiff; cursorUTF16: Int }`.
 - Events, each `-> [Action]` (an instant only where the rule uses it): `keystroke(at:)` (any key but plain Tab), `focusChanged()`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:)`, `acceptGesture(swallowedAt: Double?)` (nil for the passive gesture), `plainTab(at:swallowable:)`, `escape(at:)`, `dismissGesture()`, `applyFinished(token:, outcome: ApplyOutcome)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.

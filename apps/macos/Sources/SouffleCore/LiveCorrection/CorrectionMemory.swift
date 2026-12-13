@@ -20,7 +20,7 @@ public struct CorrectionMemory: Equatable, Sendable, Codable {
         self.entries = entries
     }
 
-    /// Une suggestion vue puis laissée : chacun de ses mots compte une fois, et devient le plus récent.
+    /// Une suggestion vue puis refusée : chacun de ses mots compte une fois, et devient le plus récent.
     public mutating func ignored(_ spans: [CorrectionSpan]) {
         var seen = Set<String>()
         for key in spans.map({ Self.key($0.from) }) where !key.isEmpty && seen.insert(key).inserted {

@@ -14,6 +14,7 @@ struct TypingDebounce: Sendable {
     private static let maxFields = 32
     private let minNewWords: Int
     private var baselines: [FieldKey: Baseline] = [:]
+    private var lastRequested: FieldKey?
     private var nextReadIsBaseline = false
     /// Les lignes du champ à la première lecture après une dictée : telles quelles, elles ne sont pas demandées. En
     /// mémoire seulement. Limite : si cette lecture s'est faite dans un autre champ, ou loin de la ligne, une touche
@@ -28,6 +29,13 @@ struct TypingDebounce: Sendable {
     /// dictée seule ne déclenche pas de requête ; une ligne dictée part en entier si l'on y tape ensuite).
     mutating func takeNextReadAsBaseline() {
         nextReadIsBaseline = true
+    }
+
+    /// La correction de la dernière ligne demandée n'a été ni vue jusqu'au bout ni refusée : elle compte de nouveau
+    /// depuis zéro, une seule frappe suffira.
+    mutating func forgetLastRequest() {
+        if let lastRequested { baselines[lastRequested] = nil }
+        lastRequested = nil
     }
 
     /// Au moins `minNewWords` mots nouveaux, ou une phrase terminée juste avant le curseur après au moins un mot.
@@ -51,7 +59,10 @@ struct TypingDebounce: Sendable {
             return false
         }
         let ready = newWords >= minNewWords || (newWords >= 1 && field.endsSentenceBeforeCursor)
-        if ready { remember(current, for: key) }
+        if ready {
+            remember(current, for: key)
+            lastRequested = key
+        }
         return ready
     }
 

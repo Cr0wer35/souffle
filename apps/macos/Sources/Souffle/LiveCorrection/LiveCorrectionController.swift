@@ -136,7 +136,7 @@ final class LiveCorrectionController {
     private var showingToken: UInt64?
     private var underlined: Underlined?
     private var tickTimer: Timer?
-    private var activationObserver: NSObjectProtocol?
+    private var workspaceObservers: [NSObjectProtocol] = []
     private var request: Request?
     private var anchor: Anchor?
     private var failuresInARow = 0
@@ -157,21 +157,26 @@ final class LiveCorrectionController {
     }
 
     func start() {
-        guard activationObserver == nil else { return }
-        activationObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
-        ) { [weak self] notification in
-            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-            MainActor.assumeIsolated { self?.appActivated(app) }
-        }
+        guard workspaceObservers.isEmpty else { return }
+        let center = NSWorkspace.shared.notificationCenter
+        workspaceObservers = [
+            center.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] notification in
+                let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                MainActor.assumeIsolated { self?.appActivated(app) }
+            },
+            // Les soulignements restent tant que rien ne bouge : un autre bureau, au trackpad, ne doit pas les garder.
+            center.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.focusMoved() }
+            },
+        ]
         appActivated(NSWorkspace.shared.frontmostApplication)
         if let until = Preferences.liveCorrectionPausedUntil, until > Date() { pause(until: until) }
     }
 
     /// Tout s'arrête : plus de demande, plus de suggestion, plus de minuterie (la machine suspendue n'en veut plus).
     func stop() {
-        if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver) }
-        activationObserver = nil
+        workspaceObservers.forEach(NSWorkspace.shared.notificationCenter.removeObserver)
+        workspaceObservers = []
         pauseTimer?.invalidate()
         pauseTimer = nil
         execute(machine.suspend())
@@ -621,7 +626,7 @@ final class LiveCorrectionController {
 
     // MARK: - Ce qui s'apprend
 
-    /// Une suggestion vue puis laissée. Si son app ne fait plus qu'ignorer, elle passe « Sur demande », et Souffle le
+    /// Une suggestion vue puis refusée. Si son app ne fait plus qu'ignorer, elle passe « Sur demande », et Souffle le
     /// dit une fois, près du curseur.
     private func ignored(_ suggestion: LiveCorrectionMachine.Suggestion) {
         let bundleID = anchor?.token == suggestion.token ? anchor?.bundleID : nil

@@ -85,7 +85,7 @@ struct ApplyCancelTests {
     func tabBeforeAccept() {
         var machine = Machine()
         _ = LiveCorrectionMachineTests.showing(&machine)
-        #expect(LiveCorrectionMachineTests.hidesAndIgnores(machine.plainTab(at: 2.2, swallowable: false)))
+        #expect(machine.plainTab(at: 2.2, swallowable: false) == [.hide, .disarm])
         #expect(machine.acceptGesture(swallowedAt: 3) == [.replayAcceptKey])
         #expect(machine.acceptGesture(swallowedAt: nil).isEmpty)
     }

@@ -17,7 +17,7 @@ final class CorrectionHabits {
         return reply.map { CorrectionFilter.apply($0, to: block, dictionary: untouched, memory: memory) }
     }
 
-    /// Une suggestion vue puis laissée. Vrai si son app doit maintenant passer « Sur demande » (une fois par app).
+    /// Une suggestion vue puis refusée. Vrai si son app doit maintenant passer « Sur demande » (une fois par app).
     func ignored(_ suggestion: LiveCorrectionMachine.Suggestion, in bundleID: String?, at time: Double) -> Bool {
         var memory = learned.memory
         memory.ignored(CorrectionSpan.spans(of: suggestion))
