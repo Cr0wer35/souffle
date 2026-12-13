@@ -236,3 +236,36 @@ The critical is closed. Two dictated lines then arrows: nothing is read. Dictate
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (shortcuts end the wait)
+
+Reviewer: s:reviewer (Opus), `git diff ff544f9..3df1955` only. No test suite run. The same key sequences were replayed on the real `LiveCorrectionMachine` and `TypingKeyRule`, compiled in the scratchpad at ff544f9 ("old") and 3df1955 ("new").
+
+The major is closed. No read starts in any of the three scenarios, which old all sent:
+- Return, then ⌘V at once with a copied line.
+- A letter, then ⌃N or ⌃P. The same holds for ⇧⌘V, ⌘Z, ⇧⌘Z and ⇧⌘S.
+- A dictation pasted into another field after Return.
+
+⌘V then ⌘S, or Return, ⌘V, Esc, ⌘S: no read either, so ⌘S and Esc never restart a wait that a paste ended. ⌘V while the field is being read: the result is dropped.
+
+Normal typing is still offered: type and pause; type, ⌘S, pause; type, Esc, pause; Return, next line, pause; typing again after a ⌘V.
+
+### FINDINGS
+
+- [minor] `docs/architecture.md:53`: « only once something is typed in it » leaves out « Sur demande », where the gesture sends the line of the cursor with nothing typed. `PrivacyPane.swift:33` says it (« ou quand vous le demandez »). Wording only.
+
+### CHECKED, NO DEFECT
+- `TypingKeyRule.kind`: only ⌘ with « s » and no other modifier is `neutral`. Caps Lock does not count. On a layout where the key gives another letter, ⌘S ends the wait: a suggestion lost, nothing sent.
+- No caller left on the removed `navigation` and `shortcut` kinds.
+- Tests: `afterTyping` now goes from a pending wait through the real rule for an arrow, ⌘V, ⌘Z and ⌃N, which closes the gap named in the last review. No expectation weakened.
+- Earlier minors: the 3-word minimum and the `TypingDebounce` comment are corrected; the two costs are written in `plan.md`.
+
+### UNVERIFIED
+- Live behaviour in Notes, and key characters from a real Japanese or Chinese input method, as in the last review.
+
+### ALREADY SEEN
+- `trap-dictation-baseline-one-block`: closed for shortcuts too.
+
+Max severity: minor
+VERDICT: ship: yes
+Ship allowed: yes

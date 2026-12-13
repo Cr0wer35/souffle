@@ -50,6 +50,6 @@ at once. Plan and decisions: `tasks/live-correction/plan.md`.
 | Overlay and card | `LiveCorrection/Underline/`, `LiveCorrection/Suggestion/` | Click-through, never-key panels above the field: dotted underlines, the one-second flash, the light card; only the hover card takes the mouse, for its right click |
 | Applying | `LiveCorrection/CorrectionInserter`, `Insertion/PasteInserter` | Re-read, check the line is unchanged, select the span from the first to the last change, paste, put the cursor back |
 
-Privacy: the line around the cursor (between two line breaks, never more) goes to Anthropic, only once something is typed in it, after a typing pause, through the app's `AnthropicClient`.
+Privacy: the line around the cursor (between two line breaks, never more) goes to Anthropic once something is typed in it and typing pauses, or when the correction key asks for it (« Sur demande »), through the app's `AnthropicClient`.
 Logs carry counts, durations, outcomes and bundle IDs, never text. The words learnt stay in this Mac's preferences.
 
