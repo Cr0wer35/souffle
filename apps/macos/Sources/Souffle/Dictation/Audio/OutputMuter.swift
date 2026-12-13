@@ -3,11 +3,14 @@ import SouffleCore
 
 /// Coupe le son du Mac pendant une dictée, puis le rend comme il était (`OutputMuteKeeper`).
 /// Core Audio peut répondre lentement (casque Bluetooth) : tout passe par une file à part, dans l'ordre des appels.
-/// `@unchecked Sendable` : `keeper` n'est touché que sur cette file.
+/// `@unchecked Sendable` : l'état (`keeper`, les essais) n'est touché que sur cette file.
 final class OutputMuter: @unchecked Sendable {
     private static let recordsKey = "outputCutsWhileDictating"
     private static let retryDelay: DispatchTimeInterval = .milliseconds(500)
     private static let maxRetries = 10
+    /// Un casque qui revient s'annonce plusieurs fois, peut-être avant d'avoir retrouvé son réglage muet : on le laisse
+    /// s'installer avant de le lire.
+    private static let settleDelay: DispatchTimeInterval = .seconds(1)
     /// Une sortie bloquée ne retient pas la fermeture de l'app : le prochain lancement rendra le son.
     private static let quitBudget: DispatchTimeInterval = .seconds(1)
 
@@ -15,9 +18,12 @@ final class OutputMuter: @unchecked Sendable {
     private var keeper = OutputMuteKeeper(outputs: SystemOutputs(), saved: OutputMuter.savedRecords, now: Date(),
                                           save: { OutputMuter.savedRecords = $0 })
 
+    private var retriesLeft = maxRetries
+    private var isGiveBackScheduled = false
+
     /// Au lancement : rend ce qu'un arrêt brutal a laissé coupé, et guette le retour des sorties débranchées.
     func start() {
-        SystemOutputs.onDevicesChanged(queue: queue) { [weak self] in self?.giveBackPending() }
+        SystemOutputs.onDevicesChanged(queue: queue) { [weak self] in self?.devicesChanged() }
         queue.async { self.giveBackPending() }
     }
 
@@ -35,6 +41,7 @@ final class OutputMuter: @unchecked Sendable {
     func restore() {
         queue.async {
             self.keeper.dictationEnded()
+            self.retriesLeft = Self.maxRetries
             self.retryIfNeeded()
         }
     }
@@ -51,18 +58,35 @@ final class OutputMuter: @unchecked Sendable {
         }
     }
 
-    private func giveBackPending(retriesLeft: Int = maxRetries) {
-        keeper.giveBackPending()
-        retryIfNeeded(retriesLeft: retriesLeft)
+    private func devicesChanged() {
+        guard !keeper.records.isEmpty else { return }
+        retriesLeft = Self.maxRetries
+        scheduleGiveBack(after: Self.settleDelay)
     }
 
-    private func retryIfNeeded(retriesLeft: Int = maxRetries) {
+    private func giveBackPending() {
+        keeper.giveBackPending()
+        retryIfNeeded()
+    }
+
+    private func retryIfNeeded() {
         guard keeper.needsRetry else { return }
         guard retriesLeft > 0 else {
             Log.audio.error("Output could not be turned back on")
             return
         }
-        queue.asyncAfter(deadline: .now() + Self.retryDelay) { self.giveBackPending(retriesLeft: retriesLeft - 1) }
+        retriesLeft -= 1
+        scheduleGiveBack(after: Self.retryDelay)
+    }
+
+    /// Un seul essai en attente : plusieurs retarderaient la coupure suivante, qui passe par la même file.
+    private func scheduleGiveBack(after delay: DispatchTimeInterval) {
+        guard !isGiveBackScheduled else { return }
+        isGiveBackScheduled = true
+        queue.asyncAfter(deadline: .now() + delay) {
+            self.isGiveBackScheduled = false
+            self.giveBackPending()
+        }
     }
 
     /// Dans les réglages, pas seulement en mémoire : ils survivent à un arrêt brutal.

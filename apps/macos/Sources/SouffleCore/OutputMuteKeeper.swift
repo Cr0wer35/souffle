@@ -16,6 +16,8 @@ public struct OutputCutRecord: Codable, Equatable, Sendable {
     public let deviceUID: String
     public let cut: OutputCut
     public let date: Date
+    /// Débranchée avant d'avoir été rendue : personne n'a pu changer son son depuis, la note vaut jusqu'à son retour.
+    public fileprivate(set) var isUnplugged = false
 }
 
 /// Coupe la sortie pendant une dictée et la rend après, quoi qu'il arrive entre-temps. Une note par sortie : elle est
@@ -37,7 +39,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     public init(outputs: Outputs, saved: [OutputCutRecord], now: Date, save: @escaping ([OutputCutRecord]) -> Void) {
         self.outputs = outputs
         self.save = save
-        records = saved.filter { (0..<Self.crashLimit).contains(now.timeIntervalSince($0.date)) }
+        records = saved.filter { $0.isUnplugged || (0..<Self.crashLimit).contains(now.timeIntervalSince($0.date)) }
         if records != saved { save(records) }
     }
 
@@ -70,8 +72,10 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     public mutating func giveBackPending() {
         guard !isDictating else { return }
         for record in records {
-            // Débranchée : elle reste notée, et sera rendue à son retour.
-            guard let controls = outputs.controls(of: record.deviceUID) else { continue }
+            guard let controls = outputs.controls(of: record.deviceUID) else {
+                noteUnplugged(record)
+                continue
+            }
             switch OutputMuteRule.giveBack(record.cut, now: controls) {
             case .leave: forget(record.deviceUID)
             case .giveBack: if undo(record) { forget(record.deviceUID) }
@@ -83,6 +87,13 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     /// Une sortie branchée n'a pas répondu : à réessayer bientôt.
     public var needsRetry: Bool {
         !isDictating && records.contains { outputs.controls(of: $0.deviceUID) != nil }
+    }
+
+    /// Elle sera rendue à son retour, même après un redémarrage.
+    private mutating func noteUnplugged(_ record: OutputCutRecord) {
+        guard !record.isUnplugged, let index = records.firstIndex(of: record) else { return }
+        records[index].isUnplugged = true
+        save(records)
     }
 
     private mutating func forget(_ uid: String) {

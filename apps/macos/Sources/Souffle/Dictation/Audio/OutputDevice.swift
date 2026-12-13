@@ -106,6 +106,9 @@ struct SystemOutputs: AudioOutputs {
     static func onDevicesChanged(queue: DispatchQueue, _ handler: @escaping @Sendable () -> Void) {
         var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
                                                  mElement: kAudioObjectPropertyElementMain)
-        AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, queue) { _, _ in handler() }
+        let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, queue) { _, _ in
+            handler()
+        }
+        if status != noErr { Log.audio.error("Device changes not watched: \(status, privacy: .public)") }
     }
 }

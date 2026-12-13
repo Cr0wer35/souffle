@@ -150,6 +150,22 @@ struct OutputMuteKeeperTests {
         #expect(outputs.saved.isEmpty)
     }
 
+    /// Relecture du 2026-12-13 : le soir, les AirPods se coupent pendant une dictée, puis le Mac s'éteint.
+    @Test("Headphones still away when Souffle quits get their sound back the next day")
+    func lostUntilTheNextDay() {
+        outputs.current = "airpods"
+        var evening = keeper()
+        _ = evening.dictationStarted(at: start)
+        outputs.unplugged = ["airpods"]
+        evening.dictationEnded()
+        var morning = keeper(after: 14 * 3600)
+        morning.giveBackPending()
+        outputs.unplugged = []
+        morning.giveBackPending()
+        #expect(outputs.isMuted("airpods") == false)
+        #expect(outputs.saved.isEmpty)
+    }
+
     @Test("A refused cut leaves no note")
     func refusedCut() {
         outputs.refusesWrites = true

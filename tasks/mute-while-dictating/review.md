@@ -51,3 +51,52 @@ Also sound: UID ownership (`takeRetainedValue` matches the header, which makes t
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Re-review of 2026-12-13 (fix commit 63331c2)
+
+Repos: macos (`apps/macos`) · Diff: `git -C /Users/mfumel/perso/souffle/.worktrees/mute-while-dictating diff b1b5649..63331c2`, no uncommitted file · Reviewer: Opus 5.5
+
+The two scenarios of the critical, the major and both minors above are closed. One new path to the same outcome as the first critical remains. The real `OutputMuter`, `OutputMuteKeeper` and `OutputMuteRule` were replayed against simulated devices:
+
+| Scenario | Result |
+|---|---|
+| Output lost while speaking, dictation on the speakers, output back | both have sound, no record left |
+| Output lost, back, muted later by the user, then a dictation | still muted: the user's choice stays |
+| Output back during a dictation on the speakers | silent until the end, then both come back |
+| One failed read, one refused write at the end | sound back at the next try, 0.5 s later |
+| New dictation while a retry is pending | the retry does nothing, the sound stays cut, then comes back at the end |
+| Six device events on a connected output that never answers | six parallel retry chains, 132 reads in 5 s off the main thread, no write, then nothing; the next device event gives the sound back |
+| Quit with a blocked output | waits 1.00 s, the record stays |
+| Saved data unreadable | ignored, the next dictation works |
+
+### critical
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:40`: the one-hour limit is meant for a crash (comment at line 28), but it applies to every saved record, including one kept on purpose for an output that is still unplugged when Souffle quits normally.
+  Failure scenario: in the evening the AirPods drop during a dictation and go back in their case. The user quits Souffle or shuts the Mac down. The next morning Souffle starts, finds a record 14 hours old and deletes it. The AirPods connect, still muted, and no later dictation turns them on. The user has to do it by hand.
+  Checked in: replayed on the real code with the record aged by 14 hours (muted for good), and by 10 minutes (sound back).
+  Direction: keep the limit for an output that was connected when last seen, since only there could the user have unmuted then muted again; for an output that was absent, keep the record until it returns. Saving « absent » with the record at the end of the dictation is enough. Add the case to `OutputMuteKeeperTests`.
+  Rated like the first critical because the outcome is the same: headphones lost while speaking stay muted for good, without a word. The first review asked for this limit without separating the two kinds of record.
+
+### major
+- none
+
+### minor
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputDevice.swift:109`: the status of `AudioObjectAddPropertyListenerBlock` is ignored. If it fails, an output that returns stays muted until the end of the next dictation, and nothing says why.
+  Direction: log the error.
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:56-65`: each device event and each end of a dictation starts its own chain of ten retries, and they add up on the queue that also cuts the sound.
+  Failure scenario: a Bluetooth output reconnects, sends several device events and answers slowly. The next dictation waits behind the pending reads, and the music plays over its first words. Simulated with 0.2 s per read: cut after 0.21 s with no chain, 0.42 s with one, 2.08 s with six.
+  Direction: one pending retry at a time (cancel the previous work item).
+
+### Looked at, not findings
+- Records that cannot be read or encoded are dropped without a log (`OutputMuter.swift:68-74`): no input reaches it today (the app writes its own format, and only a non-finite volume fails to encode). It will matter if the record's format changes, so the « absent » mark must be optional when decoding.
+- `needsRetry`: a few reads per record, always on the muter's queue, none when there is no record.
+
+### UNVERIFIED
+- A real headset coming back: whether macOS announces it before its saved mute is applied. If the first read says « not muted », the record is cleared (`.leave`) and the headset then stays muted; replayed with a simulated device, not observed. The live check « AirPods unplugged during a dictation, then back » settles it, provided the sound of the AirPods is checked before any other action. If it fails: after a device event, confirm « not muted » with a second read before clearing the record.
+- AirPods as microphone and output: whether their mute control disappears, or is kept separately, when the microphone opens and closes. A control that is briefly missing is now covered by the retries.
+- The live checks of the plan: no result recorded yet. Still missing from the list: quit and relaunch with the output absent (the critical above), and an output with volume but no mute.
+- Left/right balance after a volume of 0 on outputs with one volume per channel: needs a write.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
