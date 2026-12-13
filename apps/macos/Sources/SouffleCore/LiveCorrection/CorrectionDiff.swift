@@ -65,19 +65,24 @@ public struct CorrectionDiff: Equatable, Sendable {
         let originalWords = old.filter(\.isWord).count
         let manyWords = Double(max(removed, added)) > Self.maxChangedWords * Double(max(1, originalWords))
         // Compté seulement si les mots dépassent : le calcul est quadratique.
-        isRewrite = manyWords && Double(Self.changedLetters(changes, in: original)) > Self.maxChangedLetters * Double(original.count)
+        isRewrite = manyWords && Self.changedLetters(changes, in: original) > Self.maxChangedLetters
     }
 
     private static let maxChangedWords = 0.5
-    /// Mesuré le 2026-12-13 : des lignes très fautives corrigées changent au plus 0,54 de leurs lettres, des lignes
-    /// réécrites au moins 0,89.
-    private static let maxChangedLetters = 0.7
+    /// Choisi sur des paires écrites à la main (relecture du 2026-12-13) : les corrections restent à 0,60 au plus. Des
+    /// traductions entre mots qui se ressemblent passent dessous : aucun compte de lettres ne les sépare des fautes.
+    private static let maxChangedLetters = 0.65
 
-    private static func changedLetters(_ changes: [TextEdit], in original: String) -> Int {
+    /// Part des lettres changées dans les seuls mots touchés, de 0 à 1 : ceux qui restent n'excusent pas une réécriture.
+    private static func changedLetters(_ changes: [TextEdit], in original: String) -> Double {
         let text = original as NSString
-        return changes.reduce(0) { total, change in
-            total + editDistance(Array(text.substring(with: NSRange(change.utf16Range))), Array(change.replacement))
+        var changed = 0, total = 0
+        for change in changes {
+            let old = Array(text.substring(with: NSRange(change.utf16Range))), new = Array(change.replacement)
+            changed += editDistance(old, new)
+            total += max(old.count, new.count)
         }
+        return Double(changed) / Double(max(1, total))
     }
 
     /// Distance de Levenshtein : lettres à ajouter, retirer ou remplacer pour passer de l'un à l'autre.

@@ -269,3 +269,38 @@ Normal typing is still offered: type and pause; type, ⌘S, pause; type, Esc, pa
 Max severity: minor
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (rewrite limit)
+
+Reviewer: s:reviewer (Opus), `git diff d0b9343..3c68319` only. No test suite run. `SouffleCore/LiveCorrection` at 3c68319 was compiled in the scratchpad and run on 45 pairs written for this review: 19 corrections, 26 rewrites. The reply of each pair is hand-written, not a model's.
+
+The reported case is fixed: « les enfant sont aller a la plage » is offered, and « Sur demande » pastes it. Of the 18 corrections over the word limit, 10 are now offered; all 18 were refused before.
+
+### FINDINGS
+
+- [major] `CorrectionDiff.swift:68`: real rewrites that the word limit refused now pass, because the changed letters are divided by the letters of the whole line, unchanged words included. Of the 18 rewrites over the word limit, 12 now pass. Examples (changed letters / line):
+  - 0.53: « Bonjour Claire, le devis est prêt depuis hier, je te le balance ce soir et on voit ça après » → « …vous le recevrez dans la soirée afin d'en discuter ensuite ». The longer the part left alone, the more the rest can be rewritten.
+  - 0.43: « je suis content de ton message » → « I am content with your message »; 0.24: « le projet est important pour la direction » → « the project is important for the direction ».
+  - 0.61: « le chat mange la souris » → « la souris mange le chat »; 0.69: « j'ai pas le temps de faire ça » → « je n'ai pas le temps de m'en occuper »; 0.48: « tu peux me dire si tu viens » → « vous pouvez me dire si vous venez ».
+  - Failure scenario: the model ignores the prompt and answers with one of these. In « Sur demande » the line is pasted with no preview. Replayed on the machine for the first, second, fourth and fifth pairs: all four are pasted.
+  - Why major and not critical: the model has to disobey the prompt, the words flash and ⌘Z gives the text back, nothing is lost. Rewrites of half the words or fewer already passed before (« on se capte » → « on se retrouve »).
+  - Direction, not a fix: divide by the letters of the changed words only (for each change, the longer of the two sides). On the same pairs, with a limit of 0.65, 8 of the 12 rewrites are refused again, the 10 corrections stay offered (0.60 at most), and two more come back (« g pa fin », « bjr jesper ke vs alé bi1 »). The 4 left are translations between words that look alike (0.37 to 0.60): no letter count separates them from typos.
+- [minor] `plan.md:91-94`, `CorrectionDiff.swift:72-74`: « the rewrites tried start at 0.89 » holds for the five pairs of the test only. Here they start at 0.24, and corrections go above 0.54 (« esque tu vien » 0.69, a pair of the test itself; « jspr ke tu va bi1 » 0.59). There is no gap around 0.7. `CorrectionDiffTests.rewrites` has no partial rewrite of a long line and no translation with similar words.
+- [minor] `CorrectionDiff.swift:68`: very short or phonetic lines are still refused: « ou est tu » → « Où es-tu ? » (1.22), « c la vi » → « C'est la vie » (0.86), « ta vu sa » → « Tu as vu ça » (0.75). Safe side, same as before.
+- [minor] `plan.md:134,151`: still name `changedWordRatio` and `maxRewriteRatio`, both removed.
+
+### CHECKED, NO DEFECT
+- Cost, release build, whole `CorrectionDiff` on the main thread: 2 ms for 200 words all changed, since the spaces split the line into word-sized changes. 17 ms if the reply has no common space (one change of 1,900 characters). 140 ms for a single 3,900-character word, which a five-second request cannot realistically return.
+- `CorrectionFilter`: a rewrite still goes through untouched and the machine refuses it. Keeping only part of the changes never turned a non-rewrite into a rewrite (632 subsets of 8 pairs).
+- `CorrectionAutomatic`: never read the ratio. Lines over the word limit now reach it, and only the sure changes are pasted alone (« tres » → « très » replayed, « a » and « beau » left for the underlines).
+- Tests: the old rewrite pair is kept, and `CorrectionFilterTests` still uses a pair that counts as a rewrite. `fixedBody` takes a capital so that the live case crosses the word limit: stricter, not weaker.
+
+### UNVERIFIED
+- How often the model really answers with a rewrite or a translation. Needs live requests.
+
+### ALREADY SEEN
+- None.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
