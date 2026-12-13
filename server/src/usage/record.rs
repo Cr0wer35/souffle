@@ -49,24 +49,28 @@ impl Status {
     }
 }
 
-/// A transcription token handed out (or refused, then without `seconds_allowed`). Its id is the `token_id` the app
-/// reports against.
+/// A transcription token handed out (or refused, then without `seconds_allowed`), under the id the app chose: it
+/// reports against it even when the answer never reached it. `false` when that id already names a row, left as is.
 pub async fn transcription_token(
     conn: &mut PgConnection,
+    id: Uuid,
     account_id: Uuid,
     stream: Stream,
     seconds_allowed: Option<i32>,
     status: Status,
-) -> Result<Uuid, sqlx::Error> {
-    sqlx::query_scalar!(
-        "INSERT INTO usage_events (account_id, kind, seconds_allowed, status) VALUES ($1, $2, $3, $4) RETURNING id",
+) -> Result<bool, sqlx::Error> {
+    let inserted = sqlx::query!(
+        "INSERT INTO usage_events (id, account_id, kind, seconds_allowed, status) VALUES ($1, $2, $3, $4, $5)
+         ON CONFLICT (id) DO NOTHING",
+        id,
         account_id,
         stream.as_str(),
         seconds_allowed,
         status.as_str()
     )
-    .fetch_one(conn)
-    .await
+    .execute(conn)
+    .await?;
+    Ok(inserted.rows_affected() == 1)
 }
 
 /// A token reserved, then refused by the provider: it stops counting.

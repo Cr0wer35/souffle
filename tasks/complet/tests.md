@@ -84,7 +84,19 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.13 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
 
 ## 6. Account and dictation without keys
-Written when that part is merged. Needs provider accounts for the live part.
+With Claude beside you: needs a local server with the two provider keys, then
+`defaults write com.cr0wer35.souffle serverURL http://localhost:18080` (after: `defaults delete com.cr0wer35.souffle
+serverURL`), and your own keys removed from the app. The account must be a `trial`: `friend` has no limit and hides 6.4.
+
+| # | Do | Expect | Result |
+|---|---|---|---|
+| 6.1 | Sign in with the link of the e-mail, dictate ten times | the text is pasted, as fast as with keys | |
+| 6.2 | Dictate, cancel while speaking (fn+Suppr), dictate again | nothing pasted, then a normal dictation | |
+| 6.3 | Stop the server, press fn and speak | « Serveur Souffle injoignable » in under 3 s, before you release | |
+| 6.4 | Start a meeting, plug in the AirPods, then pause and resume at once | the recording goes on, no « Limite du jour » | |
+| 6.5 | Stop the meeting, start another within 4 s | it records | |
+| 6.6 | Claude sets the text budget to 0, dictate | the text is pasted as spoken, « Collé tel quel : limite du jour atteinte » | |
+| 6.7 | Claude ends the trial, press fn | « Essai terminé » while you hold the key | |
 
 ## 7. After
 - Quit the test app, launch the usual one.

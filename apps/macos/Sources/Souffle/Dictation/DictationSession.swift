@@ -24,7 +24,7 @@ struct DictationSession {
 
         var message: String {
             switch self {
-            case .notSignedIn: SouffleServer.isAvailable ? SouffleAPIError.signedOut.pillMessage : "Ajoutez vos clés API"
+            case .notSignedIn: SouffleServer.signInMessage
             case .microphoneDenied: "Autorisez le micro"
             case .secureInput: "Champ protégé : dictée désactivée"
             case .microphoneUnavailable: "Micro indisponible"

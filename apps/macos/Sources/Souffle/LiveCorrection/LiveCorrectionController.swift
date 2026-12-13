@@ -16,11 +16,16 @@ final class LiveCorrectionController {
         /// Le compte Souffle ne permet plus de corriger : session finie, essai terminé, limite du jour.
         case refused(SouffleAPIError)
 
+        private static func title(_ reason: String) -> String {
+            "Correction en direct\u{00A0}: \(reason.prefix(1).lowercased() + reason.dropFirst())"
+        }
+
         var menuTitle: String {
             switch self {
             case .keyRefused: "Correction en direct\u{00A0}: clé refusée"
             case .offline: "Correction en direct\u{00A0}: hors ligne"
-            case .refused(let error): "Correction en direct\u{00A0}: \(error.pillMessage.prefix(1).lowercased() + error.pillMessage.dropFirst())"
+            case .refused(let error):
+                Self.title(error == .signedOut ? SouffleServer.signInMessage : error.pillMessage)
             }
         }
     }

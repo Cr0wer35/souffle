@@ -3,8 +3,11 @@ import Foundation
 /// `POST /v1/transcription/token` : demande un jeton à usage unique pour ouvrir un socket chez ElevenLabs.
 public struct TranscriptionTokenRequest: Encodable, Equatable, Sendable {
     public let purpose: String
+    /// Choisi par l'app : une réponse perdue en route laisse un jeton qu'elle peut quand même déclarer.
+    public let tokenId: UUID
 
-    public init(purpose: ElevenLabsRequest.Purpose) {
+    public init(purpose: ElevenLabsRequest.Purpose, tokenId: UUID) {
+        self.tokenId = tokenId
         self.purpose = switch purpose {
         case .dictation: "dictation"
         case .meeting(.microphone): "meeting_mic"

@@ -28,7 +28,7 @@ enum PlumeSection: CaseIterable, PageSection {
     private var summary: String {
         switch self {
         case .words:
-            "Noms propres, marques, jargon : Souffle les écrit exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude ; la liste reste sur ce Mac."
+            "Noms propres, marques, jargon : Souffle les écrit exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus avec vos propres clés) et à Claude ; la liste reste sur ce Mac."
         case .shortcuts:
             "Dites « mon LinkedIn » : Souffle colle l’adresse complète. Pour un e-mail, une signature, un prompt que vous tapez souvent."
         case .tone:

@@ -62,7 +62,7 @@ struct AdvancedSettings: View {
             Button("Retirer mes clés", role: .destructive, action: keys.remove)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("\(model.offersAccount ? "Souffle utilisera votre compte Souffle." : "Vous ne pourrez plus dicter tant que vous n’en aurez pas remis.") Vos clés restent valables chez ElevenLabs et Anthropic.")
+            Text("\(model.offersAccount ? "Souffle passera par votre compte Souffle, s’il est connecté." : "Vous ne pourrez plus dicter tant que vous n’en aurez pas remis.") Vos clés restent valables chez ElevenLabs et Anthropic.")
         }
     }
 

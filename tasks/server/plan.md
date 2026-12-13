@@ -240,8 +240,10 @@ Core (own keys or session), consumed by the transcriber and by the shared `Anthr
 branch; the notetaker must have adopted it first), which gains a server mode built on `SouffleAPIRequest`; no second
 HTTP client.
 Interfaces:
-- `POST /v1/transcription/token` `{purpose: dictation|meeting_mic|meeting_system}` → `{token_id, token, expires_at,
-  max_seconds}`; dictation: `max_seconds` 600; meetings: longer than a meeting (4 h) so the cap never forces a
+- `POST /v1/transcription/token` `{purpose: dictation|meeting_mic|meeting_system, token_id}` → `{token_id, token,
+  expires_at, max_seconds}`; the app chooses `token_id` (a UUID) and notes it before the call, so that a token whose
+  answer is lost can still be reported (changed after the review of 2026-12-13, to be confirmed by Mathis); an id already
+  used → `invalid_request`; dictation: `max_seconds` 600; meetings: longer than a meeting (4 h) so the cap never forces a
   reconnection, and a reconnection after a cap is not counted as a failure by `ScribeLiveSession`. The app opens
   `wss://api.elevenlabs.io/v1/speech-to-text/realtime?token=…` with today's query items.
 - `POST /v1/transcription/usage` `{token_id, seconds}` after each socket closes; the server keeps

@@ -4,8 +4,8 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use super::Api;
 use super::upstream::{ANTHROPIC_KEY, ELEVENLABS_KEY, MINTED_TOKEN, messages_answer};
+use super::{Api, token_request};
 
 /// Words that must never reach a log or a usage row.
 const DICTATED: &str = "rendez-vous chez le docteur Lemoine mardi";
@@ -45,7 +45,7 @@ async fn minting_a_token_needs_a_session(pool: PgPool) {
             Method::POST,
             "/v1/transcription/token",
             None,
-            Some(json!({ "purpose": "dictation" })),
+            Some(token_request("dictation")),
         )
         .await;
 
@@ -59,7 +59,7 @@ async fn a_dictation_token_is_minted_with_our_key_and_a_600_second_cap(pool: PgP
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
 
-    let body = json!({ "purpose": "dictation" });
+    let body = token_request("dictation");
     let answer = api
         .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
         .await;
@@ -95,7 +95,7 @@ async fn a_meeting_token_outlasts_a_meeting(pool: PgPool) {
         .await
         .unwrap();
 
-    let body = json!({ "purpose": "meeting_system" });
+    let body = token_request("meeting_system");
     let answer = api
         .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
         .await;
@@ -117,7 +117,7 @@ async fn reported_seconds_are_capped_and_counted_once(pool: PgPool) {
             Method::POST,
             "/v1/transcription/token",
             Some(&session),
-            Some(json!({ "purpose": "dictation" })),
+            Some(token_request("dictation")),
         )
         .await;
     let token_id = token.body["token_id"].clone();
@@ -146,6 +146,68 @@ async fn reported_seconds_are_capped_and_counted_once(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn a_token_whose_answer_was_lost_is_given_back_by_its_id(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let lost = token_request("meeting_mic");
+    api.call(
+        Method::POST,
+        "/v1/transcription/token",
+        Some(&session),
+        Some(lost.clone()),
+    )
+    .await;
+
+    let report = json!({ "token_id": lost["token_id"], "seconds": 0 });
+    let reported = api
+        .call(Method::POST, "/v1/transcription/usage", Some(&session), Some(report))
+        .await;
+    let next = api
+        .call(
+            Method::POST,
+            "/v1/transcription/token",
+            Some(&session),
+            Some(token_request("meeting_mic")),
+        )
+        .await;
+
+    assert_eq!(reported.status, StatusCode::NO_CONTENT, "{}", reported.body);
+    assert_eq!(next.status, StatusCode::OK, "{}", next.body);
+}
+
+#[sqlx::test]
+async fn an_id_already_used_is_refused_and_its_row_left_alone(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let owner = api.sign_in("camille@example.fr").await;
+    let other = api.sign_in("dominique@example.fr").await;
+    let request = token_request("dictation");
+    api.call(
+        Method::POST,
+        "/v1/transcription/token",
+        Some(&owner),
+        Some(request.clone()),
+    )
+    .await;
+    let before = usage_rows(&pool).await;
+
+    for session in [&owner, &other] {
+        let answer = api
+            .call(
+                Method::POST,
+                "/v1/transcription/token",
+                Some(session),
+                Some(request.clone()),
+            )
+            .await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert_eq!(answer.body["code"], "invalid_request");
+    }
+
+    assert_eq!(usage_rows(&pool).await, before);
+    assert_eq!(api.upstream.received().len(), 1, "no second token at ElevenLabs");
+}
+
+#[sqlx::test]
 async fn a_report_for_someone_else_s_token_is_refused(pool: PgPool) {
     let api = Api::new(pool).await;
     let owner = api.sign_in("camille@example.fr").await;
@@ -155,7 +217,7 @@ async fn a_report_for_someone_else_s_token_is_refused(pool: PgPool) {
             Method::POST,
             "/v1/transcription/token",
             Some(&owner),
-            Some(json!({ "purpose": "dictation" })),
+            Some(token_request("dictation")),
         )
         .await;
 
@@ -238,7 +300,7 @@ async fn usage_rows_hold_no_text(pool: PgPool) {
         Method::POST,
         "/v1/transcription/token",
         Some(&session),
-        Some(json!({ "purpose": "dictation" })),
+        Some(token_request("dictation")),
     )
     .await;
 
@@ -319,7 +381,7 @@ async fn without_provider_keys_the_relay_answers_upstream_unavailable(pool: PgPo
             Method::POST,
             "/v1/transcription/token",
             Some(&session),
-            Some(json!({ "purpose": "dictation" })),
+            Some(token_request("dictation")),
         )
         .await;
     let messages = api
@@ -354,7 +416,7 @@ async fn a_token_refused_by_elevenlabs_is_our_problem_not_the_app_s(pool: PgPool
         json!({ "detail": "invalid duration" }),
     );
 
-    let body = json!({ "purpose": "meeting_mic" });
+    let body = token_request("meeting_mic");
     let answer = api
         .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
         .await;

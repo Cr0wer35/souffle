@@ -105,7 +105,7 @@ struct SouffleAPIErrorTests {
         #expect(SouffleAPIError.invalidCode.message.contains("code du dernier e-mail"))
         #expect(SouffleAPIError.offline.localizedDescription == SouffleAPIError.offline.message)
         for error in SouffleAPIError.allCases {
-            for text in [error.message, error.pillMessage] {
+            for text in [error.message, error.pillMessage, error.pastedAsIsMessage] {
                 #expect(!text.contains("'"), "typographic apostrophe in \(error)")
                 #expect(!text.contains(" :"), "non-breaking space before a colon in \(error)")
             }
@@ -123,7 +123,9 @@ struct SouffleAPIErrorTests {
     @Test("The pill has one line: every text fits, and the ones of the plan are exact")
     func pillMessages() {
         for error in SouffleAPIError.allCases {
-            #expect(error.pillMessage.count <= 42, "\(error) is cut in the pill")
+            for text in [error.pillMessage, error.pastedAsIsMessage] {
+                #expect(text.count <= 42, "\(error) is cut in the pill")
+            }
         }
         #expect(SouffleAPIError.offline.pillMessage == "Serveur Souffle injoignable")
         #expect(SouffleAPIError.timeout.pillMessage == "Serveur Souffle injoignable")

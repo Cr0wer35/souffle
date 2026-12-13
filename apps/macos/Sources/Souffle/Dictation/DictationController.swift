@@ -118,6 +118,7 @@ final class DictationController {
         Log.dictation.info("Dictation started\(session.isCommand ? " (command)" : "", privacy: .public)")
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
+        stopIfTranscriptionFails(session)
         openGateUnlessFieldIsSecure(session)
     }
 
@@ -168,6 +169,19 @@ final class DictationController {
             Log.dictation.notice("Dictation stopped at the maximum duration")
             finish()
             hotkey.endSession()
+        }
+    }
+
+    /// La transcription est déjà perdue (essai terminé, limite du jour, serveur injoignable, clé refusée) : le dire tout de
+    /// suite, au lieu de laisser parler pour rien jusqu'au relâchement.
+    private func stopIfTranscriptionFails(_ session: DictationSession) {
+        Task { @MainActor in
+            // Touche déjà relâchée : c'est le traitement qui affiche l'échec.
+            guard case .failure(let error) = await session.transcription.result, self.session?.id == session.id else { return }
+            Log.dictation.error("Transcription failed while listening: \(String(describing: error), privacy: .public)")
+            cancel()
+            hotkey.endSession()
+            show(.failed(error))
         }
     }
 
@@ -245,7 +259,10 @@ final class DictationController {
 
     private func show(_ outcome: DictationPipeline.Outcome) {
         switch outcome {
-        case .pasted(let words): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .pasted(let words, nil): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .pasted(_, let refusal?):
+            pill.flash(.warning(refusal.pastedAsIsMessage), for: .seconds(2.5))
+            onRefused?(refusal)
         case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
         case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
         case .failed(let error):

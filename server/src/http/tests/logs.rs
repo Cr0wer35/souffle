@@ -8,8 +8,8 @@ use serde_json::json;
 use sqlx::PgPool;
 use tracing_subscriber::fmt::MakeWriter;
 
-use super::Api;
 use super::upstream::{ANTHROPIC_KEY, ELEVENLABS_KEY, MINTED_TOKEN, messages_answer};
+use super::{Api, token_request};
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -92,7 +92,7 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     )
     .await;
 
-    let token = json!({ "purpose": "dictation" });
+    let token = token_request("dictation");
     api.call(Method::POST, "/v1/transcription/token", Some(&session), Some(token))
         .await;
 

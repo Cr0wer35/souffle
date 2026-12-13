@@ -108,10 +108,26 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .upgradeRequired: "Installez la dernière version de Souffle"
         case .upstreamUnavailable: "Service indisponible, réessayez"
         case .trialOver: "Essai terminé"
-        case .dailyLimitReached: "Limite du jour atteinte jusqu’à minuit"
+        case .dailyLimitReached: "Limite du jour atteinte"
         case .internal: "Erreur de Souffle, réessayez"
         case .offline, .timeout: "Serveur Souffle injoignable"
         }
+    }
+
+    /// La dictée a été transcrite, mais sa mise en forme refusée : le texte est collé comme il a été dit, et la pastille
+    /// dit pourquoi.
+    public var pastedAsIsMessage: String {
+        let reason = switch self {
+        case .trialOver: "essai terminé"
+        case .dailyLimitReached: "limite du jour atteinte"
+        case .signedOut: "connectez-vous à Souffle"
+        case .upgradeRequired: "mettez Souffle à jour"
+        case .offline, .timeout: "serveur injoignable"
+        case .rateLimited: "trop de demandes"
+        case .upstreamUnavailable: "service indisponible"
+        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .internal: "erreur de Souffle"
+        }
+        return "Collé tel quel\u{00A0}: \(reason)"
     }
 }
 

@@ -92,8 +92,11 @@ final class ScribeSocket: Sendable {
     }
 
     /// Le prochain message. ElevenLabs signale ses refus par un message avant de fermer la connexion : ils sont levés.
+    /// `URLSessionWebSocketTask.receive()` ignore l'annulation : sans fermer la connexion, elle attendrait qu'ElevenLabs la
+    /// ferme, et le jeton ne serait pas déclaré d'ici là.
     func receive() async throws -> ScribeEvent {
-        let event = switch try await task.receive() {
+        let message = try await withTaskCancellationHandler { try await task.receive() } onCancel: { close() }
+        let event = switch message {
         case .string(let string): ScribeEventDecoder.decode(Data(string.utf8))
         case .data(let bytes): ScribeEventDecoder.decode(bytes)
         @unknown default: throw TranscriptionError.unexpectedClose
@@ -119,10 +122,11 @@ final class ScribeSocket: Sendable {
         task.cancel(with: .normalClosure, reason: nil)
     }
 
-    /// Le message court affiché à l'utilisateur ; le détail d'une erreur du serveur va dans les journaux.
+    /// Le message court affiché à l'utilisateur ; le type d'une erreur du serveur va dans les journaux. Son texte y est
+    /// masqué : rien ne garantit qu'il ne cite pas un mot du dictionnaire ou de la dictée.
     private func reported(_ failure: ScribeFailure) -> TranscriptionError {
         if case .server(let type, let message) = failure {
-            Self.log(for: purpose).error("Transcription server message \(type, privacy: .public): \(message, privacy: .public)")
+            Self.log(for: purpose).error("Transcription server message \(type, privacy: .public): \(message, privacy: .private)")
         }
         return TranscriptionError(failure, access: access)
     }

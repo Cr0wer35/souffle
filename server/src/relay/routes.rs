@@ -45,6 +45,8 @@ fn socket_cap(stream: Stream) -> u32 {
 #[derive(Deserialize)]
 struct TokenRequest {
     purpose: Stream,
+    /// Chosen by the app: an answer lost on the way leaves a token it can still report.
+    token_id: Uuid,
 }
 
 #[derive(Serialize)]
@@ -61,9 +63,12 @@ async fn transcription_token(
     signed_in: SignedIn,
     payload: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Result<Json<TokenAnswer>, RelayError> {
-    let Json(TokenRequest { purpose: stream }) = payload?;
+    let Json(TokenRequest {
+        purpose: stream,
+        token_id,
+    }) = payload?;
     let now = OffsetDateTime::now_utc();
-    let (token_id, max_seconds) = reserve(&state, signed_in.account_id, stream, now).await?;
+    let max_seconds = reserve(&state, signed_in.account_id, token_id, stream, now).await?;
     // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
     let token = match state.elevenlabs.mint_realtime_token(max_seconds).await {
         Ok(token) => token,
@@ -85,9 +90,10 @@ async fn transcription_token(
 async fn reserve(
     state: &RelayState,
     account_id: Uuid,
+    token_id: Uuid,
     stream: Stream,
     now: OffsetDateTime,
-) -> Result<(Uuid, u32), RelayError> {
+) -> Result<u32, RelayError> {
     let mut tx = state.pool.begin().await?;
     let (access, today) = standing(&mut tx, account_id, now, Lock::ForUpdate).await?;
     let decision = quota::transcription_seconds(access, &today, &state.quotas, stream, socket_cap(stream), now);
@@ -95,9 +101,11 @@ async fn reserve(
         Ok(seconds) => (Some(i32::try_from(*seconds).expect("caps fit in i32")), Status::Ok),
         Err(refusal) => (None, refusal_status(refusal)),
     };
-    let token_id = record::transcription_token(&mut tx, account_id, stream, seconds_allowed, status).await?;
+    if !record::transcription_token(&mut tx, token_id, account_id, stream, seconds_allowed, status).await? {
+        return Err(RelayError::InvalidRequest("token_id already used".to_owned()));
+    }
     tx.commit().await?;
-    decision.map(|seconds| (token_id, seconds)).map_err(RelayError::Refused)
+    decision.map_err(RelayError::Refused)
 }
 
 enum Lock {

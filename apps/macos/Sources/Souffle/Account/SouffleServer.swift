@@ -16,6 +16,11 @@ enum SouffleServer {
         SouffleAPIRequest.reachesServer(at: baseURL)
     }
 
+    /// Ni compte ni clés : quoi faire pour dicter, dans la pastille et le menu.
+    static var signInMessage: String {
+        isAvailable ? SouffleAPIError.signedOut.pillMessage : "Ajoutez vos clés API"
+    }
+
     /// Version de l'app, envoyée à chaque appel. « 0.0.0 » hors paquet (binaire de développement) : le serveur
     /// la refusera, ce qui se voit tout de suite.
     static var appVersion: String {

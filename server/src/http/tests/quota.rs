@@ -4,10 +4,10 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use super::Api;
+use super::{Api, token_request};
 
 fn dictation() -> Option<Value> {
-    Some(json!({ "purpose": "dictation" }))
+    Some(token_request("dictation"))
 }
 
 fn haiku() -> Option<Value> {
@@ -117,7 +117,7 @@ async fn a_spent_day_answers_daily_limit_reached_with_the_reset_time(pool: PgPoo
             Method::POST,
             "/v1/transcription/token",
             Some(&session),
-            Some(json!({ "purpose": "meeting_mic" })),
+            Some(token_request("meeting_mic")),
         )
         .await;
 

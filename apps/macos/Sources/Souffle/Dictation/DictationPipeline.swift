@@ -7,7 +7,8 @@ import SouffleCore
 @MainActor
 struct DictationPipeline {
     enum Outcome {
-        case pasted(words: Int)
+        /// `unformatted` : pourquoi le texte a été collé sans sa mise en forme ; nil quand tout s'est bien passé.
+        case pasted(words: Int, unformatted: SouffleAPIError? = nil)
         case nothingHeard
         case secureField
         case failed(Error)
@@ -33,8 +34,8 @@ struct DictationPipeline {
                 return .secureField
             }
 
-            let text = session.isCommand
-                ? try await command(transcript, context: context)
+            let (text, refusal) = session.isCommand
+                ? (try await command(transcript, context: context), nil)
                 : try await dictation(transcript, context: context)
             timeline.markFormatted()
 
@@ -48,7 +49,7 @@ struct DictationPipeline {
             // Après le collage : le jeu ne retarde jamais le texte.
             progress.record(words: spokenWords, appName: context.appName, style: AppStyle.forApp(bundleID: context.bundleID))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
-            return .pasted(words: words)
+            return .pasted(words: words, unformatted: refusal)
         } catch {
             // Détail complet (cas et cause) dans les logs ; le contrôleur affiche le message court.
             Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
@@ -57,24 +58,33 @@ struct DictationPipeline {
     }
 
     /// Dictée : commandes vocales, mise en forme par Claude au style de l'app (sauf si l'utilisateur l'a coupée),
-    /// snippets, raccord avec le texte avant le curseur.
-    private func dictation(_ transcript: String, context: FocusedTextContext) async throws -> String {
+    /// snippets, raccord avec le texte avant le curseur. Refusée par le serveur de Souffle (budget du jour, essai, panne),
+    /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu.
+    private func dictation(_ transcript: String, context: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
         let spoken = SpokenCommands.apply(transcript)
         var formatted = spoken
+        var refusal: SouffleAPIError?
         if Preferences.formatsWithClaude {
             let style = AppStyle.forApp(bundleID: context.bundleID)
-            let claude = try await formatter.format(
-                transcript: spoken,
-                context: context,
-                style: style,
-                tone: style.toneFamily.map(Preferences.tone(for:)),
-                dictionary: Preferences.dictionary,
-                snippetTriggers: Preferences.snippets.map(\.trigger)
-            )
-            formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
+            do {
+                let claude = try await formatter.format(
+                    transcript: spoken,
+                    context: context,
+                    style: style,
+                    tone: style.toneFamily.map(Preferences.tone(for:)),
+                    dictionary: Preferences.dictionary,
+                    snippetTriggers: Preferences.snippets.map(\.trigger)
+                )
+                formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
+            } catch {
+                guard let refused = SouffleAPIError(in: error) else { throw error }
+                Log.dictation.error("Formatting refused, pasted as spoken: \(refused.rawValue, privacy: .public)")
+                refusal = refused
+            }
         }
         // Raccord d'abord, snippets ensuite : le texte d'un snippet est collé tel quel, majuscules comprises.
-        return SnippetExpander.expand(Typography.fit(formatted, after: context.textBefore), with: Preferences.snippets)
+        let text = SnippetExpander.expand(Typography.fit(formatted, after: context.textBefore), with: Preferences.snippets)
+        return (text, refusal)
     }
 
     /// Mode commande : Claude applique la consigne à la sélection, qui est remplacée au collage ;

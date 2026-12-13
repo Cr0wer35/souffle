@@ -51,6 +51,11 @@ impl Mailer for RecordingMailer {
     }
 }
 
+/// What the app sends for one socket: it chooses the id, to report a token whose answer never arrived.
+fn token_request(purpose: &str) -> Value {
+    json!({ "purpose": purpose, "token_id": uuid::Uuid::new_v4() })
+}
+
 /// Whether the server has its provider keys.
 enum ProviderKeys {
     Present,

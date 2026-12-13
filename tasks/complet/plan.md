@@ -16,7 +16,8 @@ Notetaker (#32) and the server; their own plans stay the reference for their rul
 - One branch, one merge request; it replaces #30, #32 and #33. Mathis alone merges (Mathis, 2026-12-13).
 - Réglages has one tab per module: Dictée, Correction, Réunions, Compte, Avancé. Asked by Mathis on 2026-12-13 (« bien
   structurer les réglages avec des onglets pour chaque module »), so built before the rest of phase 2. Live correction
-  moves there from Plume: one setting, one place; Plume keeps words, shortcuts and tone (Claude, to confirm).
+  moves there from Plume: one setting, one place; Plume keeps words, shortcuts and tone (Claude, to confirm). Its look is approved (Mathis,
+  2026-12-13: « Très bien pour le style des réglage »).
 - Only workstreams whose own plan is already validated are coded while Mathis is away: `server` (validated 2026-12-12)
   and `notetaker`. The phases below and `tasks/web-fields/plan.md` wait for his explicit yes.
 - Anything that needs a live Mac, a voice, an account or a payment is prepared as far as possible, then goes to
