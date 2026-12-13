@@ -29,7 +29,10 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
   2026-12-13, to be confirmed by Mathis)
 - Sound turned on then off by the user while speaking stays off: the cut output is listened to. A sound turned on is the
   user's when the cut had been seen and the sound stays on for 0.3 s; otherwise the record is kept and read again
-  (fourth and fifth reviews, 2026-12-13)
+  (fourth and fifth reviews, 2026-12-13). The 0.3 s is Claude's choice, to be confirmed by Mathis: longer protects a
+  headset that reads « not muted » by itself while changing profile, shorter protects a fast double press
+- Left until live tests 2.6 and 2.8 are done, since they decide the rule (sixth review): a headset back with its sound, or
+  unmuted by the user after a crash, then muted once within about 5 s, gets its sound back once (Claude, 2026-12-13)
 - An output that stayed connected but refused its sound for 5 s before Souffle quit: after an hour its record is dropped
   and it may stay muted; keeping it could undo a later choice of the user, who is there to press the key (Claude,
   2026-12-13, to be confirmed by Mathis)
