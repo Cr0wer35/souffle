@@ -7,8 +7,10 @@ dump="$(realpath "${1:?usage: restore-check.sh <dump>}")"
 cd "$(dirname "$0")" # compose y lit .env, donc COMPOSE_FILE
 scratch="souffle-restore-check"
 
+remove_scratch() { docker rm -fv "$scratch" >/dev/null 2>&1 || true; }
+remove_scratch # laissé par un contrôle tué en route
+trap remove_scratch EXIT
 docker run -d --name "$scratch" -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
-trap 'docker rm -fv "$scratch" >/dev/null' EXIT
 
 # TCP only: the image's first-run server listens on the socket alone, before the real start.
 for _ in $(seq 60); do
