@@ -17,7 +17,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres), `Caddyfile` |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `restore-check.sh`, `restore.sh`, `test.sh`, `README.md` (runbook) |
 
 Dependencies go `http → relay → auth → db`, `relay → usage`, `auth → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.
@@ -33,6 +33,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Local stack: `docker compose -f deploy/compose.yaml up --build`, API on `http://localhost:8080`
   (`SOUFFLE_API_PORT` and `SOUFFLE_PUBLIC_URL` to move it). The console mailer prints the link and the code in the
   api logs.
+- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, retention, off-VPS copy,
+  restore, on a throwaway stack).
 
 ## Rules
 

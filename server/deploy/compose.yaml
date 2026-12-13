@@ -1,13 +1,20 @@
 # Local run: `docker compose -f server/deploy/compose.yaml up --build`, then http://localhost:8080.
-# The console mailer prints the sign-in e-mail in the api logs. The VPS runs `--profile vps` (Caddy in front) with
-# an untracked .env next to this file: SOUFFLE_MAILER=brevo, a real POSTGRES_PASSWORD, the key files. See README.md.
-# Rolling back = previous SOUFFLE_API_TAG in .env, then `docker compose up -d api` (migrations are fixed forward).
+# The console mailer prints the sign-in e-mail in the api logs. The VPS adds compose.vps.yaml (Caddy, secrets as
+# files, no api port): its .env names both in COMPOSE_FILE, see README.md.
 
 name: souffle
+
+# Docker's default never rotates: 50 MB at most per container.
+x-logging: &rotated-logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
 
 services:
   postgres:
     image: postgres:17
+    logging: *rotated-logs
     environment:
       POSTGRES_USER: souffle
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local}
@@ -15,7 +22,8 @@ services:
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U souffle -d souffle"]
+      # TCP: the first start initialises the database behind a server that listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "souffle", "-d", "souffle"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -26,6 +34,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     image: souffle-api:${SOUFFLE_API_TAG:-local}
+    logging: *rotated-logs
     environment:
       DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
@@ -50,32 +59,11 @@ services:
     volumes:
       - ${SOUFFLE_SECRETS_DIR:-./secrets}:/run/secrets/souffle:ro
     ports:
-      # Loopback only: on the VPS, Caddy is the only way in.
       - "127.0.0.1:${SOUFFLE_API_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
 
-  # VPS only (`--profile vps`): TLS for SOUFFLE_DOMAIN, then the api. Not started by a local `up`.
-  caddy:
-    profiles: ["vps"]
-    image: caddy:2
-    environment:
-      SOUFFLE_DOMAIN: ${SOUFFLE_DOMAIN:-}
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy-data:/data
-      - caddy-config:/config
-    depends_on:
-      - api
-    restart: unless-stopped
-
 volumes:
   postgres-data:
-  caddy-data:
-  caddy-config:

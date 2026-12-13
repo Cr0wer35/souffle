@@ -356,3 +356,11 @@ nightly dump is for disaster recovery only (it loses what happened since). Signi
 - VPS details (OS, RAM, IPv6, what already runs), off-VPS backup target: needed at phase 5 (Mathis).
 - E-mail aliases give endless trials: a per-device limit is left to chantier `billing` (noted by the architect).
 - `SOUFFLE_EUR_PER_USD` defaults to 0.86, a rate Claude did not check: Mathis sets the current one in the VPS `.env`.
+- Deployment, as prepared before the first install (Claude, 2026-12-13, for Mathis to confirm):
+  - The VPS adds `compose.vps.yaml` to `compose.yaml` (through `COMPOSE_FILE` in `.env`), instead of a profile: every
+    secret, the database password included, is a file mounted only where it is read, and the api port is not published.
+  - The off-VPS copy goes through `rclone`, so the target (`SOUFFLE_BACKUP_REMOTE`) can be any storage; no default, a
+    warning at every run until it is set.
+  - A restore renames the live database instead of dropping it.
+  - The runbook starts with an A record only, where phase 5 says A/AAAA: by default Docker shows every IPv6 visitor
+    under one address, so one per-IP sign-in limit for all (known Docker behaviour, not reproduced here).
