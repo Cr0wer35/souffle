@@ -48,7 +48,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppFont.registerBundledFonts()
-        NSApp.applicationIconImage = LogoImage.appIcon()
         NSApp.mainMenu = MainMenu.make()
         startLiveCorrectionKeyGate()
         setUpStatusItem()

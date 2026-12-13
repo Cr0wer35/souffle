@@ -59,6 +59,14 @@ struct SettingsContent: View {
                             .frame(width: 200, alignment: .trailing)
                         }
                         SettingDivider()
+                        SettingRow(title: "Couper le son pendant la dictée",
+                                   detail: "La musique et les vidéos se taisent quand vous parlez, puis reprennent.") {
+                            Toggle("Couper le son pendant la dictée", isOn: $model.mutesWhileDictating)
+                                .labelsHidden()
+                                .toggleStyle(.switch)
+                                .tint(Theme.lime600)
+                        }
+                        SettingDivider()
                         SettingRow(title: "Garder la dictée dans le presse-papier",
                                    detail: "Après le collage, le texte reste prêt à être recollé ailleurs avec ⌘V.") {
                             Toggle("Garder la dictée dans le presse-papier", isOn: $model.keepsDictationInClipboard)
