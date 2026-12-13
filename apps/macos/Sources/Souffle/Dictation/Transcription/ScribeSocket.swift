@@ -149,13 +149,15 @@ final class ScribeSocket: Sendable {
         task.sendPing { [traffic] error in
             guard error == nil else { return }
             Self.pongs.withLock { $0.answered() }
-            traffic.withLock {
-                $0.hasAnswered = true
+            let isFirst = traffic.withLock {
+                defer { $0.hasAnswered = true }
                 $0.unanswered = nil
                 $0.lastSign = .now
                 // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
                 $0.receivedBytes = max($0.receivedBytes, sent)
+                return !$0.hasAnswered
             }
+            if isFirst { Log.meetings.notice("Transcription server answers pings") }
         }
     }
 
@@ -166,7 +168,11 @@ final class ScribeSocket: Sendable {
         let traffic = traffic.withLock { $0 }
         if !traffic.hasAnswered, let ping = traffic.unanswered, ping.duration(to: now) > Self.pingPatience {
             if ping.duration(to: traffic.lastSign) > Self.pingPatience / 2 {
-                Self.pongs.withLock { $0.spokeWithoutAnswering() }
+                let givesUp = Self.pongs.withLock { pongs in
+                    defer { pongs.spokeWithoutAnswering() }
+                    return pongs.isExpected
+                }
+                if givesUp { Log.meetings.notice("Transcription server talks but answers no ping: a silent network will not be seen") }
             } else if traffic.lastSign.duration(to: now) > limit {
                 Self.pongs.withLock { $0.silence(openedAt: Self.uptime(openedAt), at: Self.uptime(now)) }
             }
