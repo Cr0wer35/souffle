@@ -65,6 +65,8 @@ final class FakeScribe: @unchecked Sendable {
     private var souffleAnswers = false
     private var frozen = false
     private(set) var opened = 0
+    /// Faux : un serveur qui ignore les pings. Rien ne dit encore ce que fait ElevenLabs.
+    var answersPings = true
     /// Nil : le socket vit tant que l'app le garde.
     private var lifetime: Double?
 
@@ -161,7 +163,7 @@ private final class Connection: @unchecked Sendable {
             if !dead {
                 let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
                 switch metadata?.opcode {
-                case .ping: write(data, .pong)
+                case .ping: if FakeScribe.shared.answersPings { write(data, .pong) }
                 case .close: link.cancel(); return
                 default: if let data { hear(data) }
                 }

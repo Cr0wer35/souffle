@@ -100,7 +100,8 @@ Souffle stops counting on them and works as before), and that a partial text alw
 ### Bench, 2026-12-13: what it found before any live call
 
 `apps/macos/scripts/meeting-bench/` plays meetings where every half second is a numbered word, so a lost, doubled or
-misplaced word is seen. 15 scenarios pass. Found and fixed:
+misplaced word is seen. Two people under one voice, a gap over written words, a false gap and the tokens used are seen too.
+23 short scenarios and 3 long ones (`run.sh long`, about 12 minutes). Found and fixed:
 
 | What happened | Before | Now |
 |---|---|---|
@@ -108,10 +109,14 @@ misplaced word is seen. 15 scenarios pass. Found and fixed:
 | No network for more than 31 s | The meeting stopped | It goes on for 10 minutes without network; the gap is recorded (10 minutes: Claude's choice) |
 | Pause or stop while the network is away | The last words lost without a trace | Sent when it is back; otherwise a gap until the end |
 | Two headphone changes or pauses within 4 s, on a trial | The meeting could stop on a false daily limit | Served in order |
+| The network goes silent, then a pause or a stop | 8.5 s lost without a trace | Resent if the network is back in time, otherwise a gap |
+| The network goes silent in the first 3 s | The whole meeting lost without a trace | Seen within 9 s, nothing lost |
+| The connection falls just after a stop or a pause | 1.5 s lost without a trace | Resent |
+| ElevenLabs down for 9 minutes while Souffle answers | 300 tokens used, the meeting stopped on « Limite du jour » | At most about 30 tokens per side, the meeting goes on |
 
 The audio kept for a retry goes from 10 to 20 s. A crash loses at most the last 8 s or so. Still to be seen live: the real
-captures, the system-audio permission, real AirPods, and that ElevenLabs answers pings (if it does not, a silent network
-is not detected, as before; nothing else changes).
+captures, the system-audio permission, real AirPods, and that ElevenLabs answers pings (if it does not, the session is
+reopened once or twice at the start, then a silent network is not detected; played by `no-pong`).
 
 ### Phase 1: the meeting logic exists and is tested, without any capture
 Services: macos

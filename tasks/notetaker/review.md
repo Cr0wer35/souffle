@@ -199,3 +199,26 @@ MAX SEVERITY: critical
 CONFIDENCE: 0.95
 VERDICT: ship: no
 Ship allowed: no
+
+## Answer of 2026-12-13 to the review above (36fd92e, 66e05d3)
+
+The network logic was redone on one fact instead of patched a third time (plan, « The rule now »). Every scenario below was
+red on the old code with the stricter bench, unless said otherwise.
+
+| # | Done | Played by |
+|---|---|---|
+| 1 | When the audio ends, everything must be received and settled, otherwise the session is reopened; what never comes is a gap | `freeze-stop`, `freeze-pause`, `cut-after-stop`, `cut-after-pause` |
+| 2 | First ping at once; answers are expected from the start, and what is known of the server is kept across sessions (`PongHabit`) | `freeze-at-open`, `no-pong`, `no-pong-short` |
+| 3 | A stream whose audio is over never throws; it keeps its place in the line of tokens, the next one waits 10 s at most | `pause-offline`, `pause-offline-10m` (the old code did not stop the meeting in my run, but left a gap over written words) |
+| 4 | `RetryPace`: no shift past 8 attempts, then 30 s between attempts that use a token | `elevenlabs-down-9m` (300 tokens and the meeting stopped before) |
+| 5 | Only the dated message that writes the words settles them; received audio settles nothing until 4 s of quiet | `SettledPositionTests` |
+| 6 | Once heard again and quiet, what the previous connection left is settled | `listener`, `SettledPositionTests.listener` |
+| 7 | `SuspendingClock` | read only |
+| 8 | Bounded losses in `soak`, gaps over written words, false gaps, mixed voices, tokens (300 a day), ElevenLabs down alone | the bench itself |
+| 9 | Spans named by the recorder, voices numbered when first heard | `TranscriptAssemblerTests`, `pause-quick` |
+| 10 | HTTP 4xx and refused requests give up after 30 s | read only |
+| 11 | Taken once the session is open | read only |
+| 12 | A dictation is told at once. A meeting whose report keeps failing still shows « Reconnexion »: left | `dictationDoesNotWait` |
+
+Found on the way by the stricter bench: the Mac's sound also receives the dated words without speakers, 0.1 s before those
+that are written; taken as proof, they closed the session too early.

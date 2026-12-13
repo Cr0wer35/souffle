@@ -154,6 +154,16 @@ struct Scenario {
             await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(40)
             await FakeScribe.shared.refuse(for: 25); await b.wait(20); await b.stop()
         },
+        // Sans réponse aux pings, Souffle cesse vite d'y croire : ni mot perdu, ni réouverture sans fin.
+        Scenario(name: "no-pong", expected: .init(tokensAtMost: 10)) { b in
+            FakeScribe.shared.answersPings = false
+            FakeMac.shared.silence([.microphone])
+            await b.start(); await b.wait(45); FakeScribe.shared.cut(); await b.wait(12); await b.stop()
+        },
+        Scenario(name: "no-pong-short") { b in
+            FakeScribe.shared.answersPings = false
+            await b.start(); await b.wait(6); await b.stop()
+        },
     ]
 
     /// Les pannes qui durent.

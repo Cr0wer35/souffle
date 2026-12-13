@@ -51,7 +51,8 @@ the app, plus about 600 tokens of context the command line adds). Synthetic line
 conjugated). The damage before was nearly always the same: capitals and final points put on chat lines, the word being
 typed completed. `CorrectionRestraint` now forbids those in code, whatever the model answers. Still missed at times: the
 capital or the space before « : » in a mail, « il ma dit ». A second wording was tried for them and dropped: same score,
-more damaged lines (5 against 3). `check` has been read since: new lines are needed before the next change of prompt.
+more damaged lines (5 against 3). Accepted: in a chat, a name typed small at the start of a sentence (« paris est loin »)
+stays small, since nothing tells it from a wish for small letters; acronyms and brands are corrected. `check` has been read since: new lines are needed before the next change of prompt.
 
 ### Phase 2: the menu bar menu is short, and every page looks like the same app
 Services: macos, design

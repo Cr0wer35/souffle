@@ -293,3 +293,21 @@ test suite, no launch. The results quoted for `CorrectionRestraint` come from a 
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Answer of 2026-12-13 to the review above (25d36e1 and the commit « Meetings tab: stop only… »)
+
+- Acronyms and brands: the small letter comes back only when the first letter is the word's only capital. Tests with the
+  three lines.
+- End of the line: judged on the whole line, spaces given back, signs and added words dropped. Tests.
+- Last word held back: the line is asked again once a space ends it; an agreement the model names is corrected at once; on
+  demand, the last word is corrected too. Tests, in the machine as well.
+- Opening sign: put back only when it was lost, not when it was replaced. Tests.
+- Meetings read again every second: only when the meetings in progress or the one being recorded change.
+- Stop button: the page knows which meeting is being recorded (`MeetingsModel.capturedID`).
+- Double click: the second click within 0.6 s does nothing.
+- Minor: the window can start a meeting while another closes, like the menu; disabled white buttons are dimmed; the
+  ordinary space and the hole in its test are closed. Names at the start of a chat sentence keep the small letter typed:
+  intended, now written in the plan. `là ?on` → « ? On »: left.
+
+Bench after the change, 3 runs of each corpus: `tune` 150 right, 9 missed, 3 wrong of 162; `check` 154, 7, 1. The wrong lines
+(« ok » → « OK », « deploy » → « deploie », « parlé » → « parlées ») come from the model, not from the guard.
