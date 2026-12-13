@@ -53,6 +53,8 @@ pub enum ConfigError {
     Invalid(&'static str, String),
     #[error("cannot read {0}: {1}")]
     Unreadable(String, std::io::Error),
+    #[error("{0} is empty")]
+    EmptyFile(String),
 }
 
 impl Config {
@@ -128,8 +130,15 @@ fn optional_secret(name: &str) -> Result<Option<String>, ConfigError> {
     let Some(path) = optional(&format!("{name}_FILE")) else {
         return Ok(None);
     };
-    let content = std::fs::read_to_string(&path).map_err(|err| ConfigError::Unreadable(path, err))?;
-    Ok(Some(content.trim().to_owned()))
+    read_secret_file(path).map(Some)
+}
+
+fn read_secret_file(path: String) -> Result<String, ConfigError> {
+    let content = std::fs::read_to_string(&path).map_err(|err| ConfigError::Unreadable(path.clone(), err))?;
+    match content.trim() {
+        "" => Err(ConfigError::EmptyFile(path)),
+        secret => Ok(secret.to_owned()),
+    }
 }
 
 fn parsed<T: std::str::FromStr>(name: &'static str, default: &str) -> Result<T, ConfigError>
@@ -143,4 +152,30 @@ where
 
 fn optional(name: &str) -> Option<String> {
     env::var(name).ok().filter(|value| !value.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn secret_file(content: &str) -> String {
+        let path = env::temp_dir().join(format!("souffle-secret-{}", uuid::Uuid::new_v4()));
+        std::fs::write(&path, content).expect("write the secret file");
+        path.to_string_lossy().into_owned()
+    }
+
+    #[test]
+    fn a_secret_file_is_read_without_its_line_break() {
+        let path = secret_file("key-123\n");
+        assert_eq!(read_secret_file(path.clone()).ok().as_deref(), Some("key-123"));
+        std::fs::remove_file(path).expect("remove the secret file");
+    }
+
+    /// An empty key would leave the api healthy, and every dictation refused.
+    #[test]
+    fn an_empty_secret_file_stops_the_start() {
+        let path = secret_file("\n");
+        assert!(matches!(read_secret_file(path.clone()), Err(ConfigError::EmptyFile(named)) if named == path));
+        std::fs::remove_file(path).expect("remove the secret file");
+    }
 }
