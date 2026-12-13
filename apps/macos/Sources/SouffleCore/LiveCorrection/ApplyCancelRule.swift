@@ -1,3 +1,5 @@
+import Foundation
+
 /// Pendant qu'une correction s'applique, faut-il l'annuler ? Toute touche qui atteint l'app l'annule, Tab compris, et
 /// rien n'est collé ailleurs que dans le champ lu (relecture du 2026-12-12).
 public enum ApplyCancelRule {
@@ -34,11 +36,12 @@ public enum ApplyCancelRule {
     }
 
     /// Le Tab avalé n'est rendu que si Cmd+V n'est pas parti : après le collage, il s'insérerait derrière la
-    /// correction. Une annulation après le collage ne rend donc rien.
+    /// correction. Une annulation après le collage ne rend donc rien. Refusée, la correction est à coller soi-même : un Tab
+    /// rendu sortirait du champ.
     public static func replaysSwallowedTab(after outcome: LiveCorrectionMachine.ApplyOutcome) -> Bool {
         switch outcome {
-        case .stale, .refused, .cancelled: true
-        case .applied, .cancelledAfterPaste: false
+        case .stale, .cancelled: true
+        case .applied, .cancelledAfterPaste, .refused: false
         }
     }
 
@@ -107,17 +110,22 @@ public enum ApplyCancelRule {
         return .leave(.edited)
     }
 
-    public enum SelectionStep: String, Equatable, Sendable {
-        case ready, wait, wrong
+    /// Assez de lettres pour reconnaître les mots à remplacer une fois sélectionnés.
+    private static let recognisableLength = 8
+
+    /// Une page web peut compter ses positions sans les sauts de ligne de son texte : après une ligne, un mot court
+    /// (« a ») ne se vise pas, la même lettre pourrait être ailleurs. Rien n'est alors sélectionné.
+    public static func canAim(at original: String, in line: TextBlock, of field: FieldSnapshot, isWeb: Bool) -> Bool {
+        guard isWeb, original.utf16.count < recognisableLength else { return true }
+        let before = (field.text as NSString).substring(to: line.utf16Range.lowerBound - field.textStartUTF16)
+        return !field.isClippedBefore && !before.contains(where: \.isNewline)
     }
 
-    /// Après avoir demandé la sélection de `wanted` : coller seulement si ce sont bien les mots à remplacer. Les
-    /// positions ne suffisent pas (une page web compte autrement que son texte), et une app peut la poser en retard.
-    public static func selectionStep(wanted: Range<Int>, original: String, selection: Range<Int>?,
-                                     selectedText: String?) -> SelectionStep {
-        guard selection == wanted else { return .wait }
-        // Rien à relire pour un ajout : une sélection vide n'a pas de texte, ou n'en rend pas.
-        if wanted.isEmpty { return .ready }
-        return selectedText == original ? .ready : .wrong
+    /// La sélection demandée est-elle en place ? Sinon on attend encore : un navigateur la pose en retard, et son texte
+    /// peut suivre ses positions. Une app native compte comme son texte, déjà vérifié : les positions suffisent.
+    public static func selectionIsPlaced(wanted: Range<Int>, original: String, selection: Range<Int>?,
+                                         selectedText: String?, isWeb: Bool) -> Bool {
+        guard selection == wanted else { return false }
+        return !isWeb || wanted.isEmpty || selectedText == original
     }
 }

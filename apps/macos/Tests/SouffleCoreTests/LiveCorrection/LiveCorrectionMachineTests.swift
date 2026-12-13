@@ -169,11 +169,11 @@ struct LiveCorrectionMachineTests {
         #expect(machine.tick(at: 17) == [.hide, .disarm])
     }
 
-    @Test("showing × keystroke → hide and disarm; the ignored paragraph is not asked again")
+    @Test("showing × keystroke → hide and disarm; the same line is not asked again")
     func keystrokeHides() {
         var machine = Machine()
         let token = Self.showing(&machine)
-        #expect(Self.hidesAndIgnores(machine.keystroke(at: 3)))
+        #expect(machine.keystroke(at: 3) == [.hide, .disarm])
         _ = machine.tick(at: 4)
         #expect(machine.fieldRead(Self.field(fieldID: 9), token: token + 1, at: 4.1).isEmpty)
     }
@@ -260,7 +260,7 @@ struct LiveCorrectionMachineTests {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        #expect(machine.applyFinished(token: token, outcome: .refused, at: 3) == [.copyFallback(Self.fixed), .replayAcceptKey])
+        #expect(machine.applyFinished(token: token, outcome: .refused, at: 3) == [.copyFallback(Self.fixed)])
     }
 
     @Test("Tab then a letter within 100 ms → the paste is cancelled, the Tab is dropped")

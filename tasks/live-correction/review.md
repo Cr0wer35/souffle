@@ -346,3 +346,50 @@ The rule does what Mathis asked: a click, an arrow, ⌘V, a Tab that reached the
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (display and paste check)
+
+Reviewer: s:reviewer (Opus), `git diff eafcbde..049e43b` (b42489e, 049e43b). No test suite run. The real `CorrectionInserter.swift` of both commits was compiled in the scratchpad against a fake app: one text, selections that land 30 ms after being asked, 2 ms per accessibility call. The mouse path was tried with a small off-screen panel. Nothing was run against a real browser.
+
+The two majors of the last review are closed, and checking the words before pasting is the right rule. Two behaviours break on the way.
+
+### FINDINGS
+
+- [critical] `CorrectionInserter.swift:133-167`: in a web page, typing right after Tab erases the whole line, and the next letters land in another paragraph.
+  - Cause: the whole line is selected first, then the words, and nothing looks at `isCancelled` until both are done. A key typed meanwhile replaces whatever is selected. The code then goes on: it selects the old word offsets in the changed text, or waits out its budget, and `putBackCursor` writes the old offset whatever was typed.
+  - Failure scenario, replayed: « je pense que les envoi sont parti hier », next paragraph « Cordialement, Paul et toute son équipe ». Tab, then « ok » typed from 60 ms after it. Result: the line is gone, and the next paragraph reads « …toute son équiokpe ». From 30 ms: « je pense que les o hier », and the « k » lands in « kPaul ». From 90 ms: « envoi sont parti » is replaced by what is typed. At eafcbde, with the same keys, the line stays whole. A native field with selections that land at once is right in both.
+  - The line can also stay selected after the accept ends:
+    - The focus query gets no answer after the line is selected: `.focusMoved` returns without releasing anything (replayed, selection 0..<38). The outcome is `cancelled`, so the Tab is given back onto the selected line.
+    - The selection lands after the budget: the line is selected until the cursor request lands too. Replayed with 400 ms: a key typed at 700 ms replaces the line.
+  - « Up to 200 ms per check » counts waits, not time: 20 polls of two accessibility calls each. Replayed: 348 ms at 2 ms per call, 2.7 s at 50 ms per call.
+  - Direction: never select more than the words to replace. Until the web chantier, a web field can go straight to the copy, with no selection at all. Everywhere: look at `isCancelled` at each poll and before each selection, and after a key release only a selection that is still exactly the one asked for (`caretAfterCancel` already does this), never by a plain write of the old cursor.
+- [critical] `LiveCorrectionKeyObserver.swift:52,88`: « Ne plus corriger » can no longer be reached.
+  - Cause: the same mask feeds the local monitor, which sees the clicks made on Souffle's own panels. A right click on the hover card now calls `focusMoved`, which hides the card before the click reaches it.
+  - Failure scenario: hover an underlined word, right click on its card. The card disappears and no menu opens. Tried off screen: a panel ordered out by its local monitor never receives the `rightMouseDown`; without the hide it does.
+  - It is the only way to the command, and Plume tells the user to use it (`CorrectionSection.swift:89`).
+  - Direction: `.rightMouseDown` in the global monitor only, or ignore clicks whose window is Souffle's panel.
+- [major] `ApplyCancelRule.swift:113-122`: one missing or late `AXSelectedText` turns a working accept into a copy, native apps included.
+  - The offsets can be right while the text is nil or not refreshed yet: they are two separate calls, each nil after its timeout. The rule answers `wrong` at once instead of `wait`.
+  - Failure scenario, replayed on a native field: a single unanswered call, or an app that does not expose the attribute, gives `refused`. The corrected line is copied, the line is settled, the Tab is given back. At eafcbde both were applied. The test `step(17..<22, nil) == .wrong` fixes this.
+  - Direction: nil or another text means `wait` until the budget ends. For a native field that never gives its selected text, check the words in `AXValue` at that place, which is what the accept relied on before.
+- [minor] `LiveCorrectionController.swift:512-525`: a read over 300 ms looks the same as « the text is gone », so one slow answer among the one-a-second reads removes the underlines. No refusal is counted and a key typed in the line asks again. Telling a timeout from a change, or waiting for two in a row, is enough.
+- [minor] The Tab given back after a refusal: in a web form it moves the focus out of the text, so « Copié — collez avec ⌘V » then points at the wrong element. The plan already worked this way, but in web pages a refusal is now the expected outcome after an earlier paragraph. Dropping the Tab when the copy is announced would be safer.
+
+### CHECKED, NO DEFECT
+- `followPlacement`: every wait is followed by a check of `showingToken`, so an accept, a hide, a new suggestion or a dictation ends the loop within a second and nothing is drawn after. A read in flight during an accept only reads. When words move, the hover card closes and comes back with the mouse on the word.
+- Focus moved by the page to a password or search field: not read; the underlines leave.
+- Cursor after a refusal in a web page, when no key was typed: right. `cursorUTF16` comes from the selection attribute and is written back to the same one, so differing offsets cancel out.
+- `hidesAt`: 15 s for the card in both modes, none for the underlines; `shown` sets it from what is on screen. A failed placement settles the line without a refusal.
+- Edited tests: `underlinesStay` becomes `timeOnScreen` and keeps the 600 s and accept checks; its ⌘S part follows the new rule and moves to `leftWithoutRefusing`. Not weakened. Nothing tests the order of selections and keys in `CorrectionInserter`.
+
+### UNVERIFIED
+- The real delay of a selection in Chrome and Safari. The fake app uses 30 ms; with a shorter one the window narrows but stays, since the line is always selected before the words.
+- Whether a Tab given back can reach a browser before the cursor has been put back.
+- Which native apps do not expose `AXSelectedText`.
+
+### ALREADY SEEN
+- `trap-keys-after-paste`: a key typed between the selection and ⌘V replaces the selection. This time the selection is the whole line and lasts longer.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no

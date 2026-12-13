@@ -510,16 +510,19 @@ final class LiveCorrectionController {
     /// Une page qui se recompose, un document partagé, une fenêtre fermée par son app : rien de tout cela n'est une
     /// touche ni un clic. Les soulignements suivent leurs mots, ou partent avec eux, sans compter comme un refus.
     private func followPlacement(of spans: [CorrectionSpan], in suggestion: LiveCorrectionMachine.Suggestion, fieldID: Int?) async {
+        // Une app occupée ne répond pas à temps, comme si le texte était parti : il faut deux lectures de suite.
+        var hasMissed = false
         while showingToken == suggestion.token {
             try? await Task.sleep(for: Self.placementCheckInterval)
             guard showingToken == suggestion.token else { return }
             let rects = await underlineRects(for: spans.map(\.range), in: suggestion.block, fieldID: fieldID)
             guard showingToken == suggestion.token else { return }
-            if let rects, rects == underlined?.accessibilityRects { continue }
-            guard let rects, place(spans, at: rects) else {
+            let isPlaced = rects.map { $0 == underlined?.accessibilityRects || place(spans, at: $0) } ?? false
+            if !isPlaced, hasMissed {
                 focusMoved()
                 return
             }
+            hasMissed = !isPlaced
         }
     }
 

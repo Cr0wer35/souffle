@@ -10,14 +10,14 @@ enum CorrectionInserter {
     private static let pastePolls = 25
     private static let pastePollInterval: Duration = .milliseconds(20)
     /// Un navigateur pose la sélection en retard ; au-delà, l'app l'a refusée.
-    private static let selectionPolls = 20
+    private static let selectionBudget: Duration = .milliseconds(250)
     private static let selectionPollInterval: Duration = .milliseconds(10)
 
     /// `isCancelled` devient vrai dès que l'utilisateur tape : rien n'est collé après. Après la lecture, aucune
     /// sélection n'est écrite et rien n'est collé si le focus a quitté le champ lu (`ApplyCancelRule.cancelsWrite`) :
     /// l'application se termine alors en `cancelled`.
     static func apply(_ edit: TextEdit, expected: TextBlock, cursorAfter: Int,
-                      isCancelled: @Sendable () -> Bool) async -> LiveCorrectionMachine.ApplyOutcome {
+                      isCancelled: @escaping @Sendable () -> Bool) async -> LiveCorrectionMachine.ApplyOutcome {
         guard let field = await FocusedTextReader.readEditableField(), expected.isUnchanged(in: field.snapshot) else {
             return .stale
         }
@@ -27,18 +27,27 @@ enum CorrectionInserter {
         // Modificateurs relâchés et presse-papier prêt avant de sélectionner : entre la sélection et Cmd+V, une
         // touche tapée remplacerait la plage, cette fenêtre doit être la plus courte possible.
         await PasteInserter.waitForModifiersReleased()
+        let isWeb = await offMain { field.isWebContent() }
         if isCancelled() { return .cancelled }
+        guard ApplyCancelRule.canAim(at: original, in: expected, of: field.snapshot, isWeb: isWeb) else { return .refused }
         let paste = PasteInserter.prepare(edit.replacement, keepingInClipboard: false)
-        switch await select(edit.utf16Range, holding: original, of: expected, in: field) {
+        switch await select(edit.utf16Range, holding: original, isWeb: isWeb, in: field, isCancelled: isCancelled) {
         case .focusMoved:
             PasteInserter.discard(paste)
             Log.liveCorrection.notice("correction not applied: focus moved")
             return .cancelled
-        case .refused:
-            // L'app refuse la sélection : presse-papier et curseur d'avant reviennent, le paragraphe corrigé ira au
-            // presse-papier.
+        case .cancelled:
             PasteInserter.discard(paste)
-            await putBackCursor(in: field)
+            return .cancelled
+        case .refused:
+            PasteInserter.discard(paste)
+            // Une touche tapée pendant l'attente : seule la sélection demandée est défaite, jamais le curseur déplacé.
+            if isCancelled() {
+                await releaseSelection(of: edit, in: field)
+                return .cancelled
+            }
+            // L'app refuse la sélection : le curseur d'avant revient, la ligne corrigée ira au presse-papier.
+            await putBackCursor(in: field, isCancelled: isCancelled)
             return .refused
         case .selected:
             break
@@ -125,44 +134,35 @@ enum CorrectionInserter {
     }
 
     private enum Selection: Sendable {
-        case selected, refused, focusMoved
+        case selected, refused, focusMoved, cancelled
     }
 
-    /// Sélectionne les mots à remplacer, et vérifie que ce sont eux. Dans une page web, la ligne entière d'abord : un
-    /// « a » seul se retrouverait aussi bien à la mauvaise place.
-    private static func select(_ range: Range<Int>, holding original: String, of line: TextBlock,
-                               in field: EditableField) async -> Selection {
-        if await offMain({ field.isWebContent() }) {
-            let selection = await select(line.utf16Range, holding: line.text, in: field)
-            guard selection == .selected else { return selection }
-        }
-        return await select(range, holding: original, in: field)
-    }
-
-    /// Toute sélection écrite après la lecture : seulement si le focus est encore sur le champ lu.
-    private static func select(_ range: Range<Int>, holding text: String, in field: EditableField) async -> Selection {
+    /// Sélectionne les mots à remplacer, eux seuls, si le focus est encore sur le champ lu, et attend de les voir en
+    /// place. Une touche tapée n'interrompt pas l'attente : posée après elle, la sélection doit encore être défaite.
+    private static func select(_ range: Range<Int>, holding original: String, isWeb: Bool, in field: EditableField,
+                               isCancelled: @escaping @Sendable () -> Bool) async -> Selection {
         let asked = await offMain { () -> Selection in
             guard !field.focusMovedAway() else { return .focusMoved }
+            guard !isCancelled() else { return .cancelled }
             return field.select(range) ? .selected : .refused
         }
         guard asked == .selected else { return asked }
-        var step = ApplyCancelRule.SelectionStep.wait
-        for _ in 0..<selectionPolls {
-            step = await offMain {
-                ApplyCancelRule.selectionStep(wanted: range, original: text, selection: field.selection(),
-                                              selectedText: field.selectedText())
+        let deadline = ContinuousClock.now + selectionBudget
+        repeat {
+            let isPlaced = await offMain {
+                ApplyCancelRule.selectionIsPlaced(wanted: range, original: original, selection: field.selection(),
+                                                  selectedText: isWeb ? field.selectedText() : nil, isWeb: isWeb)
             }
-            guard step == .wait else { break }
+            if isPlaced { return .selected }
             try? await Task.sleep(for: selectionPollInterval)
-        }
-        guard step != .ready else { return .selected }
-        Log.liveCorrection.notice("correction selection refused: \(step.rawValue, privacy: .public)")
+        } while ContinuousClock.now < deadline
+        Log.liveCorrection.notice("correction selection not in place in time")
         return .refused
     }
 
-    private static func putBackCursor(in field: EditableField) async {
+    private static func putBackCursor(in field: EditableField, isCancelled: @escaping @Sendable () -> Bool) async {
         await offMain {
-            guard !field.focusMovedAway() else { return }
+            guard !field.focusMovedAway(), !isCancelled() else { return }
             field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16)
         }
     }

@@ -54,8 +54,7 @@ public struct LiveCorrectionMachine: Sendable {
         case copyFallback(String)
         /// Le Tab avalé n'a rien accepté : le rendre à l'app.
         case replayAcceptKey
-        /// Une suggestion vue puis refusée (Échap, ou l'on continue à taper) : de quoi apprendre les mots que l'on ne
-        /// veut pas voir corrigés.
+        /// Une suggestion vue puis refusée par Échap : de quoi apprendre les mots que l'on ne veut pas voir corrigés.
         case ignored(Suggestion)
         /// Mode `onDemand` : les mots corrigés, à leur place dans le champ après le collage, brillent un instant ;
         /// seulement si le paragraphe corrigé (`in`) est encore là, tel quel.
@@ -426,21 +425,18 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Ce qu'il faut défaire en quittant l'état courant. `keyAt` : instant d'une frappe qui provoque la sortie.
     /// Pendant une application, une frappe annule le collage ; le Tab avalé n'est rendu que si la frappe le précède
-    /// (sinon il passerait après des touches tapées plus tard). `typed` : on continue à taper, c'est un refus. Tout autre
-    /// départ (clic, flèche, autre app, dictée) n'en est pas un : la ligne sera redemandée dès que l'on y retape.
+    /// (sinon il passerait après des touches tapées plus tard). `typed` : on continue à taper, la même
+    /// ligne n'est pas remontrée telle quelle. Tout autre départ (clic, flèche, autre app, dictée) : elle sera redemandée
+    /// dès que l'on y retape. Aucun des deux n'est un refus.
     private mutating func leave(keyAt: Double? = nil, typed: Bool = false) -> [Action] {
         switch state {
         case .requesting(let token, _, _, _):
             if !typed { debounce.forgetLastRequest() }
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, _, let onScreen):
+        case .showing(let suggestion, _, _):
             armedUntil = 0
-            guard typed else {
-                debounce.forgetLastRequest()
-                return [.hide, .disarm]
-            }
-            settle(suggestion.block.text)
-            return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
+            if typed { settle(suggestion.block.text) } else { debounce.forgetLastRequest() }
+            return [.hide, .disarm]
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
             return [.cancelApply(token: suggestion.token)] + (keyPrecedesTab ? [.replayAcceptKey] : [])

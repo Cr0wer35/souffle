@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import SouffleCore
 
@@ -99,17 +100,34 @@ struct ApplyCancelTests {
     }
 
     /// Une zone de texte web (Chrome) compte la sélection sans les sauts de ligne du texte : mêmes nombres, autres mots.
-    @Test("Pasting needs the very words selected, not just the same offsets")
-    func selectionStep() {
-        func step(_ selection: Range<Int>?, _ text: String?) -> ApplyCancelRule.SelectionStep {
-            ApplyCancelRule.selectionStep(wanted: 17..<22, original: "envoi", selection: selection, selectedText: text)
+    @Test("In a web page, pasting needs the very words selected, not just the same offsets")
+    func selectionIsPlaced() {
+        func isPlaced(_ selection: Range<Int>?, _ text: String?, isWeb: Bool) -> Bool {
+            ApplyCancelRule.selectionIsPlaced(wanted: 17..<22, original: "envoi", selection: selection, selectedText: text, isWeb: isWeb)
         }
-        #expect(step(17..<22, "envoi") == .ready)
-        #expect(step(17..<22, "nvoi ") == .wrong)
-        #expect(step(17..<22, nil) == .wrong)
-        #expect(step(40..<40, "") == .wait) // l'app ne l'a pas encore posée
-        #expect(step(nil, nil) == .wait)
-        #expect(ApplyCancelRule.selectionStep(wanted: 22..<22, original: "", selection: 22..<22, selectedText: nil) == .ready)
+        #expect(isPlaced(17..<22, "envoi", isWeb: true))
+        #expect(!isPlaced(17..<22, "nvoi ", isWeb: true))
+        #expect(!isPlaced(17..<22, nil, isWeb: true))
+        #expect(!isPlaced(40..<40, "", isWeb: true))
+        // Une app native compte comme son texte, déjà vérifié : un texte sélectionné absent ne la bloque pas.
+        #expect(isPlaced(17..<22, nil, isWeb: false))
+        #expect(!isPlaced(40..<40, nil, isWeb: false))
+    }
+
+    @Test("In a web page, a short word after an earlier line is not aimed at: the same letter could be elsewhere")
+    func canAim() {
+        func canAim(_ original: String, _ value: String, line: String, isWeb: Bool = true) -> Bool {
+            let start = (value as NSString).range(of: line).location
+            let field = FieldSnapshot(bundleID: nil, fieldID: 1, value: value, cursorUTF16: (value as NSString).length, window: 2_000)
+            return ApplyCancelRule.canAim(at: original, in: TextBlock(text: line, utf16Range: start..<(start + line.utf16.count)),
+                                          of: field, isWeb: isWeb)
+        }
+        let line = "je vais a la plage"
+        #expect(canAim("a", line, line: line))
+        #expect(!canAim("a", "Bonjour,\n" + line, line: line))
+        #expect(canAim("vais a la", "Bonjour,\n" + line, line: line))
+        #expect(canAim("a", "Bonjour,\n" + line, line: line, isWeb: false))
+        #expect(!canAim("a", String(repeating: "b", count: 3_000) + "\n" + line, line: line))
     }
 
     @Test("One timestamp for the last key: typing waits on it, and the pause is measured from it")
@@ -133,7 +151,8 @@ struct ApplyCancelTests {
     @Test("The swallowed Tab is replayed only if Cmd+V never left: after the paste, it would land after the correction")
     func replayOnlyBeforePaste() {
         #expect(ApplyCancelRule.replaysSwallowedTab(after: .stale))
-        #expect(ApplyCancelRule.replaysSwallowedTab(after: .refused))
+        // Le texte corrigé est à coller ici : un Tab rendu sortirait du champ.
+        #expect(!ApplyCancelRule.replaysSwallowedTab(after: .refused))
         #expect(ApplyCancelRule.replaysSwallowedTab(after: .cancelled))
         #expect(!ApplyCancelRule.replaysSwallowedTab(after: .applied))
         #expect(!ApplyCancelRule.replaysSwallowedTab(after: .cancelledAfterPaste))

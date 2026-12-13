@@ -49,13 +49,14 @@ final class LiveCorrectionKeyObserver {
 
     func start() {
         guard monitors.isEmpty else { return }
-        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown, .rightMouseDown]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] event in
+        let mask: NSEvent.EventTypeMask = [.keyDown, .flagsChanged, .leftMouseDown]
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask.union(.rightMouseDown), handler: { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
         }) {
             monitors.append(global)
         }
-        // Le moniteur global ne voit pas les événements destinés à Souffle lui-même.
+        // Le moniteur global ne voit pas les événements destinés à Souffle lui-même. Sans le clic droit : sur la carte
+        // d'un mot, il ouvre « Ne plus corriger ».
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             MainActor.assumeIsolated { self?.handle(event) }
             return event

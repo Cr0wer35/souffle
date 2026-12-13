@@ -96,8 +96,8 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   similar words can pass, a very short phonetic line (« c la vi ») can still be refused.
 - 2026-12-13, every departure counted as a refusal (click, screenshot, arrow, other app, 15 s). Showed live in Notes: a
   screenshot hid the underlines for good, and two such departures would have silenced « a » and « les ». Now (Mathis)
-  only Esc and typing on refuse. Any other departure hides, teaches nothing, and the line is asked again once a key is
-  typed in it. The underlines stay until something is done (also another Space, the display going to sleep); the card,
+  only Esc refuses. Typing on hides and teaches nothing: twice would have silenced « a ». Any other departure also lets
+  the line be asked again once a key is typed in it. The underlines stay until something is done (also another Space, the display going to sleep); the card,
   in any mode, still hides after 15 s, since it covers text. Without a time limit, nothing bounded underlines left over
   text that moved by itself (review "refusals"): their text and place are read again every second, they follow their
   words or leave with them, without a refusal.
@@ -105,8 +105,11 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   refused, so Tab copied the line instead of correcting it, and no word could be placed, so the card replaced the
   underlines. Reported elsewhere (jn-aman/parzr#3, tzachbon/harness-discussion#120): on a Chromium contenteditable
   `AXBoundsForRange` is empty, and `AXSelectedTextRange` does not count the breaks between paragraphs that `AXValue` has,
-  so the same offsets can be other words. Done here, for safety only: nothing is pasted unless the very words are selected
-  (in a web page, the whole line is checked first), and a late selection is waited for up to 200 ms. To do, in its own
+  so the same offsets can be other words. Done here, for safety only: in a web
+  page nothing is pasted unless the very words are selected, and a late selection is waited for up to 250 ms. First tried
+  as the whole line selected and checked before the words (049e43b): a key typed right after Tab replaced the whole line
+  (review "display and paste check"). Never select more than the words to replace. A short word after an earlier line
+  cannot be recognised once selected, so it is copied, Safari and Mail included. To do, in its own
   chantier: read, place and select web fields through their text runs (`AXStaticText`), which also fixes the line found
   from the cursor after earlier lines.
 - 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
@@ -129,7 +132,7 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   i+1 to the end of line i passes (review « fix pass 2 »). Do not patch a third time: rebuild on words, not offsets —
   diff line by line so no edit spans a separator, and refuse any reply where a word removed on one line is added on
   another line.
-- Active `flagsChanged` + `keyDown` tap on the main run loop, always enabled, re-enabled without limit on timeout (Souffle V1, and caret's `InputCoordinator.swift:54-96`) — showed: system-wide keyboard freeze, restart needed, 2026-12-11 (`tasks/v1-hardening/plan.md:36`) — retry only if: never. The tap proposed in Phase 1 differs on five points and needs Mathis's yes (open question 1): own thread and run loop; enabled only while a suggestion is shown (seconds, not the app's life), and disabled by its own thread when the lease expires; `keyDown` only, callback reads one deadline and returns; never re-enabled after a timeout (given up, persisted); kill switch by user default and by menu. If it fails the Phase 1 stress test once, it is not retried: live correction ships with the passive gesture only.
+- Active `flagsChanged` + `keyDown` tap on the main run loop, always enabled, re-enabled without limit on timeout (Souffle V1, and caret's `InputCoordinator.swift:54-96`) — showed: system-wide keyboard freeze, restart needed, 2026-12-11 (`tasks/v1-hardening/plan.md:36`) — retry only if: never. The tap proposed in Phase 1 differs on five points and needs Mathis's yes (open question 1): own thread and run loop; enabled only while a suggestion is shown (not the app's life; minutes when the underlines are left there, accepted by Mathis, 2026-12-13), and disabled by its own thread when the lease expires; `keyDown` only, callback reads one deadline and returns; never re-enabled after a timeout (given up, persisted); kill switch by user default and by menu. If it fails the Phase 1 stress test once, it is not retried: live correction ships with the passive gesture only.
 
 ## Pure core, coded ahead of Phase 1
 
@@ -165,7 +168,7 @@ disagree):
 - `enum Action { readField(token), request(token, TextBlock), cancelRequest(token), show(Suggestion), hide, arm(untilSeconds: Double), disarm, apply(token, edit: TextEdit, expected: TextBlock, cursorAfter: Int), cancelApply(token), copyFallback(String), replayAcceptKey }`; `edit.utf16Range` is absolute in the field; `cursorAfter` is the original cursor shifted by the length change when it was after the span, the end of the replacement when it was inside.
 - `enum ApplyOutcome { applied, stale, refused, cancelled }`.
 - Debounce: `idle` after the last keystroke → `readField`. New words are counted at `fieldRead`, against the last read of the same field (`bundleID` + `fieldID`): a request needs at least `minNewWords` new words or a sentence end just before the cursor. A field never read before counts from zero; after `resume` (dictation) the next read is a baseline only, so a dictation alone never triggers a request; a paragraph typed into afterwards is sent whole, dictation included (review of 2026-12-12; Confidentialité says so).
-- Rules it owns: one request in flight, cancelled by a keystroke; a reply for an old token is dropped; a request older than `requestTimeout` is cancelled; cursor at 0 in a non-empty field is an unreliable read (Electron) and skipped; nothing shown when `!shouldCorrect`, diff empty or `isRewrite`; a refused line (Esc, typing on) is remembered (bounded set of its text) and not requested again until its text changes; `arm` refreshed on `tick` while showing; the card is hidden after `cardLifetime`.
+- Rules it owns: one request in flight, cancelled by a keystroke; a reply for an old token is dropped; a request older than `requestTimeout` is cancelled; cursor at 0 in a non-empty field is an unreliable read (Electron) and skipped; nothing shown when `!shouldCorrect`, diff empty or `isRewrite`; a line refused (Esc) or typed past is remembered (bounded set of its text) and not requested again until its text changes; `arm` refreshed on `tick` while showing; the card is hidden after `cardLifetime`.
 - Accept and its races: a keystroke, a plain Tab that reached the app or Escape during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale` or `refused`, → `replayAcceptKey` only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
 - `var needsTick: Bool`.
 - Tests as a transition table, one test per row (as `FnStateMachineTests`), including: "Tab then a letter within 100 ms", "a keystroke right after an accept", "reply for an old token", "dictation in the middle of a request", "window not starting at 0".
@@ -275,7 +278,7 @@ Interfaces: `CorrectionInserter.apply(_ edit: TextEdit, expected: TextBlock, cur
 - [x] Arm while shown (lease), disarm on hide.
 - [x] Accept: re-read the field, require the same paragraph text at the same place, select `edit.utf16Range`, paste `edit.replacement` (transient, previous clipboard restored), set the selection to `cursorAfter`.
 - [x] A keystroke during the accept cancels it before Cmd+V (`cancelled`); `stale` → nothing changed; `refused` → corrected paragraph copied, panel says « Copié — collez avec ⌘V » for 2 s; Tab replayed or dropped as the machine decides.
-- [x] Refused line (Esc, typing on) never suggested again until its text changes.
+- [x] Line refused (Esc) or typed past never suggested again until its text changes.
 - [x] Log: `correction accept app= gesture=tab|option outcome=applied|stale|refused|cancelled tab=replayed|dropped ms=`.
 If select-then-paste misbehaves in an app of the matrix (wrong span, two undo steps, formatting lost outside the span): that app falls back to `refused` (copy + message) through a list in `LiveCorrectionAppRules`, and the result is written here.
 Verification: `make test` passes (machine and diff tables); live matrix in TextEdit, Notes, Mail, Safari (textarea) and Messages: a typo in a paragraph with bold text elsewhere → accept → only the typo changed, bold kept, the cursor where it was, one ⌘Z restores the original, the clipboard holds what it held before; Tab then a letter within 100 ms while the panel is shown → no replacement, the letter in place, no stray Tab; a letter then Tab → no replacement, the Tab in the text; `swift apps/macos/scripts/live-correction/taplist.swift` while a panel is shown and after it hides → Souffle's tap enabled, then disabled.

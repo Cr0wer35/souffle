@@ -155,7 +155,8 @@ struct CorrectionModeTests {
         return machine
     }
 
-    @Test("Only Esc and typing on refuse a suggestion")
+    /// Taper sans s'arrêter n'est pas refuser : deux fois, et « a » ne serait plus jamais corrigé (Mathis, 2026-12-13).
+    @Test("Only Esc refuses a suggestion: typing on hides it and teaches nothing")
     func ignored() {
         func isIgnored(_ actions: [LiveCorrectionMachine.Action]) -> Bool {
             actions.contains { if case .ignored(let suggestion) = $0 { suggestion.token == 1 } else { false } }
@@ -163,7 +164,7 @@ struct CorrectionModeTests {
         var esc = Self.seen()
         #expect(isIgnored(esc.escape(at: 3)))
         var typed = Self.seen()
-        #expect(isIgnored(typed.keystroke(at: 3)))
+        #expect(typed.keystroke(at: 3) == [.hide, .disarm])
     }
 
     /// Essai en direct du 2026-12-13 : une capture d'écran faisait partir les soulignements pour de bon.
