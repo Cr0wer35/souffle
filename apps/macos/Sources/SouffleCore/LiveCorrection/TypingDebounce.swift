@@ -15,8 +15,9 @@ struct TypingDebounce: Sendable {
     private let minNewWords: Int
     private var baselines: [FieldKey: Baseline] = [:]
     private var nextReadIsBaseline = false
-    /// Les lignes du champ à la première lecture après une dictée : telles quelles, elles ne sont jamais demandées.
-    /// En mémoire seulement.
+    /// Les lignes du champ à la première lecture après une dictée : telles quelles, elles ne sont pas demandées. En
+    /// mémoire seulement. Limite : si cette lecture s'est faite dans un autre champ, ou loin de la ligne, une touche
+    /// tapée puis effacée dans une ligne dictée la fait partir.
     private var untypedLines: [FieldKey: [String]] = [:]
 
     init(minNewWords: Int) {

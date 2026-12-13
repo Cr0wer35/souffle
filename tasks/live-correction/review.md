@@ -195,3 +195,44 @@ The goal of the commit is met. The block is the cursor's line, the covering edit
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-13 (one line, fix)
+
+Reviewer: s:reviewer (Opus), fresh reading of `git diff 80b4a5b..ff544f9`. No test suite run. Sixteen key sequences were replayed on the real `LiveCorrectionMachine`, compiled in the scratchpad at 80b4a5b ("old") and ff544f9 ("new").
+
+The critical is closed. Two dictated lines then arrows: nothing is read. Dictated line, Return, pause, typed line, pause, ↑: the typed line is sent, the dictated one is not. The major is closed (`minWords` 3, « acheter du pian » is a block). Keeping « paragraphe » in the interface is right: between two Returns is what a Mac user calls a paragraph, and « ligne » would announce less.
+
+### FINDINGS
+
+- [major] `LiveCorrectionMachine.swift:153-163` (`awaitsRead`): every ⌘ or ⌃ shortcut keeps a pending wait, so pasted text nobody typed in is still sent when the paste follows a key within the 0.8 s pause.
+  - Failure scenario: type « Bonjour, », Return, then ⌘V at once with one copied line of three words or more, pause. The cursor is on a line made only of pasted text, and that line is sent. Same result with ⌃N or ⌃P (Emacs keys, they change line) right after a letter: the line reached is sent.
+  - With dictated text: dictate in field A and type there (the baseline is used up), go to field B, Return, ⌘V of the dictation, which stays in the clipboard by default (`Preferences.keepsDictationInClipboard`). The dictated line is sent from B with nothing typed in it, against `PrivacyPane.swift:33`.
+  - It also makes the title of ff544f9 (« only typing sends a line, never … a shortcut ») and two new sentences false: `plan.md` (« only real typing starts a read … ⌘V included ») and `docs/architecture.md` (« only once something is typed in it »; « Sur demande » is an exception there too).
+  - Why major and not critical: old does the same and more (⌘V alone was enough; new reads nothing then); the user has to paste by hand in the middle of typing; the dictated form also needs the baseline used up elsewhere. The critical needed two arrows after any two-line dictation.
+  - Tests: `noRead` tries `.shortcut` from idle only, and `afterTyping` fixes the wait for every shortcut under the name ⌘S.
+  - Direction, not a fix: ⌘V, ⌘Z, ⇧⌘Z and the ⌃ keys end the wait as an arrow does; only shortcuts that neither change the text nor move the cursor keep it.
+- [minor] `TypingDebounce.swift:38-43,58-60`: a dictated line where a key was pressed but no word typed is still sent in some cases. Replayed: the first read after the dictation happened in another field, or `fieldID` changed, then a letter typed and erased; Backspace joining two dictated lines; the same letter typed and erased on a line outside the 2,000-unit window. A key was pressed in that line each time, so `PrivacyPane.swift:33` stays true. The comment « aucun mot n'y a été tapé » promises more than the code holds.
+- [minor] `TypingDebounce.swift:36-43`: dictate, Return, and type the next line without pausing after Return. That line falls into the first read, is set aside as dictated, and is not offered until three more words are typed. Old does the same, so no regression, but it is an ordinary sequence.
+- [minor] `LiveCorrectionMachine.swift:156`: type, then ← or → within the pause, staying on the line: no read, so no suggestion until the next key (old: offered). Safe side, and a consequence of the rule; the plan does not list it as a cost.
+- [minor] `plan.md:66,124`: still « under 4 words » and `minWords: Int = 4`.
+
+### CHECKED, NO DEFECT
+- Ordinary cases: type, pause → sent. Type, ⌘S, pause → sent. Return, next line, pause → sent. Pause then resume, then a line typed further → sent.
+- Keys: ⌥ arrows, ⌘ arrows, home, end, pages and F keys are navigation; forward delete, dead keys (empty or nil characters), IME letters and Return are typing; plain Tab still goes through `focusChanged`. ⌥⇧K gives « K » without modifiers, so the Apple sign (U+F8FF) is not taken for a function key.
+- ⌘Z right after erasing dictated lines: read, not sent. ⌘Z or ⇧⌘Z with nothing pending: no read. « Copié » fallback pasted with ⌘V and nothing pending: no read.
+- A read that returns no field (secure field, timeout) does not use up the baseline. Mode switch and app switch drop the wait. After 32 fields `untypedLines` empties, which brings back the typed-and-erased case above, nothing wider.
+- Edited expectations: not weakened. `undoAfterAccept` and `undoOutsideWindow` now require no pending read after ⌘Z, the new rule written in the plan, and still check the actions returned. `undoneAcceptNotAskedAgain` checks that nothing is read after ⌘Z, then still that the line is not asked again after a key. `limits` follows the new minimum and adds the three-word case.
+- `untypedLines` stays in memory and no log reads it. The sensitive file touched, `LiveCorrectionKeyObserver.swift`, is still a passive monitor and passes a kind, never the characters.
+
+### UNVERIFIED
+- What `charactersIgnoringModifiers` gives for each key of a real input method (Japanese, Chinese). Read from the code, not tried.
+- Whether an app changes its accessibility element between two reads (`fieldID`), and how often.
+- Live behaviour in Notes.
+- `socle-quality` has no `quality` section to run on; no `weakened_tests` list was given, the edited tests were read against their old version.
+
+### ALREADY SEEN
+- `trap-dictation-baseline-one-block`: closed for arrows; the pending-wait path above is what remains.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes

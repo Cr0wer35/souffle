@@ -149,16 +149,11 @@ public struct LiveCorrectionMachine: Sendable {
         return actions
     }
 
-    /// Un raccourci (⌘S) laisse l'attente d'une frappe en cours ; une flèche y met fin, la ligne a pu changer.
+    /// ⌘S ou Échap laisse l'attente d'une frappe en cours ; toute autre touche qui n'écrit rien y met fin.
     private func awaitsRead(after kind: TypingKeyRule.Kind) -> Bool {
-        switch kind {
-        case .typing: return true
-        case .navigation: return false
-        case .shortcut:
-            switch state {
-            case .typing, .reading: return true
-            default: return false
-            }
+        switch (kind, state) {
+        case (.typing, _), (.neutral, .typing), (.neutral, .reading): true
+        case (.neutral, _), (.other, _): false
         }
     }
 
@@ -297,7 +292,7 @@ public struct LiveCorrectionMachine: Sendable {
             lastKeyAt = max(lastKeyAt ?? time, time)
             return dismissGesture()
         default:
-            return keystroke(at: time, kind: .shortcut)
+            return keystroke(at: time, kind: .neutral)
         }
     }
 
@@ -363,12 +358,12 @@ public struct LiveCorrectionMachine: Sendable {
     /// ignoré et le paragraphe n'est pas redemandé ; après une acceptation, c'est une frappe. Sinon, une frappe.
     public mutating func undo(at time: Double) -> [Action] {
         guard state != .suspended, let undoable, time - undoable.appliedAt <= timing.undoWindow else {
-            return keystroke(at: time, kind: .shortcut)
+            return keystroke(at: time, kind: .other)
         }
         let caret = Self.restoreCaret(undoable.suggestion)
         switch undoable.origin {
         case .accepted:
-            return keystroke(at: time, kind: .shortcut) + caret
+            return keystroke(at: time, kind: .other) + caret
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
             self.undoable = nil

@@ -29,7 +29,7 @@ struct DictatedLinesTests {
         return machine.fieldRead(field, token: token, at: time + 1.1)
     }
 
-    @Test("Arrows and shortcuts alone never read the field", arguments: [TypingKeyRule.Kind.navigation, .shortcut])
+    @Test("Arrows and shortcuts alone never read the field", arguments: [TypingKeyRule.Kind.other, .neutral])
     func noRead(kind: TypingKeyRule.Kind) {
         var machine = Self.afterDictation()
         #expect(machine.keystroke(at: 2, kind: kind).isEmpty)
@@ -45,15 +45,24 @@ struct DictatedLinesTests {
         #expect(machine.tick(at: 6).isEmpty)
     }
 
-    @Test("Typing then an arrow: the line reached is not read; typing then ⌘S: the line typed is")
+    /// La touche tapée attend encore sa pause : ce que ⌘V colle, ou la ligne qu'une flèche atteint, partirait avec elle.
+    @Test("Typing then at once an arrow, ⌘V or ⌃N: nothing is read; typing then ⌘S: the line typed is")
     func afterTyping() {
-        var machine = Machine()
-        _ = machine.keystroke(at: 2)
-        _ = machine.keystroke(at: 2.1, kind: .navigation)
-        #expect(machine.tick(at: 5).isEmpty)
-        _ = machine.keystroke(at: 6)
-        _ = machine.keystroke(at: 6.1, kind: .shortcut)
-        #expect(machine.tick(at: 8).count == 1)
+        let others = [("\u{F700}", UInt64(0)), ("v", TypingKeyRule.command), ("z", TypingKeyRule.command), ("n", TypingKeyRule.control)]
+        for (characters, flags) in others {
+            var machine = Machine()
+            _ = machine.keystroke(at: 2)
+            _ = machine.keystroke(at: 2.1, kind: TypingKeyRule.kind(characters: characters, flags: flags))
+            #expect(machine.tick(at: 5).isEmpty, "\(characters)")
+        }
+        var undone = Machine()
+        _ = undone.keystroke(at: 2)
+        _ = undone.undo(at: 2.1)
+        #expect(undone.tick(at: 5).isEmpty)
+        var saved = Machine()
+        _ = saved.keystroke(at: 2)
+        _ = saved.keystroke(at: 2.1, kind: TypingKeyRule.kind(characters: "s", flags: TypingKeyRule.command))
+        #expect(saved.tick(at: 5).count == 1)
     }
 
     @Test("After a dictation of two lines, the other line is not sent as dictated, only once typed in", arguments: ["\n", "\n\n"])
@@ -84,7 +93,7 @@ struct DictatedLinesTests {
 
 @Suite("TypingKeyRule")
 struct TypingKeyRuleTests {
-    private static let command: UInt64 = 0x0010_0000, control: UInt64 = 0x0004_0000, option: UInt64 = 0x0008_0000
+    private static let option: UInt64 = 0x0008_0000
     /// Les flèches portent aussi ces deux drapeaux (pavé numérique, fn).
     private static let arrowFlags: UInt64 = 0x00A0_0000
 
@@ -99,14 +108,16 @@ struct TypingKeyRuleTests {
     @Test("Arrows, home, end and pages move the cursor, with or without a modifier")
     func navigation() {
         for characters in ["\u{F700}", "\u{F701}", "\u{F702}", "\u{F703}", "\u{F729}", "\u{F72B}", "\u{F72C}", "\u{F72D}"] {
-            #expect(TypingKeyRule.kind(characters: characters, flags: Self.arrowFlags) == .navigation)
-            #expect(TypingKeyRule.kind(characters: characters, flags: Self.arrowFlags | Self.command) == .navigation)
+            #expect(TypingKeyRule.kind(characters: characters, flags: Self.arrowFlags) == .other)
+            #expect(TypingKeyRule.kind(characters: characters, flags: Self.arrowFlags | TypingKeyRule.command) == .other)
         }
     }
 
-    @Test("⌘ and ⌃ are shortcuts")
-    func shortcut() {
-        #expect(TypingKeyRule.kind(characters: "v", flags: Self.command) == .shortcut)
-        #expect(TypingKeyRule.kind(characters: "a", flags: Self.control) == .shortcut)
+    @Test("⌘ and ⌃ shortcuts are not typing; only ⌘S is known to leave text and cursor alone")
+    func shortcuts() {
+        #expect(TypingKeyRule.kind(characters: "v", flags: TypingKeyRule.command) == .other)
+        #expect(TypingKeyRule.kind(characters: "a", flags: TypingKeyRule.control) == .other)
+        #expect(TypingKeyRule.kind(characters: "s", flags: TypingKeyRule.command) == .neutral)
+        #expect(TypingKeyRule.kind(characters: "s", flags: TypingKeyRule.control) == .other)
     }
 }

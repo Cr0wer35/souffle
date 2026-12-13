@@ -3,24 +3,26 @@
 public enum TypingKeyRule {
     public enum Kind: Sendable {
         case typing
-        /// Flèches, début, fin, pages, touches F : le curseur a pu changer de ligne.
-        case navigation
-        /// ⌘ ou ⌃ tenus : ⌘S, ⌘V…
-        case shortcut
+        /// ⌘S, Échap : ni le texte ni le curseur ne changent.
+        case neutral
+        /// Flèches, début, fin, pages, touches F ; ⌘ ou ⌃ tenus (⌘V, ⌘Z, ⌃N…) : le curseur a pu changer de ligne, ou du
+        /// texte arriver sans être tapé.
+        case other
     }
 
     /// `characters` : `NSEvent.charactersIgnoringModifiers`.
     public static func kind(characters: String?, flags: UInt64) -> Kind {
         if let scalar = characters?.unicodeScalars.first, functionKeys.contains(scalar.value), scalar.value != forwardDelete {
-            return .navigation
+            return .other
         }
-        return flags & (command | control) == 0 ? .typing : .shortcut
+        if flags & (command | control) == 0 { return .typing }
+        return characters?.lowercased() == "s" && flags & AcceptKeyRule.modifierMask == command ? .neutral : .other
     }
 
     /// La plage Unicode privée où AppKit range les touches sans caractère (`NSUpArrowFunctionKey` et suivantes).
     private static let functionKeys: ClosedRange<UInt32> = 0xF700...0xF8FF
     /// `NSDeleteFunctionKey` : elle modifie le texte, comme la touche Retour arrière.
     private static let forwardDelete: UInt32 = 0xF728
-    private static let command: UInt64 = 0x0010_0000
-    private static let control: UInt64 = 0x0004_0000
+    static let command: UInt64 = 0x0010_0000
+    static let control: UInt64 = 0x0004_0000
 }
