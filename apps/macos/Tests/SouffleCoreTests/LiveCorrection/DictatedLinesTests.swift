@@ -90,6 +90,17 @@ struct DictatedLinesTests {
         #expect(Self.typeAndRead(&machine, Self.field("Voici la dernière ligne dictée.", cursor: 12), at: 20).count == 1)
     }
 
+    @Test("Two dictated lines joined with Backspace are still dictated", arguments: ["", " "])
+    func joined(separator: String) {
+        var machine = Self.afterDictation()
+        let dictated = Self.first + "\n" + Self.second + "\nUne dernière ligne dictée."
+        #expect(Self.typeAndRead(&machine, Self.field(dictated, cursor: 5), at: 2).isEmpty)
+        let text = Self.first + separator + Self.second + "\nUne dernière ligne dictée."
+        #expect(Self.typeAndRead(&machine, Self.field(text, cursor: 12), at: 5).isEmpty)
+        let typed = Self.first + " Sinon " + Self.second
+        #expect(Self.typeAndRead(&machine, Self.field(typed, cursor: 12), at: 8).count == 1)
+    }
+
     @Test("A short line typed after a long dictation is not taken for a piece of it")
     func shortLineAfterLongDictation() {
         var machine = Self.afterDictation()

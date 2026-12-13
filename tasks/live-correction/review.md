@@ -585,3 +585,52 @@ The Gmail case is fixed: the last words are asked whatever became of the first r
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (refused changes, erased dictation)
+
+Reviewer: s-reviewer (did not write the code). Scope: `f007838..bb50f17`. No test suite run. The real machine, filter, memory and dictated lines of both commits were replayed on the same scenarios.
+
+Both majors are closed. The new memory of refusals reaches too far in one case: the first words of a line.
+
+### FINDINGS
+
+- [major] `apps/macos/Sources/SouffleCore/LiveCorrection/RefusedChanges.swift:10-23` — a refusal is recognised only by the text before it, without its field or what follows, so one Esc near the start of a line silences that correction in every line that starts the same way, in every app, until Souffle quits.
+  Failure scenario: in Slack, "ca va bien", Esc on « ca » → « ça ». The next messages "ca marche pour moi", and "ca serait super" in another app, get nothing for « ca ». Same with a phrase: "je suis aller au marché" refused, then "je suis aller chez le client" is not corrected. `f007838` proposed all three. The rule elsewhere is two refusals, and the comment says « le même mot reste proposé ailleurs », which is false for these lines.
+  Checked in: `remember`, `contains`, `lineStart`, `replyArrived`; replayed on both commits.
+  Direction: also remember the field and the word that follows the change ("ca va"), and compare both. Add a test with two messages that start with the same word.
+
+- [minor] `RefusedChanges.swift:19-21` — the replacement is not part of what is remembered: another correction of the same word is dropped too.
+  Failure scenario: « vient » → « viennes » refused, then the model answers « viens »: nothing is shown on that line.
+  Checked in: `contains`; replayed.
+  Direction: acceptable if wanted, since the model hesitates between two forms; the comment should then say that the word is left alone, not the change.
+
+- [minor] `apps/macos/Sources/SouffleCore/LiveCorrection/DictatedLines.swift:38-50` — two dictated lines joined with Backspace are sent, although nothing was typed.
+  Failure scenario: dictate two lines, one read done, then erase the line break between them: the joined line matches neither, and leaves whole. Same on `f007838`. The comment covers « dont on n'a fait que retirer ».
+  Checked in: `contains`, `isErasure`; replayed on both commits.
+  Direction: also compare with the dictated lines put end to end.
+
+### CHECKED, NO DEFECT
+
+- Esc: "je vais a la plage" refused, then " demain": nothing comes back, and « a » is not silenced. The same word later in the line is proposed. Rewriting a word before the change brings the correction back, as the comment says.
+- ⌘Z after an accept: the correction does not come back one word later.
+- Partial filter: the refused change is dropped and the new one shown alone, next to it or further on. Accepting pastes only the new one, and the refused word stays as typed.
+- « Ne plus corriger » on one of three mistakes: nothing is counted as refused. The two others leave with the card, as before, and come back at the next change of the line, without the kept word.
+- Esc before the underlines are placed, and a placement that fails: the line is set aside, nothing is refused.
+- On demand: refusals are not applied (read in the code). Automatic: after ⌘Z, the word is neither pasted nor underlined again on that line.
+- Dictated line: word erased, letter erased, space or non-breaking space at either end, pieces kept from both ends: not sent. A letter or a word typed: sent.
+- Short typed lines taken for an erased dictation: 0 of 64 pairs (16 short messages after 4 long dictations).
+- Refused line starts stay in memory, 100 at most, and never reach the log. `refused-before` is logged only when nothing is shown and the answer is neither clean, a rewrite nor a line break.
+
+### UNVERIFIED
+
+- Nothing was run in the app, Slack included. The model's answers were written by hand.
+- A dictated line cut to pieces amounting to less than a quarter is still sent; the comment says so.
+- Duplicates: `socle-quality` has no `quality` section for this repo; checked by reading.
+
+### ALREADY SEEN
+
+- `trap-dictation-baseline-one-block`: closed for erased words and spaces, open for joined lines.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes

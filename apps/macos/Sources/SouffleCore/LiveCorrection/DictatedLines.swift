@@ -5,18 +5,8 @@ import Foundation
 /// En mémoire seulement. Limite : si la première lecture après la dictée s'est faite dans un autre champ, ou loin de la
 /// ligne, une touche tapée puis effacée dans une ligne dictée la fait partir.
 struct DictatedLines: Sendable {
-    private struct FieldKey: Hashable {
-        let bundleID: String?
-        let fieldID: Int?
-
-        init(_ field: FieldSnapshot) {
-            bundleID = field.bundleID
-            fieldID = field.fieldID
-        }
-    }
-
     private static let maxFields = 32
-    private var lines: [FieldKey: [String]] = [:]
+    private var lines: [FieldSnapshot.Key: [String]] = [:]
     private var nextReadIsDictated = false
 
     /// Une dictée vient de finir : la prochaine lecture montre ses lignes telles quelles.
@@ -29,15 +19,17 @@ struct DictatedLines: Sendable {
         guard nextReadIsDictated else { return false }
         nextReadIsDictated = false
         if lines.count >= Self.maxFields { lines.removeAll() }
-        lines[FieldKey(field)] = field.text.split(whereSeparator: \.isNewline).map(String.init)
+        lines[field.key] = field.text.split(whereSeparator: \.isNewline).map(String.init)
         return true
     }
 
     /// Une ligne dictée telle quelle, ou dont on n'a fait que retirer : coupée par un Retour, mots ou lettres effacés,
-    /// espace au bout. Aucun mot n'y a été tapé.
+    /// espace au bout, réunie à la suivante par un retour arrière. Aucun mot n'y a été tapé.
     func contains(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
         let text = block.text.trimmingCharacters(in: .whitespaces)
-        return lines[FieldKey(field)]?.contains { $0.contains(text) || Self.isErasure(text, of: $0) } ?? false
+        guard let lines = lines[field.key] else { return false }
+        let joined = zip(lines, lines.dropFirst()).flatMap { [$0 + $1, $0 + " " + $1] }
+        return (lines + joined).contains { $0.contains(text) || Self.isErasure(text, of: $0) }
     }
 
     /// `text` s'obtient en effaçant des lettres de `line`. Presque toute ligne courte s'obtient ainsi d'une longue : il

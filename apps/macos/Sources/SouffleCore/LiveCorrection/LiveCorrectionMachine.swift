@@ -195,6 +195,7 @@ public struct LiveCorrectionMachine: Sendable {
         guard state == .reading(token: token) else { return [] }
         state = .idle
         guard let field, !field.hasUnreliableCursor else { return [] }
+        refused.fieldRead(field)
         // Sur demande, l'utilisateur a demandé : aucune ligne n'est écartée.
         if mode.readsAfterPause, dictated.takeFirstRead(of: field) { return [] }
         guard let block = TextBlock.around(field), !mode.readsAfterPause || awaitsCorrection(block, in: field) else { return [] }

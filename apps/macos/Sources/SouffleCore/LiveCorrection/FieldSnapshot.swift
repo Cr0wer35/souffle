@@ -39,6 +39,14 @@ public struct FieldSnapshot: Equatable, Sendable {
                   isClippedAfter: NSMaxRange(range) < field.length, cursorUTF16: cursor)
     }
 
+    /// De quel champ il s'agit, d'une lecture à l'autre.
+    struct Key: Hashable, Sendable {
+        let bundleID: String?
+        let fieldID: Int?
+    }
+
+    var key: Key { Key(bundleID: bundleID, fieldID: fieldID) }
+
     /// Position du curseur dans `text`, ou nil s'il est hors de la fenêtre.
     var cursorInWindow: Int? {
         let local = cursorUTF16 - textStartUTF16
