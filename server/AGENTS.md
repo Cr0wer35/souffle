@@ -17,7 +17,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `backup.sh`, `restore.sh`, `README.md` (runbook) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `restore-check.sh`, `restore.sh`, `test.sh`, `README.md` (runbook) |
 
 Dependencies go `http → relay → auth → db`, `relay → usage`, `auth → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.

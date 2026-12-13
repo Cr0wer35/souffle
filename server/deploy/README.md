@@ -145,6 +145,7 @@ Optional, with their defaults: `SOUFFLE_DAILY_DICTATION_MINUTES=60`, `SOUFFLE_DA
 `SOUFFLE_BACKUP_REMOTE` (step 10). After a change: `docker compose up -d --wait`.
 
 - **Check**: `docker compose config --quiet` prints nothing; it names a missing setting otherwise.
+- **Back**: run the block again, it replaces the file.
 
 ## 8. Start
 
