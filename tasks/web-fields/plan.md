@@ -1,0 +1,87 @@
+---
+validated: no
+branch: feature/web-fields
+services: macos
+track: full
+---
+
+# web-fields: live correction works in Gmail, Slack and Notion as it does in Notes
+
+## Context
+Live on 2026-12-13 (Mathis): in Gmail (Chrome) the first line is corrected in place, but no word can be underlined, so a
+card shows instead, and later lines are copied to the clipboard. In the Slack app nothing happens: the field is unreadable
+(log: `correction read app=com.tinyspeck.slackmacgap ms=10 outcome=unreadable`). People write there all day. Mathis: the
+product is worth something if this is fluid, simple and adjustable to each person.
+
+## Decisions
+- Branch stacked on `feature/live-correction-modes` (#30); its PR targets `main` once #30 is merged (Claude, 2026-12-13).
+- Nothing is ever selected to find out where the words are: #30 failed three times that way (its "Tried and failed").
+- What cannot be corrected in place safely is still copied, never guessed.
+
+## Hypotheses
+- Electron apps expose their fields once `AXManualAccessibility` is set to true on their application element (Electron
+  docs, « Accessibility », read 2026-12-13); Slack and Notion are Electron apps. Measured in phase 1 — to validate
+- It does not slow Slack noticeably: the docs warn that the accessibility tree « can significantly affect the performance »
+  of an app, about Electron's own switch, and say nothing about this attribute. Measured in phase 1 — to validate
+- In Chromium, each piece of text (`AXStaticText`) gives its own words, its place on screen, and takes a selection: this is
+  what places and replaces a word on any line (reported by jn-aman/parzr#3 and tzachbon/harness-discussion#120).
+  Measured in phase 1 — to validate
+
+## Phases
+
+### Phase 1: we know, with numbers, what Gmail, Slack, Notion and Safari let Souffle read, place and replace
+Services: macos
+Sensitive: yes
+Structure: `Sources/Souffle/LiveCorrection/Probe/WebFieldProbe.swift`, only in a `LIVE_CORRECTION_PROBE` build
+Interfaces: none
+- [ ] Menu item « Mesurer ce champ » : for the focused field, logs roles, counts, lengths and times, never a word of it;
+      password fields and secure input refused as everywhere
+- [ ] For Electron apps: sets `AXManualAccessibility`, measures the time until the field is readable, and Slack's CPU and
+      memory before and after
+- [ ] For each text piece: whether its place on screen, its offsets and a selection on it are right
+Verification: Mathis runs it in Gmail (three lines), Slack, Notion and Safari on a made-up text; the four results are
+written here, and each hypothesis is marked true or false. Phase 2 does not start otherwise.
+Out of scope: any change for the user.
+
+### Phase 2: in Slack and Notion, a sentence typed with mistakes is read and corrected
+Services: macos
+Sensitive: yes
+Structure: `Dictation/Context/ElectronAccessibility.swift` (asks an app once for its fields, only if live correction is on
+for it); dictation gains the context of these apps too
+Interfaces: `ElectronAccessibility.enable(pid:)`
+- [ ] Asked once per launch of the app, when it comes to the front, never for blocked apps
+- [ ] The single-line case goes through the rules of #30
+- [ ] Confidentialité says that Souffle reads these apps, if its wording does not already
+Verification: `make test`; live in Slack and Notion: « je te renvoi sa demain matin » → corrected with Tab; Slack stays fluid.
+
+### Phase 3: on any line of a mail or a message, Tab corrects in place
+Services: macos
+Sensitive: yes
+Structure: `Dictation/Context/WebTextRuns.swift` (reads the pieces), `SouffleCore/LiveCorrection/TextRunMap.swift` (pure,
+tested: from a place in the line to a place in a piece, and back)
+Interfaces: `EditableField` selects through the pieces when the field is a web page
+- [ ] `TextRunMap` with tests first: line breaks, emoji, bold words, links, a correction across two pieces
+- [ ] The words are read at their place before anything is selected; no match → copied
+- [ ] The cursor after a fast key: measured in phase 1, letters typed right after Tab stay together
+Verification: `make test`; live in Gmail: a mistake after « Bonjour, » → corrected in place, ⌘Z gives it back, « ok »
+typed right after Tab loses nothing and lands at the end.
+
+### Phase 4: the same underlines as in Notes
+Services: macos
+Sensitive: no
+Structure: `underlineRects` uses the pieces of text in web pages
+Interfaces: none
+- [ ] Underlines placed from the pieces, followed while the page scrolls, gone when they cannot be placed
+States: cannot be placed → the card, as today.
+Verification: live in Gmail, Slack and Notion: underlines under the right words, also after scrolling and at 125 % zoom.
+
+## Out of scope
+- Google Docs (it draws its own text) and code editors.
+- The quality of the corrections: next chantier.
+
+## Rollback
+Revert the branch; the rules of #30 apply again. The attribute set on an app is gone when that app restarts.
+
+## Open questions
+- Is live correction on by default in Slack and Notion once it works there? — recommended: yes, as in every other app, with
+  its switch per app in Plume (Mathis)
