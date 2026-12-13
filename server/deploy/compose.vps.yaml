@@ -1,0 +1,70 @@
+# What the VPS adds to compose.yaml, read together through .env: COMPOSE_FILE=compose.yaml:compose.vps.yaml.
+# Caddy is the only way in (80 and 443). Every secret is a file of SOUFFLE_SECRETS_DIR, each mounted only in the
+# container that needs it: none in .env, in `docker inspect` or in the repo. See README.md.
+
+services:
+  postgres:
+    environment:
+      # The image refuses to start with both the password and its file.
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres.password
+    secrets: [postgres.password]
+
+  api:
+    environment:
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/database.url
+      SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:?set it in .env}
+      SOUFFLE_TRUST_FORWARDED_FOR: "true"
+      SOUFFLE_MAILER: brevo
+      SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:?set it in .env}
+      BREVO_API_KEY_FILE: /run/secrets/brevo.key
+      ELEVENLABS_API_KEY_FILE: /run/secrets/elevenlabs.key
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic.key
+    secrets: [database.url, brevo.key, elevenlabs.key, anthropic.key]
+    volumes: !reset []
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    environment:
+      SOUFFLE_DOMAIN: ${SOUFFLE_DOMAIN:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    # Caddy's own admin endpoint, inside the container: up even when the api is not.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    depends_on:
+      - api
+    restart: unless-stopped
+
+secrets:
+  postgres.password:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/postgres.password
+  database.url:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.url
+  brevo.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/brevo.key
+  elevenlabs.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/elevenlabs.key
+  anthropic.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/anthropic.key
+
+volumes:
+  caddy-data:
+  caddy-config:
