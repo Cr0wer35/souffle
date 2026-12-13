@@ -46,7 +46,9 @@ Type, stop, wait for the dotted line or the card.
 | 3.5 | Notes | `je vais a la plage`, Échap, then ` demain` | « a » is not offered again | |
 | 3.6 | Notes | Same line corrected with Tab, then ⌘Z | The text as typed, the cursor where it was | |
 | 3.7 | Notes | After a correction, backspace at once | The last letter goes, nothing else | |
-| 3.8 | Messages | `ta vu le match` Tab | Corrected, the chat tone kept, nothing sent | |
+| 3.8 | Messages | `ta vu le match` Tab | « t'as vu le match »: no capital, no point, nothing sent | |
+| 3.8b | Messages | `j'ai pas eu le temps, je fais ça ce soir` | Nothing: the line is right | |
+| 3.8c | Mail | `je vous écris concernant le proj`, stop typing | « proj » is left alone | |
 | 3.9 | Notes | Right click on the card, « Ne plus corriger » | The word is not offered again, and shows in Réglages › Correction | |
 | 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
 | 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
@@ -63,6 +65,8 @@ Type, stop, wait for the dotted line or the card.
 | 4.3b | Réglages: go through the tabs Dictée, Correction, Réunions, Compte (only with a server) and Avancé; turn « Couper le son pendant la dictée » off, dictate with music on, turn it back on | Each tab opens at its top, nothing is cut at the smallest window size; the music keeps playing when it is off | ok for the sound setting (Mathis, 2026-12-13); tabs at the smallest size to see |
 | 4.3c | ⌘K, type « son », then « clés », then « fautes » | Réglages › Dictée, › Avancé, › Correction are offered and open the right tab | no, 2026-12-13: what is typed is white on white in dark mode. Fixed, to try again |
 
+| 4.4 | Click the menu bar icon, light then dark Mac | Seven lines at most: Ouvrir Souffle, Enregistrer une réunion, Correction en direct ▸, Réglages…, Quitter | |
+
 ## 5. Notetaker (25 min, plus a real call)
 The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live checks for Mathis ». The path that matters:
 
@@ -73,6 +77,8 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.3 | « Enregistrer » | The macOS prompt for the system audio, now and not before | |
 | 5.4 | Talk 10 min, with a video or someone on the other side | The mascot takes notes, the timer runs | |
 | 5.5 | « Pause » for 1 min, « Reprendre » | The timer stops, then goes on | |
+| 5.5b | Open Réunions, click the recording | The transcript grows while people talk; « Arrêter l’enregistrement » is there | |
+| 5.5c | Wi-Fi off for 20 s while people talk, back on | « Transcription interrompue, reprise… », then it goes on; what is missing shows as a gap, nothing is twice | |
 | 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | |
 | 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | |
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |

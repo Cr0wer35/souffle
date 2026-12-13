@@ -64,7 +64,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | `./scripts/test.sh`, release build and DMG work from the new layout; the app looks identical (screens compared). |
 | Size | 1 day. Only after #7 and #8 are merged (otherwise every file conflicts). |
 
-## Step 3 — Correction en direct (live correction while typing)
+## Step 3 — Correction en direct (live correction while typing) — built, to check live (`tasks/complet/tests.md` part 3); web fields such as Slack wait for `web-fields`
 
 | | |
 |---|---|
@@ -75,7 +75,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | Typing 10 minutes in Notes, Slack, Mail and Orca with live correction on: no lag, no lost key, corrections accepted with Tab; `CGGetEventTapList` shows the tap healthy. |
 | Size | 1 to 2 weeks. |
 
-## Step 4 — Notetaker, local
+## Step 4 — Notetaker, local — built and tried on a bench of fake meetings, no real call yet (`tests.md` part 5)
 
 | | |
 |---|---|
@@ -84,7 +84,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | A 30-minute call recorded, transcribed and summarised; audio and notes stay on the Mac; deleting a meeting deletes its files. |
 | Size | 2 to 3 weeks. |
 
-## Step 5 — Scale: Rust API, Windows app, sovereign models
+## Step 5 — Scale: Rust API, Windows app, sovereign models — accounts, keyless dictation, trial and deployment built, never deployed; billing, Windows and sovereign models are plans not validated
 
 Decided with Mathis on 2026-12-12: Souffle is shown publicly only once these three exist, so that the public
 version is the multi-platform, sovereign one.
