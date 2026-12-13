@@ -48,7 +48,7 @@ struct AccountSection: View {
                     .disabled(sending)
                     .modifier(AccountField())
                 Button(sending ? "Envoi…" : "Recevoir le lien", action: model.sendLink)
-                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSendLink)
                     .opacity(model.canSendLink ? 1 : 0.45)
             }
@@ -70,7 +70,7 @@ struct AccountSection: View {
                     .modifier(AccountField(monospaced: true))
                     .frame(width: 160)
                 Button(checking ? "Vérification…" : "Valider", action: model.submitCode)
-                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSubmitCode)
                     .opacity(model.canSubmitCode ? 1 : 0.45)
                 Spacer(minLength: 0)

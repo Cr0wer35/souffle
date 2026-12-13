@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Six mois d'activité, une case par jour : plus le citron est foncé, plus le jour a compté de mots.
+/// L'activité jour par jour, sur autant de semaines que la largeur en montre (un an au plus) : plus le citron est foncé, plus le jour a compté de mots.
 struct ActivityCalendarCard: View {
     let calendar: ActivityCalendar
     /// Objectif du jour en mots, pour dire dans la bulle s'il a été atteint.
@@ -12,10 +12,12 @@ struct ActivityCalendarCard: View {
 
     private static let cell: CGFloat = 13
     private static let gap: CGFloat = 4
+    private static let monthHeight: CGFloat = 14
+    private static let gridHeight = monthHeight + 6 + cell * 7 + gap * 6
     private static let shades: [Color] = [Theme.surface, Theme.lime100, Theme.lime200, Theme.lime400, Theme.lime600]
 
     var body: some View {
-        let activeDays = calendar.weeks.joined().filter { $0.words > 0 }.count
+        let activeDays = calendar.weeks.joined().count { $0.words > 0 }
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Activité").font(AppFont.font(15, .semibold))
@@ -25,19 +27,11 @@ struct ActivityCalendarCard: View {
             }
             HStack(alignment: .top, spacing: 8) {
                 weekdayLabels
-                VStack(alignment: .leading, spacing: 6) {
-                    monthLabels
-                    HStack(alignment: .top, spacing: Self.gap) {
-                        ForEach(Array(calendar.weeks.enumerated()), id: \.offset) { index, week in
-                            VStack(spacing: Self.gap) {
-                                ForEach(week, id: \.day) { cell in dayCell(cell, leading: index < 6) }
-                            }
-                            .zIndex(week.contains { $0.day == hovered } ? 1 : 0)
-                            .opacity(shown ? 1 : 0)
-                            .animation(Motion.reveal.delay(0.15 + Double(index) * 0.012), value: shown)
-                        }
-                    }
+                GeometryReader { proxy in
+                    let fitting = Int((proxy.size.width + Self.gap) / (Self.cell + Self.gap))
+                    grid(calendar.weeks.suffix(max(1, fitting)))
                 }
+                .frame(height: Self.gridHeight)
             }
             legend
         }
@@ -46,14 +40,36 @@ struct ActivityCalendarCard: View {
         .surfaceCard(cornerRadius: 20)
     }
 
-    private func dayCell(_ cell: ActivityCalendar.Cell, leading: Bool) -> some View {
+    private func grid(_ weeks: ArraySlice<[ActivityCalendar.Cell]>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            monthLabels(weeks)
+            HStack(alignment: .top, spacing: Self.gap) {
+                ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
+                    VStack(spacing: Self.gap) {
+                        ForEach(week, id: \.day) { cell in dayCell(cell, bubble: Self.bubbleAlignment(index, of: weeks.count)) }
+                    }
+                    .zIndex(week.contains { $0.day == hovered } ? 1 : 0)
+                    .opacity(shown ? 1 : 0)
+                    .animation(Motion.reveal.delay(0.15 + Double(index) * 0.012), value: shown)
+                }
+            }
+        }
+    }
+
+    /// Près d'un bord, la bulle s'ouvre vers l'intérieur de la carte.
+    private static func bubbleAlignment(_ index: Int, of count: Int) -> Alignment {
+        if index < 6 { return .bottomLeading }
+        return index >= count - 6 ? .bottomTrailing : .bottom
+    }
+
+    private func dayCell(_ cell: ActivityCalendar.Cell, bubble: Alignment) -> some View {
         let isHovered = cell.day == hovered
         return RoundedRectangle(cornerRadius: 3)
             .fill(Self.shades[cell.level])
             .overlay(RoundedRectangle(cornerRadius: 3)
                 .stroke(isHovered ? Theme.ink : cell.level == 0 ? Theme.border : .clear, lineWidth: isHovered ? 1.5 : 0.5))
             .frame(width: Self.cell, height: Self.cell)
-            .overlay(alignment: leading ? .bottomLeading : .bottom) {
+            .overlay(alignment: bubble) {
                 if isHovered {
                     DayBubble(cell: cell, goal: goal)
                         .fixedSize()
@@ -70,7 +86,7 @@ struct ActivityCalendarCard: View {
     /// L, M, V sur les lignes du lundi, du mercredi et du vendredi.
     private var weekdayLabels: some View {
         VStack(alignment: .leading, spacing: Self.gap) {
-            Color.clear.frame(width: 10, height: 14)
+            Color.clear.frame(width: 10, height: Self.monthHeight)
             ForEach(Array(["L", "", "M", "", "V", "", ""].enumerated()), id: \.offset) { _, letter in
                 Text(letter).font(AppFont.font(10)).foregroundStyle(Theme.secondaryText).frame(height: Self.cell)
             }
@@ -78,13 +94,13 @@ struct ActivityCalendarCard: View {
     }
 
     /// Le nom du mois au-dessus de la semaine où il commence.
-    private var monthLabels: some View {
+    private func monthLabels(_ weeks: ArraySlice<[ActivityCalendar.Cell]>) -> some View {
         HStack(alignment: .top, spacing: Self.gap) {
-            ForEach(Array(calendar.weeks.enumerated()), id: \.offset) { index, week in
+            ForEach(Array(weeks.enumerated()), id: \.offset) { index, week in
                 Text(Self.monthStart(week, isFirst: index == 0) ?? "")
                     .font(AppFont.font(10)).foregroundStyle(Theme.secondaryText)
                     .fixedSize()
-                    .frame(width: Self.cell, height: 14, alignment: .leading)
+                    .frame(width: Self.cell, height: Self.monthHeight, alignment: .leading)
             }
         }
     }

@@ -68,7 +68,7 @@ struct MeetingsSettings: View {
                               granted: access == .works) {
             if access == .looksBlocked {
                 Button("Ouvrir Réglages Système", action: Permissions.openSystemAudioSettings)
-                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                    .buttonStyle(PrimaryButtonStyle())
             }
         }
     }

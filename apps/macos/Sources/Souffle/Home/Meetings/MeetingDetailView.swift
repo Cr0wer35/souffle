@@ -118,7 +118,7 @@ struct MeetingDetailView: View {
                     .disabled(record.segments.isEmpty)
             } else {
                 Button { meetings.copy(record) } label: { Text("Copier le compte rendu").lineLimit(1).fixedSize() }
-                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                    .buttonStyle(PrimaryButtonStyle())
                 Button("Envoyer par mail") { meetings.email(record) }
                     .buttonStyle(SecondaryButtonStyle())
             }
@@ -187,23 +187,5 @@ struct MeetingDetailView: View {
 
     private var deletionShown: Binding<Bool> {
         Binding(get: { meetings.pendingDeletion != nil }, set: { if !$0 { meetings.pendingDeletion = nil } })
-    }
-}
-
-/// Bouton secondaire : contour fin sur fond clair, à côté d'un bouton principal.
-private struct SecondaryButtonStyle: ButtonStyle {
-    var selected = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .lineLimit(1).fixedSize()
-            .font(AppFont.font(14, .semibold))
-            .foregroundStyle(Theme.ink)
-            .padding(.horizontal, 16)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 12).fill(selected ? Theme.lime100 : Color.white))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(selected ? Theme.lime400 : Theme.border))
-            .scaleEffect(configuration.isPressed ? 0.97 : 1)
-            .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }
 }

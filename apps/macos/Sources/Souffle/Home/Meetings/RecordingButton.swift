@@ -11,7 +11,7 @@ struct RecordingButton: View {
         Button(action: meetings.canStopRecording ? meetings.stopRecording : meetings.startRecording) {
             Label(title, systemImage: meetings.canStopRecording ? "stop.fill" : "record.circle").lineLimit(1).fixedSize()
         }
-        .buttonStyle(PrimaryButtonStyle(accent: true, height: height))
+        .buttonStyle(PrimaryButtonStyle(height: height))
         .disabled(isClosing)
         .opacity(isClosing ? 0.5 : 1)
     }

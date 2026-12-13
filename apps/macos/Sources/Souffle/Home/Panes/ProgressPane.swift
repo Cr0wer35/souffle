@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Progression : le niveau, la série et le record, l'activité des six derniers mois, où l'on dicte, ce que Souffle
+/// Progression : le niveau, la série et le record, l'activité des derniers mois, où l'on dicte, ce que Souffle
 /// fait gagner, et les badges. La page défile.
 struct ProgressPane: View {
     let model: HomeModel
@@ -29,10 +29,10 @@ struct ProgressContent: View {
                 StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
             .frame(height: 150)
-            ActivityCalendarCard(calendar: progress.activity(weeks: 26), goal: progress.goal().target,
+            ActivityCalendarCard(calendar: progress.activity(weeks: 53), goal: progress.goal().target,
                                  hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
                 .reveal(shown, order: 3)
-            HStack(alignment: .top, spacing: 14) {
+            HStack(spacing: 14) {
                 UsageCard(usage: progress.usage, shown: shown)
                 VStack(spacing: 14) {
                     HStack(spacing: 14) {
@@ -47,8 +47,8 @@ struct ProgressContent: View {
                                  caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
                     }
                 }
-                .frame(height: 290)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
             AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 5)
         }

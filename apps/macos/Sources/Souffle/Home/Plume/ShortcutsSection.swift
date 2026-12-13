@@ -37,7 +37,7 @@ struct ShortcutsSection: View {
                 .lineLimit(1...4)
                 .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
             Button("Ajouter", action: model.addSnippet)
-                .buttonStyle(PrimaryButtonStyle(accent: true))
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(!model.canAddSnippet)
                 .opacity(model.canAddSnippet ? 1 : 0.45)
         }

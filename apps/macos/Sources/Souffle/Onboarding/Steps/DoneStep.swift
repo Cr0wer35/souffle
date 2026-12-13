@@ -36,7 +36,7 @@ struct DoneStep: View {
                 }
             }
             .frame(maxWidth: 640)
-            Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle(accent: true))
+            Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle())
         }
     }
 

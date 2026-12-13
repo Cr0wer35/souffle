@@ -28,7 +28,7 @@ struct AchievementsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Badges").font(AppFont.font(15, .semibold))
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(Achievement.allCases.enumerated()), id: \.element) { index, achievement in
                     let isUnlocked = unlocked[achievement] != nil
                     VStack(spacing: 8) {

@@ -19,7 +19,7 @@ struct TryStep: View {
                 .padding(14)
                 .frame(maxWidth: 640, minHeight: 110, maxHeight: 110)
                 .surfaceCard()
-            Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle(accent: true))
+            Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
         }
     }
 }

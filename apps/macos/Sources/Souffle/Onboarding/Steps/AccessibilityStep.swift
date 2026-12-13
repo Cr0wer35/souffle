@@ -26,7 +26,7 @@ struct AccessibilityStep: View {
                                 Text("Souffle est activé mais macOS ne l’applique pas encore\u{00A0}?")
                                     .font(AppFont.font(13, .semibold))
                                 Button("Réparer l’autorisation", action: model.repairAccessibility)
-                                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                                    .buttonStyle(SecondaryButtonStyle())
                             }
                             .transition(.move(edge: .top).combined(with: .opacity))
                         }

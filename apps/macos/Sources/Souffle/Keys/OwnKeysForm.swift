@@ -19,9 +19,9 @@ struct OwnKeysForm: View {
                 Button(action: keys.pasteFromClipboard) {
                     Label("Coller une clé", systemImage: "doc.on.clipboard")
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(SecondaryButtonStyle())
                 Button("Enregistrer") { keys.save() }
-                    .buttonStyle(PrimaryButtonStyle(accent: true))
+                    .buttonStyle(PrimaryButtonStyle())
                     .disabled(!keys.isComplete)
                     .opacity(keys.isComplete ? 1 : 0.45)
                 if let feedback = keys.feedback {

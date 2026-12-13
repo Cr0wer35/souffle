@@ -58,21 +58,23 @@ private struct WeekBarsCard: View {
         let maximum = max(days.map(\.words).max() ?? 0, 1)
         VStack(alignment: .leading, spacing: 12) {
             Text("Par jour").font(AppFont.font(14, .medium))
-            HStack(alignment: .bottom, spacing: 8) {
+            HStack(spacing: 8) {
                 ForEach(Array(days.enumerated()), id: \.offset) { index, day in
                     VStack(spacing: 6) {
-                        Capsule()
-                            .fill(index == days.count - 1 ? Theme.lime600 : Theme.lime200)
-                            // Les barres poussent l'une après l'autre.
-                            .frame(height: shown ? max(6, 110 * CGFloat(day.words) / CGFloat(maximum)) : 6)
-                            .animation(Motion.reveal.delay(0.2 + Double(index) * 0.04), value: shown)
+                        // La barre prend la hauteur que la carte lui laisse ; elles poussent l'une après l'autre.
+                        GeometryReader { proxy in
+                            Capsule()
+                                .fill(index == days.count - 1 ? Theme.lime600 : Theme.lime200)
+                                .frame(height: shown ? max(6, proxy.size.height * CGFloat(day.words) / CGFloat(maximum)) : 6)
+                                .frame(maxHeight: .infinity, alignment: .bottom)
+                                .animation(Motion.reveal.delay(0.2 + Double(index) * 0.04), value: shown)
+                        }
                         Text(day.start.formatted(.dateTime.weekday(.narrow).locale(Locale(identifier: "fr_FR"))))
                             .font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
                     }
                     .frame(maxWidth: .infinity)
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -126,8 +128,12 @@ private struct RecentList: View {
                         .frame(width: 52, alignment: .leading)
                     Text(record.appName ?? "App inconnue")
                         .font(AppFont.font(12, .semibold)).foregroundStyle(Theme.lime950)
+                        .lineLimit(1)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Capsule().fill(Theme.lime100))
+                        // Colonne de largeur fixe : les textes commencent tous au même endroit.
+                        .frame(width: 112, alignment: .leading)
+                        .help(record.appName ?? "App inconnue")
                     if let text = record.text {
                         Text(text).font(AppFont.font(14)).lineLimit(1).truncationMode(.tail)
                             .help(text)

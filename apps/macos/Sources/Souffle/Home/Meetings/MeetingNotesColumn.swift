@@ -68,7 +68,7 @@ struct MeetingNotesColumn: View {
                 Button(retry ? "Réessayer" : "Écrire le compte rendu") {
                     Task { await meetings.writeNotes(for: record.id) }
                 }
-                .buttonStyle(PrimaryButtonStyle(accent: true))
+                .buttonStyle(PrimaryButtonStyle())
             }
         }
         .padding(18)
