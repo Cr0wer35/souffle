@@ -207,7 +207,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// À chaque pause, une ligne tapée est demandée dès que son texte a changé : la fin d'une phrase compte autant que
     /// son début.
     private func awaitsCorrection(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
-        !settled.contains(Self.settledKey(block.text)) && !dictated.contains(block, in: field)
+        !settled.contains(Self.settledKey(block.text)) && !settled.contains(Self.openKey(block.text)) && !dictated.contains(block, in: field)
     }
 
     public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {
@@ -218,7 +218,7 @@ public struct LiveCorrectionMachine: Sendable {
             mode.readsAfterPause ? CorrectionFilter.keep(reply, for: block) { !refused.contains($0, in: block) } : reply
         }
         guard let reply, reply.shouldCorrect else {
-            settle(block.text)
+            settle(block.text, wordOpen: reply?.holdsLastWord ?? false)
             return []
         }
         let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
@@ -474,8 +474,9 @@ public struct LiveCorrectionMachine: Sendable {
         return [.replayAcceptKey]
     }
 
-    private mutating func settle(_ text: String) {
-        let key = Self.settledKey(text)
+    /// `wordOpen` : le dernier mot n'a pas été regardé, une espace après lui suffit pour redemander la ligne.
+    private mutating func settle(_ text: String, wordOpen: Bool = false) {
+        let key = wordOpen ? Self.openKey(text) : Self.settledKey(text)
         settled.removeAll { $0 == key }
         settled.append(key)
         if settled.count > Self.maxSettled { settled.removeFirst() }
@@ -485,6 +486,9 @@ public struct LiveCorrectionMachine: Sendable {
     private static func settledKey(_ text: String) -> String {
         String(text.reversed().drop(while: \.isWhitespace).reversed())
     }
+
+    /// La ligne au caractère près ; une ligne n'a jamais de saut de ligne, la clé ne se confond avec aucune autre.
+    private static func openKey(_ text: String) -> String { text + "\n" }
 
     /// Curseur après le remplacement : décalé de l'écart de longueur s'il était après, en fin de remplacement s'il était dedans.
     static func cursor(_ cursor: Int, after edit: TextEdit) -> Int {

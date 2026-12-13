@@ -20,6 +20,62 @@ struct CorrectionRestraintTests {
         #expect(restrained(typed, corrected, .neutral) == expected)
     }
 
+    @Test("An acronym or a brand at the start of a chat line keeps the spelling of the correction", arguments: [
+        ("sncf en retard encore ce matin", "SNCF en retard encore ce matin"),
+        ("linkedin marche plus chez moi", "LinkedIn marche plus chez moi"),
+        ("ok. rdv demain à midi", "ok. RDV demain à midi"),
+    ])
+    func acronym(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .message) == corrected)
+    }
+
+    @Test("The end of the line stays open after a space, an emoji or a bracket too", arguments: [
+        ("j'ai pas eu le temps ", "J'ai pas eu le temps.", "j'ai pas eu le temps "),
+        ("trop bien la soirée 😀", "Trop bien la soirée 😀.", "trop bien la soirée 😀"),
+        ("on mange ensemble (ou pas)", "On mange ensemble (ou pas).", "on mange ensemble (ou pas)"),
+    ])
+    func openEnd(typed: String, corrected: String, expected: String) {
+        #expect(restrained(typed, corrected, .message) == expected)
+    }
+
+    @Test("Words added after the last one typed are dropped, not those a missing space had joined", arguments: [
+        ("je vous écris concernant le", "je vous écris concernant le projet", "je vous écris concernant le"),
+        ("je vous écris concernant le ", "je vous écris concernant le projet.", "je vous écris concernant le "),
+        ("je vous écris concernant el", "je vous écris concernant le projet", "je vous écris concernant le"),
+        ("on verra ça tout alafin", "on verra ça tout à la fin", "on verra ça tout à la fin"),
+        ("je vous écris demain.", "je vous écris demain. Merci", "je vous écris demain."),
+    ])
+    func addedWords(typed: String, corrected: String, expected: String) {
+        #expect(restrained(typed, corrected, .message) == expected)
+    }
+
+    @Test("The last word gets its agreement at once: the model says it is one, not a completion")
+    func agreementAtTheEnd() {
+        let typed = "voici les deux voiture"
+        let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+        let reply = CorrectionReply(shouldCorrect: true, corrected: "voici les deux voitures",
+                                    changes: [.init(from: "voiture", to: "voitures", category: "accord")])
+        #expect(CorrectionRestraint.apply(reply, to: block, style: .message).corrected == "voici les deux voitures")
+    }
+
+    @Test("A word held back is said, so that the line is asked again once it is finished")
+    func heldBack() {
+        let typed = "voici les deux voiture"
+        let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+        let reply = CorrectionReply(shouldCorrect: true, corrected: "voici les deux voitures")
+        #expect(CorrectionRestraint.apply(reply, to: block, style: .message)
+                == CorrectionReply(shouldCorrect: false, corrected: "", holdsLastWord: true))
+        #expect(CorrectionRestraint.apply(reply, to: block, style: .message, stillTyping: false).corrected == "voici les deux voitures")
+    }
+
+    @Test("An opening sign replaced by another is not put twice", arguments: [
+        ("\"bonjour\" dit-il au client ce matin", "«\u{00A0}Bonjour\u{00A0}» dit-il au client ce matin"),
+        ("- rappeler le fournisseur demain", "– Rappeler le fournisseur demain"),
+    ])
+    func replacedMarker(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .document) == corrected)
+    }
+
     @Test("A mail gets its capitals, never a final point: the line may not be finished")
     func mail() {
         #expect(restrained("bonjour Claire, voici le devis", "Bonjour Claire, voici le devis.", .mail) == "Bonjour Claire, voici le devis")

@@ -29,7 +29,7 @@ public enum CorrectionMode: String, CaseIterable, Sendable {
     }
 
     /// Le mode attend-il une pause de frappe pour lire le champ ? Sinon, seul le geste le déclenche.
-    var readsAfterPause: Bool {
+    public var readsAfterPause: Bool {
         self != .onDemand
     }
 

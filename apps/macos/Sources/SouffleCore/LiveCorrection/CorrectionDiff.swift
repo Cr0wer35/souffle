@@ -86,7 +86,7 @@ public struct CorrectionDiff: Equatable, Sendable {
     }
 
     /// Distance de Levenshtein : lettres à ajouter, retirer ou remplacer pour passer de l'un à l'autre.
-    private static func editDistance(_ old: [Character], _ new: [Character]) -> Int {
+    static func editDistance(_ old: [Character], _ new: [Character]) -> Int {
         var previous = Array(0...new.count)
         for (i, oldLetter) in old.enumerated() {
             var row = [i + 1]

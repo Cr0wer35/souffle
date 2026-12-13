@@ -13,7 +13,8 @@ struct LiveCorrector: Sendable {
     let client: AnthropicClient
 
     /// nil si la réponse n'est pas l'objet JSON attendu, ou si Claude a refusé.
-    func correct(_ block: TextBlock, style: AppStyle) async throws(AnthropicError) -> CorrectionReply? {
+    /// `stillTyping` : demandée par une pause, et non par la personne.
+    func correct(_ block: TextBlock, style: AppStyle, stillTyping: Bool) async throws(AnthropicError) -> CorrectionReply? {
         let text = try await client.send(
             system: CorrectionPrompt.system,
             userMessage: CorrectionPrompt.userMessage(block: block.text, style: style),
@@ -22,6 +23,8 @@ struct LiveCorrector: Sendable {
             timeout: Self.timeout,
             log: Log.liveCorrection
         )
-        return text.flatMap(CorrectionReply.parse).map { CorrectionRestraint.apply($0, to: block, style: style) }
+        return text.flatMap(CorrectionReply.parse).map {
+            CorrectionRestraint.apply($0, to: block, style: style, stillTyping: stillTyping)
+        }
     }
 }

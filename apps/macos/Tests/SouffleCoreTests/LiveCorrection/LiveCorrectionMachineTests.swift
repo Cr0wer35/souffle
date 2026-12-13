@@ -112,6 +112,19 @@ struct LiveCorrectionMachineTests {
         }
     }
 
+    @Test("A line whose last word was held back is asked again once a space ends that word, not before")
+    func heldLastWord() {
+        var machine = Machine()
+        let token = Self.requesting(&machine)
+        _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: false, corrected: "", holdsLastWord: true), at: 2)
+        for (index, (text, asked)) in [(Self.typed, false), (Self.typed + " ", true)].enumerated() {
+            let time = Double(3 + 2 * index)
+            _ = machine.keystroke(at: time)
+            guard case .readField(let next) = machine.tick(at: time + 1).first else { Issue.record("no read"); return }
+            #expect(machine.fieldRead(Self.field(text), token: next, at: time + 1.1).isEmpty != asked)
+        }
+    }
+
     @Test("requesting × keystroke → cancelRequest, typing again")
     func keystrokeCancels() {
         var machine = Machine()

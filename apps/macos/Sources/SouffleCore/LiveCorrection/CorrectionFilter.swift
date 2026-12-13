@@ -24,8 +24,13 @@ public enum CorrectionFilter {
         guard diff.keepsLineBreaks, !diff.isRewrite else { return reply }
         let kept = diff.changes.filter(isKept)
         guard kept.count != diff.changes.count else { return reply }
-        guard !kept.isEmpty else { return CorrectionReply(shouldCorrect: false, corrected: "", changes: []) }
-        return CorrectionReply(shouldCorrect: true, corrected: rebuild(block.text, keeping: kept), changes: reply.changes)
+        return reduced(reply, to: kept, in: block)
+    }
+
+    /// La réponse refaite avec ces seuls changements ; sans aucun, il n'y a rien à corriger.
+    static func reduced(_ reply: CorrectionReply, to kept: [TextEdit], in block: TextBlock) -> CorrectionReply {
+        CorrectionReply(shouldCorrect: !kept.isEmpty, corrected: kept.isEmpty ? "" : rebuild(block.text, keeping: kept),
+                        changes: kept.isEmpty ? [] : reply.changes, holdsLastWord: reply.holdsLastWord)
     }
 
     /// Le paragraphe tapé avec ces seuls changements (plages UTF-16 disjointes, dans l'ordre). Partagé avec

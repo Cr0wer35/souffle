@@ -22,11 +22,15 @@ public struct CorrectionReply: Equatable, Sendable, Decodable {
     public let shouldCorrect: Bool
     public let corrected: String
     public let changes: [Change]
+    /// Le dernier mot, peut-être encore en train d'être tapé, n'a pas été touché (`CorrectionRestraint`) : la ligne sera
+    /// redemandée une fois ce mot fini.
+    public let holdsLastWord: Bool
 
-    public init(shouldCorrect: Bool, corrected: String, changes: [Change] = []) {
+    public init(shouldCorrect: Bool, corrected: String, changes: [Change] = [], holdsLastWord: Bool = false) {
         self.shouldCorrect = shouldCorrect
         self.corrected = corrected
         self.changes = changes
+        self.holdsLastWord = holdsLastWord
     }
 
     enum CodingKeys: String, CodingKey {
@@ -42,6 +46,7 @@ public struct CorrectionReply: Equatable, Sendable, Decodable {
         corrected = try container.decode(String.self, forKey: .corrected)
         let raw = (try? container.decodeIfPresent([RawChange].self, forKey: .changes)) ?? nil
         changes = (raw ?? []).map { Change(from: $0.from, to: $0.to, category: Self.category($0.category)) }
+        holdsLastWord = false
     }
 
     private struct RawChange: Decodable {

@@ -389,10 +389,11 @@ final class LiveCorrectionController {
         let bundleID = anchor?.token == token ? anchor?.bundleID : nil
         let style = AppStyle.forApp(bundleID: bundleID)
         let corrector = LiveCorrector(client: AnthropicClient(access: Credentials.access))
+        let stillTyping = machine.mode.readsAfterPause
         let task = Task { [weak self] in
             let result: Result<CorrectionReply?, AnthropicError>
             do throws(AnthropicError) {
-                result = .success(try await corrector.correct(block, style: style))
+                result = .success(try await corrector.correct(block, style: style, stillTyping: stillTyping))
             } catch {
                 result = .failure(error)
             }
