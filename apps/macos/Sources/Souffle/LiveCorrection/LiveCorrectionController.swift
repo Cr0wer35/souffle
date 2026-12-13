@@ -386,18 +386,19 @@ final class LiveCorrectionController {
 
     private func startRequest(token: UInt64, block: TextBlock) {
         request?.task.cancel()
+        let bundleID = anchor?.token == token ? anchor?.bundleID : nil
+        let style = AppStyle.forApp(bundleID: bundleID)
         let corrector = LiveCorrector(client: AnthropicClient(access: Credentials.access))
         let task = Task { [weak self] in
             let result: Result<CorrectionReply?, AnthropicError>
             do throws(AnthropicError) {
-                result = .success(try await corrector.correct(block))
+                result = .success(try await corrector.correct(block, style: style))
             } catch {
                 result = .failure(error)
             }
             guard !Task.isCancelled else { return }
             self?.requestFinished(token: token, result: result)
         }
-        let bundleID = anchor?.token == token ? anchor?.bundleID : nil
         request = Request(token: token, block: block, bundleID: bundleID, startedAt: Self.now, task: task)
     }
 

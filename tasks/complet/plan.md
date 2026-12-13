@@ -30,11 +30,28 @@ Services: macos
 Sensitive: no
 Structure: `SouffleCore/LiveCorrection/CorrectionPrompt.swift`; a corpus in `apps/macos/scripts/live-correction/corpus/`
 Interfaces: none
-- [ ] A corpus of French lines as people type them (mails, chat, notes), with the expected correction, right lines included
-- [ ] The prompt measured on it before and after, per kind of mistake, with the model used in the app
-- [ ] Capital at the start of a sentence, final punctuation where the tone asks for it, French typography; a chat line
-      keeps its tone
+- [x] A corpus of French lines as people type them (mails, chat, notes), with the expected correction, right lines included
+- [x] The prompt measured on it before and after, per kind of mistake, with the model used in the app
+- [x] Capital at the start of a sentence in mails and documents; a chat line keeps its small letters and its open end.
+      Changed while doing it (Claude, 2026-12-13): never a final point or question mark, anywhere, because the line may
+      not be finished
 Verification: the table of results before and after is written here; no right line is changed.
+
+Results, 2026-12-13, `scripts/live-correction/bench/run.sh` (54 lines per half; Haiku 5.5, effort low, no thinking, as in
+the app, plus about 600 tokens of context the command line adds). Synthetic lines, so a direction, not a promise:
+
+| Corpus | Prompt | Right | Mistake left | Line damaged |
+|---|---|---|---|---|
+| `tune` (prompt adjusted on it) | `live-4`, before | 70 % | 4 % | 26 % |
+| | `live-5`, after, 3 runs | 93 % | 6 % | 1 % |
+| `check` (kept aside) | `live-4`, before | 65 % | 7 % | 28 % |
+| | `live-5`, after, 3 runs | 96 % | 4 % | 1 % |
+
+"No right line is changed" is not fully met: 3 answers out of 324 touched one (« ok » to « OK », an English verb
+conjugated). The damage before was nearly always the same: capitals and final points put on chat lines, the word being
+typed completed. `CorrectionRestraint` now forbids those in code, whatever the model answers. Still missed at times: the
+capital or the space before « : » in a mail, « il ma dit ». A second wording was tried for them and dropped: same score,
+more damaged lines (5 against 3). `check` has been read since: new lines are needed before the next change of prompt.
 
 ### Phase 2: the menu bar menu is short, and every page looks like the same app
 Services: macos, design

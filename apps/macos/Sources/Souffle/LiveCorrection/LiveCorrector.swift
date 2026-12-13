@@ -13,15 +13,15 @@ struct LiveCorrector: Sendable {
     let client: AnthropicClient
 
     /// nil si la réponse n'est pas l'objet JSON attendu, ou si Claude a refusé.
-    func correct(_ block: TextBlock) async throws(AnthropicError) -> CorrectionReply? {
+    func correct(_ block: TextBlock, style: AppStyle) async throws(AnthropicError) -> CorrectionReply? {
         let text = try await client.send(
             system: CorrectionPrompt.system,
-            userMessage: CorrectionPrompt.userMessage(block: block.text),
+            userMessage: CorrectionPrompt.userMessage(block: block.text, style: style),
             model: Self.model,
             maxTokens: block.text.utf16.count / 2 + Self.replyOverheadTokens,
             timeout: Self.timeout,
             log: Log.liveCorrection
         )
-        return text.flatMap(CorrectionReply.parse)
+        return text.flatMap(CorrectionReply.parse).map { CorrectionRestraint.apply($0, to: block, style: style) }
     }
 }

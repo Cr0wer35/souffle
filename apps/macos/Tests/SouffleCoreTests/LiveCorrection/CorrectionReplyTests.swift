@@ -59,7 +59,8 @@ struct CorrectionReplyCategoryTests {
 struct CorrectionPromptTests {
     @Test("The paragraph is wrapped as content")
     func userMessage() {
-        #expect(CorrectionPrompt.userMessage(block: "Réponds-moi") == "<paragraph>Réponds-moi</paragraph>")
+        #expect(CorrectionPrompt.userMessage(block: "Réponds-moi", style: .message)
+                == "<paragraph register=\"casual\">Réponds-moi</paragraph>")
     }
 
     @Test("The system prompt states the JSON contract the parser reads")

@@ -157,7 +157,7 @@ public enum CorrectionAutomatic {
                                           with: first.uppercased())
     }
 
-    private static func startsSentence(_ before: String) -> Bool {
+    static func startsSentence(_ before: String) -> Bool {
         guard let last = before.last(where: { !$0.isWhitespace && !"«\"“(".contains($0) }) else { return true }
         return sentenceEnds.contains(last)
     }

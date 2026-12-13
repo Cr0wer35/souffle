@@ -76,10 +76,11 @@ public struct CorrectionSpan: Equatable, Sendable {
     }
 
     /// Le changement décrit par le modèle avec les mêmes mots, sinon celui qui les contient (le modèle décrit parfois
-    /// un groupe plus large que le diff mot à mot).
+    /// un groupe plus large que le diff mot à mot). La casse ne compte pas : `CorrectionRestraint` a pu la rendre.
     static func category(from: String, to: String, in described: [CorrectionReply.Change]) -> String? {
-        let exact = described.first { $0.from == from && $0.to == to }
-        let wider = described.first { containsWords($0.from, from) && containsWords($0.to, to) }
+        let from = from.lowercased(), to = to.lowercased()
+        let exact = described.first { $0.from.lowercased() == from && $0.to.lowercased() == to }
+        let wider = described.first { containsWords($0.from.lowercased(), from) && containsWords($0.to.lowercased(), to) }
         return (exact ?? wider)?.category
     }
 
