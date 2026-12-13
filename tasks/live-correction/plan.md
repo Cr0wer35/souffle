@@ -101,6 +101,14 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   in any mode, still hides after 15 s, since it covers text. Without a time limit, nothing bounded underlines left over
   text that moved by itself (review "refusals"): their text and place are read again every second, they follow their
   words or leave with them, without a refusal.
+- 2026-12-13, one reading of every field through its value and offsets. Showed live in Chrome (a mail): the selection was
+  refused, so Tab copied the line instead of correcting it, and no word could be placed, so the card replaced the
+  underlines. Reported elsewhere (jn-aman/parzr#3, tzachbon/harness-discussion#120): on a Chromium contenteditable
+  `AXBoundsForRange` is empty, and `AXSelectedTextRange` does not count the breaks between paragraphs that `AXValue` has,
+  so the same offsets can be other words. Done here, for safety only: nothing is pasted unless the very words are selected
+  (in a web page, the whole line is checked first), and a late selection is waited for up to 200 ms. To do, in its own
+  chantier: read, place and select web fields through their text runs (`AXStaticText`), which also fixes the line found
+  from the cursor after earlier lines.
 - 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
   baseline after a dictation covered one block: moving to another dictated line sent it. Now only real typing starts a
   read (`TypingKeyRule`), and the first read after a dictation sets every line of the window aside until something is

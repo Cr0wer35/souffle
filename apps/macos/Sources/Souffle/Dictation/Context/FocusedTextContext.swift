@@ -272,13 +272,24 @@ struct EditableField: @unchecked Sendable {
     let length: Int
     fileprivate let element: AXUIElement
 
-    /// Pose la sélection, puis la relit : faux si l'app l'a refusée ou placée ailleurs.
+    /// Demande cette sélection. L'app peut la poser en retard, ou ailleurs : à relire (`selection`, `selectedText`).
+    @discardableResult
     func select(_ range: Range<Int>) -> Bool {
         var wanted = CFRange(location: range.lowerBound, length: range.count)
-        guard let value = AXValueCreate(.cfRange, &wanted),
-              AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success,
-              let selection = FocusedTextReader.selectedRange(element) else { return false }
-        return selection.location == wanted.location && selection.length == wanted.length
+        guard let value = AXValueCreate(.cfRange, &wanted) else { return false }
+        return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+    }
+
+    /// Le texte sélectionné, ou nil si l'app ne le donne pas.
+    func selectedText() -> String? {
+        FocusedTextReader.stringAttribute(element, kAXSelectedTextAttribute)
+    }
+
+    /// Une zone de texte d'une page web : ses positions peuvent ne pas être celles de son texte.
+    func isWebContent() -> Bool {
+        var names: CFArray?
+        guard AXUIElementCopyAttributeNames(element, &names) == .success, let names = names as? [String] else { return false }
+        return names.contains("AXDOMClassList")
     }
 
     /// La sélection actuelle, ou nil si l'app ne répond pas.

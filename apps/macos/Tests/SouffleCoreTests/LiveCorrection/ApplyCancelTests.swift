@@ -98,6 +98,20 @@ struct ApplyCancelTests {
         #expect(machine.acceptGesture(swallowedAt: 2.21).contains { if case .apply = $0 { true } else { false } })
     }
 
+    /// Une zone de texte web (Chrome) compte la sélection sans les sauts de ligne du texte : mêmes nombres, autres mots.
+    @Test("Pasting needs the very words selected, not just the same offsets")
+    func selectionStep() {
+        func step(_ selection: Range<Int>?, _ text: String?) -> ApplyCancelRule.SelectionStep {
+            ApplyCancelRule.selectionStep(wanted: 17..<22, original: "envoi", selection: selection, selectedText: text)
+        }
+        #expect(step(17..<22, "envoi") == .ready)
+        #expect(step(17..<22, "nvoi ") == .wrong)
+        #expect(step(17..<22, nil) == .wrong)
+        #expect(step(40..<40, "") == .wait) // l'app ne l'a pas encore posée
+        #expect(step(nil, nil) == .wait)
+        #expect(ApplyCancelRule.selectionStep(wanted: 22..<22, original: "", selection: 22..<22, selectedText: nil) == .ready)
+    }
+
     @Test("One timestamp for the last key: typing waits on it, and the pause is measured from it")
     func oneTimestamp() {
         var machine = Machine()

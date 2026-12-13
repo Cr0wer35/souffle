@@ -106,4 +106,18 @@ public enum ApplyCancelRule {
         if restored || holds(edit.replacement, at: edit.utf16Range.lowerBound) { return .wait }
         return .leave(.edited)
     }
+
+    public enum SelectionStep: String, Equatable, Sendable {
+        case ready, wait, wrong
+    }
+
+    /// Après avoir demandé la sélection de `wanted` : coller seulement si ce sont bien les mots à remplacer. Les
+    /// positions ne suffisent pas (une page web compte autrement que son texte), et une app peut la poser en retard.
+    public static func selectionStep(wanted: Range<Int>, original: String, selection: Range<Int>?,
+                                     selectedText: String?) -> SelectionStep {
+        guard selection == wanted else { return .wait }
+        // Rien à relire pour un ajout : une sélection vide n'a pas de texte, ou n'en rend pas.
+        if wanted.isEmpty { return .ready }
+        return selectedText == original ? .ready : .wrong
+    }
 }

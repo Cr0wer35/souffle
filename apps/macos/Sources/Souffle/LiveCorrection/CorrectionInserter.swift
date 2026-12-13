@@ -9,6 +9,9 @@ enum CorrectionInserter {
     /// Le collage arrive dans l'app de façon asynchrone : on attend de le voir avant de déplacer le curseur.
     private static let pastePolls = 25
     private static let pastePollInterval: Duration = .milliseconds(20)
+    /// Un navigateur pose la sélection en retard ; au-delà, l'app l'a refusée.
+    private static let selectionPolls = 20
+    private static let selectionPollInterval: Duration = .milliseconds(10)
 
     /// `isCancelled` devient vrai dès que l'utilisateur tape : rien n'est collé après. Après la lecture, aucune
     /// sélection n'est écrite et rien n'est collé si le focus a quitté le champ lu (`ApplyCancelRule.cancelsWrite`) :
@@ -26,7 +29,7 @@ enum CorrectionInserter {
         await PasteInserter.waitForModifiersReleased()
         if isCancelled() { return .cancelled }
         let paste = PasteInserter.prepare(edit.replacement, keepingInClipboard: false)
-        switch await select(edit.utf16Range, in: field) {
+        switch await select(edit.utf16Range, holding: original, of: expected, in: field) {
         case .focusMoved:
             PasteInserter.discard(paste)
             Log.liveCorrection.notice("correction not applied: focus moved")
@@ -35,7 +38,7 @@ enum CorrectionInserter {
             // L'app refuse la sélection : presse-papier et curseur d'avant reviennent, le paragraphe corrigé ira au
             // presse-papier.
             PasteInserter.discard(paste)
-            _ = await select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16, in: field)
+            await putBackCursor(in: field)
             return .refused
         case .selected:
             break
@@ -100,7 +103,7 @@ enum CorrectionInserter {
                 // L'app ne répond pas : on attend le relevé suivant.
                 guard let value = field.value() else { return .wait }
                 let step = rule(value, field.selection(), field.focus())
-                if case .put(let caret) = step { _ = field.select(caret..<caret) }
+                if case .put(let caret) = step { field.select(caret..<caret) }
                 return step
             }
             guard step == .wait else { return step }
@@ -117,7 +120,7 @@ enum CorrectionInserter {
             let lengthNow = field.value().map { ($0 as NSString).length } ?? field.length
             guard let caret = edit.caretAfterCancel(selectionNow: field.selection(), cursorBefore: field.snapshot.cursorUTF16,
                                                     lengthBefore: field.length, lengthNow: lengthNow) else { return }
-            _ = field.select(caret..<caret)
+            field.select(caret..<caret)
         }
     }
 
@@ -125,11 +128,42 @@ enum CorrectionInserter {
         case selected, refused, focusMoved
     }
 
+    /// Sélectionne les mots à remplacer, et vérifie que ce sont eux. Dans une page web, la ligne entière d'abord : un
+    /// « a » seul se retrouverait aussi bien à la mauvaise place.
+    private static func select(_ range: Range<Int>, holding original: String, of line: TextBlock,
+                               in field: EditableField) async -> Selection {
+        if await offMain({ field.isWebContent() }) {
+            let selection = await select(line.utf16Range, holding: line.text, in: field)
+            guard selection == .selected else { return selection }
+        }
+        return await select(range, holding: original, in: field)
+    }
+
     /// Toute sélection écrite après la lecture : seulement si le focus est encore sur le champ lu.
-    private static func select(_ range: Range<Int>, in field: EditableField) async -> Selection {
-        await offMain {
+    private static func select(_ range: Range<Int>, holding text: String, in field: EditableField) async -> Selection {
+        let asked = await offMain { () -> Selection in
             guard !field.focusMovedAway() else { return .focusMoved }
             return field.select(range) ? .selected : .refused
+        }
+        guard asked == .selected else { return asked }
+        var step = ApplyCancelRule.SelectionStep.wait
+        for _ in 0..<selectionPolls {
+            step = await offMain {
+                ApplyCancelRule.selectionStep(wanted: range, original: text, selection: field.selection(),
+                                              selectedText: field.selectedText())
+            }
+            guard step == .wait else { break }
+            try? await Task.sleep(for: selectionPollInterval)
+        }
+        guard step != .ready else { return .selected }
+        Log.liveCorrection.notice("correction selection refused: \(step.rawValue, privacy: .public)")
+        return .refused
+    }
+
+    private static func putBackCursor(in field: EditableField) async {
+        await offMain {
+            guard !field.focusMovedAway() else { return }
+            field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16)
         }
     }
 
