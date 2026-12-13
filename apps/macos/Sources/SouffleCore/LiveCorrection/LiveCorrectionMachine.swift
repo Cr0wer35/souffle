@@ -204,7 +204,7 @@ public struct LiveCorrectionMachine: Sendable {
             return []
         }
         let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
-        // Une réponse qui ajoute, retire ou remplace un saut de ligne n'est jamais montrée : rien à coller sans lui.
+        // Une réponse qui ajoute un saut de ligne n'est jamais montrée.
         guard !diff.isEmpty, diff.keepsLineBreaks, diff.changedWordRatio <= timing.maxRewriteRatio else {
             settle(block.text)
             return []

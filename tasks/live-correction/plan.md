@@ -79,6 +79,15 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
 
 ## Tried and failed
 
+- 2026-12-13, blocks of several lines, corrected with one paste (attempt 3, 49f0668, its word-level guard included).
+  Showed live in Notes, typos in the title and in the body: the line break survived, but the paste ran over it and the
+  body took the title's style. No guard on the reply can fix that. Mathis's decision the same day: **what is sent and
+  corrected is the line of the cursor, never more**. `TextBlock.around` stops at every line break, the between-lines
+  guard is deleted, and a reply that contains a line break is refused. Accepted cost: a typo left on a line already
+  quitted is not offered unless the cursor comes back to it. Do not go back to multi-line blocks with one paste; one
+  paste per line would mean several ⌘Z and more windows for a key typed during a paste.
+  Wherever this plan says "paragraph" for what is read, sent or replaced, read "line".
+
 - 2026-12-12, guard "an accepted correction never moves a line break", attempt 1 (99a7394): compare the number and
   kind of separators between typed text and reply. Showed: a reply that moves a word across a break keeps the same
   count, so « Courses pour ce\nsoir acheter du pian » → « Courses pour ce soir\nacheter du pain » was pasted (review
@@ -243,6 +252,7 @@ Live check 2026-12-12 (Notes): Tab accept on a two-line block joined the lines (
 Live check 2026-12-12 (Notes): one ⌘Z after an accept restored the original but left it selected; fixed in 03afe89: a ⌘Z as the next key, within 30 s, in the same app and field, puts the cursor back where it was before the paste when exactly the restored span is selected, after an accept and after an automatic paste alike (`correction undo caret=restored|skipped`). Not yet re-checked live.
 Review of the live fixes, 2026-12-12: a reply that moves a line break across a word (« ce\nsoir » → « ce soir\n ») passed the line check; fixed in c8b520d: when changes touch both sides of a line break and either adds or removes a word, the reply is refused (`outcome=linebreaks`); a typo fixed word for word on each side is still offered. A focus query with no answer right after Cmd+V counted as focus moved and left the caret mid-paragraph; fixed in cd3b317: focus is on the field, elsewhere or unknown, and the caret restore and the undo caret wait on unknown within the same poll budget. Not yet re-checked live.
 Review of fix pass 2, 2026-12-12: the moved line break still passed behind a list marker, an indent, a trailing punctuation mark, an unchanged line, or for a word taken mid-line; guard rebuilt on words in 49f0668 (replaces the rule of c8b520d): each line is compared with its own line, and a reply is refused (`outcome=linebreaks`) when a word removed from one line is added on another, or when a change on one line adds more words than it removes while a change on another removes more than it adds (this catches a moved and respelled word only when both lines change their word count). Still offered: a typo fixed on each side of a break, words added on both sides. Refused on the safe side: a word added on one line with a word lost on another, the lost word being a removed duplicate or two words joined (« c est » → « c'est » counts as a lost word); two lines trading the same word (« a »/« à »). Limit, still open: a moved and respelled word can still change line when one of the two lines keeps its word count in every changed hunk (examples: « ce ce\nsior » → « ce soir\n », « à le\nmarshé » → « au marché\n », token split/merge « acheter\n3pommes » → « acheter 3\npommes »); the reply is then offered and pasted on accept. Closing it, e.g. by refusing a word removed on one line that is similar (edit distance ≤ 2 or prefix/suffix) to a word added on another, is Mathis's call — review 2026-12-12 tried it on 19 pairs: 5 of 7 holes closed, 12 correct replies kept. Not yet re-checked live.
+Superseded 2026-12-13: that guard is deleted, the block is now the line of the cursor (see "Tried and failed").
 Out of scope: inline text drawn inside the other app.
 
 ### Phase 4: four ways to correct, « Discrète » by default

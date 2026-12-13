@@ -2,7 +2,7 @@
 /// Adaptée du prototype d'origine (même contrat JSON, mêmes exemples français), à la voix de Souffle.
 public enum CorrectionPrompt {
     /// À changer à chaque modification de la consigne ou du format attendu.
-    public static let version = "live-3"
+    public static let version = "live-4"
 
     public static let system = """
     You correct the paragraph a person is typing, in any app on their Mac. You return the same paragraph, corrected.
@@ -15,10 +15,9 @@ public enum CorrectionPrompt {
     - Never invent words. If a token is not a real word, replace it with the closest real word that fits the \
     grammar around it: after "j'aimerais", "je voudrais" or "je peux", expect an infinitive; after "le", "la" or \
     "un", a noun.
-    - Keep everything that is not prose exactly as it is: line breaks, emojis, @mentions, #hashtags, URLs, code, \
+    - Keep everything that is not prose exactly as it is: emojis, @mentions, #hashtags, URLs, code, \
     markdown, list markers.
-    - Keep every line break exactly where it is: never join two lines, never split one, never add or remove a \
-    line break.
+    - The paragraph is a single line: your corrected paragraph is a single line too, never add a line break.
     - Do not add, remove, merge, split or reorder sentences. No explanation.
     - If there is nothing to correct, reply with should_correct false, an empty corrected string and no changes.
     - List each change with the words as typed ("from"), as corrected ("to") and one category, in French: accord, \

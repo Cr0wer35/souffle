@@ -9,18 +9,31 @@ struct TextBlockTests {
                       isClippedBefore: clippedBefore, isClippedAfter: clippedAfter, cursorUTF16: cursor)
     }
 
-    @Test("The paragraph around the cursor, delimited by blank lines")
-    func paragraph() {
+    @Test("The line of the cursor, delimited by line breaks")
+    func line() {
         let text = "Premier paragraphe ici présent.\n\nLe deuxième est celui-ci avec le curseur.\n\nTroisième."
         let block = TextBlock.around(field(text, cursor: 50))
         #expect(block?.text == "Le deuxième est celui-ci avec le curseur.")
         #expect(block?.utf16Range == 33..<74)
     }
 
-    @Test("A single line break does not split a paragraph")
-    func singleNewline() {
-        let text = "Une ligne avec des mots\nune autre ligne qui suit"
-        #expect(TextBlock.around(field(text, cursor: 3))?.text == text)
+    @Test("Every line break ends the line, alone or not", arguments: ["\n", "\r\n", "\r", "\u{2028}", "\u{2029}"])
+    func lineBreaks(separator: String) {
+        let title = "Le titre de la note", body = "une phrase qui suit le titre"
+        let text = title + separator + body + separator + "et la fin de la note"
+        let bodyStart = (title + separator).utf16.count
+        for cursor in [bodyStart, bodyStart + 5, bodyStart + body.utf16.count] {
+            let block = TextBlock.around(field(text, cursor: cursor))
+            #expect(block?.text == body)
+            #expect(block?.utf16Range == bodyStart..<(bodyStart + body.utf16.count))
+        }
+        #expect(TextBlock.around(field(text, cursor: title.utf16.count))?.text == title)
+    }
+
+    @Test("Just after Return, the new line is empty: nothing to send")
+    func emptyLine() {
+        let text = "Une ligne avec des mots\n"
+        #expect(TextBlock.around(field(text, cursor: text.utf16.count)) == nil)
     }
 
     @Test("Ranges are absolute in the field when the window does not start at 0")
@@ -31,7 +44,7 @@ struct TextBlockTests {
         #expect(block?.utf16Range == 1_006..<1_041)
     }
 
-    @Test("A paragraph cut by a clipped edge of the window is not sent")
+    @Test("A line cut by a clipped edge of the window is not sent")
     func clippedEdges() {
         let text = "début coupé du paragraphe en cours de frappe"
         #expect(TextBlock.around(field(text, cursor: 1_010, start: 1_000, clippedBefore: true)) == nil)
@@ -52,7 +65,7 @@ struct TextBlockTests {
         #expect(TextBlock.around(field("un deux trois quatre cinq", cursor: 500)) == nil)
     }
 
-    @Test("Offsets are UTF-16: emoji and accents before the paragraph")
+    @Test("Offsets are UTF-16: emoji and accents before the line")
     func utf16() {
         let text = "Café 😀 ok\n\nIci un texte de cinq mots"
         let block = TextBlock.around(field(text, cursor: 20))

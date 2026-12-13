@@ -48,8 +48,8 @@ at once. Plan and decisions: `tasks/live-correction/plan.md`.
 | Key gate | `LiveCorrection/KeyGate/` | Passive key observer; the isolated Tab tap of decision 7; the correction key (`CorrectionGesture`): right ⌥, or right ⌘ when right ⌥ dictates |
 | Reading the field | `Dictation/Context/FocusedTextContext` | `readField`, `readEditableField`, `underlineRects`: off the main thread, budgeted, never a secure field, a search field or another app's field |
 | Overlay and card | `LiveCorrection/Underline/`, `LiveCorrection/Suggestion/` | Click-through, never-key panels above the field: dotted underlines, the one-second flash, the light card; only the hover card takes the mouse, for its right click |
-| Applying | `LiveCorrection/CorrectionInserter`, `Insertion/PasteInserter` | Re-read, check the paragraph is unchanged, select the span from the first to the last change, paste, put the cursor back |
+| Applying | `LiveCorrection/CorrectionInserter`, `Insertion/PasteInserter` | Re-read, check the line is unchanged, select the span from the first to the last change, paste, put the cursor back |
 
-Privacy: the paragraph around the cursor goes to Anthropic after a typing pause, through the app's `AnthropicClient`.
+Privacy: the line around the cursor (between two line breaks, never more) goes to Anthropic after a typing pause, through the app's `AnthropicClient`.
 Logs carry counts, durations, outcomes and bundle IDs, never text. The words learnt stay in this Mac's preferences.
 
