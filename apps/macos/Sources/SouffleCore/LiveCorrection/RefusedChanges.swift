@@ -2,7 +2,8 @@ import Foundation
 
 /// Les changements refusés (Échap) ou rendus (⌘Z) : la ligne est redemandée à chaque pause, ils n'y reviennent pas.
 /// Le mot est laissé tel quel, même si le modèle propose ensuite autre chose. Sa ligne se reconnaît à son champ, au
-/// texte qui précède le mot et au mot qui le suit : ailleurs, il reste proposé. En mémoire seulement.
+/// texte qui précède le mot et au mot qui le suit : ailleurs, il reste proposé. Limite : corriger à la main l'un des deux
+/// le fait proposer de nouveau. En mémoire seulement.
 struct RefusedChanges: Sendable {
     private struct Refusal: Equatable, Sendable {
         let field: FieldSnapshot.Key

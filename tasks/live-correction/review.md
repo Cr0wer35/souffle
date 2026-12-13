@@ -634,3 +634,52 @@ Both majors are closed. The new memory of refusals reaches too far in one case: 
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (refusals per line)
+
+Reviewer: s-reviewer (did not write the code). Scope: `bb50f17..9d8775b`. No test suite run. The real machine, filter, memory, refusals and dictated lines of both commits were replayed on the same scenarios.
+
+The major is closed: a refusal no longer reaches the other messages or the other apps. Only minors remain.
+
+### FINDINGS
+
+- [minor] `apps/macos/Sources/SouffleCore/LiveCorrection/LiveCorrectionMachine.swift:197-198` — a field emptied by its app to a lone line break, cursor at 0, does not forget its refusals: the read is dropped as unreliable before `refused.fieldRead` sees it.
+  Failure scenario: "ca va bien" refused, message sent, the field reads "\n" with the cursor at 0; then "ca va mieux hier" gets nothing for « ca ». With "" or with the cursor after the line break, it is proposed. The test uses "\n" with the cursor at 1. The same happens when the next message is typed within 0.8 s, since no read sees the empty field. It only matters when the first words and the next one are the same.
+  Checked in: `fieldRead`, `hasUnreliableCursor`, `RefusedChanges.fieldRead`; replayed. Which of these forms Slack gives was not observed.
+  Direction: call `refused.fieldRead` before the cursor guard, and add that case to the test.
+
+- [minor] `apps/macos/Sources/SouffleCore/LiveCorrection/DictatedLines.swift:31` — three dictated lines joined one after the other are still sent, although nothing was typed.
+  Failure scenario: dictate three lines, one read done, erase both line breaks: the joined line matches no pair.
+  Checked in: `contains`; replayed. Same on `bb50f17`.
+  Direction: compare with all the dictated lines of the field end to end, or say « deux lignes » in the comment.
+
+- [minor] `apps/macos/Sources/SouffleCore/LiveCorrection/RefusedChanges.swift:15-19` — correcting the word that follows a refused one brings the refused correction back.
+  Failure scenario: "je vais a lz" refused, then "je vais a la plage": « a » → « à » is proposed again, and a second Esc silences « a » everywhere. On `bb50f17` it stayed refused.
+  Checked in: `isSameLine`, `CorrectionMemory.ignored`; the return was replayed, the second Esc read in the code.
+  Direction: rare, acceptable as it is; the comment should name this limit.
+
+### CHECKED, NO DEFECT
+
+- Slack: "ca va bien" refused, then "ca marche pour moi" in the same field: proposed. "je suis aller au marché", then "je suis aller chez le client": proposed. Another app or another field, same words: proposed.
+- Esc, then typing on: " demain", ", demain", one letter more on the last word, or the next word finished after being refused half typed: nothing comes back, « a » is not silenced, and a new mistake is shown alone.
+- A change that ended its line stays refused when the line goes on.
+- ⌘Z after an accept, then typing on: nothing comes back.
+- Automatic: after ⌘Z, the word is neither pasted nor underlined when the line goes on, and elsewhere it is underlined instead of pasted. Without ⌘Z, the next sentence is pasted as before.
+- The remembered field is always the one of the suggestion: a new read needs a key or the gesture, and both end the suggestion and the undo first.
+- Dictated text: the comparison only got wider, so nothing is sent that was not sent before. Two lines joined with or without a space, with a blank line between them, or with a word erased as well: not sent. A word typed between them: sent.
+- Typed lines held back by the joined pairs: 1 of 100 ("je prend le train" after the dictated "On se voit jeudi" and "Je prends le train de neuf heures"), 0 before. The line is only left uncorrected.
+- `FieldSnapshot.Key` holds the same two values as the key it replaces. Refusals stay in memory, 100 at most, never logged.
+
+### UNVERIFIED
+
+- Nothing was run in the app, Slack included; the model's answers were written by hand.
+- Whether the identifier of a Slack field survives its redraws: if it changes, a refusal is lost and the correction comes back.
+- Duplicates: `socle-quality` has no `quality` section for this repo; checked by reading.
+
+### ALREADY SEEN
+
+- `trap-dictation-baseline-one-block`: closed for two joined lines, open for three.
+
+Max severity: minor
+VERDICT: ship: yes
+Ship allowed: yes

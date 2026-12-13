@@ -2,8 +2,9 @@ import Foundation
 
 /// Les lignes dictées où l'on n'a rien tapé : elles ne partent jamais à la correction. Une ligne dictée part en entier
 /// dès que l'on y tape.
-/// En mémoire seulement. Limite : si la première lecture après la dictée s'est faite dans un autre champ, ou loin de la
-/// ligne, une touche tapée puis effacée dans une ligne dictée la fait partir.
+/// En mémoire seulement. Limites : trois lignes dictées réunies en une partent ; si la première lecture après la dictée
+/// s'est faite dans un autre champ, ou loin de la ligne, une touche tapée puis effacée dans une ligne dictée la fait
+/// partir.
 struct DictatedLines: Sendable {
     private static let maxFields = 32
     private var lines: [FieldSnapshot.Key: [String]] = [:]

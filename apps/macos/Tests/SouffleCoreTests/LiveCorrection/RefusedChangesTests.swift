@@ -41,12 +41,14 @@ struct RefusedChangesTests {
         #expect(Self.proposes(&machine, "ca va bien merci", "ça va bien merci", id: 2, at: 10))
     }
 
-    @Test("Once the field has been emptied, the same words are a new message")
-    func emptiedField() {
+    @Test("Once the field has been emptied, the same words are a new message", arguments: [0, 1])
+    func emptiedField(cursor: Int) {
         var machine = Self.afterRefusal()
         _ = machine.keystroke(at: 10)
         guard case .readField(let token) = machine.tick(at: 11).first else { Issue.record("no read"); return }
-        #expect(machine.fieldRead(Self.field("\n", id: 1), token: token, at: 11.1).isEmpty)
+        var emptied = Self.field("\n", id: 1)
+        emptied.cursorUTF16 = cursor
+        #expect(machine.fieldRead(emptied, token: token, at: 11.1).isEmpty)
         #expect(Self.proposes(&machine, "ca va bien merci", "ça va bien merci", at: 20))
     }
 
