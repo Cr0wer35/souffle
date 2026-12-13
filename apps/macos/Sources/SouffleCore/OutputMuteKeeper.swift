@@ -26,7 +26,8 @@ public struct OutputCutRecord: Codable, Equatable, Sendable {
         case unplugged
     }
 
-    /// Après un arrêt brutal, une note plus vieille ne dit plus rien : l'utilisateur a pu remettre puis recouper le son.
+    /// Au lancement, une note plus vieille ne dit plus rien : l'utilisateur a pu remettre puis recouper le son. Après un
+    /// arrêt brutal, ou parce que la sortie, restée branchée, n'a pas repris son réglage avant la fermeture.
     private static let crashLimit: TimeInterval = 3600
 
     func isTrusted(at now: Date) -> Bool {
@@ -46,6 +47,9 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
 
     public private(set) var records: [OutputCutRecord]
     private var isDictating = false
+    /// Sorties dont la coupure a été lue sur l'appareil : seulement là, un son rallumé est le choix de l'utilisateur,
+    /// pas un appareil lent à obéir, ni un casque qui revient avant d'avoir repris son réglage.
+    private var confirmedCuts: Set<String> = []
     private let outputs: Outputs
     private let save: ([OutputCutRecord]) -> Void
 
@@ -65,6 +69,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
             switch OutputMuteRule.giveBack(record.cut, now: controls) {
             case .unreadable: return .cut
             case .giveBack:
+                confirmedCuts.insert(uid)
                 note(.seen(now), uid)
                 return .cut
             case .leave: forget(uid)
@@ -79,6 +84,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
             forget(uid)
             return .refused
         }
+        soundChanged(on: uid)
         return .cut
     }
 
@@ -89,22 +95,47 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
 
     /// Rend ce qui peut l'être, sauf pendant une dictée. À appeler aussi quand une sortie apparaît.
     public mutating func giveBackPending(at now: Date) {
-        noteUnplugged()
         for record in records {
-            guard let controls = outputs.controls(of: record.deviceUID) else { continue }
+            guard let controls = outputs.controls(of: record.deviceUID) else {
+                noteUnplugged(record.deviceUID)
+                continue
+            }
             let verdict = OutputMuteRule.giveBack(record.cut, now: controls)
             if verdict == .unreadable { continue }
             // Même pendant une dictée : un plantage avant sa fin ne laisse que la note.
             note(.seen(now), record.deviceUID)
-            guard !isDictating else { continue }
-            if verdict == .leave || undo(record) { forget(record.deviceUID) }
+            if isDictating {
+                follow(verdict, on: record.deviceUID)
+            } else if verdict == .leave || undo(record) {
+                forget(record.deviceUID)
+            }
         }
     }
 
     /// Marque les sorties absentes. Séparé, pour être fait dès le débranchement : un plantage peut suivre aussitôt.
     public mutating func noteUnplugged() {
-        for record in records where outputs.controls(of: record.deviceUID) == nil {
-            note(.unplugged, record.deviceUID)
+        for record in records where record.lastKnown != .unplugged && outputs.controls(of: record.deviceUID) == nil {
+            noteUnplugged(record.deviceUID)
+        }
+    }
+
+    private mutating func noteUnplugged(_ uid: String) {
+        confirmedCuts.remove(uid)
+        note(.unplugged, uid)
+    }
+
+    /// Le réglage d'une sortie a changé : rallumée pendant que Souffle la tient coupée, elle est à l'utilisateur, même
+    /// s'il la recoupe avant la fin de la dictée.
+    public mutating func soundChanged(on uid: String) {
+        guard let record = records.first(where: { $0.deviceUID == uid }), let controls = outputs.controls(of: uid) else { return }
+        follow(OutputMuteRule.giveBack(record.cut, now: controls), on: uid)
+    }
+
+    private mutating func follow(_ verdict: OutputMuteRule.GiveBack, on uid: String) {
+        switch verdict {
+        case .giveBack: confirmedCuts.insert(uid)
+        case .leave where confirmedCuts.contains(uid): forget(uid)
+        case .leave, .unreadable: break
         }
     }
 
@@ -122,6 +153,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     }
 
     private mutating func forget(_ uid: String) {
+        confirmedCuts.remove(uid)
         records.removeAll { $0.deviceUID == uid }
         save(records)
     }

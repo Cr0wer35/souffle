@@ -6,7 +6,8 @@ import SouffleCore
 struct OutputDevice {
     /// Reste la même quand l'appareil est débranché puis rebranché, contrairement à `id`.
     let uid: String
-    private let id: AudioObjectID
+    /// Change à chaque branchement.
+    let id: AudioObjectID
 
     private static let mute = HALProperty.address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
     /// Le volume général, celui des touches du clavier, même quand l'appareil règle chaque canal à part.
@@ -45,6 +46,14 @@ struct OutputDevice {
 
     private func settable<Value: BitwiseCopyable>(_ address: AudioObjectPropertyAddress, initial: Value) -> Value? {
         isSettable(address) ? try? HALProperty.value(id, address, initial: initial) : nil
+    }
+
+    /// `handler` est appelé sur `queue` à chaque changement du muet ou du volume, jusqu'au débranchement.
+    func onSoundChanged(queue: DispatchQueue, _ handler: @escaping @Sendable () -> Void) {
+        for var address in [Self.mute, Self.volume] where isSettable(address) {
+            let status = AudioObjectAddPropertyListenerBlock(id, &address, queue) { _, _ in handler() }
+            if status != noErr { Log.audio.error("Sound changes not watched: \(status, privacy: .public)") }
+        }
     }
 
     func setMuted(_ isMuted: Bool) -> Bool {

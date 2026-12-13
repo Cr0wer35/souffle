@@ -1,3 +1,4 @@
+import CoreAudio
 import Foundation
 import SouffleCore
 
@@ -18,6 +19,8 @@ final class OutputMuter: @unchecked Sendable {
     private var keeper = OutputMuteKeeper(outputs: SystemOutputs(), saved: OutputMuter.savedRecords, now: Date(),
                                           save: { OutputMuter.savedRecords = $0 })
 
+    /// Sorties dont les changements de son sont déjà écoutés, une fois par branchement.
+    private var watched: Set<AudioObjectID> = []
     private var retriesLeft = maxRetries
     private var scheduledGiveBack: DispatchWorkItem?
 
@@ -30,7 +33,8 @@ final class OutputMuter: @unchecked Sendable {
     func mute() {
         queue.async {
             switch self.keeper.dictationStarted(at: Date()) {
-            case .cut, .alreadySilent: break
+            case .cut: self.watchCutOutputs()
+            case .alreadySilent: break
             case .noControl: Log.audio.notice("Output has no mute and no volume: sound left on while dictating")
             case .refused: Log.audio.notice("Output refused to be muted")
             case .noOutput: Log.audio.notice("No output to mute")
@@ -55,6 +59,14 @@ final class OutputMuter: @unchecked Sendable {
         }
         if done.wait(timeout: .now() + Self.quitBudget) == .timedOut {
             Log.audio.error("Output did not answer before quitting")
+        }
+    }
+
+    /// L'utilisateur peut toucher au son pendant qu'il est coupé : son choix se voit au moment où il le fait.
+    private func watchCutOutputs() {
+        for uid in keeper.records.map(\.deviceUID) {
+            guard let output = OutputDevice.connected(uid: uid), watched.insert(output.id).inserted else { continue }
+            output.onSoundChanged(queue: queue) { [weak self] in self?.keeper.soundChanged(on: uid) }
         }
     }
 

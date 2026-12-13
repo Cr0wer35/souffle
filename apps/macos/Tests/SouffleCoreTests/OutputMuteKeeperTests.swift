@@ -11,6 +11,8 @@ struct OutputMuteKeeperTests {
         var unplugged: Set<String> = []
         var isDeaf = false
         var refusesWrites = false
+        /// Accepte un réglage sans l'avoir encore pris.
+        var isSlow = false
         /// Ce qui était enregistré au moment de chaque écriture.
         var savedAtWrite: [[OutputCutRecord]] = []
         var saved: [OutputCutRecord] = []
@@ -25,7 +27,7 @@ struct OutputMuteKeeperTests {
         func setMuted(_ isMuted: Bool, on uid: String) -> Bool {
             savedAtWrite.append(saved)
             guard !refusesWrites else { return false }
-            controls[uid]?.isMuted = isMuted
+            if !isSlow { controls[uid]?.isMuted = isMuted }
             return true
         }
 
@@ -130,6 +132,54 @@ struct OutputMuteKeeperTests {
         #expect(keeper.dictationStarted(at: start + 60) == .alreadySilent)
         keeper.dictationEnded(at: start + 60)
         #expect(outputs.isMuted("speakers") == true)
+    }
+
+    /// Relecture de 8a1f7be : la touche muet, pressée sans savoir que Souffle a déjà coupé, rallume ; pressée encore, elle coupe.
+    @Test("Sound turned on then off by the user during the dictation stays off", arguments: [true, false])
+    func userTogglesWhileSpeaking(hasMute: Bool) {
+        if !hasMute { outputs.controls["speakers"] = OutputControls(isMuted: nil, volume: 0.5) }
+        var keeper = keeper()
+        _ = keeper.dictationStarted(at: start)
+        let cut = outputs.controls["speakers"]
+        keeper.soundChanged(on: "speakers")
+        outputs.controls["speakers"] = OutputControls(isMuted: hasMute ? false : nil, volume: 0.3)
+        keeper.soundChanged(on: "speakers")
+        outputs.controls["speakers"] = cut
+        keeper.soundChanged(on: "speakers")
+        keeper.dictationEnded(at: start)
+        #expect(outputs.controls["speakers"] == cut)
+        #expect(outputs.saved.isEmpty)
+    }
+
+    @Test("A device slow to take the cut is not mistaken for the user's choice")
+    func slowCut() {
+        outputs.isSlow = true
+        var keeper = keeper()
+        #expect(keeper.dictationStarted(at: start) == .cut)
+        keeper.soundChanged(on: "speakers")
+        outputs.controls["speakers"]?.isMuted = true
+        keeper.soundChanged(on: "speakers")
+        outputs.isSlow = false
+        keeper.dictationEnded(at: start)
+        #expect(outputs.isMuted("speakers") == false)
+        #expect(outputs.saved.isEmpty)
+    }
+
+    /// Un casque qui revient s'annonce parfois avec le son, puis reprend le réglage muet que Souffle lui a laissé.
+    @Test("Headphones back during a dictation, first heard then muted again, get their sound back at the end")
+    func backHeardThenMuted() {
+        outputs.current = "airpods"
+        var keeper = keeper()
+        _ = keeper.dictationStarted(at: start)
+        outputs.unplugged = ["airpods"]
+        keeper.giveBackPending(at: start)
+        outputs.unplugged = []
+        outputs.controls["airpods"]?.isMuted = false
+        keeper.soundChanged(on: "airpods")
+        keeper.giveBackPending(at: start)
+        outputs.controls["airpods"]?.isMuted = true
+        keeper.dictationEnded(at: start)
+        #expect(outputs.isMuted("airpods") == false)
     }
 
     @Test("After a crash, the next launch gives the sound back, unless it is too old to be trusted")

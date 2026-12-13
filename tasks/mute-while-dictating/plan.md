@@ -27,6 +27,11 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 - Headphones lost while cut get their sound back when they return, even days later. If they came back while Souffle was
   closed and the user muted them, that choice is lost: rarer, and less bad, than headphones muted for good (Claude,
   2026-12-13, to be confirmed by Mathis)
+- Sound turned on then off by the user while speaking stays off: the cut output is listened to, and a sound turned on
+  while Souffle holds it is the user's (fourth review, 2026-12-13)
+- An output that stayed connected but refused its sound for 5 s before Souffle quit: after an hour its record is dropped
+  and it may stay muted; keeping it could undo a later choice of the user, who is there to press the key (Claude,
+  2026-12-13, to be confirmed by Mathis)
 
 ## Hypotheses
 - A device without a settable mute takes a volume of 0 instead (Hammerspoon and Wispr do so). Some USB and HDMI outputs

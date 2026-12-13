@@ -27,6 +27,7 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 | 2.3 | Two taps (hands-free), speak, one tap | Silence until the last tap | |
 | 2.4 | Mute the Mac, dictate | Still muted after | |
 | 2.5 | Unmute during a dictation | The sound stays as you put it | |
+| 2.5b | Music on; while speaking, press the mute key twice, release | The music stays off: your last action wins | |
 | 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | |
 | 2.7 | Same loss, then quit Souffle, AirPods back, launch Souffle | They have sound | |
 | 2.8 | AirPods as microphone and output, dictate | The text is right, the sound comes back | |
