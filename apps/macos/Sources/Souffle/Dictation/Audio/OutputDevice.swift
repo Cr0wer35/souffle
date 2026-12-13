@@ -8,46 +8,43 @@ struct OutputDevice {
     let uid: String
     private let id: AudioObjectID
 
-    private static let system = AudioObjectID(kAudioObjectSystemObject)
-    private static let mute = address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
+    private static let mute = HALProperty.address(kAudioDevicePropertyMute, kAudioObjectPropertyScopeOutput)
     /// Le volume général, celui des touches du clavier, même quand l'appareil règle chaque canal à part.
-    private static let volume = address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
+    private static let volume = HALProperty.address(kAudioHardwareServiceDeviceProperty_VirtualMainVolume, kAudioObjectPropertyScopeOutput)
 
     /// La sortie choisie dans les réglages Son.
     static var current: OutputDevice? {
-        var id = AudioObjectID(kAudioObjectUnknown)
-        guard read(address(kAudioHardwarePropertyDefaultOutputDevice), of: system, into: &id) else { return nil }
-        return OutputDevice(id: id)
+        (try? HALProperty.value(HALProperty.systemObject, kAudioHardwarePropertyDefaultOutputDevice,
+                                initial: AudioObjectID(kAudioObjectUnknown))).flatMap(OutputDevice.init(id:))
     }
 
     /// nil : l'appareil n'est plus branché.
     static func connected(uid: String) -> OutputDevice? {
-        var target = address(kAudioHardwarePropertyTranslateUIDToDevice)
+        var target = HALProperty.address(kAudioHardwarePropertyTranslateUIDToDevice)
         var id = AudioObjectID(kAudioObjectUnknown)
         var size = UInt32(MemoryLayout<AudioObjectID>.size)
         var cfUID = uid as CFString
         let status = withUnsafePointer(to: &cfUID) {
-            AudioObjectGetPropertyData(system, &target, UInt32(MemoryLayout<CFString>.size), $0, &size, &id)
+            AudioObjectGetPropertyData(HALProperty.systemObject, &target, UInt32(MemoryLayout<CFString>.size), $0, &size, &id)
         }
         return status == noErr ? OutputDevice(id: id) : nil
     }
 
     private init?(id: AudioObjectID) {
-        guard id != kAudioObjectUnknown else { return nil }
-        var uid: Unmanaged<CFString>?
-        guard Self.read(Self.address(kAudioDevicePropertyDeviceUID), of: id, into: &uid), let uid else { return nil }
+        guard id != kAudioObjectUnknown,
+              let uid = try? HALProperty.string(id, kAudioDevicePropertyDeviceUID) else { return nil }
         self.id = id
-        self.uid = uid.takeRetainedValue() as String
+        self.uid = uid
     }
 
     /// Seulement ce que l'on peut régler : un réglage en lecture seule compte comme absent.
     var controls: OutputControls {
-        var muted: UInt32 = 0
-        var level: Float32 = 0
-        return OutputControls(
-            isMuted: isSettable(Self.mute) && Self.read(Self.mute, of: id, into: &muted) ? muted != 0 : nil,
-            volume: isSettable(Self.volume) && Self.read(Self.volume, of: id, into: &level) ? level : nil
-        )
+        OutputControls(isMuted: settable(Self.mute, initial: UInt32(0)).map { $0 != 0 },
+                       volume: settable(Self.volume, initial: Float32(0)))
+    }
+
+    private func settable<Value: BitwiseCopyable>(_ address: AudioObjectPropertyAddress, initial: Value) -> Value? {
+        isSettable(address) ? try? HALProperty.value(id, address, initial: initial) : nil
     }
 
     func setMuted(_ isMuted: Bool) -> Bool {
@@ -56,17 +53,6 @@ struct OutputDevice {
 
     func setVolume(_ level: Float) -> Bool {
         write(Float32(level), to: Self.volume)
-    }
-
-    private static func address(_ selector: AudioObjectPropertySelector,
-                                _ scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
-        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
-    }
-
-    private static func read<Value: BitwiseCopyable>(_ address: AudioObjectPropertyAddress, of object: AudioObjectID, into value: inout Value) -> Bool {
-        var address = address
-        var size = UInt32(MemoryLayout<Value>.size)
-        return AudioObjectGetPropertyData(object, &address, 0, nil, &size, &value) == noErr
     }
 
     private func isSettable(_ address: AudioObjectPropertyAddress) -> Bool {
@@ -104,9 +90,8 @@ struct SystemOutputs: AudioOutputs {
     /// `handler` est appelé sur `queue` quand une sortie ou une entrée est branchée ou débranchée, pendant toute la vie
     /// de l'app.
     static func onDevicesChanged(queue: DispatchQueue, _ handler: @escaping @Sendable () -> Void) {
-        var devices = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
-                                                 mElement: kAudioObjectPropertyElementMain)
-        let status = AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &devices, queue) { _, _ in
+        var devices = HALProperty.address(kAudioHardwarePropertyDevices)
+        let status = AudioObjectAddPropertyListenerBlock(HALProperty.systemObject, &devices, queue) { _, _ in
             handler()
         }
         if status != noErr { Log.audio.error("Device changes not watched: \(status, privacy: .public)") }
