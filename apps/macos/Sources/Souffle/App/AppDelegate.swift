@@ -161,7 +161,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let setup = menu.addItem(withTitle: "Terminer la configuration…", action: #selector(openOnboarding), keyEquivalent: "")
         setup.target = self
         setupItem = setup
-        menu.delegate = self
         menu.addItem(liveCorrectionSeparator)
         liveCorrectionMenu.items.forEach(menu.addItem)
         menu.addItem(liveCorrectionStatusItem)
