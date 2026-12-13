@@ -58,7 +58,7 @@ Each merged file was compared line by line with its three parents. Every missing
 | Meeting title `MeetingDetailView.swift:85`, voice name `MeetingTranscriptView.swift:78` | yes | from 3 words |
 | Search in Réunions and Historique `SearchField.swift:18` (a plain `TextField`, not the excluded search type) | yes | from 3 words |
 | Dictionary `WordsSection.swift:12`, shortcuts `ShortcutsSection.swift:31,35`, onboarding trial `TryStep.swift:16` | yes | from 3 words |
-| ⌘K `PaletteView.swift:35` | only over Souffle's own window | from 3 words |
+| ⌘K `PaletteView.swift:35` | over Souffle's window: yes; over another app: see the addendum | from 3 words |
 | Sign-in e-mail and code `AccountSection.swift:46,66` | yes | no: one word, or no letter |
 | API keys `KeyRow.swift:20` | no: secure field | no |
 
@@ -109,3 +109,14 @@ Ship allowed: yes
 - Two sets of Core Audio helpers: one left, `System/HALProperty.swift`.
 - « Compte » without a server, and Confidentialité: given to the branch `feature/complet-keyless`, to check at its merge.
 - Sound cut during a recorded meeting: only a Mac can tell, test 5.6.
+
+## Addendum of 2026-12-13, same reviewer
+One path missed above, not covered by 06a0038. The fixes listed in the answer were not reviewed.
+
+- UNVERIFIED, critical if it reproduces: typing in ⌘K over another app may send that app's line. The search panel takes the keyboard without making Souffle the frontmost app (`PaletteController.swift`, `.nonactivatingPanel`), and the local monitor (`LiveCorrectionKeyObserver.swift:60`) counts its letters as typing. After the pause, `readField` checks the rules and the process of the app behind. If macOS names the search field as focused, `FocusedFieldRule` refuses it and nothing leaves. If it names the field of the app behind, the line under its cursor goes to Anthropic although nothing was typed in it: the machine only holds back lines already handled or dictated.
+  Test, with 1.4: live correction on, a Mail draft written before launch, the cursor in a line with a mistake; ⌘K, type `devis`, wait 2 s. The log must show no `correction request app=com.apple.mail`.
+  Direction, whatever the result: keys typed in one of Souffle's own windows or panels never start a read (local monitor).
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes

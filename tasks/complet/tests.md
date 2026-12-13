@@ -50,7 +50,8 @@ Type, stop, wait for the dotted line or the card.
 | 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
 | 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
 | 3.12 | Souffle | Type a sentence with a mistake in the search of Historique | No dotted line, no card: Souffle never reads its own fields | |
-| 3.13 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
+| 3.13 | Mail, cursor in a line with a mistake | ⌘K, type `devis`, wait 2 s, Échap | Nothing is underlined in Mail, and no request for Mail (Claude checks the log) | |
+| 3.14 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
 
 ## 4. Window (5 min)
 | # | Do | See | Result |

@@ -7,6 +7,9 @@ import SouffleCore
 /// de façon asynchrone ; un Souffle lent ne retarde aucune touche. Seul le tap d'acceptation (`AcceptKeyTap`) peut
 /// avaler une touche, et seulement Tab : ici, chaque Tab seul est transmis avec son instant et s'il pouvait être
 /// avalé ; la machine écarte celui que le tap a avalé (`ApplyCancelRule`) et traite les autres comme toute touche.
+///
+/// Ce qui est tapé dans Souffle n'est jamais une frappe à corriger : ⌘K prend le clavier en laissant une autre app au
+/// premier plan, et la pause qui suit ferait lire le champ de cette app.
 @MainActor
 final class LiveCorrectionKeyObserver {
     /// `kVK_Escape`.
@@ -25,6 +28,7 @@ final class LiveCorrectionKeyObserver {
     /// La touche que suit `modifierTap`.
     private var tapKeyCode = ModifierTap.rightOption
     private var monitors: [Any] = []
+    private var ownWindowObserver: (any NSObjectProtocol)?
 
     /// Le tap était-il armé à cet instant (secondes depuis le démarrage) ? Sert seulement à compter les Tab vus.
     var wasArmed: (Double) -> Bool = { _ in false }
@@ -59,17 +63,29 @@ final class LiveCorrectionKeyObserver {
         // clic qui le remplace : sur la carte d'un mot, il ouvre « Ne plus corriger ».
         if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
             let opensMenu = event.type == .leftMouseDown && event.modifierFlags.contains(.control)
-            if !opensMenu { MainActor.assumeIsolated { self?.handle(event) } }
+            if !opensMenu { MainActor.assumeIsolated { self?.leaveField(at: event.timestamp) } }
             return event
         }) {
             monitors.append(local)
+        }
+        // La carte d'une suggestion n'est jamais fenêtre clé (`NonKeyPanel`) : seules ⌘K et les fenêtres de Souffle passent ici.
+        ownWindowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.leaveField(at: ProcessInfo.processInfo.systemUptime) }
         }
     }
 
     func stop() {
         monitors.forEach(NSEvent.removeMonitor)
         monitors.removeAll()
+        ownWindowObserver.map(NotificationCenter.default.removeObserver)
+        ownWindowObserver = nil
         modifierTap = ModifierTap(keyCode: tapKeyCode)
+    }
+
+    /// Le clavier ou la souris est à Souffle : la suggestion en cours s'efface, aucune lecture ne commence.
+    private func leaveField(at time: Double) {
+        modifierTap.otherKey()
+        onFocusMoved(time)
     }
 
     private func handle(_ event: NSEvent) {
