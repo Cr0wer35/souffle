@@ -52,7 +52,7 @@ struct DictationSettings: View {
             SettingDivider()
             let key = model.dictationKey.label
             SettingRow(title: "Raccourcis",
-                       detail: "\(key) maintenu\u{00A0}: dictée. Deux appuis rapides\u{00A0}: mains libres, un appui pour terminer. Dites «\u{00A0}nouvelle ligne\u{00A0}» ou «\u{00A0}nouveau paragraphe\u{00A0}» pour aller à la ligne.\n\(key) + ctrl\u{00A0}: commande. Sélectionnez un texte et dites «\u{00A0}plus court\u{00A0}», «\u{00A0}en anglais »…\u{00A0}; sans sélection, «\u{00A0}écris une relance polie à Claire\u{00A0}».") {
+                       detail: "\(key) maintenu\u{00A0}: dictée. Deux appuis rapides\u{00A0}: mains libres, un appui pour terminer. Dites «\u{00A0}nouvelle ligne\u{00A0}» ou «\u{00A0}nouveau paragraphe\u{00A0}» pour aller à la ligne.\n\(key) + ctrl\u{00A0}: commande. Sélectionnez un texte et dites «\u{00A0}plus court\u{00A0}», «\u{00A0}en anglais\u{00A0}»…\u{00A0}; sans sélection, «\u{00A0}écris une relance polie à Claire\u{00A0}».") {
                 EmptyView()
             }
         }

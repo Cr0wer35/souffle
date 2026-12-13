@@ -22,7 +22,7 @@ struct InterfaceTypographyTests {
             for (index, line) in try String(contentsOf: file, encoding: .utf8).components(separatedBy: "\n").enumerated() {
                 let code = line.trimmingCharacters(in: .whitespaces)
                 guard !code.hasPrefix("//"), !code.contains("Log.") else { continue }
-                for text in Self.texts(in: code) where text.contains(#/[ ][:;?!»](\s|$)|«[ ]/#) {
+                for text in Self.texts(in: code) where text.contains(#/[ ][:;?!]([\s…]|$)|[ ]»|«[ ]/#) {
                     faults.append("\(file.lastPathComponent):\(index + 1): \(text)")
                 }
             }

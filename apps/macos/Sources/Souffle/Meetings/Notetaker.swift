@@ -134,12 +134,15 @@ final class Notetaker {
         withObservationTracking {
             let capturing = recorder.status == .recording || recorder.status == .reconnecting
             statusButton?.image = capturing ? LogoImage.menuBarRecording() : LogoImage.menuBarTemplate()
-            meetings.recordingIDs = recorder.meetingsInProgress
-            meetings.canStopRecording = recorder.isRecording
+            let (inProgress, captured) = (recorder.meetingsInProgress, recorder.capturedID)
+            // Rien de nouveau à lire sur disque quand seul l'état de la capture a bougé.
+            guard inProgress != meetings.recordingIDs || captured != meetings.capturedID else { return }
+            meetings.recordingIDs = inProgress
+            meetings.capturedID = captured
+            Task { [meetings] in await meetings.recordingChanged() }
         } onChange: { [weak self] in
             Task { @MainActor in self?.followRecorder() }
         }
-        Task { [meetings] in await meetings.recordingChanged() }
     }
 
     private static func recordTitle(recording: Bool) -> String {

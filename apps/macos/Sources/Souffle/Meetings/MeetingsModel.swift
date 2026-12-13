@@ -52,11 +52,12 @@ final class MeetingsModel {
     /// finale, ni leur corbeille, ni « Supprimer toutes les réunions », ni l'interrupteur du Notetaker.
     var recordingIDs: Set<UUID> = []
     var isRecording: Bool { !recordingIDs.isEmpty }
-    /// Un enregistrement capte ou est en pause ; faux dès qu'il se ferme.
-    var canStopRecording = false
+    /// La réunion captée ou en pause, celle que « Arrêter » arrête ; nil dès qu'elle se ferme.
+    var capturedID: UUID?
     /// Les gestes du Notetaker, posés par lui.
     @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
+    @ObservationIgnored private var lastRecordingClick: ContinuousClock.Instant?
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -93,6 +94,14 @@ final class MeetingsModel {
             Log.meetings.error("Meetings list unreadable: \(error.localizedDescription, privacy: .public)")
             content = .failed
         }
+    }
+
+    /// Le bouton change de sens sous le pointeur : le second clic d'un double-clic ferait l'inverse de ce qui est demandé.
+    func toggleRecording() {
+        let now = ContinuousClock.now
+        defer { lastRecordingClick = now }
+        if let lastRecordingClick, lastRecordingClick.duration(to: now) < .milliseconds(600) { return }
+        capturedID == nil ? startRecording() : stopRecording()
     }
 
     /// L'enregistrement commence, se ferme ou s'arrête : l'onglet, s'il a déjà été ouvert, le montre.

@@ -65,6 +65,8 @@ final class MeetingRecorder {
     }
 
     var isRecording: Bool { machine.isRecording }
+    /// La réunion captée ou en pause.
+    var capturedID: UUID? { active?.id }
 
     /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
     /// réunions » avant leur écriture finale.

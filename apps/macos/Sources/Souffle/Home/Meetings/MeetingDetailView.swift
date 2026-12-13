@@ -111,7 +111,7 @@ struct MeetingDetailView: View {
     private func actions(wide: Bool) -> some View {
         HStack(spacing: 8) {
             // Un seul bouton vert par page : arrêter, copier le compte rendu, ou l'écrire (`MeetingNotesColumn`).
-            if recording { RecordingButton(meetings: meetings) }
+            if recording { RecordingButton(meetings: meetings, isClosing: meetings.capturedID != record.id) }
             if record.notes == nil {
                 Button("Copier la transcription") { meetings.copy(record) }
                     .buttonStyle(SecondaryButtonStyle())
