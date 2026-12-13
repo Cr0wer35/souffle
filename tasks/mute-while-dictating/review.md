@@ -152,3 +152,52 @@ The critical and both minors of the 63331c2 review are closed. The real `OutputM
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Re-review of 2026-12-13 (fix commit bbc72b1)
+
+Repos: macos (`apps/macos`) · Diff: `git -C /Users/mfumel/perso/souffle/.worktrees/mute-while-dictating diff 58df169..bbc72b1`, no uncommitted file · Reviewer: Opus 5.5
+
+The two crash scenarios of the 58df169 review and the misplaced comment are closed; the settle second is closed on one of its two paths. The real `OutputMuter`, `OutputMuteKeeper` and `OutputMuteRule` were replayed against simulated devices:
+
+| Scenario | Result |
+|---|---|
+| Output lost while speaking, crash 1.3 s later, relaunch 14 h later, output back | sound back |
+| Same, crash 0.3 s after the loss | stays muted (second minor below) |
+| Output lost, back, dictation on it at once, crash, user unmutes then mutes, relaunch days later | still muted: the user's choice stays |
+| 20 device events in 2 s during a dictation, the output back in the middle | 2 reads, no write, silent until the end, then both outputs come back |
+| A device event every 0.5 s for 6 s after the output is back | sound back 1 s after the last event, at 6.6 s |
+| Saved mute applied 0.3 s late, another event 0.8 s earlier | sound back |
+| Saved mute applied 0.3 s late, output back 0.1 s before the end of a dictation | stays muted (first minor below) |
+| Lost yesterday, back this morning, crash during a dictation, relaunch at once | stays muted (major below) |
+
+### critical
+- none
+
+### major
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:54` and `:86`: clearing the mark puts the record back under the one-hour limit, but its date is still the day the output was lost, so the record is already expired.
+  Failure scenario 1: AirPods lost while speaking yesterday. This morning they come back, a dictation starts (on them, or on the speakers) and Souffle crashes during it. The relaunch, even a minute later, finds a 14-hour-old record without a mark and deletes it: the AirPods stay muted for good. Before this commit the mark stayed, and the sound came back.
+  Failure scenario 2, without a crash: the AirPods come back but answer no call for a while. A dictation on them clears the mark anyway (line 54 does not tell « still muted » from « no answer »), the ten retries fail, the user quits. The next day the record is deleted.
+  Checked in: both replayed on the real code with simulated devices. Major for the reason given in the 58df169 section: each needs a crash during a dictation, or a headset that answers nothing for several seconds and then a quit.
+  Direction: when the output is seen still muted by Souffle, clear the mark and set the record's date to now, since that is the last moment the record is known to be true. On « no answer », change neither. Add a test with a relaunch one minute after the crash.
+
+### minor
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:41-47`: the end of a dictation still reads a returning output at once, without the settle second.
+  Failure scenario: the AirPods come back 0.1 s before the key is released; they still say « not muted », the record is cleared, then their saved mute is applied. As before, this matters only if the live check shows a real headset applying its mute late; it must then be fixed before the merge.
+  Direction: at the end of a dictation, leave the records marked unplugged to the scheduled give-back.
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:61-65`: the loss is noted one second after it happens, because it waits for the settle second too.
+  Failure scenario: Souffle crashes less than a second after the AirPods drop, when the capture is restarting on another microphone; the record has no mark, and a relaunch more than an hour later deletes it.
+  Direction: note an absent output as soon as the event arrives; only reading a present one needs the delay.
+
+### Looked at, not findings
+- Postponement: the give-back waits for 1 s without any event, with no upper limit. Only a device that keeps appearing and disappearing without a pause could hold it, and the end of any dictation gives the sound back anyway.
+- A burst of events costs one check of the records, off the main thread.
+
+### UNVERIFIED
+- A real headset: whether it is announced before its saved mute is applied. Live check to run before the merge: AirPods lost while speaking, then back, listening before touching anything.
+- AirPods as microphone and output; an output with volume but no mute; left/right balance after a volume of 0.
+- The plan records no live result yet, and its trade-off on headphones that return while Souffle is closed still waits for Mathis.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
