@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Une carte de choix de Plume (un ton, un mode de correction) : titre, une ligne d'exemple, coche citron quand elle
+/// Une carte de choix (un ton, un mode de correction) : titre, une ligne d'exemple, coche citron quand elle
 /// est choisie.
 struct ChoiceCard: View {
     let title: String

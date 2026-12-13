@@ -26,7 +26,7 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/`. `Audio/OutputMuter` cuts the Mac's sound while you speak and gives it back before the paste |
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
 | `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/`; when it opens and where is decided by `SouffleCore/OnboardingProgress` |
-| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on), Plume, Réglages, Confidentialité |
+| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on), Plume (words, shortcuts, tone), Réglages (`Settings/`: one tab per module, then Compte and Avancé), Confidentialité |
 | `Souffle/Meetings/` | `StoredMeetings` (count, delete all, retention purge, flag on or off); the Notetaker, built when the flag is on (`Notetaker`): `Capture/` (microphone, system-audio tap, call signals), `Transcription/`, `Detection/` (`CallWatcher`), `Notes/` (`MeetingNotesWriter`), `UI/` (right-edge cards and recording tab), `MeetingRecorder`, `MeetingsModel` |
 | `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
 | `Souffle/Keys/` | Own API keys entry, in Réglages › Avancé |
@@ -37,7 +37,7 @@ Rule of thumb: a stage of the pipeline never imports the UI; the UI reads state 
 
 ## Live correction
 
-Off by default (`liveCorrectionEnabled`): off, no live-correction object exists. Plume › Correction turns it on or off
+Off by default (`liveCorrectionEnabled`): off, no live-correction object exists. Réglages › Correction turns it on or off
 at once. Plan and decisions: `tasks/live-correction/plan.md`.
 
 | Piece | Where | Role |

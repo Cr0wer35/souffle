@@ -1,23 +1,17 @@
 import SouffleCore
 import SwiftUI
 
-/// Réglages › Réunions (expérimental) : l'interrupteur du Notetaker, la permission « son du Mac » et la durée de
+/// Réglages › Réunions : l'interrupteur du Notetaker, la permission « son du Mac » et la durée de
 /// conservation. Allumer ne démarre rien : macOS demande le son du Mac au premier enregistrement (T2, T5).
-struct MeetingsSettingsSection: View {
+struct MeetingsSettings: View {
     @Bindable var model: HomeModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Réunions (expérimental)").font(AppFont.font(15, .semibold))
             SettingGroup {
-                SettingRow(title: "Prendre des notes des réunions", detail: toggleDetail) {
-                    Toggle("Prendre des notes des réunions", isOn: Binding(get: { model.notetakerEnabled },
-                                                                          set: { model.setNotetaker($0) }))
-                        .labelsHidden()
-                        .toggleStyle(.switch)
-                        .tint(Theme.lime600)
-                        .disabled(isRecording)
-                }
+                SettingToggle(title: "Prendre des notes des réunions (expérimental)", detail: toggleDetail,
+                              isOn: Binding(get: { model.notetakerEnabled }, set: { model.setNotetaker($0) }))
+                    .disabled(isRecording)
                 if model.notetakerEnabled {
                     SettingDivider()
                     SettingRow(title: "Garder les réunions",

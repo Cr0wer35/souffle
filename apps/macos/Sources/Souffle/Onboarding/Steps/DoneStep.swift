@@ -21,8 +21,13 @@ struct DoneStep: View {
                 }
                 SettingDivider()
                 SettingRow(title: "Plume",
-                           detail: "Vos mots, vos raccourcis, votre ton, et la correction de ce que vous tapez.") {
+                           detail: "Vos mots, vos raccourcis et votre ton.") {
                     icon(.iconStyle)
+                }
+                SettingDivider()
+                SettingRow(title: "Correction en direct",
+                           detail: "Souffle relit aussi ce que vous tapez. À allumer dans les Réglages.") {
+                    icon(.iconCorrection)
                 }
                 SettingDivider()
                 SettingRow(title: "\(DailyGoal.defaultTarget)\u{00A0}mots par jour",

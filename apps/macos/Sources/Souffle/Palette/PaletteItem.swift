@@ -8,6 +8,7 @@ struct PaletteItem: Identifiable, Equatable {
         case dictation(UUID)
         case page(HomeModel.Tab)
         case plume(PlumeSection)
+        case settings(SettingsSection)
         /// Une recherche récente : ↩ la remet dans le champ.
         case recent(String)
     }
@@ -36,6 +37,11 @@ struct PaletteItem: Identifiable, Equatable {
     static func plume(_ section: PlumeSection, parts: [SearchExcerpt.Part]? = nil) -> PaletteItem {
         PaletteItem(id: "plume-\(section)", target: .plume(section), symbol: "arrow.turn.down.right",
                     parts: parts ?? [.init("Plume › \(section.title)")], meta: "", copyText: nil)
+    }
+
+    static func settings(_ section: SettingsSection) -> PaletteItem {
+        PaletteItem(id: "settings-\(section)", target: .settings(section), symbol: "arrow.turn.down.right",
+                    parts: [.init("Réglages › \(section.title)")], meta: "", copyText: nil)
     }
 
     static func recent(_ query: String) -> PaletteItem {

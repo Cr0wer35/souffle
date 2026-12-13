@@ -37,7 +37,15 @@ enum ScreenRenderer {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                       name: "home-\(tab)", to: directory)
         }
-        // Les parties de Plume ; Correction allumée, avec des apps d'exemple (rien n'est écrit dans les réglages).
+        home.tab = .plume
+        home.revealedTab = .plume
+        for section in PlumeSection.allCases {
+            home.plumeSection = section
+            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                      name: "home-plume-\(section)", to: directory)
+        }
+        home.plumeSection = .words
+        // Correction allumée, avec des apps d'exemple (rien n'est écrit dans les réglages).
         home.liveCorrectionEnabled = true
         home.correctionApps = ["Mail", "Notes", "Messages", "Terminal"].enumerated().map { index, name in
             RecentApp(bundleID: "com.apple.\(name == "Messages" ? "MobileSMS" : name)", name: name,
@@ -46,34 +54,23 @@ enum ScreenRenderer {
         home.correctionRules = LiveCorrectionAppRules(choices: ["com.apple.mail": .mode(.suggestion),
                                                                 "com.apple.mobilesms": .never])
         home.correctionKeptWords = ["Kubernets", "bossé", "ouf"]
-        home.tab = .plume
-        home.revealedTab = .plume
-        for section in PlumeSection.allCases {
-            home.plumeSection = section
-            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
-                      name: "home-plume-\(section)", to: directory)
-        }
-        // Plume › Correction défile : son contenu est rendu à part, en entier, à la largeur de la page.
-        home.plumeSection = .correction
-        try write(CorrectionContent(model: home).frame(width: 868).padding(.horizontal, 44).padding(.vertical, 40)
-                      .background(Color.white),
-                  name: "home-plume-correction-content", to: directory, width: 956)
-        home.plumeSection = .words
-        // Barre latérale repliée ; la préférence de l'utilisateur est remise comme elle était.
+        // Réglages barre latérale dépliée (le plus étroit), puis Accueil repliée ; la préférence de l'utilisateur est
+        // remise comme elle était.
         let wasCollapsed = home.sidebarCollapsed
+        home.sidebarCollapsed = false
+        try renderSettings(home, to: directory)
         home.tab = .home
         home.revealedTab = .home
         home.sidebarCollapsed = true
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
         home.sidebarCollapsed = wasCollapsed
-        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part. Notetaker éteint
+        // ImageRenderer ne dessine pas le contenu d'une ScrollView : Confidentialité est rendue à part. Notetaker éteint
         // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
         // Mac qui semble bloqué, 90 jours).
         // Rien n'est écrit dans les préférences.
         let wasEnabled = home.notetakerEnabled
         home.notetakerEnabled = false
-        try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
         home.notetakerEnabled = wasEnabled
         let records = MeetingSamples.records()
@@ -86,7 +83,8 @@ enum ScreenRenderer {
         kept.notetakerEnabled = true
         kept.meetings = MeetingsModel.preview(records)
         kept.systemAudioAccess = .looksBlocked
-        try write(SettingsContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-meetings", to: directory)
+        kept.settingsSection = .meetings
+        try write(settingsContent(kept), name: "settings-meetings-on-content", to: directory)
         try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-meetings", to: directory)
         home.revealedTab = .progress
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-content", to: directory)
@@ -152,12 +150,14 @@ enum ScreenRenderer {
                             keys: APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "sk-ant-example", areInUse: true),
                             account: home.account)
         own.offersAccount = true
+        own.animatesReveal = false
         home.account.showForRendering(.signedIn(sampleAccount(daysLeft: 12)))
-        try write(SettingsContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-own-keys", to: directory)
+        own.settingsSection = .advanced
+        try write(settingsContent(own), name: "settings-advanced-own-keys-content", to: directory)
         try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-own-keys", to: directory)
         home.account.showForRendering(.signedOut)
         own.offersAccount = false
-        try write(SettingsContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-no-server", to: directory)
+        try renderSettingsPage(own, name: "settings-no-server", to: directory)
         try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-no-server", to: directory)
     }
 
@@ -332,7 +332,7 @@ enum ScreenRenderer {
     }
 
     /// `width` : largeur proposée, pour un texte qui revient à la ligne comme dans son panneau.
-    private static func write<V: View>(_ view: V, name: String, to directory: URL, width: CGFloat? = nil) throws {
+    static func write<V: View>(_ view: V, name: String, to directory: URL, width: CGFloat? = nil) throws {
         let renderer = ImageRenderer(content: view.environment(\.rendersStillAnimations, true))
         renderer.proposedSize = ProposedViewSize(width: width, height: nil)
         renderer.scale = 2

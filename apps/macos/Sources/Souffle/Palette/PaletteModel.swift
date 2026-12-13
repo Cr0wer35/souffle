@@ -133,15 +133,20 @@ final class PaletteModel {
                 PaletteSection(title: "Pages", items: pages(matching: query))]
     }
 
-    /// Les onglets, et les parties de Plume trouvées aussi par leurs mots et leurs raccourcis.
+    /// Les onglets, et les parties de Plume et des Réglages trouvées aussi par leurs mots et leurs raccourcis.
     private func pages(matching query: String) -> [PaletteItem] {
         let available = tabs()
         let tabs = available.map { StaticSearchEntry(id: "tab-\($0)", title: $0.title) }
         let plume: [StaticSearchEntry<String>] = PlumeSection.allCases.map { section in
             StaticSearchEntry(id: "plume-\(section)", title: "Plume \(section.title)", keywords: keywords(of: section))
         }
-        return StaticSearch.matches(query, in: tabs + plume).compactMap { entry in
+        let sections = SettingsSection.available(account: SouffleServer.isAvailable)
+        let settings: [StaticSearchEntry<String>] = sections.map { section in
+            StaticSearchEntry(id: "settings-\(section)", title: "Réglages \(section.title)", keywords: section.keywords)
+        }
+        return StaticSearch.matches(query, in: tabs + plume + settings).compactMap { entry in
             if let tab = available.first(where: { "tab-\($0)" == entry.id }) { return .page(tab) }
+            if let section = sections.first(where: { "settings-\($0)" == entry.id }) { return .settings(section) }
             return PlumeSection.allCases.first(where: { "plume-\($0)" == entry.id }).map { .plume($0) }
         }
     }
@@ -151,7 +156,6 @@ final class PaletteModel {
         case .words: ["dictionnaire"] + Preferences.dictionary
         case .shortcuts: ["snippet"] + Preferences.snippets.map(\.trigger)
         case .tone: ["style", "formel", "décontracté"]
-        case .correction: ["correction en direct", "orthographe", "fautes", "souligné"]
         }
     }
 }

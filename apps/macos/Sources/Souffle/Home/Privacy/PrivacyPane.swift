@@ -24,7 +24,7 @@ struct PrivacyContent: View {
         VStack(alignment: .leading, spacing: 28) {
             PaneHeader(title: "Confidentialité",
                        subtitle: "Ce que Souffle envoie, ce qu’il garde sur ce Mac, et la main sur vos données.")
-            section("Ce qui part en ligne") {
+            TitledSection("Ce qui part en ligne") {
                 SettingGroup {
                     infoRow("waveform", "Votre voix, vers ElevenLabs",
                             "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
@@ -43,7 +43,7 @@ struct PrivacyContent: View {
                     serverRows
                 }
             }
-            section("Vos données sur ce Mac") {
+            TitledSection("Vos données sur ce Mac") {
                 if !model.history.isSaved {
                     SettingWarning(message: "L’historique enregistré sur ce Mac n’a pas pu être ouvert : les dictées affichées sont celles de cette session, et l’effacement ne peut pas l’atteindre. Quittez puis relancez Souffle.")
                 }
@@ -72,7 +72,7 @@ struct PrivacyContent: View {
                     infoRow("lock", model.offersAccount ? "Votre connexion et vos clés" : "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
                 }
             }
-            Text("Rien n’est jamais dicté dans un champ mot de passe : ni audio envoyé, ni texte collé.")
+            Text("\(model.notetakerEnabled ? "Hors enregistrement d’une réunion, rien" : "Rien") n’est dicté dans un champ mot de passe\u{00A0}: ni audio envoyé, ni texte collé.")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         }
         .frame(maxWidth: 640, alignment: .leading)
@@ -130,7 +130,7 @@ struct PrivacyContent: View {
         let count = model.storedMeetings.count
         let kept = model.meetingRetention.days == nil
             ? "jusqu’à ce que vous les supprimiez"
-            : "pendant \(MeetingsSettingsSection.label(model.meetingRetention))"
+            : "pendant \(MeetingsSettings.label(model.meetingRetention))"
         SettingDivider()
         infoRow("doc.text", "Vos réunions",
                 "Transcription et notes, \(kept). Aucun enregistrement audio n’est gardé.")
@@ -175,13 +175,6 @@ struct PrivacyContent: View {
         SettingRow(title: title, detail: detail) {
             Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.lime700)
                 .frame(width: 24)
-        }
-    }
-
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(AppFont.font(15, .semibold))
-            content()
         }
     }
 

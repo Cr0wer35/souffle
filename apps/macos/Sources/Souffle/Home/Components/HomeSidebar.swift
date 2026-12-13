@@ -32,7 +32,7 @@ struct HomeSidebar: View {
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            ShortcutChip(key: model.dictationKey, collapsed: collapsed) { model.tab = .settings }
+            ShortcutChip(key: model.dictationKey, collapsed: collapsed) { model.openSettings(.dictation) }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)

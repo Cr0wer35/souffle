@@ -19,6 +19,7 @@ struct MicrophoneStep: View {
                     Button("Autoriser le micro", action: model.requestMicrophone).buttonStyle(PrimaryButtonStyle())
                 }
             }
+            .frame(maxWidth: 640)
         }
     }
 }

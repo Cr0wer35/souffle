@@ -288,7 +288,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateLiveCorrectionMenu()
     }
 
-    /// Plume › Correction a changé un réglage : allumer, éteindre, ou relire les modes.
+    /// Réglages › Correction a changé un réglage : allumer, éteindre, ou relire les modes.
     private func liveCorrectionSettingsChanged() {
         if Preferences.liveCorrectionEnabled, liveCorrection == nil {
             startLiveCorrectionKeyGate()

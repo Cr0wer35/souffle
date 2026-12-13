@@ -47,6 +47,8 @@ final class HomeModel {
     var tab: Tab = .home
     /// Partie ouverte de la page Plume : vos mots, vos raccourcis, votre ton.
     var plumeSection: PlumeSection = .words
+    /// Onglet ouvert des Réglages.
+    var settingsSection: SettingsSection = .dictation
     /// Onglet survolé : sa bulle de nom s'affiche quand la barre est repliée.
     var hoveredTab: Tab?
     /// Jour survolé dans le calendrier d'activité : sa bulle s'affiche aussitôt.
@@ -121,7 +123,7 @@ final class HomeModel {
     /// Relu à chaque changement de ton pour redessiner Plume › Ton.
     private(set) var tones: [AppStyle: Tone] = Dictionary(uniqueKeysWithValues: AppStyle.tonable.map { ($0, Preferences.tone(for: $0)) })
 
-    /// Correction en direct (Plume › Correction). Changée par `setLiveCorrectionEnabled`, qui l'enregistre ; le rendu
+    /// Correction en direct (Réglages › Correction). Changée par `setLiveCorrectionEnabled`, qui l'enregistre ; le rendu
     /// des écrans l'affecte directement, sans toucher aux réglages.
     var liveCorrectionEnabled = Preferences.liveCorrectionEnabled
     /// Les apps où l'on a tapé récemment, et ce qui s'y applique.
@@ -142,8 +144,6 @@ final class HomeModel {
     /// Confirmation en cours avant de perdre des données (page Confidentialité).
     var privacyPrompt: PrivacyPrompt?
 
-    /// Les Réglages doivent défiler jusqu'à « Utiliser mes propres clés ».
-    var showsOwnKeys = false
     /// « Essai terminé » par-dessus la fenêtre, après une dictée refusée.
     var showsTrialOver = false
 
@@ -155,7 +155,11 @@ final class HomeModel {
 
     func openOwnKeys() {
         showsTrialOver = false
-        showsOwnKeys = true
+        openSettings(.advanced)
+    }
+
+    func openSettings(_ section: SettingsSection) {
+        settingsSection = section
         tab = .settings
     }
 

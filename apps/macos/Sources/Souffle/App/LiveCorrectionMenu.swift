@@ -9,7 +9,7 @@ final class LiveCorrectionMenu: NSObject {
 
     /// La correction en direct, si elle existe.
     var controller: () -> LiveCorrectionController? = { nil }
-    /// Un choix vient d'être fait depuis le menu : la page Plume le relit.
+    /// Un choix vient d'être fait depuis le menu : la page Réglages le relit.
     var onChange: () -> Void = {}
 
     private let modeItem = NSMenuItem(title: "", action: nil, keyEquivalent: "")

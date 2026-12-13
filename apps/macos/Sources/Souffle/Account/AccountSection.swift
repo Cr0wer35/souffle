@@ -121,7 +121,7 @@ struct AccountSection: View {
             let end = account.trialEndsAt.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "fr_FR")))
             return trial.title.map { "\($0), jusqu’au \(end)." }
         case .over:
-            return "Essai terminé. Vous pouvez continuer avec vos propres clés, plus bas dans Avancé."
+            return "Essai terminé. Vous pouvez continuer avec vos propres clés, dans l’onglet Avancé."
         case .notInTrial:
             return nil
         }

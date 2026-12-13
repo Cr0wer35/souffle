@@ -12,7 +12,7 @@ final class HomeWindowController {
         model.openOnboarding = openOnboarding
     }
 
-    /// Plume › Correction a changé un réglage de la correction en direct.
+    /// Réglages › Correction a changé un réglage de la correction en direct.
     var onLiveCorrectionChanged: () -> Void {
         get { model.onLiveCorrectionChanged }
         set { model.onLiveCorrectionChanged = newValue }
@@ -33,7 +33,7 @@ final class HomeWindowController {
     /// Le Notetaker s'allume ou s'éteint : l'onglet Réunions apparaît ou part.
     func notetaker(meetings: MeetingsModel?) {
         model.meetings = meetings
-        if meetings == nil, model.tab == .meetings { model.tab = .settings }
+        if meetings == nil, model.tab == .meetings { model.openSettings(.meetings) }
     }
 
     /// Ce que fait l'interrupteur du Notetaker, dans les Réglages.
@@ -49,8 +49,8 @@ final class HomeWindowController {
 
     /// Réglages › Avancé › « Utiliser mes propres clés ».
     func showOwnKeys() {
-        show(.settings)
         model.openOwnKeys()
+        show(.settings)
     }
 
     /// Une dictée vient d'être refusée parce que l'essai est terminé.
@@ -69,6 +69,9 @@ final class HomeWindowController {
         case .plume(let section):
             model.plumeSection = section
             show(.plume)
+        case .settings(let section):
+            model.settingsSection = section
+            show(.settings)
         case .recent:
             break
         }

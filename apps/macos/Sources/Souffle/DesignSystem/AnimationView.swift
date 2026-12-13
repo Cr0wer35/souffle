@@ -22,6 +22,9 @@ enum SouffleAnimation: String, CaseIterable {
     case iconSettings = "icon-settings"
     case iconPrivacy = "icon-privacy"
     case iconCorrection = "icon-correction"
+    case iconDictation = "icon-dictation"
+    case iconAccount = "icon-account"
+    case iconKey = "icon-key"
 
     /// Chargée une fois par lancement. nil si le fichier manque ou ne se lit pas : la vue reste vide.
     @MainActor var animation: LottieAnimation? {

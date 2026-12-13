@@ -47,7 +47,7 @@ Type, stop, wait for the dotted line or the card.
 | 3.6 | Notes | Same line corrected with Tab, then ⌘Z | The text as typed, the cursor where it was | |
 | 3.7 | Notes | After a correction, backspace at once | The last letter goes, nothing else | |
 | 3.8 | Messages | `ta vu le match` Tab | Corrected, the chat tone kept, nothing sent | |
-| 3.9 | Notes | Right click on the card, « Ne plus corriger » | The word is not offered again, and shows in Plume › Correction | |
+| 3.9 | Notes | Right click on the card, « Ne plus corriger » | The word is not offered again, and shows in Réglages › Correction | |
 | 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
 | 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
 | 3.12 | Souffle | Type a sentence with a mistake in the search of Historique | No dotted line, no card: Souffle never reads its own fields | |
@@ -60,6 +60,8 @@ Type, stop, wait for the dotted line or the card.
 | 4.1 | Open each page, at the smallest size then large | Nothing cut; the known defects are in `ui-review.md` | |
 | 4.2 | Plume: add a word, a shortcut, change a tone | Kept after a relaunch, used by the next dictation | |
 | 4.3 | Réglages: dictation key to ⌥ droite, dictate, back to `fn` | Both keys work in turn | |
+| 4.3b | Réglages: go through the tabs Dictée, Correction, Réunions, Compte (only with a server) and Avancé; turn « Couper le son pendant la dictée » off, dictate with music on, turn it back on | Each tab opens at its top, nothing is cut at the smallest window size; the music keeps playing when it is off | |
+| 4.3c | ⌘K, type « son », then « clés », then « fautes » | Réglages › Dictée, › Avancé, › Correction are offered and open the right tab | |
 
 ## 5. Notetaker (25 min, plus a real call)
 The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live checks for Mathis ». The path that matters:
