@@ -19,7 +19,7 @@ final class OutputMuter: @unchecked Sendable {
                                           save: { OutputMuter.savedRecords = $0 })
 
     private var retriesLeft = maxRetries
-    private var isGiveBackScheduled = false
+    private var scheduledGiveBack: DispatchWorkItem?
 
     /// Au lancement : rend ce qu'un arrêt brutal a laissé coupé, et guette le retour des sorties débranchées.
     func start() {
@@ -79,14 +79,13 @@ final class OutputMuter: @unchecked Sendable {
         scheduleGiveBack(after: Self.retryDelay)
     }
 
-    /// Un seul essai en attente : plusieurs retarderaient la coupure suivante, qui passe par la même file.
+    /// Un seul essai en attente, le dernier demandé : plusieurs retarderaient la coupure suivante, qui passe par la même
+    /// file.
     private func scheduleGiveBack(after delay: DispatchTimeInterval) {
-        guard !isGiveBackScheduled else { return }
-        isGiveBackScheduled = true
-        queue.asyncAfter(deadline: .now() + delay) {
-            self.isGiveBackScheduled = false
-            self.giveBackPending()
-        }
+        scheduledGiveBack?.cancel()
+        let giveBack = DispatchWorkItem { self.giveBackPending() }
+        scheduledGiveBack = giveBack
+        queue.asyncAfter(deadline: .now() + delay, execute: giveBack)
     }
 
     /// Dans les réglages, pas seulement en mémoire : ils survivent à un arrêt brutal.

@@ -166,6 +166,39 @@ struct OutputMuteKeeperTests {
         #expect(outputs.saved.isEmpty)
     }
 
+    @Test("Headphones lost while speaking, then a crash before the end: their sound still comes back the next day")
+    func crashAfterLoss() {
+        outputs.current = "airpods"
+        var evening = keeper()
+        _ = evening.dictationStarted(at: start)
+        outputs.unplugged = ["airpods"]
+        evening.giveBackPending()
+        var morning = keeper(after: 14 * 3600)
+        outputs.unplugged = []
+        morning.giveBackPending()
+        #expect(outputs.isMuted("airpods") == false)
+    }
+
+    @Test("Headphones back, dictated on, then a crash: days later the user's own mute is kept", arguments: [true, false])
+    func crashAfterReturn(deviceEventSeen: Bool) {
+        outputs.current = "airpods"
+        var first = keeper()
+        _ = first.dictationStarted(at: start)
+        outputs.unplugged = ["airpods"]
+        first.dictationEnded()
+        outputs.unplugged = []
+        if !deviceEventSeen { _ = first.dictationStarted(at: start + 60) } else {
+            outputs.isDeaf = true
+            _ = first.dictationStarted(at: start + 60)
+            outputs.isDeaf = false
+            first.giveBackPending()
+        }
+        var later = keeper(after: 72 * 3600)
+        later.giveBackPending()
+        #expect(outputs.isMuted("airpods") == true)
+        #expect(outputs.saved.isEmpty)
+    }
+
     @Test("A refused cut leaves no note")
     func refusedCut() {
         outputs.refusesWrites = true

@@ -24,6 +24,9 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 
 - During a call (Meet, Zoom), dictating also cuts the other people's voices for that time, as Wispr does (Mathis,
   2026-12-13)
+- Headphones lost while cut get their sound back when they return, even days later. If they came back while Souffle was
+  closed and the user muted them, that choice is lost: rarer, and less bad, than headphones muted for good (Claude,
+  2026-12-13, to be confirmed by Mathis)
 
 ## Hypotheses
 - A device without a settable mute takes a volume of 0 instead (Hammerspoon and Wispr do so). Some USB and HDMI outputs

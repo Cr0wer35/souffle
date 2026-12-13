@@ -100,3 +100,55 @@ The two scenarios of the critical, the major and both minors above are closed. O
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Re-review of 2026-12-13 (fix commit 58df169)
+
+Repos: macos (`apps/macos`) · Diff: `git -C /Users/mfumel/perso/souffle/.worktrees/mute-while-dictating diff 63331c2..58df169`, no uncommitted file · Reviewer: Opus 5.5
+
+The critical and both minors of the 63331c2 review are closed. The real `OutputMuter`, `OutputMuteKeeper` and `OutputMuteRule` were replayed against simulated devices:
+
+| Scenario | Result |
+|---|---|
+| Output lost in the evening, Souffle quit, relaunch 14 h later, output back | sound back |
+| Output lost, dictation ended, crash, relaunch 14 h later, output back | sound back |
+| Output lost, crash before the end of that dictation, relaunch 14 h later | stays muted (major below) |
+| Same crash, first relaunch after 10 minutes, output back 14 h later | sound back |
+| Output back during a dictation on the speakers | silent until the end, then both come back |
+| Output back, dictation on it at once | silent, then sound back |
+| Marked unplugged, back, never answers | 22 reads for six events, one log line, record kept; sound back at the next device event |
+| Saved mute applied 0.5 s after the output appears | sound back |
+| Same, with a 0.5 s retry already pending, or another event 0.8 s earlier | stays muted (minor below) |
+| Six events on an output taking 0.2 s per read | next cut after 0.44 s, against 2.08 s before |
+
+### critical
+- none
+
+### major
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:72-78` and `:93-97`: `isUnplugged` does not follow the output. It is not set while a dictation is running, and never cleared once the output is back.
+  Failure scenario 1, the sound does not come back: the AirPods drop during a dictation and Souffle crashes before that dictation ends. The record is saved without the mark, so a relaunch more than an hour later deletes it, and the AirPods come back muted for good.
+  Failure scenario 2, the sound comes on against the user: AirPods lost, then back, and a dictation starts on them within the settle second, so the marked record is reused. Souffle crashes during it. The user turns the sound on, later mutes it, and relaunches Souffle days later: the mark lifts the one-hour limit and the sound comes on.
+  Checked in: both replayed on the real code with simulated devices. The plan says a record survives a crash when « its output was unplugged »: scenario 1 shows one path where that is false.
+  Why major and not critical, with the same outcome as before: the two earlier criticals happened with Souffle working normally; this one needs Souffle to crash in the few seconds between the loss and the end of the same dictation, then stay closed for more than an hour. Fixing it before the merge is still advised: it is a few lines, and losing the output also restarts the capture, so the two events are not fully independent.
+  Direction: update the mark in both directions before the `isDictating` guard, so device events keep it true during a dictation, and clear it in `dictationStarted` when the record is reused.
+
+### minor
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:61-65` and `:83-84`: the settle second is not always given. If a give-back is already scheduled, a new device event does not move it, and the end of a dictation reads the output at once.
+  Failure scenario: an event arrives for the AirPods' microphone, then 0.8 s later for their output, which is read 0.2 s after it appears. If it still says « not muted » at that moment, the record is cleared and the AirPods stay muted. Replayed with a simulated device; that a real headset behaves this way is still unverified.
+  Its weight depends on the live check below: if a real headset applies its saved mute late, this leaves it muted for good and must be fixed before the merge; if not, it has no effect.
+  Direction: on a device event, cancel the scheduled work and start the full second again.
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:19`: the comment « personne n'a pu changer son son depuis » is false while Souffle is closed.
+  Failure scenario: the AirPods, lost while speaking, come back while Souffle is closed; the user turns them on, later mutes them, then launches Souffle: the sound comes on against their choice.
+  Direction: nothing in the record can tell the two cases apart, and dropping it was the last critical. Keep the behaviour, state the trade-off in the comment, and have Mathis confirm it in the plan's Decisions.
+
+### Looked at, not findings
+- `isUnplugged` is required when decoding: no released version wrote the old format, and this Mac has no saved record in Souffle's preferences, so nothing is lost.
+
+### UNVERIFIED
+- A real headset: whether it is announced before its saved mute is applied, and within what time. Live check: AirPods lost while speaking, then back, listening before touching anything. To run before the merge.
+- AirPods as microphone and output; an output with volume but no mute; left/right balance after a volume of 0. The first two are in the plan's live checks.
+- The plan records no live result yet.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
