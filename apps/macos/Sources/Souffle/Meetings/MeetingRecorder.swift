@@ -28,9 +28,9 @@ final class MeetingRecorder {
     /// Temps enregistré, pauses exclues.
     private(set) var recordedSeconds: Double = 0
     /// Réunion en cours de création sur disque : rien n'est capté avant que ce soit fait.
-    private var starting: ActiveMeeting?
+    private var starting: MeetingTask?
     /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
-    private var closing: [UUID: ClosingMeeting] = [:]
+    private var closing: [UUID: MeetingTask] = [:]
     /// Fins à montrer après celle en cours (`announce`).
     private var queuedEnds: [RecordingEnd] = []
 
@@ -69,13 +69,13 @@ final class MeetingRecorder {
     /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
     /// réunions » avant leur écriture finale.
     var meetingsInProgress: Set<UUID> {
-        Set(closing.keys).union([active?.id, starting?.id].compactMap { $0 })
+        Set(closing.keys).union([active?.id, starting?.meeting.id].compactMap { $0 })
     }
 
     /// La réunion est d'abord créée sur disque ; les captures, et donc l'envoi du son à ElevenLabs, ne démarrent
     /// qu'ensuite (`RecordingStart`). Une création ratée ne capte rien et le dit.
     func start(platform: CallPlatform?) {
-        guard !machine.isRecording, starting == nil else { return }
+        guard !machine.isRecording, starting == nil, !quitting else { return }
         let store: any MeetingStore
         do {
             store = try makeStore()
@@ -86,10 +86,9 @@ final class MeetingRecorder {
         }
         let now = Self.now
         let meeting = ActiveMeeting(store: store, platform: platform, startUptime: now)
-        starting = meeting
-        Task {
+        let task = Task {
             do {
-                try await RecordingStart.begin(meeting.record(status: .recording), in: store) {
+                try await RecordingStart.begin(meeting.record(status: .recording), in: store, isStillWanted: { !quitting }) {
                     active = meeting
                     recordedSeconds = 0
                     perform(machine.handle(.start(platform: platform, at: now)))
@@ -100,6 +99,7 @@ final class MeetingRecorder {
             }
             starting = nil
         }
+        starting = MeetingTask(meeting: meeting, task: task)
     }
 
     func stop() { perform(machine.handle(.stop(at: Self.now))) }
@@ -112,6 +112,7 @@ final class MeetingRecorder {
     /// avec les mots arrivés à temps.
     func closeForQuit() async {
         quitting = true
+        await starting?.task.value
         stop()
         let meetings = Array(closing.values)
         let cut = Task {
@@ -180,7 +181,7 @@ final class MeetingRecorder {
             if close.requestsNotes, !quitting { requestNotes(meeting.id) }
             end(close.end)
         }
-        closing[meeting.id] = ClosingMeeting(meeting: meeting, task: task)
+        closing[meeting.id] = MeetingTask(meeting: meeting, task: task)
     }
 
     /// Un nouvel enregistrement a pu commencer pendant la fermeture : sa languette reste.
@@ -295,6 +296,8 @@ final class MeetingRecorder {
                 receive(output.shifted(by: session.anchor ?? fallbackAnchorMs), from: source, for: meeting)
             }
         } catch {
+            // Une session que Souffle a cessé d'attendre (`waitForAll`) n'est pas une source perdue : la suivante la remplace.
+            guard !Task.isCancelled else { return }
             lose(source, of: meeting, reason: error.localizedDescription)
         }
     }
@@ -354,8 +357,8 @@ final class MeetingRecorder {
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 }
 
-/// Une réunion dont l'écriture finale est en cours.
-private struct ClosingMeeting {
+/// Une réunion dont la création ou l'écriture finale est en cours.
+private struct MeetingTask {
     let meeting: ActiveMeeting
     let task: Task<Void, Never>
 }

@@ -28,9 +28,10 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 | 2.4 | Mute the Mac, dictate | Still muted after | |
 | 2.5 | Unmute during a dictation | The sound stays as you put it | |
 | 2.5b | Music on; while speaking, press the mute key twice, release | The music stays off: your last action wins | |
+| 2.5c | Music on; in a web password field, hold `fn` as for a dictation, release. **Listen before touching anything** | The music is still there, or back within a second | |
 | 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | |
 | 2.7 | Same loss, then quit Souffle, AirPods back, launch Souffle | They have sound | |
-| 2.8 | AirPods as microphone and output, dictate | The text is right, the sound comes back | |
+| 2.8 | AirPods as microphone and output, dictate | The text is right, the sound comes back. Three times: their profile changes when the microphone opens | |
 | 2.9 | Dictate; meanwhile, in a terminal, `pkill -9 -x Souffle`; launch again | The sound comes back at launch | |
 
 ## 3. Live correction (20 min)
@@ -77,6 +78,7 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.10 | A YouTube video alone | No offer | |
 | 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | |
 | 5.12 | Record 1 min, quit with ⌘Q while recording, launch again | The meeting is complete, not « Interrompue »; « Écrire le compte rendu » is offered | |
+| 5.12b | The same after a recording of 30 min or more | The same: the meeting is whole | |
 | 5.13 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
 
 ## 6. Account and dictation without keys

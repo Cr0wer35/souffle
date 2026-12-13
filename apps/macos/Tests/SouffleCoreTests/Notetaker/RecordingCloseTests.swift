@@ -48,6 +48,15 @@ struct RecordingStartTests {
         #expect(try await store.list().isEmpty)
     }
 
+    /// « Enregistrer », puis ⌘Q avant la fin de l'écriture.
+    @Test func aMeetingNoLongerWantedOnceCreatedIsRemovedAndCapturesNothing() async throws {
+        let store = InMemoryMeetingStore()
+        var captures = 0
+        try await RecordingStart.begin(record, in: store, isStillWanted: { false }) { captures += 1 }
+        #expect(captures == 0)
+        #expect(try await store.list().isEmpty)
+    }
+
     @Test func aCreatedMeetingStartsItsCapture() async throws {
         let store = InMemoryMeetingStore()
         var captures = 0

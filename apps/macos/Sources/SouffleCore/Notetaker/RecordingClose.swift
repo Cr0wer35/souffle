@@ -4,9 +4,12 @@ import Foundation
 /// ElevenLabs, ne démarrent qu'une fois la création réussie ; sinon rien ne démarre.
 public enum RecordingStart {
     /// Lève l'erreur de la création (sa cause va au journal) ; la capture ne démarre qu'après une création réussie.
+    /// `isStillWanted` est relu après elle : Souffle a pu être quitté entre-temps, et la réunion vide est retirée.
     @MainActor
-    public static func begin(_ record: MeetingRecord, in store: any MeetingStore, startCapture: () -> Void) async throws {
+    public static func begin(_ record: MeetingRecord, in store: any MeetingStore, isStillWanted: () -> Bool = { true },
+                             startCapture: () -> Void) async throws {
         try await store.save(record)
+        guard isStillWanted() else { return try await store.delete(record.id) }
         startCapture()
     }
 }

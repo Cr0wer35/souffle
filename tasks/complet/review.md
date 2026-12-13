@@ -120,3 +120,69 @@ One path missed above, not covered by 06a0038. The fixes listed in the answer we
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Re-review of the fixes, 2026-12-13
+Commits 06a0038, 7b6c967, 735fb97 and c4c3e83, plus 1cf9a2e, which answers the addendum. Read only: no test suite, no
+build, no launch. 8b26b28 (sound) is left to mute-review; « Compte » and Confidentialité to `feature/complet-keyless`.
+
+**The four fixes do what they say. One defect came with `waitForAll`: cancelling a reader can stop a live meeting.**
+
+### Findings
+- [major, rare] `MeetingRecorder.swift:297`: a transcription that Souffle itself cancels can pass for a lost source.
+  Since 735fb97, `waitForAll` really cancels the previous reader after 6 s (`CaptureSpan.swift:21`, called from `reopen`).
+  The cancelled session ends with `CancellationError` (`ScribeLiveSession.swift:35`), which sometimes reaches the reader
+  before the normal end of the stream. `read` then calls `lose`, and the meeting is still the active one.
+  Scenario: the Wi-Fi drops while the output device changes. The capture restarts, the old session is in its 8 or 16 s
+  reconnection pause, 6 s later it is cancelled: the recording stops, « Interrompue », in the middle of the call.
+  Measured on a small program with the same stream and the real `WaitForAll.swift`: 12 errors in 10,000 cancellations.
+  The old helper never did this: it waited for the whole pause.
+  Direction: in the `catch` of `read`, do nothing when `Task.isCancelled`.
+- [minor] `MeetingRecorder.swift:77` and `:113`: a meeting being created when Souffle quits is not covered. `closeForQuit`
+  sees neither `active` nor `closing` and returns at once; the creation then opens the captures while Souffle leaves.
+  `start` does not look at `quitting` either, so « Enregistrer » clicked during the 2 to 3 s of the quit starts a recording.
+  Scenario: « Enregistrer », then ⌘Q before the file is written: an « Interrompue » meeting with nothing in it.
+  No word is lost, hence minor. Direction: when `quitting`, `start` refuses and the creation opens no capture.
+- [minor] `tasks/notetaker/plan.md:139` still describes the old silent detector. The test `soundResetsTheCount` was
+  replaced by its opposite, as my review asked; only the plan is missing. Direction: one sentence there.
+
+### `closeForQuit`, case by case
+| Case | Result |
+|---|---|
+| Recording | Stopped, waited for, written |
+| Already closing | Waited for too; its 10 s become 2 s from the quit |
+| Paused | The pause is marked, then closed the same way |
+| Being created | Not covered, see above |
+| Final write done on return | Yes: the awaited task ends after the transaction, or after the failed-write path |
+| Words already received at the cut | Kept: the readers deliver what is buffered before they end (replayed) |
+| Order against `history.flush` | Both run at the same time, neither waits for the other; the 3 s reply stays the limit |
+| 2 s inside 3 s | Holds, with about 1 s for the write. A session lasts 4 s after the last sound (`flushDelay`), so a quit while recording nearly always uses the full 2 s |
+
+If the write ever overran that second, the transaction is not committed: « Interrompue », with the segments saved every 5 s.
+
+### The rest
+- `waitForAll`: the budget holds, nested included. Replayed: 0.31 s for a 0.3 s budget with a second reader waiting for
+  the first, and 0.30 s when three readers are cut from outside. The old helper waited 2.1 s for a 0.1 s budget.
+- `ActiveMeeting.swift` and `CaptureSpan.swift`: pure move, compared by `diff`. The only differences are the imports,
+  the `private` removed from the classes, and the new `cutTranscriptions()`.
+- 7b6c967: same behaviour, no helper left behind in either feature.
+- 06a0038: correct. 1cf9a2e: the local monitor no longer counts a key typed in Souffle as typing, so ⌘K cannot start a
+  read. My addendum is answered; test 3.13 confirms it on a Mac.
+- c4c3e83: correct. Claude's title does reach the meeting when the user has not renamed it (`NotesUpdate.swift:22`), so the
+  copied title is the one on screen.
+
+### UNVERIFIED
+- The time of the final write on a long meeting, against the second that is left: test 5.12 records 1 min only. Quit once
+  during a recording of 30 min or more.
+- The race above was measured on a replay, not on a real connection.
+- Test 5.6 (sound cut during a recorded meeting) still decides the merge.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
+
+## Answer to the re-review, 2026-12-13
+- A cancelled transcription taken for a lost source: fixed, `read` stops there when its task is cancelled.
+- A meeting being created when Souffle quits: fixed, the quit waits for the creation, and a meeting no longer wanted is
+  removed before any capture (`RecordingStart`, test failed to compile before: the case had no name); `start` refuses
+  during a quit.
+- Notetaker plan: the silent detector described as it is.
