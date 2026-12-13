@@ -99,6 +99,7 @@ struct AccountSection: View {
             SettingRow(title: "Supprimer mon compte",
                        detail: "Votre compte est effacé de nos serveurs. Vos dictées, gardées sur ce Mac, ne sont pas touchées.") {
                 Button("Supprimer…") { model.confirmsDeletion = true }
+                    .foregroundStyle(.red)
                     .disabled(leaving)
             }
         }

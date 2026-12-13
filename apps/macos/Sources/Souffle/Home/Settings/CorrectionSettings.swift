@@ -60,8 +60,7 @@ struct CorrectionSettings: View {
             Text("Clic droit sur un mot souligné, «\u{00A0}Ne plus corriger\u{00A0}»\u{00A0}: il apparaîtra ici.")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         } else {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],
-                      alignment: .leading, spacing: 8) {
+            FlowLayout {
                 ForEach(model.correctionKeptWords, id: \.self) { word in
                     KeptWordChip(word: word) { model.removeKeptWord(word) }
                 }

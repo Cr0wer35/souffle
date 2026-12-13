@@ -3,7 +3,10 @@
 Every screen of `--render-screens` (63 images, branch `feature/souffle-complet`, b36d521) read against one list: aligned,
 same component for the same thing, says what is true, light and quiet, nothing cut at 1000 × 660.
 Not defects: yellow blocks and empty areas are AppKit views, Lottie icons and scroll content the renderer cannot draw.
-Fixing the list below is phase 2 of `plan.md`, not started: the plan is not validated.
+**State, 2026-12-13 evening**: every page rendered again at 1000 × 660 and 1440 × 900. Fixed: 1 to 9, 12, 14 to 16. 10: black
+buttons are gone, the small grey system buttons inside the cards of Réglages stay. Left on purpose: 11, the recording card and the dictation pill stay black (Mathis
+has not chosen; buttons and the drag chip are light now). 13: the warning now sits inside its card. Never seen on a real screen: the animations, the
+switches, the text fields, the menu.
 Sketch of the result (menu, Accueil, Progression, Réglages, meeting card), for Mathis to accept or refuse:
 https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM
 

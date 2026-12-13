@@ -20,7 +20,7 @@ struct WordsSection: View {
                 .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
             let words = model.dictionaryWords
             if !words.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
+                FlowLayout {
                     ForEach(Array(words.enumerated()), id: \.element) { index, word in
                         Text(word)
                             .font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime950)

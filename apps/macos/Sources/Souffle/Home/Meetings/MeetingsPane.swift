@@ -44,8 +44,10 @@ struct MeetingsPane: View {
                 case .failed:
                     message("Réunions illisibles. Rien n’a été effacé.")
                 case .loaded:
-                    if days.isEmpty {
-                        message(emptyMessage)
+                    if meetings.records.isEmpty {
+                        noMeetingYet
+                    } else if days.isEmpty {
+                        message(nothingFound)
                     } else {
                         ScrollIfLive {
                             LazyVStack(alignment: .leading, spacing: 24) {
@@ -60,11 +62,21 @@ struct MeetingsPane: View {
         }
     }
 
-    private var emptyMessage: String {
-        if meetings.records.isEmpty {
-            return "Aucune réunion. Quand un appel commence, Souffle vous propose de prendre des notes."
+    /// Avant la première réunion : la mascotte et son carnet disent à quoi sert la page. Le bouton est dans l'en-tête.
+    private var noMeetingYet: some View {
+        VStack(spacing: 10) {
+            AnimationView(animation: .mascotWriting, playback: .loop).frame(width: 120, height: 120)
+            Text("Pas encore de réunion").headline(22)
+            Text("Quand un appel commence, Souffle vous propose de prendre des notes.")
+                .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
+                .multilineTextAlignment(.center)
         }
-        return meetings.query.isEmpty
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.bottom, 60)
+    }
+
+    private var nothingFound: String {
+        meetings.query.isEmpty
             ? "Aucune réunion pour ce filtre."
             : "Aucune réunion ne correspond à «\u{00A0}\(meetings.query)\u{00A0}»."
     }

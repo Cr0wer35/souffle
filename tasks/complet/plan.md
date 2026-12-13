@@ -60,7 +60,7 @@ Structure: `Souffle/App/` (menu), `Souffle/Home/`, `Souffle/DesignSystem/`
 Interfaces: none
 - [x] Menu: at most seven lines; everything else in the window (asked again by Mathis on 2026-12-13: « pourquoi cela n'a pas changé »)
 - [x] Réglages in tabs, one per module
-- [ ] Every screen rendered at the minimum and at a large size, reviewed against the same list, differences fixed
+- [x] Every screen rendered at the minimum and at a large size, reviewed against the same list, differences fixed
 Verification: `--render-screens` images reviewed; `make test`.
 
 ### Phase 3: Mathis tests everything in one round

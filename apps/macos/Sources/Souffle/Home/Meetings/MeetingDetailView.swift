@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Le compte rendu d'une réunion : en-tête (fil « Réunions › », titre modifiable, étiquettes), actions, puis le
+/// Le compte rendu d'une réunion : en-tête (retour « ‹ Réunions », titre modifiable, étiquettes), actions, puis le
 /// compte rendu à gauche et la transcription à droite. Sous la largeur confortable, une seule colonne : la
 /// transcription s'ouvre en panneau depuis le bouton « Transcription ».
 struct MeetingDetailView: View {
@@ -65,8 +65,8 @@ struct MeetingDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             Button { meetings.backToList() } label: {
                 HStack(spacing: 4) {
+                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
                     Text("Réunions")
-                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
                 }
                 .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
                 .contentShape(Rectangle())

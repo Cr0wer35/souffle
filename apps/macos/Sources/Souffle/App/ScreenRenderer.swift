@@ -8,6 +8,9 @@ import SwiftUI
 /// Sert à vérifier la mise en page sans lancer l'app.
 @MainActor
 enum ScreenRenderer {
+    /// Une grande fenêtre, à côté de la plus petite permise.
+    private static let largeSize = CGSize(width: 1440, height: 900)
+
     static func render(to directory: URL) throws {
         Credentials.disableKeychainForTools()
         AppFont.registerBundledFonts()
@@ -36,6 +39,8 @@ enum ScreenRenderer {
             home.revealedTab = tab
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                       name: "home-\(tab)", to: directory)
+            try write(HomeView(model: home).frame(width: largeSize.width, height: largeSize.height),
+                      name: "home-\(tab)-large", to: directory)
         }
         home.tab = .plume
         home.revealedTab = .plume
@@ -53,7 +58,7 @@ enum ScreenRenderer {
         }
         home.correctionRules = LiveCorrectionAppRules(choices: ["com.apple.mail": .mode(.suggestion),
                                                                 "com.apple.mobilesms": .never])
-        home.correctionKeptWords = ["Kubernets", "bossé", "ouf"]
+        home.correctionKeptWords = ["Kubernets", "bossé", "ouf", "kiffer", "brainstormer", "ASAP", "Souffle", "déployer", "backlog", "chill"]
         // Réglages barre latérale dépliée (le plus étroit), puis Accueil repliée ; la préférence de l'utilisateur est
         // remise comme elle était.
         let wasCollapsed = home.sidebarCollapsed
@@ -205,7 +210,6 @@ enum ScreenRenderer {
     /// grand (deux colonnes).
     private static func renderMeetings(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm,
                                        account: AccountModel, to directory: URL) throws {
-        let large = CGSize(width: 1440, height: 900)
         func render(_ meetings: MeetingsModel, _ name: String, size: CGSize = HomeView.minimumSize) throws {
             let home = HomeModel(history: history, progress: progress, keys: keys, account: account, meetings: meetings)
             home.animatesReveal = false
@@ -216,16 +220,16 @@ enum ScreenRenderer {
         try render(.preview([]), "home-meetings-empty")
         let meetings = MeetingsModel.preview(MeetingSamples.records())
         try render(meetings, "home-meetings")
-        try render(meetings, "home-meetings-large", size: large)
+        try render(meetings, "home-meetings-large", size: largeSize)
         if let review = meetings.records.first(where: { $0.notes != nil && !$0.gaps.isEmpty }) {
             meetings.open(review.id)
         }
         try render(meetings, "home-meeting-detail")
-        try render(meetings, "home-meeting-detail-large", size: large)
+        try render(meetings, "home-meeting-detail-large", size: largeSize)
         // Un clic sur l'heure d'une ligne : le passage est mis en valeur, en panneau dans une fenêtre étroite.
         meetings.show(passageAt: 61_000)
         try render(meetings, "home-meeting-detail-transcript")
-        try render(meetings, "home-meeting-detail-passage-large", size: large)
+        try render(meetings, "home-meeting-detail-passage-large", size: largeSize)
         // Notes en cours, puis en échec, sur une réunion sans compte rendu.
         var records = MeetingSamples.records()
         if let index = records.firstIndex(where: { $0.status == .transcribed }) {
