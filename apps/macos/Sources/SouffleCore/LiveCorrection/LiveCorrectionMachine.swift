@@ -10,8 +10,6 @@ public struct LiveCorrectionMachine: Sendable {
         public var suggestionLifetime: Double = 15
         /// Durée du bail du tap clavier, renouvelé à chaque `tick` tant que la suggestion est affichée.
         public var armLease: Double = 0.5
-        /// Au-delà de cette part de mots changés, le modèle a réécrit : on ne montre rien.
-        public var maxRewriteRatio = 0.5
         /// Mode automatique : le reste n'est souligné qu'une fois le flash des mots corrigés passé.
         public var flash: Double = 1
         /// Un ⌘Z, première touche après un collage (acceptation ou mode automatique), le rend pendant ce délai.
@@ -214,7 +212,7 @@ public struct LiveCorrectionMachine: Sendable {
         }
         let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
         // Une réponse qui ajoute un saut de ligne n'est jamais montrée.
-        guard !diff.isEmpty, diff.keepsLineBreaks, diff.changedWordRatio <= timing.maxRewriteRatio else {
+        guard !diff.isEmpty, diff.keepsLineBreaks, !diff.isRewrite else {
             settle(block.text)
             return []
         }

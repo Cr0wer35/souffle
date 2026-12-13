@@ -88,6 +88,10 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   paste per line would mean several ⌘Z and more windows for a key typed during a paste.
   Wherever this plan says "paragraph" for what is read, sent or replaced, read "line". The interface keeps
   « paragraphe » : on screen a line is one wrapped row, which would announce less than what is sent.
+- 2026-12-13, rewrite limit on words alone (more than half of the words changed = refused). Showed live in Notes once
+  blocks were one line: « les enfant sont aller a la plage » has 4 wrong words out of 7, so its correction was refused
+  (`outcome=rewrite`). Now `CorrectionDiff.isRewrite` also needs more than 0.7 of the letters changed: ten heavily
+  misspelled lines stay at or under 0.54, the rewrites tried start at 0.89.
 - 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
   baseline after a dictation covered one block: moving to another dictated line sent it. Now only real typing starts a
   read (`TypingKeyRule`), and the first read after a dictation sets every line of the window aside until something is
@@ -137,7 +141,7 @@ and absolute in the field.
 
 `LiveCorrectionMachine` (one machine for debounce, request, suggestion and accept, so the states cannot
 disagree):
-- `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5; maxRewriteRatio = 0.5 }`. Instants are seconds since boot.
+- `struct Timing { idle = 0.8; minNewWords = 3; requestTimeout = 5; suggestionLifetime = 15; armLease = 0.5 }`. Instants are seconds since boot.
 - States: `idle`, `typing` (the pause is measured from the machine's single `lastKeyAt`), `reading(token)`, `requesting(token, block, since)`, `showing(suggestion, shownAt)`, `applying(token, swallowedAt: Double?)`.
 - `struct Suggestion { token: UInt64; block: TextBlock; corrected: String; diff: CorrectionDiff; cursorUTF16: Int }`.
 - Events, each `-> [Action]` (an instant only where the rule uses it): `keystroke(at:)` (any key but plain Tab), `focusChanged()`, `tick(at:)`, `fieldRead(_: FieldSnapshot?, token:, at:)` (nil: no field, secure, search field, blocked app or timeout), `replyArrived(token:, reply: CorrectionReply?, at:)`, `requestFailed(token:)`, `acceptGesture(swallowedAt: Double?)` (nil for the passive gesture), `plainTab(at:swallowable:)`, `escape(at:)`, `dismissGesture()`, `applyFinished(token:, outcome: ApplyOutcome)`, `suspend()` (dictation, pause, flag off), `resume(at:)`.

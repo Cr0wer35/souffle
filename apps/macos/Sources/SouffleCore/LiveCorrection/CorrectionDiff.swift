@@ -35,8 +35,9 @@ public struct CorrectionDiff: Equatable, Sendable {
     /// Un seul remplacement du premier au dernier changement : ce que l'acceptation colle. nil si rien ne change, ou
     /// si la réponse touche aux sauts de ligne.
     public let covering: TextEdit?
-    /// Part des mots touchés : au-delà d'un seuil, le modèle a réécrit au lieu de corriger.
-    public let changedWordRatio: Double
+    /// Le modèle a réécrit au lieu de corriger : plus de la moitié des mots touchés, et pas seulement pour quelques
+    /// lettres. Les mots seuls ne suffisent pas : dans une ligne courte, quatre fautes sur sept mots les dépassent.
+    public let isRewrite: Bool
     /// La réponse a les sauts de ligne du texte tapé. Une ligne envoyée n'en a aucun (`TextBlock`) : la réponse non plus.
     public let keepsLineBreaks: Bool
 
@@ -62,7 +63,35 @@ public struct CorrectionDiff: Equatable, Sendable {
         let removed = hunks.reduce(0) { $0 + $1.removedWords }
         let added = hunks.reduce(0) { $0 + $1.addedWords }
         let originalWords = old.filter(\.isWord).count
-        changedWordRatio = Double(max(removed, added)) / Double(max(1, originalWords))
+        let manyWords = Double(max(removed, added)) > Self.maxChangedWords * Double(max(1, originalWords))
+        // Compté seulement si les mots dépassent : le calcul est quadratique.
+        isRewrite = manyWords && Double(Self.changedLetters(changes, in: original)) > Self.maxChangedLetters * Double(original.count)
+    }
+
+    private static let maxChangedWords = 0.5
+    /// Mesuré le 2026-12-13 : des lignes très fautives corrigées changent au plus 0,54 de leurs lettres, des lignes
+    /// réécrites au moins 0,89.
+    private static let maxChangedLetters = 0.7
+
+    private static func changedLetters(_ changes: [TextEdit], in original: String) -> Int {
+        let text = original as NSString
+        return changes.reduce(0) { total, change in
+            total + editDistance(Array(text.substring(with: NSRange(change.utf16Range))), Array(change.replacement))
+        }
+    }
+
+    /// Distance de Levenshtein : lettres à ajouter, retirer ou remplacer pour passer de l'un à l'autre.
+    private static func editDistance(_ old: [Character], _ new: [Character]) -> Int {
+        var previous = Array(0...new.count)
+        for (i, oldLetter) in old.enumerated() {
+            var row = [i + 1]
+            row.reserveCapacity(new.count + 1)
+            for (j, newLetter) in new.enumerated() {
+                row.append(min(previous[j + 1] + 1, row[j] + 1, previous[j] + (oldLetter == newLetter ? 0 : 1)))
+            }
+            previous = row
+        }
+        return previous[new.count]
     }
 
     /// Une suite de jetons différents entre deux jetons communs.

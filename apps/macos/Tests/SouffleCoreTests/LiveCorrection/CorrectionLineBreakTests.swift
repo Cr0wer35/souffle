@@ -11,7 +11,7 @@ struct CorrectionLineBreakTests {
     /// Un titre et une phrase, avec des fautes sur les deux : l'essai du 2026-12-13.
     static let title = "Les course de la semaines"
     static let body = "les enfant sont aller a la plage"
-    static let fixedBody = "les enfants sont allés à la plage"
+    static let fixedBody = "Les enfants sont allés à la plage"
 
     private static func shows(_ actions: [Machine.Action]) -> Bool {
         actions.contains { if case .show = $0 { true } else { false } }
