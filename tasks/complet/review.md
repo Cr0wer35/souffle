@@ -538,8 +538,8 @@ Ship allowed: no
 Scope: 9cf2f69. Same method: the real Swift code of `SouffleCore` compiled in a scratch folder, replies written by hand or
 taken from the corpus. The button was tried in a small separate window, off screen, with made-up mouse events.
 
-**Nothing blocks any more: no word is lost or doubled, and no right correction of the corpus is lost because of the new check.
-One major is left: signs and emoji are not counted, so one that moves can still disappear.**
+**The moved words are right now, and no right correction of the corpus is lost because of the new check. But only words are
+counted: « je te dois encore €10 », rightly corrected to « 10 € », becomes « je te dois encore 10 ».**
 
 ### Right corrections refused
 The 60 corrected lines of the corpus, with the expected answer as the reply, cut after each word: 444 lines.
@@ -554,20 +554,35 @@ The 60 corrected lines of the corpus, with the expected answer as the reply, cut
 The 23 that wait are the accepted cost: all are applied after a space. `WordCount` refuses none. Filter: the 67 changes of the
 lines with several, dropped one at a time, never take the rest with them.
 
-### major
-- `WordCount.swift:28`: only words are counted. An emoji or a sign that the model moves to the end is removed from its place and
-  refused at the end. Replayed, on demand too:
-  - `trop bien 😂 ce soir` with `trop bien ce soir 😂` gives `trop bien ce soir`: the emoji typed is deleted;
-  - `tu viens ? demain` with `tu viens demain ?` gives `tu viens demain`: no question left.
+### critical
+- `WordCount.swift:28`: signs and emoji are not counted. One that the model moves to the end is removed from its place and refused at
+  the end, as words were. Replayed in chat, in mail and on demand, where the line is pasted without being shown:
 
-  Not blocking: the prompt forbids touching emoji, and the second line is rare. Direction: count every token that is not a space, with
-  the same rule, and let only a final sign that was not typed be missing.
+  | Typed | Model | Offered |
+  |---|---|---|
+  | `je te dois encore €10` | `je te dois encore 10 €` | `je te dois encore 10` |
+  | `le billet d'avion coûte $300` | `… coûte 300 $` | `le billet d'avion coûte 300` |
+  | `on a fait %20` | `on a fait 20 %` | `on a fait 20` |
+  | `tu viens ? demain` | `tu viens demain ?` | `tu viens demain` |
+  | `trop bien 😂 ce soir` | `trop bien ce soir 😂` | `trop bien ce soir` |
+
+  The first four are right answers; the last needs a model that moves an emoji, which the prompt forbids. The first line is new since
+  017322e: 3a6840d and 25d36e1 gave `10 €`. My check of 017322e did not move any sign.
+  Direction: count every token that is not a space. Tried in the scratch copy, that one line changed: the three amounts come out
+  right, the same table on the corpus does not move, 159,478 random corrections lose no word. `ça va? toi` with `ça va toi ?` is
+  then refused whole. Add signs and emoji to the words of the general test.
 
 ### minor
 - `CorrectionRestraint.swift:12`, new in 9cf2f69: the first rewrite check compares a line that ends with a space with a reply
   that has none; the space counts as a change. On a short line it is enough to refuse a right correction:
   `je suis entrain de ` → `je suis en train de`, `Je voudrai réservé ` → `Je voudrais réserver`. Both pass without the space.
   2 of 444. Direction: give the typed spaces back to the reply before this check.
+- `CorrectionFilter.keep`: two homophones corrected in place look like a move. `il à mangé a midi avec Kubernets`, with `à` left
+  aside, loses every correction of the line, `Kubernetes` too. It takes a homophone ignored twice, or refused with Échap. Nothing
+  wrong is written; 0 of the 67 on the corpus.
+- `CorrectionAutomatic.split` does not go through `WordCount`, though the plan says « whatever led to it ». 8 of 33 random splits
+  break the count between the two pastes, always an accent corrected on a word that has its twin in the line (`l'ecole`,
+  `l'école`): no word is lost. This mode is not offered in the settings.
 - Two changes that go together but hold no common word are still judged apart: `il a dit oui j'arrive` with
   `il a dit « oui j'arrive »` gives an opening quote alone; `moi je pense que je sais` with `… que je ne sais pas` gives
   `… que je ne sais`. Both need a model that adds what it should not.
@@ -582,7 +597,7 @@ lines with several, dropped one at a time, never take the rest with them.
 | major, apostrophe | Closed: four sentences cut after every letter, nothing offered |
 | minor, `…` | Closed for `…`, not for `...` |
 | minor, spaces hiding a rewrite | Closed, 0 case left; opened the first minor |
-| minor, `€` and `%` | Closed |
+| minor, `€` and `%` | Closed when the sign replaces a word or is already after the number; see the critical |
 | minor, VoiceOver | Closed, apart from a press right after a double click with no event in between. Tried: the second click does reach the action with a count of 2 |
 
 ### Checked, nothing found
@@ -590,7 +605,7 @@ lines with several, dropped one at a time, never take the rest with them.
 |---|---|
 | UTF-16 offsets | 0 wrong in the 163,574 |
 | Dictionary and ignored words | 115,917 random answers, one change dropped: 0 word lost or doubled |
-| Automatic mode | Few random answers hold a sure word (33 splits): offsets right, and alone then the rest always gives the answer. The first paste only changes accents, never half of a move. Undo and held word as before |
+| Automatic mode | 33 random splits: offsets right, alone then the rest always gives the answer. Undo and held word as before |
 | Tests | `Correction…` and `InterfaceTypography`: 174 pass |
 
 ### UNVERIFIED
@@ -599,11 +614,12 @@ lines with several, dropped one at a time, never take the rest with them.
 
 ### ALREADY SEEN
 - `trap-structure-check-counts-only`: a check that counts one kind of thing (words) misses the others (signs, emoji).
+- `trap-guard-rewrites-model-word`, fourth time.
 
-MAX SEVERITY: major
-CONFIDENCE: 0.9
-VERDICT: ship: yes
-Ship allowed: yes
+MAX SEVERITY: critical
+CONFIDENCE: 0.95
+VERDICT: ship: no
+Ship allowed: no
 
 ## Answer of 2026-12-13 to the last check
 
@@ -612,3 +628,28 @@ Ship allowed: yes
   corpus cut after each word (1,266 lines), no right correction is refused after a space or on demand; 26 wait for the space.
 - Left, they need a model that adds what it should not: « je te rappelle... » finished, a lone opening quote, « pas »
   dropped from « ne sais pas ». « can you send me it » stays as typed.
+
+## Addendum of 2026-12-13 (f32ed14), same reviewer
+
+The section « Check of 2026-12-13 (9cf2f69) » was committed in f32ed14 while I was still checking it. That first version said
+« major, ship: yes ». I then replayed amounts (`je te dois encore €10` → `… 10`), a right answer turned into a wrong line, and
+raised the finding to critical: the section above is the final text for 9cf2f69.
+
+f32ed14 already fixes it. Everything was replayed on that commit, real Swift code:
+
+| Point | Result |
+|---|---|
+| Amounts, `?`, emoji moved to the end | All right: `10 €`, `300 $`, `20 %`, `tu viens demain ?`, `trop bien ce soir 😂`; on demand too |
+| A space at the end taken for a rewrite | Closed: `je suis entrain de `, `Je voudrai réservé ` are corrected |
+| Corpus cut after each word, 444 lines | No right correction refused; 23 wait for the space |
+| Random corrections | 162,135: 0 word lost, 0 doubled, 0 wrong offset |
+| Dictionary filter, undo, held word, automatic mode | As on 9cf2f69 |
+| Tests | `Correction…` and `InterfaceTypography`: 176 pass |
+
+New, minor: `donne moi le` with `donne-le-moi` is now refused, on demand too; 9cf2f69 gave it. Nothing wrong is written.
+Left, minor: those listed above, except the space at the end.
+
+MAX SEVERITY: minor
+CONFIDENCE: 0.9
+VERDICT: ship: yes
+Ship allowed: yes
