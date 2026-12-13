@@ -30,7 +30,7 @@ final class MeetingRecorder {
     /// Réunion en cours de création sur disque : rien n'est capté avant que ce soit fait.
     private var starting: ActiveMeeting?
     /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
-    private var closingIDs: Set<UUID> = []
+    private var closing: [UUID: ClosingMeeting] = [:]
     /// Fins à montrer après celle en cours (`announce`).
     private var queuedEnds: [RecordingEnd] = []
 
@@ -38,6 +38,8 @@ final class MeetingRecorder {
     private static let finishedVisibleFor: Duration = .seconds(3)
     /// Au-delà, l'arrêt n'attend plus les derniers mots des transcriptions.
     private static let closeBudget: Duration = .seconds(10)
+    /// La même attente quand Souffle quitte, dans les 3 s que l'app s'accorde (`applicationShouldTerminate`).
+    private static let quitBudget: Duration = .seconds(2)
     /// Après une capture relancée, ce qu'on laisse à l'ancienne session pour rendre ses derniers mots.
     private static let previousSessionBudget: Duration = .seconds(6)
 
@@ -48,6 +50,8 @@ final class MeetingRecorder {
     private var machine = RecorderMachine()
     private var active: ActiveMeeting?
     private var ticker: Task<Void, Never>?
+    /// Souffle quitte : les notes, qui prennent plus de temps, se demandent ensuite depuis la réunion.
+    private var quitting = false
 
     /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `requestNotes` :
     /// une réunion arrêtée normalement est écrite entière ; ses notes peuvent commencer.
@@ -65,7 +69,7 @@ final class MeetingRecorder {
     /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
     /// réunions » avant leur écriture finale.
     var meetingsInProgress: Set<UUID> {
-        closingIDs.union([active?.id, starting?.id].compactMap { $0 })
+        Set(closing.keys).union([active?.id, starting?.id].compactMap { $0 })
     }
 
     /// La réunion est d'abord créée sur disque ; les captures, et donc l'envoi du son à ElevenLabs, ne démarrent
@@ -103,6 +107,20 @@ final class MeetingRecorder {
     func resume() { perform(machine.handle(.resume(at: Self.now))) }
     /// L'appel enregistré est fini (`CallWatcher`) : arrêt normal, notes comprises.
     func callEnded() { perform(machine.handle(.callEnded(at: Self.now))) }
+
+    /// Souffle quitte : l'enregistrement s'arrête, et chaque réunion qui se ferme est écrite entière avant le retour,
+    /// avec les mots arrivés à temps.
+    func closeForQuit() async {
+        quitting = true
+        stop()
+        let meetings = Array(closing.values)
+        let cut = Task {
+            try await Task.sleep(for: Self.quitBudget)
+            meetings.forEach { $0.meeting.cutTranscriptions() }
+        }
+        for closing in meetings { await closing.task.value }
+        cut.cancel()
+    }
 
     // MARK: - Actions de la machine
 
@@ -147,22 +165,22 @@ final class MeetingRecorder {
     /// derniers mots, puis elle est écrite entière avec son statut final. La fin ne s'annonce qu'après cette écriture.
     private func close(_ meeting: ActiveMeeting, as meetingStatus: MeetingStatus) {
         active = nil
-        closingIDs.insert(meeting.id)
         ticker?.cancel()
         ticker = nil
         status = .saving
-        Task { [weak self] in
+        let task = Task { [weak self] in
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))
             let close = RecordingClose(status: meetingStatus, failureReason: meeting.failureReason,
                                        wantsNotes: meeting.wantsNotes, write: write)
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps, final write \(String(describing: write), privacy: .public)")
             guard let self else { return }
-            closingIDs.remove(meeting.id)
+            closing[meeting.id] = nil
             closed()
-            if close.requestsNotes { requestNotes(meeting.id) }
+            if close.requestsNotes, !quitting { requestNotes(meeting.id) }
             end(close.end)
         }
+        closing[meeting.id] = ClosingMeeting(meeting: meeting, task: task)
     }
 
     /// Un nouvel enregistrement a pu commencer pendant la fermeture : sa languette reste.
@@ -336,206 +354,8 @@ final class MeetingRecorder {
     private static var now: Double { ProcessInfo.processInfo.systemUptime }
 }
 
-/// Une réunion en cours d'enregistrement : sa transcription, ce qui reste à écrire, et la file des écritures.
-@MainActor
-private final class ActiveMeeting {
-    let id = UUID()
-    let startedAt = Date()
-    let startUptime: Double
-    let platform: CallPlatform?
-    var assembler = TranscriptAssembler()
-    var pendingSegments: [TranscriptSegment] = []
-    var pendingGaps: [TranscriptGap] = []
-    var span: CaptureSpan?
-    var failureReason: String?
-    /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
-    var wantsNotes = false
-    private var gapsCollected = 0
-    private var closingSpans: [CaptureSpan] = []
-    private let store: any MeetingStore
-    /// Ajouts dans l'ordre ; la version finale les attend (`finish`). La création précède tout (`RecordingStart`).
-    private var lastWrite: Task<Void, Never>?
-
-    init(store: any MeetingStore, platform: CallPlatform?, startUptime: Double) {
-        self.store = store
-        self.platform = platform
-        self.startUptime = startUptime
-    }
-
-    func milliseconds(at uptime: Double) -> Int {
-        Int(((uptime - startUptime) * 1000).rounded())
-    }
-
-    func record(status: MeetingStatus, endedAt: Date? = nil) -> MeetingRecord {
-        MeetingRecord(id: id, startedAt: startedAt, endedAt: endedAt, platform: platform,
-                      title: MeetingRecord.defaultTitle(platform: platform), status: status,
-                      segments: assembler.segments, gaps: assembler.gaps)
-    }
-
-    func collectGaps() {
-        pendingGaps += assembler.gaps.dropFirst(gapsCollected)
-        gapsCollected = assembler.gaps.count
-    }
-
-    func appendPending() {
-        guard !pendingSegments.isEmpty || !pendingGaps.isEmpty else { return }
-        let (segments, gaps) = (pendingSegments, pendingGaps)
-        pendingSegments = []
-        pendingGaps = []
-        write { [id] store in try await store.append(segments, gaps: gaps, to: id) }
-    }
-
-    func write(_ operation: @escaping @Sendable (any MeetingStore) async throws -> Void) {
-        let previous = lastWrite
-        lastWrite = Task { [store] in
-            await previous?.value
-            do {
-                try await operation(store)
-            } catch {
-                Log.meetings.error("Meeting write failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-    }
-
-    /// L'écriture finale, après toutes les autres. Jamais une recréation : supprimée entre-temps, la réunion le reste.
-    func finish(_ record: MeetingRecord) async -> FinalWrite {
-        await lastWrite?.value
-        do {
-            try await store.finishRecording(record)
-            return .written
-        } catch MeetingStoreError.notFound {
-            return .meetingGone
-        } catch {
-            Log.meetings.error("Final meeting write failed: \(error.localizedDescription, privacy: .public)")
-            // Sans attendre le prochain lancement : comptée, purgeable et supprimable comme les autres.
-            do {
-                try await store.markInterrupted(record.id)
-            } catch {
-                Log.meetings.error("Marking the meeting interrupted failed: \(error.localizedDescription, privacy: .public)")
-            }
-            return .failed
-        }
-    }
-
-    /// Coupe les captures ; les transcriptions finissent seules après leurs derniers mots.
-    func closeSpan() {
-        guard let span else { return }
-        span.close()
-        closingSpans.append(span)
-        self.span = nil
-    }
-
-    func waitForTranscriptions(budget: Duration) async {
-        await waitForAll(closingSpans.flatMap(\.readers), budget: budget)
-    }
-}
-
-/// Attend des tâches, pas au-delà de `budget` ; celles qui tournent encore sont annulées.
-private func waitForAll(_ tasks: [Task<Void, Never>], budget: Duration) async {
-    await withTaskGroup(of: Void.self) { group in
-        group.addTask { for task in tasks { await task.value } }
-        group.addTask { try? await Task.sleep(for: budget) }
-        await group.next()
-        group.cancelAll()
-    }
-    tasks.forEach { $0.cancel() }
-}
-
-/// Les deux captures d'une plage d'enregistrement, où va l'audio de chaque source, et les tâches qui lisent leurs
-/// transcriptions : une par session, chacune après la précédente de sa source.
-@MainActor
-private final class CaptureSpan {
-    let microphone = AudioCapture()
-    let system = SystemAudioCapture()
-    var routes: [TranscriptSource: SourceRoute] = [:]
-    private(set) var readers: [Task<Void, Never>] = []
-    private var lastReader: [TranscriptSource: Task<Void, Never>] = [:]
-
-    /// Lit les sorties d'une session de `source`, après la fin de la précédente (ou au plus tard après `budget`).
-    func read(_ outputs: AsyncThrowingStream<TranscriberOutput, Error>, source: TranscriptSource,
-              afterPreviousWithin budget: Duration = .zero,
-              _ body: @escaping @MainActor (AsyncThrowingStream<TranscriberOutput, Error>) async -> Void) {
-        let previous = lastReader[source]
-        let reader = Task { @MainActor in
-            if let previous { await waitForAll([previous], budget: budget) }
-            await body(outputs)
-        }
-        lastReader[source] = reader
-        readers.append(reader)
-    }
-
-    func close() {
-        microphone.stop()
-        system.stop()
-        routes.values.forEach { $0.close() }
-    }
-}
-
-/// Une session de transcription d'une source : son audio et sa place dans la réunion, connue à son premier morceau.
-private final class SourceSession: Sendable {
-    let audio: AsyncStream<Data>
-    let feed: AsyncStream<Data>.Continuation
-    private let anchorMs: OSAllocatedUnfairLock<Int?>
-
-    init(anchorMs: Int?) {
-        (audio, feed) = AsyncStream<Data>.makeStream()
-        self.anchorMs = OSAllocatedUnfairLock(initialState: anchorMs)
-    }
-
-    var anchor: Int? {
-        get { anchorMs.withLock { $0 } }
-        set { anchorMs.withLock { $0 = newValue } }
-    }
-}
-
-/// Où va l'audio d'une source : la session en cours, remplacée après un trou. Appelée sur le thread audio.
-private final class SourceRoute: Sendable {
-    struct Restart: Sendable {
-        let fromMs: Int
-        let toMs: Int
-        let session: SourceSession
-    }
-
-    private struct State {
-        var timeline = AudioTimeline()
-        var session: SourceSession
-        var closed = false
-    }
-
-    private let state: OSAllocatedUnfairLock<State>
-
-    init(session: SourceSession) {
-        state = OSAllocatedUnfairLock(initialState: State(session: session))
-    }
-
-    /// Envoie le morceau à sa session ; après un trou, ferme l'ancienne et renvoie la nouvelle, à lire.
-    func deliver(_ pcm: Data, arrivedAtMs: Int) -> Restart? {
-        let routed: (target: SourceSession, closing: SourceSession?, restart: Restart?)? = state.withLock { state in
-            guard !state.closed else { return nil }
-            switch state.timeline.place(bytes: pcm.count, arrivedAtMs: arrivedAtMs) {
-            case .start(let anchorMs):
-                state.session.anchor = anchorMs
-                return (state.session, nil, nil)
-            case .same:
-                return (state.session, nil, nil)
-            case .afterHole(let fromMs, let toMs):
-                let previous = state.session
-                state.session = SourceSession(anchorMs: toMs)
-                return (state.session, previous, Restart(fromMs: fromMs, toMs: toMs, session: state.session))
-            }
-        }
-        guard let routed else { return nil }
-        routed.closing?.feed.finish()
-        routed.target.feed.yield(pcm)
-        return routed.restart
-    }
-
-    /// Plus rien n'est envoyé ; la session en cours finit avec ses derniers mots.
-    func close() {
-        let session = state.withLock { state in
-            state.closed = true
-            return state.session
-        }
-        session.feed.finish()
-    }
+/// Une réunion dont l'écriture finale est en cours.
+private struct ClosingMeeting {
+    let meeting: ActiveMeeting
+    let task: Task<Void, Never>
 }

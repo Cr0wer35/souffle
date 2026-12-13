@@ -106,12 +106,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return searchIndex
     }
 
-    /// Quitter attend les écritures de l'historique en cours (au plus 3 s) : un effacement confirmé juste avant ⌘Q
-    /// ne doit pas revenir au lancement suivant.
+    /// Quitter attend, au plus 3 s, les écritures de l'historique en cours (un effacement confirmé juste avant ⌘Q ne
+    /// doit pas revenir au lancement suivant) et la fin d'une réunion enregistrée, gardée entière.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reply = TerminateReply()
-        Task { [history] in
+        Task { [history, notetaker] in
+            async let meetingClosed: Void? = notetaker?.closeForQuit()
             await history.flush()
+            await meetingClosed
             reply.send()
         }
         Task {

@@ -1,0 +1,102 @@
+import Foundation
+import SouffleCore
+import os
+
+/// Une réunion en cours d'enregistrement : sa transcription, ce qui reste à écrire, et la file des écritures.
+@MainActor
+final class ActiveMeeting {
+    let id = UUID()
+    let startedAt = Date()
+    let startUptime: Double
+    let platform: CallPlatform?
+    var assembler = TranscriptAssembler()
+    var pendingSegments: [TranscriptSegment] = []
+    var pendingGaps: [TranscriptGap] = []
+    var span: CaptureSpan?
+    var failureReason: String?
+    /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
+    var wantsNotes = false
+    private var gapsCollected = 0
+    private var closingSpans: [CaptureSpan] = []
+    private let store: any MeetingStore
+    /// Ajouts dans l'ordre ; la version finale les attend (`finish`). La création précède tout (`RecordingStart`).
+    private var lastWrite: Task<Void, Never>?
+
+    init(store: any MeetingStore, platform: CallPlatform?, startUptime: Double) {
+        self.store = store
+        self.platform = platform
+        self.startUptime = startUptime
+    }
+
+    func milliseconds(at uptime: Double) -> Int {
+        Int(((uptime - startUptime) * 1000).rounded())
+    }
+
+    func record(status: MeetingStatus, endedAt: Date? = nil) -> MeetingRecord {
+        MeetingRecord(id: id, startedAt: startedAt, endedAt: endedAt, platform: platform,
+                      title: MeetingRecord.defaultTitle(platform: platform), status: status,
+                      segments: assembler.segments, gaps: assembler.gaps)
+    }
+
+    func collectGaps() {
+        pendingGaps += assembler.gaps.dropFirst(gapsCollected)
+        gapsCollected = assembler.gaps.count
+    }
+
+    func appendPending() {
+        guard !pendingSegments.isEmpty || !pendingGaps.isEmpty else { return }
+        let (segments, gaps) = (pendingSegments, pendingGaps)
+        pendingSegments = []
+        pendingGaps = []
+        write { [id] store in try await store.append(segments, gaps: gaps, to: id) }
+    }
+
+    func write(_ operation: @escaping @Sendable (any MeetingStore) async throws -> Void) {
+        let previous = lastWrite
+        lastWrite = Task { [store] in
+            await previous?.value
+            do {
+                try await operation(store)
+            } catch {
+                Log.meetings.error("Meeting write failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    /// L'écriture finale, après toutes les autres. Jamais une recréation : supprimée entre-temps, la réunion le reste.
+    func finish(_ record: MeetingRecord) async -> FinalWrite {
+        await lastWrite?.value
+        do {
+            try await store.finishRecording(record)
+            return .written
+        } catch MeetingStoreError.notFound {
+            return .meetingGone
+        } catch {
+            Log.meetings.error("Final meeting write failed: \(error.localizedDescription, privacy: .public)")
+            // Sans attendre le prochain lancement : comptée, purgeable et supprimable comme les autres.
+            do {
+                try await store.markInterrupted(record.id)
+            } catch {
+                Log.meetings.error("Marking the meeting interrupted failed: \(error.localizedDescription, privacy: .public)")
+            }
+            return .failed
+        }
+    }
+
+    /// Coupe les captures ; les transcriptions finissent seules après leurs derniers mots.
+    func closeSpan() {
+        guard let span else { return }
+        span.close()
+        closingSpans.append(span)
+        self.span = nil
+    }
+
+    func waitForTranscriptions(budget: Duration) async {
+        await waitForAll(closingSpans.flatMap(\.readers), budget: budget)
+    }
+
+    /// Les mots qui ne sont pas encore arrivés ne sont plus attendus.
+    func cutTranscriptions() {
+        closingSpans.flatMap(\.readers).forEach { $0.cancel() }
+    }
+}

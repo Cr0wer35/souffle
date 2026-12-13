@@ -60,6 +60,11 @@ final class Notetaker {
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
+    /// Souffle quitte : voir `MeetingRecorder.closeForQuit`.
+    func closeForQuit() async {
+        await recorder.closeForQuit()
+    }
+
     /// Relu à chaque ouverture du menu.
     func refreshMenu() {
         menuItems.first?.title = Self.recordTitle(recording: recorder.isRecording)

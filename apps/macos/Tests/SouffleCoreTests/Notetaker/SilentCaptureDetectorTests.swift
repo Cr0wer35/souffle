@@ -22,12 +22,12 @@ struct SilentCaptureDetectorTests {
         #expect(feed(&detector, from: 0, to: 60, othersPlaying: false).isEmpty)
     }
 
-    @Test func soundResetsTheCount() {
+    /// Du son capté prouve la permission : les zéros d'ensuite sont ceux d'un appel où personne ne parle.
+    @Test func soundOnceCapturedSettlesThePermission() {
         var detector = SilentCaptureDetector()
         #expect(feed(&detector, from: 0, to: 4.5).isEmpty)
         #expect(feed(&detector, from: 5, to: 5, silent: false).isEmpty)
-        #expect(feed(&detector, from: 5.5, to: 10).isEmpty)
-        #expect(feed(&detector, from: 10.5, to: 10.5) == [10.5])
+        #expect(feed(&detector, from: 5.5, to: 60).isEmpty)
     }
 
     @Test func playbackStoppingResetsTheCount() {
