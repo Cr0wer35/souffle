@@ -33,6 +33,12 @@ struct ElevenLabsRequestTests {
         #expect(request.url?.absoluteString.contains("sk_test") == false)
     }
 
+    @Test func tokenGoesInTheURLWithoutAnyKey() {
+        let request = ElevenLabsRequest(purpose: .dictation, languageCode: "fr", keyterms: ["C++"]).urlRequest(token: "a+b")
+        #expect(request.url?.absoluteString == Self.base + "&language_code=fr&keyterms=C%2B%2B&token=a%2Bb")
+        #expect(request.value(forHTTPHeaderField: "xi-api-key") == nil)
+    }
+
     @Test func audioMessageCarriesTheChunkAndTheCommitFlag() throws {
         let message = ElevenLabsRequest.audioMessage(Data([1, 2, 3]), commit: true)
         let object = try #require(try JSONSerialization.jsonObject(with: Data(message.utf8)) as? [String: Any])

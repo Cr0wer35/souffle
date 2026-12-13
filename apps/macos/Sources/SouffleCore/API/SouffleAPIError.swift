@@ -3,7 +3,7 @@ import Foundation
 /// Échec d'un appel au serveur de Souffle, lu une seule fois ici et dit en français.
 /// Le serveur répond `{code, message}` ; `message` est pour les développeurs, jamais affiché ni journalisé.
 /// La valeur brute est le `code` du serveur : elle peut aller dans les journaux.
-public enum SouffleAPIError: String, Error, Equatable, Sendable {
+public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     case invalidRequest = "invalid_request"
     /// Lien ou code inconnu, déjà utilisé, ou bloqué après cinq codes faux.
     case invalidLink = "invalid_link"
@@ -14,6 +14,10 @@ public enum SouffleAPIError: String, Error, Equatable, Sendable {
     case signedOut = "signed_out"
     case upgradeRequired = "upgrade_required"
     case upstreamUnavailable = "upstream_unavailable"
+    /// Les 15 jours d'essai sont passés et aucun abonnement n'a pris la suite.
+    case trialOver = "trial_over"
+    /// Dictée, réunions ou textes du jour épuisés. Le serveur compte en jours de Paris.
+    case dailyLimitReached = "daily_limit_reached"
     case `internal` = "internal"
     /// Le serveur n'a pas pu être joint (hors ligne, serveur arrêté, adresse introuvable).
     case offline
@@ -31,6 +35,7 @@ public enum SouffleAPIError: String, Error, Equatable, Sendable {
         self = switch status {
         case 400: .invalidRequest
         case 401: .signedOut
+        case 402: .trialOver
         case 426: .upgradeRequired
         case 429: .rateLimited
         case 502, 503, 504: .upstreamUnavailable
@@ -43,7 +48,24 @@ public enum SouffleAPIError: String, Error, Equatable, Sendable {
         self = error.code == .timedOut ? .timeout : .offline
     }
 
-    /// Phrase affichée sous le champ ou dans la pastille.
+    /// Retrouvée dans ce qu'une dictée ratée remonte, quelle que soit l'étape ; nil si le serveur n'y est pour rien.
+    public init?(in error: any Error) {
+        switch error {
+        case TranscriptionError.souffle(let failure), FormattingError.anthropic(.souffle(let failure)): self = failure
+        default: return nil
+        }
+    }
+
+    /// Attendre un peu peut suffire. Faux : seul l'utilisateur (ou minuit) y changera quelque chose.
+    public var mayPassOnRetry: Bool {
+        switch self {
+        case .rateLimited, .upstreamUnavailable, .internal, .offline, .timeout: true
+        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired, .trialOver,
+             .dailyLimitReached: false
+        }
+    }
+
+    /// Phrase complète, affichée sous le champ dans la fenêtre. La pastille a la sienne (`pillMessage`).
     public var message: String {
         switch self {
         case .invalidRequest:
@@ -62,12 +84,33 @@ public enum SouffleAPIError: String, Error, Equatable, Sendable {
             "Cette version de Souffle n’est plus prise en charge. Installez la dernière version."
         case .upstreamUnavailable:
             "Le service est momentanément indisponible. Réessayez dans quelques minutes."
+        case .trialOver:
+            "Votre essai est terminé. Vous pouvez continuer avec vos propres clés."
+        case .dailyLimitReached:
+            "Vous avez atteint la limite du jour. Elle repart à zéro à minuit, heure de Paris."
         case .internal:
             "Une erreur est survenue de notre côté. Réessayez dans un instant."
         case .offline:
             "Impossible de joindre Souffle. Vérifiez votre connexion à Internet."
         case .timeout:
             "Souffle met trop de temps à répondre. Réessayez."
+        }
+    }
+
+    /// Quelques mots pour la pastille, qui n'a qu'une ligne, et pour les notes d'une réunion.
+    public var pillMessage: String {
+        switch self {
+        case .invalidRequest: "Demande refusée par Souffle"
+        case .invalidLink, .expiredLink: "Lien de connexion expiré"
+        case .invalidCode: "Code incorrect"
+        case .rateLimited: "Trop de demandes, réessayez"
+        case .signedOut: "Connectez-vous à Souffle"
+        case .upgradeRequired: "Installez la dernière version de Souffle"
+        case .upstreamUnavailable: "Service indisponible, réessayez"
+        case .trialOver: "Essai terminé"
+        case .dailyLimitReached: "Limite du jour atteinte jusqu’à minuit"
+        case .internal: "Erreur de Souffle, réessayez"
+        case .offline, .timeout: "Serveur Souffle injoignable"
         }
     }
 }

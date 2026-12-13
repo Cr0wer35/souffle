@@ -23,11 +23,10 @@ struct FormattingErrorTests {
         #expect(try pill(status: 529, message: "Overloaded") == "Claude surchargé, réessayez")
     }
 
-    @Test("Credit, missing key and server errors keep their messages")
+    @Test("Credit and server errors keep their messages")
     func others() throws {
         #expect(try pill(status: 400, message: "Your credit balance is too low") == "Crédit Anthropic épuisé")
         #expect(try pill(status: 500, message: "") == "Erreur de mise en forme")
-        #expect(FormattingError.anthropic(.missingAPIKey).errorDescription == "Clé Anthropic manquante")
     }
 
     @Test("A refusal gives no text; in command mode it says Claude did not follow the instruction")

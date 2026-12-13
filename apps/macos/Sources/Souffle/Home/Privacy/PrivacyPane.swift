@@ -37,11 +37,10 @@ struct PrivacyContent: View {
                     SettingDivider()
                     if model.notetakerEnabled {
                         infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes.")
+                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
                         SettingDivider()
                     }
-                    infoRow("key", "Avec vos propres clés",
-                            "Souffle n’a pas de serveur : rien ne passe par nous. Aucune télémétrie.")
+                    serverRows
                 }
             }
             section("Vos données sur ce Mac") {
@@ -70,7 +69,7 @@ struct PrivacyContent: View {
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     SettingDivider()
-                    infoRow("lock", "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
+                    infoRow("lock", model.offersAccount ? "Votre connexion et vos clés" : "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
                 }
             }
             Text("Rien n’est jamais dicté dans un champ mot de passe : ni audio envoyé, ni texte collé.")
@@ -86,6 +85,25 @@ struct PrivacyContent: View {
     }
 
     // MARK: - Lignes
+
+    /// Ce que voient nos serveurs : rien avec ses propres clés, les textes de passage avec un compte, et le compte
+    /// lui-même dès qu'il y en a un.
+    @ViewBuilder
+    private var serverRows: some View {
+        let usesOwnKeys = model.keys.areInUse || !model.offersAccount
+        if usesOwnKeys {
+            infoRow("key", "Avec vos propres clés",
+                    "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez ElevenLabs et Anthropic.")
+        } else {
+            infoRow("server.rack", "Vos textes, par le serveur de Souffle",
+                    "Ils le traversent pour aller chez Anthropic, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
+        }
+        if model.offersAccount, !usesOwnKeys || model.account.hasSession {
+            SettingDivider()
+            infoRow("person.crop.circle", "Votre compte, chez Souffle",
+                    "Votre e-mail, le nom de ce Mac, la version de Souffle et un relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes. Le compte est relu au lancement et à l’ouverture de la fenêtre.")
+        }
+    }
 
     private var historyRow: some View {
         let history = model.history

@@ -32,11 +32,6 @@ public struct APIKeyBundle: Equatable, Sendable {
         return copy
     }
 
-    /// Les clés nommées sont toutes présentes. La session n'en fait jamais partie.
-    public func hasValues(for names: [String]) -> Bool {
-        names.allSatisfy { keys[$0] != nil }
-    }
-
     // MARK: - Session du compte
 
     public static let sessionName = "souffle-session"

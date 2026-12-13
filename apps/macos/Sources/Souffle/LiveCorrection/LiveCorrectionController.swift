@@ -13,11 +13,14 @@ final class LiveCorrectionController {
     enum Status {
         case keyRefused
         case offline
+        /// Le compte Souffle ne permet plus de corriger : session finie, essai terminé, limite du jour.
+        case refused(SouffleAPIError)
 
         var menuTitle: String {
             switch self {
             case .keyRefused: "Correction en direct\u{00A0}: clé refusée"
             case .offline: "Correction en direct\u{00A0}: hors ligne"
+            case .refused(let error): "Correction en direct\u{00A0}: \(error.pillMessage.prefix(1).lowercased() + error.pillMessage.dropFirst())"
             }
         }
     }
@@ -378,7 +381,7 @@ final class LiveCorrectionController {
 
     private func startRequest(token: UInt64, block: TextBlock) {
         request?.task.cancel()
-        let corrector = LiveCorrector(client: AnthropicClient(apiKey: Credentials.get(.anthropic) ?? ""))
+        let corrector = LiveCorrector(client: AnthropicClient(access: Credentials.access))
         let task = Task { [weak self] in
             let result: Result<CorrectionReply?, AnthropicError>
             do throws(AnthropicError) {
@@ -416,10 +419,9 @@ final class LiveCorrectionController {
             log(request, outcome: Self.outcome(of: reply, for: request.block, actions: actions))
             execute(actions)
         case .failure(let error):
-            if case .timeout = error {
-                log(request, outcome: "timeout")
-            } else {
-                log(request, outcome: "error")
+            switch error {
+            case .timeout, .souffle(.timeout): log(request, outcome: "timeout")
+            default: log(request, outcome: "error")
             }
             recordFailure(error)
             execute(machine.requestFailed(token: token))
@@ -713,13 +715,14 @@ final class LiveCorrectionController {
         failuresInARow = 0
     }
 
-    /// Seules la clé et le réseau se signalent : une surcharge ou une erreur du serveur passe d'elle-même.
+    /// Seuls la clé, le compte et le réseau se signalent : une surcharge ou une erreur du serveur passe d'elle-même.
     private func recordFailure(_ error: AnthropicError) {
         let status: Status
         switch error {
-        case .missingAPIKey, .keyRejected, .noCredit: status = .keyRefused
-        case .offline, .timeout: status = .offline
-        case .overloaded, .server, .invalidRequest: return
+        case .keyRejected, .noCredit: status = .keyRefused
+        case .offline, .timeout, .souffle(.offline), .souffle(.timeout): status = .offline
+        case .souffle(let error) where !error.mayPassOnRetry: status = .refused(error)
+        case .overloaded, .server, .invalidRequest, .souffle: return
         }
         failuresInARow += 1
         if failuresInARow >= Self.failuresBeforeStatus { onStatusChanged(status) }

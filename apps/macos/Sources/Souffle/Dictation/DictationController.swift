@@ -5,8 +5,8 @@ import SouffleCore
 /// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
 ///
 /// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
-/// Le micro et la connexion démarrent quand même à l'appui, pour la rapidité : sur un tap Globe ou
-/// fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
+/// Le micro démarre quand même à l'appui, pour la rapidité, et la connexion aussi avec les clés de l'utilisateur : sur
+/// un tap Globe ou fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
@@ -31,6 +31,8 @@ final class DictationController {
 
     /// Vrai de l'appui sur fn jusqu'au collage (ou à l'abandon), faux ensuite. Appelé seulement quand cela change.
     var onActiveChanged: ((Bool) -> Void)?
+    /// Le serveur de Souffle a refusé la dictée, après que la pastille l'a dit.
+    var onRefused: ((SouffleAPIError) -> Void)?
 
     init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
         pipeline = DictationPipeline(history: history, progress: progress)
@@ -87,7 +89,8 @@ final class DictationController {
         let pillModel = pill.model
         let result = DictationSession.start(
             onLevel: { level in Task { @MainActor in pillModel.push(level: level) } },
-            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } }
+            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } },
+            onTokenNearlyUsedUp: { [weak self] in Task { @MainActor in self?.tokenNearlyUsedUp() } }
         )
         switch result {
         case .success(var started):
@@ -168,6 +171,15 @@ final class DictationController {
         }
     }
 
+    /// Le quota du jour s'épuise pendant la dictée : on traite ce qui a été dit tant que la connexion est ouverte. La
+    /// dictée suivante dira que la limite est atteinte.
+    private func tokenNearlyUsedUp() {
+        guard session != nil else { return }
+        Log.dictation.notice("Dictation stopped before its token runs out")
+        finish()
+        hotkey.endSession()
+    }
+
     /// Le micro a changé et n'a pas pu être relancé : on traite ce qui a été dit, et on le signale.
     private func microphoneLost() {
         guard session != nil else { return }
@@ -236,7 +248,9 @@ final class DictationController {
         case .pasted(let words): pill.flash(.inserted(words: words), for: .seconds(1.2))
         case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
         case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
-        case .failed(let error): pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+        case .failed(let error):
+            pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+            if let refusal = SouffleAPIError(in: error) { onRefused?(refusal) }
         }
     }
 }

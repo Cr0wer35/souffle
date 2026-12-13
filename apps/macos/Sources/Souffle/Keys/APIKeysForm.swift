@@ -2,7 +2,7 @@ import AppKit
 import Observation
 import SouffleCore
 
-/// Saisie des deux clés API, partagée par l'onboarding et les Réglages.
+/// Saisie des deux clés API de l'utilisateur (Réglages › Avancé).
 @MainActor
 @Observable
 final class APIKeysForm {
@@ -11,10 +11,22 @@ final class APIKeysForm {
     /// Retour affiché après un collage ou un enregistrement.
     var feedback: String?
 
+    /// Les deux clés sont enregistrées : tout passe par elles, rien par le serveur de Souffle. Les écrans disent ce qui
+    /// part où d'après ceci.
+    private(set) var areInUse: Bool
+    /// Confirmation de « Retirer mes clés » ouverte.
+    var confirmsRemoval = false
+
     /// Par défaut, les clés enregistrées ; le rendu des écrans passe des valeurs fictives sans lire le Trousseau.
-    init(transcriptionKey: String? = nil, anthropicKey: String? = nil) {
+    init(transcriptionKey: String? = nil, anthropicKey: String? = nil, areInUse: Bool? = nil) {
         self.transcriptionKey = transcriptionKey ?? Credentials.get(.transcription) ?? ""
         self.anthropicKey = anthropicKey ?? Credentials.get(.anthropic) ?? ""
+        self.areInUse = areInUse ?? Self.areStored
+    }
+
+    private static var areStored: Bool {
+        if case .ownKeys = Credentials.access { return true }
+        return false
     }
 
     var transcriptionKeyValid: Bool { APIKeyKind(recognizing: transcriptionKey) == .transcription }
@@ -26,6 +38,7 @@ final class APIKeysForm {
     func reload() {
         transcriptionKey = Credentials.get(.transcription) ?? ""
         anthropicKey = Credentials.get(.anthropic) ?? ""
+        areInUse = Self.areStored
         feedback = nil
     }
 
@@ -54,8 +67,16 @@ final class APIKeysForm {
         }
         let saved = Credentials.set(transcriptionKey, for: .transcription)
             && Credentials.set(anthropicKey, for: .anthropic)
-        feedback = saved ? nil : "Impossible d’enregistrer les clés dans le Trousseau. Réessayez."
+        areInUse = Self.areStored
+        feedback = saved ? "Clés enregistrées dans le Trousseau." : "Impossible d’enregistrer les clés dans le Trousseau. Réessayez."
         return saved
+    }
+
+    /// Après confirmation : les clés quittent le Trousseau, et Souffle repasse par le compte.
+    func remove() {
+        let removed = Credentials.set("", for: .transcription) && Credentials.set("", for: .anthropic)
+        reload()
+        feedback = removed ? "Clés retirées de ce Mac." : "Impossible de retirer les clés du Trousseau. Réessayez."
     }
 
     func openCreationPage(for kind: APIKeyKind) {

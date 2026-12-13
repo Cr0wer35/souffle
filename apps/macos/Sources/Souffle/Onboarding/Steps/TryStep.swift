@@ -19,13 +19,7 @@ struct TryStep: View {
                 .padding(14)
                 .frame(maxWidth: 640, minHeight: 110, maxHeight: 110)
                 .surfaceCard()
-            if let warning = model.globeWarning {
-                Label(warning, systemImage: "exclamationmark.triangle.fill")
-                    .font(AppFont.font(13))
-                    .foregroundStyle(Color(hex: 0x8A4B00))
-                    .frame(maxWidth: 640, alignment: .leading)
-            }
-            Button("Terminer", action: model.finish).buttonStyle(PrimaryButtonStyle(accent: true))
+            Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle(accent: true))
         }
     }
 }

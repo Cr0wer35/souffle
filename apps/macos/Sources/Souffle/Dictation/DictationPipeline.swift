@@ -99,6 +99,6 @@ struct DictationPipeline {
     }
 
     private var formatter: ClaudeFormatter {
-        ClaudeFormatter(apiKey: Credentials.get(.anthropic) ?? "", model: Preferences.formattingModel)
+        ClaudeFormatter(access: Credentials.access, model: Preferences.formattingModel)
     }
 }

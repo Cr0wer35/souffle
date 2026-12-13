@@ -3,7 +3,7 @@ import SouffleCore
 
 /// Met en forme la transcription brute avec Claude (API Messages, HTTP direct : pas de SDK Swift officiel).
 struct ClaudeFormatter: Sendable {
-    let apiKey: String
+    let access: ServiceAccess
     let model: FormattingModel
 
     func format(transcript: String, context: FocusedTextContext, style: AppStyle, tone: Tone?,
@@ -37,7 +37,7 @@ struct ClaudeFormatter: Sendable {
     /// Envoie la requête ; renvoie le texte de Claude, ou nil s'il a refusé ou n'a rien écrit.
     private func send(system: String, userMessage: String) async throws(FormattingError) -> String? {
         do {
-            return try await AnthropicClient(apiKey: apiKey).send(
+            return try await AnthropicClient(access: access).send(
                 system: system, userMessage: userMessage, model: model, maxTokens: 8000, timeout: .seconds(30),
                 log: Log.dictation
             )

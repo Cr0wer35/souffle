@@ -29,7 +29,10 @@ public struct ElevenLabsRequest: Equatable, Sendable {
         self.modelID = modelID
     }
 
-    public var url: URL {
+    public var url: URL { url(token: nil) }
+
+    /// `token` : jeton à usage unique du serveur de Souffle, à la place de la clé.
+    private func url(token: String?) -> URL {
         var components = URLComponents(string: "wss://api.elevenlabs.io/v1/speech-to-text/realtime")!
         var items = [
             URLQueryItem(name: "model_id", value: modelID),
@@ -50,6 +53,7 @@ public struct ElevenLabsRequest: Equatable, Sendable {
         case .meeting(.system):
             items += [URLQueryItem(name: "commit_strategy", value: "vad"), URLQueryItem(name: "diarize", value: "true")]
         }
+        if let token { items.append(URLQueryItem(name: "token", value: token)) }
         components.queryItems = items
         // URLComponents laisse « + » tel quel ; côté serveur il se lit comme une espace (« C++ » → « C  »).
         components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
@@ -60,6 +64,11 @@ public struct ElevenLabsRequest: Equatable, Sendable {
         var request = URLRequest(url: url)
         request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
         return request
+    }
+
+    /// Le jeton ouvre un seul socket ; il est dans l'adresse, qui ne va donc jamais dans un journal.
+    public func urlRequest(token: String) -> URLRequest {
+        URLRequest(url: url(token: token))
     }
 
     /// Un morceau d'audio à envoyer ; `commit` demande au serveur de valider ce qu'il a entendu jusque-là.

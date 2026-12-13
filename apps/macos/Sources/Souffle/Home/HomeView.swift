@@ -44,6 +44,13 @@ struct HomeView: View {
             }
         }
         .animation(Motion.reveal, value: model.celebration)
+        .overlay {
+            if model.showsTrialOver {
+                TrialOverView(useOwnKeys: model.openOwnKeys) { model.showsTrialOver = false }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(Motion.reveal, value: model.showsTrialOver)
         // Ce qui a été gagné fenêtre fermée est fêté à l'ouverture, puis à chaque nouvelle dictée.
         .onAppear { if model.celebration == nil { model.showNextCelebration() } }
         .onChange(of: model.progress.pending.count) { _, count in

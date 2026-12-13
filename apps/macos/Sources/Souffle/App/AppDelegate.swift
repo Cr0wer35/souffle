@@ -5,17 +5,16 @@ import SouffleStorage
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
-    /// « Terminer la configuration… » : visible seulement tant qu'il manque une permission ou une clé.
+    /// « Terminer la configuration… » : visible seulement tant qu'il manque une permission ou un compte.
     private weak var setupItem: NSMenuItem?
     private var controller: DictationController?
     private let history = HistoryStore()
     private lazy var progress = ProgressStore(seed: history.records)
-    /// Une seule saisie des clés pour l'onboarding et les Réglages : l'une ne réécrit jamais une clé
-    /// changée dans l'autre. Créée au premier usage, après `Credentials.preload()`.
+    /// Une seule saisie des clés, pour les Réglages et la configuration guidée. Créée au premier usage, après `Credentials.preload()`.
     private lazy var keys = APIKeysForm()
     /// Le compte Souffle ; créé au premier usage, qui peut être un lien `souffle://` ouvert au lancement.
     private lazy var account = AccountModel(client: SouffleServer.accountClient())
-    private lazy var onboardingWindow = OnboardingWindowController(keys: keys)
+    private lazy var onboardingWindow = OnboardingWindowController(account: account, keys: keys)
     /// Prise de notes des réunions : seulement quand le drapeau est allumé.
     private var notetaker: Notetaker? {
         didSet { homeWindow.notetaker(meetings: notetaker?.meetings) }
@@ -73,6 +72,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
         Credentials.preload()
         account.restore()
+        if let session = Credentials.session {
+            Task { await SouffleServer.transcriptionTokens.reportPending(session: session) }
+        }
         storedMeetings.markInterruptedAtLaunch()
         if Preferences.notetakerEnabled {
             setNotetaker(enabled: true)
@@ -80,18 +82,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             storedMeetings.keepPurging() // une seule lecture si aucune réunion n'est gardée
         }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
+        onboardingWindow.openOwnKeys = { [weak self] in self?.homeWindow.showOwnKeys() }
 
         let accepted = searchHotKey.register(.stored)
         homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0) ?? false }, refused: !accepted)
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.onActiveChanged = { [weak self] active in self?.liveCorrection?.dictationActiveChanged(active) }
+        controller.onRefused = { [weak self] in self?.dictationRefused($0) }
         controller.start()
         self.controller = controller
 
         // L'onboarding demande lui-même les permissions, au bon moment et avec une explication.
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
+        }
+    }
+
+    /// Session finie : le compte est relu, oublié s'il le faut, et la prochaine dictée proposera de se reconnecter.
+    /// Essai terminé : la fenêtre le dit et propose la suite.
+    private func dictationRefused(_ refusal: SouffleAPIError) {
+        switch refusal {
+        case .signedOut: account.refresh()
+        case .trialOver: homeWindow.showTrialOver()
+        default: break
         }
     }
 
@@ -123,8 +137,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
-    /// `souffle://signin?token=…`, ouvert par la page du lien reçu par e-mail : la connexion se fait, et les
-    /// Réglages s'ouvrent pour la montrer. L'adresse elle-même n'est jamais journalisée (elle porte le jeton).
+    /// `souffle://signin?token=…`, ouvert par la page du lien reçu par e-mail : la connexion se fait, et la
+    /// configuration guidée (si elle est en cours) ou les Réglages s'ouvrent pour la montrer. L'adresse elle-même n'est jamais journalisée (elle porte le jeton).
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             guard let link = SignInLink(url: url) else {
@@ -133,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             account.open(link)
             NSApp.activate()
-            homeWindow.show(.settings)
+            openSettings()
         }
     }
 
@@ -375,7 +389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.liveCorrection.info("correction tap \(acceptTap.stats().logFields, privacy: .public) observerSawTab=\(tabs, privacy: .public)")
     }
 
-    /// Sans clés ni permissions, la configuration guidée est plus utile que les réglages.
+    /// Sans compte, sans clés ou sans permissions, la configuration guidée est plus utile que les réglages.
     private func openSettings() {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
