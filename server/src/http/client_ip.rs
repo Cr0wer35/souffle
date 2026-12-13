@@ -8,7 +8,7 @@ use axum::response::Response;
 
 use crate::auth::rate_limit::ClientIp;
 
-/// Behind Caddy (`trust_forwarded_for`), the last `X-Forwarded-For` entry is the one Caddy appended:
+/// Behind Caddy (`trust_forwarded_for`), the last `X-Forwarded-For` entry is the one Caddy wrote:
 /// entries before it come from the client and are never trusted.
 pub async fn attach(
     State(trust_forwarded_for): State<bool>,
