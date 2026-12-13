@@ -104,8 +104,11 @@ struct MeetingDetailView: View {
 
     private func actions(wide: Bool) -> some View {
         HStack(spacing: 8) {
-            Button { meetings.copy(record) } label: { Text("Copier le compte rendu").lineLimit(1).fixedSize() }
-                .buttonStyle(PrimaryButtonStyle(accent: true))
+            // Pendant l'enregistrement, ou sans compte rendu : il n'y a que la transcription à copier.
+            Button { meetings.copy(record) } label: {
+                Text(record.notes == nil ? "Copier la transcription" : "Copier le compte rendu").lineLimit(1).fixedSize()
+            }
+            .buttonStyle(PrimaryButtonStyle(accent: true))
             if record.notes != nil {
                 Button("Envoyer par mail") { meetings.email(record) }
                     .buttonStyle(SecondaryButtonStyle())

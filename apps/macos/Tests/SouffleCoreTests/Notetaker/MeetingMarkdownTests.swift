@@ -8,9 +8,10 @@ struct MeetingMarkdownTests {
     // 11 décembre 2026, 14:30 à Paris.
     private let start = Date(timeIntervalSince1970: 1_796_995_800)
 
+    /// Le titre est celui de la fiche : renommé par l'utilisateur, il passe avant celui du compte rendu.
     @Test func rendersNotesThenTranscriptWithFrenchTypography() {
         let record = MeetingRecord(
-            startedAt: start, platform: .meet, title: "Réunion Google Meet", status: .notesReady,
+            startedAt: start, platform: .meet, title: "Appel Lumen", status: .notesReady,
             segments: [
                 TranscriptSegment(source: .system, speakerIndex: 0, startMs: 0, endMs: 2_000, text: "On valide ?"),
                 TranscriptSegment(source: .microphone, startMs: 64_000, endMs: 66_000, text: "Oui."),
@@ -20,7 +21,7 @@ struct MeetingMarkdownTests {
                                 actions: [ActionItem(text: "Envoyer le devis", owner: "Moi", due: "vendredi"), ActionItem(text: "Archiver")])
         )
         let expected = """
-        # Devis validé
+        # Appel Lumen
 
         11 décembre 2026 à 14:30
 

@@ -3,7 +3,7 @@ import Foundation
 /// La réunion en texte, pour « Copier » : titre, date, notes, puis la transcription par prise de parole.
 public enum MeetingMarkdown {
     public static func render(_ record: MeetingRecord, timeZone: TimeZone = .current) -> String {
-        var lines = ["# \(record.notes?.title.nonEmpty ?? record.title)", "", date(record.startedAt, timeZone: timeZone)]
+        var lines = ["# \(record.title)", "", date(record.startedAt, timeZone: timeZone)]
         if let notes = record.notes {
             lines += ["", "## Résumé", "", notes.summary]
             if !notes.decisions.isEmpty {
@@ -39,8 +39,4 @@ public enum MeetingMarkdown {
         formatter.dateFormat = "d MMMM yyyy 'à' HH:mm"
         return formatter.string(from: date)
     }
-}
-
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
 }
