@@ -9,6 +9,8 @@ final class OutputMuter: @unchecked Sendable {
     private static let recordsKey = "outputCutsWhileDictating"
     private static let retryDelay: DispatchTimeInterval = .milliseconds(500)
     private static let maxRetries = 10
+    /// Un peu plus que la durée demandée, pour que la relecture ne tombe pas juste avant.
+    private static let recheckDelay: DispatchTimeInterval = .milliseconds(Int(OutputMuteRule.heardLongEnough * 1000) + 50)
     /// Un casque qui revient s'annonce plusieurs fois, peut-être avant d'avoir retrouvé son réglage muet : on le laisse
     /// s'installer avant de le lire.
     private static let settleDelay: DispatchTimeInterval = .seconds(1)
@@ -33,7 +35,7 @@ final class OutputMuter: @unchecked Sendable {
     func mute() {
         queue.async {
             switch self.keeper.dictationStarted(at: Date()) {
-            case .cut: self.watchCutOutputs()
+            case .cut: self.giveBackPending()
             case .alreadySilent: break
             case .noControl: Log.audio.notice("Output has no mute and no volume: sound left on while dictating")
             case .refused: Log.audio.notice("Output refused to be muted")
@@ -46,7 +48,7 @@ final class OutputMuter: @unchecked Sendable {
         queue.async {
             self.keeper.dictationEnded(at: Date())
             self.retriesLeft = Self.maxRetries
-            self.retryIfNeeded()
+            self.scheduleNextRead()
         }
     }
 
@@ -62,11 +64,15 @@ final class OutputMuter: @unchecked Sendable {
         }
     }
 
-    /// L'utilisateur peut toucher au son pendant qu'il est coupé : son choix se voit au moment où il le fait.
+    /// L'utilisateur peut toucher au son pendant qu'il est coupé, et l'appareil prendre le réglage après coup : les deux
+    /// se voient au moment où ils arrivent.
     private func watchCutOutputs() {
         for uid in keeper.records.map(\.deviceUID) {
             guard let output = OutputDevice.connected(uid: uid), watched.insert(output.id).inserted else { continue }
-            output.onSoundChanged(queue: queue) { [weak self] in self?.keeper.soundChanged(on: uid) }
+            output.onSoundChanged(queue: queue) { [weak self] in
+                self?.keeper.soundChanged(on: uid, at: Date())
+                self?.scheduleNextRead()
+            }
         }
     }
 
@@ -77,15 +83,19 @@ final class OutputMuter: @unchecked Sendable {
         scheduleGiveBack(after: Self.settleDelay)
     }
 
+    /// Écoute avant de lire : un changement entre les deux n'est pas perdu. Pendant une dictée, rien n'est rendu.
     private func giveBackPending() {
+        watchCutOutputs()
         keeper.giveBackPending(at: Date())
-        retryIfNeeded()
+        scheduleNextRead()
     }
 
-    private func retryIfNeeded() {
+    private func scheduleNextRead() {
+        if keeper.awaitsRecheck { return scheduleGiveBack(after: Self.recheckDelay) }
         guard keeper.needsRetry else { return }
         guard retriesLeft > 0 else {
-            Log.audio.error("Output could not be turned back on")
+            keeper.giveUp()
+            if keeper.needsRetry { Log.audio.error("Output could not be turned back on") }
             return
         }
         retriesLeft -= 1

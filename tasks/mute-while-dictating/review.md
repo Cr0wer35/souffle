@@ -265,3 +265,69 @@ The major and the second minor of the bbc72b1 review are closed; the first minor
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Re-review of 2026-12-13 (commit 8b26b28, on feature/souffle-complet)
+
+Repos: macos (`apps/macos`) · Diff: `git -C /Users/mfumel/perso/souffle/.worktrees/complet show 8b26b28`, sound files only (unchanged at 1cf9a2e), plus `OutputDevice` and `System/HALProperty.swift` as merged · Reviewer: Opus 5.5
+
+The critical of the 8a1f7be review is closed: a sound turned on then off while speaking stays off, with a mute or with a volume only. The burst minor is closed too. The table was replayed on the real `OutputMuter`, `OutputMuteKeeper` and `OutputMuteRule` against simulated devices, which now send sound events and can apply a write late:
+
+| Scenario | Result |
+|---|---|
+| The rows that passed in the 8a1f7be table | all still pass |
+| User on then off while speaking, with or without a device event between; volume-only output | the user's choice stays |
+| 20 device events during a dictation | 22 reads (44 before), no write |
+| Six events on an output taking 0.2 s per read, dictation started at once | cut after 0.21 s (1.45 s before) |
+| Writes land 30 ms late: plain dictation, next dictation 0 or 100 ms later | sound back (at 0 ms the second dictation is not cut) |
+| Give-back refused, then retried, with the listener active | sound back |
+| Five dictations on the same output | one set of listeners |
+| **Writes land 3 ms or 30 ms late, dictation cancelled right after the cut** | **stays muted** (critical below) |
+| **Writes land 300 ms late, dictation of 200 ms** | **stays muted** (critical below) |
+| **Output reads « not muted » for 200 ms by itself during a dictation** | **stays muted; passed on 8a1f7be** (major below) |
+| Cut lands just before the listener is added, then user on then off | sound on at the end (second major below) |
+| Output lost and back in the same dictation, then user on then off | sound on at the end (second major below) |
+| Output back 0.1 s before the end of a dictation, saved mute late | stays muted (known, left on purpose) |
+| Connected output that never takes its sound back, quit, 14 h | stays muted (trade-off written in the plan, waiting for Mathis) |
+
+### critical
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:109-110`: at the end of a dictation, a cut that has not landed yet is taken for a sound turned on by the user. The record is cleared, the cut then lands, and the output stays muted for good.
+  Failure scenario: music is playing and the user makes a shortcut with the dictation key (fn + arrow), holding fn just over 250 ms first. The hold is confirmed and the sound cut; the arrow then cancels the dictation and the give-back follows a few milliseconds to tens of milliseconds later. If the output still reads « not muted », the record is dropped, then the mute lands. In a password field that only `context.isSecure` recognises, the cancel comes right behind the cut, so any delay is enough. Later dictations find an output already muted and change nothing.
+  Checked in: replayed on the real code, with writes landing 3 ms, 30 ms and 300 ms late. `AudioHardware.h` says it about `AudioObjectSetPropertyData`: « the value of the property should not be considered changed until the HAL has called the listeners as many properties values are changed asynchronously ». The delay on a real output was not measured, since that needs a write. Not new: 8a1f7be does the same, and the earlier reviews missed it. `confirmedCuts` already covers this case during a dictation, not at its end.
+  Direction: at the end too, trust `.leave` only for a confirmed cut. Otherwise keep the record and let the retries read again; when they run out, forget it. Tried on a scratch copy without that last step: every row that passed still passes, the late-write rows pass too, and so does the output back just before the end of a dictation, left on purpose until now.
+
+### major
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:134-140`: during a dictation, one single « not muted » reading of a confirmed cut now drops the record. This is new in this commit.
+  Failure scenario: AirPods are both microphone and output. Opening the microphone changes their profile while the sound is cut; if their mute reads « off » for a moment, then comes back, Souffle takes it for the user's choice and the AirPods stay muted for good.
+  Checked in: replayed with an output that reads « not muted » for 200 ms: muted for good here, sound back on 8a1f7be. That real AirPods do this was not observed: if the live check shows it, it becomes blocking.
+  Direction: run the AirPods live check before the merge. If the glitch exists, a short delay before trusting `.leave` only helps when the glitch is shorter than a fast double press; beyond that, Mathis chooses which of the two failures is worse.
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:66-71`: two cases where the user's « on then off » is still missed, and the sound comes on against their choice.
+  Failure scenario 1: the first dictation on an output. Its cut lands after the read made by `dictationStarted`, but before the listener is added: no event comes, the cut is never confirmed, and the user's first press is ignored. The window is very short: adding a listener took 0.03 ms here, against 20 ms in the simulation. Scenario 2 carries the severity.
+  Failure scenario 2: the AirPods drop and come back during the same dictation. They have a new identifier and nobody listens to it before the next dictation.
+  Checked in: both replayed on the real code with simulated devices.
+  Direction: call `keeper.soundChanged(on:)` right after adding the listener, and call `watchCutOutputs()` again once a returned output has settled.
+
+### minor
+- none
+
+### Looked at, not findings
+- `HALProperty`: same addresses, sizes and ownership of the UID as before, and a failed read still gives nil. No change in behaviour.
+- Listeners never removed: one set per `AudioObjectID`, and an event without a record costs no read. If the audio server reuses an identifier after a restart, that output is not listened to again; only the « on then off » case is then missed.
+- A late event from Souffle's own write or give-back: the handler reads the current state, not the event, and finds no record once the sound is back.
+- Both listeners register without error on this Mac's built-in output (added then removed, nothing written).
+
+### UNVERIFIED
+- The real delay between a write and its effect, on the built-in output and on Bluetooth. Live check, on the speakers then on Bluetooth headphones: music on, hold fn a little too long then press an arrow, about ten times, and listen. A password field is a poor check: most turn on secure input, and the dictation is then refused before any cut.
+- AirPods as microphone and output: whether their mute reads « off » during the profile change (first major).
+- A real headset announced before its saved mute is applied; an output with volume but no mute; left/right balance after a volume of 0.
+- No live result recorded yet for the sound; two trade-offs in the plan still wait for Mathis.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
+
+## Answer to the review of 8b26b28, 2026-12-13
+Redone rather than patched, since it was the second failure on the same point: one method (`check`) reads an output and
+decides, during a dictation as after. « Not muted » clears a record only when the cut had been seen and the sound stays on
+for 0.3 s (the user has to hear the music come back before turning it off); otherwise the record is kept, read again, and
+dropped when the retries are over. The listener is added before the read, and again when an output returns.

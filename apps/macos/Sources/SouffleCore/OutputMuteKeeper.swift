@@ -40,16 +40,25 @@ public struct OutputCutRecord: Codable, Equatable, Sendable {
 
 /// Coupe la sortie pendant une dictée et la rend après, quoi qu'il arrive entre-temps. Une note par sortie : elle est
 /// enregistrée avant de couper, et effacée seulement quand le son est rendu ou que l'utilisateur l'a changé lui-même.
+///
+/// Un son allumé alors que Souffle l'a coupé a plusieurs causes : l'utilisateur, mais aussi un réglage demandé et pas
+/// encore pris, ou un appareil qui change de profil ou qui revient. Une seule lecture ne les sépare pas : effacer la note
+/// à tort laisse la sortie muette pour de bon. C'est l'utilisateur quand la coupure avait été constatée et que le son
+/// reste allumé `heardLongEnough`.
 public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     public enum CutResult: Equatable, Sendable {
         case cut, alreadySilent, noControl, refused, noOutput
     }
 
+    /// Ce qui a été lu d'une sortie depuis sa coupure. Aucune valeur : la coupure n'a pas encore été constatée.
+    private enum Observed {
+        case silent
+        case heard(since: Date)
+    }
+
     public private(set) var records: [OutputCutRecord]
+    private var observed: [String: Observed] = [:]
     private var isDictating = false
-    /// Sorties dont la coupure a été lue sur l'appareil : seulement là, un son rallumé est le choix de l'utilisateur,
-    /// pas un appareil lent à obéir, ni un casque qui revient avant d'avoir repris son réglage.
-    private var confirmedCuts: Set<String> = []
     private let outputs: Outputs
     private let save: ([OutputCutRecord]) -> Void
 
@@ -69,10 +78,10 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
             switch OutputMuteRule.giveBack(record.cut, now: controls) {
             case .unreadable: return .cut
             case .giveBack:
-                confirmedCuts.insert(uid)
+                observed[uid] = .silent
                 note(.seen(now), uid)
                 return .cut
-            case .leave: forget(uid)
+            case .leave: forget(uid) // allumée, quelle qu'en soit la cause : elle se coupe de nouveau
             }
         }
         guard let cut = OutputMuteRule.cut(controls) else {
@@ -84,7 +93,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
             forget(uid)
             return .refused
         }
-        soundChanged(on: uid)
+        soundChanged(on: uid, at: now)
         return .cut
     }
 
@@ -93,23 +102,14 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
         giveBackPending(at: now)
     }
 
-    /// Rend ce qui peut l'être, sauf pendant une dictée. À appeler aussi quand une sortie apparaît.
+    /// Relit chaque sortie notée. À appeler aussi quand une sortie apparaît.
     public mutating func giveBackPending(at now: Date) {
-        for record in records {
-            guard let controls = outputs.controls(of: record.deviceUID) else {
-                noteUnplugged(record.deviceUID)
-                continue
-            }
-            let verdict = OutputMuteRule.giveBack(record.cut, now: controls)
-            if verdict == .unreadable { continue }
-            // Même pendant une dictée : un plantage avant sa fin ne laisse que la note.
-            note(.seen(now), record.deviceUID)
-            if isDictating {
-                follow(verdict, on: record.deviceUID)
-            } else if verdict == .leave || undo(record) {
-                forget(record.deviceUID)
-            }
-        }
+        for record in records { check(record, at: now) }
+    }
+
+    /// Le réglage d'une sortie a changé, par Souffle ou par l'utilisateur.
+    public mutating func soundChanged(on uid: String, at now: Date) {
+        if let record = records.first(where: { $0.deviceUID == uid }) { check(record, at: now) }
     }
 
     /// Marque les sorties absentes. Séparé, pour être fait dès le débranchement : un plantage peut suivre aussitôt.
@@ -119,29 +119,49 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
         }
     }
 
-    private mutating func noteUnplugged(_ uid: String) {
-        confirmedCuts.remove(uid)
-        note(.unplugged, uid)
+    /// Une sortie vient de se rallumer : à relire après `heardLongEnough`, même pendant une dictée.
+    public var awaitsRecheck: Bool {
+        observed.values.contains { if case .heard = $0 { true } else { false } }
     }
 
-    /// Le réglage d'une sortie a changé : rallumée pendant que Souffle la tient coupée, elle est à l'utilisateur, même
-    /// s'il la recoupe avant la fin de la dictée.
-    public mutating func soundChanged(on uid: String) {
-        guard let record = records.first(where: { $0.deviceUID == uid }), let controls = outputs.controls(of: uid) else { return }
-        follow(OutputMuteRule.giveBack(record.cut, now: controls), on: uid)
+    /// Une sortie branchée attend encore son son : à réessayer bientôt.
+    public var needsRetry: Bool {
+        !isDictating && records.contains { outputs.controls(of: $0.deviceUID) != nil }
     }
 
-    private mutating func follow(_ verdict: OutputMuteRule.GiveBack, on uid: String) {
-        switch verdict {
-        case .giveBack: confirmedCuts.insert(uid)
-        case .leave where confirmedCuts.contains(uid): forget(uid)
-        case .leave, .unreadable: break
+    /// Les essais sont finis : une sortie allumée dont la coupure n'a jamais été constatée n'attend plus rien.
+    public mutating func giveUp() {
+        for record in records {
+            guard let controls = outputs.controls(of: record.deviceUID),
+                  OutputMuteRule.giveBack(record.cut, now: controls) == .leave else { continue }
+            forget(record.deviceUID)
         }
     }
 
-    /// Une sortie branchée n'a pas répondu : à réessayer bientôt.
-    public var needsRetry: Bool {
-        !isDictating && records.contains { outputs.controls(of: $0.deviceUID) != nil }
+    /// La seule lecture qui décide du sort d'une note, pendant une dictée comme après.
+    private mutating func check(_ record: OutputCutRecord, at now: Date) {
+        let uid = record.deviceUID
+        guard let controls = outputs.controls(of: uid) else { return noteUnplugged(uid) }
+        let verdict = OutputMuteRule.giveBack(record.cut, now: controls)
+        if verdict == .unreadable { return }
+        // Même pendant une dictée : un plantage avant sa fin ne laisse que la note.
+        note(.seen(now), uid)
+        if verdict == .giveBack {
+            observed[uid] = .silent
+            if !isDictating, undo(record) { forget(uid) }
+            return
+        }
+        switch observed[uid] {
+        case nil: break
+        case .silent: observed[uid] = .heard(since: now)
+        case .heard(let since) where now.timeIntervalSince(since) >= OutputMuteRule.heardLongEnough: forget(uid)
+        case .heard: break
+        }
+    }
+
+    private mutating func noteUnplugged(_ uid: String) {
+        observed[uid] = nil
+        note(.unplugged, uid)
     }
 
     private mutating func note(_ lastKnown: OutputCutRecord.LastKnown, _ uid: String) {
@@ -153,7 +173,7 @@ public struct OutputMuteKeeper<Outputs: AudioOutputs> {
     }
 
     private mutating func forget(_ uid: String) {
-        confirmedCuts.remove(uid)
+        observed[uid] = nil
         records.removeAll { $0.deviceUID == uid }
         save(records)
     }

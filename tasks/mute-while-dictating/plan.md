@@ -27,8 +27,9 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 - Headphones lost while cut get their sound back when they return, even days later. If they came back while Souffle was
   closed and the user muted them, that choice is lost: rarer, and less bad, than headphones muted for good (Claude,
   2026-12-13, to be confirmed by Mathis)
-- Sound turned on then off by the user while speaking stays off: the cut output is listened to, and a sound turned on
-  while Souffle holds it is the user's (fourth review, 2026-12-13)
+- Sound turned on then off by the user while speaking stays off: the cut output is listened to. A sound turned on is the
+  user's when the cut had been seen and the sound stays on for 0.3 s; otherwise the record is kept and read again
+  (fourth and fifth reviews, 2026-12-13)
 - An output that stayed connected but refused its sound for 5 s before Souffle quit: after an hour its record is dropped
   and it may stay muted; keeping it could undo a later choice of the user, who is there to press the key (Claude,
   2026-12-13, to be confirmed by Mathis)
@@ -46,6 +47,10 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 - A record with a date and a separate « unplugged » mark (58df169, bbc72b1) — showed (third review, replayed): the mark was
   cleared without renewing the date, so headphones back the next morning stayed muted for good after a crash. Now a record
   holds one last-known state, « seen at this time » or « unplugged »: neither can change without the other — retry only if: never
+- One « not muted » reading taken for the user's choice, at the end (since b1b5649), then during the dictation too
+  (8b26b28) — showed (fifth review, replayed): Core Audio returns before the setting is taken, so a dictation cancelled at
+  once left the output muted for good, and so did a headset reading « on » for 0.2 s by itself. Now one method reads an
+  output and decides, with what was observed since the cut — retry only if: never
 
 ## Phases
 
