@@ -1,0 +1,146 @@
+//! Configuration read once at startup from the environment.
+//! Secrets come from `NAME` or from the file named by `NAME_FILE` (Docker secrets).
+//! No `Debug` on these types: a stray `{:?}` would print the keys.
+
+use std::env;
+use std::net::SocketAddr;
+
+use crate::usage::quota::Limits;
+
+pub struct Config {
+    pub bind_addr: SocketAddr,
+    pub database_url: String,
+    /// Base URL written in the sign-in e-mail, e.g. `https://api.souffle.app`.
+    pub public_url: String,
+    /// Oldest app version still served, e.g. `0.1.0`.
+    pub min_app_version: String,
+    /// Only behind Caddy: the client IP is the last `X-Forwarded-For` entry, the one Caddy appended.
+    pub trust_forwarded_for: bool,
+    pub mailer: MailerConfig,
+    pub links_per_email_per_hour: u32,
+    pub links_per_ip_per_hour: u32,
+    pub elevenlabs: UpstreamConfig,
+    pub anthropic: UpstreamConfig,
+    pub quotas: Limits,
+    /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`.
+    pub admin_emails: String,
+    /// Euros for one dollar, for the admin's estimated cost.
+    pub eur_per_usd: f64,
+}
+
+/// A provider the server relays to. Without a key the server still starts; its routes answer
+/// `upstream_unavailable`.
+pub struct UpstreamConfig {
+    pub base_url: String,
+    pub api_key: Option<String>,
+}
+
+pub enum MailerConfig {
+    /// Local runs: the e-mail is printed on stdout, never sent.
+    Console,
+    Brevo {
+        api_key: String,
+        sender_email: String,
+        sender_name: String,
+    },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("{0} is missing")]
+    Missing(&'static str),
+    #[error("{0} is invalid: {1}")]
+    Invalid(&'static str, String),
+    #[error("cannot read {0}: {1}")]
+    Unreadable(String, std::io::Error),
+}
+
+impl Config {
+    pub fn from_env() -> Result<Self, ConfigError> {
+        Ok(Self {
+            bind_addr: parsed("SOUFFLE_BIND", "0.0.0.0:8080")?,
+            database_url: secret("DATABASE_URL")?,
+            public_url: optional("SOUFFLE_PUBLIC_URL")
+                .unwrap_or_else(|| "http://localhost:8080".to_owned())
+                .trim_end_matches('/')
+                .to_owned(),
+            min_app_version: optional("SOUFFLE_MIN_APP_VERSION").unwrap_or_else(|| "0.1.0".to_owned()),
+            trust_forwarded_for: parsed("SOUFFLE_TRUST_FORWARDED_FOR", "false")?,
+            mailer: mailer()?,
+            links_per_email_per_hour: parsed("SOUFFLE_LINKS_PER_EMAIL_PER_HOUR", "5")?,
+            links_per_ip_per_hour: parsed("SOUFFLE_LINKS_PER_IP_PER_HOUR", "20")?,
+            elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
+            anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
+            quotas: quotas()?,
+            admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
+            eur_per_usd: parsed("SOUFFLE_EUR_PER_USD", "0.86")?,
+        })
+    }
+}
+
+fn mailer() -> Result<MailerConfig, ConfigError> {
+    match optional("SOUFFLE_MAILER").as_deref() {
+        Some("console") => Ok(MailerConfig::Console),
+        Some("brevo") => Ok(MailerConfig::Brevo {
+            api_key: secret("BREVO_API_KEY")?,
+            sender_email: optional("SOUFFLE_MAIL_FROM").ok_or(ConfigError::Missing("SOUFFLE_MAIL_FROM"))?,
+            sender_name: optional("SOUFFLE_MAIL_FROM_NAME").unwrap_or_else(|| "Souffle".to_owned()),
+        }),
+        Some(other) => Err(ConfigError::Invalid(
+            "SOUFFLE_MAILER",
+            format!("{other} (console or brevo)"),
+        )),
+        None => Err(ConfigError::Missing("SOUFFLE_MAILER")),
+    }
+}
+
+/// Daily allowances of a trial (and of `paid`); `friend` has none.
+fn quotas() -> Result<Limits, ConfigError> {
+    let dictation_minutes: u32 = parsed("SOUFFLE_DAILY_DICTATION_MINUTES", "60")?;
+    let meeting_minutes: u32 = parsed("SOUFFLE_DAILY_MEETING_MINUTES", "180")?;
+    Ok(Limits {
+        dictation_seconds: dictation_minutes.saturating_mul(60),
+        meeting_seconds: meeting_minutes.saturating_mul(60),
+        text_microdollars: parsed("SOUFFLE_DAILY_TEXT_MICRODOLLARS", "500000")?,
+        transcription_tokens: parsed("SOUFFLE_DAILY_TRANSCRIPTION_TOKENS", "300")?,
+        active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
+    })
+}
+
+/// `<PREFIX>_BASE_URL` (tests point it at a local fake) and `<PREFIX>_API_KEY` or `_FILE`.
+fn upstream(prefix: &'static str, default_base_url: &str) -> Result<UpstreamConfig, ConfigError> {
+    let base_url = optional(&format!("{prefix}_BASE_URL")).unwrap_or_else(|| default_base_url.to_owned());
+    Ok(UpstreamConfig {
+        base_url: base_url.trim_end_matches('/').to_owned(),
+        api_key: optional_secret(&format!("{prefix}_API_KEY"))?,
+    })
+}
+
+fn secret(name: &'static str) -> Result<String, ConfigError> {
+    optional_secret(name)?.ok_or(ConfigError::Missing(name))
+}
+
+/// `NAME` if set, otherwise the trimmed content of the file named by `NAME_FILE`.
+fn optional_secret(name: &str) -> Result<Option<String>, ConfigError> {
+    if let Some(value) = optional(name) {
+        return Ok(Some(value));
+    }
+    let Some(path) = optional(&format!("{name}_FILE")) else {
+        return Ok(None);
+    };
+    let content = std::fs::read_to_string(&path).map_err(|err| ConfigError::Unreadable(path, err))?;
+    Ok(Some(content.trim().to_owned()))
+}
+
+fn parsed<T: std::str::FromStr>(name: &'static str, default: &str) -> Result<T, ConfigError>
+where
+    T::Err: std::fmt::Display,
+{
+    let raw = optional(name).unwrap_or_else(|| default.to_owned());
+    raw.parse()
+        .map_err(|err: T::Err| ConfigError::Invalid(name, err.to_string()))
+}
+
+fn optional(name: &str) -> Option<String> {
+    env::var(name).ok().filter(|value| !value.is_empty())
+}

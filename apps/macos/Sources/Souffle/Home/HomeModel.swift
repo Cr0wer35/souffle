@@ -74,6 +74,7 @@ final class HomeModel {
     let storedMeetings: StoredMeetings
     @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
     let keys: APIKeysForm
+    let account: AccountModel
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -142,11 +143,12 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel? = nil,
-         storedMeetings: StoredMeetings = .preview(count: 0)) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, account: AccountModel,
+         meetings: MeetingsModel? = nil, storedMeetings: StoredMeetings = .preview(count: 0)) {
         self.history = history
         self.progress = progress
         self.keys = keys
+        self.account = account
         self.meetings = meetings
         self.storedMeetings = storedMeetings
     }

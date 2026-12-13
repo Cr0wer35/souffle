@@ -1,6 +1,7 @@
 import os
 
-/// Journaux de Souffle. Jamais de contenu : ni texte dicté, ni contexte, ni touches, ni clés.
+/// Journaux de Souffle. Jamais de contenu : ni texte dicté, ni contexte, ni touches, ni clés, ni adresse e-mail,
+/// jeton ou code de connexion.
 /// Lecture : `log stream --predicate 'subsystem == "com.cr0wer35.souffle"' --level info`
 enum Log {
     private static let subsystem = "com.cr0wer35.souffle"
@@ -16,4 +17,5 @@ enum Log {
     /// Réunions : états, durées et nombres seulement ; jamais un titre, un nom ou du texte transcrit.
     static let meetings = Logger(subsystem: subsystem, category: "meetings")
     static let search = Logger(subsystem: subsystem, category: "search")
+    static let account = Logger(subsystem: subsystem, category: "account")
 }

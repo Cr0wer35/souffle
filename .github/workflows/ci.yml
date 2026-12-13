@@ -34,3 +34,49 @@ jobs:
 
       - name: Release build
         run: swift build --build-system native -c release
+
+  server:
+    # The Rust API (server/): Linux, against a real Postgres. Rust comes from rust-toolchain.toml.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: server
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/souffle
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: rustup toolchain install && rustc --version
+
+      - name: Format
+        run: cargo fmt --check
+
+      - name: sqlx-cli
+        run: cargo install sqlx-cli --version 0.9.1 --locked --no-default-features --features postgres,rustls
+
+      - name: Migrations
+        run: cargo sqlx database create && cargo sqlx migrate run
+
+      # The committed .sqlx/ must match the queries: the Docker image builds offline from it.
+      - name: Offline query data up to date
+        run: cargo sqlx prepare --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test

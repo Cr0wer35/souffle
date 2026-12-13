@@ -1,0 +1,184 @@
+//! The one error shape of the API: `{code, message}` with `code` from a closed list.
+//! The app maps each code to a French sentence once (`SouffleAPIError`); `message` is for developers.
+
+use axum::Json;
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use time::OffsetDateTime;
+
+use crate::admin::error::AdminError;
+use crate::auth::error::AuthError;
+use crate::relay::error::RelayError;
+use crate::usage::quota::Refusal;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ErrorCode {
+    InvalidRequest,
+    InvalidLink,
+    ExpiredLink,
+    InvalidCode,
+    RateLimited,
+    SignedOut,
+    UpgradeRequired,
+    UpstreamUnavailable,
+    /// Signed in, but not allowed: only the admin routes answer it.
+    Forbidden,
+    TrialOver,
+    /// The body also carries `resets_at`, the next midnight in Europe/Paris.
+    DailyLimitReached {
+        resets_at: OffsetDateTime,
+    },
+    Internal,
+}
+
+impl ErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::InvalidLink => "invalid_link",
+            Self::ExpiredLink => "expired_link",
+            Self::InvalidCode => "invalid_code",
+            Self::RateLimited => "rate_limited",
+            Self::SignedOut => "signed_out",
+            Self::UpgradeRequired => "upgrade_required",
+            Self::UpstreamUnavailable => "upstream_unavailable",
+            Self::Forbidden => "forbidden",
+            Self::TrialOver => "trial_over",
+            Self::DailyLimitReached { .. } => "daily_limit_reached",
+            Self::Internal => "internal",
+        }
+    }
+
+    fn status(self) -> StatusCode {
+        match self {
+            Self::InvalidRequest | Self::InvalidLink | Self::ExpiredLink | Self::InvalidCode => StatusCode::BAD_REQUEST,
+            Self::RateLimited | Self::DailyLimitReached { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
+            Self::SignedOut => StatusCode::UNAUTHORIZED,
+            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::UpgradeRequired => StatusCode::UPGRADE_REQUIRED,
+            Self::UpstreamUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct ApiError {
+    pub code: ErrorCode,
+    pub message: String,
+}
+
+impl ApiError {
+    pub fn new(code: ErrorCode, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+        }
+    }
+
+    /// Internal and provider failures keep their detail in the log (no address, token, code or text in it),
+    /// and give the client a generic message.
+    fn logged(code: ErrorCode, error: &dyn std::fmt::Display) -> Self {
+        match code {
+            ErrorCode::Internal => {
+                tracing::error!(error = %error, "request failed");
+                Self::new(code, "internal error")
+            }
+            ErrorCode::UpstreamUnavailable => {
+                tracing::warn!(error = %error, "provider unavailable");
+                Self::new(code, "a service Souffle relies on is unavailable")
+            }
+            _ => Self::new(code, error.to_string()),
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ErrorBody<'a> {
+    code: &'static str,
+    message: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none", with = "time::serde::rfc3339::option")]
+    resets_at: Option<OffsetDateTime>,
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        let resets_at = match self.code {
+            ErrorCode::DailyLimitReached { resets_at } => Some(resets_at),
+            _ => None,
+        };
+        let body = ErrorBody {
+            code: self.code.as_str(),
+            message: &self.message,
+            resets_at,
+        };
+        (self.code.status(), Json(body)).into_response()
+    }
+}
+
+impl From<AuthError> for ApiError {
+    fn from(error: AuthError) -> Self {
+        Self::logged(auth_code(&error), &error)
+    }
+}
+
+fn auth_code(error: &AuthError) -> ErrorCode {
+    match error {
+        AuthError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+        AuthError::InvalidLink => ErrorCode::InvalidLink,
+        AuthError::ExpiredLink => ErrorCode::ExpiredLink,
+        AuthError::InvalidCode => ErrorCode::InvalidCode,
+        AuthError::RateLimited => ErrorCode::RateLimited,
+        AuthError::SignedOut => ErrorCode::SignedOut,
+        AuthError::MailUnavailable(_) => ErrorCode::UpstreamUnavailable,
+        AuthError::Database(_) => ErrorCode::Internal,
+    }
+}
+
+impl IntoResponse for AuthError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<RelayError> for ApiError {
+    fn from(error: RelayError) -> Self {
+        let code = match &error {
+            RelayError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+            RelayError::UpstreamUnavailable(_) => ErrorCode::UpstreamUnavailable,
+            RelayError::Refused(Refusal::TrialOver) => ErrorCode::TrialOver,
+            RelayError::Refused(Refusal::DailyLimitReached { resets_at }) => {
+                ErrorCode::DailyLimitReached { resets_at: *resets_at }
+            }
+            RelayError::Refused(Refusal::TooManyActiveMeetings) | RelayError::TooManyCalls => ErrorCode::RateLimited,
+            RelayError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for RelayError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<AdminError> for ApiError {
+    fn from(error: AdminError) -> Self {
+        let code = match &error {
+            AdminError::Auth(error) => auth_code(error),
+            AdminError::Forbidden => ErrorCode::Forbidden,
+            AdminError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+            AdminError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for AdminError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}

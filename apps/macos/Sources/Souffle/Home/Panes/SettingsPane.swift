@@ -2,7 +2,7 @@ import AppKit
 import SouffleCore
 import SwiftUI
 
-/// Réglages : clés, langue, modèle, raccourci, réunions, permissions.
+/// Réglages : compte, clés, langue, modèle, raccourci, réunions, permissions.
 struct SettingsPane: View {
     let model: HomeModel
 
@@ -23,6 +23,9 @@ struct SettingsContent: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 28) {
                 Text("Réglages").headline(30)
+                section("Compte") {
+                    AccountSection(model: model.account)
+                }
                 keysSection
                 section("Dictée") {
                     SettingGroup {

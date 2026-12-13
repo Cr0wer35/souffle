@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH bounds AS (\n               SELECT date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') AS local_midnight\n           ), day AS (\n               SELECT local_midnight AT TIME ZONE 'Europe/Paris' AS day_start,\n                      (local_midnight + interval '1 day') AT TIME ZONE 'Europe/Paris' AS resets_at\n               FROM bounds\n           )\n           SELECT day.day_start AS \"day_start!\", day.resets_at AS \"resets_at!\",\n               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'dictation'), 0)\n                   AS \"dictation!\",\n               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'meeting_mic'), 0)\n                   AS \"meeting_mic!\",\n               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'meeting_system'), 0)\n                   AS \"meeting_system!\",\n               COUNT(u.id) FILTER (WHERE u.kind <> 'messages') AS \"tokens!\"\n           FROM day\n           LEFT JOIN usage_events u\n               ON u.account_id = $1 AND u.status = 'ok' AND u.at >= day.day_start AND u.at < day.resets_at\n           GROUP BY day.day_start, day.resets_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day_start!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "resets_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "dictation!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "meeting_mic!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "meeting_system!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "47115a6a20824a62443ad65ac031d6dddb2153428ec6b1cb39b8dbe0da97035f"
+}

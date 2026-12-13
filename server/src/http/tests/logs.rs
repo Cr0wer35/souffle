@@ -1,0 +1,124 @@
+//! Log policy: method, route, status, duration and account id; never a body, a token or a query string.
+
+use std::io;
+use std::sync::{Arc, Mutex, OnceLock};
+
+use axum::http::{Method, StatusCode};
+use serde_json::json;
+use sqlx::PgPool;
+use tracing_subscriber::fmt::MakeWriter;
+
+use super::Api;
+use super::upstream::{ANTHROPIC_KEY, ELEVENLABS_KEY, MINTED_TOKEN, messages_answer};
+
+#[derive(Clone, Default)]
+struct Captured(Arc<Mutex<Vec<u8>>>);
+
+impl io::Write for Captured {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> MakeWriter<'a> for Captured {
+    type Writer = Self;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// One global subscriber for the whole test binary: a scoped one (`set_default`) misses events when parallel
+/// tests race on tracing's callsite cache. Other tests' lines land here too, which only makes the check stricter.
+fn captured() -> &'static Captured {
+    static CAPTURED: OnceLock<Captured> = OnceLock::new();
+    CAPTURED.get_or_init(|| {
+        let captured = Captured::default();
+        tracing_subscriber::fmt()
+            .with_writer(captured.clone())
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .init();
+        captured
+    })
+}
+
+impl Captured {
+    fn text(&self) -> String {
+        String::from_utf8(self.0.lock().unwrap().clone()).unwrap()
+    }
+}
+
+#[sqlx::test]
+async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
+    let captured = captured();
+    let api = Api::new(pool.clone()).await;
+
+    let session = api.sign_in("camille@example.fr").await;
+    let (link_token, code) = api.last_secrets();
+    api.send(
+        axum::http::Request::builder()
+            .uri(format!("/auth/open?token={link_token}"))
+            .body(axum::body::Body::empty())
+            .unwrap(),
+    )
+    .await;
+    api.upstream.reply_with(
+        StatusCode::OK,
+        messages_answer("claude-haiku-5-5", "Réponse du docteur Lemoine"),
+    );
+    let body = json!({
+        "model": "claude-haiku-5-5",
+        "max_tokens": 512,
+        "system": "Consigne secrète de mise en forme",
+        "messages": [{ "role": "user", "content": "rendez-vous chez le docteur Lemoine" }]
+    });
+    let answer = api.call(Method::POST, "/v1/messages", Some(&session), Some(body)).await;
+    assert_eq!(answer.status, StatusCode::OK);
+    api.upstream.reply_with(
+        StatusCode::BAD_REQUEST,
+        json!({ "error": { "message": "docteur Lemoine refusé" } }),
+    );
+    api.call(
+        Method::POST,
+        "/v1/messages",
+        Some(&session),
+        Some(json!({ "model": "claude-haiku-5-5" })),
+    )
+    .await;
+
+    let token = json!({ "purpose": "dictation" });
+    api.call(Method::POST, "/v1/transcription/token", Some(&session), Some(token))
+        .await;
+
+    let logs = captured.text();
+    let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(logs.contains("method=POST"), "{logs}");
+    assert!(logs.contains("route=/v1/messages"), "{logs}");
+    assert!(logs.contains("status=200"), "{logs}");
+    assert!(logs.contains("duration_ms="), "{logs}");
+    assert!(logs.contains(&format!("account_id={account_id}")), "{logs}");
+    let secrets = [
+        "Lemoine",
+        "Consigne secrète",
+        &session,
+        &link_token,
+        &code,
+        "camille@example.fr",
+        "token=",
+        MINTED_TOKEN,
+        ELEVENLABS_KEY,
+        ANTHROPIC_KEY,
+    ];
+    for secret in secrets {
+        assert!(!logs.contains(secret), "{secret:?} leaked into the logs:\n{logs}");
+    }
+}

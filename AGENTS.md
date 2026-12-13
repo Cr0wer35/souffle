@@ -10,7 +10,8 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
 | `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
 | `apps/web/` | Public site (Astro) | Reserved, not created |
-| `apps/windows/`, `server/` | Windows app; accounts, billing, sync | Reserved, not created |
+| `server/` | Souffle's API in Rust (axum, sqlx, PostgreSQL): accounts, sign-in by e-mail link; `deploy/` for Docker Compose | Live |
+| `apps/windows/` | Windows app | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |
 | `tasks/<slug>/` | One folder per chantier: `plan.md`, `explore.md`, review | |
 

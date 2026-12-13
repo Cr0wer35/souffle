@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Restores a dump into a throwaway Postgres container and compares its row counts with the live database.
+# Usage: restore-check.sh <dump>. Touches nothing live: the live database is only read (SELECT count).
+set -euo pipefail
+
+dump="${1:?usage: restore-check.sh <dump>}"
+here="$(cd "$(dirname "$0")" && pwd)"
+compose=(docker compose -f "$here/compose.yaml")
+scratch="souffle-restore-check"
+
+docker run -d --rm --name "$scratch" -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
+trap 'docker rm -f "$scratch" >/dev/null' EXIT
+
+# TCP only: the image's first-run server listens on the socket alone, before the real start.
+for _ in $(seq 60); do
+  docker exec "$scratch" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1 && break
+  sleep 1
+done
+docker exec "$scratch" createdb -h 127.0.0.1 -U postgres souffle
+docker exec -i "$scratch" pg_restore -h 127.0.0.1 -U postgres -d souffle --no-owner --exit-on-error <"$dump"
+
+status=0
+for table in accounts usage_events; do
+  restored="$(docker exec "$scratch" psql -h 127.0.0.1 -U postgres -d souffle -tAc "SELECT count(*) FROM $table")"
+  live="$("${compose[@]}" exec -T postgres psql -U souffle -d souffle -tAc "SELECT count(*) FROM $table")"
+  echo "$table: restored $restored, live $live"
+  # Une écriture entre le dump et ce contrôle fait échouer : le lancer juste après le dump.
+  [ "$restored" = "$live" ] || status=1
+done
+exit "$status"

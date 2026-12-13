@@ -1,0 +1,81 @@
+# Local run: `docker compose -f server/deploy/compose.yaml up --build`, then http://localhost:8080.
+# The console mailer prints the sign-in e-mail in the api logs. The VPS runs `--profile vps` (Caddy in front) with
+# an untracked .env next to this file: SOUFFLE_MAILER=brevo, a real POSTGRES_PASSWORD, the key files. See README.md.
+# Rolling back = previous SOUFFLE_API_TAG in .env, then `docker compose up -d api` (migrations are fixed forward).
+
+name: souffle
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: souffle
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local}
+      POSTGRES_DB: souffle
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U souffle -d souffle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: souffle-api:${SOUFFLE_API_TAG:-local}
+    environment:
+      DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
+      SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
+      SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
+      SOUFFLE_TRUST_FORWARDED_FOR: ${SOUFFLE_TRUST_FORWARDED_FOR:-false}
+      SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
+      BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
+      SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}
+      # Without a key the api starts and its relay routes answer upstream_unavailable.
+      # Key files are read inside the container: /run/secrets/souffle/<name>, mounted from SOUFFLE_SECRETS_DIR.
+      ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
+      ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      # Daily allowances of a trial (`friend` has none): changed here, applied by restarting the api.
+      SOUFFLE_DAILY_DICTATION_MINUTES: ${SOUFFLE_DAILY_DICTATION_MINUTES:-60}
+      SOUFFLE_DAILY_MEETING_MINUTES: ${SOUFFLE_DAILY_MEETING_MINUTES:-180}
+      SOUFFLE_DAILY_TEXT_MICRODOLLARS: ${SOUFFLE_DAILY_TEXT_MICRODOLLARS:-500000}
+      SOUFFLE_DAILY_TRANSCRIPTION_TOKENS: ${SOUFFLE_DAILY_TRANSCRIPTION_TOKENS:-300}
+      SOUFFLE_ACTIVE_MEETING_TOKENS: ${SOUFFLE_ACTIVE_MEETING_TOKENS:-3}
+      SOUFFLE_ADMIN_EMAILS: ${SOUFFLE_ADMIN_EMAILS:-}
+      SOUFFLE_EUR_PER_USD: ${SOUFFLE_EUR_PER_USD:-0.86}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ${SOUFFLE_SECRETS_DIR:-./secrets}:/run/secrets/souffle:ro
+    ports:
+      # Loopback only: on the VPS, Caddy is the only way in.
+      - "127.0.0.1:${SOUFFLE_API_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # VPS only (`--profile vps`): TLS for SOUFFLE_DOMAIN, then the api. Not started by a local `up`.
+  caddy:
+    profiles: ["vps"]
+    image: caddy:2
+    environment:
+      SOUFFLE_DOMAIN: ${SOUFFLE_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:

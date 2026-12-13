@@ -34,3 +34,40 @@ struct APIKeyBundleTests {
         #expect(changed?["anthropic-api-key"] == "b")
     }
 }
+
+@Suite("APIKeyBundle session")
+struct APIKeyBundleSessionTests {
+    private let ownKeyNames = ["elevenlabs-api-key", "anthropic-api-key"]
+
+    @Test("A bundle written before accounts still decodes, keeps both keys and has no session")
+    func oldBundle() {
+        let bundle = APIKeyBundle(data: Data(#"{"anthropic-api-key":"sk-ant-x","elevenlabs-api-key":"sk_eleven"}"#.utf8))
+        #expect(bundle?["elevenlabs-api-key"] == "sk_eleven")
+        #expect(bundle?["anthropic-api-key"] == "sk-ant-x")
+        #expect(bundle?.session == nil)
+        #expect(bundle?.hasValues(for: ownKeyNames) == true)
+    }
+
+    @Test("Writing or clearing the session never drops a key")
+    func sessionKeepsKeys() {
+        let keys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
+        let signedIn = keys.settingSession("session-token")
+        #expect(signedIn.session == "session-token")
+        #expect(signedIn["elevenlabs-api-key"] == "sk_eleven")
+        #expect(signedIn["anthropic-api-key"] == "sk-ant-x")
+        let decoded = APIKeyBundle(data: signedIn.data)
+        #expect(decoded == signedIn)
+        let signedOut = signedIn.settingSession(nil)
+        #expect(signedOut == keys)
+    }
+
+    @Test("A session alone does not make the own keys complete")
+    func sessionIsNotAKey() {
+        let bundle = APIKeyBundle().settingSession("session-token")
+        #expect(bundle.hasValues(for: ownKeyNames) == false)
+        #expect(!ownKeyNames.contains(APIKeyBundle.sessionName))
+        let oneKey = bundle.setting("sk_eleven", for: "elevenlabs-api-key")
+        #expect(oneKey.hasValues(for: ownKeyNames) == false)
+        #expect(oneKey.setting("sk-ant-x", for: "anthropic-api-key").hasValues(for: ownKeyNames))
+    }
+}
