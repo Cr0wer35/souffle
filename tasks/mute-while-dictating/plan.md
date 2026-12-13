@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-13)
 branch: feature/mute-while-dictating
 services: macos
 track: lean
@@ -22,9 +22,12 @@ same option: it mutes the whole default output, and lowers the volume to 0 where
 - Restored as soon as the microphone stops, before the transcript is processed: nothing is added between the paste and
   the check mark (AGENTS.md).
 
+- During a call (Meet, Zoom), dictating also cuts the other people's voices for that time, as Wispr does (Mathis,
+  2026-12-13)
+
 ## Hypotheses
 - A device without a settable mute takes a volume of 0 instead (Hammerspoon and Wispr do so). Some USB and HDMI outputs
-  have neither: nothing is cut there, one log line, the dictation goes on; checked live on the devices Mathis has — to validate
+  have neither: nothing is cut there, one log line, the dictation goes on; checked live on the devices Mathis has — validated (Mathis, with the plan, 2026-12-13)
 
 ## Phases
 
@@ -58,7 +61,3 @@ Out of scope: pausing the player; meetings recorded by the Notetaker.
 
 ## Rollback
 Turn the option off, or revert the branch: nothing is stored but a switch and the last cut.
-
-## Open questions
-- During a call (Meet, Zoom), dictating also cuts the other people's voices for that time — recommended: accept it, as
-  Wispr does; detecting a call is the Notetaker's job and can come later (Mathis)
