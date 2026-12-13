@@ -132,9 +132,9 @@ below were written first and seen failing, except where noted. Full run after th
    if its copy succeeded. Replayed by hand from an empty project: 5 accounts restored both ways, `/health` ok, the copy
    set aside starts and holds its 5 accounts. Not replayed: `rclone config`, a real storage, the DNS.
 3. Fixed. Caddy's log keeps the path of the requests it fails, without query or headers (`Referer` repeats the link).
-   Check: api stopped, `GET /auth/open?token=SECRETX` with that `Referer`: the 502 is logged, `SECRETX` is not. The
-   filter names only `request>uri` and `request>headers`, so certificate messages should be untouched: **not proven**,
-   that replay did not finish (Docker frozen while the Mac slept).
+   Check: api stopped, `GET /auth/open?token=SECRETX` with that `Referer`: the 502 is logged, `SECRETX` is not. Also
+   replayed with an api that cuts the connection mid-request (same result), and with a certificate issuer that does not
+   answer: « could not get certificate from issuer » and its cause are logged in full.
 4. Fixed. The remote cleanup lists the top level only and deletes by exact name. Check: « an old dump in a subfolder there
    stays ». Same commands checked with rclone 1.60.1, Debian's version.
 5. Fixed in the runbook: « Update » ends with `docker compose up -d --force-recreate --no-deps --wait caddy`. Nothing
