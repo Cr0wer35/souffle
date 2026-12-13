@@ -36,12 +36,12 @@ public enum ApplyCancelRule {
     }
 
     /// Le Tab avalé n'est rendu que si Cmd+V n'est pas parti : après le collage, il s'insérerait derrière la
-    /// correction. Une annulation après le collage ne rend donc rien. Refusée, la correction est à coller soi-même : un Tab
+    /// correction. Ni si les mots sont peut-être encore sélectionnés : il les remplacerait. Refusée, la correction est à coller soi-même : un Tab
     /// rendu sortirait du champ.
     public static func replaysSwallowedTab(after outcome: LiveCorrectionMachine.ApplyOutcome) -> Bool {
         switch outcome {
         case .stale, .cancelled: true
-        case .applied, .cancelledAfterPaste, .refused: false
+        case .applied, .cancelledWithoutTab, .refused: false
         }
     }
 
@@ -110,22 +110,20 @@ public enum ApplyCancelRule {
         return .leave(.edited)
     }
 
-    /// Assez de lettres pour reconnaître les mots à remplacer une fois sélectionnés.
-    private static let recognisableLength = 8
-
-    /// Une page web peut compter ses positions sans les sauts de ligne de son texte : après une ligne, un mot court
-    /// (« a ») ne se vise pas, la même lettre pourrait être ailleurs. Rien n'est alors sélectionné.
-    public static func canAim(at original: String, in line: TextBlock, of field: FieldSnapshot, isWeb: Bool) -> Bool {
-        guard isWeb, original.utf16.count < recognisableLength else { return true }
-        let before = (field.text as NSString).substring(to: line.utf16Range.lowerBound - field.textStartUTF16)
-        return !field.isClippedBefore && !before.contains(where: \.isNewline)
+    /// Une page web peut compter ses positions sans les sauts de ligne de son texte : après une première ligne, elles
+    /// peuvent désigner d'autres mots, que la touche suivante effacerait. On ne sélectionne donc que sur la première
+    /// ligne, sans image (U+FFFC). `isWeb` nil : l'app n'a pas répondu, on ne sélectionne rien.
+    public static func canAim(in line: TextBlock, of field: FieldSnapshot, isWeb: Bool?) -> Bool {
+        guard let isWeb else { return false }
+        return !isWeb || (line.utf16Range.lowerBound == 0 && !line.text.contains("\u{FFFC}"))
     }
 
     /// La sélection demandée est-elle en place ? Sinon on attend encore : un navigateur la pose en retard, et son texte
-    /// peut suivre ses positions. Une app native compte comme son texte, déjà vérifié : les positions suffisent.
+    /// peut suivre ses positions. Une app native peut ne pas donner le texte sélectionné : ses positions suffisent.
     public static func selectionIsPlaced(wanted: Range<Int>, original: String, selection: Range<Int>?,
                                          selectedText: String?, isWeb: Bool) -> Bool {
         guard selection == wanted else { return false }
-        return !isWeb || wanted.isEmpty || selectedText == original
+        if wanted.isEmpty || selectedText == original { return true }
+        return !isWeb && selectedText?.isEmpty ?? true
     }
 }

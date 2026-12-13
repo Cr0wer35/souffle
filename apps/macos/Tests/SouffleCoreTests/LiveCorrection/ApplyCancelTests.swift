@@ -109,25 +109,30 @@ struct ApplyCancelTests {
         #expect(!isPlaced(17..<22, "nvoi ", isWeb: true))
         #expect(!isPlaced(17..<22, nil, isWeb: true))
         #expect(!isPlaced(40..<40, "", isWeb: true))
-        // Une app native compte comme son texte, déjà vérifié : un texte sélectionné absent ne la bloque pas.
+        // Une app native compte comme son texte, déjà vérifié : un texte sélectionné absent ne la bloque pas, un autre si.
         #expect(isPlaced(17..<22, nil, isWeb: false))
+        #expect(isPlaced(17..<22, "", isWeb: false))
+        #expect(!isPlaced(17..<22, "nvoi ", isWeb: false))
         #expect(!isPlaced(40..<40, nil, isWeb: false))
     }
 
-    @Test("In a web page, a short word after an earlier line is not aimed at: the same letter could be elsewhere")
+    /// Sélectionner pour voir n'est pas possible : la touche suivante effacerait les mauvais mots (relecture du 2026-12-13).
+    @Test("In a web page, only the first line is aimed at; no answer is never taken for a native field")
     func canAim() {
-        func canAim(_ original: String, _ value: String, line: String, isWeb: Bool = true) -> Bool {
-            let start = (value as NSString).range(of: line).location
-            let field = FieldSnapshot(bundleID: nil, fieldID: 1, value: value, cursorUTF16: (value as NSString).length, window: 2_000)
-            return ApplyCancelRule.canAim(at: original, in: TextBlock(text: line, utf16Range: start..<(start + line.utf16.count)),
-                                          of: field, isWeb: isWeb)
+        func canAim(after before: String, line: String = "je pense que les envoi sont parti", isWeb: Bool?) -> Bool {
+            let value = before + line
+            let start = before.utf16.count
+            let field = FieldSnapshot(bundleID: nil, fieldID: 1, value: value, cursorUTF16: value.utf16.count, window: 2_000)
+            return ApplyCancelRule.canAim(in: TextBlock(text: line, utf16Range: start..<value.utf16.count), of: field, isWeb: isWeb)
         }
-        let line = "je vais a la plage"
-        #expect(canAim("a", line, line: line))
-        #expect(!canAim("a", "Bonjour,\n" + line, line: line))
-        #expect(canAim("vais a la", "Bonjour,\n" + line, line: line))
-        #expect(canAim("a", "Bonjour,\n" + line, line: line, isWeb: false))
-        #expect(!canAim("a", String(repeating: "b", count: 3_000) + "\n" + line, line: line))
+        #expect(canAim(after: "", isWeb: true))
+        #expect(!canAim(after: "Bonjour,\n", isWeb: true))
+        #expect(!canAim(after: "Bonjour,\r\n", isWeb: true))
+        #expect(!canAim(after: String(repeating: "b", count: 3_000) + "\n", isWeb: true))
+        #expect(canAim(after: "Bonjour,\n", isWeb: false))
+        #expect(!canAim(after: "", isWeb: nil))
+        // Une image dans la ligne décale elle aussi les positions.
+        #expect(!canAim(after: "", line: "voici \u{FFFC} les envoi", isWeb: true))
     }
 
     @Test("One timestamp for the last key: typing waits on it, and the pause is measured from it")
@@ -155,7 +160,7 @@ struct ApplyCancelTests {
         #expect(!ApplyCancelRule.replaysSwallowedTab(after: .refused))
         #expect(ApplyCancelRule.replaysSwallowedTab(after: .cancelled))
         #expect(!ApplyCancelRule.replaysSwallowedTab(after: .applied))
-        #expect(!ApplyCancelRule.replaysSwallowedTab(after: .cancelledAfterPaste))
+        #expect(!ApplyCancelRule.replaysSwallowedTab(after: .cancelledWithoutTab))
     }
 
     @Test("applying × cancelled after the paste (focus left while the cursor was restored) → nothing is replayed")
@@ -163,6 +168,6 @@ struct ApplyCancelTests {
         var machine = Machine()
         let token = LiveCorrectionMachineTests.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
-        #expect(machine.applyFinished(token: token, outcome: .cancelledAfterPaste, at: 3).isEmpty)
+        #expect(machine.applyFinished(token: token, outcome: .cancelledWithoutTab, at: 3).isEmpty)
     }
 }

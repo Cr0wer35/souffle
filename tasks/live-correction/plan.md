@@ -108,8 +108,11 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   so the same offsets can be other words. Done here, for safety only: in a web
   page nothing is pasted unless the very words are selected, and a late selection is waited for up to 250 ms. First tried
   as the whole line selected and checked before the words (049e43b): a key typed right after Tab replaced the whole line
-  (review "display and paste check"). Never select more than the words to replace. A short word after an earlier line
-  cannot be recognised once selected, so it is copied, Safari and Mail included. To do, in its own
+  (review "display and paste check"). Then the words alone were
+  selected and recognised by their text (bd79e5d): with wrong offsets, other words stayed selected for 250 ms and the next
+  key erased them (review "paste check, fix"). Third time on the same point, so no more selecting to find out: in a web
+  page only the first line is selected, where the offsets cannot drift; on any later line the corrected text is copied,
+  Safari and Mail included. No answer from the app counts as « do not select ». To do, in its own
   chantier: read, place and select web fields through their text runs (`AXStaticText`), which also fixes the line found
   from the cursor after earlier lines.
 - 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
@@ -169,7 +172,7 @@ disagree):
 - `enum ApplyOutcome { applied, stale, refused, cancelled }`.
 - Debounce: `idle` after the last keystroke → `readField`. New words are counted at `fieldRead`, against the last read of the same field (`bundleID` + `fieldID`): a request needs at least `minNewWords` new words or a sentence end just before the cursor. A field never read before counts from zero; after `resume` (dictation) the next read is a baseline only, so a dictation alone never triggers a request; a paragraph typed into afterwards is sent whole, dictation included (review of 2026-12-12; Confidentialité says so).
 - Rules it owns: one request in flight, cancelled by a keystroke; a reply for an old token is dropped; a request older than `requestTimeout` is cancelled; cursor at 0 in a non-empty field is an unreliable read (Electron) and skipped; nothing shown when `!shouldCorrect`, diff empty or `isRewrite`; a line refused (Esc) or typed past is remembered (bounded set of its text) and not requested again until its text changes; `arm` refreshed on `tick` while showing; the card is hidden after `cardLifetime`.
-- Accept and its races: a keystroke, a plain Tab that reached the app or Escape during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale` or `refused`, → `replayAcceptKey` only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
+- Accept and its races: a keystroke, a plain Tab that reached the app or Escape during `applying` → `cancelApply` (nothing pasted) and the swallowed Tab is dropped, because the key typed after it is already in the field; `refused` → `copyFallback(corrected block)`; a swallowed Tab with nothing valid to apply, or ending `stale`, → `replayAcceptKey` (`refused` drops it since 2026-12-13: the copy is to be pasted there) only if no keystroke was seen after `swallowedAt`, otherwise dropped. A keystroke right after `applied` is ordinary typing.
 - `var needsTick: Bool`.
 - Tests as a transition table, one test per row (as `FnStateMachineTests`), including: "Tab then a letter within 100 ms", "a keystroke right after an accept", "reply for an old token", "dictation in the middle of a request", "window not starting at 0".
 

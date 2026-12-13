@@ -35,8 +35,9 @@ public struct LiveCorrectionMachine: Sendable {
         case applied, stale, refused
         /// Annulée avant Cmd+V : rien n'a été collé.
         case cancelled
-        /// Cmd+V est parti, puis le focus a quitté le champ avant que le curseur ne revienne.
-        case cancelledAfterPaste
+        /// Le Tab avalé ne doit pas être rendu : Cmd+V est parti puis le focus a quitté le champ, ou les mots à remplacer
+        /// sont peut-être encore sélectionnés.
+        case cancelledWithoutTab
     }
 
     public enum Action: Equatable, Sendable {
@@ -328,7 +329,7 @@ public struct LiveCorrectionMachine: Sendable {
         case .refused:
             settle(suggestion.block.text)
             return [.copyFallback(suggestion.corrected)] + replay
-        case .stale, .cancelled, .cancelledAfterPaste:
+        case .stale, .cancelled, .cancelledWithoutTab:
             return replay
         }
     }
@@ -393,7 +394,7 @@ public struct LiveCorrectionMachine: Sendable {
             // Personne n'a rien demandé : rien ne part dans le presse-papier.
             settle(alone.block.text)
             return []
-        case .stale, .cancelled, .cancelledAfterPaste:
+        case .stale, .cancelled, .cancelledWithoutTab:
             return []
         }
     }

@@ -285,10 +285,11 @@ struct EditableField: @unchecked Sendable {
         FocusedTextReader.stringAttribute(element, kAXSelectedTextAttribute)
     }
 
-    /// Une zone de texte d'une page web : ses positions peuvent ne pas être celles de son texte.
-    func isWebContent() -> Bool {
+    /// Une zone de texte d'une page web : ses positions peuvent ne pas être celles de son texte. nil : l'app ne
+    /// répond pas.
+    func isWebContent() -> Bool? {
         var names: CFArray?
-        guard AXUIElementCopyAttributeNames(element, &names) == .success, let names = names as? [String] else { return false }
+        guard AXUIElementCopyAttributeNames(element, &names) == .success, let names = names as? [String] else { return nil }
         return names.contains("AXDOMClassList")
     }
 

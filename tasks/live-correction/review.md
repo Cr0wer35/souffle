@@ -393,3 +393,66 @@ The two majors of the last review are closed, and checking the words before past
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-13 (paste check, fix)
+
+Reviewer: s-reviewer (did not write the code). Scope: `049e43b..bd79e5d`. No test suite run. The real `CorrectionInserter`, `ApplyCancelRule` and `CorrectionDiff` were compiled against a fake app (selection landing late, slow or unanswered calls, page offsets without the line breaks) and replayed on `eafcbde`, `049e43b` and `bd79e5d`.
+
+The two criticals of the last review are closed where the page's offsets are right. Where they are wrong (a Chromium contenteditable after an earlier line, the case found live), the wrong words now stay selected for the whole 250 ms, and one unanswered call removes the check of the words.
+
+### FINDINGS
+
+- [critical] `apps/macos/Sources/Souffle/LiveCorrection/CorrectionInserter.swift:150-158` — in a web field whose offsets do not count the earlier line breaks, other words are selected at once, and the wait keeps them selected for the full 250 ms: typing on after Tab erases them.
+  Failure scenario: "Bonjour,⏎Merci…⏎je pense que les envoi sont parti hier", Tab, then " ok" typed from 60, 150 or 250 ms. Result: "je pense que les en okier". The edit runs from the first to the last change (`CorrectionDiff.covering`), so it can be most of the line: "je suis aller voir le client hier matin et il etait content" + "x" at 100 ms gives "je suis alxontent" (44 characters lost). With `eafcbde`, the same keys from 60 ms lose nothing; with `049e43b`, nothing from 100 ms.
+  Checked in: `select`, `releaseSelection`, `selectionIsPlaced`, `canAim`, `CorrectionDiff.covering`; replayed on the three commits.
+  Direction: do not select to find out. Read the words at those offsets first (`AXStringForRange`, to be tried live in Chrome and Safari) and select only if they match. Failing that, in web content after an earlier line break, do not aim at all, or give up as soon as the right offsets hold a non-nil other text on two readings in a row.
+
+- [critical] `apps/macos/Sources/Souffle/Dictation/Context/FocusedTextContext.swift:291` with `CorrectionInserter.swift:30,154` and `ApplyCancelRule.swift:127-131` — `isWebContent()` answers `false` when the app does not answer in time, and "not web" now means offsets alone: the text check and `canAim` are both skipped, and the correction is pasted over other words.
+  Failure scenario: same page, that single call unanswered (0.25 s timeout), the others answered: "je pense que les enenvois sont partisier", outcome `applied`. Short word: "je vais a la plage" becomes "je vais a àa plage". `eafcbde` and `049e43b` both refuse here.
+  Checked in: `isWebContent`, `apply`, `select`; replayed on the three commits.
+  Direction: an unanswered call is not "native": return `Bool?` and refuse on nil. Also read the selected text in native fields, and refuse a non-nil text that differs (nil stays accepted).
+
+- [major] `CorrectionInserter.swift:57-60,126-128` — focus unanswered after the selection: `cancelled`, the words stay selected (`releaseSelection` gives up on an unknown focus), and with no key typed the machine gives the swallowed Tab back onto them.
+  Failure scenario: the app stops answering the focus request after the selection. Replayed: `cancelled`, "envoi sont parti" still selected. `LiveCorrectionMachine.swift:321` then returns `replayAcceptKey`: in a field where Tab inserts a tab, it replaces the words. It needs two focus requests in a row unanswered. Older than this diff.
+  Checked in: `focusMovedAway`, `focus`, `releaseSelection`, `applyFinished`, `replay`, `AcceptKeyTap.replayTab`. The Tab itself was not replayed.
+  Direction: on `.unknown`, poll again as `restoreCursor` does; give the Tab back only when the selection is known to be undone.
+
+- [major] `apps/macos/Sources/SouffleCore/LiveCorrection/ApplyCancelRule.swift:118-122` — Safari and Mail lose the correction of a short word after a first line, even when their offsets are right.
+  Failure scenario: "Bonjour,⏎je vais a la plage" with right offsets: `refused` in 5 ms, the line is copied. "a", "et", "sa", "ses" are the usual French corrections, and a mail starts with "Bonjour,". The live matrix of the plan (Mail, Safari textarea: a typo is corrected in place) can no longer pass for them.
+  Checked in: `canAim`; replayed. The plan states it (`plan.md:111-112`), but the request does not list it among Mathis's decisions.
+  Direction: the same read before selecting removes the need for this rule. Otherwise Mathis decides.
+
+- [minor] `CorrectionInserter.swift:45-47` — a selection that lands after the budget, when a key was typed during the wait, is never undone.
+  Failure scenario: lands at 400 ms, "x" at 100 ms, "y" at 600 ms: "je pense que les y hierx". With no key typed during the wait, the cursor is put back behind it, but a key between the two (500 ms) also replaces the words. Needs an app more than 250 ms late.
+  Checked in: replayed.
+  Direction: the comment at line 140 should say "within the budget".
+
+- [minor] `tasks/live-correction/plan.md:450` — still says a swallowed Tab ending `refused` goes to `replayAcceptKey`; the code and the test now drop it.
+
+### CHECKED, NO DEFECT
+
+- First line of a web page, selection landing at 30 ms: no key, applied in 60 ms; keys from 30 ms, cancelled, nothing lost; key at 20 ms with the selection at 100 ms, undone, nothing lost. A key typed after the selection lands and before ⌘V still replaces the selected words ("les x hier"): bounded by the page's delay, as in any select-then-paste.
+- 400 ms, no key: refused in 281 ms, cursor back. 50 ms per call: applied in 589 ms; never landing, refused in 675 ms (2709 ms before). Three nil texts in web: waited for, applied.
+- Native: applied in 24 ms; `AXSelectedText` missing, applied; key at 5 ms, cancelled, nothing lost.
+- `canAim`: `\r\n`, `\r`, U+2028, vertical tab, a line of emoji and a line holding an image all count as an earlier line; a window edge inside an emoji or exactly at the line refuses; an insertion follows the same rule as a short word.
+- Right click: global monitor only, so the card stays and its menu can open. The last review's test had shown the local monitor was the cause.
+- Underlines: two missed readings in a row are needed, and a good one resets the count.
+- Machine: typing on hides, disarms and settles the line without `.ignored`; Esc alone returns it, only for a suggestion seen on screen. The edited tests follow Mathis's decision. The Tab is dropped on `refused`, which always comes with the copy.
+
+### UNVERIFIED
+
+- Nothing was run in a real browser: the shifted offsets come from the live finding recorded in the plan; the delays are the fake app's.
+- Whether `AXStringForRange` uses the same offsets as `AXSelectedTextRange` in Chrome and Safari: to be tried before building on it.
+- Whether every browser (Firefox) lists `AXDOMClassList`; one that does not is treated as native, on offsets alone.
+- An inline image before a short word on the first line: `canAim` accepts it; whether the page counts the image the same way in both attributes is unknown.
+- Duplicates: `socle-quality` has no `quality` section for this repo; checked by reading.
+- No list of weakened tests was given; the edited tests were read in the diff.
+
+### ALREADY SEEN
+
+- `trap-keys-after-paste`: third time that a key typed while the words are selected replaces them.
+- Letters typed while the cursor is being put back can be split ("hieokr", keys from 60 ms): already reported, unchanged.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
