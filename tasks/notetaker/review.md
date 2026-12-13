@@ -222,3 +222,125 @@ red on the old code with the stricter bench, unless said otherwise.
 
 Found on the way by the stricter bench: the Mac's sound also receives the dated words without speakers, 0.1 s before those
 that are written; taken as proof, they closed the session too early.
+
+## Review of 2026-12-13 (rework, 36fd92e..HEAD)
+
+Reviewer: s:reviewer (Opus), fresh context. HEAD was be41a5d. Replayed with a private copy of the bench: loopback only, the
+app's own files and real delays. Only the fake server was made adjustable (time before the dated words, rhythm of the commits and
+partial texts, delay of the pongs, slow uplink) and scenarios were added. Paths are relative to `apps/macos/Sources/`. App not
+launched, ElevenLabs not called, no code edited, the two runs in progress left alone.
+
+The design is right: one position, proved, kept across connections. Three of its proofs are not proofs (1, 2, 4).
+
+### FINDINGS
+
+1. **[critical] `SouffleCore/Notetaker/SettledPosition.swift:70` (`hasLastWords`), used in
+   `Souffle/Meetings/Transcription/ScribeLiveSession.swift:181`: words said just before a stop or a pause are still lost without a
+   gap.** Dated words that arrive after all the audio was received are taken for the last ones. They may belong to an
+   earlier commit. `apply` also clears `isSpeaking` (`:56`), even if a partial text of the next sentence came before them.
+   If the connection falls then, the stream says `.ended` and no gap is written.
+   - Scenario A: stop while the previous sentence is being dated, connection cut 0.5 s later. Replayed (dated words after
+     0.9 s, stop at ten different moments): 1 run of 10 fails, 1 s lost on both sides, 0 gaps.
+   - Scenario B: network away 3 s, stop during it, the 19 s kept are resent, the server dates them sentence by sentence, the
+     connection falls 2 to 4 s later. Replayed: 4 runs of 7 fail, w30 to w37 (4.5 s) lost, 0 gaps, « Réunion enregistrée ».
+   - `cut-after-stop` passes because it cuts 0.1 s after a stop placed at one moment only. The test `lastWords` only plays
+     the partial text after the dated words, not before.
+   - Way out: after the end of the audio, only `isSettled` means complete. Otherwise reopen, at the cost of one token.
+
+2. **[major] `SettledPosition.swift:41`: the silence of a dead network counts as silence in the room.** The 4 quiet seconds run
+   while nothing can arrive. A live network is only declared silent after 9 s.
+   - Scenario: the network goes silent just after someone starts a sentence, for longer than the 20 s kept. Replayed (45 s,
+     38 moments, partial text after 0.5 s): 2 runs of 38 lose w23 and w24 (1 s) on the Mac's sound without a trace; the gap
+     starts at 12.1 s instead of 11.0 s.
+   - Way out: stop the 4 s at the server's last sign of life (pong or message).
+
+3. **[major] `Souffle/Meetings/MeetingRecorder.swift:177` with `SouffleCore/Notetaker/TranscriptAssembler.swift:172`: a capture that
+   is down when the meeting stops, pauses or starts leaves no gap.** A gap is only written when a later chunk arrives
+   (`AudioTimeline`). At the end of a span, the stream says `.ended` for the audio it had; nothing compares that audio with the
+   end of the span. At the start, the first `settled` jumps over the delay, whatever its length.
+   - Scenario: AirPods removed, then « Arrêter ». Replayed: captures down for the last 3 s, then 6 s: 0 gaps. Captures that
+     start 6 s late: 0 gaps.
+   - Existed before this change, but contradicts the promise. The bench cannot see it: sound that is not captured is not
+     counted as said.
+   - Way out: at the end of a span, a gap from the end of the audio received to the end of the span, past the usual 1 s; at
+     the start, the same past 2 s.
+
+4. **[major] `SettledPosition.swift:41-45`: an ordinary stop now takes 5 to 10 s, and can end on a false gap.** The quiet 4 s run
+   once for the passage already waiting, then again for the rest, and any dated text restarts them. Before, it was 4 s.
+   The bench always speaks up to the stop, so it only sees the fast case.
+   - Scenario: everybody is silent for 0.5 to 5 s, then « Arrêter ». Replayed: 5.5 to 8.7 s with dated words after 0.4 s; 6.3 to
+     9.5 s after 1.2 s; after 2 s, two runs of four reach the 10 s budget and write a gap (0.7 and 1.7 s) where nothing was lost.
+   - Quitting in silence always writes one: 1 s and 3 s of silence replayed, gaps of 1.1 and 3.0 s.
+   - After a quick pause and resume on a daily plan, the old socket keeps the token longer than `releaseLimit` (6 s): a healthy
+     recording shows « Reconnexion » for 1 s (replayed, `resume` 0.5 s after the pause).
+   - Way out: once all the audio is received, one single wait of 4 s since the last text, for everything up to the end.
+
+5. **[major] `ScribeLiveSession.swift:194-196`: a stop can pass a healthy network for a dead one.** Live pings are 3 s apart. At
+   the stop, the limit drops at once from 9 s to 3 s, counted from the last answer, which may be just over 3 s old.
+   - Scenario: one side has said nothing for a while, then stop or pause. Replayed (pongs after 100 ms, 63 moments 50 ms
+     apart): 5 sessions reopened for nothing, all closed in 10 s, 3 with a false gap of about 2.3 s.
+   - Way out: after the stop, count the 3 s from the first ping sent since.
+
+6. **[minor] `SettledPosition.swift:51` and `:61`: a partial text that is taken back blocks the position.** An empty partial does not
+   clear `isSpeaking`. Computed with the real type: « hum » at 20 s, taken back at 21 s, then 30 minutes of silence: settled stays
+   at 10 s, so the next cut or the stop writes a 30-minute gap where nothing was lost. Depends on ElevenLabs sending no
+   commit in that case: not verified. A major if it does.
+
+7. **[minor] `SouffleCore/API/TranscriptionTokens.swift:80`: a dictation can be refused for the day when the day is not used up.** « Son
+   jeton d'avant ne retenait que dix minutes » is all that is left once less than 10 of the 60 minutes remain.
+   - Scenario: 5 minutes left, a second dictation starts while the first gets its last words. Replayed with the real actor and
+     the server's rule: `dailyLimitReached` at once; asked again 1.5 s later: served, 295 s left. It waited before.
+   - Way out: refuse at once only when no dictation socket is still open.
+
+8. **[minor] `TranscriptionTokens.swift:57`: the place in line is lost as soon as a token is granted.** A stream cut just after a pause,
+   and resumed within its 1 s wait, goes behind the new one, which holds the day's token.
+   - Replayed (resume 0.2 and 0.6 s after the cut): the last words wait for the end of the meeting, which takes 9.9 s to close.
+     Read: after 10 minutes of recording they are given up, and become a gap. So answer 3 (« keeps its place ») holds only before the
+     first token.
+
+9. **[minor] `ScribeLiveSession.swift:127`: a connection that falls every 11 or 12 s resets the pace each time.** Replayed, cut every
+   11.5 s for 150 s: 30 tokens. At that rate the 300 of the day, dictation included, last 25 minutes.
+
+10. **[minor] `TranscriptAssembler.swift:147-148`: what a span lost before a pause is only written as a gap at the end of the meeting.** A crash in
+    between leaves no trace of it: `markInterruptedRecordings` adds no gap. Read.
+
+11. **[minor] Comments and plan that no longer match.** `TranscriptionTokens.swift:17` (« il laisse 4 s aux derniers mots ») and
+    `ScribeLiveSession.swift:211` (« quatre secondes plus tard »): see finding 4. `plan.md:46` (6 s, now 12), `:48` (the
+    limit of a quick resume), `:137` (`connectionLost(atMs:)`).
+
+### The promise
+
+| Promise | Holds? |
+|---|---|
+| Nothing lost without a gap | No: findings 1, 2, 3 (and 10 after a crash) |
+| A gap never covers written words | Yes in every run |
+| A gap never covers minutes where nothing was lost | Seconds, often: 4 and 5. Minutes: only if finding 6 is confirmed live |
+| One stream never stops a healthy meeting | Yes once its audio is over. A live stream refused for 30 s, or down for 10 minutes, still stops it, as planned |
+| Tokens are not burnt | Yes in a long outage (52 for 9 minutes in your run); finding 9 otherwise |
+| Dictation unchanged | Yes for the socket (read); finding 7 for the tokens |
+
+The 12 findings of the previous review: closed, except 1 (here 1) and 12 (here 7). 3 and 11 are closed; 8 is closed for what it
+listed, and the bench still lacks silence before a stop, varied moments, captures that are down, and slower dated words.
+
+Nothing found on: an uplink slowed to 1.4, 1.7 and 2.3 times real time (replayed, 150 s, nothing lost); at 1.1 and 1.2 times, no reopening loop, and what
+is late at the stop is a gap (18.5 and 33.5 s). Also read without finding: sleep and wake (silence is seen before anything is
+settled), a cancelled token request, words doubled after a resend, voices around a pause, outputs of a cancelled reader.
+
+### ALREADY SEEN
+- Finding 1: « a normal end is trusted », third form. Finding 8: the token that holds the day.
+
+### UNVERIFIED
+- Real ElevenLabs: pongs, time before the dated words, a partial text within 4 s, an answer to the final commit. If
+  `diarized_transcript` came without words for a text that was committed, that text would be lost without a gap (computed).
+- Swift 6.3: not installed here (6.4 is). Nothing suspicious was found by reading; only the CI can tell.
+- Finding 3 with real AirPods: how long the capture really stays down.
+- The soak and the long outages in progress: not waited for. 8 hours of sleep, a full 3 h meeting: not played.
+- Duplicates by tool: not run. By hand: none found.
+
+Tests run: `./scripts/test.sh --filter 'SettledPosition|TranscriptAssembler|TranscriptionTokens|PongHabit|RetryPace'`, 61 tests, green. The tests that
+were removed or changed go with behaviours the plan states; none was loosened.
+
+MAX SEVERITY: critical
+CONFIDENCE: 0.93
+VERDICT: ship: no
+Ship allowed: no
