@@ -1,0 +1,44 @@
+## Souffle, all together: live correction, meeting notes, accounts without API keys, sound cut while dictating, one interface
+
+Replaces #30, #32 and #33. **Merge after the live round** (`tasks/complet/tests.md`); 5.6 decides for the meetings.
+
+### Context
+Four workstreams lived on four branches that touched the same files. They are brought together here, reviewed, and made
+to look like one app, so that one build is tested once and merged once.
+
+### Changes
+- **macos, live correction**: what is typed in any app is read again after a pause and corrected with Tab. Three modes
+  (Sur demande, Discrète by default, Suggestion), a choice per app, words to leave alone. A chat line keeps its tone: no capital
+  nor full stop added. Off by default.
+- **macos, meetings**: both sides of a call transcribed live, a French compte rendu at the end. The recording survives a
+  network cut, a frozen connection, a pause offline, a crash and a quit: what is missing shows as a gap. Off by default,
+  marked « expérimental » until a real call has passed.
+- **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
+- **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé.
+- **macos, interface**: Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
+  typography held by a test.
+- **server** (new, Rust and PostgreSQL): accounts, single-use tokens for the transcription, relay to Anthropic, daily limits,
+  statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
+
+### Tests
+- Run: `apps/macos/scripts/test.sh` → 0, 646 tests; `swift build --build-system native -c release` → 0;
+  `cargo test` → 0, 90 tests against PostgreSQL.
+- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 15 scenarios of cuts → all pass; one hour
+  with random cuts → running, result to come here.
+- Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 155/162 after; damaged lines 15/54 before,
+  1/162 after.
+- Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/server/review.md`,
+  `tasks/server/review-deploy.md`.
+- Not run: a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
+  round.
+
+### Rollout
+Nothing special on the Mac: live correction and meetings stay off until they are turned on, and the account only shows
+when a server address is set. The migrations of `souffle.db` only add tables and columns. The server follows its own guide.
+
+### Rollback
+Turn the feature off in Réglages, or revert the merge. Tables added to `souffle.db` stay, unused.
+
+### Related merge requests
+#30, #32 and #33, closed when this one is merged. `web-fields` (correction in Slack and other web apps), billing,
+European models and Windows are plans, not code.
