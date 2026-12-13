@@ -91,7 +91,7 @@ struct ActivityCalendarCard: View {
 
     private var legend: some View {
         HStack(spacing: 4) {
-            Text("Mots par jour :  moins").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
+            Text("Mots par jour\u{00A0}:  moins").font(AppFont.font(11)).foregroundStyle(Theme.secondaryText)
             ForEach(0..<Self.shades.count, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 3).fill(Self.shades[level])
                     .overlay(RoundedRectangle(cornerRadius: 3).stroke(level == 0 ? Theme.border : .clear, lineWidth: 0.5))

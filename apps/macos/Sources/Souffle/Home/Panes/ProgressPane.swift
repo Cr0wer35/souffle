@@ -111,7 +111,7 @@ private struct StreakCard: View {
             Text(current > 1 ? "\(shown ? current : 0) jours d’affilée" : current == 1 ? "1 jour" : "Pas encore de série")
                 .headline(26)
                 .contentTransition(.numericText()).animation(Motion.count, value: shown)
-            Text(longest > current ? "Record : \(longest) jours. Une dictée par jour suffit." : "C’est votre record. Une dictée par jour suffit.")
+            Text(longest > current ? "Record\u{00A0}: \(longest) jours. Une dictée par jour suffit." : "C’est votre record. Une dictée par jour suffit.")
                 .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
         }
         .padding(20)

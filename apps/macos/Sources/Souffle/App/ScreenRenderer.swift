@@ -243,6 +243,7 @@ enum ScreenRenderer {
             records[index].notesFailure = nil
             let recording = MeetingsModel.preview(records)
             recording.recordingIDs = [pending]
+            recording.canStopRecording = true
             recording.open(pending)
             try render(recording, "home-meeting-recording")
         }

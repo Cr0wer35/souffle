@@ -23,14 +23,14 @@ struct AccessibilityStep: View {
                             .buttonStyle(PrimaryButtonStyle())
                         if model.showAccessibilityRepair {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("Souffle est activé mais macOS ne l’applique pas encore ?")
+                                Text("Souffle est activé mais macOS ne l’applique pas encore\u{00A0}?")
                                     .font(AppFont.font(13, .semibold))
                                 Button("Réparer l’autorisation", action: model.repairAccessibility)
                                     .buttonStyle(PrimaryButtonStyle(accent: true))
                             }
                             .transition(.move(edge: .top).combined(with: .opacity))
                         }
-                        Text("Souffle n’apparaît pas dans la liste ? Glissez-le dedans :")
+                        Text("Souffle n’apparaît pas dans la liste\u{00A0}? Glissez-le dedans\u{00A0}:")
                             .font(AppFont.font(13))
                             .foregroundStyle(Theme.secondaryText)
                         DraggableAppChip()

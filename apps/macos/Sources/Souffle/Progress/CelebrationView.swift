@@ -49,9 +49,9 @@ extension ProgressStore.Celebration {
 
     var detail: String {
         switch self {
-        case .achievement(let achievement): "Nouveau badge : \(achievement.detail.lowercasedFirst)."
+        case .achievement(let achievement): "Nouveau badge\u{00A0}: \(achievement.detail.lowercasedFirst)."
         case .goal: "\(DailyGoal.defaultTarget) mots dictés aujourd’hui. La série continue."
-        case .level: "Vous montez d’un niveau. Continuez à dicter !"
+        case .level: "Vous montez d’un niveau. Continuez à dicter\u{00A0}!"
         }
     }
 }

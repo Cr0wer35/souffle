@@ -85,7 +85,7 @@ struct RecordingTabView: View {
             Text("La réunion n’a pas pu être enregistrée").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(MeetingColors.amber)
         case .stopped(let reason):
-            Text("Enregistrement arrêté : \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
+            Text("Enregistrement arrêté\u{00A0}: \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(MeetingColors.amber)
         case .offer, .notesReady:
             EmptyView() // une carte, montrée à la place de la languette

@@ -48,7 +48,7 @@ public struct SpeakerTurn: Equatable, Sendable {
     /// reconnue.
     public var label: String {
         if source == .microphone { return "Moi" }
-        return speakerIndex.map { "Voix \($0 + 2)" } ?? "Voix ?"
+        return speakerIndex.map { "Voix \($0 + 2)" } ?? "Voix\u{00A0}?"
     }
 
     /// Le nom donné à cette voix pour la réunion, sinon `label`.

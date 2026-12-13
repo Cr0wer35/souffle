@@ -77,9 +77,9 @@ struct PaletteView: View {
     private var nothingFound: some View {
         VStack(spacing: 10) {
             AnimationView(animation: .mascotSleepy).frame(width: 36, height: 50)
-            Text("Rien pour « \(model.query) »").font(AppFont.display(18)).foregroundStyle(Theme.ink)
+            Text("Rien pour «\u{00A0}\(model.query)\u{00A0}»").font(AppFont.display(18)).foregroundStyle(Theme.ink)
                 .lineLimit(1)
-            Text("Essayez un seul mot, ou le début d’un mot : « fact » trouve « facture ».")
+            Text("Essayez un seul mot, ou le début d’un mot\u{00A0}: «\u{00A0}fact\u{00A0}» trouve «\u{00A0}facture\u{00A0}».")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center).frame(maxWidth: 320)
         }

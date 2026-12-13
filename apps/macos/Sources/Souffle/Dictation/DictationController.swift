@@ -270,7 +270,7 @@ final class DictationController {
                 self?.onRefused?(refusal)
             }
         case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
-        case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
+        case .secureField: pill.flash(.warning("Champ protégé\u{00A0}: rien n’a été collé"), for: .seconds(2.5))
         case .failed(let error):
             pill.flash(.warning(error.localizedDescription), for: .seconds(3))
             if let refusal = SouffleAPIError(in: error) { onRefused?(refusal) }

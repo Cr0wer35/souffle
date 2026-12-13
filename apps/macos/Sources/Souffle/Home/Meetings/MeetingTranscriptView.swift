@@ -17,7 +17,7 @@ struct MeetingTranscriptView: View {
             if entries.isEmpty {
                 Text(record.segments.isEmpty
                      ? "Aucune parole transcrite."
-                     : "Aucun passage ne correspond à « \(meetings.transcriptQuery) ».")
+                     : "Aucun passage ne correspond à «\u{00A0}\(meetings.transcriptQuery)\u{00A0}».")
                     .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText).padding(.vertical, 8)
                 Spacer(minLength: 0)
             } else {

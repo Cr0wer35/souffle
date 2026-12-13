@@ -42,7 +42,7 @@ struct MeetingsSettings: View {
     private var retentionTitle: String {
         guard let pending = model.storedMeetings.pendingRetention, let days = pending.retention.days else { return "" }
         let age = days == 365 ? "d’un an" : "de \(days) jours"
-        return "Supprimer \(PrivacyPrompt.meetings(pending.count)) de plus \(age) ?"
+        return "Supprimer \(PrivacyPrompt.meetings(pending.count)) de plus \(age)\u{00A0}?"
     }
 
     private var retentionPrompt: Binding<Bool> {
@@ -57,7 +57,7 @@ struct MeetingsSettings: View {
     private var toggleDetail: String {
         if isRecording { return "Arrêtez l’enregistrement en cours pour éteindre la prise de notes." }
         return model.notetakerEnabled
-            ? "Au début d’un appel, Souffle propose de prendre des notes ; rien ne démarre sans votre clic. Vos réunions restent si vous éteignez."
+            ? "Au début d’un appel, Souffle propose de prendre des notes\u{00A0}; rien ne démarre sans votre clic. Vos réunions restent si vous éteignez."
             : "Souffle propose de prendre des notes au début d’un appel (Meet, Zoom, Teams, Slack), puis écrit un compte rendu."
     }
 
@@ -77,7 +77,7 @@ struct MeetingsSettings: View {
         switch access {
         case .notAsked: "Son du Mac"
         case .works: "Son du Mac autorisé"
-        case .looksBlocked: "Son du Mac bloqué ?"
+        case .looksBlocked: "Son du Mac bloqué\u{00A0}?"
         }
     }
 

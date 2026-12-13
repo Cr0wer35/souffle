@@ -22,12 +22,13 @@ struct MeetingsPane: View {
         let shown = model.revealedTab == .meetings
         let days = meetings.days
         return VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .bottom, spacing: 16) {
-                PaneHeader(title: "Réunions", subtitle: "Vos appels transcrits, gardés sur ce Mac.")
-                Spacer()
+            HStack(alignment: .bottom, spacing: 12) {
+                PaneHeader(title: "Réunions", subtitle: "Vos appels, gardés sur ce Mac.")
+                Spacer(minLength: 0)
                 SearchField(placeholder: "Rechercher des mots, des personnes, des décisions", text: $meetings.query,
                             resultCount: meetings.query.isEmpty ? nil : meetings.shownCount)
-                    .frame(width: 320)
+                    .frame(minWidth: 180, maxWidth: 320)
+                RecordingButton(meetings: meetings, short: true, height: 38)
             }
             .reveal(shown)
             if case .loaded(let records) = meetings.content, !records.isEmpty {
@@ -65,7 +66,7 @@ struct MeetingsPane: View {
         }
         return meetings.query.isEmpty
             ? "Aucune réunion pour ce filtre."
-            : "Aucune réunion ne correspond à « \(meetings.query) »."
+            : "Aucune réunion ne correspond à «\u{00A0}\(meetings.query)\u{00A0}»."
     }
 
     private func daySection(_ day: MeetingsModel.Day) -> some View {

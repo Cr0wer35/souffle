@@ -70,7 +70,7 @@ struct HistoryPane: View {
             ? "L’historique est désactivé. Vous pouvez le réactiver dans Confidentialité."
             : model.historyBrowser.query.isEmpty
                 ? "Aucune dictée pour l’instant. Maintenez fn dans n’importe quelle app, parlez, relâchez."
-                : "Aucune dictée ne correspond à « \(model.historyBrowser.query) »."
+                : "Aucune dictée ne correspond à «\u{00A0}\(model.historyBrowser.query)\u{00A0}»."
         Text(message).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).padding(.vertical, 12)
     }
 

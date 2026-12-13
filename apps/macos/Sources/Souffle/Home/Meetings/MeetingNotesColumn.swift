@@ -12,19 +12,19 @@ struct MeetingNotesColumn: View {
         case writing
         /// `failure` : la dernière demande a échoué, les notes d'avant restent.
         case ready(MeetingNotes, failure: String?)
-        /// `failed` : une demande a déjà échoué, le bouton dit « Régénérer ».
+        /// `failed` : une demande a déjà échoué, le bouton dit « Réessayer ».
         case unavailable(String, failed: Bool)
     }
 
     private var state: NotesState {
         if meetings.notesInProgress.contains(record.id) { return .writing }
-        let failure = record.notesFailure.map { "Notes indisponibles : \($0)." }
+        let failure = record.notesFailure.map { "Le compte rendu n’a pas pu être écrit. \($0)." }
         if let notes = record.notes { return .ready(notes, failure: failure) }
         if let failure { return .unavailable(failure, failed: true) }
         return switch record.status {
         case .recording: .unavailable("Enregistrement en cours. Le compte rendu sera écrit à la fin de l’appel.", failed: false)
         // Sans raison gardée : un échec rapporté avant que la raison ne soit écrite.
-        case .notesFailed: .unavailable("Notes indisponibles : le compte rendu n’a pas pu être écrit.", failed: true)
+        case .notesFailed: .unavailable("Le compte rendu n’a pas pu être écrit.", failed: true)
         case .transcribed, .notesReady: .unavailable("Le compte rendu n’a pas encore été écrit.", failed: false)
         case .interrupted: .unavailable("L’enregistrement a été interrompu. La transcription est gardée.", failed: false)
         }
@@ -48,7 +48,7 @@ struct MeetingNotesColumn: View {
         HStack(spacing: 14) {
             AnimationView(animation: .mascotWriting, playback: .loop).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 3) {
-                Text("Notes en cours…").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.ink)
+                Text("Compte rendu en cours d’écriture…").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.ink)
                 Text("Claude lit la transcription. Comptez jusqu’à une minute pour une heure de réunion.")
                     .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
@@ -65,7 +65,7 @@ struct MeetingNotesColumn: View {
             Text(text).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
             if MeetingDetailView.canWriteNotes(record) {
-                Button(retry ? "Régénérer" : "Écrire le compte rendu") {
+                Button(retry ? "Réessayer" : "Écrire le compte rendu") {
                     Task { await meetings.writeNotes(for: record.id) }
                 }
                 .buttonStyle(PrimaryButtonStyle(accent: true))

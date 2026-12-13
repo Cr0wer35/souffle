@@ -28,7 +28,7 @@ struct WordsSection: View {
                             .padding(.horizontal, 12).padding(.vertical, 6)
                             .background(Capsule().fill(word.count > PersonalDictionary.maxKeytermLength ? Theme.surface : Theme.lime100))
                             .help(word.count > PersonalDictionary.maxKeytermLength
-                                  ? "Plus de 20 caractères : envoyé à Claude seulement" : word)
+                                  ? "Plus de 20 caractères\u{00A0}: envoyé à Claude seulement" : word)
                             .reveal(shown, order: 2 + min(index, 12))
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }

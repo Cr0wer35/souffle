@@ -57,7 +57,7 @@ struct CorrectionSettings: View {
     /// « Ne plus corriger » au clic droit d'un mot souligné les met ici ; une croix les rend à la correction.
     @ViewBuilder private var keptWords: some View {
         if model.correctionKeptWords.isEmpty {
-            Text("Clic droit sur un mot souligné, « Ne plus corriger » : il apparaîtra ici.")
+            Text("Clic droit sur un mot souligné, «\u{00A0}Ne plus corriger\u{00A0}»\u{00A0}: il apparaîtra ici.")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         } else {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8, alignment: .leading)],

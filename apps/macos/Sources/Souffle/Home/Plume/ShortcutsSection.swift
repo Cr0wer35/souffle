@@ -52,7 +52,7 @@ private struct SnippetRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
-            Text("« \(snippet.trigger) »").font(AppFont.font(14, .semibold)).frame(width: 180, alignment: .leading)
+            Text("«\u{00A0}\(snippet.trigger)\u{00A0}»").font(AppFont.font(14, .semibold)).frame(width: 180, alignment: .leading)
             Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
             Text(snippet.expansion).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineLimit(2)
             Spacer(minLength: 8)

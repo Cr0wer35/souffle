@@ -13,14 +13,14 @@ struct CallOfferCard: View {
     let onCopyConsent: () -> Void
 
     /// Copié pour le chat de l'appel. Texte à faire relire par un juriste avant diffusion (plan, Phase 7).
-    static let consentMessage = "Je prends des notes de cet appel avec Souffle : le son est transcrit et résumé par "
+    static let consentMessage = "Je prends des notes de cet appel avec Souffle\u{00A0}: le son est transcrit et résumé par "
         + "des services en ligne, sans enregistrement audio gardé. Dites-moi si vous préférez que je m’en abstienne."
 
     var body: some View {
         VStack(spacing: 10) {
             MascotAnimation(animation: .mascotWriting, grayed: false).frame(width: 56, height: 56)
             VStack(spacing: 3) {
-                Text("Prendre des notes ?").font(AppFont.font(15, .semibold))
+                Text("Prendre des notes\u{00A0}?").font(AppFont.font(15, .semibold))
                 Text(MeetingRecord.defaultTitle(platform: platform)).font(AppFont.font(12))
                     .foregroundStyle(Color(white: 0.96, opacity: 0.7))
             }
@@ -41,6 +41,6 @@ struct CallOfferCard: View {
         }
         .edgeCard()
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("\(MeetingRecord.defaultTitle(platform: platform)) : prendre des notes ?")
+        .accessibilityLabel("\(MeetingRecord.defaultTitle(platform: platform))\u{00A0}: prendre des notes\u{00A0}?")
     }
 }

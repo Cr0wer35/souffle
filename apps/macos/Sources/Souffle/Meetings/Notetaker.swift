@@ -43,6 +43,8 @@ final class Notetaker {
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         requestNotes = { [weak self] id in Task { await self?.writeNotes(afterRecording: id) } }
 
+        meetings.startRecording = { [weak self] in self?.startRecording(platform: nil) }
+        meetings.stopRecording = { [recorder] in recorder.stop() }
         panel.follow(recorder)
         watchCalls()
         addMenuItem()
@@ -133,9 +135,11 @@ final class Notetaker {
             let capturing = recorder.status == .recording || recorder.status == .reconnecting
             statusButton?.image = capturing ? LogoImage.menuBarRecording() : LogoImage.menuBarTemplate()
             meetings.recordingIDs = recorder.meetingsInProgress
+            meetings.canStopRecording = recorder.isRecording
         } onChange: { [weak self] in
             Task { @MainActor in self?.followRecorder() }
         }
+        Task { [meetings] in await meetings.recordingChanged() }
     }
 
     private static func recordTitle(recording: Bool) -> String {

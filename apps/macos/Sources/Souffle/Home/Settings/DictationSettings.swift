@@ -52,7 +52,7 @@ struct DictationSettings: View {
             SettingDivider()
             let key = model.dictationKey.label
             SettingRow(title: "Raccourcis",
-                       detail: "\(key) maintenu : dictée. Deux appuis rapides : mains libres, un appui pour terminer. Dites « nouvelle ligne » ou « nouveau paragraphe » pour aller à la ligne.\n\(key) + ctrl : commande. Sélectionnez un texte et dites « plus court », « en anglais »… ; sans sélection, « écris une relance polie à Claire ».") {
+                       detail: "\(key) maintenu\u{00A0}: dictée. Deux appuis rapides\u{00A0}: mains libres, un appui pour terminer. Dites «\u{00A0}nouvelle ligne\u{00A0}» ou «\u{00A0}nouveau paragraphe\u{00A0}» pour aller à la ligne.\n\(key) + ctrl\u{00A0}: commande. Sélectionnez un texte et dites «\u{00A0}plus court\u{00A0}», «\u{00A0}en anglais »…\u{00A0}; sans sélection, «\u{00A0}écris une relance polie à Claire\u{00A0}».") {
                 EmptyView()
             }
         }
@@ -62,11 +62,11 @@ struct DictationSettings: View {
         SettingGroup {
             SettingToggle(title: "Mettre en forme avec Claude",
                           detail: model.formatsWithClaude
-                              ? "Ponctuation, hésitations retirées, ton adapté à l’app : direct dans Slack, soigné dans Mail, fidèle dans le terminal."
-                              : "Le texte est collé tel que transcrit, sans passer par Claude : plus rapide, moins soigné.",
+                              ? "Ponctuation, hésitations retirées, ton adapté à l’app\u{00A0}: direct dans Slack, soigné dans Mail, fidèle dans le terminal."
+                              : "Le texte est collé tel que transcrit, sans passer par Claude\u{00A0}: plus rapide, moins soigné.",
                           isOn: $model.formatsWithClaude)
             SettingDivider()
-            SettingRow(title: "Modèle", detail: "Haiku répond en quelques centaines de millisecondes ; Opus soigne davantage les textes longs.") {
+            SettingRow(title: "Modèle", detail: "Haiku répond en quelques centaines de millisecondes\u{00A0}; Opus soigne davantage les textes longs.") {
                 Picker("Modèle", selection: $model.formattingModel) {
                     ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
                 }

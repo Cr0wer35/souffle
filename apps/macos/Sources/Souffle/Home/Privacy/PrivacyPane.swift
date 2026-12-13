@@ -30,14 +30,14 @@ struct PrivacyContent: View {
                             "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
                     SettingDivider()
                     infoRow("text.quote", "Le texte dicté, vers Anthropic",
-                            "Pour la mise en forme, avec au plus 500 caractères autour du curseur ; en mode commande, le texte sélectionné.")
+                            "Pour la mise en forme, avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
                     SettingDivider()
                     infoRow("character.cursor.ibeam", "Le texte tapé, vers Anthropic",
                             "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
                     SettingDivider()
                     if model.notetakerEnabled {
                         infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription ; à la fin, la transcription part vers Anthropic pour les notes. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
+                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription part vers Anthropic pour les notes. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
                         SettingDivider()
                     }
                     serverRows
@@ -45,7 +45,7 @@ struct PrivacyContent: View {
             }
             TitledSection("Vos données sur ce Mac") {
                 if !model.history.isSaved {
-                    SettingWarning(message: "L’historique enregistré sur ce Mac n’a pas pu être ouvert : les dictées affichées sont celles de cette session, et l’effacement ne peut pas l’atteindre. Quittez puis relancez Souffle.")
+                    SettingWarning(message: "L’historique enregistré sur ce Mac n’a pas pu être ouvert\u{00A0}: les dictées affichées sont celles de cette session, et l’effacement ne peut pas l’atteindre. Quittez puis relancez Souffle.")
                 }
                 if let failure = model.storedMeetings.failure {
                     SettingWarning(message: failure.message)

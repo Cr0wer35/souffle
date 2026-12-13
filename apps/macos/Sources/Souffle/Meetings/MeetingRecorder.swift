@@ -243,14 +243,14 @@ final class MeetingRecorder {
             span.read(transcriber.outputs(audio: session.audio, source: source), source: source) { [weak self] outputs in
                 await self?.read(outputs, of: session, from: source, for: meeting, fallbackAnchorMs: startMs)
             }
-            onChunk[source] = { chunk in
+            onChunk[source] = { [weak self] chunk in
                 if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
                    systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
                     Task { @MainActor in Self.note(.soundCaptured) }
                 }
                 let arrivedAtMs = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded())
                 guard let restart = route.deliver(chunk.pcm, arrivedAtMs: arrivedAtMs) else { return }
-                Task { @MainActor [weak self] in
+                Task { @MainActor in
                     self?.reopen(source, after: restart, of: meeting, in: span, with: transcriber)
                 }
             }

@@ -17,6 +17,8 @@ struct MeetingDetailView: View {
     let record: MeetingRecord
     let shown: Bool
 
+    private var recording: Bool { meetings.recordingIDs.contains(record.id) }
+
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width >= Self.twoColumnsWidth
@@ -45,7 +47,11 @@ struct MeetingDetailView: View {
             }
             .animation(Motion.reveal, value: meetings.transcriptPanelOpen)
         }
-        .confirmationDialog("Supprimer cette réunion ?", isPresented: deletionShown, presenting: meetings.pendingDeletion) { _ in
+        // La transcription avance sous les yeux pendant l'appel ; le stockage la reçoit toutes les 5 s.
+        .task(id: recording) {
+            while recording, (try? await Task.sleep(for: .seconds(5))) != nil { await meetings.refreshOpened() }
+        }
+        .confirmationDialog("Supprimer cette réunion\u{00A0}?", isPresented: deletionShown, presenting: meetings.pendingDeletion) { _ in
             Button("Supprimer", role: .destructive) { Task { await meetings.confirmDeletion() } }
             Button("Annuler", role: .cancel) { meetings.pendingDeletion = nil }
         } message: { _ in
@@ -104,12 +110,15 @@ struct MeetingDetailView: View {
 
     private func actions(wide: Bool) -> some View {
         HStack(spacing: 8) {
-            // Pendant l'enregistrement, ou sans compte rendu : il n'y a que la transcription à copier.
-            Button { meetings.copy(record) } label: {
-                Text(record.notes == nil ? "Copier la transcription" : "Copier le compte rendu").lineLimit(1).fixedSize()
-            }
-            .buttonStyle(PrimaryButtonStyle(accent: true))
-            if record.notes != nil {
+            // Un seul bouton vert par page : arrêter, copier le compte rendu, ou l'écrire (`MeetingNotesColumn`).
+            if recording { RecordingButton(meetings: meetings) }
+            if record.notes == nil {
+                Button("Copier la transcription") { meetings.copy(record) }
+                    .buttonStyle(SecondaryButtonStyle())
+                    .disabled(record.segments.isEmpty)
+            } else {
+                Button { meetings.copy(record) } label: { Text("Copier le compte rendu").lineLimit(1).fixedSize() }
+                    .buttonStyle(PrimaryButtonStyle(accent: true))
                 Button("Envoyer par mail") { meetings.email(record) }
                     .buttonStyle(SecondaryButtonStyle())
             }
@@ -125,10 +134,6 @@ struct MeetingDetailView: View {
                 .buttonStyle(SecondaryButtonStyle(selected: meetings.transcriptPanelOpen))
             }
             Spacer()
-            let recording = meetings.recordingIDs.contains(record.id)
-            if recording {
-                Text(Self.recordingHint).font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
-            }
             Button { meetings.pendingDeletion = record } label: {
                 Image(systemName: "trash").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.secondaryText)
                     .frame(width: 36, height: 36)

@@ -52,6 +52,11 @@ final class MeetingsModel {
     /// finale, ni leur corbeille, ni « Supprimer toutes les réunions », ni l'interrupteur du Notetaker.
     var recordingIDs: Set<UUID> = []
     var isRecording: Bool { !recordingIDs.isEmpty }
+    /// Un enregistrement capte ou est en pause ; faux dès qu'il se ferme.
+    var canStopRecording = false
+    /// Les gestes du Notetaker, posés par lui.
+    @ObservationIgnored var startRecording: () -> Void = {}
+    @ObservationIgnored var stopRecording: () -> Void = {}
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -88,6 +93,20 @@ final class MeetingsModel {
             Log.meetings.error("Meetings list unreadable: \(error.localizedDescription, privacy: .public)")
             content = .failed
         }
+    }
+
+    /// L'enregistrement commence, se ferme ou s'arrête : l'onglet, s'il a déjà été ouvert, le montre.
+    func recordingChanged() async {
+        if content != .loading { await reload() }
+    }
+
+    /// La transcription de la réunion ouverte, pendant qu'elle s'écrit.
+    func refreshOpened() async {
+        guard let openedID, let record = try? await openStore().load(openedID),
+              let index = records.firstIndex(where: { $0.id == openedID }) else { return }
+        var updated = records
+        updated[index] = record
+        content = .loaded(updated)
     }
 
     // MARK: - Liste

@@ -36,7 +36,7 @@ final class StoredMeetings {
         var message: String {
             switch self {
             case .deleteAll:
-                "La suppression des réunions a échoué. Réessayez ; si cela persiste, quittez puis relancez Souffle."
+                "La suppression des réunions a échoué. Réessayez\u{00A0}; si cela persiste, quittez puis relancez Souffle."
             case .purge(1?):
                 "Une réunion plus ancienne que la durée de conservation n’a pas pu être supprimée. Nouvel essai dans 24 h ou au prochain lancement."
             case .purge(let failed?):

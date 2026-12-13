@@ -116,8 +116,8 @@ private struct ShortcutChip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("Touche de dictée : maintenez-la pour dicter. Cliquez pour la changer.")
-        .accessibilityLabel("Touche de dictée : \(key.label). Ouvrir les réglages.")
+        .help("Touche de dictée\u{00A0}: maintenez-la pour dicter. Cliquez pour la changer.")
+        .accessibilityLabel("Touche de dictée\u{00A0}: \(key.label). Ouvrir les réglages.")
     }
 }
 

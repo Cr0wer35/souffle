@@ -26,7 +26,7 @@ struct DictationSession {
             switch self {
             case .notSignedIn: SouffleServer.signInMessage
             case .microphoneDenied: "Autorisez le micro"
-            case .secureInput: "Champ protégé : dictée désactivée"
+            case .secureInput: "Champ protégé\u{00A0}: dictée désactivée"
             case .microphoneUnavailable: "Micro indisponible"
             }
         }

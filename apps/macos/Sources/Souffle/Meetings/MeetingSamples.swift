@@ -72,7 +72,7 @@ enum MeetingSamples {
                     ActionItem(text: "Écrire aux bêta-testeurs", owner: "Voix 3", due: "demain", atMs: 300_000),
                     ActionItem(text: "Préparer l’annonce du lancement", owner: "Claire", due: "jeudi", atMs: 318_000),
                 ],
-                openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta ?", atMs: 61_000)]),
+                openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000)]),
             speakerNames: [0: "Claire"])
     }
 
