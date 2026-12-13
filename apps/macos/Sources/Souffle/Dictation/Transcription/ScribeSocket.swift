@@ -10,6 +10,8 @@ struct ScribeConnector: Sendable {
 
     /// Ce qui serait déclaré après un arrêt brutal est noté à ce rythme.
     private static let progressInterval: Duration = .seconds(30)
+    /// Une réunion n'attend pas une connexion muette : elle en ouvre une autre, tant que l'audio retenu la couvre.
+    private static let meetingOpenLimit: Duration = .seconds(8)
 
     /// Ouvre un socket, attend que la session commence, le donne à `body`, puis le ferme quoi qu'il arrive.
     func withSocket<Value: Sendable>(_ request: ElevenLabsRequest,
@@ -20,7 +22,7 @@ struct ScribeConnector: Sendable {
         case .ownKeys(let apiKey, _):
             let socket = ScribeSocket(request.urlRequest(apiKey: apiKey), purpose: request.purpose, access: access, token: nil)
             defer { socket.close() }
-            try await socket.waitForSessionStart()
+            try await Self.waitForStart(of: socket, request.purpose)
             return try await body(socket)
         case .souffle(let session):
             let token = try await mint(for: request.purpose, session: session)
@@ -33,7 +35,7 @@ struct ScribeConnector: Sendable {
             }
             let result: Result<Value, any Error>
             do {
-                try await socket.waitForSessionStart()
+                try await Self.waitForStart(of: socket, request.purpose)
                 result = .success(try await body(socket))
             } catch {
                 result = .failure(error)
@@ -42,6 +44,19 @@ struct ScribeConnector: Sendable {
             socket.close()
             await tokens.closed(token.tokenId, seconds: socket.sentSeconds, session: session)
             return try result.get()
+        }
+    }
+
+    private static func waitForStart(of socket: ScribeSocket, _ purpose: ElevenLabsRequest.Purpose) async throws {
+        guard purpose != .dictation else { return try await socket.waitForSessionStart() }
+        try await withThrowingTaskGroup(of: Void.self) { group in
+            defer { group.cancelAll() }
+            group.addTask { try await socket.waitForSessionStart() }
+            group.addTask {
+                try await Task.sleep(for: meetingOpenLimit)
+                throw TranscriptionError.timedOut
+            }
+            try await group.next()
         }
     }
 
@@ -67,7 +82,20 @@ final class ScribeSocket: Sendable {
     private let purpose: ElevenLabsRequest.Purpose
     private let access: ServiceAccess
     private let openedAt = ContinuousClock.now
-    private let sentBytes = OSAllocatedUnfairLock(initialState: 0)
+    private let traffic = OSAllocatedUnfairLock(initialState: Traffic())
+
+    private struct Traffic {
+        var sentBytes = 0
+        /// Ce que le serveur a reçu, d'après son dernier signe de vie.
+        var confirmedBytes = 0
+        var lastSign = ContinuousClock.now
+        /// Il a déjà répondu à un ping : son silence veut dire quelque chose.
+        var answersPings = false
+    }
+
+    private static let pingInterval: Duration = .seconds(3)
+    /// Trois pings sans réponse : le réseau a changé ou s'est tu, et rien d'autre ne le dirait avant de longues minutes.
+    private static let silenceLimit: Duration = .seconds(9)
 
     init(_ request: URLRequest, purpose: ElevenLabsRequest.Purpose, access: ServiceAccess, token: TranscriptionToken?) {
         self.token = token
@@ -78,7 +106,13 @@ final class ScribeSocket: Sendable {
     }
 
     var sentSeconds: Double {
-        Double(sentBytes.withLock { $0 }) / Double(ReplayBuffer.bytesPerMillisecond * 1_000)
+        Double(traffic.withLock(\.sentBytes)) / Double(ReplayBuffer.bytesPerMillisecond * 1_000)
+    }
+
+    /// L'audio arrivé chez le serveur, en ms depuis le début de la session. S'il ne répond pas aux pings, tout l'envoyé :
+    /// on ne sait pas mieux.
+    var confirmedMs: Int {
+        traffic.withLock { $0.answersPings ? $0.confirmedBytes : $0.sentBytes } / ReplayBuffer.bytesPerMillisecond
     }
 
     /// La coupure vient de la limite de son jeton : un nouveau socket prend la suite, rien n'est en panne.
@@ -88,7 +122,25 @@ final class ScribeSocket: Sendable {
 
     func send(_ pcm: Data, commit: Bool = false) async throws {
         try await task.send(.string(ElevenLabsRequest.audioMessage(pcm, commit: commit)))
-        sentBytes.withLock { $0 += pcm.count }
+        traffic.withLock { $0.sentBytes += pcm.count }
+    }
+
+    /// Rend la main quand le serveur ne donne plus signe de vie alors qu'il répondait.
+    func waitForSilence() async throws {
+        while true {
+            try await Task.sleep(for: Self.pingInterval)
+            if traffic.withLock({ $0.answersPings && $0.lastSign.duration(to: .now) > Self.silenceLimit }) { return }
+            let sent = traffic.withLock(\.sentBytes)
+            task.sendPing { [traffic] error in
+                guard error == nil else { return }
+                traffic.withLock {
+                    $0.answersPings = true
+                    $0.lastSign = .now
+                    // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
+                    $0.confirmedBytes = max($0.confirmedBytes, sent)
+                }
+            }
+        }
     }
 
     /// Le prochain message. ElevenLabs signale ses refus par un message avant de fermer la connexion : ils sont levés.
@@ -96,6 +148,7 @@ final class ScribeSocket: Sendable {
     /// ferme, et le jeton ne serait pas déclaré d'ici là.
     func receive() async throws -> ScribeEvent {
         let message = try await withTaskCancellationHandler { try await task.receive() } onCancel: { close() }
+        traffic.withLock { $0.lastSign = .now }
         let event = switch message {
         case .string(let string): ScribeEventDecoder.decode(Data(string.utf8))
         case .data(let bytes): ScribeEventDecoder.decode(bytes)

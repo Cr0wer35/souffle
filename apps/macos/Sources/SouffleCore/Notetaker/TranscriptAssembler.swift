@@ -41,10 +41,23 @@ public enum CommitKind: Sendable {
 /// session ne sont pas confondus avec ceux de la précédente : le serveur les attribue session par session.
 public struct TranscriptAssembler: Sendable {
     private struct Lane: Sendable {
-        var committedUntilMs = 0
-        var speakerBase = 0
+        /// Ce qui est validé d'une plage, et à partir de quel numéro compter ses locuteurs.
+        struct Span: Sendable {
+            var committedUntilMs = 0
+            var speakerBase = 0
+        }
+
+        var current = Span()
+        /// Plages fermées par une pause (`endMs`). Leurs derniers mots peuvent arriver après les premiers de la suivante,
+        /// si le réseau manquait à la pause : ce ne sont pas des doublons.
+        var paused: [(endMs: Int, span: Span)] = []
         var highestSpeaker = -1
         var lostAtMs: Int?
+
+        mutating func close(atMs endMs: Int) {
+            paused.append((endMs, current))
+            current.speakerBase = highestSpeaker + 1
+        }
     }
 
     public private(set) var gaps: [TranscriptGap] = []
@@ -83,7 +96,8 @@ public struct TranscriptAssembler: Sendable {
                 gaps.append(TranscriptGap(source: source, startMs: lost, endMs: offsetMs))
             }
             lane.lostAtMs = nil
-            lane.speakerBase = lane.highestSpeaker + 1
+            // Le retour d'une session d'avant la pause ne renumérote pas les voix d'après.
+            if !lane.paused.contains(where: { offsetMs < $0.endMs }) { lane.current.speakerBase = lane.highestSpeaker + 1 }
             return []
         case .event(let event, let offset, let received):
             let new = segments(from: event, source: source, offset: offset, received: received, lane: &lane)
@@ -104,7 +118,7 @@ public struct TranscriptAssembler: Sendable {
                 new.append(TranscriptGap(source: source, startMs: lost, endMs: fromMs))
             }
             lane.lostAtMs = nil
-            lane.speakerBase = lane.highestSpeaker + 1
+            lane.close(atMs: fromMs)
             lanes[source] = lane
             if toMs > fromMs {
                 new.append(TranscriptGap(source: source, startMs: fromMs, endMs: toMs, kind: .pause))
@@ -112,6 +126,16 @@ public struct TranscriptAssembler: Sendable {
         }
         gaps += new
         return new
+    }
+
+    /// La réunion est finie : une connexion jamais revenue laisse un trou jusqu'à `atMs`, au lieu de mots qui manquent sans
+    /// que rien ne le dise.
+    public mutating func markEnd(atMs: Int) {
+        for source in TranscriptSource.allCases {
+            guard let lost = lanes[source]?.lostAtMs else { continue }
+            lanes[source]?.lostAtMs = nil
+            if atMs > lost { gaps.append(TranscriptGap(source: source, startMs: lost, endMs: atMs)) }
+        }
     }
 
     private func segments(from event: ScribeEvent, source: TranscriptSource, offset: Int, received: Int,
@@ -130,18 +154,22 @@ public struct TranscriptAssembler: Sendable {
         default:
             return []
         }
-        let fresh = words.filter { $0.startMs + Self.overlapTolerance >= lane.committedUntilMs && !$0.text.isEmpty }
-        let built = Self.group(fresh, source: source, lane: &lane)
-        if let end = built.map(\.endMs).max() { lane.committedUntilMs = max(lane.committedUntilMs, end) }
+        let closed = words.first.flatMap { first in lane.paused.firstIndex { first.startMs < $0.endMs } }
+        var span = closed.map { lane.paused[$0].span } ?? lane.current
+        let fresh = words.filter { $0.startMs + Self.overlapTolerance >= span.committedUntilMs && !$0.text.isEmpty }
+        let built = Self.group(fresh, source: source, speakerBase: span.speakerBase, highestSpeaker: &lane.highestSpeaker)
+        if let end = built.map(\.endMs).max() { span.committedUntilMs = max(span.committedUntilMs, end) }
+        if let closed { lane.paused[closed].span = span } else { lane.current = span }
         return built
     }
 
     /// Regroupe des mots consécutifs du même locuteur en segments.
-    private static func group(_ words: [TimedWord], source: TranscriptSource, lane: inout Lane) -> [TranscriptSegment] {
+    private static func group(_ words: [TimedWord], source: TranscriptSource, speakerBase: Int,
+                              highestSpeaker: inout Int) -> [TranscriptSegment] {
         var result: [TranscriptSegment] = []
         for word in words {
-            let speaker = source == .microphone ? nil : word.speaker.map { $0 + lane.speakerBase }
-            if let speaker { lane.highestSpeaker = max(lane.highestSpeaker, speaker) }
+            let speaker = source == .microphone ? nil : word.speaker.map { $0 + speakerBase }
+            if let speaker { highestSpeaker = max(highestSpeaker, speaker) }
             if var last = result.last, last.speakerIndex == speaker {
                 last.text += " " + word.text
                 last.endMs = max(last.endMs, word.endMs)

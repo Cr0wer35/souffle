@@ -82,6 +82,22 @@ Paths are relative to `apps/macos/`.
 
 ## Phases
 
+### Bench, 2026-12-13: what it found before any live call
+
+`apps/macos/scripts/meeting-bench/` plays meetings where every half second is a numbered word, so a lost, doubled or
+misplaced word is seen. 15 scenarios pass. Found and fixed:
+
+| What happened | Before | Now |
+|---|---|---|
+| The network goes silent (Wi-Fi changed, Mac woken up) | Everything after it lost, and nothing said so | Seen within 12 s by a ping, a new session opened, what is missing recorded as a gap |
+| No network for more than 31 s | The meeting stopped | It goes on for 10 minutes without network; the gap is recorded (10 minutes: Claude's choice) |
+| Pause or stop while the network is away | The last words lost without a trace | Sent when it is back; otherwise a gap until the end |
+| Two headphone changes or pauses within 4 s, on a trial | The meeting could stop on a false daily limit | Served in order |
+
+The audio kept for a retry goes from 10 to 20 s. A crash loses at most the last 8 s or so. Still to be seen live: the real
+captures, the system-audio permission, real AirPods, and that ElevenLabs answers pings (if it does not, a silent network
+is not detected, as before; nothing else changes).
+
 ### Phase 1: the meeting logic exists and is tested, without any capture
 Services: macos
 Sensitive: no (new files only; nothing wired into the app)

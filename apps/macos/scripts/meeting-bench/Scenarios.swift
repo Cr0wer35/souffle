@@ -1,0 +1,143 @@
+import Foundation
+import SouffleCore
+import SouffleStorage
+
+/// Une réunion du banc : le vrai enregistreur de l'app, et de quoi attendre.
+@MainActor
+final class Bench {
+    let store: SQLiteMeetingStore
+    let recorder: MeetingRecorder
+    private(set) var startUptime = 0.0
+    private let began = ContinuousClock.now
+
+    init(store: SQLiteMeetingStore, access: ServiceAccess) {
+        self.store = store
+        recorder = MeetingRecorder(makeStore: { store }, makeTranscriber: {
+            ScribeLiveSession(connector: ScribeConnector(access: access), languageCode: "fr", keyterms: [])
+        }, requestNotes: { _ in }, closed: {})
+        Task {
+            var last = recorder.status
+            while true {
+                if recorder.status != last { last = recorder.status; say("\(last)") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+    }
+
+    func say(_ text: String) {
+        print(String(format: "%6.1f s  ", Double((ContinuousClock.now - began) / .milliseconds(1)) / 1000) + text)
+    }
+
+    func start() async {
+        startUptime = ProcessInfo.processInfo.systemUptime
+        recorder.start(platform: .meet)
+        while recorder.status != .recording { await wait(0.01) }
+    }
+
+    func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
+
+    func stop() async {
+        recorder.stop()
+        await closed()
+    }
+
+    func closed() async { while !recorder.meetingsInProgress.isEmpty { await wait(0.05) } }
+
+    func verdict(_ expected: Verdict.Expectation) async throws -> Verdict {
+        let heard = FakeMac.shared.heard
+        guard let id = try await store.list().first?.id, let record = try await store.load(id) else {
+            return Verdict(problems: ["no meeting on disk"])
+        }
+        var verdict = Verdict.of(record, heard: heard, startUptime: startUptime, expecting: expected)
+        await wait(0.5)
+        // Ce que le réseau a empêché de déclarer part au lancement suivant.
+        await SouffleServer.transcriptionTokens.reportPending(session: "bench")
+        let left = SouffleServer.fake.unreported
+        if left > 0 { verdict.problems.append("\(left) tokens never reported") }
+        return verdict
+    }
+}
+
+struct Scenario {
+    let name: String
+    var access = ServiceAccess.souffle(session: "bench")
+    var expected = Verdict.Expectation()
+    let play: @MainActor (Bench) async -> Void
+
+    private static let both: Set<TranscriptSource> = [.microphone, .system]
+
+    static let all: [Scenario] = [
+        Scenario(name: "plain") { b in
+            await b.start(); await b.wait(20); await b.stop()
+        },
+        Scenario(name: "own-keys", access: .ownKeys(transcription: "bench", anthropic: "bench")) { b in
+            await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(8); await b.stop()
+        },
+        Scenario(name: "cut-twice") { b in
+            await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(6); FakeScribe.shared.cut(); await b.wait(8); await b.stop()
+        },
+        Scenario(name: "no-network-7s", expected: .init(lostAtMost: 1)) { b in
+            await b.start(); await b.wait(8); await FakeScribe.shared.refuse(for: 7); await b.wait(12); await b.stop()
+        },
+        Scenario(name: "no-network-60s", expected: .init(lostAtMost: 50)) { b in
+            await b.start(); await b.wait(8); await FakeScribe.shared.refuse(for: 60); await b.wait(25); await b.stop()
+        },
+        Scenario(name: "freeze", expected: .init(lostAtMost: 15)) { b in
+            await b.start(); await b.wait(8); await FakeScribe.shared.freeze(for: 20); await b.wait(25); await b.stop()
+        },
+        Scenario(name: "pause") { b in
+            await b.start(); await b.wait(7); b.recorder.pause(); await b.wait(6); b.recorder.resume(); await b.wait(8); await b.stop()
+        },
+        Scenario(name: "pause-quick") { b in
+            await b.start(); await b.wait(7)
+            for _ in 0..<2 { b.recorder.pause(); await b.wait(0.5); b.recorder.resume(); await b.wait(1.5) }
+            await b.wait(10); await b.stop()
+        },
+        Scenario(name: "headphones") { b in
+            await b.start(); await b.wait(7)
+            for _ in 0..<2 { await FakeMac.shared.unplug(both, for: 1.5); await b.wait(1.6) }
+            await b.wait(12); await b.stop()
+        },
+        Scenario(name: "headphones-pause") { b in
+            await b.start(); await b.wait(7)
+            await FakeMac.shared.unplug(both, for: 1.5); await b.wait(1.2)
+            b.recorder.pause(); await b.wait(0.5); b.recorder.resume(); await b.wait(12); await b.stop()
+        },
+        Scenario(name: "stop-offline", expected: .init(lostAtMost: 8)) { b in
+            await b.start(); await b.wait(8)
+            async let outage: Void = FakeScribe.shared.refuse(for: 20)
+            await b.wait(3); await b.stop(); await outage
+        },
+        Scenario(name: "pause-offline") { b in
+            await b.start(); await b.wait(8)
+            async let outage: Void = FakeScribe.shared.refuse(for: 5)
+            await b.wait(3); b.recorder.pause(); await outage; await b.wait(2); b.recorder.resume(); await b.wait(8); await b.stop()
+        },
+        Scenario(name: "token-used-up") { b in
+            FakeScribe.shared.limitSockets(to: 9)
+            await b.start(); await b.wait(26); await b.stop()
+        },
+        Scenario(name: "quit", expected: .init(tailMayMiss: 4)) { b in
+            await b.start(); await b.wait(10); await b.recorder.closeForQuit()
+        },
+    ]
+
+    /// Une longue réunion, avec de quoi la bousculer au hasard toutes les 20 à 90 s.
+    static func soak(seconds: Double) -> Scenario {
+        Scenario(name: "soak", expected: .init(lostAtMost: seconds)) { b in
+            await b.start()
+            let end = ContinuousClock.now + .seconds(seconds)
+            while ContinuousClock.now < end {
+                await b.wait(.random(in: 20...90))
+                switch Int.random(in: 0..<5) {
+                case 0: b.say("cut"); FakeScribe.shared.cut()
+                case 1: b.say("no network"); await FakeScribe.shared.refuse(for: .random(in: 2...20))
+                case 2: b.say("frozen network"); await FakeScribe.shared.freeze(for: .random(in: 5...25))
+                case 3: b.say("headphones"); await FakeMac.shared.unplug(both, for: .random(in: 1.3...3))
+                default: b.say("pause"); b.recorder.pause(); await b.wait(.random(in: 0.3...8)); b.recorder.resume()
+                }
+            }
+            await b.wait(15); await b.stop()
+        }
+    }
+}

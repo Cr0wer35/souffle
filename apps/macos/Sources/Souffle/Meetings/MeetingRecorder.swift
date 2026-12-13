@@ -169,8 +169,10 @@ final class MeetingRecorder {
         ticker?.cancel()
         ticker = nil
         status = .saving
+        let endMs = meeting.milliseconds(at: Self.now)
         let task = Task { [weak self] in
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
+            meeting.assembler.markEnd(atMs: endMs)
             let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))
             let close = RecordingClose(status: meetingStatus, failureReason: meeting.failureReason,
                                        wantsNotes: meeting.wantsNotes, write: write)

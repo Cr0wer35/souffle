@@ -15,7 +15,7 @@ public actor TranscriptionTokens {
     private let server: any TranscriptionTokenServer
     private let save: @Sendable ([UUID: Double]) -> Void
     /// Combien de temps attendre l'ancien socket d'un flux : il laisse 4 s aux derniers mots, et une réunion ne garde que
-    /// 10 s d'audio à renvoyer.
+    /// 20 s d'audio à renvoyer.
     private let releaseLimit: Duration
     /// Secondes connues de chaque jeton pas encore déclaré.
     private var seconds: [UUID: Double] {

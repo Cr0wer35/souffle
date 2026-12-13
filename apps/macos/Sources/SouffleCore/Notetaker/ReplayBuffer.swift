@@ -12,7 +12,7 @@ public struct ReplayBuffer: Sendable {
     private var retainedBytes = 0
     private var totalBytes = 0
 
-    public init(capacityMs: Int = 10_000) {
+    public init(capacityMs: Int = 20_000) {
         self.capacityMs = capacityMs
     }
 

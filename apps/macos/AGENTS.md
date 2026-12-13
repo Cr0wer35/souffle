@@ -15,6 +15,9 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 ## Commands (from this folder)
 
 - `./scripts/test.sh` — tests; `--filter <name>` for one suite.
+- `./scripts/meeting-bench/run.sh` — the real meeting recorder against a fake microphone, system sound and ElevenLabs:
+  cuts, silent network, pauses, headphones, quota, crash. Run it after any change in `Meetings/`, `TranscriptionTokens`
+  or `ScribeSocket`; `run.sh soak 3600` for an hour with random trouble.
 - `./scripts/bundle.sh` — release build, `dist/Souffle.app`, signed with the local "Souffle Dev" certificate.
 - Visual checks without launching the app (no permission asked, no Keychain read):
   `.build/debug/Souffle --render-screens <dir>` (every pane as PNG),

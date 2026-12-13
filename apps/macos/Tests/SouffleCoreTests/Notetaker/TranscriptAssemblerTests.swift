@@ -119,6 +119,28 @@ struct TranscriptAssemblerTests {
         #expect(new.filter { $0.kind == .pause }.count == 2)
     }
 
+    /// Réseau coupé à la pause, revenu après la reprise : la session d'avant rend ses derniers mots après les premiers de
+    /// la suivante.
+    @Test func lastWordsBeforeAPauseMayArriveAfterTheNextOnes() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(systemEvent(0, [word("Un", 1.0, 1.5, speaker: "speaker_0")]), from: .system)
+        assembler.markPause(fromMs: 10_000, toMs: 20_000)
+        assembler.apply(systemEvent(0, [word("Trois", 0.5, 1.0, speaker: "speaker_0")]).shifted(by: 20_000), from: .system)
+        assembler.apply(.sessionRestarted(offsetMs: 0), from: .system)
+        assembler.apply(systemEvent(1, [word("Un", 1.0, 1.5, speaker: "speaker_0"), word("Deux", 8.0, 8.5, speaker: "speaker_0")]), from: .system)
+        assembler.apply(systemEvent(1, [word("Quatre", 2.0, 2.5, speaker: "speaker_0")]).shifted(by: 20_000), from: .system)
+        #expect(assembler.segments.map(\.text) == ["Un", "Deux", "Trois", "Quatre"])
+        #expect(assembler.segments.map(\.speakerIndex) == [0, 0, 1, 1])
+    }
+
+    @Test func aConnectionNeverRestoredIsAGapUntilTheEnd() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(.connectionLost(atMs: 40_000), from: .system)
+        assembler.markEnd(atMs: 55_000)
+        assembler.markEnd(atMs: 60_000)
+        #expect(assembler.gaps == [TranscriptGap(source: .system, startMs: 40_000, endMs: 55_000)])
+    }
+
     @Test func speakersAfterAPauseAreNumberedApart() {
         var assembler = TranscriptAssembler()
         assembler.apply(systemEvent(0, [word("Avant", 1.0, 1.5, speaker: "speaker_0")]), from: .system)

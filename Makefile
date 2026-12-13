@@ -3,10 +3,11 @@
 
 MACOS := apps/macos
 
-.PHONY: help test build app dmg tokens animations
+.PHONY: help test meeting-bench build app dmg tokens animations
 
 help:
 	@echo "make test   Swift tests of the macOS app (SouffleCore)"
+	@echo "make meeting-bench  Record fake meetings through cuts, pauses and crashes (two minutes, nothing leaves this Mac)"
 	@echo "make build  Release build of the macOS app"
 	@echo "make app    Build $(MACOS)/dist/Souffle.app and open it"
 	@echo "make dmg    Build $(MACOS)/dist/Souffle-<version>.dmg to share"
@@ -15,6 +16,9 @@ help:
 
 test:
 	cd $(MACOS) && ./scripts/test.sh
+
+meeting-bench:
+	cd $(MACOS) && ./scripts/meeting-bench/run.sh
 
 build:
 	cd $(MACOS) && swift build --build-system native -c release
