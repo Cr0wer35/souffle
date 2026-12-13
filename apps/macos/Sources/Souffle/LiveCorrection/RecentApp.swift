@@ -1,6 +1,6 @@
 import Foundation
 
-/// Une app où l'on a tapé récemment, pour lui choisir un mode dans Plume › Correction.
+/// Une app où l'on a tapé récemment, pour lui choisir un mode dans Réglages › Correction.
 struct RecentApp: Codable, Equatable, Identifiable {
     static let limit = 12
 

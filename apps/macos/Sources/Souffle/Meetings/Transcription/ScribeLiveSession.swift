@@ -56,6 +56,8 @@ struct ScribeLiveSession: MeetingTranscriber {
                      continuation: AsyncThrowingStream<TranscriberOutput, Error>.Continuation) async throws {
         var failedAttempts = 0
         var lost = false
+        // Jusqu'où l'audio est parti : rien avant la première connexion.
+        var sentUntilMs = 0
         while true {
             try Task.checkCancellation()
             let end: ConnectionEnd
@@ -68,6 +70,7 @@ struct ScribeLiveSession: MeetingTranscriber {
                         Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) restored, \(opened.replay.count / ReplayBuffer.bytesPerMillisecond, privacy: .public) ms resent")
                         lost = false
                     }
+                    defer { sentUntilMs = feed.endMs }
                     let end = try await Self.stream(socket, opened: opened, feed: feed, continuation: continuation)
                     return end == .lost && socket.usedUpItsToken ? .tokenUsedUp : end
                 }
@@ -84,10 +87,14 @@ struct ScribeLiveSession: MeetingTranscriber {
                 return
             case .lost, .tokenUsedUp:
                 feed.close()
-                if feed.hasEnded { return } // l'arrêt a coupé la connexion : rien à reprendre
                 if !lost {
-                    continuation.yield(.connectionLost(atMs: feed.endMs))
+                    continuation.yield(.connectionLost(atMs: sentUntilMs))
                     lost = true
+                }
+                if feed.hasEnded {
+                    // L'arrêt ou la pause est venu pendant la panne : ce qui n'est pas parti reste un trou, dit comme tel.
+                    continuation.yield(.sessionRestarted(offsetMs: feed.endMs))
+                    return
                 }
                 if end == .tokenUsedUp {
                     Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) token used up, opening another")

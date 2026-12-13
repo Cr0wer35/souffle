@@ -180,6 +180,13 @@ Accepted by Mathis as risks checked during the phases, each with its fallback (2
 - The OVH VPS hosts Docker Compose with ports 80 and 443 free; checked by Mathis at phase 5 — validated (Mathis,
   2026-12-12)
 
+## Tried and failed
+
+- **Waiting once for the old socket, then taking the second refusal as final** (d0ec915, 2026-12-13). Two restarts of a
+  meeting within 4 s: the second request was refused because of the token the first had just received, and the meeting
+  stopped on « Limite du jour atteinte ». Replaced by one rule: the requests of a meeting stream are served in order, and
+  the limit is final only if none of our tokens counted when the request left nor when the refusal came back.
+
 ## Phases
 
 ### Phase 1: you create a Souffle account and sign in from the app with a link received by e-mail

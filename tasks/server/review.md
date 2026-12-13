@@ -113,3 +113,101 @@ Findings 1 to 3 replayed with the review's own harness on the current files, bef
 
 Tests: `TranscriptionTokensTests` (4 new, failing before), `http/tests/relay.rs` (2 new, failing before). 4 and 5 live in
 the app target, which has no test target: read and built, to be tried live (`tasks/complet/tests.md`, part 6).
+
+
+## Review of the fixes (d0ec915, d97aca5)
+
+2026-12-13, fresh context. Both commits read with their callers; the current Swift files compiled in a copy of the replay
+harness (127.0.0.1 only), with a network delay added to the fake token server. No test suite run, app not launched, real
+ElevenLabs not called. Later commits on the branch (up to `c6bccd5`) were not reviewed; they do not touch the files of
+findings 1 to 4.
+
+### Findings
+
+1. **[critical] `SouffleCore/API/TranscriptionTokens.swift:52`: two sessions of the same stream waiting for the same old
+   socket still stop the meeting on « Limite du jour atteinte ».** The refusal is checked against our own tokens only the
+   first time (line 45). After the wait, the second request throws its `daily_limit_reached` as is, even when the token
+   that now holds the day is the one the other waiter has just received. `endsTheMeeting` then closes the recording as
+   interrupted, without notes. The test title « final only when no token of ours still counts » is false on this path.
+   - Scenario: trial or paid account, meeting running, AirPods plugged in, then pause and resume within 4 s: this is live
+     check 6.4 of `tasks/complet/tests.md`. Also two pauses and resumes, or two capture restarts, within 4 s.
+   - Replayed with the real session, connector and tokens: 3 of 15 runs lost a microphone session with
+     `dailyLimitReached` (`RecorderMachine.swift:114` then closes the meeting; that step read, not run). On the token
+     actor alone, two waiters one second apart: 30 to 62 of 100, with a one-way delay of 5 to 100 ms. The earlier replay
+     had a single waiter and no delay.
+   - Same cause, much narrower: the old token is reported between the server's refusal and its arrival in the app, so
+     line 45 finds nothing of ours and takes the refusal for final. Read, not replayed.
+   - Way out: a refusal is final only if no token of ours counted before the request nor counts after it, for every
+     request; otherwise wait again until the deadline, then `rateLimited`. Test: two waiters, a server with a delay.
+
+2. **[major] `Meetings/Transcription/ScribeLiveSession.swift:87`, reached through the new `rateLimited`: what was said
+   between two close restarts can be lost without a trace.** The waiter that does not get the token is told to retry, but
+   its audio has ended, so `run` returns before sending it and before yielding `connectionLost`: no text, no gap.
+   - Scenario: as above, when the latest session gets the token first: the words said between the AirPods and the pause
+     (4 s at most) are missing, and the transcript does not show it.
+   - Replayed: three restarts 1.5 s apart, two tokens per stream for three sessions; one session of each stream ends
+     normally with nothing sent.
+   - Way out: serve the waiters in order; when the audio has ended unsent, record the gap.
+
+3. **[minor] `TranscriptionTokens.swift:124-126`: the second of two sockets closed together can be reported with an old
+   count.** The loop runs over a copy of `seconds` taken before the first report, but reads `open` live.
+   - Scenario: a meeting stops, its two sockets close a few ms apart. Replayed: 59 s on each stream, 59 and 30 reported.
+     Up to 30 s too few per stop, 0 for a meeting under 30 s. In the user's favour; was there before d0ec915.
+   - Way out: read `seconds[id]` when sending.
+
+4. **[minor] `TranscriptionTokens.swift:128-130`: a report that overtakes its own late request is dropped**, and that
+   token then counts in full (600 s, or the day of meetings, which stops the recording). Already written as « Left »; not
+   replayed. Way out: for an id whose answer was lost, keep it after `invalid_request` and send it once more later.
+
+5. **[minor] `App/AppDelegate.swift:148` since d97aca5: the sign-in link opens the Réglages on the last tab used (Dictée
+   after a launch), not on Compte.** The comment above it says they open « pour la montrer ».
+   - Scenario: own keys saved, sign-in link asked for, Souffle relaunched or another tab chosen, link clicked: Dictée
+     opens, and neither the success nor « Ce lien a expiré » is visible. Before, Compte was the first block of the page.
+     Without keys the guided setup opens instead: not affected.
+
+6. **[minor] `DictationController.swift:265` with `AppDelegate.dictationRefused`: a trial that ends between the
+   transcription and the formatting opens the main window right after Cmd+V is posted.** `AppWindow.show()` takes the
+   keyboard (`makeKey`, `activate`), so the paste could land in Souffle instead of the target app. Once per account at
+   most; order of calls read, not tried.
+
+7. **[minor] Leftovers of the move.** `LiveCorrection/RecentApp.swift:3` still says « Plume › Correction ». Several moved
+   texts keep ordinary spaces before « : », « ; » and inside « », against the typography rule of `AGENTS.md`; they were so
+   before.
+
+### The earlier findings
+
+| # | Closed? | How checked |
+|---|---|---|
+| 1 | **No.** One restart: yes. Two within 4 s: no (finding 1 above) | replayed |
+| 2 | Yes: closed right after the flush or the cancel, also during the handshake, with an account and with own keys | replayed |
+| 3 | Yes for a lost answer; the overtaking report stays (finding 4 above) | replayed, server side read |
+| 4 | Yes for a dictation, network failures of the relay included; command mode still fails, as written | read |
+| 5 | Yes: sound given back, microphone stopped, key state reset; a release at the same moment is shown once, by the pipeline | read |
+| 6 | Yes, the three texts | read |
+| 8 | Yes: the message is private, and `TranscriptionError.server` carries only the type | read |
+
+### Checked, nothing to report
+- Server: an id already used is refused before ElevenLabs is called, whoever owns the row; the report still needs the
+  right account; `token_not_minted` only runs on a row this request has just inserted; the quota is decided under the
+  account lock as before. Its two new tests check the new rule. The `.sqlx` hashes match their queries.
+- Password field: the gate opens only after the field is checked; a transcription that fails first sends and pastes nothing.
+- Quit, relaunch, two accounts: an id noted before the call is reported at the next launch, or dropped when another
+  account is signed in (its own account then counts it until midnight, as before).
+- d97aca5: every setting of the old page and of Plume › Correction is in one tab; Compte is hidden from the page and the
+  search without a server.
+
+### Not verified
+- Live checks 6.1 to 6.7, and how real AirPods announce themselves (one hole or several).
+- The screens were not rendered.
+- Duplicates by tool: `socle-quality` has no `quality` section for this repo. By hand: none found.
+
+### For Mathis to confirm (plan)
+- `tasks/server/plan.md`: the app now chooses `token_id`, a change of the validated API made after the review and marked
+  « to be confirmed by Mathis ».
+- `tasks/complet/plan.md`: live correction moved from Plume to Réglages, marked « to confirm ». The tabs themselves were
+  asked for by Mathis.
+
+The verdict rests on finding 1.
+
+VERDICT: ship: no
+Ship allowed: no

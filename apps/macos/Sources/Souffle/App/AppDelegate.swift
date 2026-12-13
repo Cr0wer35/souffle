@@ -136,7 +136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// `souffle://signin?token=…`, ouvert par la page du lien reçu par e-mail : la connexion se fait, et la
-    /// configuration guidée (si elle est en cours) ou les Réglages s'ouvrent pour la montrer. L'adresse elle-même n'est jamais journalisée (elle porte le jeton).
+    /// configuration guidée (si elle est en cours) ou Réglages › Compte s'ouvrent pour la montrer. L'adresse elle-même n'est
+    /// jamais journalisée (elle porte le jeton).
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             guard let link = SignInLink(url: url) else {
@@ -145,7 +146,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             account.open(link)
             NSApp.activate()
-            openSettings()
+            openSettings(.account)
         }
     }
 
@@ -376,9 +377,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Sans compte, sans clés ou sans permissions, la configuration guidée est plus utile que les réglages.
-    private func openSettings() {
+    private func openSettings(_ section: SettingsSection? = nil) {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
+        } else if let section {
+            homeWindow.open(.settings(section))
         } else {
             homeWindow.show(.settings)
         }

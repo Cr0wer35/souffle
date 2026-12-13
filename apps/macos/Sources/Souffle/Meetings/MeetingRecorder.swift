@@ -41,7 +41,7 @@ final class MeetingRecorder {
     /// La même attente quand Souffle quitte, dans les 3 s que l'app s'accorde (`applicationShouldTerminate`).
     private static let quitBudget: Duration = .seconds(2)
     /// Après une capture relancée, ce qu'on laisse à l'ancienne session pour rendre ses derniers mots.
-    private static let previousSessionBudget: Duration = .seconds(6)
+    private static let previousSessionBudget: Duration = .seconds(12)
 
     private let makeStore: () throws -> any MeetingStore
     private let makeTranscriber: () -> any MeetingTranscriber

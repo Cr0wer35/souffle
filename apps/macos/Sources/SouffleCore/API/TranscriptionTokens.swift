@@ -24,6 +24,9 @@ public actor TranscriptionTokens {
     /// Jetons demandés dont le socket n'est pas fermé, et leur flux : jamais déclarés, le serveur garderait ce premier
     /// nombre.
     private var open: [UUID: ElevenLabsRequest.Purpose] = [:]
+    /// Demandes en cours de chaque flux de réunion, servies dans l'ordre : la plus ancienne a l'audio à envoyer d'abord,
+    /// et deux reprises rapprochées ne se prennent pas le jeton l'une à l'autre.
+    private var lines: [ElevenLabsRequest.Purpose: [UUID]] = [:]
     private var reporting: Task<SouffleAPIError?, Never>?
 
     /// `saved` : ce que le lancement précédent n'a pas pu déclarer ; ses sockets sont tous fermés.
@@ -38,18 +41,33 @@ public actor TranscriptionTokens {
     /// Un jeton pour un socket. Va jusqu'au bout même si la dictée est annulée entre-temps : une demande coupée en
     /// route laisserait un jeton que personne ne déclarerait.
     public func token(for purpose: ElevenLabsRequest.Purpose, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
-        // D'abord ce qui attend, pour que le quota soit juste. Serveur injoignable : inutile de l'appeler une fois de plus.
-        if let unreachable = await reportClosed(session: session) { throw unreachable }
-        do {
-            return try await mintToTheEnd(purpose, session: session)
-        } catch .dailyLimitReached where stillCounts(purpose) {
-            // Pour une réunion, un seul jeton retient tout ce qui reste du jour. Le refus vient peut-être du nôtre : le
-            // socket précédent de ce flux finit ses derniers mots (casque branché, pause puis reprise).
-            await waitForClose(of: purpose)
+        // Une dictée n'attend pas la précédente : son jeton ne retient que dix minutes de la journée.
+        guard purpose != .dictation else { return try await grantedToken(for: purpose, session: session) }
+        let place = UUID()
+        lines[purpose, default: []].append(place)
+        defer { lines[purpose]?.removeAll { $0 == place } }
+        while lines[purpose]?.first != place { try await pause() }
+        return try await grantedToken(for: purpose, session: session)
+    }
+
+    /// « Limite du jour » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
+    /// refus : pour une réunion, un seul retient tout ce qui reste du jour, et le socket précédent du flux finit
+    /// peut-être ses derniers mots (casque branché, pause puis reprise). On attend qu'il soit rendu, puis on redemande.
+    private func grantedToken(for purpose: ElevenLabsRequest.Purpose, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        let deadline = ContinuousClock.now + releaseLimit
+        while true {
+            // D'abord ce qui attend, pour que le quota soit juste. Serveur injoignable : inutile de l'appeler une fois de plus.
             if let unreachable = await reportClosed(session: session) { throw unreachable }
-            // Toujours pas rendu : attendre encore peut suffire, la limite du jour n'est pas prouvée.
-            guard !stillCounts(purpose) else { throw .rateLimited }
-            return try await mintToTheEnd(purpose, session: session)
+            let before = counting(purpose)
+            do {
+                return try await mintToTheEnd(purpose, session: session)
+            } catch .dailyLimitReached {
+                let after = counting(purpose)
+                guard !before.isEmpty || !after.isEmpty else { throw .dailyLimitReached }
+                // Toujours pas rendu : attendre encore peut suffire, la limite du jour n'est pas prouvée.
+                guard ContinuousClock.now < deadline else { throw .rateLimited }
+                while !after.isEmpty, counting(purpose) == after, ContinuousClock.now < deadline { try await pause() }
+            }
         }
     }
 
@@ -93,17 +111,14 @@ public actor TranscriptionTokens {
         }
     }
 
-    /// Un jeton de ce flux, ou dont le flux n'est plus connu, pas encore déclaré : le serveur le compte en entier.
-    private func stillCounts(_ purpose: ElevenLabsRequest.Purpose) -> Bool {
-        seconds.keys.contains { open[$0] == nil || open[$0] == purpose }
+    /// Nos jetons de ce flux, ou dont le flux n'est plus connu, pas encore déclarés : le serveur les compte en entier.
+    private func counting(_ purpose: ElevenLabsRequest.Purpose) -> Set<UUID> {
+        Set(seconds.keys.filter { open[$0] == nil || open[$0] == purpose })
     }
 
-    private func waitForClose(of purpose: ElevenLabsRequest.Purpose) async {
-        let deadline = ContinuousClock.now + releaseLimit
-        while open.values.contains(purpose), ContinuousClock.now < deadline {
-            // Annulée (dictée abandonnée, réunion arrêtée) : plus personne n'attend ce jeton.
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
-        }
+    /// Annulée (dictée abandonnée, réunion arrêtée) : plus personne n'attend ce jeton.
+    private func pause() async throws(SouffleAPIError) {
+        do { try await Task.sleep(for: .milliseconds(50)) } catch { throw .rateLimited }
     }
 
     /// Une déclaration à la fois : un appel qui arrive pendant une autre l'attend, puis envoie ce qui reste. Rend la
@@ -121,7 +136,9 @@ public actor TranscriptionTokens {
     private func sendClosed(session: String) async -> SouffleAPIError? {
         // Remis à nil ici, avant que les appels en attente ne reprennent.
         defer { reporting = nil }
-        for (id, count) in seconds where open[id] == nil {
+        for id in Array(seconds.keys) where open[id] == nil {
+            // Relu ici : un socket a pu se fermer pendant la déclaration d'avant.
+            guard let count = seconds[id] else { continue }
             do throws(SouffleAPIError) {
                 try await server.report(TranscriptionUsage(tokenId: id, seconds: count), session: session)
                 seconds[id] = nil

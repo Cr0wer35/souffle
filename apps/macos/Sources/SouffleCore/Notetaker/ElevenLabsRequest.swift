@@ -4,7 +4,7 @@ import Foundation
 /// Doc : https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
 public struct ElevenLabsRequest: Equatable, Sendable {
     /// Ce que la session transcrit : le découpage et les mots datés en dépendent.
-    public enum Purpose: Equatable, Sendable {
+    public enum Purpose: Hashable, Sendable {
         /// Commit manuel au relâchement de la touche ; sans horodatage.
         case dictation
         /// Découpage par détection de voix ; le micro avec ses mots datés, le son du Mac avec ses locuteurs.

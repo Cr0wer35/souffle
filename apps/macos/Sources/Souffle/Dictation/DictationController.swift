@@ -14,6 +14,8 @@ final class DictationController {
     private static let silenceThreshold: Float = 0.05
     /// Filet de sécurité si un relâchement de la touche n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
+    /// Le temps que l'app visée lise le presse-papiers après ⌘V.
+    private static let pasteSettles: Duration = .seconds(1)
 
     private let openSettings: () -> Void
     private let pipeline: DictationPipeline
@@ -262,7 +264,11 @@ final class DictationController {
         case .pasted(let words, nil): pill.flash(.inserted(words: words), for: .seconds(1.2))
         case .pasted(_, let refusal?):
             pill.flash(.warning(refusal.pastedAsIsMessage), for: .seconds(2.5))
-            onRefused?(refusal)
+            // Une fenêtre de Souffle ouverte tout de suite recevrait le ⌘V à la place de l'app visée.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: Self.pasteSettles)
+                self?.onRefused?(refusal)
+            }
         case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
         case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
         case .failed(let error):
