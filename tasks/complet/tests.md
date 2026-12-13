@@ -48,7 +48,8 @@ Type, stop, wait for the dotted line or the card.
 | 3.9 | Notes | Right click on the card, « Ne plus corriger » | The word is not offered again, and shows in Plume › Correction | |
 | 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
 | 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
-| 3.12 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
+| 3.12 | Souffle | Type a sentence with a mistake in the search of Historique | No dotted line, no card: Souffle never reads its own fields | |
+| 3.13 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
 
 ## 4. Window (5 min)
 | # | Do | See | Result |
@@ -67,13 +68,14 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.3 | « Enregistrer » | The macOS prompt for the system audio, now and not before | |
 | 5.4 | Talk 10 min, with a video or someone on the other side | The mascot takes notes, the timer runs | |
 | 5.5 | « Pause » for 1 min, « Reprendre » | The timer stops, then goes on | |
-| 5.6 | Dictate with `fn` in Notes during the call | The text is pasted; the other side is still in the transcript around it | |
+| 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | |
 | 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | |
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |
 | 5.9 | Rename the meeting, « Copier le compte rendu », paste | Your title, not Claude's | |
 | 5.10 | A YouTube video alone | No offer | |
 | 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | |
-| 5.12 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
+| 5.12 | Record 1 min, quit with ⌘Q while recording, launch again | The meeting is complete, not « Interrompue »; « Écrire le compte rendu » is offered | |
+| 5.13 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
 
 ## 6. Account and dictation without keys
 Written when that part is merged. Needs provider accounts for the live part.
