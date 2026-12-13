@@ -244,8 +244,8 @@ final class LiveCorrectionController {
     // MARK: - Événements
 
     /// Instants en secondes depuis le démarrage (`NSEvent.timestamp`).
-    func keystroke(at time: Double) {
-        execute(machine.keystroke(at: time))
+    func keystroke(at time: Double, kind: TypingKeyRule.Kind) {
+        execute(machine.keystroke(at: time, kind: kind))
     }
 
     func dismiss() {

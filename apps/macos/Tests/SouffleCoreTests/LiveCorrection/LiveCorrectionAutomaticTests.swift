@@ -133,7 +133,7 @@ struct LiveCorrectionAutomaticTests {
         #expect(machine.tick(at: 4).isEmpty)
     }
 
-    @Test("⌘Z after another key, after 30 s or in another field is only a keystroke")
+    @Test("⌘Z after another key, after 30 s or in another field undoes nothing here and reads nothing")
     func undoOutsideWindow() {
         var late = Machine(mode: .automatic)
         _ = Self.corrected(&late)
@@ -148,6 +148,6 @@ struct LiveCorrectionAutomaticTests {
         _ = Self.corrected(&moved)
         _ = moved.focusChanged()
         #expect(moved.undo(at: 6).isEmpty)
-        #expect(moved.needsTick)
+        #expect(!moved.needsTick)
     }
 }

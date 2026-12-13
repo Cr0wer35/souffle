@@ -28,7 +28,7 @@ public struct TextBlock: Equatable, Sendable {
 
     /// La ligne qui contient le curseur, ou nil s'il ne faut rien envoyer :
     /// trop court, sans lettre (codes, numéros), trop long, ou coupé par un bord de la fenêtre lue.
-    public static func around(_ field: FieldSnapshot, maxWords: Int = 200, minWords: Int = 4) -> TextBlock? {
+    public static func around(_ field: FieldSnapshot, maxWords: Int = 200, minWords: Int = 3) -> TextBlock? {
         guard let cursor = field.cursorInWindow else { return nil }
         let text = field.text as NSString
         let start = lineStart(in: text, before: cursor)

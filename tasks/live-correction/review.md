@@ -153,3 +153,45 @@ Weakened tests: none. `moved()` and `kept()` now take parameters and assert on `
 Max severity: major
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-13 (one line)
+
+Reviewer: s:reviewer (Opus), fresh context, `git diff 1d6f282..HEAD` (80b4a5b). No test suite run. Behaviour was compared by compiling the `LiveCorrection` sources of 1d6f282 ("old") and 80b4a5b ("new") in the scratchpad and driving the real `LiveCorrectionMachine` with the same events.
+
+The goal of the commit is met. The block is the cursor's line, the covering edit stays inside it, and a reply with a line break is refused in all four modes and left untouched by `CorrectionFilter`. What breaks is a caller that assumed a blank-line paragraph: the dictation baseline.
+
+### FINDINGS
+
+- [critical] `TypingDebounce.swift:34-39`, reached through `LiveCorrectionMachine.swift:190-193`: dictated text that was never typed into is now sent to Anthropic when the cursor moves to another dictated line.
+  - Cause: after a dictation, one read of one block is the baseline, and one `(blockStart, words)` pair is kept per field. The block is now a line, so the other dictated lines have no baseline and count from zero. An arrow key is a keystroke (`LiveCorrectionKeyObserver.swift`, `handleKeyDown` → `onKeystroke`), so it starts a read.
+  - Failure scenario: dictate « Voici la première ligne dictée. Nouvelle ligne. Et voici la seconde ligne dictée. » (`SpokenCommands` inserts a single `\n`). Press ←, pause, press ↑, pause. Old: nothing sent. New: « Voici la première ligne dictée. » is sent. Not one character was typed.
+  - Second form: dictate a line, press Return, pause, type a five-word line, pause, press ↑. On the empty line `TextBlock.around` is nil, so `fieldRead` returns before `shouldRequest` and the baseline is not used up. The typed line then takes it and is not sent, so its typos are not offered; the dictated line is sent on ↑. Old: the typed line triggered the request.
+  - Promises this breaks: `PrivacyPane.swift:33` (« S’il contient une dictée et que vous y tapez ensuite, il part en entier »), `LiveCorrectionController.swift:286-287` and `LiveCorrectionMachine.swift:338-339` (« une dictée seule ne déclenche jamais de requête »), `plan.md:136`. With « Mettre en forme avec Claude » off, Réglages says the dictation is pasted « sans passer par Claude » (`SettingsPane.swift`); live correction now sends it there.
+  - Already there before this commit, but only across a blank line (« nouveau paragraphe »): old and new both send in that case. The commit extends it to every line break. A fix should cover both.
+  - The test does not see it: `LiveCorrectionMachineTests.resumeBaseline` ("a dictation alone never triggers a request") reads a single line twice.
+  - Direction, not a fix: the first read after a dictation takes every line of the window as already seen, the empty-line read included; a line then needs new words of its own. Test it with two dictated lines and arrow keys only, for `\n` and `\n\n`.
+- [major] `TextBlock.swift:31,47`: a line under four words is never corrected, even with the cursor on it, in any mode, « Sur demande » included, with no message.
+  - `minWords = 4` was set for a paragraph and now applies to each line. « Courses pour ce soir\nacheter du pian », cursor at the end: old sends the two lines, new returns nil. Titles and list items are the usual case.
+  - `plan.md` ("Tried and failed", 2026-12-13) gives one accepted cost, typos on a line already left. This second cost is not written there, so nothing shows Mathis accepted it. Write it as accepted, or lower the threshold (it also keeps codes and card numbers from being sent, `plan.md:66`).
+- [minor] `TypingDebounce.swift:39`: more requests. Only the last line read has a baseline, so going back to a line and changing one letter sends it (old: needs three new words), and walking down ten existing lines with a pause on each makes ten requests (old: one, with the ten lines in it). No more text leaves than before in that walk. Same cause as the critical.
+- [minor] `CorrectionAutomatic.swift:160-163`: the start of the block counts as a sentence start, which is now the start of every line. « …au sujet de la réunion\net on se voit demain matin. »: if the model proposes « Et » as typographie, new pastes it with no gesture, old only showed it. « Automatique » is not in `CorrectionMode.offered`, so nobody reaches this today; settle it before the mode is offered.
+- [minor] `PrivacyPane.swift:33`, `CorrectionSection.swift:103`, `PlumeSection.swift:39`, `CorrectionModeLabels.swift:19`: the interface says « le paragraphe en cours ». For what is sent this errs on the safe side; for what is corrected it promises more than one line. « la ligne en cours » is exact. Comments in `TypingDebounce`, `CorrectionInserter` and `CorrectionFilter` still say paragraph too.
+
+### CHECKED, NO DEFECT
+- UTF-16: cursor between `\r` and `\n` gives nil; before and after it, the right line. Emoji on both sides of a break keep exact ranges. U+000B, U+000C, U+0085, U+2028 and U+2029 stop the line. The cursor between `\r` and `\n`, and the first three separators, have no test.
+- Window edges: a line that touches a clipped edge is not sent; a line bounded by two breaks inside a clipped window is.
+- `CorrectionInserter.apply`, `restoreStep`, `undoStep`, `isUnchanged`, the underline rectangles and the flash all work on absolute ranges and compare `expected.text` as it is: nothing in them assumes a blank line.
+- Secure fields, accessibility off the main thread and logs: not touched by the diff; `log` still writes counts and outcomes only.
+- Rewritten tests: what was dropped covered multi-line blocks, which can no longer be built. `singleNewline` is reversed, as the plan states. No weakened test beyond the gap named in the critical.
+
+### UNVERIFIED
+- Whether the model proposes more needless capitals or wrong agreements now that it sees a line without the one before it. Needs live requests.
+- The Notes title and body case, live. `plan.md` does not record a live check of this commit.
+- `socle-quality` refuses to run (no `quality` section in `.claude/socle.json`); no new duplicate seen by reading. No `weakened_tests` list was given; both rewritten test files were read against their old version.
+
+### ALREADY SEEN
+- Review of 2026-12-12, first major: « dictated text is never sent » was false then too, and was settled by wording. The new wording is false again.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no

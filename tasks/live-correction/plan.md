@@ -84,9 +84,16 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   body took the title's style. No guard on the reply can fix that. Mathis's decision the same day: **what is sent and
   corrected is the line of the cursor, never more**. `TextBlock.around` stops at every line break, the between-lines
   guard is deleted, and a reply that contains a line break is refused. Accepted cost: a typo left on a line already
-  quitted is not offered unless the cursor comes back to it. Do not go back to multi-line blocks with one paste; one
+  quitted is not offered until something is typed in it again. Do not go back to multi-line blocks with one paste; one
   paste per line would mean several ⌘Z and more windows for a key typed during a paste.
-  Wherever this plan says "paragraph" for what is read, sent or replaced, read "line".
+  Wherever this plan says "paragraph" for what is read, sent or replaced, read "line". The interface keeps
+  « paragraphe » : on screen a line is one wrapped row, which would announce less than what is sent.
+- 2026-12-13, consequences of the one-line block (review "one line", ship no). An arrow key counted as typing and the
+  baseline after a dictation covered one block: moving to another dictated line sent it. Now only real typing starts a
+  read (`TypingKeyRule`: not the arrows, not ⌘ or ⌃ shortcuts, ⌘V included, not Esc), and the first read after a
+  dictation sets every line of the window aside until something is typed in it. The minimum is 3 words instead of 4:
+  short lines (lists, titles) are now blocks of their own. Before `automatic` is ever offered: a line start counts as a
+  sentence start in `CorrectionAutomatic`, so it could paste a capital there with no gesture.
 
 - 2026-12-12, guard "an accepted correction never moves a line break", attempt 1 (99a7394): compare the number and
   kind of separators between typed text and reply. Showed: a reply that moves a word across a break keeps the same

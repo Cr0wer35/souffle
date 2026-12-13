@@ -54,7 +54,8 @@ struct TextBlockTests {
 
     @Test("Too short, too long, or without letters: nothing to send")
     func limits() {
-        #expect(TextBlock.around(field("trois mots seulement", cursor: 5)) == nil)
+        #expect(TextBlock.around(field("deux mots", cursor: 5)) == nil)
+        #expect(TextBlock.around(field("acheter du pian", cursor: 5)) != nil)
         #expect(TextBlock.around(field("4970 1012 3456 7890", cursor: 5)) == nil)
         let long = Array(repeating: "mot", count: 201).joined(separator: " ")
         #expect(TextBlock.around(field(long, cursor: 5)) == nil)

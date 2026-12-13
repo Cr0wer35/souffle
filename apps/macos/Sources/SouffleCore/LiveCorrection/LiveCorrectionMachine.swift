@@ -137,15 +137,29 @@ public struct LiveCorrectionMachine: Sendable {
 
     // MARK: - Événements
 
-    /// Toute frappe de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`).
-    public mutating func keystroke(at time: Double) -> [Action] {
+    /// Toute touche de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`). Toutes
+    /// écartent ce qui est montré ; seule une vraie frappe (`TypingKeyRule`) fait lire la ligne après la pause.
+    public mutating func keystroke(at time: Double, kind: TypingKeyRule.Kind = .typing) -> [Action] {
         lastKeyAt = max(lastKeyAt ?? time, time)
         undoable = nil
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
         // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
-        state = mode.readsAfterPause ? .typing : .idle
+        state = mode.readsAfterPause && awaitsRead(after: kind) ? .typing : .idle
         return actions
+    }
+
+    /// Un raccourci (⌘S) laisse l'attente d'une frappe en cours ; une flèche y met fin, la ligne a pu changer.
+    private func awaitsRead(after kind: TypingKeyRule.Kind) -> Bool {
+        switch kind {
+        case .typing: return true
+        case .navigation: return false
+        case .shortcut:
+            switch state {
+            case .typing, .reading: return true
+            default: return false
+            }
+        }
     }
 
     /// Autre app, autre champ, ou clic (le curseur a pu bouger).
@@ -187,11 +201,11 @@ public struct LiveCorrectionMachine: Sendable {
     public mutating func fieldRead(_ field: FieldSnapshot?, token: UInt64, at time: Double) -> [Action] {
         guard state == .reading(token: token) else { return [] }
         state = .idle
-        guard let field, !field.hasUnreliableCursor, let block = TextBlock.around(field) else { return [] }
-        // Sur demande, l'utilisateur a demandé : ni nouveaux mots exigés, ni paragraphe écarté.
-        if mode.readsAfterPause {
-            guard debounce.shouldRequest(block, in: field), !settled.contains(block.text) else { return [] }
-        }
+        guard let field, !field.hasUnreliableCursor else { return [] }
+        let block = TextBlock.around(field)
+        // Sur demande, l'utilisateur a demandé : ni nouveaux mots exigés, ni ligne écartée.
+        if mode.readsAfterPause, !debounce.shouldRequest(block, in: field) { return [] }
+        guard let block, !mode.readsAfterPause || !settled.contains(block.text) else { return [] }
         state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
         return [.request(token: token, block: block)]
     }
@@ -283,7 +297,7 @@ public struct LiveCorrectionMachine: Sendable {
             lastKeyAt = max(lastKeyAt ?? time, time)
             return dismissGesture()
         default:
-            return keystroke(at: time)
+            return keystroke(at: time, kind: .shortcut)
         }
     }
 
@@ -349,12 +363,12 @@ public struct LiveCorrectionMachine: Sendable {
     /// ignoré et le paragraphe n'est pas redemandé ; après une acceptation, c'est une frappe. Sinon, une frappe.
     public mutating func undo(at time: Double) -> [Action] {
         guard state != .suspended, let undoable, time - undoable.appliedAt <= timing.undoWindow else {
-            return keystroke(at: time)
+            return keystroke(at: time, kind: .shortcut)
         }
         let caret = Self.restoreCaret(undoable.suggestion)
         switch undoable.origin {
         case .accepted:
-            return keystroke(at: time) + caret
+            return keystroke(at: time, kind: .shortcut) + caret
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
             self.undoable = nil

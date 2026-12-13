@@ -304,20 +304,22 @@ struct LiveCorrectionMachineTests {
         let actions = machine.undo(at: 4)
         #expect(actions == [.restoreCaretAfterUndo(token: token, edit: Self.acceptedEdit, expected: Self.acceptedBlock,
                                                    cursorBefore: 1_059)])
-        // Une frappe comme une autre ensuite : pas d'apprentissage, la saisie reprend.
-        #expect(machine.state == .typing)
+        // Pas d'apprentissage ; annuler n'est pas taper : rien n'est relu avant la prochaine frappe.
+        #expect(machine.state == .idle)
         #expect(machine.undo(at: 4.5).isEmpty)
     }
 
-    @Test("Accepted × ⌘Z, then the pause: the paragraph given back is not asked again")
+    @Test("Accepted × ⌘Z, then a key typed and erased: the line given back is not asked again")
     func undoneAcceptNotAskedAgain() {
         var machine = Machine()
         let token = Self.showing(&machine)
         _ = machine.acceptGesture(swallowedAt: 3)
         _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
         _ = machine.undo(at: 4)
-        guard case .readField(let read) = machine.tick(at: 5).first else { Issue.record("no read"); return }
-        #expect(machine.fieldRead(Self.field(), token: read, at: 5.1).isEmpty)
+        #expect(machine.tick(at: 5).isEmpty)
+        _ = machine.keystroke(at: 6)
+        guard case .readField(let read) = machine.tick(at: 7).first else { Issue.record("no read"); return }
+        #expect(machine.fieldRead(Self.field(), token: read, at: 7.1).isEmpty)
     }
 
     @Test("⌘Z after another key, after the window, in another field or after a failed accept → nothing to restore")

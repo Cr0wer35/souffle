@@ -1,5 +1,5 @@
 /// Décide, à chaque lecture du champ, si assez de texte nouveau a été tapé pour demander une correction.
-/// Les mots sont comptés par rapport à la dernière lecture du même paragraphe du même champ.
+/// Les mots sont comptés par rapport à la dernière lecture de la même ligne du même champ.
 struct TypingDebounce: Sendable {
     private struct FieldKey: Hashable {
         let bundleID: String?
@@ -15,27 +15,34 @@ struct TypingDebounce: Sendable {
     private let minNewWords: Int
     private var baselines: [FieldKey: Baseline] = [:]
     private var nextReadIsBaseline = false
+    /// Les lignes du champ à la première lecture après une dictée : telles quelles, elles ne sont jamais demandées.
+    /// En mémoire seulement.
+    private var untypedLines: [FieldKey: [String]] = [:]
 
     init(minNewWords: Int) {
         self.minNewWords = minNewWords
     }
 
     /// La prochaine lecture sert seulement de point de départ : le texte dicté n'est jamais compté comme tapé (une
-    /// dictée seule ne déclenche pas de requête ; le paragraphe entier part si l'on y tape ensuite).
+    /// dictée seule ne déclenche pas de requête ; une ligne dictée part en entier si l'on y tape ensuite).
     mutating func takeNextReadAsBaseline() {
         nextReadIsBaseline = true
     }
 
     /// Au moins `minNewWords` mots nouveaux, ou une phrase terminée juste avant le curseur après au moins un mot.
-    /// Un paragraphe jamais lu compte depuis zéro. Quand la réponse est oui, le paragraphe devient le point de départ.
-    mutating func shouldRequest(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
+    /// Une ligne jamais lue compte depuis zéro. Quand la réponse est oui, la ligne devient le point de départ.
+    /// `block` nil (ligne vide, trop courte) : rien à demander, mais la lecture sert quand même de point de départ.
+    mutating func shouldRequest(_ block: TextBlock?, in field: FieldSnapshot) -> Bool {
         let key = FieldKey(bundleID: field.bundleID, fieldID: field.fieldID)
-        let current = Baseline(blockStart: block.utf16Range.lowerBound, words: block.wordCount)
         if nextReadIsBaseline {
             nextReadIsBaseline = false
-            remember(current, for: key)
+            if untypedLines.count >= Self.maxFields { untypedLines.removeAll() }
+            untypedLines[key] = field.text.split(whereSeparator: \.isNewline).map(String.init)
+            if let block { remember(Baseline(blockStart: block.utf16Range.lowerBound, words: block.wordCount), for: key) }
             return false
         }
+        guard let block, !isUntyped(block, in: key) else { return false }
+        let current = Baseline(blockStart: block.utf16Range.lowerBound, words: block.wordCount)
         let previous = baselines[key].flatMap { $0.blockStart == current.blockStart ? $0.words : nil } ?? 0
         let newWords = current.words - previous
         if newWords < 0 {
@@ -45,6 +52,11 @@ struct TypingDebounce: Sendable {
         let ready = newWords >= minNewWords || (newWords >= 1 && field.endsSentenceBeforeCursor)
         if ready { remember(current, for: key) }
         return ready
+    }
+
+    /// Une ligne dictée, ou un morceau (coupée par un Retour, mots effacés au bord) : aucun mot n'y a été tapé.
+    private func isUntyped(_ block: TextBlock, in key: FieldKey) -> Bool {
+        untypedLines[key]?.contains { $0.contains(block.text) } ?? false
     }
 
     private mutating func remember(_ baseline: Baseline, for key: FieldKey) {
