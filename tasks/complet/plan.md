@@ -45,10 +45,11 @@ the app, plus about 600 tokens of context the command line adds). Synthetic line
 | `tune` (prompt adjusted on it) | `live-4`, before | 70 % | 4 % | 26 % |
 | | `live-5`, after, 3 runs | 93 % | 6 % | 1 % |
 | `check` (kept aside) | `live-4`, before | 65 % | 7 % | 28 % |
-| | `live-5`, after, 3 runs | 96 % | 4 % | 1 % |
+| | `live-5`, after, 3 runs | 95 % | 4 % | 1 % |
 
-"No right line is changed" is not fully met: 3 answers out of 324 touched one (« ok » to « OK », an English verb
-conjugated). The damage before was nearly always the same: capitals and final points put on chat lines, the word being
+Played again on the final guard (017322e): `tune` 151 right, 9 missed, 2 wrong of 162; `check` 154, 7, 1.
+"No right line is changed" is not fully met: 3 answers out of 324 touched one (« ok » to « OK » with « deploy » conjugated,
+« se sont parlé » to « parlées »). They come from the model, not from the guard. The damage before was nearly always the same: capitals and final points put on chat lines, the word being
 typed completed. `CorrectionRestraint` now forbids those in code, whatever the model answers. Still missed at times: the
 capital or the space before « : » in a mail, « il ma dit ». A second wording was tried for them and dropped: same score,
 more damaged lines (5 against 3). Accepted: in a chat, a name typed small at the start of a sentence (« paris est loin »)
