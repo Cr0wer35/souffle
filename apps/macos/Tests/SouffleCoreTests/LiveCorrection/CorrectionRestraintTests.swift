@@ -82,6 +82,22 @@ struct CorrectionRestraintTests {
         #expect(restrained(typed, corrected, .message) == expected)
     }
 
+    @Test("A sign or an emoji that the model moves is not lost either", arguments: [
+        ("trop bien 😂 ce soir", "trop bien ce soir 😂"),
+        ("tu viens ? demain", "tu viens demain\u{00A0}?"),
+    ])
+    func movedSign(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .message) == corrected)
+    }
+
+    @Test("A space typed at the end does not make a correction look like a rewrite", arguments: [
+        ("je suis entrain de ", "je suis en train de", "je suis en train de "),
+        ("Je voudrai réservé ", "Je voudrais réserver", "Je voudrais réserver "),
+    ])
+    func spaceAfterShortLine(typed: String, corrected: String, expected: String) {
+        #expect(restrained(typed, corrected, .message) == expected)
+    }
+
     /// Demandé par deux relectures : quoi que le modèle déplace, retire, remplace ou ajoute.
     @Test("Whatever the reply, no word is lost or doubled")
     func noWordLostOrDoubled() {

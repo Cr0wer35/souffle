@@ -21,7 +21,7 @@ to look like one app, so that one build is tested once and merged once.
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 674 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 682 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 23 scenarios of cuts → all pass; 8 were red
   before the last rework. Outages of 9 and 10 minutes → pass (ElevenLabs down for 9 minutes: 52 tokens, 300 and the meeting

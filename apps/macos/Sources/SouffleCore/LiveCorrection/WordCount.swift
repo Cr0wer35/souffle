@@ -1,5 +1,5 @@
-/// Ce que la ligne proposée a le droit de contenir : chaque mot y est autant de fois que dans la ligne tapée ou dans la
-/// réponse. Jamais moins que dans les deux (perdu), jamais plus (doublé).
+/// Ce que la ligne proposée a le droit de contenir : chaque mot, signe ou emoji y est autant de fois que dans la ligne
+/// tapée ou dans la réponse. Jamais moins que dans les deux (perdu), jamais plus (doublé).
 struct WordCount {
     private let typed: [String: Int]
     private let corrected: [String: Int]
@@ -26,6 +26,6 @@ struct WordCount {
 
     /// Sans la casse : `CorrectionRestraint` rend une minuscule.
     private static func count(_ text: String) -> [String: Int] {
-        Token.split(text.lowercased()).filter(\.isWord).reduce(into: [:]) { $0[String($1.text), default: 0] += 1 }
+        Token.split(text.lowercased()).filter { !$0.isSpace }.reduce(into: [:]) { $0[String($1.text), default: 0] += 1 }
     }
 }

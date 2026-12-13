@@ -9,10 +9,14 @@ public enum CorrectionRestraint {
     public static func apply(_ reply: CorrectionReply, to block: TextBlock, style: AppStyle,
                              stillTyping: Bool = true) -> CorrectionReply {
         guard reply.shouldCorrect else { return reply }
-        let raw = CorrectionDiff(original: block.text, corrected: reply.corrected)
-        guard raw.keepsLineBreaks, !raw.isRewrite else { return reply }
         // Les espaces du bout ne sont pas comparées : celles que la personne a tapées restent.
         let typed = trimmingSpaces(block.text), corrected = trimmingSpaces(reply.corrected)
+        let whole = corrected + block.text.dropFirst(typed.count)
+        let raw = CorrectionDiff(original: block.text, corrected: whole)
+        // Telle quelle : la machine, qui compare les mêmes lignes, la refuse.
+        guard raw.keepsLineBreaks, !raw.isRewrite else {
+            return CorrectionReply(shouldCorrect: true, corrected: whole, changes: reply.changes)
+        }
         let words = WordCount(typed: typed, corrected: corrected)
         var choice = Choice()
         for (change, place) in changes(from: typed, to: corrected) {
@@ -27,9 +31,10 @@ public enum CorrectionRestraint {
             }
         }
         if !words.allow(CorrectionFilter.rebuild(typed, keeping: choice.kept)) {
-            // Un mot déplacé jusqu'au bout, ou depuis le bout : la fin n'apporte rien de nouveau, elle va avec le reste.
-            if let end = choice.refusedEnd, words.wereTyped(end.change.replacement) {
-                choice.keep(restrained(OpenEnd.withoutSigns(end.change), at: end.place, style: style))
+            // Déplacé jusqu'au bout, ou depuis le bout : la fin n'apporte rien de nouveau, elle va avec le reste.
+            if let (change, place) = choice.refusedEnd,
+               let moved = [change, OpenEnd.withoutSigns(change)].first(where: { words.wereTyped($0.replacement) }) {
+                choice.keep(restrained(moved, at: place, style: style))
                 choice.holdsLastWord = false
             }
             if !words.allow(CorrectionFilter.rebuild(typed, keeping: choice.kept)) { choice = Choice(holdsLastWord: true) }

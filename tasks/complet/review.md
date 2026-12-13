@@ -532,3 +532,83 @@ Ship allowed: no
 | minor, spaces hiding a rewrite | Both comparisons must pass. Test |
 | minor, `€` and `%` | They count as words. Test |
 | minor, VoiceOver | No more clock: the second click of a double click is the one macOS counts as such. Read only |
+
+## Check of 2026-12-13 (9cf2f69)
+
+Scope: 9cf2f69. Same method: the real Swift code of `SouffleCore` compiled in a scratch folder, replies written by hand or
+taken from the corpus. The button was tried in a small separate window, off screen, with made-up mouse events.
+
+**Nothing blocks any more: no word is lost or doubled, and no right correction of the corpus is lost because of the new check.
+One major is left: signs and emoji are not counted, so one that moves can still disappear.**
+
+### Right corrections refused
+The 60 corrected lines of the corpus, with the expected answer as the reply, cut after each word: 444 lines.
+
+| Case | All applied | The last word waits, the rest is offered | Only the last word, it waits | Refused |
+|---|---|---|---|---|
+| Pause | 421 | 8 | 15 | 0 |
+| Pause, the model adds a final point | 421 | 8 | 15 | 0 |
+| After a space | 442 | 0 | 0 | 2 (minor below) |
+| On demand | 444 | 0 | 0 | 0 |
+
+The 23 that wait are the accepted cost: all are applied after a space. `WordCount` refuses none. Filter: the 67 changes of the
+lines with several, dropped one at a time, never take the rest with them.
+
+### major
+- `WordCount.swift:28`: only words are counted. An emoji or a sign that the model moves to the end is removed from its place and
+  refused at the end. Replayed, on demand too:
+  - `trop bien 😂 ce soir` with `trop bien ce soir 😂` gives `trop bien ce soir`: the emoji typed is deleted;
+  - `tu viens ? demain` with `tu viens demain ?` gives `tu viens demain`: no question left.
+
+  Not blocking: the prompt forbids touching emoji, and the second line is rare. Direction: count every token that is not a space, with
+  the same rule, and let only a final sign that was not typed be missing.
+
+### minor
+- `CorrectionRestraint.swift:12`, new in 9cf2f69: the first rewrite check compares a line that ends with a space with a reply
+  that has none; the space counts as a change. On a short line it is enough to refuse a right correction:
+  `je suis entrain de ` → `je suis en train de`, `Je voudrai réservé ` → `Je voudrais réserver`. Both pass without the space.
+  2 of 444. Direction: give the typed spaces back to the reply before this check.
+- Two changes that go together but hold no common word are still judged apart: `il a dit oui j'arrive` with
+  `il a dit « oui j'arrive »` gives an opening quote alone; `moi je pense que je sais` with `… que je ne sais pas` gives
+  `… que je ne sais`. Both need a model that adds what it should not.
+- `je te rappelle...` (three points) with `je te rappelle demain.` is still finished; `…` is closed.
+- `can you send me it` with `can you send it to me` is refused, on demand too. Nothing wrong is written.
+- `tu as vu le film hier` with `Hier, tu as vu le film ?` leaves a space at the end of the line.
+
+### The six findings
+| Finding | State |
+|---|---|
+| critical, moved word | Closed: the whole table, about 20 more word orders in French and English, 163,574 random corrections: 0 word lost, 0 doubled |
+| major, apostrophe | Closed: four sentences cut after every letter, nothing offered |
+| minor, `…` | Closed for `…`, not for `...` |
+| minor, spaces hiding a rewrite | Closed, 0 case left; opened the first minor |
+| minor, `€` and `%` | Closed |
+| minor, VoiceOver | Closed, apart from a press right after a double click with no event in between. Tried: the second click does reach the action with a count of 2 |
+
+### Checked, nothing found
+| Point | Result |
+|---|---|
+| UTF-16 offsets | 0 wrong in the 163,574 |
+| Dictionary and ignored words | 115,917 random answers, one change dropped: 0 word lost or doubled |
+| Automatic mode | Few random answers hold a sure word (33 splits): offsets right, and alone then the rest always gives the answer. The first paste only changes accents, never half of a move. Undo and held word as before |
+| Tests | `Correction…` and `InterfaceTypography`: 174 pass |
+
+### UNVERIFIED
+- The model's real answers: no request was sent. The corpus has almost no moved word.
+- The button in Souffle itself, and with VoiceOver.
+
+### ALREADY SEEN
+- `trap-structure-check-counts-only`: a check that counts one kind of thing (words) misses the others (signs, emoji).
+
+MAX SEVERITY: major
+CONFIDENCE: 0.9
+VERDICT: ship: yes
+Ship allowed: yes
+
+## Answer of 2026-12-13 to the last check
+
+- major, moved emoji or sign: `WordCount` counts everything but spaces. Tests with the two lines.
+- minor, space at the end taken for a rewrite: the typed spaces are given back to the reply before the comparison. On the
+  corpus cut after each word (1,266 lines), no right correction is refused after a space or on demand; 26 wait for the space.
+- Left, they need a model that adds what it should not: « je te rappelle... » finished, a lone opening quote, « pas »
+  dropped from « ne sais pas ». « can you send me it » stays as typed.

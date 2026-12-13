@@ -160,6 +160,7 @@ struct Token {
     let text: Substring
     let range: Range<Int>
     let isWord: Bool
+    var isSpace: Bool { text.first?.isWhitespace ?? false }
 
     static func split(_ string: String) -> [Token] {
         var tokens: [Token] = []
