@@ -468,3 +468,120 @@ This verdict is for `bd79e5d`. `c7e1563`, committed while this section was being
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Review of 2026-12-13 (web selection rule)
+
+Reviewer: s-reviewer (did not write the code). Scope: `bd79e5d..c7e1563`. No test suite run. The real `CorrectionInserter` and `ApplyCancelRule` of both commits were replayed against a fake app: shifted offsets, each accessibility call unanswered in turn (0.25 s each), late or empty selected text, keys at chosen times.
+
+Both criticals are closed. What remains is one major older than this diff, reported in the last section and still open, and minors.
+
+### FINDINGS
+
+- [major] `apps/macos/Sources/Souffle/LiveCorrection/CorrectionInserter.swift`, `pollCaret` and `restoreCursor` — first line of a web page: the cursor is still put back at a place computed before the last key, and splits what is being typed. Not from this diff, not handled by it.
+  Failure scenario: page 30 ms late, " ok" typed from 60, 70 or 80 ms after Tab: "je pense que les envois sont partis  hieokr". From 100 ms, or with a page 10 ms late, the text is right. Nothing is lost.
+  Checked in: `pollCaret`, `restoreStep`; replayed on both commits, same result.
+  Direction: measure it in Chrome, on a first line, before changing anything.
+
+- [minor] `CorrectionInserter.swift`, `knownFocus` — it does not ask again after a real timeout. One unanswered call lasts 0.25 s, the whole budget, so the first one ends the loop.
+  Failure scenario: focus unanswered once after the selection: `cancelled` after 310 ms, words released, Tab given back, correction neither applied nor copied. Same result as before. Only quick failures are asked again (5 in a row: applied, where `bd79e5d` left the words selected). The outcome is safe; the comment « redemandé tant que l'app ne répond pas » is not true of a timeout.
+  Checked in: `knownFocus`, `FocusedTextReader.messagingTimeout`; replayed.
+  Direction: a budget of at least two timeouts, or correct the comment.
+
+- [minor] `CorrectionInserter.swift`, `select` — in a native field, the words now stay selected while the selected text is awaited, for an answer that is accepted when missing.
+  Failure scenario: `AXSelectedText` unanswered once: 259 ms between the selection and ⌘V instead of 5, and "x" at 100 ms gives "je pense que les x hier". Same loss when the text given differs for the whole budget: offsets shifted in an app not recognised as web, " o" from 100 ms gives "je pense que les en oier". `bd79e5d` did worse there: it pasted over the wrong words.
+  Checked in: `select`, `selectionIsPlaced`; replayed on both commits.
+  Direction: in a native field, give up after two readings of the same non-empty other text instead of waiting 250 ms.
+
+- [minor] `tasks/live-correction/plan.md:287` — the live matrix still asks Mail and Safari (textarea) to correct a typo in place; the plan now says every line after the first is copied there. Mathis's agreement is announced, not recorded yet.
+
+### CHECKED, NO DEFECT
+
+- Critical 1: web, later line, shifted offsets, keys from 60, 150 and 250 ms: `refused` in 3 ms, no selection ever asked, " ok" at its place.
+- Critical 2: `isWebContent` unanswered: `refused`, no selection asked, web and native.
+- Every write of a selection follows `canAim`:
+
+  | Write | Under the guard? |
+  |---|---|
+  | `select` | yes, called after it |
+  | `putBackCursor`, `cancelSelection` | yes, only after `select` |
+  | `restoreCursor` | yes, only after the paste |
+  | `restoreCaretAfterUndo` | yes, only after an applied correction |
+
+- Focus unanswered for longer than the budget: `cancelledWithoutTab`, Tab not given back. The words stay selected, since nothing can be written without knowing the focus: a key typed then still replaces them.
+- The other calls unanswered once, twice or always: never a wrong paste, never words left selected.
+- Native: selected text 80 ms late, applied; 400 ms late, refused, cursor back; empty or missing, applied; shifted offsets with a text given, refused.
+- Time from the selection to ⌘V, median of 15: web 41 ms (42 before); native 7.6 ms (5.1 before) at 2 ms per call, 0.8 ms (0.6) at 0.2 ms per call. One more call in native, nothing else.
+- `cancelledWithoutTab`: both uses in the machine and the Tab rule follow the rename; no old name left. The edited tests are stricter than the old ones.
+
+### UNVERIFIED
+
+- Nothing was run in a real browser or a real native app.
+- Whether a native app gives a selected text that always differs from its value (attachments, special spaces): the correction would then be copied every time instead of applied.
+- Whether the first line of a web page can be shifted by something other than a line break or U+FFFC (an emoji drawn as an image, a mention). The text check still stops a wrong paste, not the 250 ms wait.
+- Shifted offsets with an empty selected text in an app not recognised as web: still pasted over other words in the fake app; no real app is known to do it.
+- `c191e94` (control-click) and the uncommitted changes in the worktree are outside this scope.
+- Duplicates: `socle-quality` has no `quality` section for this repo; checked by reading.
+
+### ALREADY SEEN
+
+- `trap-keys-after-paste`: the split letters, and the native wait.
+- `trap-unanswered-call-fails-open`: closed here for `isWebContent`.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
+
+## Review of 2026-12-13 (end of sentence)
+
+Reviewer: s-reviewer (did not write the code). Scope: `c7e1563..f007838`. No test suite run. The real machine, filter and memory of both commits were replayed on the same typing scenarios.
+
+The Gmail case is fixed: the last words are asked whatever became of the first request. No request loop, no stale answer, and blocked apps are neither read nor named. Two contained defects come with asking at every change.
+
+### FINDINGS
+
+- [major] `apps/macos/Sources/SouffleCore/LiveCorrection/LiveCorrectionMachine.swift:206-208` with `:301-309` and `CorrectionMemory.swift:24` — Esc refuses a whole line as it is, so the same correction comes back at the next pause after a single letter, and a second Esc silences the word everywhere.
+  Failure scenario: "je vais a la plage", underlined, Esc. Type " demain", pause: « a » → « à » is shown again. Esc again: « a » has been refused twice, so it is never proposed again, in any app; accepting it can no longer reset the count, since it is no longer shown. One sentence is enough to reach what Mathis refused for typing on ("twice would have silenced « a »"). With `c7e1563`, it took 3 new words or a sentence end to see it again. ⌘Z after an accept has the same flaw: one more word and the correction given back is proposed again (without the silencing).
+  Checked in: `awaitsCorrection`, `settle`, `dismissGesture`, `undo`, `CorrectionHabits.ignored`, `CorrectionMemory`; Esc replayed on both commits, ⌘Z read in the code.
+  Direction: remember the changes refused in the line (typed word and replacement) and drop them from the next answers for that line, instead of only its exact text. Count one refusal per line.
+
+- [major] `apps/macos/Sources/SouffleCore/LiveCorrection/DictatedLines.swift:34-37` — a dictated line where nothing was typed leaves as soon as something is erased in its middle, or a space is typed at its end.
+  Failure scenario: dictate "bonjour je vous confirme le rendez vous de demain matin", one read done, then erase "demain", or one letter of it, or type a space at the end: the whole line is sent. With `c7e1563`, none of the three sent it. The header says such lines « ne partent jamais », and Confidentialité says « que vous y tapez ensuite ». The deleted test « Deleted words reset the count without a request » protected the erased word; the plan does not mention that change.
+  Checked in: `contains`, `takeFirstRead`, `TypingKeyRule` (both deletes are typing), `PrivacyPane.swift:33`; replayed on both commits.
+  Direction: ignore trailing spaces as `settledKey` does, and keep a line dictated when it is the dictated line with letters removed only. Add both cases to `DictatedLinesTests`. If sending after a deletion is wanted, the comment and Confidentialité must say « modifiez ».
+
+- [minor] `DictatedLines.swift:26-32` — words typed after a dictation and before the first pause are stored as dictated: that sentence end is still never asked.
+  Failure scenario: dictate a sentence, type " pour la reunion de jeudi", pause: nothing sent until another key changes the line. Older than this diff, but it is the symptom fixed here for typed lines.
+  Checked in: `takeFirstRead`; replayed on both commits.
+  Direction: take the dictated lines when the dictation ends, not at the first pause.
+
+- [minor] `apps/macos/Sources/Souffle/LiveCorrection/LiveCorrectionController.swift:371,746-753` — the new log gives the wrong reason when a key is typed during the read, and one reason for five cases.
+  Failure scenario: typing resumes while the field is read: the machine has moved on, and the log says `nothing-to-ask`. Too short, already answered, dictated and unreliable cursor read the same.
+  Checked in: `readField`, `fieldArrived`, `fieldRead`.
+  Direction: log `stale` when the machine is no longer reading this token.
+
+- [minor] `tasks/live-correction/plan.md:171,178` — `minNewWords = 3` is still listed in `Timing`, and a line « typed past » is still said to be remembered and not asked again.
+
+### CHECKED, NO DEFECT
+
+- The Gmail case: asked again after a first request cancelled, timed out, failed, clean or shown. The new test covers the five.
+- Loop and burst: a read needs a typed key, then 0.8 s without one. After an error, nothing happens without a key (20 s of ticks: no action, timer stopped). With no key or no network, at most one attempt per pause, and the menu status still appears after the same number of failures.
+- Cost: a 40-word line with a pause every 2 words sends 19 requests and 418 words, instead of 10 and 220. The plan accepts one request per pause.
+- Stale answers: any key cancels the request; a reply for an old token is dropped, in the controller and in the machine; accepting checks that the line is unchanged.
+- Privacy: arrows, ⌘V and other shortcuts still read nothing, and the other lines of a dictation stay aside. A pasted line leaves once something is typed in it, as before.
+- Log: the rule is checked before the line can be written, so a blocked app is neither read nor named. App, duration, length and cursor only, no text.
+- On demand: no line is set aside, no read after a pause, as before. Automatic: same path, with more frequent pastes since each pause can ask; it is still not offered.
+- Control-click: the local monitor no longer hides the card for it; a plain click still does.
+
+### UNVERIFIED
+
+- Nothing was run in the app: neither Gmail nor the card's menu.
+- What a request cancelled by typing costs at Anthropic.
+- Duplicates: `socle-quality` has no `quality` section for this repo; checked by reading.
+
+### ALREADY SEEN
+
+- `trap-dictation-baseline-one-block`: dictated text leaving without a word typed in it, by another path.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes

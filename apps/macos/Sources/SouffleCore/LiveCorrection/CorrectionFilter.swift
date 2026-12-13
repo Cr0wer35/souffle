@@ -8,18 +8,22 @@ import Foundation
 public enum CorrectionFilter {
     public static func apply(_ reply: CorrectionReply, to block: TextBlock, dictionary: [String],
                              memory: CorrectionMemory) -> CorrectionReply {
-        guard reply.shouldCorrect else { return reply }
-        let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
-        guard diff.keepsLineBreaks, !diff.isRewrite else { return reply }
-        let changes = diff.changes
-        let kept = changes.filter { change in
+        keep(reply, for: block) { change in
             guard let span = CorrectionSpan.span(for: change, in: block, described: []) else { return true }
             let typed = (block.text as NSString).substring(with: NSRange(change.utf16Range))
             return !memory.isSilenced(span.from)
                 && !dictionary.contains { !$0.isEmpty && (CorrectionSpan.containsWords(span.from, $0)
                                                            || CorrectionSpan.containsWords(typed, $0)) }
         }
-        guard kept.count != changes.count else { return reply }
+    }
+
+    /// La réponse réduite aux changements que `isKept` garde.
+    static func keep(_ reply: CorrectionReply, for block: TextBlock, where isKept: (TextEdit) -> Bool) -> CorrectionReply {
+        guard reply.shouldCorrect else { return reply }
+        let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
+        guard diff.keepsLineBreaks, !diff.isRewrite else { return reply }
+        let kept = diff.changes.filter(isKept)
+        guard kept.count != diff.changes.count else { return reply }
         guard !kept.isEmpty else { return CorrectionReply(shouldCorrect: false, corrected: "", changes: []) }
         return CorrectionReply(shouldCorrect: true, corrected: rebuild(block.text, keeping: kept), changes: reply.changes)
     }

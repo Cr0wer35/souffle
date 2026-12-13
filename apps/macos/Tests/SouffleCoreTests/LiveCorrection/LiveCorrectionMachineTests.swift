@@ -213,6 +213,42 @@ struct LiveCorrectionMachineTests {
         #expect(actions == [.request(token: token + 2, block: TextBlock(text: changed, utf16Range: 1_008..<(1_008 + changed.utf16.count)))])
     }
 
+    /// La ligne continue d'un mot : elle est redemandée, et le modèle refait les mêmes corrections.
+    private static func askedAgain(_ machine: inout Machine, _ added: String, corrected: String) -> [Machine.Action] {
+        _ = machine.keystroke(at: 10)
+        guard case .readField(let token) = machine.tick(at: 11).first else { Issue.record("no read"); return [] }
+        #expect(machine.fieldRead(field(typed + added), token: token, at: 11.1).count == 1)
+        return machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: corrected), at: 12)
+    }
+
+    /// Relecture du 2026-12-13 : un mot plus loin, la correction revenait ; un second Échap la faisait taire partout.
+    @Test("A change refused with Esc, or given back with ⌘Z, does not come back one word later", arguments: ["esc", "undo"])
+    func refusedChange(how: String) {
+        var machine = Machine()
+        let token = Self.showing(&machine)
+        if how == "esc" {
+            _ = machine.escape(at: 3)
+        } else {
+            _ = machine.acceptGesture(swallowedAt: 3)
+            _ = machine.applyFinished(token: token, outcome: .applied, at: 3)
+            _ = machine.undo(at: 4)
+        }
+        var other = machine
+        #expect(Self.askedAgain(&machine, " Demain", corrected: Self.fixed + " Demain").isEmpty)
+        // Une faute nouvelle est proposée, seule.
+        let actions = Self.askedAgain(&other, " Demin", corrected: Self.fixed + " Demain")
+        guard case .show(let suggestion) = actions.first else { Issue.record("nothing shown"); return }
+        #expect(suggestion.corrected == Self.typed + " Demain")
+    }
+
+    @Test("A line set aside (never placed, or a word kept as it is) refuses nothing")
+    func setAside() {
+        var machine = Machine()
+        _ = Self.showing(&machine)
+        #expect(machine.setAside() == [.hide, .disarm])
+        #expect(Self.askedAgain(&machine, " Demain", corrected: Self.fixed + " Demain").first != nil)
+    }
+
     // MARK: acceptation
 
     @Test("showing × accept → disarm, hide, apply the covering edit shifted into the field")

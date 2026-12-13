@@ -116,6 +116,7 @@ public struct LiveCorrectionMachine: Sendable {
     private var armedUntil: Double = 0
     /// Lignes déjà traitées (propres, refusées, corrigées) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
+    private var refused = RefusedChanges()
     private var undoable: Undoable?
     /// Mode automatique : les mots que l'app au premier plan ne veut plus voir corrigés seuls (fournis par l'appelant).
     public var neverAlone: [String] = []
@@ -210,6 +211,10 @@ public struct LiveCorrectionMachine: Sendable {
     public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {
         guard case .requesting(token, let block, let cursor, _) = state else { return [] }
         state = .idle
+        // Sur demande, l'utilisateur a demandé : rien n'est écarté.
+        let reply = reply.map { reply in
+            mode.readsAfterPause ? CorrectionFilter.keep(reply, for: block) { !refused.contains($0, in: block) } : reply
+        }
         guard let reply, reply.shouldCorrect else {
             settle(block.text)
             return []
@@ -300,13 +305,20 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Échap pendant une suggestion ou une demande : on n'en veut pas pour ce paragraphe.
     public mutating func dismissGesture() -> [Action] {
+        guard case .showing(let suggestion, _, true) = state else { return setAside() }
+        refused.remember(suggestion)
+        return setAside() + [.ignored(suggestion)]
+    }
+
+    /// La ligne est réglée sans être refusée : impossible à placer, ou un de ses mots est à laisser tel quel.
+    public mutating func setAside() -> [Action] {
         undoable = nil
         switch state {
-        case .showing(let suggestion, _, let onScreen):
+        case .showing(let suggestion, _, _):
             settle(suggestion.block.text)
             state = .idle
             armedUntil = 0
-            return [.hide, .disarm] + (onScreen ? [.ignored(suggestion)] : [])
+            return [.hide, .disarm]
         case .requesting(let token, let block, _, _):
             settle(block.text)
             state = .idle
@@ -367,12 +379,14 @@ public struct LiveCorrectionMachine: Sendable {
         case .accepted:
             // Annulée, la correction n'est pas reproposée telle quelle.
             settle(undoable.suggestion.block.text)
+            refused.remember(undoable.suggestion)
             return keystroke(at: time, kind: .other) + caret
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
             self.undoable = nil
             let actions = leave()
             settle(undoable.suggestion.block.text)
+            refused.remember(undoable.suggestion)
             state = .idle
             return actions + caret + [.undoneAlone(undoable.suggestion)]
         }

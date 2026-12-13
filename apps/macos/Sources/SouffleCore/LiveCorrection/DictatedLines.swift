@@ -1,3 +1,5 @@
+import Foundation
+
 /// Les lignes dictées où l'on n'a rien tapé : elles ne partent jamais à la correction. Une ligne dictée part en entier
 /// dès que l'on y tape.
 /// En mémoire seulement. Limite : si la première lecture après la dictée s'est faite dans un autre champ, ou loin de la
@@ -31,8 +33,19 @@ struct DictatedLines: Sendable {
         return true
     }
 
-    /// Une ligne dictée, ou un morceau (coupée par un Retour, mots effacés au bord) : aucun mot n'y a été tapé.
+    /// Une ligne dictée telle quelle, ou dont on n'a fait que retirer : coupée par un Retour, mots ou lettres effacés,
+    /// espace au bout. Aucun mot n'y a été tapé.
     func contains(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
-        lines[FieldKey(field)]?.contains { $0.contains(block.text) } ?? false
+        let text = block.text.trimmingCharacters(in: .whitespaces)
+        return lines[FieldKey(field)]?.contains { $0.contains(text) || Self.isErasure(text, of: $0) } ?? false
+    }
+
+    /// `text` s'obtient en effaçant des lettres de `line`. Presque toute ligne courte s'obtient ainsi d'une longue : il
+    /// doit en rester au moins un quart.
+    private static func isErasure(_ text: String, of line: String) -> Bool {
+        guard text.count * 4 >= line.count else { return false }
+        var rest = text[...]
+        for character in line where character == rest.first { rest.removeFirst() }
+        return rest.isEmpty
     }
 }

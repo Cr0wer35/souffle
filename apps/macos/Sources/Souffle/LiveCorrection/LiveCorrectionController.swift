@@ -132,8 +132,6 @@ final class LiveCorrectionController {
     private var pauseTimer: Timer?
     /// La suggestion montrée : ce qu'elle proposait, pour apprendre de son acceptation.
     private var shown: LiveCorrectionMachine.Suggestion?
-    /// Vrai le temps de « Ne plus corriger ce mot » : ce départ-là n'est pas un refus.
-    private var ignoresNextDismissal = false
     /// La suggestion à l'écran (ou en train d'y être placée) ; nil dès qu'elle est cachée.
     private var showingToken: UInt64?
     private var underlined: Underlined?
@@ -258,10 +256,6 @@ final class LiveCorrectionController {
         execute(machine.keystroke(at: time, kind: kind))
     }
 
-    func dismiss() {
-        execute(machine.dismissGesture())
-    }
-
     /// Échap, vu passivement : annule une application en cours, sinon écarte la suggestion.
     func escape(at time: Double) {
         execute(machine.escape(at: time))
@@ -333,7 +327,7 @@ final class LiveCorrectionController {
             case .replayAcceptKey:
                 if accept == nil { AcceptKeyTap.replayTab() } else { accept?.replayPending = true }
             case .flash(let ranges, let corrected): flash(ranges, in: corrected)
-            case .ignored(let suggestion): if !ignoresNextDismissal { ignored(suggestion) }
+            case .ignored(let suggestion): ignored(suggestion)
             case .undoneAlone(let suggestion): undoneAlone(suggestion)
             case .restoreCaretAfterUndo(let token, let edit, let expected, let cursorBefore):
                 restoreCaretAfterUndo(token: token, edit: edit, expected: expected, cursorBefore: cursorBefore)
@@ -434,14 +428,15 @@ final class LiveCorrectionController {
 
     /// La machine ne dit pas pourquoi elle ne montre rien : sans suggestion, une réponse illisible est une erreur,
     /// une réponse sans changement est propre, une réponse qui touche aux sauts de ligne est refusée (`linebreaks`),
-    /// et le reste a été écarté comme réécriture.
+    /// une réécriture est écartée, et le reste avait déjà été refusé sur cette ligne.
     private static func outcome(of reply: CorrectionReply?, for block: TextBlock, actions: [Action]) -> String {
         if actions.contains(where: { if case .show = $0 { true } else { false } }) { return "shown" }
         if actions.contains(where: { if case .apply = $0 { true } else { false } }) { return "applied" }
         guard let reply else { return "error" }
         let diff = CorrectionDiff(original: block.text, corrected: reply.corrected)
         if !reply.shouldCorrect || diff.isEmpty { return "clean" }
-        return diff.keepsLineBreaks ? "rewrite" : "linebreaks"
+        if !diff.keepsLineBreaks { return "linebreaks" }
+        return diff.isRewrite ? "rewrite" : "refused-before"
     }
 
     private func show(_ suggestion: LiveCorrectionMachine.Suggestion) {
@@ -490,7 +485,7 @@ final class LiveCorrectionController {
             // Autre champ, ou paragraphe changé (un Tab passé avant l'armement) : les plages ne désignent plus les
             // mêmes mots. Jamais vue, donc pas refusée ; mais redemander à chaque pause ne la placerait pas mieux.
             guard let rects else {
-                dismiss()
+                execute(machine.setAside())
                 return
             }
             let isPlaced = place(spans, at: rects)
@@ -689,9 +684,7 @@ final class LiveCorrectionController {
     private func neverCorrect(_ span: CorrectionSpan) {
         habits.neverCorrect(span.from)
         onKeptWordsChanged()
-        ignoresNextDismissal = true
-        dismiss()
-        ignoresNextDismissal = false
+        execute(machine.setAside())
     }
 
     /// Un avis près du curseur lu.

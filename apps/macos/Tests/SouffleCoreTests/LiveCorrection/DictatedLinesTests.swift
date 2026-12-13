@@ -79,6 +79,26 @@ struct DictatedLinesTests {
         #expect(Self.typeAndRead(&machine, Self.field(typed, cursor: 15), at: 11).count == 1)
     }
 
+    /// Relecture du 2026-12-13 : une lettre effacée au milieu suffisait à envoyer la dictée.
+    @Test("Erasing in a dictated line, or a space at its end, types no word: it is not sent")
+    func erased() {
+        var machine = Self.afterDictation()
+        #expect(Self.typeAndRead(&machine, Self.field(Self.first, cursor: 5), at: 2).isEmpty)
+        for (index, text) in ["Voici la premire ligne dictée.", "Voici la ligne dictée.", Self.first + " "].enumerated() {
+            #expect(Self.typeAndRead(&machine, Self.field(text, cursor: 12), at: Double(5 + 3 * index)).isEmpty, "\(text)")
+        }
+        #expect(Self.typeAndRead(&machine, Self.field("Voici la dernière ligne dictée.", cursor: 12), at: 20).count == 1)
+    }
+
+    @Test("A short line typed after a long dictation is not taken for a piece of it")
+    func shortLineAfterLongDictation() {
+        var machine = Self.afterDictation()
+        let long = String(repeating: "Nous avons relu ensemble le dossier du client avant de partir. ", count: 8)
+        #expect(Self.typeAndRead(&machine, Self.field(long, cursor: 5), at: 2).isEmpty)
+        let text = long + "\nje te vois demain"
+        #expect(Self.typeAndRead(&machine, Self.field(text, cursor: text.utf16.count), at: 5).count == 1)
+    }
+
     @Test("Return after a dictation: the empty line takes the baseline, and the line typed next is sent")
     func nextLine() {
         var machine = Self.afterDictation()
