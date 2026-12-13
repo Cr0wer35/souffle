@@ -311,3 +311,126 @@ Ship allowed: no
 
 Bench after the change, 3 runs of each corpus: `tune` 150 right, 9 missed, 3 wrong of 162; `check` 154, 7, 1. The wrong lines
 (« ok » → « OK », « deploy » → « deploie », « parlé » → « parlées ») come from the model, not from the guard.
+
+## Review of 2026-12-13 (fixes 25d36e1 and the tab)
+
+Scope: 25d36e1 (live correction guard) and 49027dd (Meetings tab), read at be41a5d. The guard was replayed: `SouffleCore`
+compiled on its own in a scratch folder, real Swift code, with the version before the fix (3a6840d) beside it. The tab was
+read only, apart from the disabled button, which was drawn. « Model » below is the reply given to the guard, written by
+hand: no request was sent.
+
+**The trim of « added words » deletes the last word typed whenever its right correction is much longer. « je comprends
+toujours pas pk » becomes « je comprends toujours pas ». New in 25d36e1. On demand, it is pasted without being shown.**
+
+### critical
+- `CorrectionRestraint.swift:83-87` (`droppingAddedWords`): the loop may drop the only word that replaces the typed one. It
+  compares the distance to the typed word with and without the new word; against nothing, the distance is just the length of
+  the typed word, so any correction that changes more letters than were typed is dropped, and the typed word goes with it.
+  All replayed, same result in chat and mail; the first line also with a space at the end:
+
+  | Typed | Model | Offered, or pasted on demand | Before 25d36e1 |
+  |---|---|---|---|
+  | `we should of` | `we should have` | `we should` | `we should have` |
+  | `je comprends toujours pas pk` | `… pas pourquoi` | `je comprends toujours pas` | right |
+  | `franchement je ne sé` | `franchement je ne sais` | `franchement je ne` | right |
+  | `je sais pas ki c` | `je sais pas qui c'est` | `je sais pas qui` | `je sais pas qui c` |
+  | `so where are u` | `so where are you` | `so where are` | right |
+  | `merci à vous deux bcp` | `… deux beaucoup` | `merci à vous deux` | right |
+  | `on se voit ce aprem` | `on se voit cet après-midi` | `on se voit cet après-` | right |
+  | `voici le pr` | `voici le projet` | `voici le` | nothing offered |
+  | `on se voit à la reu` | `… à la réunion` | `on se voit à la` | `… à la réunion` |
+
+  The first seven are right answers from the model. The last two need a model that completes a word, the case the guard is
+  for: the trim runs before `wordCompleted` (line 69, then 70), so a word typed up to less than half is deleted instead of
+  held.
+  Through the machine in `onDemand`: `we should of` pastes an empty text over 9..<12.
+  The bench cannot see it: the guard run on the corpus's own expected answers, every line cut after each word (382 cuts),
+  loses no word. The corpus has no such line.
+  Direction: never drop the first word of the replacement when the typed range holds a word; look at the completed word
+  before the trim, and compare without accents (`reu` is not a prefix of `réunion`, nor `etud` of `étudiants`). Test with
+  the table.
+- `CorrectionRestraint.swift:48`: a capital after a hyphen counts as « another capital of the word » only when the hyphen is
+  in the same change. `jean-pierre arive demain` with `Jean-Pierre arrive demain` gives `jean-Pierre arrive demain`; same for
+  `marie-claire` and `paris-nice`. Replayed, chats and unknown apps. Already there before
+  25d36e1, but not on `main`: it is the critical of the last review (« sNCF »), closed for single words only. `L'Oréal` is right.
+  Direction: look at the corrected line up to the next space, not at the change alone.
+
+### major
+- `LiveCorrectionMachine.swift:342` with `:221`: the held word is still thrown away when the line had another mistake.
+  `holdsLastWord` is only read when nothing is offered. Replayed: `jai vu deux voiture`, model `j'ai vu deux voitures`
+  (« orthographe »): `j'ai` is offered, accepted, the corrected line is settled as clean. A space and a pause:
+  nothing is asked. « voiture » stays wrong until the text of the line changes. The same line without the first mistake is
+  asked again, as the answer says. `:320` (line set aside) settles the same way, by reading.
+  Direction: keep `holdsLastWord` in the suggestion and settle with the open key.
+- `CorrectionRestraint.swift:97`: the « agreement » exception lets a half-typed word be completed, as soon as the model says
+  « accord ». Replayed: `les personnes concern` → `concernées`, `elles sont all` → `allées`. Before, they were held.
+  `voici les deux voitur` → `voitures` passes too. The header (« ni mot complété », « ici, c'est certain ») is then false: the model decides.
+  Direction: the category alone must not let a completion through. A list of endings is not enough: `voitur` → `voitures`
+  only adds `es`. Holding every longer last word is safe once the major above is fixed, since the line is asked again.
+
+### minor
+- `CorrectionRestraint.swift:63`: a closing quote or bracket is still added at the open end. `il a dit « oui` with
+  `il a dit « oui »` is offered as it is; same with `"` and `)`. Replayed; already there before.
+- `MeetingsModel.swift:100`: the 0.6 s is measured when the click is handled, not when it is made. `AudioCapture.start` opens
+  the microphone on the main thread; if that takes more than 0.6 s (a Bluetooth headset, perhaps), the second click of a
+  double click is handled after it, and may stop the recording that just started. Read; the time was not measured.
+  Direction: use the time or the click count of the event.
+- `CorrectionRestraint.swift:37`: a numbered marker is not a marker. `1. rappeler le client demin` with
+  `Rappeler le client demain` loses `1.`. Replayed; already there before, needs a model that drops it.
+
+### The findings of the previous review
+| Finding | State |
+|---|---|
+| `sNCF`, `linkedIn`, `rDV` | Closed for single words, replayed; **not closed** for hyphenated names (critical above) |
+| End of the line kept open | Closed for a space, an emoji, a bracket and added words; opened the critical |
+| Last word held, never asked again | Closed only when it was the sole mistake (major above) |
+| Opening sign put twice | Closed, replayed with `"`, `–` and `…` |
+| Meetings read again every second | Closed, read: a tick changes neither value compared, so nothing is read again |
+| « Arrêter » on a closing meeting stops another | Closed, read: disabled unless the page is that of the captured meeting |
+| Double click | Closed in the ordinary case; the slow microphone is left (minor above) |
+| Minor ones | Start while another closes, dimmed white buttons, non-breaking space and its test: closed |
+
+### Checked, nothing found
+| Point | Result |
+|---|---|
+| UTF-16 offsets | 200,000 random lines (emoji, flags, combining accents, non-breaking spaces, quotes): 191,507 corrections, pasting the edit always gives exactly the corrected line |
+| Spaces typed at the end | Given back; the cursor follows |
+| Joined words | `alafin`, `toutalheure`, `quelquechose` at the end: rightly split |
+| Observation loop | None: `followRecorder` writes to the model before the tracking is set, and the previous one has already fired |
+| Dimmed white button | Drawn: 40 % when disabled. No white button dims itself as well |
+| Menu bar icon | Set before the early return, so it still follows every change of status |
+| Starting while another closes | The old page stays on « Fin de la réunion… », the list offers « Enregistrer », then stops the new one |
+| Tests | `CorrectionRestraint`, `LiveCorrectionMachine`, `InterfaceTypography`: 51 pass. None was weakened |
+
+### UNVERIFIED
+- How often the model expands `pk`, `bcp` or `rdv` in a chat: the prompt asks to keep the person's words. `we should of`,
+  `sé` and `c` are plain mistakes it is asked to correct.
+- The tab on a screen: double clicks, two meetings one after the other, the time to open a microphone.
+- Duplicates: `socle-quality` has no `quality` section for this repo, so it checked nothing.
+
+### ALREADY SEEN
+- `trap-guard-rewrites-model-word`: second time, same family as `trap-structure-check-counts-only`. A guard that edits the model's answer instead of keeping or refusing it whole
+  writes a line nobody wrote. A general test is worth adding: whatever the reply, no word typed may disappear unless the
+  model removed it.
+
+MAX SEVERITY: critical
+CONFIDENCE: 0.9
+VERDICT: ship: no
+Ship allowed: no
+
+## Answer of 2026-12-13 to the review above
+
+The end-of-line rule was redone, not patched (`tasks/live-correction/plan.md`, « Tried and failed »): a change there is kept
+or refused whole. The tests were red first (22 issues), 674 pass now.
+
+| Finding | Done |
+|---|---|
+| critical, last word deleted | `OpenEnd.judge`: nothing is cut inside a change any more. The table is a test, plus a sentence the model finishes, typed up to every letter |
+| critical, `jean-Pierre` | The other capitals are looked for in the corrected line, up to the next space. Test |
+| major, held word lost after another mistake | `Suggestion.holdsLastWord`, used wherever a line is settled. Test, accepted and set aside |
+| major, « accord » completes a word | Only one added letter may pass as an agreement; compared without accents. Test |
+| minor, closing quote or bracket | Anything only added after the end is refused. Test |
+| minor, slow microphone and double click | Measured on the event's time. Read only |
+| minor, `1.` | Put back unless the reply starts with a number or replaced it. Test |
+
+Changed on purpose: « concernant el » with « le projet » is now left alone until the next word, instead of being cut to « le ».

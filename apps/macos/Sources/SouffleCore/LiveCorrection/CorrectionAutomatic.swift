@@ -36,7 +36,7 @@ public enum CorrectionAutomatic {
         let aloneDiff = CorrectionDiff(original: block.text, corrected: partial)
         let alone = LiveCorrectionMachine.Suggestion(token: suggestion.token, block: block, corrected: partial,
                                                      diff: aloneDiff, cursorUTF16: suggestion.cursorUTF16,
-                                                     described: suggestion.described)
+                                                     described: suggestion.described, holdsLastWord: suggestion.holdsLastWord)
         let restDiff = CorrectionDiff(original: partial, corrected: suggestion.corrected)
         guard !restDiff.isEmpty else { return Split(alone: alone, rest: nil) }
         let start = block.utf16Range.lowerBound
@@ -44,7 +44,7 @@ public enum CorrectionAutomatic {
         let rest = LiveCorrectionMachine.Suggestion(
             token: suggestion.token, block: TextBlock(text: partial, utf16Range: start..<(start + partial.utf16.count)),
             corrected: suggestion.corrected, diff: restDiff, cursorUTF16: cursor ?? suggestion.cursorUTF16,
-            described: suggestion.described)
+            described: suggestion.described, holdsLastWord: suggestion.holdsLastWord)
         return Split(alone: alone, rest: rest)
     }
 

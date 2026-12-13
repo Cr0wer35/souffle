@@ -41,12 +41,64 @@ struct CorrectionRestraintTests {
     @Test("Words added after the last one typed are dropped, not those a missing space had joined", arguments: [
         ("je vous écris concernant le", "je vous écris concernant le projet", "je vous écris concernant le"),
         ("je vous écris concernant le ", "je vous écris concernant le projet.", "je vous écris concernant le "),
-        ("je vous écris concernant el", "je vous écris concernant le projet", "je vous écris concernant le"),
+        ("je vous écris concernant el", "je vous écris concernant le projet", "je vous écris concernant el"),
+        ("on se voit aujourdhui", "on se voit aujourd'hui soir", "on se voit aujourdhui"),
+        ("il a dit « oui", "il a dit « oui »", "il a dit « oui"),
+        ("on mange là (ou pas", "on mange là (ou pas).", "on mange là (ou pas"),
         ("on verra ça tout alafin", "on verra ça tout à la fin", "on verra ça tout à la fin"),
         ("je vous écris demain.", "je vous écris demain. Merci", "je vous écris demain."),
     ])
     func addedWords(typed: String, corrected: String, expected: String) {
         #expect(restrained(typed, corrected, .message) == expected)
+    }
+
+    /// Relecture du 2026-12-13 : la garde retirait le dernier mot dès que sa correction était bien plus longue.
+    @Test("The last word typed never disappears: its correction is kept or refused whole", arguments: [
+        ("we should of", "we should have", "we should have"),
+        ("je comprends toujours pas pk", "je comprends toujours pas pourquoi", "je comprends toujours pas pourquoi"),
+        ("franchement je ne sé", "franchement je ne sais", "franchement je ne sais"),
+        ("so where are u", "so where are you", "so where are you"),
+        ("merci à vous deux bcp", "merci à vous deux beaucoup", "merci à vous deux beaucoup"),
+        ("on se voit ce aprem", "on se voit cet après-midi", "on se voit cet après-midi"),
+        ("je sais pas ki c", "je sais pas qui c'est", "je sais pas qui c"),
+        ("voici le pr", "voici le projet", "voici le pr"),
+        ("on se voit à la reu", "on se voit à la réunion", "on se voit à la reu"),
+        ("je pense aux etud", "je pense aux étudiants", "je pense aux etud"),
+    ])
+    func lastWord(typed: String, corrected: String, expected: String) {
+        #expect(restrained(typed, corrected, .message) == expected)
+    }
+
+    @Test("A model that finishes the sentence: whatever was typed so far, nothing of it is offered")
+    func finishedByTheModel() {
+        let sentence = "je vous envoie les documents signés par Claire avant vendredi soir"
+        for length in 20..<sentence.count {
+            let typed = String(sentence.prefix(length))
+            let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+            let reply = CorrectionRestraint.apply(CorrectionReply(shouldCorrect: true, corrected: sentence), to: block, style: .message)
+            // Une réécriture est rendue telle quelle : la machine la refuse.
+            #expect(!reply.shouldCorrect || CorrectionDiff(original: typed, corrected: reply.corrected).isRewrite, "\(typed)")
+        }
+    }
+
+    @Test("The model calling it an agreement does not let a half-typed word be completed", arguments: [
+        ("les personnes concern", "concern", "concernées"), ("elles sont all", "all", "allées"), ("voici les deux voitur", "voitur", "voitures"),
+    ])
+    func completionCalledAgreement(typed: String, word: String, completed: String) {
+        let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+        let reply = CorrectionReply(shouldCorrect: true, corrected: typed.dropLast(word.count) + completed,
+                                    changes: [.init(from: word, to: completed, category: "accord")])
+        #expect(CorrectionRestraint.apply(reply, to: block, style: .message)
+                == CorrectionReply(shouldCorrect: false, corrected: "", holdsLastWord: true))
+    }
+
+    @Test("A name of several capitals at the start of a chat line keeps them all", arguments: [
+        ("jean-pierre arive demain", "Jean-Pierre arrive demain"),
+        ("paris-nice passe ici", "Paris-Nice passe ici"),
+        ("l'oréal recrute encore", "L'Oréal recrute encore"),
+    ])
+    func hyphenatedName(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .message) == corrected)
     }
 
     @Test("The last word gets its agreement at once: the model says it is one, not a completion")
@@ -98,6 +150,8 @@ struct CorrectionRestraintTests {
     func listMarker() {
         #expect(restrained("- appeler l'architecte demain", "Appeler l'architecte demain", .document) == "- Appeler l'architecte demain")
         #expect(restrained("- Rappeler le fournisseur", "Rappeler le fournisseur", .message) == "- Rappeler le fournisseur")
+        #expect(restrained("1. rappeler le client demin", "Rappeler le client demain", .document) == "1. Rappeler le client demain")
+        #expect(restrained("2 choses a voir demain", "Deux choses à voir demain", .document) == "Deux choses à voir demain")
     }
 
     @Test("The space added before a high sign does not break the line")

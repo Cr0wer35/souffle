@@ -125,6 +125,29 @@ struct LiveCorrectionMachineTests {
         }
     }
 
+    /// Relecture du 2026-12-13 : « j'ai » accepté, la ligne passait pour lue en entier et « voiture » restait.
+    @Test("The last word held back is asked again after another mistake of the line was corrected, or set aside", arguments: [true, false])
+    func heldLastWordAfterAnotherMistake(accepted: Bool) {
+        var machine = Machine()
+        let corrected = Self.typed.replacingOccurrences(of: Self.typed.prefix { $0 != " " }, with: "Autre")
+        let token = Self.requesting(&machine)
+        _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: true, corrected: corrected, holdsLastWord: true), at: 2)
+        if accepted {
+            _ = machine.shown(token: token, at: 2.1, asCard: true)
+            _ = machine.acceptGesture(swallowedAt: 2.2)
+            _ = machine.applyFinished(token: token, outcome: .applied, at: 2.3)
+        } else {
+            _ = machine.setAside()
+        }
+        let line = accepted ? corrected : Self.typed
+        for (index, (text, asked)) in [(line, false), (line + " ", true)].enumerated() {
+            let time = Double(4 + 2 * index)
+            _ = machine.keystroke(at: time)
+            guard case .readField(let next) = machine.tick(at: time + 1).first else { Issue.record("no read"); return }
+            #expect(machine.fieldRead(Self.field(text), token: next, at: time + 1.1).isEmpty != asked)
+        }
+    }
+
     @Test("requesting × keystroke → cancelRequest, typing again")
     func keystrokeCancels() {
         var machine = Machine()

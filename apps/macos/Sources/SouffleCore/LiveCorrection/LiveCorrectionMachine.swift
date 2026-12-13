@@ -28,6 +28,8 @@ public struct LiveCorrectionMachine: Sendable {
         public let cursorUTF16: Int
         /// Les changements tels que le modèle les décrit, avec leur catégorie.
         public let described: [CorrectionReply.Change]
+        /// Le dernier mot de la ligne attend d'être fini (`CorrectionReply.holdsLastWord`).
+        public var holdsLastWord = false
     }
 
     public enum ApplyOutcome: Equatable, Sendable {
@@ -228,7 +230,7 @@ public struct LiveCorrectionMachine: Sendable {
             return []
         }
         let suggestion = Suggestion(token: token, block: block, corrected: reply.corrected, diff: diff, cursorUTF16: cursor,
-                                    described: reply.changes)
+                                    described: reply.changes, holdsLastWord: reply.holdsLastWord)
         guard mode.readsAfterPause else { return apply(suggestion, swallowedAt: nil) }
         if mode == .automatic, let split = CorrectionAutomatic.split(suggestion, neverAlone: neverAlone),
            let covering = split.alone.diff.covering {
@@ -317,7 +319,7 @@ public struct LiveCorrectionMachine: Sendable {
         undoable = nil
         switch state {
         case .showing(let suggestion, _, _):
-            settle(suggestion.block.text)
+            settle(suggestion.block.text, wordOpen: suggestion.holdsLastWord)
             state = .idle
             armedUntil = 0
             return [.hide, .disarm]
@@ -339,12 +341,12 @@ public struct LiveCorrectionMachine: Sendable {
         let replay = ApplyCancelRule.replaysSwallowedTab(after: outcome) ? replay(swallowedAt: swallowedAt) : []
         switch outcome {
         case .applied:
-            settle(suggestion.corrected)
+            settle(suggestion.corrected, wordOpen: suggestion.holdsLastWord)
             undoable = Undoable(origin: .accepted, suggestion: suggestion, appliedAt: time)
             guard !mode.readsAfterPause else { return [] }
             return [Self.flash(suggestion)]
         case .refused:
-            settle(suggestion.block.text)
+            settle(suggestion.block.text, wordOpen: suggestion.holdsLastWord)
             return [.copyFallback(suggestion.corrected)] + replay
         case .stale, .cancelled, .cancelledWithoutTab:
             return replay
@@ -380,14 +382,14 @@ public struct LiveCorrectionMachine: Sendable {
         switch undoable.origin {
         case .accepted:
             // Annulée, la correction n'est pas reproposée telle quelle.
-            settle(undoable.suggestion.block.text)
+            settle(undoable.suggestion.block.text, wordOpen: undoable.suggestion.holdsLastWord)
             refused.remember(undoable.suggestion)
             return keystroke(at: time, kind: .other) + caret
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
             self.undoable = nil
             let actions = leave()
-            settle(undoable.suggestion.block.text)
+            settle(undoable.suggestion.block.text, wordOpen: undoable.suggestion.holdsLastWord)
             refused.remember(undoable.suggestion)
             state = .idle
             return actions + caret + [.undoneAlone(undoable.suggestion)]
@@ -407,13 +409,13 @@ public struct LiveCorrectionMachine: Sendable {
         state = .idle
         switch outcome {
         case .applied:
-            settle(alone.corrected)
+            settle(alone.corrected, wordOpen: alone.holdsLastWord)
             undoable = Undoable(origin: .alone, suggestion: alone, appliedAt: time)
             if let rest { state = .flashing(rest: rest, until: time + timing.flash) }
             return [Self.flash(alone)]
         case .refused:
             // Personne n'a rien demandé : rien ne part dans le presse-papier.
-            settle(alone.block.text)
+            settle(alone.block.text, wordOpen: alone.holdsLastWord)
             return []
         case .stale, .cancelled, .cancelledWithoutTab:
             return []

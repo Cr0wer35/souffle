@@ -79,6 +79,16 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
 
 ## Tried and failed
 
+- 2026-12-13, the guard on the end of the line (`CorrectionRestraint`), twice. First version: cut what the model added, put
+  small letters back letter by letter. Showed: « sncf » pasted as « sNCF », a final point slipped in after a space. Second
+  version: added words trimmed one by one by edit distance, agreements let through on the model's word. Showed: the last word
+  itself deleted when its right correction is long (« pas pk » → « pas », « we should of » → « we should »), « concern »
+  completed to « concernées », « jean-Pierre ». Common cause: the guard **edited** the answer and so wrote lines nobody wrote.
+  Rule now: at the end of the line a change is **kept or refused whole**, never cut inside. Refused: anything only added
+  after what was typed; a change that also brings another word; a word typed so far that the answer only prolongs (except one
+  letter the model calls an agreement: « voiture » → « voitures »). Refused at the last word, the line is asked again as soon
+  as that word is finished, even when another mistake of the line was corrected meanwhile. Accepted cost: the last word of
+  a line left without a space or a sign may keep its mistake. Do not go back to a guard that rewrites inside a change.
 - 2026-12-13, blocks of several lines, corrected with one paste (attempt 3, 49f0668, its word-level guard included).
   Showed live in Notes, typos in the title and in the body: the line break survived, but the paste ran over it and the
   body took the title's style. No guard on the reply can fix that. Mathis's decision the same day: **what is sent and

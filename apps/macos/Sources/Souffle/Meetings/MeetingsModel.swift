@@ -57,7 +57,7 @@ final class MeetingsModel {
     /// Les gestes du Notetaker, posés par lui.
     @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
-    @ObservationIgnored private var lastRecordingClick: ContinuousClock.Instant?
+    @ObservationIgnored private var lastRecordingClick: TimeInterval?
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -98,9 +98,10 @@ final class MeetingsModel {
 
     /// Le bouton change de sens sous le pointeur : le second clic d'un double-clic ferait l'inverse de ce qui est demandé.
     func toggleRecording() {
-        let now = ContinuousClock.now
-        defer { lastRecordingClick = now }
-        if let lastRecordingClick, lastRecordingClick.duration(to: now) < .milliseconds(600) { return }
+        // L'instant du clic, pas celui où il est traité : ouvrir un micro lent le ferait attendre au-delà du délai.
+        let click = NSApp.currentEvent?.timestamp ?? ProcessInfo.processInfo.systemUptime
+        defer { lastRecordingClick = click }
+        if let lastRecordingClick, click - lastRecordingClick < 0.6 { return }
         capturedID == nil ? startRecording() : stopRecording()
     }
 
