@@ -17,6 +17,7 @@ final class PillPanel {
             backing: .buffered,
             defer: true
         )
+        panel.useBrandAppearance()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

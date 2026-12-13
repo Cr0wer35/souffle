@@ -44,6 +44,7 @@ final class PaletteController: NSObject, NSWindowDelegate {
         panel.isFloatingPanel = true
         panel.level = .modalPanel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.useBrandAppearance()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true

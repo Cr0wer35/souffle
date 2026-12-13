@@ -22,16 +22,16 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 ## 2. Sound cut while dictating (10 min)
 | # | Do | See | Result |
 |---|---|---|---|
-| 2.1 | Music on the speakers, hold `fn`, speak, release | Silence while speaking, music back before the text | |
+| 2.1 | Music on the speakers, hold `fn`, speak, release | Silence while speaking, music back before the text | ok (Mathis, 2026-12-13) |
 | 2.2 | A quick tap on `fn` | No blink in the music | |
 | 2.3 | Two taps (hands-free), speak, one tap | Silence until the last tap | |
 | 2.4 | Mute the Mac, dictate | Still muted after | |
 | 2.5 | Unmute during a dictation | The sound stays as you put it | |
 | 2.5b | Music on; while speaking, press the mute key twice, release | The music stays off: your last action wins | |
 | 2.5c | Music on; hold `fn` a little too long, then press an arrow. Ten times, on the speakers then on the AirPods. **Listen before touching anything** | The music is back each time, within a second | |
-| 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | |
+| 2.6 | AirPods in the ears: speak, put them away **while speaking**, release, dictate on the speakers, put them back. **Listen before touching anything** | Both have sound | ok (Mathis, 2026-12-13) |
 | 2.7 | Same loss, then quit Souffle, AirPods back, launch Souffle | They have sound | |
-| 2.8 | AirPods as microphone and output, dictate. **Listen before touching anything** | The text is right, the sound comes back. Three times: their profile changes when the microphone opens | |
+| 2.8 | AirPods as microphone and output, dictate. **Listen before touching anything** | The text is right, the sound comes back. Three times: their profile changes when the microphone opens | ok (Mathis, 2026-12-13) |
 | 2.9 | Dictate; meanwhile, in a terminal, `pkill -9 -x Souffle`; launch again | The sound comes back at launch | |
 
 ## 3. Live correction (20 min)
@@ -60,8 +60,8 @@ Type, stop, wait for the dotted line or the card.
 | 4.1 | Open each page, at the smallest size then large | Nothing cut; the known defects are in `ui-review.md` | |
 | 4.2 | Plume: add a word, a shortcut, change a tone | Kept after a relaunch, used by the next dictation | |
 | 4.3 | Réglages: dictation key to ⌥ droite, dictate, back to `fn` | Both keys work in turn | |
-| 4.3b | Réglages: go through the tabs Dictée, Correction, Réunions, Compte (only with a server) and Avancé; turn « Couper le son pendant la dictée » off, dictate with music on, turn it back on | Each tab opens at its top, nothing is cut at the smallest window size; the music keeps playing when it is off | |
-| 4.3c | ⌘K, type « son », then « clés », then « fautes » | Réglages › Dictée, › Avancé, › Correction are offered and open the right tab | |
+| 4.3b | Réglages: go through the tabs Dictée, Correction, Réunions, Compte (only with a server) and Avancé; turn « Couper le son pendant la dictée » off, dictate with music on, turn it back on | Each tab opens at its top, nothing is cut at the smallest window size; the music keeps playing when it is off | ok for the sound setting (Mathis, 2026-12-13); tabs at the smallest size to see |
+| 4.3c | ⌘K, type « son », then « clés », then « fautes » | Réglages › Dictée, › Avancé, › Correction are offered and open the right tab | no, 2026-12-13: what is typed is white on white in dark mode. Fixed, to try again |
 
 ## 5. Notetaker (25 min, plus a real call)
 The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live checks for Mathis ». The path that matters:

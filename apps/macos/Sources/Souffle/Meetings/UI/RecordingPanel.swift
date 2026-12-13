@@ -23,6 +23,7 @@ final class RecordingPanel {
 
     init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.useBrandAppearance()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false

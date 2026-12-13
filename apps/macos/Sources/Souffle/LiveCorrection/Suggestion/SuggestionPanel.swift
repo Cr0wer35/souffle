@@ -26,6 +26,7 @@ final class SuggestionPanel {
             backing: .buffered,
             defer: true
         )
+        panel.useBrandAppearance()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         // L'ombre est dessinée par la carte elle-même.

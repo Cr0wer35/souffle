@@ -27,9 +27,7 @@ final class AppWindow: NSObject, NSWindowDelegate {
         super.init()
 
         window.title = title
-        // Les écrans sont dessinés pour le thème clair : en mode sombre, les textes sans couleur
-        // explicite passaient en blanc sur fond blanc.
-        window.appearance = NSAppearance(named: .aqua)
+        window.useBrandAppearance()
         window.styleMask = [.titled, .closable]
         if transparentTitlebar {
             window.styleMask.insert(.fullSizeContentView)
