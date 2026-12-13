@@ -331,3 +331,69 @@ Redone rather than patched, since it was the second failure on the same point: o
 decides, during a dictation as after. « Not muted » clears a record only when the cut had been seen and the sound stays on
 for 0.3 s (the user has to hear the music come back before turning it off); otherwise the record is kept, read again, and
 dropped when the retries are over. The listener is added before the read, and again when an output returns.
+
+## Re-review of 2026-12-13 (commit d9b5443, one reading decides)
+
+Repos: macos (`apps/macos`) · Diff: `git -C /Users/mfumel/perso/souffle/.worktrees/complet show d9b5443`, sound files only (unchanged at eedeba2) · Reviewer: Opus 5.5
+
+The critical and both majors of the 8b26b28 review are closed, and so is the minor left on purpose since bbc72b1. The whole table was replayed on the real `OutputMuter`, `OutputMuteKeeper` and `OutputMuteRule` against simulated devices:
+
+| Scenario | Result |
+|---|---|
+| Plain, close dictations, user's own mute, lost and back, quits and crashes at 10 min, 14 h, 72 h | all as expected |
+| Failed read, refused write, new dictation while a retry is pending, blocked quit (1 s) | all as expected |
+| Writes landing 3, 30, 300 ms late, dictation cancelled at once or very short | sound back |
+| Writes 30 ms late, next dictation at once or 100 ms later | sound back (at once: the second is not cut) |
+| Output reads « not muted » for 200 ms by itself | sound back |
+| Cut lands before the listener is added, user on then off | the user's choice stays |
+| Lost and back in the same dictation, user on then off | the user's choice stays |
+| Output back 0.1 s before the end, saved mute late | sound back |
+| Settle read replaced by a recheck or by a retry, saved mute 0.75 s late | right in both cases: an early read no longer decides anything |
+| 20 device events during a dictation; six events on a slow output | 22 reads, no write; next cut after 0.21 s |
+| At rest after a dictation | no read |
+| User on then off within 0.2 s | sound on at the end (limit of 0.3 s, written in the plan) |
+| Output reads « not muted » for 500 ms by itself | **stays muted** (see UNVERIFIED) |
+| Connected output that never takes its sound back, quit, 14 h | stays muted (trade-off in the plan, waiting for Mathis) |
+| Output back **with sound**, muted once by the user | **sound on again** (first minor) |
+| Sound heard for a moment, then no answer | **read every 0.35 s without end** (second minor) |
+| Cut landing after 12 volume events | **stays muted** (third minor) |
+
+### critical
+- none
+
+### major
+- none
+
+### minor
+- `apps/macos/Sources/SouffleCore/OutputMuteKeeper.swift:154-155`: an output that is on, and whose cut was never observed, keeps its record. A single mute by the user is then taken for Souffle's cut landing late, and undone.
+  Failure scenario: the AirPods drop while speaking and come back with sound. The user mutes them, once: Souffle turns the sound on again, at once within about 6 s of their return, or at the end if a dictation is running, however long it lasts.
+  Checked in: replayed on the real code. During a dictation 8b26b28 does the same; the 6 s without a dictation are new. It only happens if an output comes back with sound. macOS saves the mute of each output (`com.apple.audio.DeviceSettings.plist`), so they should come back muted: if test 2.6 shows the opposite, this becomes a major.
+  Direction: the few seconds are the price of late writes. The wait during a dictation needs no such length: date the first « not muted » reading of an unobserved cut, and after 5 s take the next mute for the user's. Tried on a scratch copy: the long case passes and nothing else changes.
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:94`: `awaitsRecheck` reschedules without counting. If the output stops answering just after a sound was heard, it is read every 0.35 s until it answers or is unplugged, and the « could not be turned back on » line is never logged.
+  Failure scenario: the user turns the sound on while speaking and the headset stops answering within 0.35 s. 13 reads in 5 s, the same 8 s after the end. Off the main thread, nothing visible.
+  Direction: count these reads too, or drop `.heard` when the output does not answer.
+- `apps/macos/Sources/Souffle/Dictation/Audio/OutputMuter.swift:72-75` and `:101`: every sound event takes one of the ten retries and restarts the delay, so a burst of events uses them all in a fraction of a second instead of 5 s.
+  Failure scenario: a headset does not give its sound back at the end of a dictation. The user, hearing nothing, holds a volume key: ten events later the retries are over, and nothing is tried again until the next event or dictation. With a cut still to land, its record is even dropped.
+  Checked in: replayed with a cut landing 400 ms late and 12 volume events in 240 ms.
+  Direction: count a retry when the scheduled read runs, not when an event asks for one.
+
+### Looked at, not findings
+- A record that never ends: an unplugged output keeps its record until it returns, as decided; a connected one that stays cut or silent keeps it until the next event, dictation or launch. Both are intended.
+- After a crash, if the user turned the sound on and mutes it within about 5 s of the relaunch, that mute is undone. Same cause as the first minor, and rarer.
+- `scheduleNextRead` replacing the settle read: harmless now, since a single early reading never clears a record.
+
+### UNVERIFIED
+- How long a real headset reads « not muted » when its profile changes. Over 0.3 s, it would stay muted for good: test 2.8 must be run before the merge, listening before touching anything.
+- The real delay of a write (test 2.5c), and whether AirPods come back muted or with sound (test 2.6).
+- An output with volume but no mute; left/right balance after a volume of 0.
+- No live result recorded yet for the sound; the plan's trade-offs still wait for Mathis.
+- Duplicates: `socle-quality` has no `quality` section for this repo; searched by hand, none found.
+
+Max severity: minor
+VERDICT: ship: yes
+Ship allowed: yes
+
+## Answer to the review of d9b5443, 2026-12-13
+- Second and third minors: fixed, a try is counted when the scheduled read runs, rechecks included.
+- First minor (an output that comes back with sound, then muted once by the user): kept, it depends on test 2.6. If
+  AirPods come back with sound, date the first « not muted » reading of an unobserved cut, as the review proposes.

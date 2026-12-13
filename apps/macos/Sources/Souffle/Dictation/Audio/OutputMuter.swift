@@ -34,6 +34,7 @@ final class OutputMuter: @unchecked Sendable {
 
     func mute() {
         queue.async {
+            self.retriesLeft = Self.maxRetries
             switch self.keeper.dictationStarted(at: Date()) {
             case .cut: self.giveBackPending()
             case .alreadySilent: break
@@ -91,22 +92,25 @@ final class OutputMuter: @unchecked Sendable {
     }
 
     private func scheduleNextRead() {
-        if keeper.awaitsRecheck { return scheduleGiveBack(after: Self.recheckDelay) }
-        guard keeper.needsRetry else { return }
+        guard keeper.awaitsRecheck || keeper.needsRetry else { return }
         guard retriesLeft > 0 else {
+            guard keeper.needsRetry else { return }
             keeper.giveUp()
             if keeper.needsRetry { Log.audio.error("Output could not be turned back on") }
             return
         }
-        retriesLeft -= 1
-        scheduleGiveBack(after: Self.retryDelay)
+        scheduleGiveBack(after: keeper.awaitsRecheck ? Self.recheckDelay : Self.retryDelay)
     }
 
     /// Un seul essai en attente, le dernier demandé : plusieurs retarderaient la coupure suivante, qui passe par la même
     /// file.
     private func scheduleGiveBack(after delay: DispatchTimeInterval) {
         scheduledGiveBack?.cancel()
-        let giveBack = DispatchWorkItem { self.giveBackPending() }
+        let giveBack = DispatchWorkItem {
+            // Compté ici et pas à la demande : une rafale d'événements épuiserait les essais d'un coup.
+            self.retriesLeft -= 1
+            self.giveBackPending()
+        }
         scheduledGiveBack = giveBack
         queue.asyncAfter(deadline: .now() + delay, execute: giveBack)
     }
