@@ -24,5 +24,6 @@ RUN apt-get update \
 COPY --from=builder /app/target/release/souffle-api /usr/local/bin/souffle-api
 USER souffle
 EXPOSE 8080
-HEALTHCHECK --interval=10s --timeout=3s --start-period=30s CMD ["curl", "-fsS", "http://127.0.0.1:8080/health"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=30s --start-interval=2s \
+    CMD ["curl", "-fsS", "http://127.0.0.1:8080/health"]
 ENTRYPOINT ["/usr/local/bin/souffle-api"]
