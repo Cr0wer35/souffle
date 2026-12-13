@@ -109,6 +109,13 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
   the old name stays served by Caddy while app versions call it (Mathis, 2026-12-12).
 - Expired sign-in tokens are purged once a day when they expired more than a day ago: a link clicked a few hours
   late still answers `expired_link`, not `invalid_link` (Claude, 2026-12-12).
+- Deployment, as prepared before the first install (Claude, 2026-12-13, for Mathis to confirm):
+  - The VPS adds `compose.vps.yaml` to `compose.yaml` (through `COMPOSE_FILE` in `.env`), instead of a profile: every
+    secret, the database password included, is a file mounted only where it is read, and the api port is not published.
+  - The off-VPS copy goes through `rclone`, so the target (`SOUFFLE_BACKUP_REMOTE`) can be any storage; no default, a
+    warning at every run until it is set.
+  - A restore renames the live database instead of dropping it.
+  - DNS starts with an A record only: Docker would show every IPv6 visitor under one address, one per-IP limit for all.
 
 ### Where data lives (analysis asked by Mathis, 2026-12-12)
 
