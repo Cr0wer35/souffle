@@ -39,7 +39,7 @@ struct MeetingMarkdownTests {
 
         ## Transcription
 
-        [00:00] Intervenant 1\u{00A0}: On valide ?
+        [00:00] Voix 2\u{00A0}: On valide ?
         [01:04] Moi\u{00A0}: Oui. J'envoie le devis.
 
         """
@@ -49,5 +49,38 @@ struct MeetingMarkdownTests {
     @Test func withoutNotesKeepsTheRecordTitleAndSkipsEmptySections() {
         let record = MeetingRecord(startedAt: start, title: "Réunion", status: .interrupted)
         #expect(MeetingMarkdown.render(record, timeZone: paris) == "# Réunion\n\n11 décembre 2026 à 14:30\n")
+    }
+}
+
+@Suite("Meeting voices and clock")
+struct MeetingVoicesTests {
+    @Test func aNamedVoiceShowsItsNameEverywhereElseKeepsItsNumber() {
+        let named = SpeakerTurn(source: .system, speakerIndex: 0, startMs: 0, endMs: 1, text: "Bonjour")
+        let other = SpeakerTurn(source: .system, speakerIndex: 1, startMs: 0, endMs: 1, text: "Salut")
+        let me = SpeakerTurn(source: .microphone, speakerIndex: nil, startMs: 0, endMs: 1, text: "Oui")
+        let names = [0: "Claire"]
+        #expect([named, other, me].map { $0.label(names: names) } == ["Claire", "Voix 3", "Moi"])
+        // Le micro n'a pas de numéro de voix : un nom pour la voix 0 ne s'y applique jamais.
+        #expect(SpeakerTurn(source: .microphone, speakerIndex: 0, startMs: 0, endMs: 1, text: "").label(names: names) == "Moi")
+    }
+
+    @Test func markdownAndPromptUseTheNames() {
+        let record = MeetingRecord(startedAt: Date(timeIntervalSince1970: 0), title: "Point",
+                                   segments: [TranscriptSegment(source: .system, speakerIndex: 0, startMs: 4_000, endMs: 5_000, text: "On valide.")],
+                                   speakerNames: [0: "Claire"])
+        #expect(MeetingMarkdown.render(record).contains("[00:04] Claire\u{00A0}: On valide."))
+        let request = MeetingNotesPrompt.make(turns: SpeakerTurn.turns(from: record.segments), names: record.speakerNames,
+                                              platform: nil, startedAt: record.startedAt, languageCode: "fr")
+        #expect(request.user.contains("[00:04] Claire: On valide."))
+    }
+
+    @Test func clockLabelsReadBack() {
+        for ms in [0, 4_000, 724_000, 3_729_000] {
+            #expect(MeetingClock.milliseconds(fromLabel: MeetingClock.label(ms)) == ms)
+        }
+        #expect(MeetingClock.milliseconds(fromLabel: " 12:04 ") == 724_000)
+        for bad in ["", "12", "12:", "12:60", "-1:00", "a:bc", "1:2:3:4", "١٢:٠٤"] {
+            #expect(MeetingClock.milliseconds(fromLabel: bad) == nil, "\(bad)")
+        }
     }
 }

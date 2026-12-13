@@ -23,6 +23,8 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Souffle écoute uniquement pendant que vous maintenez fn, pour transcrire ce que vous dites.</string>
+	<string>Souffle écoute pendant que vous maintenez fn, et pendant une réunion que vous avez choisi d’enregistrer.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Souffle enregistre le son de l’appel seulement pendant une réunion que vous avez choisi d’enregistrer.</string>
 </dict>
 </plist>

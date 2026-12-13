@@ -25,7 +25,7 @@ enum ScreenRenderer {
                                      seed: history.records)
         let home = HomeModel(history: history, progress: progress, keys: keys)
         home.animatesReveal = false
-        for tab in HomeModel.Tab.allCases {
+        for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
@@ -61,15 +61,34 @@ enum ScreenRenderer {
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
         home.sidebarCollapsed = wasCollapsed
-        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part.
+        // ImageRenderer ne dessine pas le contenu d'une ScrollView : les Réglages sont rendus à part. Notetaker éteint
+        // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
+        // Mac qui semble bloqué, 90 jours).
+        // Rien n'est écrit dans les préférences.
+        let wasEnabled = home.notetakerEnabled
+        home.notetakerEnabled = false
         try write(SettingsContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content", to: directory)
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
+        home.notetakerEnabled = wasEnabled
+        let records = MeetingSamples.records()
+        let kept = HomeModel(history: history, progress: progress, keys: keys,
+                             storedMeetings: .preview(count: records.count, failure: .purge(failed: 2)))
+        kept.notetakerEnabled = false
+        kept.meetingRetention = RetentionPolicy(days: 90)
+        try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-off-kept", to: directory)
+        kept.notetakerEnabled = true
+        kept.meetings = MeetingsModel.preview(records)
+        kept.systemAudioAccess = .looksBlocked
+        try write(SettingsContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-settings-content-meetings", to: directory)
+        try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-meetings", to: directory)
         home.revealedTab = .progress
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-content", to: directory)
         // La bulle d'un jour survolé : aujourd'hui.
         home.hoveredActivityDay = DayKey(Date(), calendar: .current)
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
         home.hoveredActivityDay = nil
+        try renderRecordingTab(to: directory)
+        try renderMeetings(history: history, progress: progress, keys: keys, to: directory)
         try renderPalette(history: history, to: directory)
         let onboarding = OnboardingModel(keys: keys)
         for step in OnboardingModel.Step.allCases {
@@ -113,9 +132,78 @@ enum ScreenRenderer {
                   name: "live-correction-flash", to: directory, width: 640)
     }
 
+    /// L'onglet Réunions, Notetaker allumé, sur les réunions d'exemple : la liste, vide et remplie, et le compte
+    /// rendu en une colonne (panneau de transcription fermé, puis ouvert), à la taille minimale de la fenêtre et en
+    /// grand (deux colonnes).
+    private static func renderMeetings(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm,
+                                       to directory: URL) throws {
+        let large = CGSize(width: 1440, height: 900)
+        func render(_ meetings: MeetingsModel, _ name: String, size: CGSize = HomeView.minimumSize) throws {
+            let home = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings)
+            home.animatesReveal = false
+            home.tab = .meetings
+            home.revealedTab = .meetings
+            try write(HomeView(model: home).frame(width: size.width, height: size.height), name: name, to: directory)
+        }
+        try render(.preview([]), "home-meetings-empty")
+        let meetings = MeetingsModel.preview(MeetingSamples.records())
+        try render(meetings, "home-meetings")
+        try render(meetings, "home-meetings-large", size: large)
+        if let review = meetings.records.first(where: { $0.notes != nil && !$0.gaps.isEmpty }) {
+            meetings.open(review.id)
+        }
+        try render(meetings, "home-meeting-detail")
+        try render(meetings, "home-meeting-detail-large", size: large)
+        // Un clic sur l'heure d'une ligne : le passage est mis en valeur, en panneau dans une fenêtre étroite.
+        meetings.show(passageAt: 61_000)
+        try render(meetings, "home-meeting-detail-transcript")
+        try render(meetings, "home-meeting-detail-passage-large", size: large)
+        // Notes en cours, puis en échec, sur une réunion sans compte rendu.
+        var records = MeetingSamples.records()
+        if let index = records.firstIndex(where: { $0.status == .transcribed }) {
+            let pending = records[index].id
+            let writing = MeetingsModel.preview(records, writing: [pending])
+            writing.open(pending)
+            try render(writing, "home-meeting-notes-writing")
+            records[index].status = .notesFailed
+            records[index].notesFailure = "Crédit Anthropic épuisé"
+            let failed = MeetingsModel.preview(records)
+            failed.open(pending)
+            try render(failed, "home-meeting-notes-failed")
+            // La même, en cours d'enregistrement : la corbeille attend l'écriture finale.
+            records[index].status = .recording
+            records[index].notesFailure = nil
+            let recording = MeetingsModel.preview(records)
+            recording.recordingIDs = [pending]
+            recording.open(pending)
+            try render(recording, "home-meeting-recording")
+        }
+    }
+
+    /// Le bord droit d'une réunion : la carte du début d'un appel, puis la languette dans ses états, sur un
+    /// fond d'écran neutre, collée à droite.
+    private static func renderRecordingTab(to directory: URL) throws {
+        let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
+            ("offer", .offer(.meet), false), ("rest", .recording, false), ("hover", .recording, true),
+            ("paused", .paused, false), ("saving", .saving, false), ("not-saved", .notSaved, false),
+            ("notes-ready", .notesReady(detail: "42 min · 3 actions"), false),
+        ]
+        for state in states {
+            let model = RecordingTabModel()
+            model.phase = state.phase
+            model.isHovered = state.hovered
+            model.recordedSeconds = 724
+            let view = RecordingTabView(model: model)
+                .padding(.vertical, 40)
+                .padding(.leading, 40)
+                .background(Color(white: 0.86))
+            try write(view, name: "recording-tab-\(state.name)", to: directory)
+        }
+    }
+
     /// La recherche partout dans ses trois états : à l'ouverture, avec des résultats, sans rien trouvé.
     private static func renderPalette(history: HistoryStore, to directory: URL) throws {
-        let palette = PaletteModel(history: history) { nil }
+        let palette = PaletteModel(history: history, tabs: { HomeModel.Tab.available(notetaker: false) }) { nil }
         let frame = { (model: PaletteModel) in
             PaletteView(model: model).padding(40).background(Color(hex: 0xDCE3EB))
         }

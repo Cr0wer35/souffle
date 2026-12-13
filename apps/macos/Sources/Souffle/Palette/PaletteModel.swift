@@ -20,10 +20,13 @@ final class PaletteModel {
     @ObservationIgnored var onClose: () -> Void = {}
     @ObservationIgnored private let history: HistoryStore
     @ObservationIgnored private let search: () -> SouffleSearch?
+    /// `HomeModel.Tab.available`, relu à chaque ouverture : le Notetaker s'allume et s'éteint sans relance.
+    @ObservationIgnored private let tabs: () -> [HomeModel.Tab]
     @ObservationIgnored private var pending: Task<Void, Never>?
 
-    init(history: HistoryStore, search: @escaping () -> SouffleSearch?) {
+    init(history: HistoryStore, tabs: @escaping () -> [HomeModel.Tab], search: @escaping () -> SouffleSearch?) {
         self.history = history
+        self.tabs = tabs
         self.search = search
     }
 
@@ -116,7 +119,7 @@ final class PaletteModel {
 
     func emptySections() -> [PaletteSection] {
         [PaletteSection(title: "Récentes", items: RecentSearches.all.map(PaletteItem.recent)),
-         PaletteSection(title: "Aller à", items: HomeModel.Tab.allCases.map { PaletteItem.page($0) })]
+         PaletteSection(title: "Aller à", items: tabs().map { PaletteItem.page($0) })]
     }
 
     func resultSections(_ found: SearchResults, query: String, now: Date = Date()) -> [PaletteSection] {
@@ -132,12 +135,13 @@ final class PaletteModel {
 
     /// Les onglets, et les parties de Plume trouvées aussi par leurs mots et leurs raccourcis.
     private func pages(matching query: String) -> [PaletteItem] {
-        let tabs = HomeModel.Tab.allCases.map { StaticSearchEntry(id: "tab-\($0)", title: $0.title) }
+        let available = tabs()
+        let tabs = available.map { StaticSearchEntry(id: "tab-\($0)", title: $0.title) }
         let plume: [StaticSearchEntry<String>] = PlumeSection.allCases.map { section in
             StaticSearchEntry(id: "plume-\(section)", title: "Plume \(section.title)", keywords: keywords(of: section))
         }
         return StaticSearch.matches(query, in: tabs + plume).compactMap { entry in
-            if let tab = HomeModel.Tab.allCases.first(where: { "tab-\($0)" == entry.id }) { return .page(tab) }
+            if let tab = available.first(where: { "tab-\($0)" == entry.id }) { return .page(tab) }
             return PlumeSection.allCases.first(where: { "plume-\($0)" == entry.id }).map { .plume($0) }
         }
     }

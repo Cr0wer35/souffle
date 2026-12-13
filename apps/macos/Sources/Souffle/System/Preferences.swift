@@ -10,6 +10,28 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
+    /// Prise de notes des réunions (expérimental), allumée dans les Réglages. Éteinte par défaut : rien ne démarre,
+    /// rien n'est créé sur disque.
+    static var notetakerEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: "notetakerEnabled") }
+        set { UserDefaults.standard.set(newValue, forKey: "notetakerEnabled") }
+    }
+
+    /// Combien de temps garder les réunions ; jusqu'à ce que l'utilisateur les supprime par défaut.
+    static var meetingRetention: RetentionPolicy {
+        get {
+            let days = UserDefaults.standard.integer(forKey: "meetingRetentionDays")
+            return days > 0 ? RetentionPolicy(days: days) : .keepUntilDeleted
+        }
+        set { UserDefaults.standard.set(newValue.days ?? 0, forKey: "meetingRetentionDays") }
+    }
+
+    /// Ce que les enregistrements ont montré de la permission « son du Mac » (aucune API ne la donne, T2).
+    static var systemAudioAccess: SystemAudioAccess {
+        get { UserDefaults.standard.string(forKey: "systemAudioAccess").flatMap(SystemAudioAccess.init(rawValue:)) ?? .notAsked }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "systemAudioAccess") }
+    }
+
     /// Code langue ISO, ou chaîne vide pour la détection automatique.
     static var languageCode: String {
         get { UserDefaults.standard.string(forKey: "languageCode") ?? "fr" }

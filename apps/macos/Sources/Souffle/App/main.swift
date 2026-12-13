@@ -37,6 +37,26 @@ if let flag = arguments.firstIndex(of: "--render-screens"), arguments.indices.co
     }
 }
 
+// Outils de développement du Notetaker (voir CaptureProbe) : l'app tourne sans son délégué, donc sans dictée ni
+// fenêtre, le temps de la mesure, puis quitte seule. Même environnement que l'app pour les invites système.
+let captureProbe: (@MainActor () -> Void)?
+if let flag = arguments.firstIndex(of: "--probe-meeting-audio"), arguments.indices.contains(flag + 2),
+   let seconds = Int(arguments[flag + 1]) {
+    let directory = URL(fileURLWithPath: arguments[flag + 2])
+    captureProbe = { CaptureProbe.probeMeetingAudio(seconds: seconds, directory: directory) }
+} else if let flag = arguments.firstIndex(of: "--print-call-signals"), arguments.indices.contains(flag + 2),
+          let seconds = Int(arguments[flag + 1]) {
+    let file = URL(fileURLWithPath: arguments[flag + 2])
+    captureProbe = { CaptureProbe.printCallSignals(seconds: seconds, file: file) }
+} else {
+    captureProbe = nil
+}
+if let captureProbe {
+    MainActor.assumeIsolated(captureProbe)
+    NSApplication.shared.setActivationPolicy(.accessory)
+    NSApplication.shared.run()
+}
+
 // Point d'entrée : app de barre des menus, sans icône dans le Dock.
 let app = NSApplication.shared
 let delegate = AppDelegate()

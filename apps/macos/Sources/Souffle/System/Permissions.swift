@@ -1,7 +1,8 @@
 import AppKit
 import ApplicationServices
 
-/// Seules permissions demandées : Micro et Accessibilité.
+/// Permissions demandées : Micro et Accessibilité ; avec le Notetaker allumé (Réglages › Réunions), le son du Mac,
+/// demandé par macOS au premier enregistrement d'une réunion, jamais avant.
 @MainActor
 enum Permissions {
     static var isAccessibilityTrusted: Bool {
@@ -17,6 +18,12 @@ enum Permissions {
             let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
             NSWorkspace.shared.open(url)
         }
+    }
+
+    /// Réglages Système, là où se donne le son du Mac. Ancre non documentée par Apple, à vérifier en direct ; sinon
+    /// le panneau Confidentialité et sécurité s'ouvre quand même.
+    static func openSystemAudioSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture")!)
     }
 
     /// Efface l'entrée Accessibilité de Souffle puis la redemande. Sert quand l'interrupteur est activé

@@ -160,4 +160,17 @@ def correction():
     return icon("correction", [first_line, before, word, *dots], [highlight], (16, 13))
 
 
-ALL = [home, history, insights, dictionary, snippets, style, settings, privacy, correction]
+def meetings():
+    def bubble():
+        return path(
+            [[7, 4], [17, 4], [20, 7], [20, 13], [17, 16], [11, 16], [7, 20], [7, 16], [4, 13], [4, 7]],
+            [[-1.7, 0], [0, 0], [0, -1.7], [0, 0], [1.7, 0], [0, 0], [0, 0], [0, 0], [0, 1.7], [0, 0]],
+            [[0, 0], [1.7, 0], [0, 0], [0, 1.7], [0, 0], [0, 0], [0, 0], [-1.7, 0], [0, 0], [0, -1.7]],
+            closed=True,
+        )
+
+    lines = [poly((8, 8.5), (16, 8.5)), poly((8, 12), (13, 12))]
+    return icon("meetings", [bubble(), *lines], [bubble()], (12, 11))
+
+
+ALL = [home, history, meetings, insights, dictionary, snippets, style, settings, privacy, correction]

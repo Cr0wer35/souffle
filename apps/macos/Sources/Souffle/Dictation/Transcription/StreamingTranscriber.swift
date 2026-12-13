@@ -1,4 +1,5 @@
 import Foundation
+import SouffleCore
 
 /// Fournisseur de transcription en streaming : reçoit l'audio pendant que l'utilisateur parle,
 /// renvoie le texte final quand le flux audio se termine.
@@ -26,6 +27,15 @@ enum TranscriptionError: LocalizedError {
         case .server: "Erreur de transcription"
         case .timedOut: "Transcription trop lente"
         case .unexpectedClose: "Transcription interrompue"
+        }
+    }
+
+    /// Refus annoncé par le serveur de transcription, pour la dictée comme pour les réunions.
+    init(_ failure: ScribeFailure) {
+        switch failure {
+        case .keyRejected: self = .keyRejected
+        case .quotaReached: self = .quotaReached
+        case .server(let type, _): self = .server(type)
         }
     }
 

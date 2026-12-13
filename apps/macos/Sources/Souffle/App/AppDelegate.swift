@@ -14,18 +14,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// changée dans l'autre. Créée au premier usage, après `Credentials.preload()`.
     private lazy var keys = APIKeysForm()
     private lazy var onboardingWindow = OnboardingWindowController(keys: keys)
+    /// Prise de notes des réunions : seulement quand le drapeau est allumé.
+    private var notetaker: Notetaker? {
+        didSet { homeWindow.notetaker(meetings: notetaker?.meetings) }
+    }
+    /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
+    private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow: HomeWindowController = {
-        let window = HomeWindowController(history: history, progress: progress, keys: keys) { [weak self] in
+        let window = HomeWindowController(history: history, progress: progress, keys: keys,
+                                          meetings: notetaker?.meetings, storedMeetings: storedMeetings) { [weak self] in
             self?.onboardingWindow.show()
         }
         window.onLiveCorrectionChanged = { [weak self] in self?.liveCorrectionSettingsChanged() }
+        window.notetakerToggle { [weak self] in self?.setNotetaker(enabled: $0) }
         return window
+    }()
+
+    /// Les réunions gardées, Notetaker éteint compris : la purge de conservation et « Supprimer toutes les réunions ».
+    private lazy var storedMeetings: StoredMeetings = {
+        let stored = StoredMeetings(openStore: { [unowned self] in try self.openMeetingStore() },
+                                    notetakerOn: { Preferences.notetakerEnabled })
+        stored.onDelete = { [weak self] in await self?.notetaker?.meetings.reload() }
+        return stored
     }()
     /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
     private var searchIndex: SouffleSearch?
     /// La recherche partout.
     private lazy var palette: PaletteController = {
-        let model = PaletteModel(history: history) { [weak self] in self?.openSearchIndex() }
+        let model = PaletteModel(history: history, tabs: { [weak self] in
+            HomeModel.Tab.available(notetaker: self?.notetaker != nil)
+        }) { [weak self] in self?.openSearchIndex() }
         model.onOpen = { [weak self] target in
             NSApp.activate()
             self?.homeWindow.open(target)
@@ -52,6 +70,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startLiveCorrectionKeyGate()
         setUpStatusItem()
         Credentials.preload()
+        storedMeetings.markInterruptedAtLaunch()
+        if Preferences.notetakerEnabled {
+            setNotetaker(enabled: true)
+        } else {
+            storedMeetings.keepPurging() // une seule lecture si aucune réunion n'est gardée
+        }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
 
         let accepted = searchHotKey.register(.stored)
@@ -134,6 +158,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.delegate = self
         item.menu = menu
         statusItem = item
+    }
+
+    // MARK: - Réunions (drapeau `notetakerEnabled`)
+
+    /// Allume ou éteint le Notetaker (Réglages) sans relance : l'onglet Réunions, la détection et le menu suivent.
+    private func setNotetaker(enabled: Bool) {
+        if enabled, notetaker == nil {
+            notetaker = Notetaker(openStore: { [unowned self] in try self.openMeetingStore() }, statusItem: statusItem,
+                                  openSettings: { [weak self] in self?.openSettings() },
+                                  openMeeting: { [weak self] id in self?.homeWindow.openMeeting(id) },
+                                  recordingClosed: { [weak self] in Task { await self?.storedMeetings.refresh() } })
+            storedMeetings.keepPurging()
+        } else if !enabled, let notetaker {
+            notetaker.shutDown()
+            self.notetaker = nil
+        }
+    }
+
+    /// Toujours après `HistoryStore` (créé avec l'`AppDelegate`), qui crée et migre le fichier au lancement.
+    private func openMeetingStore() throws -> SQLiteMeetingStore {
+        if let meetingStore { return meetingStore }
+        let store = try SouffleDatabase.meetings()
+        meetingStore = store
+        return store
     }
 
     private static var holdHint: String {
@@ -326,6 +374,7 @@ extension AppDelegate: NSMenuDelegate {
         menu.items.first?.title = Self.holdHint
         setupItem?.isHidden = !OnboardingModel.isNeeded
         updateLiveCorrectionMenu()
+        notetaker?.refreshMenu()
     }
 }
 

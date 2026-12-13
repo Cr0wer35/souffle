@@ -58,7 +58,7 @@ struct TranscriptAssemblerTests {
         assembler.apply(systemEvent(0, [word("Eux", 1.0, 2.0, speaker: "speaker_0")]), from: .system)
         assembler.apply(micEvent([word("Encore", 6.0, 6.5)]), from: .microphone)
         #expect(assembler.segments.map(\.text) == ["Eux", "Moi", "Encore"])
-        #expect(assembler.turns().map(\.label) == ["Intervenant 1", "Moi"])
+        #expect(assembler.turns().map(\.label) == ["Voix 2", "Moi"])
         #expect(assembler.turns().last?.text == "Moi Encore")
     }
 
@@ -94,5 +94,43 @@ struct TranscriptAssemblerTests {
         assembler.apply(micEvent([word("fin", 0.0, 1.0)]), from: .microphone)
         let new = assembler.apply(micEvent([word("suite", 0.95, 1.4)]), from: .microphone)
         #expect(new.map(\.text) == ["suite"])
+    }
+    // MARK: - Pause
+
+    @Test func aPauseLeavesOnePauseGapPerSourceAndNoConnectionGap() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(micEvent([word("Avant", 1.0, 1.5)]), from: .microphone)
+        let new = assembler.markPause(fromMs: 60_000, toMs: 180_000)
+        let expected = [TranscriptGap(source: .microphone, startMs: 60_000, endMs: 180_000, kind: .pause),
+                        TranscriptGap(source: .system, startMs: 60_000, endMs: 180_000, kind: .pause)]
+        #expect(new == expected)
+        #expect(assembler.gaps == expected)
+        // Après la reprise, les flux sont replacés à 180 s : le texte suit, sans trou de connexion.
+        let after = assembler.apply(micEvent([word("Après", 0.5, 1.0)]).shifted(by: 180_000), from: .microphone)
+        #expect(after.map(\.startMs) == [180_500])
+        #expect(assembler.gaps == expected)
+    }
+
+    @Test func aConnectionLostBeforeThePauseEndsWhereThePauseStarts() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(.connectionLost(atMs: 40_000), from: .system)
+        let new = assembler.markPause(fromMs: 60_000, toMs: 90_000)
+        #expect(new.contains(TranscriptGap(source: .system, startMs: 40_000, endMs: 60_000, kind: .connection)))
+        #expect(new.filter { $0.kind == .pause }.count == 2)
+    }
+
+    @Test func speakersAfterAPauseAreNumberedApart() {
+        var assembler = TranscriptAssembler()
+        assembler.apply(systemEvent(0, [word("Avant", 1.0, 1.5, speaker: "speaker_0")]), from: .system)
+        assembler.markPause(fromMs: 10_000, toMs: 20_000)
+        let after = assembler.apply(systemEvent(0, [word("Après", 0.5, 1.0, speaker: "speaker_0")]).shifted(by: 20_000), from: .system)
+        #expect(after.map(\.speakerIndex) == [1])
+    }
+
+    @Test func shiftingMovesEveryPosition() {
+        #expect(TranscriberOutput.connectionLost(atMs: 5).shifted(by: 100) == .connectionLost(atMs: 105))
+        #expect(TranscriberOutput.sessionRestarted(offsetMs: 5).shifted(by: 100) == .sessionRestarted(offsetMs: 105))
+        #expect(TranscriberOutput.event(.sessionStarted, sessionOffsetMs: 1, receivedAtMs: 2).shifted(by: 100)
+                == .event(.sessionStarted, sessionOffsetMs: 101, receivedAtMs: 102))
     }
 }

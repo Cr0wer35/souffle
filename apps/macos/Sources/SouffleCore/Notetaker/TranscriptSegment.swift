@@ -44,10 +44,17 @@ public struct SpeakerTurn: Equatable, Sendable {
         self.text = text
     }
 
-    /// « Moi », « Intervenant 1 », ou « Intervenant ? » quand le locuteur n'a pas été reconnu.
+    /// « Moi » (la voix 1), puis « Voix 2 », « Voix 3 »… pour les autres ; « Voix ? » quand la voix n'a pas été
+    /// reconnue.
     public var label: String {
         if source == .microphone { return "Moi" }
-        return speakerIndex.map { "Intervenant \($0 + 1)" } ?? "Intervenant ?"
+        return speakerIndex.map { "Voix \($0 + 2)" } ?? "Voix ?"
+    }
+
+    /// Le nom donné à cette voix pour la réunion, sinon `label`.
+    public func label(names: [Int: String]) -> String {
+        guard source == .system, let speakerIndex, let name = names[speakerIndex] else { return label }
+        return name
     }
 
     /// Réunit les segments consécutifs (dans l'ordre donné) d'un même locuteur.
@@ -65,15 +72,25 @@ public struct SpeakerTurn: Equatable, Sendable {
     }
 }
 
-/// Passage de la réunion resté sans transcription pour une source (connexion perdue trop longtemps).
+/// Passage de la réunion resté sans transcription pour une source.
 public struct TranscriptGap: Codable, Equatable, Sendable {
+    /// Pourquoi. Valeur brute courte : elle est écrite telle quelle sur disque.
+    public enum Kind: String, Codable, Sendable {
+        /// Connexion perdue plus longtemps que l'audio retenu pour la reprise.
+        case connection
+        /// Pause demandée : rien n'a été capté ni envoyé.
+        case pause
+    }
+
     public var source: TranscriptSource
     public var startMs: Int
     public var endMs: Int
+    public var kind: Kind
 
-    public init(source: TranscriptSource, startMs: Int, endMs: Int) {
+    public init(source: TranscriptSource, startMs: Int, endMs: Int, kind: Kind = .connection) {
         self.source = source
         self.startMs = startMs
         self.endMs = endMs
+        self.kind = kind
     }
 }

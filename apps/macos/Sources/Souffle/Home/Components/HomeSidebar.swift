@@ -22,7 +22,7 @@ struct HomeSidebar: View {
             .padding(.horizontal, 6)
 
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(HomeModel.Tab.primary, id: \.self) { tab in
+                ForEach(model.visibleTabs, id: \.self) { tab in
                     tabButton(tab, collapsed: collapsed)
                 }
             }

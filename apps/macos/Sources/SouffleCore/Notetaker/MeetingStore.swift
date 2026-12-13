@@ -6,17 +6,36 @@ public protocol MeetingStore: Sendable {
     /// Les réunions, les plus récentes d'abord, sans leur transcription.
     func list() async throws -> [MeetingSummary]
     func load(_ id: UUID) async throws -> MeetingRecord?
-    /// Crée la réunion ou la remplace entièrement.
+    /// Crée la réunion ou la remplace entièrement, sauf les noms des voix : seul `nameSpeaker` les change.
     func save(_ record: MeetingRecord) async throws
+    /// Fin d'un enregistrement : statut, fin et transcription complète. La réunion doit encore exister (supprimée
+    /// pendant l'enregistrement ou sa fermeture : `notFound`, rien n'est recréé) ; ni son titre, que l'utilisateur a pu
+    /// changer pendant l'enregistrement, ni ses notes, ni les noms des voix ne changent.
+    func finishRecording(_ record: MeetingRecord) async throws
     /// Ajoute des segments et des trous pendant l'enregistrement : un plantage ne perd que les dernières secondes.
     func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws
     /// Au lancement : les réunions restées « en cours » passent en « interrompue ». Renvoie leur nombre.
     func markInterruptedRecordings() async throws -> Int
+    /// L'écriture finale d'un enregistrement a échoué : la réunion, encore « en cours », passe en « interrompue » tout
+    /// de suite (comptée, purgeable, supprimable). Sans effet sur une réunion terminée.
+    func markInterrupted(_ id: UUID) async throws
     /// Réunions dont le titre, la transcription ou les notes contiennent la requête (casse et accents ignorés).
     func search(_ query: String) async throws -> [MeetingSummary]
     /// Supprime pour de bon : rien de la réunion ne doit rester lisible.
     func delete(_ id: UUID) async throws
-    func deleteAll() async throws
+    /// « Supprimer toutes les réunions » : exactement celles comptées dans la confirmation (`ids`), jamais une réunion
+    /// qu'on enregistre (statut `recording`), même si l'interface se trompe. Renvoie le nombre supprimé.
+    @discardableResult
+    func deleteAll(_ ids: Set<UUID>) async throws -> Int
+
+    // Modifications ciblées : chacune ne réécrit que ce qu'elle change, jamais la transcription.
+    func rename(_ id: UUID, to title: String) async throws
+    /// Nomme une voix du son du Mac pour toute la réunion ; un nom vide la renomme « Voix n ».
+    func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
+    /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt », sans échec.
+    func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
+    /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
+    func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws
 }
 
 public enum MeetingStoreError: Error, Equatable {
@@ -40,7 +59,18 @@ public actor InMemoryMeetingStore: MeetingStore {
     }
 
     public func save(_ record: MeetingRecord) {
-        records[record.id] = record
+        var saved = record
+        saved.speakerNames = records[record.id]?.speakerNames ?? [:]
+        records[record.id] = saved
+    }
+
+    public func finishRecording(_ record: MeetingRecord) throws {
+        guard var saved = records[record.id] else { throw MeetingStoreError.notFound(record.id) }
+        saved.status = record.status
+        saved.endedAt = record.endedAt
+        saved.segments = record.segments
+        saved.gaps = record.gaps
+        records[record.id] = saved
     }
 
     public func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) throws {
@@ -65,8 +95,45 @@ public actor InMemoryMeetingStore: MeetingStore {
         records[id] = nil
     }
 
-    public func deleteAll() {
-        records.removeAll()
+    public func deleteAll(_ ids: Set<UUID>) -> Int {
+        let doomed = ids.filter { records[$0].map { $0.status != .recording } ?? false }
+        doomed.forEach { records[$0] = nil }
+        return doomed.count
+    }
+
+    public func markInterrupted(_ id: UUID) {
+        guard records[id]?.status == .recording else { return }
+        records[id]?.status = .interrupted
+    }
+
+    public func rename(_ id: UUID, to title: String) throws {
+        try update(id) { $0.title = title }
+    }
+
+    public func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) throws {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        try update(id) { $0.speakerNames[speakerIndex] = trimmed.isEmpty ? nil : trimmed }
+    }
+
+    public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
+        try update(id) {
+            $0.notes = notes
+            $0.status = .notesReady
+            $0.notesFailure = nil
+        }
+    }
+
+    public func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) throws {
+        try update(id) {
+            $0.notesFailure = reason
+            $0.status = status
+        }
+    }
+
+    private func update(_ id: UUID, _ change: (inout MeetingRecord) -> Void) throws {
+        guard var record = records[id] else { throw MeetingStoreError.notFound(id) }
+        change(&record)
+        records[id] = record
     }
 
     private static func newestFirst(_ records: some Sequence<MeetingRecord>) -> [MeetingSummary] {
@@ -78,9 +145,10 @@ public actor InMemoryMeetingStore: MeetingStore {
 public enum MeetingSearch {
     /// Textes où chercher : titre, transcription, notes.
     public static func texts(of record: MeetingRecord) -> [String] {
-        var texts = [record.title] + record.segments.map(\.text)
+        var texts = [record.title] + record.segments.map(\.text) + record.speakerNames.values.sorted()
         if let notes = record.notes {
-            texts += [notes.title, notes.summary] + notes.decisions + notes.actions.map(\.text)
+            texts += [notes.title, notes.summary] + notes.decisions.map(\.text) + notes.actions.map(\.text)
+                + notes.openQuestions.map(\.text)
         }
         return texts
     }

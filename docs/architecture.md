@@ -9,7 +9,7 @@
 5. **Context through Accessibility.** On key press: frontmost app, focused element, up to 500 characters before and after the cursor. Secure text fields and secure input mode are never read.
 6. **Insertion by paste.** Snapshot the pasteboard, write the text marked `org.nspasteboard.TransientType`, post `Cmd+V` with the key code resolved for the current keyboard layout, restore the pasteboard after about 500 ms.
 7. **Input safety.** Souffle never intercepts the keyboard on the main thread, and dictation never intercepts it at all: passive `NSEvent` monitors only, removed when Accessibility is revoked or the app quits. An active tap on the main run loop, always enabled and re-enabled without limit, froze all keyboard input on 2026-12-11 (see `tasks/v1-hardening/plan.md`). One exception, live correction's accept key (Mathis, 2026-12-12, `tasks/live-correction/plan.md`): an active `keyDown` tap that may swallow plain Tab and nothing else, only if all five hold. (1) Its own thread and run loop; the main thread is never in a key's path. (2) Created at the first suggestion and enabled only while one is shown, under a 0.5 s lease the main thread renews; its own thread disables it when the lease ends, so a stuck main leaves no active tap. (3) On `keyDown`, a callback that reads one deadline and returns: no log, no Accessibility, no allocation besides the one dispatch to main when it swallows Tab. The disable notifications, which no key waits on, may allocate. (4) Never re-enabled after a timeout, nor when found disabled without having disabled it ourselves (a timeout whose notification is late or lost): given up at once and remembered (`liveCorrectionKeyTapDisabled`), written from the tap's own thread so a stuck or killed main cannot lose it. (5) Kill switches: `liveCorrectionEnabled`, off by default, creates nothing; `liveCorrectionKeyTapDisabled` or the menu-bar item leaves right ⌥ as the only accept gesture. It ships only after the Phase 1 stress test passes; if that test fails, live correction accepts with right ⌥ alone and intercepts nothing.
-8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default.
+8. **Privacy.** Keys in the Keychain. Sent online: audio to the transcription provider, text plus context to Anthropic. Never the user's name, e-mail or app list. No telemetry by default. Meetings (Notetaker, off by default, turned on in Réglages › Réunions): only during a recording the user started, the microphone and all the Mac's sound except Souffle go to ElevenLabs; at the end, the transcript goes to Anthropic for the notes. Transcripts and notes stay in `souffle.db` until deleted or for the chosen retention (30, 90 or 365 days), purged even with the Notetaker turned off, which also never hides « Supprimer toutes les réunions » while meetings remain; no audio is ever kept. The system-audio permission is asked by macOS at the first recording, never before.
 
 ## Modules
 
@@ -17,7 +17,7 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 
 | Folder | Responsibility |
 |---|---|
-| `SouffleCore/` | Pure logic, no AppKit, tested (`make test`): fn state machine, API key recognition, text fitting, audio level |
+| `SouffleCore/` | Pure logic, no AppKit, tested (`make test`): fn state machine, API key recognition, text fitting, audio level; `Notetaker/` for meetings (call detection and offer policy, recorder machine, transcript assembly, notes format and decision, store protocol, retention) |
 | `Souffle/App/` | Launch, menus, window plumbing |
 | `Souffle/Brand/` | Logo, app icon, colours, font |
 | `Souffle/System/` | Permissions, Keychain, preferences, logs |
@@ -25,7 +25,8 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/`. `Audio/OutputMuter` cuts the Mac's sound while you speak and gives it back before the paste |
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
 | `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/` |
-| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Réglages, Confidentialité |
+| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on), Plume, Réglages, Confidentialité |
+| `Souffle/Meetings/` | `StoredMeetings` (count, delete all, retention purge, flag on or off); the Notetaker, built when the flag is on (`Notetaker`): `Capture/` (microphone, system-audio tap, call signals), `Transcription/`, `Detection/` (`CallWatcher`), `Notes/` (`MeetingNotesWriter`), `UI/` (right-edge cards and recording tab), `MeetingRecorder`, `MeetingsModel` |
 | `Souffle/History/` | Local dictation history: metadata only (date, app, words, latency), never the text |
 | `Souffle/Keys/` | API key entry shared by onboarding and settings |
 | `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |

@@ -6,7 +6,7 @@
 /// Chaque version du format est une migration ; `PRAGMA user_version` dit la dernière appliquée.
 enum Schema {
     /// Migration `n` (index `n - 1`) : amène le fichier à la version `n`. On ajoute, on ne réécrit jamais.
-    static let migrations = [version1, version2]
+    static let migrations = [version1, version2, version3, version4]
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
@@ -134,5 +134,25 @@ enum Schema {
         INSERT INTO notes_fts (meeting_id, kind, text)
             SELECT meetings.id, 'action', json_extract(action.value, '$.text')
             FROM meetings, json_each(\(validNotes), '$.actions') AS action;
+        """
+    /// Pourquoi la transcription manque sur un intervalle : connexion perdue (tout ce qui existait avant) ou pause
+    /// demandée, une ligne par source.
+    private static let version3 = """
+        ALTER TABLE gaps ADD COLUMN kind TEXT NOT NULL DEFAULT 'connection';
+        """
+
+    /// Noms donnés aux voix d'une réunion (« Voix 2 » devient « Claire »), pour toute la réunion. Une voix se désigne
+    /// comme dans `segments` : `source` et `speaker_index`. `notes_failure` : pourquoi la dernière demande de notes a
+    /// échoué, libellé court sans contenu de la réunion.
+    private static let version4 = """
+        CREATE TABLE speaker_names (
+            meeting_id TEXT NOT NULL,
+            source TEXT NOT NULL,
+            speaker_index INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            updated_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, source, speaker_index)
+        );
+        ALTER TABLE meetings ADD COLUMN notes_failure TEXT;
         """
 }

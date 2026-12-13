@@ -1,0 +1,85 @@
+import Foundation
+import SouffleCore
+
+/// Réunions d'exemple, datées par rapport à maintenant, pour le rendu des écrans en image.
+enum MeetingSamples {
+    static func records(now: Date = Date(), calendar: Calendar = .current) -> [MeetingRecord] {
+        let today = calendar.startOfDay(for: now)
+        func at(_ daysAgo: Int, _ hour: Int, _ minute: Int) -> Date {
+            calendar.date(byAdding: DateComponents(day: -daysAgo, hour: hour, minute: minute), to: today) ?? now
+        }
+        let recordingStart = now.addingTimeInterval(-18 * 60)
+        return [
+            MeetingRecord(startedAt: recordingStart, platform: .zoom, title: "Appel client Lumen", status: .recording,
+                          segments: [
+                              segment(.microphone, nil, 2, "Bonjour à tous, merci d’être là."),
+                              segment(.system, 0, 9, "Bonjour\u{00A0}! On commence par le planning\u{00A0}?"),
+                          ]),
+            productReview(startedAt: at(0, 10, 2)),
+            MeetingRecord(startedAt: at(1, 16, 0), endedAt: at(1, 16, 35), platform: .teams,
+                          title: "Entretien designer produit", status: .transcribed,
+                          segments: [
+                              segment(.system, 0, 5, "Pouvez-vous nous présenter votre dernier projet\u{00A0}?"),
+                              segment(.microphone, nil, 14, "Oui, une app de prise de rendez-vous pour des kinés."),
+                          ]),
+            MeetingRecord(startedAt: at(1, 9, 30), endedAt: at(1, 9, 41), platform: .slackHuddle,
+                          title: "Synchro technique", status: .interrupted,
+                          segments: [
+                              segment(.microphone, nil, 3, "On regarde la migration de la base\u{00A0}?"),
+                              segment(.system, 0, 11, "Oui, la v3 est prête, il reste les tests."),
+                          ],
+                          gaps: [TranscriptGap(source: .system, startMs: 240_000, endMs: 282_000)]),
+            MeetingRecord(startedAt: at(3, 11, 0), endedAt: at(3, 11, 28), platform: .meet,
+                          title: "Revue du budget du premier trimestre", status: .notesReady,
+                          segments: [
+                              segment(.system, 0, 4, "Le poste marketing dépasse de 8\u{00A0}%."),
+                              segment(.microphone, nil, 12, "On le compense sur les salons."),
+                          ],
+                          notes: MeetingNotes(title: "Budget T1", summary: "Le marketing dépasse de 8\u{00A0}%\u{202F}; l’écart est compensé en renonçant à un salon.",
+                                              decisions: ["Renoncer au salon de mars."],
+                                              actions: [ActionItem(text: "Prévenir l’organisateur du salon", owner: "Claire", due: "lundi")])),
+        ]
+    }
+
+    /// La réunion la plus complète : compte rendu, trois voix, une pause.
+    static func productReview(startedAt: Date) -> MeetingRecord {
+        MeetingRecord(
+            startedAt: startedAt, endedAt: startedAt.addingTimeInterval(42 * 60), platform: .meet,
+            title: "Point produit de la semaine", status: .notesReady,
+            segments: [
+                segment(.microphone, nil, 4, "Bonjour à tous. On fait le point sur le lancement de la version 2."),
+                segment(.system, 0, 12, "Côté design, les écrans sont prêts. Il reste la page des réglages."),
+                segment(.system, 1, 31, "Pour moi, le vrai risque, c’est la date. Le 15 janvier me paraît serré."),
+                segment(.microphone, nil, 48, "D’accord. Qu’est-ce qui bloque, concrètement\u{00A0}?"),
+                segment(.system, 1, 61, "Les tests sur les vieux Mac. Il nous faut une semaine de plus."),
+                segment(.system, 0, 80, "Je peux finir les réglages d’ici vendredi."),
+                segment(.microphone, nil, 95, "Alors on décale au 22 janvier, et on garde la bêta privée pour le 8."),
+                segment(.system, 1, 300, "C’est bon pour moi. J’écris aux bêta-testeurs demain."),
+                segment(.microphone, nil, 318, "Parfait. Claire, tu prépares l’annonce\u{00A0}?"),
+                segment(.system, 0, 326, "Oui, je l’envoie pour relecture jeudi."),
+            ],
+            gaps: [
+                TranscriptGap(source: .microphone, startMs: 120_000, endMs: 240_000, kind: .pause),
+                TranscriptGap(source: .system, startMs: 120_000, endMs: 240_000, kind: .pause),
+            ],
+            notes: MeetingNotes(
+                title: "Lancement de la version 2",
+                summary: "Les écrans sont prêts, sauf les réglages. Les tests sur les anciens Mac demandent une semaine de plus\u{00A0}: le lancement passe du 15 au 22 janvier, la bêta privée reste au 8.",
+                decisions: [NotePoint(text: "Lancement décalé au 22 janvier.", atMs: 95_000),
+                            NotePoint(text: "Bêta privée maintenue au 8 janvier.", atMs: 95_000)],
+                actions: [
+                    ActionItem(text: "Finir la page des réglages", owner: "Claire", due: "vendredi", atMs: 80_000, done: true),
+                    ActionItem(text: "Écrire aux bêta-testeurs", owner: "Voix 3", due: "demain", atMs: 300_000),
+                    ActionItem(text: "Préparer l’annonce du lancement", owner: "Claire", due: "jeudi", atMs: 318_000),
+                ],
+                openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta ?", atMs: 61_000)]),
+            speakerNames: [0: "Claire"])
+    }
+
+    /// Une phrase, `second` secondes après le début ; environ 3 mots par seconde.
+    private static func segment(_ source: TranscriptSource, _ speaker: Int?, _ second: Int, _ text: String) -> TranscriptSegment {
+        let words = text.split(separator: " ").count
+        return TranscriptSegment(source: source, speakerIndex: speaker, startMs: second * 1000,
+                                 endMs: second * 1000 + words * 330, text: text)
+    }
+}

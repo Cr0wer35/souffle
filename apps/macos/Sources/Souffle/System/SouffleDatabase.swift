@@ -16,6 +16,11 @@ enum SouffleDatabase {
         directory.appendingPathComponent("souffle.db")
     }
 
+    /// Les réunions du Notetaker, sur leur propre connexion.
+    static func meetings(in directory: URL = defaultDirectory) throws -> SQLiteMeetingStore {
+        try SQLiteMeetingStore(fileURL: fileURL(in: directory))
+    }
+
     /// La recherche de la palette, sur sa propre connexion.
     static func search(in directory: URL = defaultDirectory) throws -> SouffleSearch {
         try SouffleSearch(fileURL: fileURL(in: directory))

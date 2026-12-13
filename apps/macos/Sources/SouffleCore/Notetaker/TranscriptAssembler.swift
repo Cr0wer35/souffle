@@ -10,6 +10,20 @@ public enum TranscriberOutput: Equatable, Sendable {
     case sessionRestarted(offsetMs: Int)
 }
 
+extension TranscriberOutput {
+    /// Les mêmes positions, décalées de `ms` : un flux daté depuis son propre début, replacé dans la réunion.
+    public func shifted(by ms: Int) -> TranscriberOutput {
+        switch self {
+        case .event(let event, let offset, let received):
+            .event(event, sessionOffsetMs: offset + ms, receivedAtMs: received + ms)
+        case .connectionLost(let atMs):
+            .connectionLost(atMs: atMs + ms)
+        case .sessionRestarted(let offsetMs):
+            .sessionRestarted(offsetMs: offsetMs + ms)
+        }
+    }
+}
+
 /// Message du serveur qui fait foi pour une source, selon les options de sa session.
 public enum CommitKind: Sendable {
     /// `diarize=true` : les mots de `diarized_transcript`, regroupés par locuteur.
@@ -76,6 +90,28 @@ public struct TranscriptAssembler: Sendable {
             collected += new
             return new
         }
+    }
+
+    /// Une pause, de `fromMs` à `toMs`, pour les deux sources : un trou de type pause par source. Les sessions de
+    /// transcription ont été fermées à la pause : une connexion perdue avant s'arrête là, et les locuteurs des
+    /// sessions suivantes sont numérotés à part (T7). Renvoie les trous nouveaux, à enregistrer.
+    @discardableResult
+    public mutating func markPause(fromMs: Int, toMs: Int) -> [TranscriptGap] {
+        var new: [TranscriptGap] = []
+        for source in TranscriptSource.allCases {
+            var lane = lanes[source] ?? Lane()
+            if let lost = lane.lostAtMs, fromMs > lost {
+                new.append(TranscriptGap(source: source, startMs: lost, endMs: fromMs))
+            }
+            lane.lostAtMs = nil
+            lane.speakerBase = lane.highestSpeaker + 1
+            lanes[source] = lane
+            if toMs > fromMs {
+                new.append(TranscriptGap(source: source, startMs: fromMs, endMs: toMs, kind: .pause))
+            }
+        }
+        gaps += new
+        return new
     }
 
     private func segments(from event: ScribeEvent, source: TranscriptSource, offset: Int, received: Int,

@@ -7,16 +7,22 @@ import SouffleCore
 @Observable
 final class HomeModel {
     enum Tab: CaseIterable {
-        case home, history, progress, plume, settings, privacy
+        case home, history, meetings, progress, plume, settings, privacy
 
         /// Onglets du bas de la barre latérale.
         static let secondary: [Tab] = [.settings, .privacy]
-        static var primary: [Tab] { allCases.filter { !secondary.contains($0) } }
+
+        /// Les onglets qui existent : Réunions seulement Notetaker allumé. Seule source pour la barre latérale et la
+        /// palette (⌘K), jamais `allCases`.
+        static func available(notetaker: Bool) -> [Tab] {
+            allCases.filter { $0 != .meetings || notetaker }
+        }
 
         var title: String {
             switch self {
             case .home: "Accueil"
             case .history: "Historique"
+            case .meetings: "Réunions"
             case .progress: "Progression"
             case .plume: "Plume"
             case .settings: "Réglages"
@@ -29,6 +35,7 @@ final class HomeModel {
             switch self {
             case .home: .iconHome
             case .history: .iconHistory
+            case .meetings: .iconMeetings
             case .progress: .iconInsights
             case .plume: .iconStyle
             case .settings: .iconSettings
@@ -55,6 +62,17 @@ final class HomeModel {
     let history: HistoryStore
     let progress: ProgressStore
     let historyBrowser = HistoryBrowser()
+    /// L'onglet Réunions ; nil quand le Notetaker est éteint (drapeau `notetakerEnabled`).
+    var meetings: MeetingsModel?
+    /// Réglages › Réunions. Changés par `setNotetaker` et `setMeetingRetention`, jamais directement : le rendu des
+    /// écrans en image les pose sans rien écrire dans les préférences.
+    var notetakerEnabled = Preferences.notetakerEnabled
+    var meetingRetention = Preferences.meetingRetention
+    /// Relu à chaque affichage des Réglages : les enregistrements le mettent à jour (aucune API ne le donne, T2).
+    var systemAudioAccess = Preferences.systemAudioAccess
+    /// Les réunions gardées, Notetaker allumé ou non (Confidentialité, durée de conservation).
+    let storedMeetings: StoredMeetings
+    @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
     let keys: APIKeysForm
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
@@ -124,10 +142,36 @@ final class HomeModel {
     /// Ouvre la configuration guidée (permissions, clés, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm) {
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel? = nil,
+         storedMeetings: StoredMeetings = .preview(count: 0)) {
         self.history = history
         self.progress = progress
         self.keys = keys
+        self.meetings = meetings
+        self.storedMeetings = storedMeetings
+    }
+
+    func setNotetaker(_ enabled: Bool) {
+        notetakerEnabled = enabled
+        Preferences.notetakerEnabled = enabled
+        onNotetakerToggle(enabled)
+    }
+
+    /// Une durée plus courte qui supprimerait des réunions attend la confirmation (`storedMeetings.pendingRetention`).
+    func setMeetingRetention(_ retention: RetentionPolicy) {
+        Task { await storedMeetings.choose(retention) { [weak self] in self?.applyMeetingRetention($0) } }
+    }
+
+    func applyMeetingRetention(_ retention: RetentionPolicy) {
+        storedMeetings.pendingRetention = nil
+        meetingRetention = retention
+        Preferences.meetingRetention = retention
+        storedMeetings.keepPurging()
+    }
+
+    /// Onglets du haut de la barre latérale : Réunions seulement quand le Notetaker est allumé.
+    var visibleTabs: [Tab] {
+        Tab.available(notetaker: meetings != nil).filter { !Tab.secondary.contains($0) }
     }
 
     var stats: DictationStats {

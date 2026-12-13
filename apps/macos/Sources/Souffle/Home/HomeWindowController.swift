@@ -5,8 +5,9 @@ final class HomeWindowController {
     private let model: HomeModel
     private var window: AppWindow?
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, openOnboarding: @escaping () -> Void) {
-        model = HomeModel(history: history, progress: progress, keys: keys)
+    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, meetings: MeetingsModel?,
+         storedMeetings: StoredMeetings, openOnboarding: @escaping () -> Void) {
+        model = HomeModel(history: history, progress: progress, keys: keys, meetings: meetings, storedMeetings: storedMeetings)
         model.openOnboarding = openOnboarding
     }
 
@@ -28,7 +29,23 @@ final class HomeWindowController {
         model.searchShortcutRefused = refused
     }
 
-    /// Ouvre ce que la recherche a trouvé.
+    /// Le Notetaker s'allume ou s'éteint : l'onglet Réunions apparaît ou part.
+    func notetaker(meetings: MeetingsModel?) {
+        model.meetings = meetings
+        if meetings == nil, model.tab == .meetings { model.tab = .settings }
+    }
+
+    /// Ce que fait l'interrupteur du Notetaker, dans les Réglages.
+    func notetakerToggle(_ toggle: @escaping (Bool) -> Void) {
+        model.onNotetakerToggle = toggle
+    }
+
+    /// Le compte rendu d'une réunion, dans l'onglet Réunions.
+    func openMeeting(_ id: UUID) {
+        model.meetings?.open(id)
+        show(.meetings)
+    }
+
     func open(_ target: PaletteItem.Target) {
         switch target {
         case .dictation(let id):

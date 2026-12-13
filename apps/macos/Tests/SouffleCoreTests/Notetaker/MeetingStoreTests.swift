@@ -53,14 +53,59 @@ struct MeetingStoreTests {
         #expect(try await store.search("absent").isEmpty)
     }
 
+    @Test func finishingNeverRecreatesNorRenames() async throws {
+        var recording = meeting("Défaut", hoursAgo: 1)
+        recording.status = .recording
+        let store = InMemoryMeetingStore([recording])
+        try await store.rename(recording.id, to: "Renommée")
+        var final = recording
+        final.status = .transcribed
+        try await store.finishRecording(final)
+        #expect(try await store.load(recording.id)?.title == "Renommée")
+        #expect(try await store.load(recording.id)?.status == .transcribed)
+
+        try await store.delete(recording.id)
+        await #expect(throws: MeetingStoreError.notFound(recording.id)) { try await store.finishRecording(final) }
+        #expect(try await store.list().isEmpty)
+    }
+
     @Test func deleteRemovesOneAndDeleteAllRemovesEverything() async throws {
         let first = meeting("A", hoursAgo: 1)
         let store = InMemoryMeetingStore([first, meeting("B", hoursAgo: 2)])
         try await store.delete(first.id)
         #expect(try await store.load(first.id) == nil)
         #expect(try await store.list().count == 1)
-        try await store.deleteAll()
+        try await store.deleteAll(Set(try await store.list().map(\.id)))
         #expect(try await store.list().isEmpty)
+    }
+
+    @Test func deleteAllSparesARecordingInProgress() async throws {
+        let recording = meeting("En cours", hoursAgo: 0, status: .recording)
+        let finished = meeting("Finie", hoursAgo: 2)
+        let store = InMemoryMeetingStore([recording, finished])
+        #expect(try await store.deleteAll([recording.id, finished.id]) == 1)
+        #expect(try await store.list().map(\.id) == [recording.id])
+    }
+
+    /// Ce qui est effacé est ce qui a été compté : une réunion terminée après la confirmation reste.
+    @Test func deleteAllErasesOnlyTheCountedMeetings() async throws {
+        let counted = [meeting("A", hoursAgo: 3), meeting("B", hoursAgo: 2)]
+        let endedSince = meeting("Finie depuis", hoursAgo: 1)
+        let store = InMemoryMeetingStore(counted + [endedSince])
+        #expect(try await store.deleteAll(Set(counted.map(\.id))) == 2)
+        #expect(try await store.list().map(\.id) == [endedSince.id])
+    }
+
+    @Test func aFailedFinalWriteMarksOnlyThatRecordingInterrupted() async throws {
+        let failed = meeting("Ratée", hoursAgo: 1, status: .recording)
+        let other = meeting("En cours", hoursAgo: 0, status: .recording)
+        let done = meeting("Finie", hoursAgo: 2, status: .notesReady)
+        let store = InMemoryMeetingStore([failed, other, done])
+        try await store.markInterrupted(failed.id)
+        try await store.markInterrupted(done.id)
+        #expect(try await store.load(failed.id)?.status == .interrupted)
+        #expect(try await store.load(other.id)?.status == .recording)
+        #expect(try await store.load(done.id)?.status == .notesReady)
     }
 }
 
@@ -84,5 +129,38 @@ struct RetentionPolicyTests {
 
     @Test func neverExpiresARecordingInProgress() {
         #expect(RetentionPolicy(days: 1).expired([summary(daysAgo: 5, status: .recording)], now: now).isEmpty)
+    }
+}
+
+/// Les mêmes règles que le stockage SQLite pour les modifications ciblées.
+@Suite("InMemoryMeetingStore updates")
+struct InMemoryMeetingStoreUpdateTests {
+    private let record = MeetingRecord(startedAt: Date(timeIntervalSince1970: 0), title: "Point", status: .transcribed,
+                                       segments: [TranscriptSegment(source: .system, speakerIndex: 0, startMs: 0, endMs: 1, text: "bonjour")])
+
+    @Test func namesSurviveSavesAndAreSearched() async throws {
+        let store = InMemoryMeetingStore([record])
+        try await store.nameSpeaker(0, of: record.id, as: " Claire ")
+        try await store.save(record)
+        #expect(try await store.load(record.id)?.speakerNames == [0: "Claire"])
+        #expect(try await store.search("claire").map(\.id) == [record.id])
+        try await store.nameSpeaker(0, of: record.id, as: "")
+        #expect(try await store.load(record.id)?.speakerNames == [:])
+    }
+
+    @Test func notesRenameAndFailure() async throws {
+        let store = InMemoryMeetingStore([record])
+        let notes = MeetingNotes(title: "T", summary: "S")
+        try await store.saveNotes(notes, for: record.id)
+        try await store.rename(record.id, to: "Nouveau")
+        try await store.saveNotesFailure("Connexion impossible", status: .notesFailed, for: record.id)
+        let loaded = try #require(try await store.load(record.id))
+        #expect(loaded.title == "Nouveau")
+        #expect(loaded.notes == notes)
+        #expect(loaded.status == .notesFailed)
+        #expect(loaded.notesFailure == "Connexion impossible")
+        try await store.saveNotes(notes, for: record.id)
+        #expect(try await store.load(record.id)?.notesFailure == nil)
+        await #expect(throws: MeetingStoreError.notFound(record.id)) { try await InMemoryMeetingStore().rename(record.id, to: "x") }
     }
 }

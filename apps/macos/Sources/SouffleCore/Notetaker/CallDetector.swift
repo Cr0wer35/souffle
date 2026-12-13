@@ -44,6 +44,13 @@ public enum CallDetector {
         return active.lazy.compactMap(browserCall).first
     }
 
+    /// Une app d'appel native ou un navigateur, ou l'un de leurs processus auxiliaires : les apps dont la détection
+    /// regarde le micro.
+    public static func isCallCapable(_ bundleID: String) -> Bool {
+        let parent = parentBundleID(bundleID)
+        return nativeApps[parent] != nil || isBrowser(parent)
+    }
+
     /// Identifiant de l'app parente d'un processus auxiliaire (« com.google.Chrome.helper » → « com.google.chrome »),
     /// en minuscules.
     public static func parentBundleID(_ bundleID: String) -> String {
@@ -63,10 +70,14 @@ public enum CallDetector {
 
     private static func browserCall(_ signal: CallSignal) -> CallDetection? {
         let parent = parentBundleID(signal.bundleID)
-        guard browsers.contains(where: { parent.hasPrefix($0) }) else { return nil }
+        guard isBrowser(parent) else { return nil }
         let texts = signal.windowTitles + [signal.url].compactMap { $0 }
         guard let platform = texts.lazy.compactMap(platform(in:)).first else { return nil }
         return CallDetection(platform: platform, appBundleID: parent, via: .browserTab)
+    }
+
+    private static func isBrowser(_ parent: String) -> Bool {
+        browsers.contains { parent.hasPrefix($0) }
     }
 
     /// Service désigné par un titre de fenêtre ou une URL, s'il y en a un.
