@@ -434,3 +434,101 @@ or refused whole. The tests were red first (22 issues), 674 pass now.
 | minor, `1.` | Put back unless the reply starts with a number or replaced it. Test |
 
 Changed on purpose: « concernant el » with « le projet » is now left alone until the next word, instead of being cut to « le ».
+
+## Check of 2026-12-13 (017322e)
+
+Scope: 017322e, read at b6ea0aa. Same method: the real Swift code of `SouffleCore`, compiled in a scratch folder, replies
+written by hand. The double click was read; only `NSApp.currentEvent` was tried, in a separate small program.
+
+**The previous table is right now, but a correction that moves a word to the end of the line deletes that word: « can you
+tell me where is it » becomes « can you tell me where it ». Moved to the start, the word is written twice.**
+
+### critical
+- `CorrectionRestraint.swift`, `OpenEnd.judge`, first `guard`: whatever is only added after the end is refused, even when it
+  is a typed word that the model moved there. Its removal, earlier in the line, is another change, and that one is kept.
+  Replayed, same result in chat, in mail and on demand, where the line is pasted without being shown:
+
+  | Typed | Model | Offered |
+  |---|---|---|
+  | `can you tell me where is it` | `… where it is` | `can you tell me where it` |
+  | `tell me who are you` | `tell me who you are` | `tell me who you` |
+  | `what time it is` | `what time is it` | `what time is` |
+  | `je veux savoir où est il` | `… où il est` | `je veux savoir où il` |
+  | `j'ai une rouge voiture` | `j'ai une voiture rouge` | `j'ai une voiture` |
+  | `je t'appelle demain` | `Demain, je t'appelle.` | `Demain, je t'appelle demain` |
+  | `on mange ensemble ce soir` | `Ce soir, on mange ensemble.` | `Ce soir, on mange ensemble ce soir` |
+
+  The first five are right answers to ordinary mistakes; the last two need a model that rephrases. 3a6840d gave the first and
+  the fourth right, 25d36e1 already lost the word; my previous review missed it. On random lines, 7,481 of 165,785 lose a
+  typed word that the model had kept: 7,465 have a word moved, the 16 others the same thing by an insertion and a
+  replacement. 268 have a word too many.
+  In the last two, the final point replaces the moved word (second `guard` on `new.isEmpty`): the removal is refused, the
+  addition at the start is kept.
+  Cause: « kept or refused whole » is true of one change, not of two changes that go together.
+  Direction: check the result, not each change. If a word typed and present in the model's answer is missing from the line
+  offered, or is there once too often, refuse the whole answer. Test with the table and with random moves.
+
+### major
+- Same function, second `guard`: a last word that ends with an apostrophe is not seen as a word, so it may be completed, with
+  the rest of the sentence. Replayed: `j'ai vu l'` → `j'ai vu l'homme`; `je pense qu'il faudra l'appeler avant d'aller à l'` →
+  `… à l'école ce soir`; same after `d'` and `j'`. It needs a model that goes on with the sentence, the case this guard
+  is for. The sentence of the test `finishedByTheModel` has no apostrophe. 3a6840d did it too.
+  Direction: treat an apostrophe at the end as part of the word. Add a sentence with `l'`, `d'` and `qu'` to that test.
+
+### minor
+- Same `guard`: after `…` or `...`, the sentence may be finished: `je te rappelle…` with `je te rappelle demain.` is offered.
+  Replayed; same kind of model as above.
+- `CorrectionRestraint.apply`, the rewrite check, new in 017322e: it reads the line without its end spaces, the machine reads
+  it whole. A rewrite for the first may not be one for the second, and the raw answer is then offered, guard skipped:
+  `tu viens ya  ` (two spaces) with `tu viens il y a !` is offered with its final sign and without the spaces. Replayed; 18
+  cases, all with two or three spaces at the end. Direction: judge the rewrite on the whole line, like the machine.
+- `OpenEnd.judge`, `!new.isEmpty`: a last word corrected into a sign is refused, after a space and on demand too, so for good:
+  `ca coute 10 e` → `10 €`, `5 pour cent` → `5 %`. Beyond the cost written in the plan. Replayed.
+- `MeetingsModel.swift:102`: `NSApp.currentEvent` stays the last event handled (tried: still there a second later). A press
+  that is not an event, VoiceOver for instance, then carries the time of the previous event: « Arrêter » pressed long after
+  « Enregistrer », with nothing in between, is taken for a double click and ignored, however many times it is pressed. Read;
+  not tried with VoiceOver. Direction: use the event's time only when it is a mouse click, else the present time.
+
+### The seven findings
+| Finding | State |
+|---|---|
+| 1. Last word deleted | Closed for a word replaced on the spot, the whole table replayed; still there for a moved word (critical) |
+| 2. `jean-Pierre` | Closed, replayed with `marie-claire` and `paris-nice` |
+| 3. Held word lost after another mistake | Closed, replayed: accepted, set aside with Échap, undone |
+| 4. « accord » completes a word | Closed, replayed; the apostrophe is another way in (major) |
+| 5. Closing quote or bracket | Closed, replayed |
+| 6. Double click and slow microphone | Closed for the mouse, read; see the last minor |
+| 7. `1.` | Closed, replayed |
+
+### Checked, nothing found
+| Point | Result |
+|---|---|
+| UTF-16 offsets | 200,000 random lines, moves included: 165,785 corrections, 0 wrong |
+| Undo with a held word | The line given back is not asked again; with a space it is, and only the last word is offered |
+| Automatic mode | Sure words, then the rest, then the held word after a space: right, with and without ⌘Z; the cursor follows |
+| Tests | The same three suites: 56 pass. `concernant el` now expects another result; the plan states this cost |
+
+### UNVERIFIED
+- How often the model moves a word to the end. The prompt forbids reordering sentences, not words.
+- The double click with a real mouse and with VoiceOver.
+
+### ALREADY SEEN
+- `trap-guard-rewrites-model-word`, third time. The test proposed last time (no typed word disappears unless the model removed
+  it) finds this critical at once; it was not added.
+
+MAX SEVERITY: critical
+CONFIDENCE: 0.95
+VERDICT: ship: no
+Ship allowed: no
+
+## Answer of 2026-12-13 to the check above
+
+| Finding | Done |
+|---|---|
+| critical, moved word | `WordCount`: the line obtained is checked as a whole, each word as many times as in the typed line or in the answer, never fewer than both, never more than both. A word moved to or from the end is applied entirely, otherwise the answer is refused. The dictionary and « ignored » filter has the same check |
+| the general test asked for twice | Added: 1,000 random answers (words moved, removed, replaced, added); it fails without the check |
+| major, apostrophe | A word open on an apostrophe is not finished, on demand either. Test |
+| minor, `…` | Signs replaced by words are refused. Test |
+| minor, spaces hiding a rewrite | Both comparisons must pass. Test |
+| minor, `€` and `%` | They count as words. Test |
+| minor, VoiceOver | No more clock: the second click of a double click is the one macOS counts as such. Read only |

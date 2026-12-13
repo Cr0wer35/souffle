@@ -69,6 +69,83 @@ struct CorrectionRestraintTests {
         #expect(restrained(typed, corrected, .message) == expected)
     }
 
+    /// Un mot déplacé fait deux changements, un retrait et un ajout : en refuser un seul perdait ou doublait le mot.
+    @Test("A word moved to or from the end of the line is neither lost nor doubled", arguments: [
+        ("can you tell me where is it", "can you tell me where it is", "can you tell me where it is"),
+        ("do you know what time is it", "Do you know what time it is?", "do you know what time it is"),
+        ("je veux savoir où est il", "Je veux savoir où il est.", "je veux savoir où il est"),
+        ("je vous rappelle au bureau demain", "Demain, je vous rappelle au bureau.", "Demain, je vous rappelle au bureau"),
+        ("can you tell me where is it", "can you tell me where it is now", "can you tell me where is it"),
+        ("je vous rappelle au bureau demain", "Demain, je vous rappelle au bureau Claire.", "je vous rappelle au bureau demain"),
+    ])
+    func movedWord(typed: String, corrected: String, expected: String) {
+        #expect(restrained(typed, corrected, .message) == expected)
+    }
+
+    /// Demandé par deux relectures : quoi que le modèle déplace, retire, remplace ou ajoute.
+    @Test("Whatever the reply, no word is lost or doubled")
+    func noWordLostOrDoubled() {
+        struct Steps: RandomNumberGenerator {
+            var state: UInt64 = 20_261_213
+            mutating func next() -> UInt64 {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                return state ^ (state >> 29)
+            }
+        }
+        var random = Steps()
+        let vocabulary = ["je", "vais", "voir", "où", "est", "il", "demain", "concern", "concernées", "l'ami", "le", "projet", "pr", "c'est", "a", "à"]
+        func count(_ line: String, _ word: String) -> Int {
+            line.lowercased().split { " .?…,".contains($0) }.filter { $0 == word }.count
+        }
+        for _ in 0..<1_000 {
+            let typed = (0..<Int.random(in: 4...9, using: &random)).map { _ in vocabulary.randomElement(using: &random)! }
+            var answer = typed
+            for _ in 0..<Int.random(in: 1...2, using: &random) {
+                let word = answer.remove(at: Int.random(in: answer.indices, using: &random))
+                switch Int.random(in: 0..<4, using: &random) {
+                case 0: break
+                case 1: answer.append(word)
+                case 2: answer.insert(word, at: 0)
+                default: answer.append(vocabulary.randomElement(using: &random)!)
+                }
+            }
+            let line = typed.joined(separator: " "), reply = answer.joined(separator: " ") + (Bool.random(using: &random) ? "." : "")
+            let result = restrained(line, reply, .message)
+            for word in vocabulary {
+                let (old, new) = (count(line, word), count(reply, word))
+                #expect((min(old, new)...max(old, new)).contains(count(result, word)), "\(line) | \(reply) | \(result)")
+            }
+        }
+    }
+
+    @Test("A word open on an apostrophe, or a line left on « … », is not finished by the model", arguments: [
+        ("hier matin j'ai vu l'", "hier matin j'ai vu l'homme"),
+        ("on a prévu d'aller à l'", "on a prévu d'aller à l'école"),
+        ("on a prévu d'aller à l’ ", "on a prévu d'aller à l’école"),
+        ("pas maintenant, je te rappelle…", "pas maintenant, je te rappelle demain."),
+    ])
+    func openWord(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .message) == typed)
+        let block = TextBlock(text: typed, utf16Range: 0..<typed.utf16.count)
+        #expect(!CorrectionRestraint.apply(CorrectionReply(shouldCorrect: true, corrected: corrected), to: block, style: .message,
+                                           stillTyping: false).shouldCorrect)
+    }
+
+    @Test("A last word corrected into a sign is kept", arguments: [
+        ("ça coûte au total 10 e", "ça coûte au total 10 €"), ("une remise d'à peu près 5 pour cent", "une remise d'à peu près 5 %"),
+    ])
+    func sign(typed: String, corrected: String) {
+        #expect(restrained(typed, corrected, .message) == corrected)
+    }
+
+    @Test("Spaces at the end do not hide a rewrite from the guard")
+    func rewriteBehindSpaces() {
+        let typed = "tu viens ya  "
+        let reply = CorrectionReply(shouldCorrect: true, corrected: "tu viens il y a !")
+        let result = CorrectionRestraint.apply(reply, to: TextBlock(text: typed, utf16Range: 0..<typed.utf16.count), style: .message)
+        #expect(!result.shouldCorrect || CorrectionDiff(original: typed, corrected: result.corrected).isRewrite)
+    }
+
     @Test("A model that finishes the sentence: whatever was typed so far, nothing of it is offered")
     func finishedByTheModel() {
         let sentence = "je vous envoie les documents signés par Claire avant vendredi soir"

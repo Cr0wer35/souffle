@@ -31,6 +31,15 @@ struct CorrectionFilterTests {
         #expect(filtered.corrected == "Je lui envoi le dossier Kubernetes demain à midi.")
     }
 
+    @Test("A moved dictionary word: both halves of the move go, or the word would be lost or doubled")
+    func movedWord() {
+        let typed = "je sais pas où est Kubernetes dans le dossier"
+        let reply = CorrectionReply(shouldCorrect: true, corrected: "je sais pas où Kubernetes est dans le dossier")
+        let filtered = CorrectionFilter.apply(reply, to: TextBlock(text: typed, utf16Range: 0..<typed.utf16.count),
+                                              dictionary: ["Kubernetes", "est"], memory: CorrectionMemory())
+        #expect(!filtered.shouldCorrect)
+    }
+
     @Test("Everything dropped: nothing to correct")
     func allDropped() {
         let filtered = CorrectionFilter.apply(Self.reply, to: Self.block, dictionary: ["envoi", "Kubernets", "a"],

@@ -89,6 +89,10 @@ select-then-paste and formatting kept (Phase 3), Slack through `AXManualAccessib
   letter the model calls an agreement: « voiture » → « voitures »). Refused at the last word, the line is asked again as soon
   as that word is finished, even when another mistake of the line was corrected meanwhile. Accepted cost: the last word of
   a line left without a space or a sign may keep its mistake. Do not go back to a guard that rewrites inside a change.
+  Checked the same evening: judging changes one by one was not enough. A moved word is two changes (« where is it » →
+  « where it is »), and refusing one of them lost the word. So the line obtained is checked as a whole, whatever led to it:
+  each word is there as many times as in what was typed or in the answer, never fewer than both, never more than both.
+  Otherwise the whole answer is refused.
 - 2026-12-13, blocks of several lines, corrected with one paste (attempt 3, 49f0668, its word-level guard included).
   Showed live in Notes, typos in the title and in the body: the line break survived, but the paste ran over it and the
   body took the title's style. No guard on the reply can fix that. Mathis's decision the same day: **what is sent and

@@ -24,6 +24,10 @@ public enum CorrectionFilter {
         guard diff.keepsLineBreaks, !diff.isRewrite else { return reply }
         let kept = diff.changes.filter(isKept)
         guard kept.count != diff.changes.count else { return reply }
+        // Un mot déplacé est un retrait et un ajout : n'en garder qu'un perdrait ou doublerait le mot.
+        guard WordCount(typed: block.text, corrected: reply.corrected).allow(rebuild(block.text, keeping: kept)) else {
+            return reduced(reply, to: [], in: block)
+        }
         return reduced(reply, to: kept, in: block)
     }
 

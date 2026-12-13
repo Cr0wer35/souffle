@@ -9,31 +9,61 @@ public enum CorrectionRestraint {
     public static func apply(_ reply: CorrectionReply, to block: TextBlock, style: AppStyle,
                              stillTyping: Bool = true) -> CorrectionReply {
         guard reply.shouldCorrect else { return reply }
+        let raw = CorrectionDiff(original: block.text, corrected: reply.corrected)
+        guard raw.keepsLineBreaks, !raw.isRewrite else { return reply }
         // Les espaces du bout ne sont pas comparées : celles que la personne a tapées restent.
         let typed = trimmingSpaces(block.text), corrected = trimmingSpaces(reply.corrected)
-        let diff = CorrectionDiff(original: typed, corrected: corrected)
-        guard diff.keepsLineBreaks, !diff.isRewrite else { return reply }
-        let lastWordOpen = stillTyping && typed.count == block.text.count
-        var kept: [TextEdit] = []
-        var holdsLastWord = false
-        var shift = 0
-        for change in diff.changes {
-            let start = change.utf16Range.lowerBound + shift
-            shift += change.replacement.utf16.count - change.utf16Range.count
-            var change = change
-            if change.utf16Range.upperBound == typed.utf16.count {
-                switch OpenEnd.judge(change, of: typed, lastWordOpen: lastWordOpen, described: reply.changes) {
-                case .keep(let edit): change = edit
-                case .refuse(let isLastWord):
-                    holdsLastWord = isLastWord
-                    continue
-                }
+        let words = WordCount(typed: typed, corrected: corrected)
+        var choice = Choice()
+        for (change, place) in changes(from: typed, to: corrected) {
+            guard change.utf16Range.upperBound == typed.utf16.count else {
+                choice.keep(restrained(change, at: place, style: style))
+                continue
             }
-            let place = Place(line: typed as NSString, after: (corrected as NSString).substring(from: start))
-            if let change = restrained(change, at: place, style: style) { kept.append(change) }
+            switch OpenEnd.judge(change, of: typed, lastWordOpen: stillTyping && typed.count == block.text.count,
+                                 words: words, described: reply.changes) {
+            case .keep(let edit): choice.keep(restrained(edit, at: place, style: style))
+            case .refuse(let isLastWord): choice.refuseEnd(change, at: place, holdsLastWord: isLastWord)
+            }
+        }
+        if !words.allow(CorrectionFilter.rebuild(typed, keeping: choice.kept)) {
+            // Un mot déplacé jusqu'au bout, ou depuis le bout : la fin n'apporte rien de nouveau, elle va avec le reste.
+            if let end = choice.refusedEnd, words.wereTyped(end.change.replacement) {
+                choice.keep(restrained(OpenEnd.withoutSigns(end.change), at: end.place, style: style))
+                choice.holdsLastWord = false
+            }
+            if !words.allow(CorrectionFilter.rebuild(typed, keeping: choice.kept)) { choice = Choice(holdsLastWord: true) }
         }
         return CorrectionFilter.reduced(CorrectionReply(shouldCorrect: true, corrected: corrected, changes: reply.changes,
-                                                        holdsLastWord: holdsLastWord), to: kept, in: block)
+                                                        holdsLastWord: choice.holdsLastWord), to: choice.kept, in: block)
+    }
+
+    /// Les changements gardés, et celui de la fin de la ligne s'il est refusé.
+    private struct Choice {
+        private(set) var kept: [TextEdit] = []
+        private(set) var refusedEnd: (change: TextEdit, place: Place)?
+        var holdsLastWord = false
+
+        init(holdsLastWord: Bool = false) { self.holdsLastWord = holdsLastWord }
+
+        mutating func keep(_ change: TextEdit?) { if let change { kept.append(change) } }
+
+        mutating func refuseEnd(_ change: TextEdit, at place: Place, holdsLastWord: Bool) {
+            (refusedEnd, self.holdsLastWord) = ((change, place), holdsLastWord)
+        }
+    }
+
+    /// Chaque changement et l'endroit où il tombe ; aucun pour une réécriture.
+    private static func changes(from typed: String, to corrected: String) -> [(TextEdit, Place)] {
+        let diff = CorrectionDiff(original: typed, corrected: corrected)
+        guard !diff.isRewrite else { return [] }
+        var shift = 0
+        return diff.changes.map { change in
+            let place = Place(line: typed as NSString,
+                              after: (corrected as NSString).substring(from: change.utf16Range.lowerBound + shift))
+            shift += change.replacement.utf16.count - change.utf16Range.count
+            return (change, place)
+        }
     }
 
     /// Où tombe un changement : la ligne tapée, et la ligne corrigée à partir de lui.
@@ -93,23 +123,37 @@ private enum OpenEnd {
         case refuse(lastWord: Bool)
     }
 
-    static func judge(_ change: TextEdit, of line: String, lastWordOpen: Bool, described: [CorrectionReply.Change]) -> Verdict {
+    private static let signs = Set(".?!…,;:»\")]}”")
+    private static let apostrophes = Set("'’")
+
+    static func judge(_ change: TextEdit, of line: String, lastWordOpen: Bool, words: WordCount,
+                      described: [CorrectionReply.Change]) -> Verdict {
         let typed = (line as NSString).substring(with: NSRange(change.utf16Range))
-        guard typed.contains(where: { !$0.isWhitespace }) else { return .refuse(lastWord: false) }
-        guard typed.last.map(isLetter) ?? false else { return .keep(change) }
-        // Le signe ajouté derrière un mot corrigé (« plasse » → « place. ») est un ajout à part.
-        let new = String(change.replacement.reversed().drop { !isLetter($0) }.reversed())
-        guard !new.isEmpty || change.replacement.isEmpty else { return .refuse(lastWord: true) }
-        if bringsAnotherWord(new, typed: typed) { return .refuse(lastWord: true) }
-        if lastWordOpen, prolongs(new, typed: typed, described: described) { return .refuse(lastWord: true) }
-        return .keep(TextEdit(utf16Range: change.utf16Range, replacement: new))
+        guard let last = typed.last, typed.contains(where: { !$0.isWhitespace }) else { return .refuse(lastWord: false) }
+        let edit = withoutSigns(change)
+        guard typed.contains(where: isLetter) else {
+            return edit.replacement.contains(where: isLetter) ? .refuse(lastWord: true) : .keep(change)
+        }
+        let opensWord = apostrophes.contains(last)
+        guard isLetter(last) || opensWord else { return .keep(change) }
+        if edit.replacement.isEmpty, !change.replacement.isEmpty { return .refuse(lastWord: true) }
+        if words.adds(edit.replacement, inPlaceOf: typed) || bringsAnotherWord(edit.replacement, typed: typed) { return .refuse(lastWord: true) }
+        if lastWordOpen || opensWord, prolongs(edit.replacement, typed: typed, described: described) { return .refuse(lastWord: true) }
+        return .keep(edit)
+    }
+
+    /// Le signe ajouté derrière un mot corrigé (« plasse » → « place. ») est un ajout à part ; « % » et « € » sont des mots.
+    static func withoutSigns(_ change: TextEdit) -> TextEdit {
+        let new = String(change.replacement.reversed().drop { $0.isWhitespace || signs.contains($0) }.reversed())
+        return TextEdit(utf16Range: change.utf16Range, replacement: new)
     }
 
     /// Un mot de trop éloigne la réponse de ce qui a été tapé (« el » → « le projet ») ; une espace oubliée, non
     /// (« alafin » → « à la fin »).
     private static func bringsAnotherWord(_ new: String, typed: String) -> Bool {
         let words = new.split(whereSeparator: \.isWhitespace)
-        guard words.count > typed.split(whereSeparator: \.isWhitespace).count else { return false }
+        guard let last = words.last, words.count > typed.split(whereSeparator: \.isWhitespace).count else { return false }
+        if letters(String(last)).isEmpty { return true }
         let old = letters(typed)
         return CorrectionDiff.editDistance(old, letters(words.dropLast().joined())) < CorrectionDiff.editDistance(old, letters(new))
     }
