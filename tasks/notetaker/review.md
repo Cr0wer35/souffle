@@ -363,3 +363,99 @@ Each finding was seen red on the bench or in a unit test first: 23 of 66 swept s
 | 10 | Left, as before |
 | 11 | Comments and plan brought up to date |
 | + | Found while answering (the « UNVERIFIED » on an answer without words): a laugh has a text and no word. On the Mac's side it would have held the position for good (a long false gap) and its text was dropped; on both sides a text without times, placed when it arrived, made the next sentence pass for a duplicate, lost without a gap. The answer now keeps its text, and only dated words decide what is a duplicate |
+
+## Review of 2026-12-13 (second pass, 384d1de)
+
+Reviewer: s:reviewer (Opus). The branch moved during the review: everything below was read and replayed on 25c7de7 (384d1de plus
+the texts without dated words). Private copy of the bench, loopback only, real delays. I added to the fake server what the docs
+say: 1 s chunks (2 s at the start), strict order of the answers, close after 15 s without a message; also commits without any
+word, a slower transcription, a check for gaps that overlap, and meetings with random trouble. App not launched, ElevenLabs
+not called, no code edited, the two runs in progress left alone.
+
+### FINDINGS
+
+1. **[major] `SouffleCore/Notetaker/SettledPosition.swift:46-49` with `Souffle/Meetings/Transcription/ScribeLiveSession.swift:212`: a
+   capture that goes down in the middle of a sentence loses the last second without a gap.** The server keeps the end of the
+   audio (under 1 s, up to 2 s at the start of a session) until more comes or a commit asks for it. No partial text can come for it, so
+   after 4 s the quiet settles it. When the audio ends, `isSettled` is already true: the stream closes at once, without waiting
+   for the answer to its final commit, which holds those words.
+   - Scenario: AirPods that take 6 s or more to come back, or sound that stops 6 s or more before « Arrêter ». Network and
+     server healthy. Replayed: 13 runs of 44 lose 0.5 to 1.5 s on both sides (w18; w1 and w2 at the start of a session); none of 22 with
+     2 s without sound. The gap that follows starts just after the lost words.
+   - Way out: quiet proves nothing for the last 2 s received, unless the final commit was sent 4 s ago.
+
+2. **[minor, major if the live measure is bad] `SettledPosition.swift:44`: the 4 s start when the audio is received, not when it
+   is transcribed.** After a cut, up to 20 s are resent at once. If they begin with a long silence and end on a sentence, its first
+   text comes after `20 s / speed`.
+   - Scenario: nobody speaks, the network goes away for 4 s, someone speaks, stop. Replayed: at 3 times real time, the
+     whole sentence is lost (3 s), 0 gaps, « Réunion enregistrée »; from 4 times, nothing is lost.
+   - To add to « Not verified » in the plan: how fast ElevenLabs transcribes 20 s sent at once. The empty partial texts
+     (`keepalive_interval_ms`) would close both 1 and 2.
+
+3. **[minor] `SouffleCore/Notetaker/TranscriptAssembler.swift` (25c7de7, `isDated`): a text without dated words is written twice
+   if it is resent.** It no longer moves `committedUntilMs`, so nothing recognises it. Computed with the real type: « (rires) »
+   twice after a cut within the next 20 s. No word is lost. Accepted by the lead. Read: if only the first word
+   of an answer has no time, its whole passage is placed at the arrival of the answer, so a few seconds late.
+
+4. **[minor] `SouffleCore/API/TranscriptionTokens.swift:85`: after a pause and a resume without network, the tab shows a normal recording
+   for 10 s.** The new stream waits for its turn behind the old one, and only then says that it is not connected. Replayed:
+   resumed at 9.6 s, « Reconnexion » at 19.6 s. Nothing more is lost.
+
+5. **[minor] `SouffleCore/Notetaker/ConnectionRules.swift:48`: an ElevenLabs outage with a pause in it costs more tokens than before the pause.** The
+   old stream tries every second, 8 times, while the new one tries too. Replayed: 30 tokens for a 15 s outage, 37 for 40 s. If
+   the old stream is then asleep for its 30 s, its last words come only at the end of the meeting, which takes 10 s to close.
+
+6. **[minor] `TranscriptAssembler.swift:89`: « sans que rien ne soit perdu pour personne » is not true.** What the others say in up
+   to 2 s at the start of a span is lost without a gap. The plan accepts the 2 s; the comment should say so.
+
+7. **[minor] `scripts/meeting-bench/FakeServers.swift:157` (`send`): the fake server can swap two answers.** `asyncAfter` allows itself
+   about 10 % of delay, and two commits close together then arrive in the wrong order, which the docs rule out. The app
+   then drops the first one. In my copy, several random meetings went red for this reason alone: a red soak may come from it.
+
+### The answers
+
+| # | Holds? | How checked |
+|---|---|---|
+| 1 | Yes | no loss after a stop or a pause in 250 random meetings with cuts, outages and silent networks |
+| 2 | Yes for a silent network; the same idea fails for sound that stops (1 here) | replayed |
+| 3 | Yes: one gap, at the stop, at a pause, and at the start | replayed, 0 to 50 s without sound |
+| 4 | Yes: 4.4 to 5 s in silence | replayed |
+| 5 | Yes | read; no false gap in the stops replayed |
+| 6 | Yes, on the docs' word | read |
+| 7 | Yes | read, and its new test |
+| 8 | Yes: last words kept when the cut comes 0.05 to 1 s after the pause | replayed, 8 runs |
+| 9 | Yes | read, and its new test |
+| 11 | Yes | read |
+
+### What you asked
+
+1. **Words lost without a gap**: finding 1, and 2 on a slow server. Nothing else in 250 random meetings without capture trouble. In 250 others
+   with capture trouble, 6 lose words, all six at the end of the sound before a hole.
+2. **A gap over minutes where nothing was lost**: the count could stay above zero on 384d1de (a text whose answer has no word, a
+   laugh for example); 25c7de7 closes it. Replayed, 7 runs with a laugh then 4 to 30 s of silence: no gap. Another way would need
+   an answer that never comes, which the docs rule out.
+3. **Gaps that overlap or double**: none in 500 random meetings, pauses included. Sound missing for less than 1 s (accepted before) dates what
+   follows up to 1 s too early, so twice one written word fell inside the gap after it.
+4. **The line of streams**: no deadlock found by reading or replaying. A healthy recording waits 10 s at most per attempt; five quick pauses in a
+   row, a cut just after a pause, and outages of 6 to 40 s around a pause lose nothing more than the outage itself.
+5. **A dictation kept waiting for nothing**: no. It waits only while another dictation's socket is open, 8 s at most.
+6. **The pace**: right. A second cut within a minute now waits 2 to 8 s instead of 1; the 20 s kept cover it.
+
+More than 15 s without captured sound: the server closes, the app reopens and resends the same 20 s, again and again. Replayed
+over 50 s: no word doubled, one gap, 8 tokens for both sides. Over an hour without sound that would be about 150 tokens per side
+(computed).
+
+### UNVERIFIED
+- Real ElevenLabs: speed on 20 s sent at once, and whether a text can come for the next sentence before the commit of the previous one (if
+  so, `SettledPosition.swift:60` forgets that someone is speaking).
+- Swift 6.3: not installed here. Nothing suspicious by reading.
+- Real AirPods: how long the sound stays down. Finding 1 needs more than about 4 s.
+- The two runs in progress: not waited for.
+
+Tests run: `./scripts/test.sh --filter 'SettledPosition|TranscriptAssembler|TranscriptionTokens|AudioTimeline|RetryPace|PongHabit|ScribeEvent'`, 88
+tests, green. `lastWords` was removed with the rule it tested; no test was loosened.
+
+MAX SEVERITY: major
+CONFIDENCE: 0.9
+VERDICT: ship: yes
+Ship allowed: yes
