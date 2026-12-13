@@ -35,8 +35,8 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
         self.defaultMode = defaultMode
     }
 
-    /// Le mode de cette app ; nil : rien n'y est lu (« Jamais », gestionnaire de mots de passe, terminal ou éditeur
-    /// de code sans choix, app inconnue).
+    /// Le mode de cette app ; nil : rien n'y est lu (« Jamais », gestionnaire de mots de passe, Souffle, terminal ou
+    /// éditeur de code sans choix, app inconnue).
     public func mode(for bundleID: String?) -> CorrectionMode? {
         guard let id = bundleID?.lowercased(), canChoose(for: id) else { return nil }
         switch choices[id] {
@@ -55,10 +55,10 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
         mode(for: bundleID).map(AppChoice.mode) ?? .never
     }
 
-    /// Faux pour les gestionnaires de mots de passe : jamais lus, aucun choix ne les ouvre.
+    /// Faux pour les gestionnaires de mots de passe et pour Souffle : jamais lus, aucun choix ne les ouvre.
     public func canChoose(for bundleID: String?) -> Bool {
         guard let id = bundleID?.lowercased() else { return false }
-        return !AppCategory.matches(id, Self.alwaysBlocked)
+        return id != Self.souffle && !AppCategory.matches(id, Self.alwaysBlocked)
     }
 
     /// Appliquer une suggestion relit le champ : seulement dans l'app pour laquelle elle a été faite, si elle est
@@ -69,6 +69,10 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
         }
         return isEnabled(bundleID: frontmost)
     }
+
+    /// Les champs de Souffle (titres de réunions, recherches, dictionnaire) : des noms et des mots à chercher, pas de
+    /// la prose à corriger.
+    private static let souffle = "com.cr0wer35.souffle"
 
     /// Gestionnaires de mots de passe : jamais lus, quel que soit le réglage.
     public static let alwaysBlocked = [

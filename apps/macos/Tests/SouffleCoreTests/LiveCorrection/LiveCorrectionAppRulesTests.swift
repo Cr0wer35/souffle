@@ -29,6 +29,14 @@ struct LiveCorrectionAppRulesTests {
         #expect(!rules.isEnabled(bundleID: "com.apple.Passwords"))
     }
 
+    @Test("Souffle's own fields (meeting titles, searches, dictionary) are never read, even when turned on by hand")
+    func ownFields() {
+        let rules = LiveCorrectionAppRules(choices: ["com.cr0wer35.souffle": .mode(.discreet)])
+        #expect(!rules.isEnabled(bundleID: "com.cr0wer35.souffle"))
+        #expect(!rules.canChoose(for: "com.cr0wer35.Souffle"))
+        #expect(!rules.allowsAccept(frontmostBundleID: "com.cr0wer35.souffle", suggestionBundleID: "com.cr0wer35.souffle"))
+    }
+
     @Test("A user choice wins over the default, whatever its case")
     func overrides() {
         let rules = LiveCorrectionAppRules(choices: ["com.stablyai.Orca": .mode(.onDemand), "com.apple.Notes": .never])
