@@ -7,7 +7,7 @@ struct SettledPositionTests {
         .committedWithTimestamps(text: "", words: words.map { ScribeWord(text: $0.0, startSeconds: $0.1, endSeconds: $0.2) })
     }
 
-    @Test("Nothing is settled by being sent or received: it takes 4 quiet seconds after the server has it")
+    @Test("Nothing is settled by being sent or received: it takes 4 quiet seconds after the server has it, and what follows it")
     func silence() {
         var position = SettledPosition(written: .timestamped)
         position.opened(atMs: 0)
@@ -15,9 +15,9 @@ struct SettledPositionTests {
         position.received(untilMs: 12_000, at: 13.9)
         #expect(position.ms == 0)
         position.received(untilMs: 14_000, at: 14)
-        #expect(position.ms == 10_000)
+        #expect(position.ms == 8_000)
         position.received(untilMs: 15_000, at: 18)
-        #expect(position.ms == 14_000)
+        #expect(position.ms == 12_000)
     }
 
     @Test("A sentence being said holds everything from before its first word, until its dated words")
@@ -29,9 +29,9 @@ struct SettledPositionTests {
         position.apply(.partial(text: "Bon"), from: 0, at: 14.5)
         position.received(untilMs: 30_000, at: 30)
         position.received(untilMs: 40_000, at: 40)
-        #expect(position.ms == 10_000)
+        #expect(position.ms == 8_000)
         position.apply(.committed(text: "Bonjour à tous.", segmentIndex: nil), from: 0, at: 40.1)
-        #expect(position.ms == 10_000) // seuls les mots datés sont écrits
+        #expect(position.ms == 8_000) // seuls les mots datés sont écrits
         position.apply(dated(("Bonjour", 13, 13.5), ("tous.", 38, 39)), from: 0, at: 40.2)
         #expect(position.ms == 39_000)
     }
@@ -82,7 +82,7 @@ struct SettledPositionTests {
         position.opened(atMs: 5_000)
         position.received(untilMs: 25_000, at: 26)
         position.received(untilMs: 29_000, at: 30)
-        #expect(position.ms == 25_000)
+        #expect(position.ms == 23_000)
     }
 
     /// Arrêt pendant que la phrase d'avant est en train d'être datée : la dernière n'est pas encore écrite.
@@ -92,17 +92,17 @@ struct SettledPositionTests {
         position.opened(atMs: 0)
         position.apply(.partial(text: "un"), from: 0, at: 1)
         position.apply(.committed(text: "un", segmentIndex: nil), from: 0, at: 3)
-        position.received(untilMs: 5_000, at: 5)
+        position.received(untilMs: 5_000, isFinal: true, at: 5)
         position.apply(.partial(text: "deux"), from: 0, at: 5.1)
         position.apply(dated(("un", 1, 2)), from: 0, at: 5.2)
-        position.received(untilMs: 5_000, at: 10)
+        position.received(untilMs: 5_000, isFinal: true, at: 10)
         #expect(!position.isSettled(endMs: 5_000))
         position.apply(.committed(text: "deux", segmentIndex: nil), from: 0, at: 10.1)
-        position.received(untilMs: 5_000, at: 15)
+        position.received(untilMs: 5_000, isFinal: true, at: 15)
         #expect(position.ms == 2_000)
         position.apply(dated(("deux", 4, 4.8)), from: 0, at: 15.1)
         #expect(position.ms == 4_800)
-        position.received(untilMs: 5_000, at: 19.2)
+        position.received(untilMs: 5_000, isFinal: true, at: 19.2)
         #expect(position.isSettled(endMs: 5_000))
     }
 
@@ -113,10 +113,10 @@ struct SettledPositionTests {
         position.opened(atMs: 0)
         position.apply(.partial(text: "un"), from: 0, at: 1)
         position.apply(.committed(text: "un", segmentIndex: 0), from: 0, at: 2)
-        position.received(untilMs: 3_000, at: 3)
+        position.received(untilMs: 3_000, isFinal: true, at: 3)
         position.apply(.committed(text: "", segmentIndex: 1), from: 0, at: 3.1)
         position.apply(.diarized(segmentIndex: 1, text: "", words: []), from: 0, at: 3.2)
-        position.received(untilMs: 3_000, at: 9)
+        position.received(untilMs: 3_000, isFinal: true, at: 9)
         #expect(position.ms == 0)
     }
 
@@ -127,10 +127,10 @@ struct SettledPositionTests {
         position.opened(atMs: 0)
         position.apply(.partial(text: "(rires)"), from: 0, at: 1)
         position.apply(.committed(text: "(rires)", segmentIndex: 0), from: 0, at: 2)
-        position.received(untilMs: 3_000, at: 3)
+        position.received(untilMs: 3_000, isFinal: true, at: 3)
         position.apply(written == .diarized ? .diarized(segmentIndex: 0, text: "(rires)", words: [])
                                             : .committedWithTimestamps(text: "(rires)", words: []), from: 0, at: 3.1)
-        position.received(untilMs: 3_000, at: 8)
+        position.received(untilMs: 3_000, isFinal: true, at: 8)
         #expect(position.ms == 3_000)
     }
 
@@ -143,11 +143,27 @@ struct SettledPositionTests {
         position.apply(.partial(text: "hum"), from: 0, at: 20)
         position.apply(.partial(text: ""), from: 0, at: 21)
         position.received(untilMs: 40_000, at: 40)
-        #expect(position.ms == 20_000)
+        #expect(position.ms == 18_000)
         // Renvoyé de temps en temps, un texte vide n'est pas un texte.
         position.apply(.partial(text: ""), from: 0, at: 43)
         position.received(untilMs: 44_000, at: 44)
-        #expect(position.ms == 40_000)
+        #expect(position.ms == 38_000)
+    }
+
+    /// ElevenLabs traite l'audio par morceaux, et n'entend la fin qu'avec la suite ou un commit : casque retiré au milieu
+    /// d'un mot, son silence ne dit rien de ce mot.
+    @Test("Quiet proves nothing for the last two seconds received, until the final commit is")
+    func heldByTheServer() {
+        var position = SettledPosition(written: .timestamped)
+        position.opened(atMs: 0)
+        position.received(untilMs: 10_000, at: 10)
+        position.received(untilMs: 10_000, at: 60)
+        #expect(position.ms == 8_000)
+        position.received(untilMs: 10_000, isFinal: true, at: 61)
+        position.received(untilMs: 10_000, isFinal: true, at: 64)
+        #expect(!position.isSettled(endMs: 10_000))
+        position.received(untilMs: 10_000, isFinal: true, at: 65)
+        #expect(position.isSettled(endMs: 10_000))
     }
 
     @Test("When the audio is over, everything up to its end is settled by one wait")
@@ -155,10 +171,10 @@ struct SettledPositionTests {
         var position = SettledPosition(written: .timestamped)
         position.opened(atMs: 0)
         position.received(untilMs: 9_000, at: 9)
-        position.received(untilMs: 12_000, at: 12)
-        position.received(untilMs: 12_000, at: 13.5)
-        #expect(position.ms == 9_000)
-        position.received(untilMs: 12_000, at: 16)
+        position.received(untilMs: 12_000, isFinal: true, at: 12)
+        position.received(untilMs: 12_000, isFinal: true, at: 13.5)
+        #expect(position.ms == 7_000)
+        position.received(untilMs: 12_000, isFinal: true, at: 16)
         #expect(position.isSettled(endMs: 12_000))
     }
 }

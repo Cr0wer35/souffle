@@ -4,10 +4,13 @@
 public struct SettledPosition: Equatable, Sendable {
     /// Sans aucun texte pendant ce temps après que le serveur a reçu un passage, rien n'y a été dit.
     private static let quietSeconds = 4.0
+    /// Le serveur traite l'audio par morceaux d'une seconde, deux au début : il n'a pas encore écouté la fin de ce qu'il a
+    /// reçu, sauf s'il doit valider tout ce qu'il a.
+    private static let unheardMs = 2_000
     /// Les positions sont arrondies à la milliseconde.
     private static let rounding = 5
 
-    /// Un passage que le serveur a reçu, et dont on attend de savoir si quelqu'un y parle.
+    /// Un passage que le serveur a écouté, et dont on attend de savoir si quelqu'un y parle.
     private struct Passage: Equatable {
         let untilMs: Int
         let at: Double
@@ -36,12 +39,14 @@ public struct SettledPosition: Equatable, Sendable {
     }
 
     /// Le serveur a reçu l'audio jusque-là. `at` : son dernier signe de vie, en secondes d'une horloge monotone, la même
-    /// pour tous les appels. Le temps passé depuis ne prouve rien : le réseau est peut-être mort.
-    public mutating func received(untilMs: Int, at: Double) {
+    /// pour tous les appels. Le temps passé depuis ne prouve rien : le réseau est peut-être mort. `isFinal` : il a aussi
+    /// reçu le commit de la fin.
+    public mutating func received(untilMs: Int, isFinal: Bool = false, at: Double) {
         receivedMs = max(receivedMs, untilMs)
         let awaitsWords = isSpeaking || undated > 0
         if awaitsWords { passages = [] }
-        if receivedMs > passages.last?.untilMs ?? ms { passages.append(Passage(untilMs: receivedMs, at: at)) }
+        let heardMs = isFinal ? receivedMs : receivedMs - Self.unheardMs
+        if heardMs > passages.last?.untilMs ?? ms { passages.append(Passage(untilMs: heardMs, at: at)) }
         guard !awaitsWords, at - lastTextAt >= Self.quietSeconds else { return }
         while let first = passages.first, at - first.at >= Self.quietSeconds {
             ms = max(ms, first.untilMs)

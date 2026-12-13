@@ -93,7 +93,8 @@ Paths are relative to `apps/macos/`.
 ### The rule now (Claude's choice, for Mathis to confirm)
 « Settled » is the only truth: for each stream, up to where everything said is written. It moves only on proof: a dated
 commit, or audio the server confirmed receiving followed by 4 s without any text, counted up to the server's last sign of
-life, never up to now. A sentence waits from its first partial text to its own dated words: ElevenLabs sends one dated answer
+life, never up to now. The last 2 s received wait for the final commit: ElevenLabs listens by chunks and holds the end. A
+sentence waits from its first partial text to its own dated words: ElevenLabs sends one dated answer
 per commit, in order. After a stop, only « everything is settled » means complete. It survives reconnections. Whatever is
 not settled when a connection, a pause, a stop or the app ends is a gap, and so is sound that was never captured: more than
 1 s at the end of a span, more than 2 s at its start. Interfaces: `TranscriberOutput` gains
@@ -104,7 +105,9 @@ ends on a gap of a few seconds, even in silence.
 A better proof exists, not used yet: with `keepalive_interval_ms`, ElevenLabs sends an empty partial text when it has
 processed the audio and found no speech (docs read 2026-12-13). It would replace both the pings and the 4 s. Try it once the
 first live meeting has shown how the real server behaves.
-Not verified, to look at in the first live meeting: that ElevenLabs answers pings (if two sessions in a row get no answer,
+A capture that gives no sound opens no connection: ElevenLabs closes after 15 s without audio.
+Not verified, to look at in the first live meeting: that the 20 s resent after a cut are transcribed at 4 times real time or
+more (slower, a sentence said after a long silence just before the cut could be lost without a gap); that ElevenLabs answers pings (if two sessions in a row get no answer,
 Souffle stops counting on them and works as before), and that a partial text always comes within 4 s of what is said.
 
 ## Phases
@@ -113,7 +116,7 @@ Souffle stops counting on them and works as before), and that a partial text alw
 
 `apps/macos/scripts/meeting-bench/` plays meetings where every half second is a numbered word, so a lost, doubled or
 misplaced word is seen. Two people under one voice, a gap over written words, a false gap and the tokens used are seen too.
-26 short scenarios, 66 stops at moments that follow each other closely (`run.sh moments`) and 13 long ones (`run.sh long`,
+27 short scenarios, 86 stops and silent captures at moments that follow each other closely (`run.sh moments`) and 13 long ones (`run.sh long`,
 about 12 minutes). Found and fixed:
 
 | What happened | Before | Now |

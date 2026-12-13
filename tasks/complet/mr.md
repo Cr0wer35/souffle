@@ -21,10 +21,10 @@ to look like one app, so that one build is tested once and merged once.
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 693 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 697 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
-- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 26 scenarios of cuts → all pass. 66 stops at
-  moments close to each other (`run.sh moments`) → all pass; 23 were red before the last correction.
+- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 27 scenarios of cuts → all pass. 86 stops and
+  silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts, strict verdict → pass, 18.5 and 21 s lost out of 59 minutes, all of it recorded as gaps. That
   was before the last correction; the same hour and the long outages are being played again, result to come here.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,

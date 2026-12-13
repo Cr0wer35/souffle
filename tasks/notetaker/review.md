@@ -459,3 +459,16 @@ MAX SEVERITY: major
 CONFIDENCE: 0.9
 VERDICT: ship: yes
 Ship allowed: yes
+
+### Answer to the second pass (2026-12-13)
+
+The fake server now holds its last second (two at the start), closes after 15 s without audio and answers in order.
+
+| # | Answer |
+|---|---|
+| 1 | Fixed as proposed, seen red first (2 of 20 moments): the last 2 s received are settled only once the server has the final commit, then 4 s of quiet |
+| 2 | Left, to be measured in the first live meeting; written in the plan. The lasting answer is `keepalive_interval_ms` |
+| 3 | Left: written twice rather than lost |
+| 4, 5 | Left: 10 s before « Reconnexion », and 30 tokens, only when a pause falls inside an outage |
+| 6, 7 | Fixed |
+| + | Sound down for more than 15 s: no connection is opened until sound comes back or the stream ends. 50 s without sound: 6 tokens, no « Reconnexion » |

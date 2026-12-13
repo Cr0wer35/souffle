@@ -128,6 +128,7 @@ final class FakeScribe: @unchecked Sendable {
             opened += 1
             connection.send(["message_type": "session_started", "session_id": "bench"])
             connection.receive(on: queue)
+            connection.closeWhenIdle(on: queue)
             if let lifetime { queue.asyncAfter(deadline: .now() + lifetime) { link.forceCancel() } }
         }
         link.start(queue: queue)
@@ -145,6 +146,8 @@ private final class Connection: @unchecked Sendable {
     private var segment = 0
     /// Quand tout ce qui est reçu sera transcrit.
     private var busyUntil = 0.0
+    private var lastHeardAt = Connection.now
+    private var lastAnswerAt = 0.0
     /// Numérotées par ordre d'apparition dans la session, comme le fait ElevenLabs.
     private var voices: [Int] = []
     private static let rate = 16_000
@@ -152,9 +155,11 @@ private final class Connection: @unchecked Sendable {
 
     init(_ link: NWConnection) { self.link = link }
 
+    /// Les réponses partent dans l'ordre où elles sont données.
     func send(_ message: [String: Any], after delay: Double = 0) {
         let data = try! JSONSerialization.data(withJSONObject: message)
-        link.queue?.asyncAfter(deadline: .now() + delay) { [self] in
+        lastAnswerAt = max(lastAnswerAt + 0.002, Self.now + delay)
+        link.queue?.asyncAfter(deadline: .now() + lastAnswerAt - Self.now) { [self] in
             if !dead { write(data, .text) }
         }
     }
@@ -180,7 +185,16 @@ private final class Connection: @unchecked Sendable {
         }
     }
 
+    /// ElevenLabs ferme après 15 s sans rien recevoir.
+    func closeWhenIdle(on queue: DispatchQueue) {
+        queue.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, !dead else { return }
+            if Self.now - lastHeardAt > 15 { link.cancel() } else { closeWhenIdle(on: queue) }
+        }
+    }
+
     private func hear(_ message: Data) {
+        lastHeardAt = Self.now
         guard let object = try? JSONSerialization.jsonObject(with: message) as? [String: Any],
               let audio = (object["audio_base_64"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return }
         busyUntil = max(busyUntil, Self.now) + Double(audio.count / 2) / Double(Self.rate) / FakeScribe.shared.speed
@@ -194,7 +208,9 @@ private final class Connection: @unchecked Sendable {
                 sinceCommit += 1
             }
         }
-        if !words.isEmpty { send(["message_type": "partial_transcript", "text": "…"], after: max(0, busyUntil - Self.now) + 0.2) }
+        // L'audio est traité par morceaux d'une seconde, deux au début : la fin n'est entendue qu'avec la suite, ou un commit.
+        let heard = Double(samples) / Double(Self.rate) - (samples < 3 * Self.rate ? 2 : 1)
+        if words.contains(where: { ($0["end"] as! Double) <= heard }) { send(["message_type": "partial_transcript", "text": "…"], after: max(0, busyUntil - Self.now) + 0.2) }
         if object["commit"] as? Bool == true { endWord(); commit() } else if sinceCommit >= 3 * Self.rate { commit() }
     }
 

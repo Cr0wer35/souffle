@@ -179,6 +179,10 @@ struct Scenario {
             async let hole: Void = FakeMac.shared.unplug(both, for: 5)
             await b.wait(3.2); b.recorder.pause(); await hole; b.recorder.resume(); await b.wait(8); await b.stop()
         },
+        // Une capture muette n'a pas besoin de connexion : ni réouverture en boucle, ni « Reconnexion ».
+        Scenario(name: "capture-down-50s", expected: .init(gaps: 49...52, tokensAtMost: 6)) { b in
+            await b.start(); await b.wait(8); await FakeMac.shared.unplug(both, for: 50); await b.wait(8); await b.stop()
+        },
         Scenario(name: "capture-late", expected: .init(gaps: 5...7)) { b in
             async let hole: Void = FakeMac.shared.unplug(both, for: 6)
             await b.wait(0.1); await b.start(); await hole; await b.wait(8); await b.stop()
@@ -186,7 +190,14 @@ struct Scenario {
     ]
 
     /// Les mêmes arrêts, à des instants qui se suivent de près : l'instant compte.
-    static let moments = cutsAfterStop + cutsAfterOutage + silentStops + oneSidedStops
+    static let moments = captureDowns + cutsAfterStop + cutsAfterOutage + silentStops + oneSidedStops
+
+    /// Le son s'arrête au milieu d'une phrase : le serveur en garde la fin jusqu'au commit.
+    private static let captureDowns = (0..<20).map { step in
+        Scenario(name: "capture-down-\(step)", expected: .init(gaps: 5.5...7)) { b in
+            await b.start(); await b.wait(7 + 0.16 * Double(step)); await FakeMac.shared.unplug(both, for: 6); await b.wait(8); await b.stop()
+        }
+    }
 
     /// Une phrase d'avant est parfois encore en train d'être datée quand la connexion tombe : l'instant compte.
     private static let cutsAfterStop = (0..<10).map { step in

@@ -95,6 +95,8 @@ final class ScribeSocket: Sendable {
         var sentBytes = 0
         /// Ce que le serveur a reçu : l'audio envoyé avant le dernier ping auquel il a répondu.
         var receivedBytes = 0
+        var sentCommit = false
+        var receivedCommit = false
         /// Son dernier message ou sa dernière réponse.
         var lastSign = ContinuousClock.now
         var lastPing: ContinuousClock.Instant?
@@ -120,12 +122,14 @@ final class ScribeSocket: Sendable {
         Double(traffic.withLock(\.sentBytes)) / Double(ReplayBuffer.bytesPerMillisecond * 1_000)
     }
 
-    /// L'audio arrivé chez le serveur, en ms depuis le début de la session, et son dernier signe de vie. S'il ne répond
-    /// jamais aux pings, tout l'envoyé, à l'instant : on ne sait pas mieux.
-    var received: (ms: Int, aliveAt: ContinuousClock.Instant) {
+    /// L'audio arrivé chez le serveur, en ms depuis le début de la session, si son commit l'est aussi, et son dernier signe
+    /// de vie. S'il ne répond jamais aux pings, tout l'envoyé, à l'instant : on ne sait pas mieux.
+    var received: (ms: Int, hasCommit: Bool, aliveAt: ContinuousClock.Instant) {
         let answers = Self.pongs.withLock(\.isExpected)
-        let (bytes, aliveAt) = traffic.withLock { answers ? ($0.receivedBytes, $0.lastSign) : ($0.sentBytes, .now) }
-        return (bytes / ReplayBuffer.bytesPerMillisecond, aliveAt)
+        let (bytes, hasCommit, aliveAt) = traffic.withLock { traffic in
+            answers ? (traffic.receivedBytes, traffic.receivedCommit, traffic.lastSign) : (traffic.sentBytes, traffic.sentCommit, .now)
+        }
+        return (bytes / ReplayBuffer.bytesPerMillisecond, hasCommit, aliveAt)
     }
 
     /// La coupure vient de la limite de son jeton : un nouveau socket prend la suite, rien n'est en panne.
@@ -135,16 +139,19 @@ final class ScribeSocket: Sendable {
 
     func send(_ pcm: Data, commit: Bool = false) async throws {
         try await task.send(.string(ElevenLabsRequest.audioMessage(pcm, commit: commit)))
-        traffic.withLock { $0.sentBytes += pcm.count }
+        traffic.withLock { traffic in
+            traffic.sentBytes += pcm.count
+            traffic.sentCommit = traffic.sentCommit || commit
+        }
     }
 
     /// Demande un signe de vie, au plus une fois par `interval`.
     func ping(every interval: Duration) {
-        let sent: Int? = traffic.withLock { traffic in
+        let sent: (bytes: Int, commit: Bool)? = traffic.withLock { traffic in
             if let last = traffic.lastPing, last.duration(to: .now) < interval { return nil }
             traffic.lastPing = .now
             traffic.unanswered = traffic.unanswered ?? .now
-            return traffic.sentBytes
+            return (traffic.sentBytes, traffic.sentCommit)
         }
         guard let sent else { return }
         task.sendPing { [traffic] error in
@@ -156,7 +163,8 @@ final class ScribeSocket: Sendable {
                 traffic.unanswered = nil
                 traffic.lastSign = .now
                 // Le serveur lit dans l'ordre : avant ce ping, il a lu tout l'audio envoyé.
-                traffic.receivedBytes = max(traffic.receivedBytes, sent)
+                traffic.receivedBytes = max(traffic.receivedBytes, sent.bytes)
+                traffic.receivedCommit = traffic.receivedCommit || sent.commit
                 return isFirst
             }
             if isFirst { Log.meetings.notice("Transcription server answers pings") }

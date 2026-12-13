@@ -86,7 +86,7 @@ public struct TranscriptAssembler: Sendable {
     /// Marge pour les arrondis des instants : deux mots qui se touchent ne sont pas pris pour un doublon.
     private static let overlapTolerance = 100
     private static let shortestGap = 150
-    /// Le son du Mac commence jusqu'à deux secondes après le micro, sans que rien ne soit perdu pour personne.
+    /// Le son du Mac commence jusqu'à deux secondes après le micro : ce retard est normal, il n'est pas annoncé.
     private static let latestStartMs = 2_000
     /// La dernière plage, à donner aux sorties de ses sessions.
     public private(set) var currentSpan = 0

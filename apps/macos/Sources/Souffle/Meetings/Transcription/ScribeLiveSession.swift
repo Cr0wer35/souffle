@@ -115,6 +115,8 @@ struct ScribeLiveSession: MeetingTranscriber {
                 throw CancellationError()
             } catch {}
             feed.close()
+            // Une capture muette n'a rien à envoyer : ElevenLabs ferme après 15 s, et rouvrir prendrait un jeton pour rien.
+            try await feed.waitForSound()
             if isComplete { break }
             if end == .unanswered { unanswered += 1 }
             // Deux fois tout l'audio reçu sans ses mots : une troisième n'y changerait rien.
@@ -205,8 +207,8 @@ struct ScribeLiveSession: MeetingTranscriber {
                 Log.meetings.notice("Transcription silent, reopening")
                 return .lost
             }
-            let (receivedMs, aliveAt) = socket.received
-            ledger.update { $0.received(untilMs: startMs + receivedMs, at: ledger.seconds(at: aliveAt)) }
+            let received = socket.received
+            ledger.update { $0.received(untilMs: startMs + received.ms, isFinal: received.hasCommit, at: ledger.seconds(at: received.aliveAt)) }
             if feed.hasEnded {
                 let (position, endMs) = (ledger.position, feed.endMs)
                 if position.isSettled(endMs: endMs) { return .complete }
@@ -260,6 +262,7 @@ private final class AudioFeed: Sendable {
         var buffer = ReplayBuffer()
         var outbox: AsyncStream<Data>.Continuation?
         var ended = false
+        var lastSoundAt = ContinuousClock.now
     }
 
     private let state = OSAllocatedUnfairLock(initialState: State())
@@ -270,6 +273,7 @@ private final class AudioFeed: Sendable {
     func receive(_ pcm: Data) {
         state.withLock { state in
             state.buffer.append(pcm)
+            state.lastSoundAt = .now
             state.outbox?.yield(pcm)
         }
     }
@@ -296,6 +300,13 @@ private final class AudioFeed: Sendable {
         state.withLock { state in
             state.outbox?.finish()
             state.outbox = nil
+        }
+    }
+
+    /// Attend que l'audio arrive, ou qu'il soit fini : rend la main aussitôt si la capture en donne.
+    func waitForSound() async throws {
+        while state.withLock({ !$0.ended && $0.lastSoundAt.duration(to: .now) > .seconds(2) }) {
+            try await Task.sleep(for: .milliseconds(100))
         }
     }
 
