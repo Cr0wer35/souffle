@@ -77,13 +77,6 @@ struct TextBlockTests {
 
 @Suite("FieldSnapshot")
 struct FieldSnapshotTests {
-    @Test("Sentence end before the cursor, spaces ignored")
-    func sentenceEnd() {
-        #expect(FieldSnapshot(bundleID: nil, fieldID: nil, text: "Fini. ", cursorUTF16: 6).endsSentenceBeforeCursor)
-        #expect(!FieldSnapshot(bundleID: nil, fieldID: nil, text: "Pas fini", cursorUTF16: 8).endsSentenceBeforeCursor)
-        #expect(!FieldSnapshot(bundleID: nil, fieldID: nil, text: "Fini. puis", cursorUTF16: 10).endsSentenceBeforeCursor)
-    }
-
     @Test("Cursor at 0 in a non-empty field is unreliable (Electron)")
     func unreliableCursor() {
         #expect(FieldSnapshot(bundleID: nil, fieldID: nil, text: "abc", cursorUTF16: 0).hasUnreliableCursor)

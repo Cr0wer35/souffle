@@ -360,11 +360,15 @@ final class LiveCorrectionController {
     private func readField(token: UInt64) {
         Task { [weak self] in
             guard let self else { return }
-            guard rules.isEnabled(bundleID: NSWorkspace.shared.frontmostApplication?.bundleIdentifier) else {
+            let bundleID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            guard rules.isEnabled(bundleID: bundleID) else {
                 fieldArrived(nil, token: token)
                 return
             }
-            fieldArrived(await FocusedTextReader.readField(), token: token)
+            let startedAt = Self.now
+            let field = await FocusedTextReader.readField()
+            fieldArrived(field, token: token)
+            if request?.token != token { logReadWithoutRequest(field?.snapshot, bundleID: bundleID, startedAt: startedAt) }
         }
     }
 
@@ -735,6 +739,16 @@ final class LiveCorrectionController {
         Log.liveCorrection.info("""
         correction accept app=\(bundleID ?? "unknown", privacy: .public) gesture=\(gesture.logName, privacy: .public) \
         outcome=\(outcome, privacy: .public) tab=\(tab, privacy: .public) ms=\(ms, privacy: .public)
+        """)
+    }
+
+    /// Pourquoi une pause n'a rien demandé : champ illisible (app qui ne l'expose pas, ou trop lente), ou rien à demander.
+    private func logReadWithoutRequest(_ field: FieldSnapshot?, bundleID: String?, startedAt: Double) {
+        let ms = Int((Self.now - startedAt) * 1000)
+        let outcome = field.map { "nothing-to-ask length=\($0.text.utf16.count) cursor=\($0.cursorUTF16)" } ?? "unreadable"
+        Log.liveCorrection.info("""
+        correction read app=\(bundleID ?? "unknown", privacy: .public) ms=\(ms, privacy: .public) \
+        outcome=\(outcome, privacy: .public)
         """)
     }
 

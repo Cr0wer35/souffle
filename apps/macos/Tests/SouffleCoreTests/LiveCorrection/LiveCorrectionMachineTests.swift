@@ -78,28 +78,38 @@ struct LiveCorrectionMachineTests {
         #expect(machine.fieldRead(electron, token: 2, at: 3.1).isEmpty)
     }
 
-    @Test("Same paragraph read again with fewer than 3 new words → no second request")
-    func needsNewWords() {
+    /// Vu en direct dans Gmail (2026-12-13) : une pause au sixième mot, deux mots de plus, et la phrase n'était jamais
+    /// corrigée.
+    @Test("A pause in the middle of a sentence: its last words are asked too, whatever the first request became",
+          arguments: ["cancelled", "timed out", "failed", "clean", "shown"])
+    func endOfSentenceIsAsked(firstRequest: String) {
+        var machine = Machine()
+        let start = "je pense que les envoi sont"
+        let token = Self.requesting(&machine, field: Self.field(start))
+        switch firstRequest {
+        case "timed out": _ = machine.tick(at: 6.2)
+        case "failed": _ = machine.requestFailed(token: token)
+        case "clean": _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: false, corrected: ""), at: 2)
+        case "shown": _ = machine.replyArrived(token: token, reply: CorrectionReply(
+            shouldCorrect: true, corrected: "je pense que les envois sont"), at: 2)
+        default: break
+        }
+        _ = machine.keystroke(at: 7)
+        guard case .readField(let next) = machine.tick(at: 8).first else { Issue.record("no read"); return }
+        #expect(machine.fieldRead(Self.field(start + " parti hier"), token: next, at: 8.1).count == 1)
+    }
+
+    @Test("A line already answered is not asked again as it is, nor for a space typed after it")
+    func sameLine() {
         var machine = Machine()
         let token = Self.requesting(&machine)
         _ = machine.replyArrived(token: token, reply: CorrectionReply(shouldCorrect: false, corrected: ""), at: 2)
-        _ = machine.keystroke(at: 3)
-        _ = machine.tick(at: 4)
-        #expect(machine.fieldRead(Self.field(Self.typed + " Et"), token: token + 1, at: 4.1).isEmpty)
-        _ = machine.keystroke(at: 5)
-        _ = machine.tick(at: 6)
-        let more = machine.fieldRead(Self.field(Self.typed + " Et puis encore ça"), token: token + 2, at: 6.1)
-        #expect(more.count == 1)
-    }
-
-    @Test("A sentence end before the cursor is enough after one new word")
-    func sentenceEnd() {
-        var machine = Machine()
-        let token = Self.requesting(&machine)
-        _ = machine.replyArrived(token: token, reply: nil, at: 2)
-        _ = machine.keystroke(at: 3)
-        _ = machine.tick(at: 4)
-        #expect(machine.fieldRead(Self.field(Self.typed + " Fini."), token: token + 1, at: 4.1).count == 1)
+        for (index, text) in [Self.typed, Self.typed + " "].enumerated() {
+            let time = Double(3 + 2 * index)
+            _ = machine.keystroke(at: time)
+            guard case .readField(let next) = machine.tick(at: time + 1).first else { Issue.record("no read"); return }
+            #expect(machine.fieldRead(Self.field(text), token: next, at: time + 1.1).isEmpty)
+        }
     }
 
     @Test("requesting × keystroke → cancelRequest, typing again")
@@ -169,13 +179,13 @@ struct LiveCorrectionMachineTests {
         #expect(machine.tick(at: 17) == [.hide, .disarm])
     }
 
-    @Test("showing × keystroke → hide and disarm; the same line is not asked again")
+    @Test("showing × keystroke → hide and disarm; the line is asked again at the next pause")
     func keystrokeHides() {
         var machine = Machine()
         let token = Self.showing(&machine)
         #expect(machine.keystroke(at: 3) == [.hide, .disarm])
         _ = machine.tick(at: 4)
-        #expect(machine.fieldRead(Self.field(fieldID: 9), token: token + 1, at: 4.1).isEmpty)
+        #expect(machine.fieldRead(Self.field(Self.typed + " "), token: token + 1, at: 4.1).count == 1)
     }
 
     @Test("showing × Esc or focus change → hide and disarm")

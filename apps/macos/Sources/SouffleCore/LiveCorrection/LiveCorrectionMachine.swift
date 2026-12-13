@@ -5,7 +5,6 @@ public struct LiveCorrectionMachine: Sendable {
     public struct Timing: Sendable {
         /// Pause de frappe avant de lire le champ.
         public var idle: Double = 0.8
-        public var minNewWords = 3
         public var requestTimeout: Double = 5
         /// La carte couvre du texte : elle s'efface seule. Les soulignements restent.
         public var cardLifetime: Double = 15
@@ -104,7 +103,7 @@ public struct LiveCorrectionMachine: Sendable {
     private(set) var state: State = .idle
     public private(set) var mode: CorrectionMode
     private let timing: Timing
-    private var debounce: TypingDebounce
+    private var dictated = DictatedLines()
     private var lastToken: UInt64 = 0
     /// Dernière touche vue qui a atteint l'app (lettre, Tab, Échap, ⌘Z…), même suspendue : le seul horodatage de la
     /// frappe. La pause se mesure depuis elle, un Tab avalé avant elle n'est plus rendu, et rien n'est accepté si elle
@@ -115,7 +114,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// Fin du bail demandé au tap : un Tab simple vu avant a été avalé par lui, il n'a pas atteint l'app. Remis à
     /// l'instant du Tab qui accepte, ou à zéro, quand le tap est désarmé.
     private var armedUntil: Double = 0
-    /// Paragraphes déjà traités (propres, ignorés, refusés, corrigés) : on ne les redemande pas tant qu'ils ne changent pas.
+    /// Lignes déjà traitées (propres, refusées, corrigées) : on ne les redemande pas tant qu'ils ne changent pas.
     private var settled: [String] = []
     private var undoable: Undoable?
     /// Mode automatique : les mots que l'app au premier plan ne veut plus voir corrigés seuls (fournis par l'appelant).
@@ -124,7 +123,6 @@ public struct LiveCorrectionMachine: Sendable {
     public init(timing: Timing = Timing(), mode: CorrectionMode = .suggestion) {
         self.timing = timing
         self.mode = mode
-        debounce = TypingDebounce(minNewWords: timing.minNewWords)
     }
 
     /// Vrai tant que le temps fait évoluer l'état : l'appelant doit alors appeler `tick` régulièrement.
@@ -143,7 +141,7 @@ public struct LiveCorrectionMachine: Sendable {
         lastKeyAt = max(lastKeyAt ?? time, time)
         undoable = nil
         if state == .suspended { return [] }
-        let actions = leave(keyAt: time, typed: kind == .typing)
+        let actions = leave(keyAt: time)
         // Sur demande, la frappe ne fait rien attendre : seul le geste lit le champ.
         state = mode.readsAfterPause && awaitsRead(after: kind) ? .typing : .idle
         return actions
@@ -196,12 +194,17 @@ public struct LiveCorrectionMachine: Sendable {
         guard state == .reading(token: token) else { return [] }
         state = .idle
         guard let field, !field.hasUnreliableCursor else { return [] }
-        let block = TextBlock.around(field)
-        // Sur demande, l'utilisateur a demandé : ni nouveaux mots exigés, ni ligne écartée.
-        if mode.readsAfterPause, !debounce.shouldRequest(block, in: field) { return [] }
-        guard let block, !mode.readsAfterPause || !settled.contains(block.text) else { return [] }
+        // Sur demande, l'utilisateur a demandé : aucune ligne n'est écartée.
+        if mode.readsAfterPause, dictated.takeFirstRead(of: field) { return [] }
+        guard let block = TextBlock.around(field), !mode.readsAfterPause || awaitsCorrection(block, in: field) else { return [] }
         state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
         return [.request(token: token, block: block)]
+    }
+
+    /// À chaque pause, une ligne tapée est demandée dès que son texte a changé : la fin d'une phrase compte autant que
+    /// son début.
+    private func awaitsCorrection(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
+        !settled.contains(Self.settledKey(block.text)) && !dictated.contains(block, in: field)
     }
 
     public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {
@@ -347,7 +350,7 @@ public struct LiveCorrectionMachine: Sendable {
     /// requête. Si l'on tape ensuite dans le même paragraphe, il part en entier, dictée comprise.
     public mutating func resume(at time: Double) -> [Action] {
         guard state == .suspended else { return [] }
-        debounce.takeNextReadAsBaseline()
+        dictated.dictationEnded()
         state = .idle
         return []
     }
@@ -362,6 +365,8 @@ public struct LiveCorrectionMachine: Sendable {
         let caret = Self.restoreCaret(undoable.suggestion)
         switch undoable.origin {
         case .accepted:
+            // Annulée, la correction n'est pas reproposée telle quelle.
+            settle(undoable.suggestion.block.text)
             return keystroke(at: time, kind: .other) + caret
         case .alone:
             lastKeyAt = max(lastKeyAt ?? time, time)
@@ -426,17 +431,14 @@ public struct LiveCorrectionMachine: Sendable {
 
     /// Ce qu'il faut défaire en quittant l'état courant. `keyAt` : instant d'une frappe qui provoque la sortie.
     /// Pendant une application, une frappe annule le collage ; le Tab avalé n'est rendu que si la frappe le précède
-    /// (sinon il passerait après des touches tapées plus tard). `typed` : on continue à taper, la même
-    /// ligne n'est pas remontrée telle quelle. Tout autre départ (clic, flèche, autre app, dictée) : elle sera redemandée
-    /// dès que l'on y retape. Aucun des deux n'est un refus.
-    private mutating func leave(keyAt: Double? = nil, typed: Bool = false) -> [Action] {
+    /// (sinon il passerait après des touches tapées plus tard). Partir n'est pas refuser : la ligne sera redemandée
+    /// dès que l'on y retape.
+    private mutating func leave(keyAt: Double? = nil) -> [Action] {
         switch state {
         case .requesting(let token, _, _, _):
-            if !typed { debounce.forgetLastRequest() }
             return [.cancelRequest(token: token)]
-        case .showing(let suggestion, _, _):
+        case .showing:
             armedUntil = 0
-            if typed { settle(suggestion.block.text) } else { debounce.forgetLastRequest() }
             return [.hide, .disarm]
         case .applying(let suggestion, let swallowedAt):
             let keyPrecedesTab = keyAt.map { key in swallowedAt.map { key <= $0 } ?? false } ?? false
@@ -457,9 +459,15 @@ public struct LiveCorrectionMachine: Sendable {
     }
 
     private mutating func settle(_ text: String) {
-        settled.removeAll { $0 == text }
-        settled.append(text)
+        let key = Self.settledKey(text)
+        settled.removeAll { $0 == key }
+        settled.append(key)
         if settled.count > Self.maxSettled { settled.removeFirst() }
+    }
+
+    /// Une espace tapée au bout ne fait pas une nouvelle ligne.
+    private static func settledKey(_ text: String) -> String {
+        String(text.reversed().drop(while: \.isWhitespace).reversed())
     }
 
     /// Curseur après le remplacement : décalé de l'écart de longueur s'il était après, en fin de remplacement s'il était dedans.

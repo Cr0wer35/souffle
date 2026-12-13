@@ -50,12 +50,4 @@ public struct FieldSnapshot: Equatable, Sendable {
     var hasUnreliableCursor: Bool {
         cursorUTF16 == 0 && !text.isEmpty
     }
-
-    /// La dernière chose tapée avant le curseur (espaces ignorés) termine une phrase.
-    var endsSentenceBeforeCursor: Bool {
-        guard let local = cursorInWindow else { return false }
-        let before = (text as NSString).substring(to: local)
-        guard let last = before.last(where: { !$0.isWhitespace }) else { return false }
-        return ".!?…".contains(last)
-    }
 }
