@@ -24,12 +24,15 @@ public struct AudioTimeline: Equatable, Sendable {
 
     private var anchorMs: Int?
     private var receivedBytes = 0
+    /// Quand le dernier morceau est arrivé ; nil si rien n'a été capté.
+    public private(set) var lastArrivalMs: Int?
 
     public init() {}
 
     /// `bytes` : taille du morceau (PCM 16 kHz mono 16 bits) ; `arrivedAtMs` : son arrivée, dans le temps de la
     /// réunion. Le morceau est compté comme capté juste avant son arrivée.
     public mutating func place(bytes: Int, arrivedAtMs: Int) -> Placement {
+        lastArrivalMs = arrivedAtMs
         let startMs = arrivedAtMs - bytes / ReplayBuffer.bytesPerMillisecond
         guard let anchorMs else {
             begin(at: startMs, bytes: bytes)

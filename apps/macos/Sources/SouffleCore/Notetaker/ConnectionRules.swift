@@ -29,12 +29,18 @@ public struct PongHabit: Sendable {
 public struct RetryPace: Sendable {
     private static let quickAttempts = 8
     private static let longest = 8
+    /// L'essai où l'attente atteint `longest`.
+    private static let spacedAttempt = 3
     /// Chaque essai qui consomme un jeton en prend un à la journée, dictée comprise : une longue panne ne la vide pas.
     private static let longestWithToken = 30
 
     private var attempts = 0
 
     public init() {}
+
+    /// La connexion s'est ouverte, sans tenir : ni une panne, ni un réseau sûr. Les essais restent espacés, sans dépasser
+    /// l'audio gardé pour une reprise.
+    public mutating func brieflyOpened() { attempts = min(attempts, Self.spacedAttempt) }
 
     /// `hurried` : l'audio est fini, et la session suivante du même flux attend peut-être son tour.
     public mutating func next(usesToken: Bool, hurried: Bool) -> Int {

@@ -84,9 +84,11 @@ final class ActiveMeeting {
     }
 
     /// Coupe les captures ; les transcriptions finissent seules après leurs derniers mots.
-    func closeSpan() {
+    func closeSpan(atMs: Int) {
         guard let span else { return }
-        span.close()
+        for (source, lastSoundMs) in span.close() {
+            assembler.captureEnded(atMs: atMs, lastSoundMs: lastSoundMs, from: source, in: span.index)
+        }
         closingSpans.append(span)
         self.span = nil
     }

@@ -64,6 +64,8 @@ public struct TranscriptAssembler: Sendable {
         var isOpen = false
         /// Captures relancées dont la session attend la fin de la précédente.
         var waiting = 0
+        /// La capture s'est tue avant la fin de la plage (casque retiré, son du Mac perdu) : rien n'a été entendu depuis.
+        var unheardFromMs: Int?
         var committedUntilMs = 0
         /// Les numéros donnés aux voix de la session en cours : le serveur recompte les siennes à chaque session, deux
         /// sessions ne partagent donc jamais un numéro.
@@ -84,6 +86,8 @@ public struct TranscriptAssembler: Sendable {
     /// Marge pour les arrondis des instants : deux mots qui se touchent ne sont pas pris pour un doublon.
     private static let overlapTolerance = 100
     private static let shortestGap = 150
+    /// Le son du Mac commence jusqu'à deux secondes après le micro, sans que rien ne soit perdu pour personne.
+    private static let latestStartMs = 2_000
     /// La dernière plage, à donner aux sorties de ses sessions.
     public private(set) var currentSpan = 0
 
@@ -115,6 +119,22 @@ public struct TranscriptAssembler: Sendable {
     /// La capture a été relancée : une autre session suivra, même si la réunion s'arrête avant.
     public mutating func sessionAwaited(from source: TranscriptSource, in span: Int) {
         withSpan(span, of: source) { span, _ in span.waiting += 1 }
+    }
+
+    /// Le premier son de la session a été capté à `atMs` : le retard normal d'une capture n'est pas un trou, un plus long si.
+    public mutating func captureStarted(atMs: Int, from source: TranscriptSource, in span: Int) {
+        withSpan(span, of: source) { span, gaps in
+            if atMs - span.settledMs > Self.latestStartMs { Self.addGap(from: span.settledMs, to: atMs, of: source, to: &gaps) }
+            span.settledMs = max(span.settledMs, atMs)
+        }
+    }
+
+    /// La plage se ferme à `atMs` ; son dernier morceau est arrivé à `lastSoundMs`, nil si rien n'a été capté.
+    public mutating func captureEnded(atMs: Int, lastSoundMs: Int?, from source: TranscriptSource, in span: Int) {
+        withSpan(span, of: source) { span, _ in
+            let (heardMs, normal) = lastSoundMs.map { ($0, AudioTimeline.holeThresholdMs) } ?? (span.settledMs, Self.latestStartMs)
+            if atMs - heardMs > normal { span.unheardFromMs = heardMs }
+        }
     }
 
     /// Prend en compte une sortie du flux d'une source ; renvoie les segments nouveaux, à enregistrer. `span` : la plage où
@@ -162,15 +182,17 @@ public struct TranscriptAssembler: Sendable {
         return new
     }
 
-    /// La réunion est finie à `atMs` : une session qui n'a pas tout rendu laisse un trou jusqu'à la fin de sa plage, au lieu
-    /// de mots qui manquent sans que rien ne le dise.
+    /// La réunion est finie à `atMs` : une session qui n'a pas tout rendu, ou une capture qui s'est tue, laisse un trou
+    /// jusqu'à la fin de sa plage, au lieu de mots qui manquent sans que rien ne le dise.
     public mutating func markEnd(atMs: Int) {
         for source in TranscriptSource.allCases {
             for index in (lanes[source] ?? Lane()).spans.indices {
                 withSpan(index, of: source) { span, gaps in
                     let endMs = span.endMs ?? atMs
-                    if span.owesWords { Self.addGap(from: span.settledMs, to: endMs, of: source, to: &gaps) }
-                    (span.isOpen, span.waiting) = (false, 0)
+                    if let missingFromMs = span.owesWords ? span.settledMs : span.unheardFromMs {
+                        Self.addGap(from: missingFromMs, to: endMs, of: source, to: &gaps)
+                    }
+                    (span.isOpen, span.waiting, span.unheardFromMs) = (false, 0, nil)
                 }
             }
         }

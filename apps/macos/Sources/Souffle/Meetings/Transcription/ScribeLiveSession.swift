@@ -24,6 +24,8 @@ struct ScribeLiveSession: MeetingTranscriber {
     private static let maximumRefusal: Duration = .seconds(30)
     /// Une session tombée plus tôt n'a pas mis fin à la panne.
     private static let settledAfter: Duration = .seconds(10)
+    /// Une session tombée plus tôt ne rend pas les essais suivants immédiats : chacun prend un jeton à la journée.
+    private static let steadyAfter: Duration = .seconds(60)
     /// Audio renvoyé après une reprise, en morceaux d'une seconde, confirmés par blocs.
     private static let replayChunkBytes = 1_000 * ReplayBuffer.bytesPerMillisecond
     private static let replayBlockChunks = 5
@@ -83,8 +85,9 @@ struct ScribeLiveSession: MeetingTranscriber {
         let ledger = Ledger(output, source: source)
         var outage: Outage?
         var hasOpened = false, isDown = false, unanswered = 0
-        // Tout est déjà écrit quand l'audio finit pendant une coupure où personne ne parlait.
-        while !(feed.hasEnded && ledger.position.isSettled(endMs: feed.endMs)) {
+        // Tout est parfois déjà écrit quand l'audio finit pendant une coupure, ou quand la connexion tombe après lui.
+        var isComplete: Bool { feed.hasEnded && ledger.position.isSettled(endMs: feed.endMs) }
+        while !isComplete {
             try Task.checkCancellation()
             var end = ConnectionEnd.lost
             var failure: TranscriptionError?
@@ -112,7 +115,7 @@ struct ScribeLiveSession: MeetingTranscriber {
                 throw CancellationError()
             } catch {}
             feed.close()
-            if end == .complete { break }
+            if isComplete { break }
             if end == .unanswered { unanswered += 1 }
             // Deux fois tout l'audio reçu sans ses mots : une troisième n'y changerait rien.
             if unanswered == 2 { return }
@@ -123,8 +126,13 @@ struct ScribeLiveSession: MeetingTranscriber {
                 outage = nil
                 continue
             }
-            let held = openedAt.map { $0.duration(to: .now) > Self.settledAfter } ?? false
-            var current = held && !feed.hasEnded ? Outage() : outage ?? Outage()
+            let held = openedAt.map { $0.duration(to: .now) } ?? .zero
+            var current = outage ?? Outage()
+            if held > Self.settledAfter, !feed.hasEnded {
+                var pace = held > Self.steadyAfter ? RetryPace() : current.pace
+                pace.brieflyOpened()
+                current = Outage(pace: pace)
+            }
             current.refusedSince = failure?.isRefusal == true ? current.refusedSince ?? .now : nil
             guard !current.isOver else {
                 if feed.hasEnded { return }
@@ -177,8 +185,7 @@ struct ScribeLiveSession: MeetingTranscriber {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                // Le serveur ferme parfois dès le dernier commit : s'il a rendu les derniers mots, ce n'est pas une coupure.
-                return feed.hasEnded && ledger.position.hasLastWords(endMs: feed.endMs) ? .complete : .lost
+                return .lost
             }
         }
     }
@@ -186,18 +193,20 @@ struct ScribeLiveSession: MeetingTranscriber {
     /// Suit ce que le serveur a reçu, et voit trois choses que la connexion ne dit pas : le réseau s'est tu, tout est écrit,
     /// ou les derniers mots ne viendront pas.
     private static func watch(_ socket: ScribeSocket, startMs: Int, feed: AudioFeed, ledger: Ledger) async throws -> ConnectionEnd {
-        // Trois pings sans réponse ; à l'arrêt, on n'a que quelques secondes pour s'en apercevoir et recommencer.
-        let live = (ping: Duration.seconds(3), silence: Duration.seconds(9))
-        let closing = (ping: Duration.milliseconds(500), silence: Duration.seconds(3))
+        var endedAt: ContinuousClock.Instant?
         var receivedAllAt: ContinuousClock.Instant?
         while true {
-            let pace = feed.hasEnded ? closing : live
-            socket.ping(every: pace.ping)
-            if socket.isSilent(for: pace.silence) {
+            if feed.hasEnded { endedAt = endedAt ?? .now }
+            // Trois pings sans réponse ; à l'arrêt, on n'a que quelques secondes pour s'en apercevoir et recommencer, mais la
+            // réponse d'avant a peut-être déjà trois secondes : on ne compte que depuis.
+            socket.ping(every: endedAt == nil ? .seconds(3) : .milliseconds(500))
+            let isClosing = endedAt.map { $0.duration(to: .now) > .seconds(3) } ?? false
+            if socket.isSilent(for: isClosing ? .seconds(3) : .seconds(9)) {
                 Log.meetings.notice("Transcription silent, reopening")
                 return .lost
             }
-            ledger.update { $0.received(untilMs: startMs + socket.receivedMs, at: ledger.now) }
+            let (receivedMs, aliveAt) = socket.received
+            ledger.update { $0.received(untilMs: startMs + receivedMs, at: ledger.seconds(at: aliveAt)) }
             if feed.hasEnded {
                 let (position, endMs) = (ledger.position, feed.endMs)
                 if position.isSettled(endMs: endMs) { return .complete }
@@ -208,7 +217,8 @@ struct ScribeLiveSession: MeetingTranscriber {
         }
     }
 
-    /// Les derniers mots arrivent en une seconde ou deux ; leur silence, quatre secondes plus tard, dit que c'est fini.
+    /// Les derniers mots arrivent en une seconde ou deux, et quatre secondes sans rien après eux disent que c'est fini :
+    /// au-delà, une phrase validée n'a jamais eu ses mots datés.
     private static let lastWordsLimit: Duration = .seconds(15)
 }
 
@@ -224,7 +234,8 @@ private final class Ledger: Sendable {
     }
 
     var position: SettledPosition { state.withLock { $0 } }
-    var now: Double { start.duration(to: .now) / .seconds(1) }
+    var now: Double { seconds(at: .now) }
+    func seconds(at instant: ContinuousClock.Instant) -> Double { start.duration(to: instant) / .seconds(1) }
 
     func update(_ change: @Sendable (inout SettledPosition) -> Void) {
         state.withLock { position in

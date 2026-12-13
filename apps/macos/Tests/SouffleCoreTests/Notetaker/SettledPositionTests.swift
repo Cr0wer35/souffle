@@ -85,20 +85,67 @@ struct SettledPositionTests {
         #expect(position.ms == 25_000)
     }
 
-    @Test("Dated words that come after all the audio was received are the last ones")
-    func lastWords() {
+    /// Arrêt pendant que la phrase d'avant est en train d'être datée : la dernière n'est pas encore écrite.
+    @Test("Dated words do not settle the sentence that began after theirs was committed")
+    func nextSentence() {
+        var position = SettledPosition(written: .timestamped)
+        position.opened(atMs: 0)
+        position.apply(.partial(text: "un"), from: 0, at: 1)
+        position.apply(.committed(text: "un", segmentIndex: nil), from: 0, at: 3)
+        position.received(untilMs: 5_000, at: 5)
+        position.apply(.partial(text: "deux"), from: 0, at: 5.1)
+        position.apply(dated(("un", 1, 2)), from: 0, at: 5.2)
+        position.received(untilMs: 5_000, at: 10)
+        #expect(!position.isSettled(endMs: 5_000))
+        position.apply(.committed(text: "deux", segmentIndex: nil), from: 0, at: 10.1)
+        position.received(untilMs: 5_000, at: 15)
+        #expect(position.ms == 2_000)
+        position.apply(dated(("deux", 4, 4.8)), from: 0, at: 15.1)
+        #expect(position.ms == 4_800)
+        position.received(untilMs: 5_000, at: 19.2)
+        #expect(position.isSettled(endMs: 5_000))
+    }
+
+    /// Un commit sans rien dedans a ses mots datés, vides eux aussi : ils ne répondent pas à la phrase d'avant.
+    @Test("An empty commit, and its empty answer, prove nothing")
+    func emptyCommit() {
+        var position = SettledPosition(written: .diarized)
+        position.opened(atMs: 0)
+        position.apply(.partial(text: "un"), from: 0, at: 1)
+        position.apply(.committed(text: "un", segmentIndex: 0), from: 0, at: 2)
+        position.received(untilMs: 3_000, at: 3)
+        position.apply(.committed(text: "", segmentIndex: 1), from: 0, at: 3.1)
+        position.apply(.diarized(segmentIndex: 1, words: []), from: 0, at: 3.2)
+        position.received(untilMs: 3_000, at: 9)
+        #expect(position.ms == 0)
+    }
+
+    @Test("A partial text taken back no longer holds anything")
+    func takenBack() {
+        var position = SettledPosition(written: .timestamped)
+        position.opened(atMs: 0)
+        position.received(untilMs: 10_000, at: 10)
+        position.received(untilMs: 20_000, at: 20)
+        position.apply(.partial(text: "hum"), from: 0, at: 20)
+        position.apply(.partial(text: ""), from: 0, at: 21)
+        position.received(untilMs: 40_000, at: 40)
+        #expect(position.ms == 20_000)
+        // Renvoyé de temps en temps, un texte vide n'est pas un texte.
+        position.apply(.partial(text: ""), from: 0, at: 43)
+        position.received(untilMs: 44_000, at: 44)
+        #expect(position.ms == 40_000)
+    }
+
+    @Test("When the audio is over, everything up to its end is settled by one wait")
+    func oneWait() {
         var position = SettledPosition(written: .timestamped)
         position.opened(atMs: 0)
         position.received(untilMs: 9_000, at: 9)
-        position.apply(dated(("un", 5, 8)), from: 0, at: 9.1)
-        #expect(!position.hasLastWords(endMs: 10_000))
-        position.received(untilMs: 10_000, at: 10)
-        #expect(position.hasReceived(endMs: 10_000))
-        #expect(!position.hasLastWords(endMs: 10_000))
-        position.apply(dated(("deux", 9, 9.8)), from: 0, at: 10.4)
-        #expect(position.hasLastWords(endMs: 10_000))
-        position.apply(.partial(text: "trois"), from: 0, at: 10.5)
-        #expect(!position.hasLastWords(endMs: 10_000))
+        position.received(untilMs: 12_000, at: 12)
+        position.received(untilMs: 12_000, at: 13.5)
+        #expect(position.ms == 9_000)
+        position.received(untilMs: 12_000, at: 16)
+        #expect(position.isSettled(endMs: 12_000))
     }
 }
 
@@ -154,6 +201,18 @@ struct RetryPaceTests {
             return elapsed < 600
         }.count
         #expect(tokens < 30)
+    }
+
+    /// Une connexion qui tombe toutes les douze secondes : l'attente reste sous les 20 s d'audio gardées, rien ne se perd.
+    @Test("A connection that does not hold keeps the attempts spaced, without reaching the long wait")
+    func unstable() {
+        var pace = RetryPace()
+        let delays = (0..<20).map { _ in
+            defer { pace.brieflyOpened() }
+            return pace.next(usesToken: true, hurried: false)
+        }
+        #expect(Array(delays.prefix(4)) == [1, 2, 4, 8])
+        #expect(delays.dropFirst(3).allSatisfy { $0 == 8 })
     }
 
     @Test("A stream whose audio is over hurries at first: the next one may be waiting")

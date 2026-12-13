@@ -137,7 +137,7 @@ final class MeetingRecorder {
                 startTicker()
             case .pauseCapture:
                 Log.meetings.notice("Recording paused")
-                meeting.closeSpan()
+                meeting.closeSpan(atMs: meeting.milliseconds(at: Self.now))
             case .resumeCapture:
                 Log.meetings.notice("Recording resumed")
                 openSpan(for: meeting, atMs: meeting.milliseconds(at: Self.now))
@@ -145,7 +145,7 @@ final class MeetingRecorder {
                 meeting.assembler.markPause(fromMs: meeting.milliseconds(at: from), toMs: meeting.milliseconds(at: to))
                 meeting.collectGaps()
             case .stopCapture:
-                meeting.closeSpan()
+                meeting.closeSpan(atMs: meeting.milliseconds(at: Self.now))
             case .showIndicator(let indicator):
                 status = switch indicator {
                 case .recording: .recording
@@ -297,7 +297,8 @@ final class MeetingRecorder {
                       from source: TranscriptSource, in span: Int, for meeting: ActiveMeeting, fallbackAnchorMs: Int) async {
         do {
             for try await output in outputs {
-                // Une sortie suit toujours un premier morceau ; le début de la plage n'est qu'un repli.
+                // Une sortie suit toujours un premier morceau, sauf la fin d'un flux où rien n'a été capté.
+                if let anchorMs = session.anchor { meeting.assembler.captureStarted(atMs: anchorMs, from: source, in: span) }
                 receive(output.shifted(by: session.anchor ?? fallbackAnchorMs), from: source, in: span, for: meeting)
             }
         } catch {

@@ -8,7 +8,9 @@ struct AudioTimelineTests {
 
     @Test func firstChunkAnchorsTheSessionAtItsStart() {
         var timeline = AudioTimeline()
+        #expect(timeline.lastArrivalMs == nil)
         #expect(timeline.place(bytes: chunk, arrivedAtMs: 2_100) == .start(anchorMs: 2_000))
+        #expect(timeline.lastArrivalMs == 2_100)
     }
 
     @Test func steadyAudioStaysInOneSessionForAnHour() {

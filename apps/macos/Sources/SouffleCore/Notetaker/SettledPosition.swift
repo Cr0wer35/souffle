@@ -7,7 +7,8 @@ public struct SettledPosition: Equatable, Sendable {
     /// Les positions sont arrondies à la milliseconde.
     private static let rounding = 5
 
-    private struct Reception: Equatable {
+    /// Un passage que le serveur a reçu, et dont on attend de savoir si quelqu'un y parle.
+    private struct Passage: Equatable {
         let untilMs: Int
         let at: Double
     }
@@ -16,13 +17,12 @@ public struct SettledPosition: Equatable, Sendable {
     /// Le message qui écrit les mots de ce flux ; les autres ne prouvent rien.
     private let written: CommitKind
     private var receivedMs = 0
-    /// Le passage dont on attend de savoir si quelqu'un y parle.
-    private var unheard: Reception?
+    private var passages: [Passage] = []
     private var lastTextAt = -Double.infinity
-    /// Un texte provisoire attend ses mots datés.
+    /// Un texte provisoire attend d'être validé.
     private var isSpeaking = false
-    /// Position reçue quand les derniers mots datés sont arrivés.
-    private var datedWithReceivedMs: Int?
+    /// Phrases validées dont les mots datés ne sont pas arrivés. Ils viennent toujours après, dans le même ordre.
+    private var undated = 0
 
     public init(written: CommitKind) { self.written = written }
 
@@ -30,44 +30,50 @@ public struct SettledPosition: Equatable, Sendable {
     public mutating func opened(atMs startMs: Int) {
         ms = max(ms, startMs)
         receivedMs = startMs
-        unheard = nil
+        passages = []
         isSpeaking = false
-        datedWithReceivedMs = nil
+        undated = 0
     }
 
-    /// Le serveur a reçu l'audio jusque-là ; `at` : secondes d'une horloge monotone, la même pour tous les appels.
+    /// Le serveur a reçu l'audio jusque-là. `at` : son dernier signe de vie, en secondes d'une horloge monotone, la même
+    /// pour tous les appels. Le temps passé depuis ne prouve rien : le réseau est peut-être mort.
     public mutating func received(untilMs: Int, at: Double) {
         receivedMs = max(receivedMs, untilMs)
-        if let passage = unheard, !isSpeaking, at - max(passage.at, lastTextAt) >= Self.quietSeconds {
-            ms = max(ms, passage.untilMs)
-            unheard = nil
+        let awaitsWords = isSpeaking || undated > 0
+        if awaitsWords { passages = [] }
+        if receivedMs > passages.last?.untilMs ?? ms { passages.append(Passage(untilMs: receivedMs, at: at)) }
+        guard !awaitsWords, at - lastTextAt >= Self.quietSeconds else { return }
+        while let first = passages.first, at - first.at >= Self.quietSeconds {
+            ms = max(ms, first.untilMs)
+            passages.removeFirst()
         }
-        if unheard == nil, receivedMs > ms { unheard = Reception(untilMs: receivedMs, at: at) }
     }
 
     /// `startMs` : le début de la connexion d'où vient le message.
     public mutating func apply(_ event: ScribeEvent, from startMs: Int, at: Double) {
         switch (event, written) {
-        case (.partial(let text), _) where !text.isEmpty:
-            isSpeaking = true
+        case (.partial(let text), _):
+            // Vide : le serveur n'a plus rien en attente, ou donne seulement signe de vie.
+            isSpeaking = !text.isEmpty
+            if isSpeaking { lastTextAt = at }
+        case (.committed(let text, _), _):
+            isSpeaking = false
+            if !text.isEmpty { undated += 1 }
             lastTextAt = at
         case (.committedWithTimestamps(_, let words), .timestamped), (.diarized(_, let words), .diarized):
+            lastTextAt = at
+            guard !words.isEmpty else { return }
             if let end = words.compactMap(\.endSeconds).max() { ms = max(ms, startMs + Int(end * 1000)) }
-            isSpeaking = false
+            if undated > 0 { undated -= 1 } else { isSpeaking = false }
+        case (.committedWithTimestamps, _), (.diarized, _):
             lastTextAt = at
-            datedWithReceivedMs = receivedMs
-        case (.committed, _), (.committedWithTimestamps, _), (.diarized, _):
-            lastTextAt = at
-        case (.partial, _), (.sessionStarted, _), (.failure, _), (.ignored, _):
+        case (.sessionStarted, _), (.failure, _), (.ignored, _):
             break
         }
     }
 
+    /// Tout est écrit jusque-là. Des mots datés arrivés après la fin de l'audio ne suffisent pas : ce sont peut-être ceux
+    /// de la phrase d'avant.
     public func isSettled(endMs: Int) -> Bool { ms + Self.rounding >= endMs }
     public func hasReceived(endMs: Int) -> Bool { receivedMs + Self.rounding >= endMs }
-
-    /// Des mots datés sont venus après réception de tout l'audio, et rien d'autre depuis : si le serveur ferme, c'est fini.
-    public func hasLastWords(endMs: Int) -> Bool {
-        !isSpeaking && datedWithReceivedMs.map { $0 + Self.rounding >= endMs } ?? false
-    }
 }

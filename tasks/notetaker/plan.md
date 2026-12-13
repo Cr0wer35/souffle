@@ -85,13 +85,25 @@ Paths are relative to `apps/macos/`.
   three places (socket, position, assembler), so a pause or a stop during a silent network, a freeze in the first 3 s, a cut
   just after the stop lost words without a gap; a stream from before a pause stopped the healthy meeting 10 minutes later;
   the delay between attempts overflowed. Retry only if: never. Replaced by one fact, below.
+- 2026-12-13, third attempt: one `SettledPosition` across connections (66e05d3), the rule below with three proofs that were
+  not proofs. Showed (review, then replayed by the bench, 23 of 66 stops red): dated words taken for the last ones lost up to
+  4.5 s without a gap; the 4 s of quiet ran on a dead network; a stop in silence waited twice (9 s) or took a healthy network
+  for a dead one; sound that was never captured left no gap. Kept: the single position. Retry only if: never.
 
 ### The rule now (Claude's choice, for Mathis to confirm)
 « Settled » is the only truth: for each stream, up to where everything said is written. It moves only on proof: a dated
-commit, or audio the server confirmed receiving followed by 4 s without any text. It survives reconnections. Whatever is
-not settled when a connection, a pause, a stop or the app ends is a gap. Interfaces: `TranscriberOutput` gains
+commit, or audio the server confirmed receiving followed by 4 s without any text, counted up to the server's last sign of
+life, never up to now. A sentence waits from its first partial text to its own dated words: ElevenLabs sends one dated answer
+per commit, in order. After a stop, only « everything is settled » means complete. It survives reconnections. Whatever is
+not settled when a connection, a pause, a stop or the app ends is a gap, and so is sound that was never captured: more than
+1 s at the end of a span, more than 2 s at its start. Interfaces: `TranscriberOutput` gains
 `.settled(untilMs:)` and `.ended`; the assembler and the recorder name the span (between two pauses) an output belongs to; a
 stream whose audio is over never stops the meeting.
+Accepted, to confirm: a stop takes about 5 s (the last words, then 4 s of quiet); quitting Souffle leaves 2 s, so it always
+ends on a gap of a few seconds, even in silence.
+A better proof exists, not used yet: with `keepalive_interval_ms`, ElevenLabs sends an empty partial text when it has
+processed the audio and found no speech (docs read 2026-12-13). It would replace both the pings and the 4 s. Try it once the
+first live meeting has shown how the real server behaves.
 Not verified, to look at in the first live meeting: that ElevenLabs answers pings (if two sessions in a row get no answer,
 Souffle stops counting on them and works as before), and that a partial text always comes within 4 s of what is said.
 
@@ -101,7 +113,8 @@ Souffle stops counting on them and works as before), and that a partial text alw
 
 `apps/macos/scripts/meeting-bench/` plays meetings where every half second is a numbered word, so a lost, doubled or
 misplaced word is seen. Two people under one voice, a gap over written words, a false gap and the tokens used are seen too.
-23 short scenarios and 3 long ones (`run.sh long`, about 12 minutes). Found and fixed:
+26 short scenarios, 66 stops at moments that follow each other closely (`run.sh moments`) and 13 long ones (`run.sh long`,
+about 12 minutes). Found and fixed:
 
 | What happened | Before | Now |
 |---|---|---|
@@ -112,6 +125,9 @@ misplaced word is seen. Two people under one voice, a gap over written words, a 
 | The network goes silent, then a pause or a stop | 8.5 s lost without a trace | Resent if the network is back in time, otherwise a gap |
 | The network goes silent in the first 3 s | The whole meeting lost without a trace | Seen within 9 s, nothing lost |
 | The connection falls just after a stop or a pause | 1.5 s lost without a trace | Resent |
+| The connection falls while the last sentences are being dated | Up to 4.5 s lost without a trace | Resent, or a gap |
+| « Arrêter » when nobody has spoken for a moment | 5 to 10 s, sometimes a false gap | About 5 s, no gap |
+| Headphones taken off, then « Arrêter » | The seconds without sound not said | A gap |
 | ElevenLabs down for 9 minutes while Souffle answers | 300 tokens used, the meeting stopped on « Limite du jour » | At most about 30 tokens per side, the meeting goes on |
 
 The audio kept for a retry goes from 10 to 20 s. A crash loses at most the last 8 s or so. Still to be seen live: the real
@@ -134,7 +150,7 @@ Interfaces:
 - `ScribeEventDecoder.decode(_ data: Data) -> ScribeEvent` with `ScribeEvent`: `sessionStarted`, `partial(text)`, `committed(text, segmentIndex: Int?)`, `committedWithTimestamps(text, words: [ScribeWord])`, `diarized(segmentIndex: Int, words: [ScribeWord])`, `failure(ScribeFailure)`, `ignored`; `ScribeWord(text, speakerID: String?, startSeconds: Double?, endSeconds: Double?)` (spacing entries dropped); `ScribeFailure`: `keyRejected`, `quotaReached`, `server(type: String, message: String)`, with the same message types as `ElevenLabsTranscriber.failure(for:)` (`Sources/Souffle/Dictation/Transcription/ElevenLabsTranscriber.swift:129-141`). In Phase 4, `TranscriptionError` gets one `init(_ failure: ScribeFailure)` and `failure(for:)` is deleted: one mapping, not two.
 - `TranscriptSource: String` `microphone, system`. `TranscriptSegment(source, speakerIndex: Int?, startMs: Int, endMs: Int, text)` — `speakerIndex` nil for the microphone and for an unresolved speaker. `SpeakerTurn(source, speakerIndex, startMs, endMs, text)` with `label` ("Moi", "Voix 2", "Voix ?": the other voices are numbered from 2, design.md, Phase 5).
 - `TranscriptGap(source, startMs, endMs)`: audio of one source left without transcript.
-- `TranscriberOutput`: `.event(ScribeEvent, sessionOffsetMs: Int, receivedAtMs: Int)`, `.connectionLost(atMs: Int)`, `.sessionRestarted(offsetMs: Int)` — what the Phase 4 transcriber stream yields per source.
+- `TranscriberOutput`: `.event(ScribeEvent, sessionOffsetMs: Int, receivedAtMs: Int)`, `.connectionLost`, `.sessionRestarted(offsetMs: Int)`, `.settled(untilMs: Int)`, `.ended` — what the Phase 4 transcriber stream yields per source.
 - `TranscriptAssembler(commitKinds: [TranscriptSource: CommitKind])`, `CommitKind`: `.diarized` (use `diarized`, words grouped by speaker), `.timestamped` (use `committedWithTimestamps`), `.plain` (use `committed`, timed by `receivedAtMs`). `mutating func apply(_ output: TranscriberOutput, from source: TranscriptSource) -> [TranscriptSegment]` (returns the new segments, for the 5 s append); `segments`, `gaps: [TranscriptGap]`, `func turns() -> [SpeakerTurn]`. Words closer than 100 ms to the end already committed are kept (rounding). Per source, a word starting before the end of what that source already committed is dropped: audio resent after a reconnect never duplicates text. Echo filter: not in Phase 1 (Phase 4, only if the probe shows echo, T8).
 - `MeetingRecord(id: UUID, startedAt: Date, endedAt: Date?, platform: CallPlatform?, title: String, status: MeetingStatus, segments, gaps, notes: MeetingNotes?)`, deliberately not `Codable` (the disk format is the store's columns); `MeetingStatus: String` `recording, transcribed, notes_ready, notes_failed, interrupted`; `MeetingSummary(_ record:)` (id, dates, platform, title, status, word count, has notes).
 - `MeetingNotes(title, summary, decisions: [String], actions: [ActionItem])`, `ActionItem(text, owner: String?, due: String?)`, `MeetingNotes.formatVersion = 1` (stored as `notes_version`).

@@ -14,6 +14,11 @@ struct Verdict {
         var tailMayMiss: Double = 0
         /// Secondes de trous au plus, pour une source où personne ne parle : un trou sans rien de perdu inquiète à tort.
         var silentGapsAtMost: Double = 0
+        /// Secondes de trous, par source, quoi qu'il s'y soit dit : au moins pour un son qui n'a pas été capté, au plus
+        /// quand rien ne s'est perdu.
+        var gaps: ClosedRange<Double> = 0...(.infinity)
+        /// Secondes entre l'arrêt et la réunion écrite.
+        var closesWithin = 11.0
         var tokensAtMost = 40
     }
 
@@ -41,6 +46,7 @@ struct Verdict {
             }
             if !covered.isEmpty { verdict.problems.append("\(name): written, yet inside a gap: \(ranges(covered.keys))") }
             let gapSeconds = Double(gaps.reduce(0) { $0 + $1.endMs - $1.startMs }) / 1000
+            if !expected.gaps.contains(gapSeconds) { verdict.problems.append("\(name): \(gapSeconds) s of gaps, expected \(expected.gaps)") }
             if said.isEmpty, gapSeconds > expected.silentGapsAtMost {
                 verdict.problems.append("\(name): nobody spoke, yet \(gapSeconds) s of gaps, at most \(expected.silentGapsAtMost) expected")
             }

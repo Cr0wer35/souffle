@@ -282,6 +282,46 @@ struct TranscriptionTokensTests {
         #expect(asked.duration(to: .now) < .seconds(5))
     }
 
+    /// Il reste cinq minutes, et la dictée d'avant finit ses derniers mots : son jeton en retient dix.
+    @Test("A dictation refused while another one finishes waits for it: the day is not used up")
+    func dictationWaitsForTheOtherOne() async throws {
+        let tokens = launch()
+        server.set { $0.oneTokenHoldsTheDay = true }
+        let first = try await tokens.token(for: .dictation, session: "s")
+        let next = Task { try await tokens.token(for: .dictation, session: "s") }
+        try await Task.sleep(for: .milliseconds(100))
+        await tokens.closed(first.tokenId, seconds: 5, session: "s")
+        #expect(try await next.value.tokenId != first.tokenId)
+    }
+
+    /// La connexion d'avant la pause tombe pendant ses derniers mots : la reprise ne prend pas le jeton de la journée
+    /// avant elle.
+    @Test("A stream between two sockets keeps its place, even after a first token")
+    func keepsItsPlaceAfterAToken() async throws {
+        let tokens = launch()
+        let (paused, resumed) = (UUID(), UUID())
+        server.set { $0.oneTokenHoldsTheDay = true }
+        let first = try await tokens.token(for: .meeting(.microphone), session: "s", stream: paused)
+        let after = Task { try await tokens.token(for: .meeting(.microphone), session: "s", stream: resumed) }
+        try await Task.sleep(for: .milliseconds(100))
+        await tokens.closed(first.tokenId, seconds: 60, session: "s")
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(server.state.withLock(\.minted) == 1)
+        let last = try await tokens.token(for: .meeting(.microphone), session: "s", stream: paused)
+        await tokens.closed(last.tokenId, seconds: 5, session: "s")
+        await tokens.leave(paused)
+        _ = try await after.value
+    }
+
+    @Test("A stream whose socket is open makes nobody wait when the day has room for both")
+    func openSocketHoldsNoOne() async throws {
+        let tokens = launch(turnLimit: .seconds(30))
+        _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
+        let asked = ContinuousClock.now
+        _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
+        #expect(asked.duration(to: .now) < .seconds(5))
+    }
+
     @Test("A refusal decided before our token was given back is not final, even if it arrives after")
     func refusalOvertaken() async throws {
         let tokens = launch()

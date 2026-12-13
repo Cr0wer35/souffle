@@ -4,7 +4,7 @@ import SouffleStorage
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let arguments = CommandLine.arguments
-if arguments.count == 2, let list = ["list": Scenario.all, "long-list": Scenario.long][arguments[1]] {
+if arguments.count == 2, let list = ["all": Scenario.all, "moments": Scenario.moments, "long": Scenario.long][arguments[1]] {
     print(list.map(\.name).joined(separator: " "))
     exit(0)
 }
@@ -44,7 +44,7 @@ if name == "after-crash" {
 }
 
 guard let scenario = name == "soak" ? Scenario.soak(seconds: Double(arguments.dropFirst(3).first ?? "600")!)
-    : (Scenario.all + Scenario.long).first(where: { $0.name == name }) else { fatalError("unknown scenario \(name)") }
+    : (Scenario.all + Scenario.moments + Scenario.long).first(where: { $0.name == name }) else { fatalError("unknown scenario \(name)") }
 let bench = await Bench(store: store, access: scenario.access)
 await scenario.play(bench)
 conclude(name, try await bench.verdict(scenario.expected))

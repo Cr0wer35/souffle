@@ -10,6 +10,7 @@ final class Bench {
     private(set) var startUptime = 0.0
     /// Ce que les pannes jouées au hasard peuvent coûter au plus (`soak`).
     var mayLose = 0.0
+    private var closingSeconds = 0.0
     private let began = ContinuousClock.now
 
     init(store: SQLiteMeetingStore, access: ServiceAccess) {
@@ -39,8 +40,10 @@ final class Bench {
     func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
     func stop() async {
+        let stopped = ContinuousClock.now
         recorder.stop()
         await closed()
+        closingSeconds = (ContinuousClock.now - stopped) / .seconds(1)
     }
 
     func closed() async { while !recorder.meetingsInProgress.isEmpty { await wait(0.05) } }
@@ -60,7 +63,8 @@ final class Bench {
         if left > 0 { verdict.problems.append("\(left) tokens never reported") }
         let minted = SouffleServer.fake.minted
         if minted > expected.tokensAtMost { verdict.problems.append("\(minted) tokens used, at most \(expected.tokensAtMost) expected") }
-        verdict.summary += "\(minted) tokens"
+        if closingSeconds > expected.closesWithin { verdict.problems.append(String(format: "closed in %.1f s", closingSeconds)) }
+        verdict.summary += "\(minted) tokens" + String(format: ", closed in %.1f s", closingSeconds)
         return verdict
     }
 }
@@ -164,10 +168,72 @@ struct Scenario {
             FakeScribe.shared.answersPings = false
             await b.start(); await b.wait(6); await b.stop()
         },
+        // Les AirPods retirés juste avant l'arrêt, ou pas encore prêts au début : ce qui n'a pas été capté est dit.
+        Scenario(name: "capture-down-at-stop", expected: .init(gaps: 2.5...4)) { b in
+            await b.start(); await b.wait(8)
+            async let hole: Void = FakeMac.shared.unplug(both, for: 12)
+            await b.wait(3.2); await b.stop(); await hole
+        },
+        Scenario(name: "capture-down-at-pause", expected: .init(gaps: 2.5...4)) { b in
+            await b.start(); await b.wait(8)
+            async let hole: Void = FakeMac.shared.unplug(both, for: 5)
+            await b.wait(3.2); b.recorder.pause(); await hole; b.recorder.resume(); await b.wait(8); await b.stop()
+        },
+        Scenario(name: "capture-late", expected: .init(gaps: 5...7)) { b in
+            async let hole: Void = FakeMac.shared.unplug(both, for: 6)
+            await b.wait(0.1); await b.start(); await hole; await b.wait(8); await b.stop()
+        },
     ]
 
+    /// Les mêmes arrêts, à des instants qui se suivent de près : l'instant compte.
+    static let moments = cutsAfterStop + cutsAfterOutage + silentStops + oneSidedStops
+
+    /// Une phrase d'avant est parfois encore en train d'être datée quand la connexion tombe : l'instant compte.
+    private static let cutsAfterStop = (0..<10).map { step in
+        Scenario(name: "cut-after-stop-\(step)") { b in
+            FakeScribe.shared.datedAfter = 0.9
+            await b.start(); await b.wait(9 + 0.31 * Double(step)); b.recorder.stop(); await b.wait(0.5); FakeScribe.shared.cut(); await b.closed()
+        }
+    }
+
+    /// Arrêt pendant une panne, puis la connexion retombe pendant que le serveur date ce qui lui est renvoyé. Ce qui
+    /// n'a pas le temps d'arriver est un trou.
+    private static let cutsAfterOutage = (0..<6).map { step in
+        Scenario(name: "cut-after-outage-\(step)", expected: .init(lostAtMost: 21)) { b in
+            FakeScribe.shared.datedAfter = 0.9
+            FakeScribe.shared.speed = 5
+            await b.start(); await b.wait(16)
+            async let outage: Void = FakeScribe.shared.refuse(for: 3)
+            await b.wait(1.5); b.recorder.stop(); await outage
+            await b.wait(1.5 + 0.4 * Double(step)); FakeScribe.shared.cut(); await b.closed()
+        }
+    }
+
+    /// Plus personne ne parle depuis un moment quand on arrête : ni attente sans fin, ni trou, ni réouverture.
+    private static let silentStops = (0..<8).map { step in
+        Scenario(name: "silent-stop-\(step)", expected: .init(gaps: 0...0, closesWithin: 8, tokensAtMost: 2)) { b in
+            FakeScribe.shared.datedAfter = 1.5
+            await b.start(); await b.wait(8); FakeMac.shared.silence(both); await b.wait(0.4 + 0.75 * Double(step)); await b.stop()
+        }
+    }
+
+    /// Une source n'a rien dit depuis longtemps : sa dernière réponse à un ping peut avoir trois secondes.
+    private static let oneSidedStops = (0..<42).map { step in
+        Scenario(name: "one-sided-stop-\(step)", expected: .init(gaps: 0...0, closesWithin: 8, tokensAtMost: 2)) { b in
+            FakeMac.shared.silence([.microphone])
+            await b.start(); await b.wait(12 + 0.075 * Double(step)); await b.stop()
+        }
+    }
+
+    /// Le réseau se tait quand quelqu'un commence une phrase, plus longtemps que les 20 s gardées.
+    private static let freezes = (0..<10).map { step in
+        Scenario(name: "freeze-45s-\(step)", expected: .init(lostAtMost: 45)) { b in
+            await b.start(); await b.wait(8 + 0.31 * Double(step)); await FakeScribe.shared.freeze(for: 45); await b.wait(25); await b.stop()
+        }
+    }
+
     /// Les pannes qui durent.
-    static let long: [Scenario] = [
+    static let long: [Scenario] = freezes + [
         // La plage d'avant la pause ne doit ni arrêter la réunion dix minutes plus tard, ni garder ses mots pour elle.
         Scenario(name: "pause-offline-10m") { b in
             await b.start(); await b.wait(8)

@@ -198,6 +198,54 @@ struct TranscriptAssemblerTests {
         #expect(assembler.gaps == [TranscriptGap(source: .microphone, startMs: 30_000, endMs: 32_000)])
     }
 
+    // MARK: - Ce qui n'a pas été capté
+
+    /// Casque retiré puis « Arrêter » : la session a tout rendu, mais plus rien n'arrivait.
+    @Test(arguments: [(5_300, true), (9_500, false)])
+    func aCaptureDownWhenTheSpanEndsIsAGap(lastSoundMs: Int, isGap: Bool) {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 0, from: .microphone, in: 0)
+        assembler.apply(.settled(untilMs: 5_300), from: .microphone)
+        assembler.captureEnded(atMs: 10_000, lastSoundMs: lastSoundMs, from: .microphone, in: 0)
+        assembler.markPause(fromMs: 10_000, toMs: 20_000)
+        assembler.apply(.ended, from: .microphone, in: 0)
+        assembler.markEnd(atMs: 20_000)
+        #expect(assembler.gaps.filter { $0.kind == .connection }
+                == (isGap ? [TranscriptGap(source: .microphone, startMs: 5_300, endMs: 10_000)] : []))
+    }
+
+    @Test func whatTheSessionOwesAndWhatWasNotHeardMakeOneGap() {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 0, from: .system, in: 0)
+        assembler.apply(.settled(untilMs: 4_000), from: .system)
+        assembler.captureEnded(atMs: 10_000, lastSoundMs: 6_000, from: .system, in: 0)
+        assembler.markEnd(atMs: 10_000)
+        #expect(assembler.gaps == [TranscriptGap(source: .system, startMs: 4_000, endMs: 10_000)])
+    }
+
+    @Test(arguments: [(31_900, false), (36_000, true)])
+    func aCaptureThatStartsLateIsAGapPastTwoSeconds(firstSoundMs: Int, isGap: Bool) {
+        var assembler = TranscriptAssembler()
+        assembler.markPause(fromMs: 20_000, toMs: 30_000)
+        assembler.sessionStarts(atMs: 30_000, from: .system, in: 1)
+        assembler.captureStarted(atMs: firstSoundMs, from: .system, in: 1)
+        assembler.captureStarted(atMs: firstSoundMs, from: .system, in: 1)
+        assembler.apply(.ended, from: .system, in: 1)
+        assembler.markEnd(atMs: 60_000)
+        #expect(assembler.gaps.filter { $0.kind == .connection }
+                == (isGap ? [TranscriptGap(source: .system, startMs: 30_000, endMs: firstSoundMs)] : []))
+    }
+
+    @Test(arguments: [(1_900, false), (12_000, true)])
+    func aCaptureThatGaveNothingIsAGapPastTwoSeconds(endMs: Int, isGap: Bool) {
+        var assembler = TranscriptAssembler()
+        assembler.sessionStarts(atMs: 0, from: .system, in: 0)
+        assembler.captureEnded(atMs: endMs, lastSoundMs: nil, from: .system, in: 0)
+        assembler.apply(.ended, from: .system, in: 0)
+        assembler.markEnd(atMs: endMs)
+        #expect(assembler.gaps == (isGap ? [TranscriptGap(source: .system, startMs: 0, endMs: endMs)] : []))
+    }
+
     @Test func speakersAfterAPauseAreNumberedApart() {
         var assembler = TranscriptAssembler()
         assembler.apply(systemEvent(0, [word("Avant", 1.0, 1.5, speaker: "speaker_0")]), from: .system)

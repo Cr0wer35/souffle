@@ -67,6 +67,10 @@ final class FakeScribe: @unchecked Sendable {
     private(set) var opened = 0
     /// Faux : un serveur qui ignore les pings. Rien ne dit encore ce que fait ElevenLabs.
     var answersPings = true
+    /// Le temps que mettent les mots datés après la fin d'une phrase, en secondes.
+    var datedAfter = 0.5
+    /// Secondes d'audio transcrites par seconde : 19 s renvoyées d'un coup ne reviennent pas d'un coup.
+    var speed = Double.infinity
     /// Nil : le socket vit tant que l'app le garde.
     private var lifetime: Double?
 
@@ -139,9 +143,12 @@ private final class Connection: @unchecked Sendable {
     private var current: (sample: Int16, start: Int, count: Int)?
     private var words: [[String: Any]] = []
     private var segment = 0
+    /// Quand tout ce qui est reçu sera transcrit.
+    private var busyUntil = 0.0
     /// Numérotées par ordre d'apparition dans la session, comme le fait ElevenLabs.
     private var voices: [Int] = []
     private static let rate = 16_000
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
     init(_ link: NWConnection) { self.link = link }
 
@@ -163,7 +170,8 @@ private final class Connection: @unchecked Sendable {
             if !dead {
                 let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
                 switch metadata?.opcode {
-                case .ping: if FakeScribe.shared.answersPings { write(data, .pong) }
+                case .ping:
+                    if FakeScribe.shared.answersPings { link.queue?.asyncAfter(deadline: .now() + 0.1) { [self] in if !dead { write(data, .pong) } } }
                 case .close: link.cancel(); return
                 default: if let data { hear(data) }
                 }
@@ -175,6 +183,7 @@ private final class Connection: @unchecked Sendable {
     private func hear(_ message: Data) {
         guard let object = try? JSONSerialization.jsonObject(with: message) as? [String: Any],
               let audio = (object["audio_base_64"] as? String).flatMap({ Data(base64Encoded: $0) }) else { return }
+        busyUntil = max(busyUntil, Self.now) + Double(audio.count / 2) / Double(Self.rate) / FakeScribe.shared.speed
         audio.withUnsafeBytes { raw in
             for sample in raw.bindMemory(to: Int16.self) {
                 if current?.sample == sample { current!.count += 1 } else {
@@ -185,7 +194,7 @@ private final class Connection: @unchecked Sendable {
                 sinceCommit += 1
             }
         }
-        if !words.isEmpty { send(["message_type": "partial_transcript", "text": "…"], after: 0.2) }
+        if !words.isEmpty { send(["message_type": "partial_transcript", "text": "…"], after: max(0, busyUntil - Self.now) + 0.2) }
         if object["commit"] as? Bool == true { endWord(); commit() } else if sinceCommit >= 3 * Self.rate { commit() }
     }
 
@@ -205,10 +214,11 @@ private final class Connection: @unchecked Sendable {
         sinceCommit = 0
         // Rien n'a été dit : rien n'est validé. ElevenLabs ne promet pas le contraire.
         guard !words.isEmpty else { return }
+        let datedAfter = max(0, busyUntil - Self.now) + FakeScribe.shared.datedAfter
         let text = words.compactMap { $0["text"] as? String }.joined(separator: " ")
-        send(["message_type": "committed_transcript", "text": text, "segment_index": segment], after: 0.3)
-        send(["message_type": "committed_transcript_with_timestamps", "text": text, "words": words], after: 0.4)
-        send(["message_type": "diarized_transcript", "segment_index": segment, "words": words], after: 0.5)
+        send(["message_type": "committed_transcript", "text": text, "segment_index": segment], after: datedAfter - 0.2)
+        send(["message_type": "committed_transcript_with_timestamps", "text": text, "words": words], after: datedAfter - 0.1)
+        send(["message_type": "diarized_transcript", "segment_index": segment, "words": words], after: datedAfter)
         segment += 1
         words = []
     }

@@ -344,3 +344,21 @@ MAX SEVERITY: critical
 CONFIDENCE: 0.93
 VERDICT: ship: no
 Ship allowed: no
+
+### Answer (2026-12-13)
+
+Each finding was seen red on the bench or in a unit test first: 23 of 66 swept stops failed on be41a5d.
+
+| # | Answer |
+|---|---|
+| 1 | `hasLastWords` is gone. Only `isSettled` means complete. A commit waits for its own dated words (counted, in order), so the next sentence is not settled by the previous one. An empty commit and its empty answer prove nothing |
+| 2 | The quiet runs up to the server's last sign of life. Ten silent networks of 45 s, started at ten moments, in `run.sh long` |
+| 3 | `AudioTimeline` keeps the arrival of the last sound; the assembler writes a gap past 1 s at the end of a span, 2 s at its start. A source that gave nothing at all is a gap too |
+| 4 | One wait of 4 s for everything received. Quitting still ends on a gap: accepted, written in the plan |
+| 5 | The 3 s run from the stop, not from the last answer |
+| 6 | Settled by the docs: an empty partial text means nothing is waiting. It now frees the position |
+| 7 | A dictation waits only for a dictation whose socket is still open |
+| 8 | A stream keeps its place from one socket to the next, until it is over. A stream whose socket is open makes nobody wait |
+| 9 | A connection that holds less than a minute does not reset the pace: 8 s between attempts, under the 20 s kept |
+| 10 | Left, as before |
+| 11 | Comments and plan brought up to date |

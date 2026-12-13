@@ -120,11 +120,12 @@ final class ScribeSocket: Sendable {
         Double(traffic.withLock(\.sentBytes)) / Double(ReplayBuffer.bytesPerMillisecond * 1_000)
     }
 
-    /// L'audio arrivé chez le serveur, en ms depuis le début de la session. S'il ne répond jamais aux pings, tout l'envoyé :
-    /// on ne sait pas mieux.
-    var receivedMs: Int {
+    /// L'audio arrivé chez le serveur, en ms depuis le début de la session, et son dernier signe de vie. S'il ne répond
+    /// jamais aux pings, tout l'envoyé, à l'instant : on ne sait pas mieux.
+    var received: (ms: Int, aliveAt: ContinuousClock.Instant) {
         let answers = Self.pongs.withLock(\.isExpected)
-        return traffic.withLock { answers ? $0.receivedBytes : $0.sentBytes } / ReplayBuffer.bytesPerMillisecond
+        let (bytes, aliveAt) = traffic.withLock { answers ? ($0.receivedBytes, $0.lastSign) : ($0.sentBytes, .now) }
+        return (bytes / ReplayBuffer.bytesPerMillisecond, aliveAt)
     }
 
     /// La coupure vient de la limite de son jeton : un nouveau socket prend la suite, rien n'est en panne.

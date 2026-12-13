@@ -29,10 +29,11 @@ final class CaptureSpan {
         readers.append(reader)
     }
 
-    func close() {
+    /// Renvoie quand le dernier son de chaque source est arrivé, nil si elle n'en a donné aucun.
+    func close() -> [TranscriptSource: Int?] {
         microphone.stop()
         system.stop()
-        routes.values.forEach { $0.close() }
+        return routes.mapValues { $0.close() }
     }
 }
 
@@ -95,12 +96,13 @@ final class SourceRoute: Sendable {
         return routed.restart
     }
 
-    /// Plus rien n'est envoyé ; la session en cours finit avec ses derniers mots.
-    func close() {
-        let session = state.withLock { state in
+    /// Plus rien n'est envoyé ; la session en cours finit avec ses derniers mots. Renvoie l'arrivée du dernier morceau.
+    func close() -> Int? {
+        let (session, lastArrivalMs) = state.withLock { state in
             state.closed = true
-            return state.session
+            return (state.session, state.timeline.lastArrivalMs)
         }
         session.feed.finish()
+        return lastArrivalMs
     }
 }
