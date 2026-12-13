@@ -24,7 +24,8 @@ to look like one app, so that one build is tested once and merged once.
 - Run: `apps/macos/scripts/test.sh` → 0, 646 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 23 scenarios of cuts → all pass; 8 were red
-  before the last rework. Outages of 9 and 10 minutes, and one hour with random cuts → running, result to come here.
+  before the last rework. Outages of 9 and 10 minutes → pass (ElevenLabs down for 9 minutes: 52 tokens, 300 and the meeting
+  stopped before). One hour with random cuts, strict verdict → running, result to come here.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 155/162 after; damaged lines 15/54 before,
   1/162 after.
 - Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/server/review.md`,
