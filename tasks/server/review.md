@@ -211,3 +211,19 @@ The verdict rests on finding 1.
 
 VERDICT: ship: no
 Ship allowed: no
+
+## After the review of d0ec915 and d97aca5: what was fixed (not a verdict)
+
+Fixed in f0d7c89, tests first, then the reviewer's own replay built again on fa4d277:
+
+| Finding | Now | Checked |
+|---|---|---|
+| 1, false « limite du jour » | Requests of a stream are served in order, and a refusal is final only when none of our tokens counted before or after it | `airpods 25`: 0 session lost in 15 runs. `waiters` at 5, 25 and 100 ms: 0 `daily_limit_reached` in 300; the second request gets `rate_limited`, which a meeting retries, because the first never gives its token back in that scenario. `servedInOrder`, `refusalOvertaken`, `limitStillHeld` are permanent tests |
+| 2, words never sent without a gap | What was not sent is written as a gap | `stop-offline` and `pause-offline` of `make meeting-bench` |
+| 3, old count | The seconds are read again just before each report | `stale 5`: 59 and 59; `lastSeconds` |
+| 4, overtaking report | Left, as before: counts against the user until midnight, at most one token | not replayed |
+| 5, sign-in link | Opens Réglages › Compte | read |
+| 6, end of trial at the paste | The window opens 1 s after the paste | read, to try live |
+| 7, texts | « Plume › Correction » gone; non-breaking spaces held by a test | `InterfaceTypographyTests` |
+
+No new independent verdict on these lines yet: the review of c6bccd5..76c6ee3 covers f0d7c89.
