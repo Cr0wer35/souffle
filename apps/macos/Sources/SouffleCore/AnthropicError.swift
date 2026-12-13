@@ -3,7 +3,6 @@ import Foundation
 /// Pourquoi une requête à Claude a échoué. Le message vu par l'utilisateur est choisi par chaque usage
 /// (pastille de la dictée, barre des menus de la correction en direct).
 public enum AnthropicError: Error, Equatable, Sendable {
-    case missingAPIKey
     case keyRejected
     case noCredit
     case overloaded
@@ -12,6 +11,8 @@ public enum AnthropicError: Error, Equatable, Sendable {
     case timeout(URLError)
     case server(status: Int)
     case invalidRequest(message: String)
+    /// Refus ou panne du serveur de Souffle, qui relaie la requête quand l'utilisateur n'a pas ses propres clés.
+    case souffle(SouffleAPIError)
 
     /// Une réponse HTTP autre que 200, d'après son statut et le message d'erreur de l'API.
     public init(status: Int, message: String) {
@@ -26,6 +27,14 @@ public enum AnthropicError: Error, Equatable, Sendable {
 
     public init(_ error: URLError) {
         self = error.code == .timedOut ? .timeout(error) : .offline(error)
+    }
+
+    /// L'échec du réseau, du côté de celui qui a été appelé : Souffle, ou Anthropic directement.
+    public init(_ error: URLError, access: ServiceAccess) {
+        switch access {
+        case .ownKeys: self.init(error)
+        case .souffle, .missing: self = .souffle(SouffleAPIError(error))
+        }
     }
 
     /// Requête refusée à cause du réglage de réflexion.

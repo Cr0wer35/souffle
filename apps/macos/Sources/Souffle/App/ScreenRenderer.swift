@@ -24,9 +24,10 @@ enum ScreenRenderer {
         let progress = ProgressStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent(suite),
                                      seed: history.records)
         // Adresse qui ne se résout jamais : le rendu ne fait aucun appel, il pose les états à la main.
-        let account = AccountModel(client: AccountClient(api: SouffleAPIRequest(baseURL: SouffleAPIRequest.releaseBaseURL,
-                                                                                 appVersion: "0.0.0"),
-                                                         deviceName: "Mac"))
+        let account = AccountModel(client: AccountClient(
+            server: SouffleAPIClient(api: SouffleAPIRequest(baseURL: SouffleAPIRequest.releaseBaseURL, appVersion: "0.0.0")),
+            deviceName: "Mac"
+        ))
         let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
         home.animatesReveal = false
         for tab in home.visibleTabs + HomeModel.Tab.secondary {

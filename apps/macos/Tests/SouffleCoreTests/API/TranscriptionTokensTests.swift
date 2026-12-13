@@ -1,0 +1,262 @@
+import Foundation
+import os
+import Testing
+@testable import SouffleCore
+
+/// Le serveur tel que l'app le voit : il garde la première déclaration de chaque jeton, comme le vrai.
+private final class FakeServer: TranscriptionTokenServer {
+    struct State {
+        var minted = 0
+        var calls: [String] = []
+        var reports: [UUID: Double] = [:]
+        var reportFailure: SouffleAPIError?
+        var mintFailure: SouffleAPIError?
+        var mintDelay: Duration = .zero
+    }
+
+    let state = OSAllocatedUnfairLock(initialState: State())
+
+    var calls: [String] { state.withLock(\.calls) }
+    var reports: [UUID: Double] { state.withLock(\.reports) }
+    func set(_ change: @Sendable (inout State) -> Void) { state.withLock(change) }
+
+    func mint(_ purpose: ElevenLabsRequest.Purpose, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        let (failure, delay) = state.withLock { state in
+            state.calls.append("mint")
+            return (state.mintFailure, state.mintDelay)
+        }
+        if let failure { throw failure }
+        state.withLock { $0.minted += 1 }
+        // Coupée en route, la demande a quand même créé un jeton : sa réponse est perdue.
+        do { try await Task.sleep(for: delay) } catch { throw .offline }
+        return TranscriptionToken(tokenId: UUID(), token: "single-use", maxSeconds: 600)
+    }
+
+    func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError) {
+        let failure = state.withLock { state in
+            state.calls.append("report")
+            return state.reportFailure
+        }
+        if let failure { throw failure }
+        state.withLock { if $0.reports[usage.tokenId] == nil { $0.reports[usage.tokenId] = usage.seconds } }
+    }
+}
+
+/// Ce qui est gardé sur le disque, lisible d'un « lancement » à l'autre.
+private final class Disk: Sendable {
+    let saved = OSAllocatedUnfairLock(initialState: [UUID: Double]())
+    var content: [UUID: Double] { saved.withLock { $0 } }
+}
+
+@Suite("TranscriptionTokens")
+struct TranscriptionTokensTests {
+    private let server = FakeServer()
+    private let disk = Disk()
+
+    /// Un lancement de l'app : repart de ce que le précédent a laissé sur le disque.
+    private func launch() -> TranscriptionTokens {
+        TranscriptionTokens(server: server, saved: disk.content) { [disk] entries in disk.saved.withLock { $0 = entries } }
+    }
+
+    @Test("The seconds of a closed socket are reported once, then forgotten")
+    func reportsOnce() async throws {
+        let tokens = launch()
+        let token = try await tokens.token(for: .dictation, session: "s")
+        await tokens.closed(token.tokenId, seconds: 12.5, session: "s")
+        await tokens.reportPending(session: "s")
+        #expect(server.reports == [token.tokenId: 12.5])
+        #expect(disk.content.isEmpty)
+        await tokens.reportPending(session: "s")
+        await tokens.closed(token.tokenId, seconds: 99, session: "s")
+        await tokens.reportPending(session: "s")
+        #expect(server.calls.filter { $0 == "report" }.count == 1)
+    }
+
+    @Test("A token is on disk from the moment it is minted: a crash still reports it at the next launch")
+    func crash() async throws {
+        let tokens = launch()
+        let token = try await tokens.token(for: .meeting(.microphone), session: "s")
+        #expect(disk.content == [token.tokenId: 0])
+        await tokens.progressed(token.tokenId, seconds: 30)
+        #expect(disk.content == [token.tokenId: 30])
+
+        await launch().reportPending(session: "s")
+        #expect(server.reports == [token.tokenId: 30])
+        #expect(disk.content.isEmpty)
+    }
+
+    /// Le serveur garde la première déclaration : un « 0 » parti trop tôt offrirait toute la réunion.
+    @Test("A socket still open is never reported, whatever else is")
+    func openIsNotReported() async throws {
+        let tokens = launch()
+        let meeting = try await tokens.token(for: .meeting(.system), session: "s")
+        let dictation = try await tokens.token(for: .dictation, session: "s")
+        await tokens.closed(dictation.tokenId, seconds: 4, session: "s")
+        await tokens.reportPending(session: "s")
+        _ = try await tokens.token(for: .dictation, session: "s")
+        #expect(server.reports == [dictation.tokenId: 4])
+        #expect(disk.content[meeting.tokenId] == 0)
+    }
+
+    @Test("A report that failed stays on disk, and goes before the next token")
+    func failedReport() async throws {
+        let tokens = launch()
+        let first = try await tokens.token(for: .dictation, session: "s")
+        server.set { $0.reportFailure = .internal }
+        await tokens.closed(first.tokenId, seconds: 7, session: "s")
+        await tokens.reportPending(session: "s")
+        #expect(disk.content == [first.tokenId: 7])
+
+        server.set { $0.reportFailure = nil; $0.calls = [] }
+        _ = try await tokens.token(for: .dictation, session: "s")
+        #expect(server.calls == ["report", "mint"])
+        #expect(server.reports == [first.tokenId: 7])
+    }
+
+    @Test("A failed report is sent again at the next launch")
+    func failedReportNextLaunch() async throws {
+        let tokens = launch()
+        let token = try await tokens.token(for: .dictation, session: "s")
+        server.set { $0.reportFailure = .offline }
+        await tokens.closed(token.tokenId, seconds: 7, session: "s")
+        await tokens.reportPending(session: "s")
+        server.set { $0.reportFailure = nil }
+        await launch().reportPending(session: "s")
+        #expect(server.reports == [token.tokenId: 7])
+        #expect(disk.content.isEmpty)
+    }
+
+    @Test("An unreachable server is said at once, without waiting for a second call")
+    func unreachable() async throws {
+        let tokens = launch()
+        let token = try await tokens.token(for: .dictation, session: "s")
+        server.set { $0.reportFailure = .offline; $0.calls = [] }
+        await tokens.closed(token.tokenId, seconds: 1, session: "s")
+        await #expect(throws: SouffleAPIError.offline) { try await tokens.token(for: .dictation, session: "s") }
+        #expect(!server.calls.contains("mint"))
+    }
+
+    @Test("A report the server will never accept is dropped, and does not block a token")
+    func unknownToken() async throws {
+        let tokens = launch()
+        let token = try await tokens.token(for: .dictation, session: "account A")
+        server.set { $0.reportFailure = .invalidRequest }
+        await tokens.closed(token.tokenId, seconds: 3, session: "account B")
+        _ = try await tokens.token(for: .dictation, session: "account B")
+        #expect(disk.content[token.tokenId] == nil)
+    }
+
+    /// Une demande coupée en route laisserait un jeton que personne ne déclare : il compterait 600 secondes.
+    @Test("A dictation cancelled while its token is asked still gets it noted")
+    func cancelledMint() async throws {
+        let tokens = launch()
+        server.set { $0.mintDelay = .milliseconds(100) }
+        let asking = Task { try await tokens.token(for: .dictation, session: "s") }
+        try await Task.sleep(for: .milliseconds(20))
+        asking.cancel()
+        let token = try await asking.value
+        #expect(server.state.withLock(\.minted) == 1)
+        #expect(disk.content == [token.tokenId: 0])
+    }
+
+    @Test("A refusal reaches the caller and leaves nothing to report")
+    func refused() async {
+        let tokens = launch()
+        server.set { $0.mintFailure = .trialOver }
+        await #expect(throws: SouffleAPIError.trialOver) { try await tokens.token(for: .dictation, session: "s") }
+        #expect(disk.content.isEmpty)
+    }
+
+    @Test("Closing two sockets at once reports both")
+    func together() async throws {
+        let tokens = launch()
+        let first = try await tokens.token(for: .meeting(.microphone), session: "s")
+        let second = try await tokens.token(for: .meeting(.system), session: "s")
+        async let one: Void = tokens.closed(first.tokenId, seconds: 60, session: "s")
+        async let two: Void = tokens.closed(second.tokenId, seconds: 61, session: "s")
+        _ = await (one, two)
+        _ = try await tokens.token(for: .dictation, session: "s")
+        #expect(server.reports == [first.tokenId: 60, second.tokenId: 61])
+    }
+}
+
+@Suite("TranscriptionToken")
+struct TranscriptionTokenTests {
+    @Test("The answer of the server is read")
+    func decodes() throws {
+        let id = UUID()
+        let token = try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(
+            #"{"token_id":"\#(id)","token":"sutkn_1","expires_at":"2026-12-13T10:15:00.5Z","max_seconds":600}"#.utf8))
+        #expect(token == TranscriptionToken(tokenId: id, token: "sutkn_1", maxSeconds: 600))
+    }
+
+    @Test("The requests carry what the server expects")
+    func encodes() throws {
+        let names = [ElevenLabsRequest.Purpose.dictation, .meeting(.microphone), .meeting(.system)]
+            .map { TranscriptionTokenRequest(purpose: $0).purpose }
+        #expect(names == ["dictation", "meeting_mic", "meeting_system"])
+        let id = UUID()
+        let body = try SouffleAPIRequest.encode(TranscriptionUsage(tokenId: id, seconds: 2.5))
+        #expect(String(decoding: body, as: UTF8.self) == #"{"seconds":2.5,"token_id":"\#(id)"}"#)
+    }
+
+    @Test("A dictation ends a few seconds before its token does, so that nothing said is lost")
+    func endsBeforeTheCap() {
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600).dictationLimit == .seconds(595))
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 4).dictationLimit == .seconds(2))
+    }
+
+    @Test("A socket that lived as long as allowed was closed by its token; one that fell at once was not")
+    func cap() {
+        let token = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600)
+        #expect(token.wasUsedUp(after: .seconds(599)))
+        #expect(!token.wasUsedUp(after: .seconds(300)))
+        let last = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 1)
+        #expect(!last.wasUsedUp(after: .milliseconds(50)))
+    }
+}
+
+@Suite("TranscriptionError")
+struct TranscriptionErrorTests {
+    private let own = ServiceAccess.ownKeys(transcription: "sk", anthropic: "sk-ant")
+    private let session = ServiceAccess.souffle(session: "s")
+
+    @Test("With own keys, a refusal names the ElevenLabs key or quota")
+    func ownKeys() {
+        #expect(TranscriptionError(.keyRejected, access: own).errorDescription == "Clé ElevenLabs refusée")
+        #expect(TranscriptionError(.quotaReached, access: own).errorDescription == "Quota ElevenLabs atteint")
+        #expect(TranscriptionError.connection(status: 401, access: own) == .keyRejected)
+        #expect(TranscriptionError.connection(status: 429, access: own) == .quotaReached)
+        #expect(TranscriptionError.connection(status: nil, access: own) == .connectionRefused(status: nil))
+    }
+
+    @Test("Through Souffle, the user has no ElevenLabs key to fix: the service is unavailable")
+    func throughSouffle() {
+        for error in [TranscriptionError(.keyRejected, access: session), TranscriptionError(.quotaReached, access: session),
+                      .connection(status: 401, access: session), .connection(status: 429, access: session)] {
+            #expect(error == .souffle(.upstreamUnavailable))
+            #expect(error.errorDescription?.contains("ElevenLabs") == false)
+        }
+        #expect(TranscriptionError.souffle(.offline).errorDescription == "Serveur Souffle injoignable")
+    }
+
+    @Test("A meeting stops on what waiting cannot fix, and reconnects otherwise")
+    func meeting() {
+        for error in [TranscriptionError.keyRejected, .quotaReached, .souffle(.trialOver), .souffle(.dailyLimitReached),
+                      .souffle(.signedOut), .souffle(.upgradeRequired)] {
+            #expect(error.endsTheMeeting, "\(error)")
+        }
+        for error in [TranscriptionError.unexpectedClose, .timedOut, .connectionRefused(status: 503), .souffle(.rateLimited),
+                      .souffle(.offline), .souffle(.timeout), .souffle(.upstreamUnavailable)] {
+            #expect(!error.endsTheMeeting, "\(error)")
+        }
+    }
+
+    @Test("The refusal of the server is found again in what reaches the pill")
+    func carried() {
+        #expect(SouffleAPIError(in: TranscriptionError.souffle(.trialOver)) == .trialOver)
+        #expect(SouffleAPIError(in: FormattingError.anthropic(.souffle(.signedOut))) == .signedOut)
+        #expect(SouffleAPIError(in: TranscriptionError.timedOut) == nil)
+        #expect(SouffleAPIError(in: FormattingError.declined) == nil)
+    }
+}

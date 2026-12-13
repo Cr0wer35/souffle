@@ -72,6 +72,28 @@ final class AccountModel {
         Task { await readAccount() }
     }
 
+    /// Relit le compte connecté, à l'ouverture de la fenêtre ou quand le serveur refuse une dictée. Rien ne bouge à
+    /// l'écran avant la réponse ; seule une session finie déconnecte, une panne ne change rien.
+    func refresh() {
+        guard case .signedIn(let known) = phase else {
+            restore()
+            return
+        }
+        guard let session = Credentials.session else { return }
+        Task {
+            do throws(SouffleAPIError) {
+                let account = try await client.account(session: session)
+                if phase == .signedIn(known), account != known { phase = .signedIn(account) }
+            } catch .signedOut {
+                guard phase == .signedIn(known) else { return }
+                forgetSession()
+                fail(.signedOut, back: .signedOut, action: "Account refresh")
+            } catch {
+                Log.account.notice("Account not refreshed: \(error.rawValue, privacy: .public)")
+            }
+        }
+    }
+
     /// « Réessayer » quand le serveur n'a pas pu être joint.
     func retry() {
         guard phase == .unreachable else { return }

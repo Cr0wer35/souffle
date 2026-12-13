@@ -1,11 +1,11 @@
 import Foundation
 
-/// Fournisseur d'une clé API, reconnu à son préfixe.
-public enum APIKeyKind: Sendable {
+/// Fournisseur d'une clé API, reconnu à son préfixe. La valeur brute est son nom dans le Trousseau (`APIKeyBundle`).
+public enum APIKeyKind: String, CaseIterable, Sendable {
     /// ElevenLabs (transcription) : `sk_…`
-    case transcription
+    case transcription = "elevenlabs-api-key"
     /// Anthropic (mise en forme) : `sk-ant-…`
-    case anthropic
+    case anthropic = "anthropic-api-key"
 
     /// `nil` si le texte ne ressemble à aucune des deux clés. Les espaces autour sont ignorés.
     public init?(recognizing text: String) {

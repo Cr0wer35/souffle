@@ -23,7 +23,27 @@ enum SouffleServer {
         return name.isEmpty ? "Mac" : String(name.prefix(100))
     }
 
+    static var api: SouffleAPIRequest {
+        SouffleAPIRequest(baseURL: baseURL, appVersion: appVersion)
+    }
+
     static func accountClient() -> AccountClient {
-        AccountClient(api: SouffleAPIRequest(baseURL: baseURL, appVersion: appVersion), deviceName: deviceName)
+        AccountClient(server: SouffleAPIClient(api: api), deviceName: deviceName)
+    }
+
+    // MARK: - Jetons de transcription
+
+    private static let unreportedKey = "transcriptionSecondsToReport"
+
+    /// Les jetons et leurs secondes, une seule instance pour la dictée et les réunions. Ce qui n'a pas pu être déclaré
+    /// est dans les réglages de l'app : des identifiants et des secondes, jamais un jeton ni un texte.
+    static let transcriptionTokens = TranscriptionTokens(server: SouffleAPIClient(api: api), saved: unreported) { entries in
+        let stored = Dictionary(uniqueKeysWithValues: entries.map { ($0.key.uuidString, $0.value) })
+        UserDefaults.standard.set(stored, forKey: unreportedKey)
+    }
+
+    private static var unreported: [UUID: Double] {
+        let stored = UserDefaults.standard.dictionary(forKey: unreportedKey) as? [String: Double] ?? [:]
+        return Dictionary(uniqueKeysWithValues: stored.compactMap { id, seconds in UUID(uuidString: id).map { ($0, seconds) } })
     }
 }

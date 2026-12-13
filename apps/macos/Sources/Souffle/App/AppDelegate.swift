@@ -73,6 +73,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
         Credentials.preload()
         account.restore()
+        if let session = Credentials.session {
+            Task { await SouffleServer.transcriptionTokens.reportPending(session: session) }
+        }
         storedMeetings.markInterruptedAtLaunch()
         if Preferences.notetakerEnabled {
             setNotetaker(enabled: true)
@@ -86,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.onActiveChanged = { [weak self] active in self?.liveCorrection?.dictationActiveChanged(active) }
+        controller.onRefused = { [weak self] in self?.dictationRefused($0) }
         controller.start()
         self.controller = controller
 
@@ -93,6 +97,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()
         }
+    }
+
+    /// Session finie : le compte est relu, oublié s'il le faut, et la prochaine dictée proposera de se reconnecter.
+    private func dictationRefused(_ refusal: SouffleAPIError) {
+        if refusal == .signedOut { account.refresh() }
     }
 
     /// Un échec (fichier verrouillé un instant) est réessayé à la recherche suivante, et journalisé.

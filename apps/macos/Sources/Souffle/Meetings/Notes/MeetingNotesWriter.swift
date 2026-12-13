@@ -11,13 +11,13 @@ final class MeetingNotesWriter {
     private static let timeout: Duration = .seconds(120)
 
     private let openStore: () throws -> any MeetingStore
-    private let apiKey: () -> String
+    private let access: () -> ServiceAccess
     private let languageCode: () -> String?
 
-    init(openStore: @escaping () throws -> any MeetingStore, apiKey: @escaping () -> String,
+    init(openStore: @escaping () throws -> any MeetingStore, access: @escaping () -> ServiceAccess,
          languageCode: @escaping () -> String?) {
         self.openStore = openStore
-        self.apiKey = apiKey
+        self.access = access
         self.languageCode = languageCode
     }
 
@@ -52,7 +52,7 @@ final class MeetingNotesWriter {
         guard !turns.isEmpty else { return .failed(reason: "Rien n’a été transcrit") }
         let request = MeetingNotesPrompt.make(turns: turns, names: record.speakerNames, platform: record.platform,
                                               startedAt: record.startedAt, languageCode: languageCode())
-        let client = AnthropicClient(apiKey: apiKey())
+        let client = AnthropicClient(access: access())
         do {
             // Avec un schéma, un refus ou une réponse coupée par la limite de jetons rendent nil.
             guard let text = try await client.send(system: request.system, userMessage: request.user, model: .careful,
@@ -70,7 +70,7 @@ final class MeetingNotesWriter {
     /// Libellé court gardé avec la réunion (`notes_failure`) : jamais le message de l'API.
     private static func reason(for error: AnthropicError) -> String {
         switch error {
-        case .missingAPIKey, .keyRejected, .noCredit, .overloaded:
+        case .keyRejected, .noCredit, .overloaded, .souffle:
             FormattingError.anthropic(error).errorDescription ?? "Claude n’a pas pu répondre"
         case .offline: "Connexion impossible"
         case .timeout: "Claude n’a pas répondu à temps"

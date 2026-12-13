@@ -31,12 +31,12 @@ final class Notetaker {
         statusButton = statusItem?.button
         menu = statusItem?.menu
 
-        let writer = MeetingNotesWriter(openStore: openStore, apiKey: { Credentials.get(.anthropic) ?? "" },
+        let writer = MeetingNotesWriter(openStore: openStore, access: { Credentials.access },
                                         languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
         meetings = MeetingsModel(openStore: openStore, writeNotes: { await writer.write(for: $0) })
         var requestNotes: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: openStore, makeTranscriber: {
-            ScribeLiveSession(apiKey: Credentials.get(.transcription) ?? "",
+            ScribeLiveSession(connector: ScribeConnector(access: Credentials.access),
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
@@ -77,10 +77,10 @@ final class Notetaker {
 
     private func startRecording(platform: CallPlatform?) {
         guard !recorder.isRecording else { return }
-        if Credentials.get(.transcription)?.isEmpty == false {
+        if Credentials.access.isReady {
             recorder.start(platform: platform)
         } else {
-            openSettings() // sans clé ElevenLabs, rien ne serait transcrit
+            openSettings() // sans compte ni clés, rien ne serait transcrit
         }
     }
 

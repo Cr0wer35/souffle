@@ -68,6 +68,7 @@ struct SouffleAPIErrorTests {
         ("expired_link", .expiredLink), ("invalid_code", .invalidCode), ("rate_limited", .rateLimited),
         ("signed_out", .signedOut), ("upgrade_required", .upgradeRequired),
         ("upstream_unavailable", .upstreamUnavailable), ("internal", .internal),
+        ("trial_over", .trialOver), ("daily_limit_reached", .dailyLimitReached),
     ])
     func codes(code: String, expected: SouffleAPIError) {
         #expect(error(418, #"{"code":"\#(code)","message":"detail"}"#) == expected)
@@ -75,10 +76,10 @@ struct SouffleAPIErrorTests {
 
     @Test("An unknown code or an unreadable body falls back on the status", arguments: [
         (400, SouffleAPIError.invalidRequest), (401, .signedOut), (426, .upgradeRequired), (429, .rateLimited),
-        (502, .upstreamUnavailable), (503, .upstreamUnavailable), (500, .internal), (402, .internal),
+        (502, .upstreamUnavailable), (503, .upstreamUnavailable), (500, .internal), (402, .trialOver),
     ])
     func fallback(status: Int, expected: SouffleAPIError) {
-        #expect(error(status, #"{"code":"trial_over","message":"later phase"}"#) == expected)
+        #expect(error(status, #"{"code":"from_the_future","message":"later server"}"#) == expected)
         #expect(error(status, "<html>Bad Gateway</html>") == expected)
         #expect(error(status, "") == expected)
     }
@@ -103,11 +104,28 @@ struct SouffleAPIErrorTests {
         #expect(SouffleAPIError.expiredLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.invalidCode.message.contains("code du dernier e-mail"))
         #expect(SouffleAPIError.offline.localizedDescription == SouffleAPIError.offline.message)
-        let all: [SouffleAPIError] = [.invalidRequest, .invalidLink, .expiredLink, .invalidCode, .rateLimited, .signedOut,
-                                      .upgradeRequired, .upstreamUnavailable, .internal, .offline, .timeout]
-        for error in all {
-            #expect(!error.message.contains("'"), "typographic apostrophe in \(error)")
-            #expect(!error.message.contains(" :"), "non-breaking space before a colon in \(error)")
+        for error in SouffleAPIError.allCases {
+            for text in [error.message, error.pillMessage] {
+                #expect(!text.contains("'"), "typographic apostrophe in \(error)")
+                #expect(!text.contains(" :"), "non-breaking space before a colon in \(error)")
+            }
         }
+    }
+
+    @Test("The pill has one line: every text fits, and the ones of the plan are exact")
+    func pillMessages() {
+        for error in SouffleAPIError.allCases {
+            #expect(error.pillMessage.count <= 42, "\(error) is cut in the pill")
+        }
+        #expect(SouffleAPIError.offline.pillMessage == "Serveur Souffle injoignable")
+        #expect(SouffleAPIError.timeout.pillMessage == "Serveur Souffle injoignable")
+        #expect(SouffleAPIError.trialOver.pillMessage == "Essai terminé")
+        #expect(SouffleAPIError.dailyLimitReached.pillMessage.contains("Limite du jour"))
+    }
+
+    @Test("Waiting a few seconds can only help with a busy or unreachable server")
+    func retry() {
+        let retried = SouffleAPIError.allCases.filter(\.mayPassOnRetry)
+        #expect(Set(retried) == [.rateLimited, .upstreamUnavailable, .internal, .offline, .timeout])
     }
 }

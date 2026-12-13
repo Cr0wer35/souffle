@@ -12,19 +12,16 @@ import SouffleCore
 /// Tant que le paquet n'a pas pu être lu, aucune écriture : elle effacerait l'autre clé.
 @MainActor
 enum Credentials {
-    enum Key: String, CaseIterable {
-        case transcription = "elevenlabs-api-key"
-        case anthropic = "anthropic-api-key"
-    }
+    typealias Key = APIKeyKind
 
     private static let service = "com.cr0wer35.souffle"
     /// Élément unique qui porte toutes les clés.
     private static let bundleAccount = "api-keys"
     private static var cache: APIKeyBundle?
 
-    /// Les deux clés API sont là. La session du compte n'y compte pas.
-    static var isComplete: Bool {
-        loaded()?.hasValues(for: Key.allCases.map(\.rawValue)) ?? false
+    /// Avec quoi transcrire et mettre en forme, relu à chaque usage : les clés de l'utilisateur, sinon sa session.
+    static var access: ServiceAccess {
+        loaded().map(ServiceAccess.init) ?? .missing
     }
 
     static func preload() {
@@ -50,7 +47,7 @@ enum Credentials {
     // MARK: - Session du compte Souffle
 
     /// Jeton de session du compte, dans le même élément que les clés : aucune nouvelle demande macOS.
-    /// Hors de `Key` : ni `isComplete` ni la migration des anciens éléments ne le voient.
+    /// Hors de `Key` : la migration des anciens éléments ne le voit pas.
     static var session: String? {
         loaded()?.session
     }

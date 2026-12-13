@@ -107,6 +107,15 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - Domain, free to start: the API on `api.souffle.mathis-fumel.fr`, the e-mails from `souffle.mathis-fumel.fr`; a
   dedicated domain is bought later. The app's base URL stays a single setting (`SouffleAPIRequest.releaseBaseURL`) and
   the old name stays served by Caddy while app versions call it (Mathis, 2026-12-12).
+- App side of the relay, as built in phase 2 (Claude, 2026-12-13):
+  - Own keys are used only when both are there; one key alone never mixes with the session.
+  - Through the server, a dictation asks for its token once the press is confirmed and the field checked, not at the
+    key press: every Globe tap or fn+arrow would use one of the day's 300 tokens and hold 600 s. Own keys still
+    connect at the press.
+  - The seconds reported are those of the audio sent, not of the connection, until the billing basis is measured.
+  - A token is noted in the app's preferences as soon as it exists (its id and its seconds, never the token), updated
+    every 30 s; unsent reports go before the next token and at launch, so a crash does not cost the day's allowance.
+  - A dictation ends by itself 5 s before its token does, and what was said is pasted.
 - Expired sign-in tokens are purged once a day when they expired more than a day ago: a link clicked a few hours
   late still answers `expired_link`, not `invalid_link` (Claude, 2026-12-12).
 
@@ -243,7 +252,7 @@ Interfaces:
 - [x] Tests first: allowlist (model, max_tokens, tools refused), token minting refused without session, usage rows
       written without any text.
 - [x] Server log policy: method, route, status, duration, account id; never a body (a test asserts it).
-- [ ] App: every call site (dictation, command mode, live correction, meetings, notes) asks `ServiceAccess`; own keys
+- [x] App: every call site (dictation, command mode, live correction, meetings, notes) asks `ServiceAccess`; own keys
       win when present. The app reports the seconds of each socket when it closes, before asking for the next token;
       a report that fails is kept on disk and sent again at the next launch (a token reported twice counts once).
 - [ ] Measure: `relay_ms` on formatting (target under 80 ms from France) and `mint_ms` at dictation start (target

@@ -3,7 +3,9 @@ import Foundation
 import SouffleCore
 
 /// Une capture en cours : micro, porte audio, transcription en streaming, contexte lu en arrière-plan.
-/// La connexion de transcription s'ouvre dès l'appui ; l'audio n'y part qu'à l'ouverture de la porte.
+/// Avec les clés de l'utilisateur, la connexion de transcription s'ouvre dès l'appui ; l'audio n'y part qu'à l'ouverture
+/// de la porte. Par le serveur de Souffle, elle attend cette ouverture : chaque tap sur Globe ou fn+flèche demanderait
+/// sinon un des jetons comptés du jour.
 @MainActor
 struct DictationSession {
     let id = UUID()
@@ -18,11 +20,11 @@ struct DictationSession {
 
     /// Raisons de ne pas démarrer, connues dès l'appui ; affichées seulement si l'appui est confirmé.
     enum Refusal: Error {
-        case missingKeys, microphoneDenied, secureInput, microphoneUnavailable
+        case notSignedIn, microphoneDenied, secureInput, microphoneUnavailable
 
         var message: String {
             switch self {
-            case .missingKeys: "Ajoutez vos clés API"
+            case .notSignedIn: SouffleAPIError.signedOut.pillMessage
             case .microphoneDenied: "Autorisez le micro"
             case .secureInput: "Champ protégé : dictée désactivée"
             case .microphoneUnavailable: "Micro indisponible"
@@ -30,17 +32,20 @@ struct DictationSession {
         }
 
         /// La configuration guidée sait réparer ce cas.
-        var opensSetup: Bool { self == .missingKeys || self == .microphoneDenied }
+        var opensSetup: Bool { self == .notSignedIn || self == .microphoneDenied }
     }
 
     /// Démarre la capture, ou dit pourquoi c'est impossible.
     /// - `onLevel` : niveau du micro, appelé sur le thread audio.
     /// - `onMicrophoneLost` : le micro a disparu et n'a pas pu être relancé.
+    /// - `onTokenNearlyUsedUp` : le quota ne laisse plus que quelques secondes à cette dictée.
     static func start(
         onLevel: @escaping @Sendable (Float) -> Void,
-        onMicrophoneLost: @escaping @Sendable () -> Void
+        onMicrophoneLost: @escaping @Sendable () -> Void,
+        onTokenNearlyUsedUp: @escaping @Sendable () -> Void
     ) -> Result<DictationSession, Refusal> {
-        guard Credentials.isComplete else { return .failure(.missingKeys) }
+        let access = Credentials.access
+        guard access.isReady else { return .failure(.notSignedIn) }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return .failure(.microphoneDenied) }
         // Saisie sécurisée active (champ mot de passe) : on n'ouvre ni le micro ni la connexion.
         guard !PasteInserter.isSecureInputActive else { return .failure(.secureInput) }
@@ -63,14 +68,21 @@ struct DictationSession {
         }
 
         let transcriber = ElevenLabsTranscriber(
-            apiKey: Credentials.get(.transcription) ?? "",
+            connector: ScribeConnector(access: access),
             languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
             keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary),
-            removesFillers: !Preferences.formatsWithClaude
+            removesFillers: !Preferences.formatsWithClaude,
+            onTokenNearlyUsedUp: onTokenNearlyUsedUp
         )
+        let connectsAtOnce = if case .ownKeys = access { true } else { false }
         return .success(DictationSession(
             context: Task { await FocusedTextReader.read() },
-            transcription: Task { try await transcriber.transcribe(audio: stream) },
+            transcription: Task {
+                if !connectsAtOnce {
+                    guard await gate.waitUntilOpen() else { throw CancellationError() }
+                }
+                return try await transcriber.transcribe(audio: stream)
+            },
             audio: audio,
             gate: gate
         ))

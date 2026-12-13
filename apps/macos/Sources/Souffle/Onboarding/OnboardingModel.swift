@@ -61,14 +61,14 @@ final class OnboardingModel {
         !UserDefaults.standard.bool(forKey: completedKey)
             || !Permissions.isAccessibilityTrusted
             || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized
-            || !Credentials.isComplete
+            || !Credentials.access.isReady
     }
 
     /// Première étape encore à faire : rouvrir la configuration ne refait pas ce qui est déjà accordé.
     static var firstPendingStep: Step {
         if AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { return .microphone }
         if !Permissions.isAccessibilityTrusted { return .accessibility }
-        if !Credentials.isComplete { return .keys }
+        if !Credentials.access.isReady { return .keys }
         return .tryIt
     }
 
@@ -76,7 +76,7 @@ final class OnboardingModel {
         switch step {
         case .microphone: microphoneGranted
         case .accessibility: accessibilityGranted
-        case .keys: Credentials.isComplete
+        case .keys: Credentials.access.isReady
         case .tryIt: false
         }
     }

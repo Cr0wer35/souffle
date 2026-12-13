@@ -12,9 +12,16 @@ final class AudioGate: Sendable {
 
     private let continuation: AsyncStream<Data>.Continuation
     private let state = OSAllocatedUnfairLock(initialState: State())
+    private let (opening, openingContinuation) = AsyncStream<Void>.makeStream()
 
     init(continuation: AsyncStream<Data>.Continuation) {
         self.continuation = continuation
+    }
+
+    /// Attend que l'appui soit confirmé et le champ vérifié. Faux s'il a été annulé. À n'attendre qu'une fois.
+    func waitUntilOpen() async -> Bool {
+        for await _ in opening { return true }
+        return false
     }
 
     func send(_ pcm: Data) {
@@ -35,10 +42,12 @@ final class AudioGate: Sendable {
             state.isOpen = true
             state.pending.forEach { continuation.yield($0) }
             state.pending.removeAll()
+            openingContinuation.yield()
         }
     }
 
     func finish() {
         continuation.finish()
+        openingContinuation.finish()
     }
 }

@@ -39,6 +39,17 @@ public enum AnthropicResponse: Equatable, Sendable {
         }
     }
 
+    /// La réponse, lue selon celui qui a été appelé : réussie, c'est celle d'Anthropic dans les deux cas ; en échec, le
+    /// serveur de Souffle a ses propres codes.
+    public init(status: Int, data: Data, access: ServiceAccess) {
+        if case .souffle = access, status != 200 {
+            let error = SouffleAPIError(status: status, body: data)
+            self = .failed(.souffle(error), apiMessage: error.rawValue)
+        } else {
+            self.init(status: status, data: data)
+        }
+    }
+
     public var error: AnthropicError? {
         if case .failed(let error, _) = self { return error }
         return nil

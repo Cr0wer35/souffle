@@ -23,6 +23,15 @@ public enum FormattingModel: String, CaseIterable, Sendable {
         self == .fast
     }
 
+    /// Le plus de jetons que le relais de Souffle accepte en réponse (`server/src/relay/allowlist.rs`) ; au-delà, il
+    /// refuse la requête.
+    var maximumTokens: Int {
+        switch self {
+        case .fast: 8_000
+        case .careful: 16_000
+        }
+    }
+
     public var label: String {
         switch self {
         case .fast: "Rapide (Haiku)"

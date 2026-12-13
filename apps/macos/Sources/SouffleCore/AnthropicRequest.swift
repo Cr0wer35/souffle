@@ -1,7 +1,8 @@
 import Foundation
 
 /// Requête à l'API Messages d'Anthropic : adresse, en-têtes et corps, sans réseau.
-/// Partagée par la mise en forme des dictées et la correction en direct, pour qu'elles parlent à l'API de la même façon.
+/// Partagée par la mise en forme des dictées, la correction en direct et les notes des réunions, pour qu'elles parlent à
+/// l'API de la même façon.
 public enum AnthropicRequest {
     public static let url = URL(string: "https://api.anthropic.com/v1/messages")!
     public static let version = "2026-10-21"
@@ -18,6 +19,31 @@ public enum AnthropicRequest {
             headers["anthropic-beta"] = serverFallbackBeta
         }
         return headers
+    }
+
+    /// La requête prête à partir : chez Anthropic avec la clé de l'utilisateur, ou par le relais de Souffle avec sa
+    /// session (le relais met lui-même la clé et la version de l'API).
+    public static func urlRequest(access: ServiceAccess, api: SouffleAPIRequest, model: FormattingModel, body: Data,
+                                  timeout: TimeInterval) throws(AnthropicError) -> URLRequest {
+        switch access {
+        case .ownKeys(_, let apiKey):
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.timeoutInterval = timeout
+            request.httpBody = body
+            for (field, value) in headers(apiKey: apiKey, model: model) {
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+            return request
+        case .souffle(let session):
+            var request = api.urlRequest(.post, "v1/messages", session: session, body: body, timeout: timeout)
+            if model.acceptsServerFallback {
+                request.setValue(serverFallbackBeta, forHTTPHeaderField: "anthropic-beta")
+            }
+            return request
+        case .missing:
+            throw .souffle(.signedOut)
+        }
     }
 
     /// Effort de réflexion demandé au modèle.
@@ -37,7 +63,7 @@ public enum AnthropicRequest {
         if let outputSchema { outputConfig["format"] = ["type": "json_schema", "schema": outputSchema] }
         var body: [String: Any] = [
             "model": model.rawValue,
-            "max_tokens": maxTokens,
+            "max_tokens": min(maxTokens, model.maximumTokens),
             "output_config": outputConfig,
             "system": system,
             "messages": [["role": "user", "content": userMessage]],

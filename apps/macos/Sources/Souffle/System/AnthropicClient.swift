@@ -3,9 +3,10 @@ import os
 import SouffleCore
 
 /// Une requête à l'API Messages d'Anthropic (HTTP direct : pas de SDK Swift officiel), partagée par la mise en forme
-/// des dictées et la correction en direct. Le corps et les en-têtes viennent d'`AnthropicRequest`.
+/// des dictées, la correction en direct et les notes des réunions : chez Anthropic avec la clé de l'utilisateur, ou
+/// relayée par le serveur de Souffle. Le corps, l'adresse et les en-têtes viennent d'`AnthropicRequest`.
 struct AnthropicClient: Sendable {
-    let apiKey: String
+    let access: ServiceAccess
 
     /// L'API a refusé une requête sans réflexion : on ne la coupe plus jusqu'au prochain lancement.
     private static let thinkingCannotBeDisabled = OSAllocatedUnfairLock(initialState: false)
@@ -42,21 +43,23 @@ struct AnthropicClient: Sendable {
     }
 
     private func send(_ request: Request, disablesThinking: Bool) async throws(AnthropicError) -> String? {
-        guard !apiKey.isEmpty else { throw .missingAPIKey }
-        let urlRequest = makeURLRequest(request, disablesThinking: disablesThinking)
+        let urlRequest = try makeURLRequest(request, disablesThinking: disablesThinking)
+        let started = ContinuousClock.now
 
         let data: Data
         let response: URLResponse
         do {
             (data, response) = try await URLSession.shared.data(for: urlRequest)
         } catch let error as URLError {
-            throw AnthropicError(error)
+            throw AnthropicError(error, access: access)
         } catch {
             // URLSession ne lève que des URLError ; le typage exige quand même un cas.
-            throw AnthropicError(URLError(.unknown))
+            throw AnthropicError(URLError(.unknown), access: access)
         }
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        switch AnthropicResponse(status: status, data: data) {
+        // L'aller-retour entier, temps d'Anthropic compris : le coût du relais est l'écart entre les deux mesures.
+        request.log.info("Claude answered, \(access.roundTripName, privacy: .public)=\(started.elapsedMilliseconds, privacy: .public)")
+        switch AnthropicResponse(status: status, data: data, access: access) {
         case .text(let text):
             return text
         case .cutOff(let text):
@@ -87,20 +90,21 @@ struct AnthropicClient: Sendable {
         return schema
     }
 
-    private func makeURLRequest(_ request: Request, disablesThinking: Bool) -> URLRequest {
-        var urlRequest = URLRequest(url: AnthropicRequest.url)
-        urlRequest.httpMethod = "POST"
-        urlRequest.timeoutInterval = Double(request.timeout.components.seconds)
-            + Double(request.timeout.components.attoseconds) / 1e18
-        for (field, value) in AnthropicRequest.headers(apiKey: apiKey, model: request.model) {
-            urlRequest.setValue(value, forHTTPHeaderField: field)
-        }
+    private func makeURLRequest(_ request: Request, disablesThinking: Bool) throws(AnthropicError) -> URLRequest {
         // Chaînes, nombres et dictionnaires seulement : l'encodage JSON ne peut pas échouer.
-        urlRequest.httpBody = try? JSONSerialization.data(withJSONObject: AnthropicRequest.body(
+        let body = try? JSONSerialization.data(withJSONObject: AnthropicRequest.body(
             system: request.system, userMessage: request.userMessage, model: request.model,
             maxTokens: request.maxTokens, disablesThinking: disablesThinking, effort: request.effort,
             outputSchema: outputSchema(request)
         ))
-        return urlRequest
+        return try AnthropicRequest.urlRequest(access: access, api: SouffleServer.api, model: request.model,
+                                               body: body ?? Data(), timeout: request.timeout / .seconds(1))
+    }
+}
+
+private extension ServiceAccess {
+    var roundTripName: String {
+        if case .souffle = self { return "relay_ms" }
+        return "direct_ms"
     }
 }
