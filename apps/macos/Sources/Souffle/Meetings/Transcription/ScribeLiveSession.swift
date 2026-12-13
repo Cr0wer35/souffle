@@ -32,7 +32,7 @@ struct ScribeLiveSession: MeetingTranscriber {
                 feed.finish()
             }
             let request = ElevenLabsRequest(purpose: .meeting(source), languageCode: languageCode, keyterms: keyterms)
-            let run = Task {
+            let connection = Task {
                 do {
                     try await run(request, source: source, feed: feed, continuation: continuation)
                     continuation.finish()
@@ -42,7 +42,7 @@ struct ScribeLiveSession: MeetingTranscriber {
             }
             continuation.onTermination = { _ in
                 pump.cancel()
-                run.cancel()
+                connection.cancel()
             }
         }
     }
