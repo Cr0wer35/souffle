@@ -59,7 +59,7 @@ private extension Achievement {
         case .earlyBird: .sunrise
         case .hundredTimes: .repeat
         case .chatterbox: .bubble
-        case .tourDeFrance: .map
+        case .tourOfApps: .map
         case .goldenQuill: .feather
         }
     }

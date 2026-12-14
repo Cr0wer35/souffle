@@ -6,7 +6,8 @@ public enum Achievement: String, CaseIterable, Codable, Sendable {
     case earlyBird = "early-bird"
     case hundredTimes = "hundred-times"
     case chatterbox = "chatterbox"
-    case tourDeFrance = "tour-de-france"
+    /// La valeur enregistrée garde le premier nom du badge.
+    case tourOfApps = "tour-de-france"
     case goldenQuill = "golden-quill"
 
     public var title: String {
@@ -15,18 +16,18 @@ public enum Achievement: String, CaseIterable, Codable, Sendable {
         case .earlyBird: "Lève-tôt"
         case .hundredTimes: "Cent fois sur le métier"
         case .chatterbox: "Moulin à paroles"
-        case .tourDeFrance: "Tour de France"
+        case .tourOfApps: "Tour du Mac"
         case .goldenQuill: "Plume d’or"
         }
     }
 
     public var detail: String {
         switch self {
-        case .firstBreath: "Ta première dictée"
-        case .earlyBird: "Une dictée avant 8 h"
+        case .firstBreath: "Votre première dictée"
+        case .earlyBird: "Une dictée avant 8\u{00A0}h"
         case .hundredTimes: "100 dictées"
-        case .chatterbox: "10 000 mots dictés"
-        case .tourDeFrance: "Dicté dans 10 apps différentes"
+        case .chatterbox: "10\u{00A0}000 mots dictés"
+        case .tourOfApps: "Dicté dans 10 apps différentes"
         case .goldenQuill: "30 jours d’affilée"
         }
     }
@@ -38,7 +39,7 @@ public enum Achievement: String, CaseIterable, Codable, Sendable {
         case .earlyBird: (dictationHour ?? 24) < 8
         case .hundredTimes: progress.dictations >= 100
         case .chatterbox: progress.words >= 10_000
-        case .tourDeFrance: progress.apps.count >= 10
+        case .tourOfApps: progress.apps.count >= 10
         case .goldenQuill: streak >= 30
         }
     }
