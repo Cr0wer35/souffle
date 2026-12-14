@@ -23,6 +23,7 @@ PAGE = "souffle"
 GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
 COLUMNS = 3  # for the app; the site, whose pages are very tall, has the next one
 SITE = "15 · À construire : le site"
+TALLEST = 8000  # the editor cuts a taller board when it saves; a site page scrolls in full once it fills the window
 MADE_HERE = re.compile(r"^(Main|Site-.*|\d\d-.*)\.dc\.html$")
 
 
@@ -60,12 +61,16 @@ def split(heights: list[int], count: int) -> list[int]:
     return next(c for limit in range(max(heights), sum(heights) + SECTION_GAP * len(heights), 20) if (c := columns(limit))[-1] < count)
 
 
+def tallest(row: list[Board]) -> int:
+    return min(max(b.height for b in row), TALLEST)
+
+
 def place(plan) -> tuple[dict, dict]:
     """Sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
     boards, notes = {}, {}
     wide = {name: max(sum(b.width for b in row) + GAP * (len(row) - 1) for row in rows) + 2 * MARGIN for name, rows in plan}
     width = max(w for name, w in wide.items() if name != SITE)
-    heights = [TITLE_ROOM + sum(max(b.height for b in row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
+    heights = [TITLE_ROOM + sum(tallest(row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
     columns = split([h for (name, _), h in zip(plan, heights) if name != SITE], COLUMNS) + [COLUMNS]
     tops = {}
     for index, ((name, rows), height, column) in enumerate(zip(plan, heights, columns), 1):
@@ -74,9 +79,11 @@ def place(plan) -> tuple[dict, dict]:
         for row in rows:
             x = left + MARGIN
             for board in row:
-                boards[board.file] = {"x": x, "y": y, "w": board.width, "h": board.height, "title": board.title, "page": PAGE}
+                boards[board.file] = {"x": x, "y": y, "w": board.width, "h": min(board.height, TALLEST), "title": board.title, "page": PAGE}
+                if name == SITE:
+                    boards[board.file] |= {"expand": "fill", "is_interactive": True}
                 x += board.width + GAP
-            y += max(b.height for b in row) + ROW_GAP
+            y += tallest(row) + ROW_GAP
         notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": wide[SITE] if name == SITE else width, "h": height, "name": name, "page": PAGE}
         tops[column] = top + height + SECTION_GAP
     return boards, notes
