@@ -55,8 +55,8 @@ final class LiveCorrectionMenu: NSObject {
         } else {
             neverItem.isHidden = true
         }
-        // Tab coupée, la touche de correction (jamais celle de la dictée) est le seul geste : la ligne la nomme.
-        let gesture = CorrectionGesture.for(dictationKey: Preferences.dictationKey)
+        // Tab coupée, la touche de correction est le seul geste : la ligne la nomme.
+        let gesture = Preferences.correctionGesture
         tabItem.title = isTabOn() ? "Ne plus corriger avec Tab" : "Corriger aussi avec Tab (\(gesture.label) seule pour l’instant)"
     }
 

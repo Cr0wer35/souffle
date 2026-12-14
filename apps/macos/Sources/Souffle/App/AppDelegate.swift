@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.onboardingWindow.show()
         }
         window.onLiveCorrectionChanged = { [weak self] in self?.liveCorrectionSettingsChanged() }
+        window.correctionTab { [weak self] in self?.setAcceptTap(on: $0) }
         window.notetakerToggle { [weak self] in self?.setNotetaker(enabled: $0) }
         window.recordingTabSize { [weak self] in self?.notetaker?.setTabSize($0) }
         return window
@@ -54,7 +55,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return PaletteController(model: model)
     }()
-    private lazy var searchHotKey = GlobalHotKey { [weak self] in self?.palette.toggle() }
+    private lazy var searchHotKey = GlobalHotKey(.search) { [weak self] in self?.palette.toggle() }
+    /// La touche de correction, quand c'est une combinaison.
+    private lazy var correctionHotKey = GlobalHotKey(.correction) { [weak self] in self?.liveCorrection?.correctionKeyPressed() }
     // Correction en direct. Rien n'existe si le réglage est désactivé : sa ligne du menu reste cachée.
     private var liveCorrection: LiveCorrectionController?
     private var keyObserver: LiveCorrectionKeyObserver?
@@ -85,8 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
         onboardingWindow.openOwnKeys = { [weak self] in self?.homeWindow.showOwnKeys() }
 
-        let accepted = searchHotKey.register(.stored)
-        homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0) ?? false }, refused: !accepted)
+        let accepted = searchHotKey.register(SearchShortcut.stored.keys)
+        homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0.keys) ?? false }, refused: !accepted)
+
+        declareCorrectionKey()
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.onActiveChanged = { [weak self] active in self?.liveCorrection?.dictationActiveChanged(active) }
@@ -252,10 +257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         liveCorrection.start()
         self.liveCorrection = liveCorrection
         let observer = LiveCorrectionKeyObserver(
-            gesture: { CorrectionGesture.for(dictationKey: Preferences.dictationKey) },
+            gesture: { Preferences.correctionGesture },
             onKeystroke: { [weak liveCorrection] time, kind in liveCorrection?.keystroke(at: time, kind: kind) },
             onPlainTab: { [weak liveCorrection] time, isRepeat in liveCorrection?.plainTab(at: time, isRepeat: isRepeat) },
-            onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.optionTapped() },
+            onAcceptGesture: { [weak liveCorrection] _ in liveCorrection?.correctionKeyPressed() },
             onDismiss: { [weak liveCorrection] time in liveCorrection?.escape(at: time) },
             onUndo: { [weak liveCorrection] time in liveCorrection?.undo(at: time) },
             onFocusMoved: { [weak liveCorrection] _ in liveCorrection?.focusMoved() }
@@ -285,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         liveCorrection = nil
         acceptTap?.stop()
         acceptTap = nil
+        correctionHotKey.unregister()
         keyObserver?.stop()
         keyObserver = nil
         tapStatsTimer?.invalidate()
@@ -304,6 +310,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             liveCorrection?.reloadRules()
         }
+        declareCorrectionKey()
+    }
+
+    /// Une combinaison n'est prise aux autres apps que pendant que la correction en direct est allumée.
+    private func declareCorrectionKey() {
+        correctionHotKey.unregister()
+        guard liveCorrection != nil, let keys = Preferences.correctionGesture.combination else {
+            homeWindow.isCorrectionKeyRefused = false
+            return
+        }
+        homeWindow.isCorrectionKeyRefused = !correctionHotKey.register(keys)
     }
 
     private func updateLiveCorrectionMenu() {
@@ -351,19 +368,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         acceptTap = nil
         acceptTapChanged()
+        homeWindow.liveCorrectionChanged()
     }
 
+    /// Depuis le menu : la page le relit.
     private func toggleAcceptTap() {
-        if let acceptTap {
-            acceptTap.stop()
-            self.acceptTap = nil
-            Preferences.liveCorrectionKeyTapDisabled = true
-            Log.liveCorrection.notice("correction tap stopped from the menu")
-        } else {
-            Preferences.liveCorrectionKeyTapDisabled = false
-            acceptTap = makeAcceptTap()
-            Log.liveCorrection.notice("correction tap re-enabled from the menu")
-        }
+        setAcceptTap(on: acceptTap == nil)
+        homeWindow.liveCorrectionChanged()
+    }
+
+    private func setAcceptTap(on: Bool) {
+        Preferences.liveCorrectionKeyTapDisabled = !on
+        Log.liveCorrection.notice("correction tap \(on ? "on" : "off", privacy: .public), chosen by the user")
+        guard liveCorrection != nil, on != (acceptTap != nil) else { return }
+        acceptTap?.stop()
+        acceptTap = on ? makeAcceptTap() : nil
         acceptTapChanged()
     }
 

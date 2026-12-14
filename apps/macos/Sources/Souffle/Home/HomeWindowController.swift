@@ -20,6 +20,16 @@ final class HomeWindowController {
         set { model.onLiveCorrectionChanged = newValue }
     }
 
+    /// La touche de correction : ce que fait l'interrupteur de Tab, et si macOS a refusé la combinaison.
+    func correctionTab(_ apply: @escaping (Bool) -> Void) {
+        model.onCorrectionTab = apply
+    }
+
+    var isCorrectionKeyRefused: Bool {
+        get { model.correctionKeyRefused }
+        set { model.correctionKeyRefused = newValue }
+    }
+
     /// Un choix de correction ou un mot à laisser tel quel a changé hors de la page (menu, « Ne plus corriger »).
     func liveCorrectionChanged() {
         model.reloadCorrection()

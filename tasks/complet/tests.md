@@ -1,13 +1,13 @@
 # Live tests: one round, one app
 
-One build holds everything: `apps/macos/dist/Souffle.app` of this branch. Claude follows the log and writes each result
+One build holds everything: `apps/macos/dist/essai-2/Souffle.app` of this branch. Claude follows the log and writes each result
 here. Order: short and certain first, what needs a call or an account last. About 1 h 15, plus one real call.
 
 Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called working before it is `ok`.
 
 ## 0. Before (2 min)
 - Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
-  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/Souffle.app`
+  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/essai-2/Souffle.app`
 - **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
   `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 6; an older app no longer opens it. The copy
   keeps the meetings deleted since: throw it away at the end of the tests.
@@ -58,6 +58,16 @@ Type, stop, wait for the dotted line or the card.
 | 3.12 | Souffle | Type a sentence with a mistake in the search of Historique | No dotted line, no card: Souffle never reads its own fields | |
 | 3.13 | Mail, cursor in a line with a mistake | ⌘K, type `devis`, wait 2 s, Échap | Nothing is underlined in Mail, and no request for Mail (Claude checks the log) | |
 | 3.14 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
+
+### Your key and your rules (5 min)
+| # | Do | See | Result |
+|---|---|---|---|
+| 3.20 | Notes, a suggestion shown: press right ⌥ alone | It is applied, Tab still on | |
+| 3.21 | Réglages › Correction › « Autre… », type ⌃⌥J; in Notes, ⌃⌥J on a suggestion | Applied, no « j » typed, the text whole | |
+| 3.22 | « Autre… », type ⌘J, then ⇧⌘Z | Each refused, with the reason | |
+| 3.23 | « Tab corrige aussi » off; Tab on a suggestion; back on | Tab writes a tab; the cards name the other key at once | |
+| 3.24 | « La ponctuation » on, in Messages: `jarrive demain matin` | « J’arrive demain matin. » | |
+| 3.25 | « Le ne oublié » on: `je sais pas si elle vient` | « je ne sais pas si elle vient » | |
 
 ## 4. Window (5 min)
 | # | Do | See | Result |

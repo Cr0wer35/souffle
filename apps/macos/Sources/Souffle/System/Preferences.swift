@@ -109,6 +109,19 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "liveCorrectionMode") }
     }
 
+    /// La touche de correction choisie ; nil : ⌥ droite.
+    static var chosenCorrectionGesture: CorrectionGesture? {
+        get {
+            UserDefaults.standard.data(forKey: "correctionGesture").flatMap { try? JSONDecoder().decode(CorrectionGesture.self, from: $0) }
+        }
+        set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "correctionGesture") }
+    }
+
+    /// Celle qui sert : jamais la touche de dictée.
+    static var correctionGesture: CorrectionGesture {
+        .used(chosen: chosenCorrectionGesture, dictationKey: dictationKey)
+    }
+
     /// Ce que la correction corrige en plus des fautes ; rien par défaut.
     static var correctionExtras: CorrectionExtras {
         get { CorrectionExtras(rawValue: UserDefaults.standard.integer(forKey: "correctionExtras")) }

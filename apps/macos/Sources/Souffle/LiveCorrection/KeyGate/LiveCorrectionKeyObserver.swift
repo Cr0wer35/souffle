@@ -22,7 +22,7 @@ final class LiveCorrectionKeyObserver {
     private let onDismiss: (Double) -> Void
     private let onUndo: (Double) -> Void
     private let onFocusMoved: (Double) -> Void
-    /// Le geste de correction, relu à chaque événement : il suit la touche de dictée sans relance.
+    /// Le geste de correction, relu à chaque événement : il suit les réglages sans relance.
     private let gesture: () -> CorrectionGesture
     private var modifierTap = ModifierTap()
     /// La touche que suit `modifierTap`.
@@ -93,9 +93,11 @@ final class LiveCorrectionKeyObserver {
         case .keyDown:
             handleKeyDown(event)
         case .flagsChanged:
+            // Une combinaison est déclarée à macOS : rien à chercher ici.
             let gesture = gesture()
-            if gesture.keyCode != tapKeyCode {
-                tapKeyCode = gesture.keyCode
+            guard let keyCode = gesture.keyCode else { return }
+            if keyCode != tapKeyCode {
+                tapKeyCode = keyCode
                 modifierTap = ModifierTap(keyCode: tapKeyCode)
             }
             // Pour un autre modificateur, l'état importe peu : pressé ou relâché, il annule le geste.
@@ -115,6 +117,8 @@ final class LiveCorrectionKeyObserver {
         // Un Cmd+V ou un Tab rejoué par Souffle n'est pas une frappe de l'utilisateur.
         if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
         modifierTap.otherKey()
+        // La combinaison qui corrige n'est pas une frappe : prise pour une, elle écarterait la correction qu'elle accepte.
+        if gesture().combination?.matches(keyCode: event.keyCode, flags: event.modifierFlags.rawValue) == true { return }
         if AcceptKeyRule.isPlainTab(keyCode: Int64(event.keyCode), flags: UInt64(event.modifierFlags.rawValue)) {
             // Les répétitions passent toujours (le tap ne les avale pas) : les compter fausserait la mesure
             // « macOS remet-il aux moniteurs les Tab avalés ? ».

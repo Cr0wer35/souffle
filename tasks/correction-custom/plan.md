@@ -55,8 +55,10 @@ Sensitive: yes
 « Touche de correction »: right ⌥, right ⌘, or a combination of your own, declared to macOS like the search shortcut
 (`GlobalHotKey`): nothing listens to the keyboard. Never the dictation key nor the search shortcut. « Tab accepte aussi »
 becomes a switch on the page. Menu, cards and demonstrations name the chosen key.
-- [ ] `GlobalHotKey` holds several shortcuts; a refused one is said.
+- [x] `GlobalHotKey` holds several shortcuts; a refused one is said.
 Verification: `make test`; live on AZERTY, with Tab on and off.
+Built (2026-12-14), not yet tried live: `KeyCombination` (two modifiers, ⌘ or ⌃ among them), taken from the other apps only
+while live correction is on. The correction key now accepts whether Tab does too or not.
 
 ## Hypotheses
 - A selection can be read and replaced through Accessibility in Notes, Mail, Safari and Chrome — to validate

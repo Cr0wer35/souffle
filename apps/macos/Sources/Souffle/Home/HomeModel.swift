@@ -131,6 +131,14 @@ final class HomeModel {
     var correctionApps = Preferences.liveCorrectionRecentApps
     var correctionRules = Preferences.liveCorrectionRules
     var correctionExtras = Preferences.correctionExtras
+    /// La touche choisie ; `correctionGesture` est celle qui sert, jamais la touche de dictée.
+    var chosenCorrectionGesture = Preferences.chosenCorrectionGesture
+    /// Une autre app a déjà cette combinaison.
+    var correctionKeyRefused = false
+    var correctionAcceptsTab = !Preferences.liveCorrectionKeyTapDisabled
+    let correctionKeyForm = CorrectionKeyForm()
+    /// Allume ou éteint Tab, et le retient.
+    @ObservationIgnored var onCorrectionTab: (Bool) -> Void = { _ in }
     /// « Mots à laisser tels quels », du plus récent au plus ancien.
     var correctionKeptWords: [String] = LearnedWords().kept.reversed()
     /// Prévient l'app qu'un réglage de la correction en direct a changé.
@@ -251,6 +259,19 @@ final class HomeModel {
         onLiveCorrectionChanged()
     }
 
+    var correctionGesture: CorrectionGesture { .used(chosen: chosenCorrectionGesture, dictationKey: dictationKey) }
+
+    func setCorrectionKey(_ gesture: CorrectionGesture) {
+        Preferences.chosenCorrectionGesture = gesture
+        chosenCorrectionGesture = gesture
+        onLiveCorrectionChanged()
+    }
+
+    func setCorrectionTab(_ accepts: Bool) {
+        correctionAcceptsTab = accepts
+        onCorrectionTab(accepts)
+    }
+
     /// Lu à chaque demande : rien à prévenir.
     func setCorrectionExtra(_ extra: CorrectionExtras, on: Bool) {
         if on { correctionExtras.insert(extra) } else { correctionExtras.remove(extra) }
@@ -282,6 +303,7 @@ final class HomeModel {
     func reloadCorrection() {
         correctionApps = Preferences.liveCorrectionRecentApps
         correctionRules = Preferences.liveCorrectionRules
+        correctionAcceptsTab = !Preferences.liveCorrectionKeyTapDisabled
         correctionKeptWords = LearnedWords().kept.reversed()
     }
 

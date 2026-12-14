@@ -30,21 +30,21 @@ final class LiveCorrectionController {
         }
     }
 
-    /// Le geste qui a accepté : Tab avalé par le tap, ou la touche de correction tapée seule (observée, jamais
-    /// interceptée ; ⌥ droite, ou ⌘ droite quand ⌥ droite dicte).
+    /// Le geste qui a accepté : Tab avalé par le tap, ou la touche de correction.
     enum Gesture: Equatable {
         case tab
         case key(CorrectionGesture)
         /// Mode automatique : collé sans geste.
         case alone
 
-        /// Pour le log : `tab`, `option`, `command` ou `alone`.
+        /// Pour le log : `tab`, `option`, `command`, `combination` ou `alone`.
         var logName: String {
             switch self {
             case .tab: "tab"
             case .alone: "alone"
             case .key(.rightOption): "option"
             case .key(.rightCommand): "command"
+            case .key(.combination): "combination"
             }
         }
     }
@@ -286,11 +286,10 @@ final class LiveCorrectionController {
         acceptGesture(.tab, swallowedAt: swallowedAt)
     }
 
-    /// La touche de correction n'accepte que sans tap de Tab : un seul geste à la fois, celui que montre le panneau.
-    /// Sur demande, elle est le seul déclencheur : le tap n'y est jamais armé.
-    func optionTapped() {
-        guard acceptTap == nil || machine.mode == .onDemand else { return }
-        acceptGesture(.key(.for(dictationKey: Preferences.dictationKey)), swallowedAt: nil)
+    /// La touche de correction, choisie par la personne : elle accepte, que Tab le fasse aussi ou non. Sur demande, elle
+    /// est le seul déclencheur : le tap n'y est jamais armé.
+    func correctionKeyPressed() {
+        acceptGesture(.key(Preferences.correctionGesture), swallowedAt: nil)
     }
 
     /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ : il ne déclenche
@@ -299,9 +298,9 @@ final class LiveCorrectionController {
         isActive ? suspend(.dictation) : unsuspend(.dictation)
     }
 
-    /// L'indice suit le tap et la touche de dictée, relue à chaque suggestion.
+    /// L'indice suit le tap et la touche choisie, relue à chaque suggestion.
     private func updateHint() {
-        panel.acceptHint = acceptTap == nil ? .gesture(.for(dictationKey: Preferences.dictationKey)) : .tab
+        panel.acceptHint = acceptTap == nil ? .gesture(Preferences.correctionGesture) : .tab
     }
 
     private func tick() {

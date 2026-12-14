@@ -1,17 +1,34 @@
+import Foundation
 import Testing
 import SouffleCore
 
 @Suite("CorrectionGesture")
 struct CorrectionGestureTests {
-    @Test("The correction gesture is never the dictation key", arguments: [
-        (DictationKey.fn, CorrectionGesture.rightOption),
-        (.rightOption, .rightCommand),
-        (.rightCommand, .rightOption),
-    ])
-    func neverTheDictationKey(dictation: DictationKey, gesture: CorrectionGesture) {
-        let chosen = CorrectionGesture.for(dictationKey: dictation)
-        #expect(chosen == gesture)
-        #expect(chosen.keyCode != dictation.keyCode)
+    @Test("The chosen key, never the dictation key: the other one of the right hand takes over", arguments: [
+        (DictationKey.fn, nil, CorrectionGesture.rightOption),
+        (.rightOption, nil, .rightCommand),
+        (.rightCommand, nil, .rightOption),
+        (.fn, .rightCommand, .rightCommand),
+        (.rightCommand, .rightCommand, .rightOption),
+        (.rightOption, .rightOption, .rightCommand),
+    ] as [(DictationKey, CorrectionGesture?, CorrectionGesture)])
+    func neverTheDictationKey(dictation: DictationKey, chosen: CorrectionGesture?, gesture: CorrectionGesture) {
+        let used = CorrectionGesture.used(chosen: chosen, dictationKey: dictation)
+        #expect(used == gesture)
+        #expect(used.keyCode != dictation.keyCode)
+    }
+
+    @Test("A combination is declared to macOS, never watched as a key tapped alone, and survives a relaunch")
+    func combination() throws {
+        let keys = try KeyCombination.typed(keyCode: 0x26, character: "j", flags: 0x000C_0000).get()
+        for dictation in DictationKey.allCases {
+            #expect(CorrectionGesture.used(chosen: .combination(keys), dictationKey: dictation) == .combination(keys))
+        }
+        let gesture = CorrectionGesture.combination(keys)
+        #expect(gesture.keyCode == nil)
+        #expect(!gesture.isDown(modifierRawValue: 0x0008_0040))
+        #expect(gesture.label == "⌃⌥J")
+        #expect(try JSONDecoder().decode(CorrectionGesture.self, from: JSONEncoder().encode(gesture)) == gesture)
     }
 
     @Test("Key codes and labels of the physical keys")

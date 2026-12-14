@@ -18,6 +18,7 @@ struct CorrectionSettings: View {
             }
             if model.liveCorrectionEnabled {
                 TitledSection("Par défaut") { defaultMode }
+                TitledSection("Votre touche") { CorrectionKeySection(model: model) }
                 TitledSection("Ce que Souffle corrige") { scope }
                 TitledSection("Apps récentes") { apps }
                 TitledSection("Mots à laisser tels quels") { keptWords }
@@ -28,8 +29,8 @@ struct CorrectionSettings: View {
     }
 
     private var defaultMode: some View {
-        let gesture = CorrectionGesture.for(dictationKey: model.dictationKey)
-        let acceptsTab = !Preferences.liveCorrectionKeyTapDisabled
+        let gesture = model.correctionGesture
+        let acceptsTab = model.correctionAcceptsTab
         return HStack(spacing: 10) {
             ForEach(CorrectionMode.offered, id: \.self) { mode in
                 let selected = model.correctionRules.defaultMode == mode

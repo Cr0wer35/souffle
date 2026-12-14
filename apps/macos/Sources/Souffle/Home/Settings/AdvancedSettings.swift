@@ -29,7 +29,7 @@ struct AdvancedSettings: View {
             }
         }
         if model.searchShortcutRefused {
-            SettingWarning(message: "\(model.searchShortcut.label) est déjà pris par une autre app\u{00A0}: la recherche ne s’ouvre pas avec. Choisissez-en un autre.")
+            SettingWarning(message: "\(model.searchShortcut.label) est déjà pris par une autre app, ou par la correction\u{00A0}: la recherche ne s’ouvre pas avec. Choisissez-en un autre.")
         }
     }
 
