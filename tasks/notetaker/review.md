@@ -534,4 +534,27 @@ Ship allowed: yes
 | 2 | Fixed: the Mac stays awake until the meeting, then its notes, are written (`StayAwake`). Seen with `pmset -g assertions`: « Recording a meeting », then « Saving a meeting »; the notes part is read only |
 | 3 | Left: network and sound both away, with the sound first. The gap is written |
 
-Not reviewed again: the fix for 2 (30 lines). Run on it: 697 tests, 29 scenarios, 86 moments, release bundle.
+The fix for 2 is reviewed in the fourth pass. Run on it: 697 tests, 29 scenarios, 86 moments, release bundle.
+
+## Review of 2026-12-14 (fourth pass, 71fde85)
+
+Scope: `git show 71fde85 -- apps/macos`. Finding 2 of the third pass is fixed, and this commit brings no new defect.
+
+| Question | Answer |
+|---|---|
+| A request that outlives its work | No path found. Saving: at most 10 s of waiting for words, then the writes. Notes: `defer` ends the request on every way out, « already being written » included; the request to Claude gives up after 120 s without data, sent twice at worst, and a timeout does not lead to the second one. Notetaker switched off: notes in progress finish, then the request ends. `Notetaker` released: the task ends at once (replayed). Quitting: no notes are asked for, and macOS ends a process's requests with it |
+| The Mac asleep between two requests | No. Recording to saving: « Recording » ends and « Saving » starts in the same main-thread turn, with nothing awaited between them. Saving to notes: the notes request starts before the saving one ends. A pause holds nothing, as the plan says; stopping from a pause does hold « Saving » |
+| The activity token under Swift 6 | Safe. It is created on the main actor and captured by a `Task` that stays on the main actor, so it never changes isolation and does not need to be `Sendable`. Compiled here with Swift 6.4, no error or warning. Nothing in it is newer than 6.0, but 6.3 is not installed here: the CI has the last word |
+
+Replayed in the private bench, reading the real requests of the process with `pmset -g assertions`: recording, « Recording a
+meeting »; paused, none; resumed, « Recording »; just stopped and 2 s later, « Saving a meeting »; saved, none; stopped from a
+pause, « Saving »; saved, none. The notes part used a copy of the closure in `Notetaker.swift:44` with a fake wait: held during
+the notes, none after, none once its owner is released.
+
+Not verified: the real notes path (it calls Claude), a compilation with 6.3, a real idle sleep on battery. `timeoutInterval`
+counts time without data, not the total: a server sending a few bytes for ever would hold the request. Nothing here does that.
+
+MAX SEVERITY: none
+CONFIDENCE: 0.95
+VERDICT: ship: yes
+Ship allowed: yes
