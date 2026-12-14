@@ -31,8 +31,8 @@
       "name": "design",
       "dir": "packages/design",
       "remote": "Cr0wer35/souffle",
-      "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift",
-      "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift"
+      "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift ../../apps/web/src/styles/tokens.css",
+      "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift ../../apps/web/src/styles/tokens.css"
     },
     {
       "name": "server",
@@ -47,6 +47,13 @@
         "src/admin/**",
         "migrations/**"
       ]
+    },
+    {
+      "name": "web",
+      "dir": "apps/web",
+      "remote": "Cr0wer35/souffle",
+      "test": "npm test",
+      "ci": "npm ci && npm test"
     }
   ]
 }

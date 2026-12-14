@@ -42,7 +42,7 @@ Structure: `src/pages/` (one file per page, composition only), `src/sections/<pa
   footer), `src/styles/tokens.css` generated from `packages/design/tokens.json` by `make tokens`. Pages → sections →
   components, never back.
 Interfaces: `packages/design/generate.py` also writes `apps/web/src/styles/tokens.css`
-- [ ] `apps/web` with Astro, its `AGENTS.md`, `web` in `.claude/socle.json`, `make web`, a CI job
+- [x] `apps/web` with Astro, its `AGENTS.md`, `web` in `.claude/socle.json`, `make web`, a CI job
 - [ ] Tokens, fonts, layout, menu (computer and phone), footer
 - [ ] The eight pages, section by section
 - [ ] Reduced motion: every animation stops on its readable state

@@ -2,8 +2,9 @@
 # `make` alone lists the targets.
 
 MACOS := apps/macos
+WEB := apps/web
 
-.PHONY: help test meeting-bench build app dmg tokens animations canvas
+.PHONY: help test meeting-bench build app dmg tokens animations canvas web
 
 help:
 	@echo "make test   Swift tests of the macOS app (SouffleCore)"
@@ -11,6 +12,7 @@ help:
 	@echo "make build  Release build of the macOS app"
 	@echo "make app    Build $(MACOS)/dist/Souffle.app and open it"
 	@echo "make dmg    Build $(MACOS)/dist/Souffle-<version>.dmg to share"
+	@echo "make web    Public site on this Mac, redrawn at every change ($(WEB))"
 	@echo "make tokens Regenerate each app's theme from packages/design/tokens.json"
 	@echo "make animations  Regenerate the Lottie animations and icons into the Mac app"
 	@echo "make canvas LIVE=<canvas.json>  Redraw the design canvas from the real app, into $(CANVAS)/project"
@@ -30,12 +32,19 @@ app:
 dmg:
 	cd $(MACOS) && ./scripts/make-dmg.sh
 
-THEME := $(MACOS)/Sources/Souffle/Brand/Theme.swift
+# The packages are installed again when the lockfile changes.
+$(WEB)/node_modules: $(WEB)/package-lock.json
+	cd $(WEB) && npm ci && touch node_modules
 
-tokens: $(THEME)
+web: $(WEB)/node_modules
+	cd $(WEB) && npm run dev
+
+THEMES := $(MACOS)/Sources/Souffle/Brand/Theme.swift $(WEB)/src/styles/tokens.css
+
+tokens: $(THEMES)
 
 # Regenerated only when the tokens or the generator change.
-$(THEME): packages/design/tokens.json packages/design/generate.py
+$(THEMES): packages/design/tokens.json packages/design/generate.py
 	python3 packages/design/generate.py
 
 animations:
