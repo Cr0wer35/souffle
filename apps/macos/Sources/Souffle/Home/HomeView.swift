@@ -51,6 +51,12 @@ struct HomeView: View {
             }
         }
         .animation(Motion.reveal, value: model.showsTrialOver)
+        .overlay {
+            if model.feedback.isShown {
+                FeedbackSheet(model: model.feedback).transition(.opacity)
+            }
+        }
+        .animation(Motion.reveal, value: model.feedback.isShown)
         // Ce qui a été gagné fenêtre fermée est fêté à l'ouverture, puis à chaque nouvelle dictée.
         .onAppear { if model.celebration == nil { model.showNextCelebration() } }
         .onChange(of: model.progress.pending.count) { _, count in

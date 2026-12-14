@@ -64,6 +64,12 @@ final class HomeWindowController {
         model.showsTrialOver = true
     }
 
+    /// « Votre avis », depuis la barre des menus.
+    func showFeedback() {
+        show(model.tab)
+        model.feedback.open()
+    }
+
     func open(_ target: PaletteItem.Target) {
         switch target {
         case .dictation(let id):

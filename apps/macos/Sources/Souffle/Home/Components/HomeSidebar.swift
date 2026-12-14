@@ -28,6 +28,9 @@ struct HomeSidebar: View {
             }
             Spacer()
             VStack(alignment: .leading, spacing: 2) {
+                row("Votre avis", selected: false, collapsed: collapsed, action: model.feedback.open) {
+                    LineIconView(icon: .bubble, size: 20)
+                }
                 ForEach(HomeModel.Tab.secondary, id: \.self) { tab in
                     tabButton(tab, collapsed: collapsed)
                 }
@@ -42,16 +45,22 @@ struct HomeSidebar: View {
 
     private func tabButton(_ tab: HomeModel.Tab, collapsed: Bool) -> some View {
         let selected = model.tab == tab
-        let bubble = collapsed && model.hoveredTab == tab
-        return Button {
+        return row(tab.title, selected: selected, collapsed: collapsed) {
             model.open(tab)
-        } label: {
+        } icon: {
+            // L'icône rebondit et se remplit de citron quand on choisit l'onglet.
+            AnimationView(animation: tab.icon, playback: .toggle(on: selected))
+        }
+    }
+
+    private func row(_ title: String, selected: Bool, collapsed: Bool, action: @escaping () -> Void,
+                     @ViewBuilder icon: () -> some View) -> some View {
+        let bubble = collapsed && model.hoveredRow == title
+        return Button(action: action) {
             HStack(spacing: 10) {
-                // L'icône rebondit et se remplit de citron quand on choisit l'onglet.
-                AnimationView(animation: tab.icon, playback: .toggle(on: selected))
-                    .frame(width: 22, height: 22)
+                icon().frame(width: 22, height: 22)
                 if !collapsed {
-                    Text(tab.title).lineLimit(1).transition(.opacity)
+                    Text(title).lineLimit(1).transition(.opacity)
                 }
             }
                 .font(AppFont.font(14, selected ? .semibold : .medium))
@@ -64,19 +73,19 @@ struct HomeSidebar: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in
-            if inside { model.hoveredTab = tab } else if model.hoveredTab == tab { model.hoveredTab = nil }
+            if inside { model.hoveredRow = title } else if model.hoveredRow == title { model.hoveredRow = nil }
         }
         // Barre repliée : le nom de l'onglet glisse dans une petite bulle, à droite de l'icône, tout de suite.
         .overlay(alignment: .leading) {
             if bubble {
-                TabBubble(title: tab.title)
+                TabBubble(title: title)
                     .offset(x: 52)
                     .transition(.opacity.combined(with: .offset(x: -6)))
             }
         }
         .animation(.spring(duration: 0.25, bounce: 0.2), value: bubble)
         .zIndex(bubble ? 1 : 0)
-        .accessibilityLabel(tab.title)
+        .accessibilityLabel(title)
     }
 }
 

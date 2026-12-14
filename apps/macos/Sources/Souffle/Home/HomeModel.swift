@@ -49,8 +49,8 @@ final class HomeModel {
     var plumeSection: PlumeSection = .words
     /// Onglet ouvert des Réglages.
     var settingsSection: SettingsSection = .dictation
-    /// Onglet survolé : sa bulle de nom s'affiche quand la barre est repliée.
-    var hoveredTab: Tab?
+    /// Ligne survolée : sa bulle de nom s'affiche quand la barre est repliée.
+    var hoveredRow: String?
     /// Jour survolé dans le calendrier d'activité : sa bulle s'affiche aussitôt.
     var hoveredActivityDay: DayKey?
     /// Barre latérale repliée en icônes ; retenu d'un lancement à l'autre.
@@ -79,6 +79,7 @@ final class HomeModel {
     @ObservationIgnored var onRecordingTabSize: (RecordingTabSize) -> Void = { _ in }
     let keys: APIKeysForm
     let account: AccountModel
+    let feedback: FeedbackModel
     let launchAtLogin = LaunchAtLogin()
     /// Faux tant que Souffle n'a pas de serveur : rien ne parle de compte. Le rendu des écrans pose les deux cas.
     @ObservationIgnored var offersAccount = SouffleServer.isAvailable
@@ -179,6 +180,7 @@ final class HomeModel {
         self.progress = progress
         self.keys = keys
         self.account = account
+        feedback = FeedbackModel(account: account)
         self.meetings = meetings
         self.storedMeetings = storedMeetings
     }

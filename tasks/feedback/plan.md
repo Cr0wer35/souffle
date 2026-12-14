@@ -69,7 +69,7 @@ Interfaces: `POST /v1/feedback {kind: bug|idea|love, message, app_version, os_ve
 `ON DELETE CASCADE`, kind, message, versions, settled_at, created_at)
 - [x] Signed in only, 2,000 characters, 10 a day per account; the text is in no log
 - [x] One e-mail a day at most to the admins, at the first feedback of the day, never its text
-- [ ] The sheet, from the side bar and the menu bar; dictating into it works. With one's own keys and no account: a mail is prepared
+- [x] The sheet, from the side bar and the menu bar; dictating into it works. With one's own keys and no account: a mail is prepared
 - [x] Purge after 12 months, in the nightly job
 - [x] `docs/privacy-notice.md` says what is sent and how long it stays
 States: sending → the button waits; offline or refused → the text stays, « Réessayer »; sent → « Merci, c'est noté. »

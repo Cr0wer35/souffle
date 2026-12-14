@@ -107,6 +107,7 @@ enum ScreenRenderer {
         try renderPalette(history: history, to: directory)
         try renderOnboarding(account, keys: keys, to: directory)
         try renderTrial(home, to: directory)
+        try renderFeedback(home, to: directory)
         try renderSuggestions(to: directory)
     }
 
