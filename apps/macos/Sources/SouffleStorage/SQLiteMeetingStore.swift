@@ -12,6 +12,8 @@ public enum MeetingTextKind: String, Sendable, CaseIterable {
     case action
     /// Question restée sans réponse, point à reprendre.
     case openQuestion = "open_question"
+    /// Titre ou ligne d'une partie demandée par l'utilisateur.
+    case section
     /// Nom donné à une voix.
     case speaker
     /// Ce que l'utilisateur a noté lui-même.
@@ -182,8 +184,16 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
+        let json = try Self.json(notes)
         try update(id, set: "notes_json = ?, notes_version = ?, status = ?, notes_failure = NULL",
-                   [try Self.json(notes), MeetingNotes.formatVersion, MeetingStatus.notesReady.rawValue])
+                   [json, MeetingNotes.formatVersion, MeetingStatus.notesReady.rawValue]) {
+            try keep(notes, json: json, of: StorageFormat.key(id))
+        }
+    }
+
+    public func reports(of id: UUID) throws -> [MeetingNotes] {
+        try connection.rows("SELECT notes_json FROM meeting_reports WHERE meeting_id = ? ORDER BY updated_at_ms, rowid",
+                            [StorageFormat.key(id)]) { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.text(0).utf8)) }
     }
 
     public func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) throws {
@@ -218,17 +228,27 @@ public actor SQLiteMeetingStore: MeetingStore {
     /// Tables qui portent la transcription d'une réunion et son index, réécrites par `save`.
     private static let transcriptTables = ["segments", "gaps", "segments_fts", "notes_fts"]
     /// Tout le contenu d'une réunion, par `meeting_id` : ce que la suppression efface.
-    private static let contentTables = transcriptTables + ["speaker_names", "meeting_questions"]
+    private static let contentTables = transcriptTables + ["speaker_names", "meeting_questions", "meeting_reports"]
 
-    /// Change des colonnes de la réunion, puis refait l'index de ses textes.
-    private func update(_ id: UUID, set assignments: String, _ values: [any SQLiteBindable]) throws {
+    /// Change des colonnes de la réunion et ce que `also` écrit avec elles, puis refait l'index de ses textes.
+    private func update(_ id: UUID, set assignments: String, _ values: [any SQLiteBindable], also: () throws -> Void = {}) throws {
         let key = StorageFormat.key(id)
         try connection.transaction {
             try connection.run("UPDATE meetings SET \(assignments), updated_at_ms = ? WHERE id = ?",
                                values + [StorageFormat.milliseconds(Date()), key])
             guard connection.changes == 1 else { throw MeetingStoreError.notFound(id) }
+            try also()
             try reindexTexts(of: key)
         }
+    }
+
+    private func keep(_ notes: MeetingNotes, json: String, of key: String) throws {
+        try connection.run("""
+            INSERT INTO meeting_reports (meeting_id, style, instructions, notes_json, notes_version, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (meeting_id, style, instructions) DO UPDATE SET notes_json = excluded.notes_json,
+                notes_version = excluded.notes_version, updated_at_ms = excluded.updated_at_ms
+            """, [key, notes.recipe.style.rawValue, notes.recipe.instructions, json, MeetingNotes.formatVersion,
+                  StorageFormat.milliseconds(Date())])
     }
 
     private func touch(_ id: UUID, at now: Int) throws {
@@ -254,6 +274,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             """, [StorageFormat.key(record.id), StorageFormat.milliseconds(record.startedAt), record.endedAt.map(StorageFormat.milliseconds),
                   record.platform?.rawValue, record.title, record.status.rawValue, notesJSON,
                   record.notes == nil ? nil : MeetingNotes.formatVersion, record.notesFailure, now])
+        if let notes = record.notes, let notesJSON { try keep(notes, json: notesJSON, of: StorageFormat.key(record.id)) }
     }
 
     private func removeContent(of key: String, tables: [String]) throws {
@@ -290,6 +311,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             texts += [(.notesTitle, notes.title), (.summary, notes.summary)]
             texts += notes.decisions.map { (.decision, $0.text) } + notes.actions.map { (.action, $0.text) }
             texts += notes.openQuestions.map { (.openQuestion, $0.text) }
+            texts += notes.sections.flatMap { [$0.title] + $0.points.map(\.text) }.map { (.section, $0) }
         }
         texts += try speakerNames(of: key).sorted { $0.key < $1.key }.map { (.speaker, $0.value) }
         if !userNotes.isEmpty { texts.append((.userNotes, userNotes)) }

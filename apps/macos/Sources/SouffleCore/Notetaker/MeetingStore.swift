@@ -36,10 +36,14 @@ public protocol MeetingStore: Sendable {
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
     /// Les notes de l'utilisateur, en entier. Jamais une création (`notFound`) ; rien n'est écrit si rien n'a changé.
     func saveUserNotes(_ text: String, for id: UUID) async throws
-    /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt », sans échec.
+    /// Notes écrites (ou modifiées : une action cochée) : ce sont celles qu'on montre, et la réunion passe en « compte
+    /// rendu prêt », sans échec. Celles d'une autre recette restent dans `reports(of:)`.
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
     /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws
+
+    /// Tous les comptes rendus écrits pour cette réunion, un par recette, celui qu'on montre compris.
+    func reports(of id: UUID) async throws -> [MeetingNotes]
 
     /// Les questions posées sur une réunion, la plus ancienne d'abord. À part de `MeetingRecord` : ni cherchées, ni
     /// relues avec la liste.
@@ -56,9 +60,11 @@ public enum MeetingStoreError: Error, Equatable {
 public actor InMemoryMeetingStore: MeetingStore {
     private var records: [UUID: MeetingRecord]
     private var questions: [UUID: [MeetingExchange]] = [:]
+    private var reports: [UUID: [MeetingNotes]] = [:]
 
     public init(_ records: [MeetingRecord] = []) {
         self.records = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
+        reports = self.records.compactMapValues { $0.notes.map { [$0] } }
     }
 
     public func list() -> [MeetingSummary] {
@@ -74,6 +80,7 @@ public actor InMemoryMeetingStore: MeetingStore {
         saved.speakerNames = records[record.id]?.speakerNames ?? [:]
         saved.userNotes = records[record.id]?.userNotes ?? ""
         records[record.id] = saved
+        if let notes = saved.notes { keep(notes, of: record.id) }
     }
 
     public func finishRecording(_ record: MeetingRecord) throws {
@@ -106,6 +113,7 @@ public actor InMemoryMeetingStore: MeetingStore {
     public func delete(_ id: UUID) {
         records[id] = nil
         questions[id] = nil
+        reports[id] = nil
     }
 
     public func deleteAll(_ ids: Set<UUID>) -> Int {
@@ -138,6 +146,16 @@ public actor InMemoryMeetingStore: MeetingStore {
             $0.status = .notesReady
             $0.notesFailure = nil
         }
+        keep(notes, of: id)
+    }
+
+    public func reports(of id: UUID) -> [MeetingNotes] {
+        reports[id, default: []]
+    }
+
+    private func keep(_ notes: MeetingNotes, of id: UUID) {
+        reports[id, default: []].removeAll { $0.recipe == notes.recipe }
+        reports[id, default: []].append(notes)
     }
 
     public func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) throws {
@@ -175,7 +193,7 @@ public enum MeetingSearch {
         var texts = [record.title] + record.segments.map(\.text) + record.speakerNames.values.sorted()
         if let notes = record.notes {
             texts += [notes.title, notes.summary] + notes.decisions.map(\.text) + notes.actions.map(\.text)
-                + notes.openQuestions.map(\.text)
+                + notes.openQuestions.map(\.text) + notes.sections.flatMap { [$0.title] + $0.points.map(\.text) }
         }
         if !record.userNotes.isEmpty { texts.append(record.userNotes) }
         return texts

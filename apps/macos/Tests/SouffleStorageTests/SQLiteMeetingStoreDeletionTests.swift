@@ -8,9 +8,13 @@ import SouffleCore
 /// entiers (il compresse les mots par préfixe commun), donc leurs octets se cherchent tels quels.
 @Suite("SQLiteMeetingStore deletion")
 struct SQLiteMeetingStoreDeletionTests {
-    private static let markers = ["zxtitlemark", "qxsegmentmark", "wxnotesmark", "vxnamemark", "kxusermark", "jxaskmark", "hxanswermark"]
+    private static let markers = ["zxtitlemark", "qxsegmentmark", "wxnotesmark", "vxnamemark", "kxusermark", "jxaskmark", "hxanswermark",
+                                  "yxreportmark"]
 
     private static let exchange = MeetingExchange(question: "Et jxaskmark ?", answer: "Oui, hxanswermark.")
+
+    /// Un autre compte rendu que celui qu'on montre.
+    private static let hidden = MeetingNotes(title: "", summary: "Court, yxreportmark", recipe: ReportRecipe(.short))
 
     private static func secret(hoursAgo: Double = 1, status: MeetingStatus = .transcribed) -> MeetingRecord {
         Meetings.record("Projet zxtitlemark", hoursAgo: hoursAgo, status: status,
@@ -43,6 +47,8 @@ struct SQLiteMeetingStoreDeletionTests {
             let store = try SQLiteMeetingStore(fileURL: database.fileURL)
             #expect(try await store.markInterruptedRecordings() == 1)
             #expect(try await store.load(secret.id)?.segments == [Self.secretSegment])
+            try await store.saveNotes(Self.hidden, for: secret.id)
+            try await store.saveNotes(try #require(secret.notes), for: secret.id)
             for marker in Self.markers { #expect(try database.contains(marker), "\(marker) written before the delete") }
             try await store.delete(secret.id)
             // Connexion encore ouverte, comme dans l'app : la base et son journal sont déjà propres.
@@ -60,6 +66,7 @@ struct SQLiteMeetingStoreDeletionTests {
         #expect(try count("SELECT count(*) FROM notes_fts WHERE notes_fts MATCH 'zxtitlemark OR wxnotesmark OR vxnamemark OR kxusermark'", in: database) == 0)
         #expect(try count("SELECT count(*) FROM speaker_names", in: database) == 0)
         #expect(try count("SELECT count(*) FROM meeting_questions", in: database) == 0)
+        #expect(try count("SELECT count(*) FROM meeting_reports", in: database) == 0)
         #expect(try count("SELECT count(*) FROM deleted_meetings", in: database) == 1)
         #expect(try await store.search("ete").map(\.id) == [kept[0].id])
     }
@@ -74,6 +81,8 @@ struct SQLiteMeetingStoreDeletionTests {
             try await store.nameSpeaker(0, of: secret.id, as: "vxnamemark")
             try await store.saveUserNotes("- rappeler kxusermark", for: secret.id)
             try await store.saveQuestion(Self.exchange, of: secret.id)
+            try await store.saveNotes(Self.hidden, for: secret.id)
+            try await store.saveNotes(try #require(secret.notes), for: secret.id)
             try await store.save(Meetings.record("Autre", hoursAgo: 2, text: "autre chose"))
             for marker in Self.markers { #expect(try database.contains(marker), "\(marker) written before the delete") }
             #expect(try await store.deleteAll(Set(try await store.list().map(\.id))) == 2)
@@ -104,6 +113,8 @@ struct SQLiteMeetingStoreDeletionTests {
             try await store.nameSpeaker(0, of: secret.id, as: "vxnamemark")
             try await store.saveUserNotes("- rappeler kxusermark", for: secret.id)
             try await store.saveQuestion(Self.exchange, of: secret.id)
+            try await store.saveNotes(Self.hidden, for: secret.id)
+            try await store.saveNotes(try #require(secret.notes), for: secret.id)
             try await store.save(kept)
             try await store.save(Meetings.record("En cours", hoursAgo: 24 * 50, status: .recording))
         }

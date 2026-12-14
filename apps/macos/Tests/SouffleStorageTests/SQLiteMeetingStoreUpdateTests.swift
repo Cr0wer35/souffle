@@ -63,6 +63,27 @@ struct SQLiteMeetingStoreUpdateTests {
         #expect(try await store.search("budget").isEmpty)
     }
 
+    /// Revenir à un style déjà écrit ne coûte rien : chaque recette garde son compte rendu, coches comprises.
+    @Test func everyRecipeKeepsItsReportAndOnlyTheShownOneIsSearched() async throws {
+        let record = Meetings.record("Point", text: "bonjour")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        var standard = MeetingNotes(title: "", summary: "longuement", actions: [ActionItem(text: "Prévenir")])
+        let short = MeetingNotes(title: "", summary: "vite", recipe: ReportRecipe(.short))
+        let mine = MeetingNotes(title: "", summary: "", recipe: ReportRecipe(.custom, instructions: "Les risques"),
+                                sections: [NoteSection(title: "Risques", points: ["orage"])])
+        try await store.saveNotes(standard, for: record.id)
+        standard.actions[0].done = true
+        try await store.saveNotes(standard, for: record.id)
+        try await store.saveNotes(short, for: record.id)
+        try await store.saveNotes(mine, for: record.id)
+        let reports = try await SQLiteMeetingStore(fileURL: database.fileURL).reports(of: record.id)
+        #expect(reports.count == 3 && reports.contains(standard) && reports.contains(short) && reports.contains(mine))
+        #expect(try await store.load(record.id)?.notes == mine)
+        #expect(try await store.search("orage").map(\.id) == [record.id])
+        #expect(try await store.search("longuement").isEmpty)
+    }
+
     @Test func userNotesNeverRecreateADeletedMeeting() async throws {
         let record = Meetings.record("Point")
         let database = try TemporaryDatabase()

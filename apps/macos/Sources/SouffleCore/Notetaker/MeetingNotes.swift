@@ -3,7 +3,7 @@ import Foundation
 /// Notes d'une réunion, écrites par Claude à la fin. Forme JSON stable : elle est stockée telle quelle
 /// (`notes_json`) avec son numéro de format (`notes_version`), pour d'autres lecteurs que cette app.
 ///
-/// Format 4 : `suggestions`, des questions à proposer sur cette réunion. Format 3 : `from_note`, le morceau d'une ligne repris d'une note de l'utilisateur. Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
+/// Format 4 : `suggestions`, des questions à proposer sur cette réunion ; `recipe`, `sections` et `order`, un compte rendu à la façon de l'utilisateur. Format 3 : `from_note`, le morceau d'une ligne repris d'une note de l'utilisateur. Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
 /// `done`. Le format 1 (décisions en simples chaînes, ni heure, ni points ouverts, ni case cochée) se lit toujours.
 public struct MeetingNotes: Codable, Equatable, Sendable {
     /// Version du format JSON ci-dessous ; à incrémenter si un champ change de sens.
@@ -17,19 +17,29 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     public var openQuestions: [NotePoint]
     /// Questions courtes, propres à cette réunion, proposées à côté du compte rendu : pas dans son texte.
     public var suggestions: [String]
+    /// Comment il a été écrit.
+    public var recipe: ReportRecipe
+    /// Parties demandées par l'utilisateur, en plus des quatre habituelles.
+    public var sections: [NoteSection]
+    /// L'ordre demandé : des `PartKey`, ou le titre d'une des `sections`. Vide : l'ordre habituel.
+    public var order: [String]
 
     public init(title: String, summary: String, decisions: [NotePoint] = [], actions: [ActionItem] = [],
-                openQuestions: [NotePoint] = [], suggestions: [String] = []) {
+                openQuestions: [NotePoint] = [], suggestions: [String] = [], recipe: ReportRecipe = .standard,
+                sections: [NoteSection] = [], order: [String] = []) {
         self.title = title
         self.summary = summary
         self.decisions = decisions
         self.actions = actions
         self.openQuestions = openQuestions
         self.suggestions = suggestions
+        self.recipe = recipe
+        self.sections = sections
+        self.order = order
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, summary, decisions, actions, suggestions
+        case title, summary, decisions, actions, suggestions, recipe, sections, order
         case openQuestions = "open_questions"
     }
 
@@ -41,17 +51,63 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
         actions = try container.decode([ActionItem].self, forKey: .actions)
         openQuestions = try container.decodeIfPresent([NotePoint].self, forKey: .openQuestions) ?? []
         suggestions = try container.decodeIfPresent([String].self, forKey: .suggestions) ?? []
+        recipe = (try? container.decodeIfPresent(ReportRecipe.self, forKey: .recipe)) ?? .standard
+        sections = try container.decodeIfPresent([NoteSection].self, forKey: .sections) ?? []
+        order = try container.decodeIfPresent([String].self, forKey: .order) ?? []
     }
 
-    /// Les mêmes notes, avec les cases déjà cochées dans `previous` pour les actions dont le texte n'a pas changé :
-    /// « Régénérer » ne défait pas ce qui a été fait.
+    /// Les parties habituelles, telles que `order` les nomme.
+    public enum PartKey: String, CaseIterable, Sendable {
+        case summary, decisions, actions
+        case openQuestions = "open_questions"
+    }
+
+    public enum Part: Equatable, Sendable {
+        case summary(String)
+        case decisions([NotePoint])
+        case actions([ActionItem])
+        case openQuestions([NotePoint])
+        case section(NoteSection)
+    }
+
+    /// Ce qu'il y a à lire, dans l'ordre demandé. Une partie écrite que `order` a oubliée vient à la fin : rien ne se perd.
+    public var parts: [Part] {
+        let known = PartKey.allCases.map(\.rawValue) + sections.map(\.title)
+        var keys: [String] = []
+        for key in order.filter(known.contains) + known where !keys.contains(key) { keys.append(key) }
+        return keys.compactMap(part)
+    }
+
+    private func part(_ key: String) -> Part? {
+        switch PartKey(rawValue: key) {
+        case .summary: summary.isEmpty ? nil : .summary(summary)
+        case .decisions: decisions.isEmpty ? nil : .decisions(decisions)
+        case .actions: actions.isEmpty ? nil : .actions(actions)
+        case .openQuestions: openQuestions.isEmpty ? nil : .openQuestions(openQuestions)
+        case nil: sections.first { $0.title == key && !$0.points.isEmpty }.map(Part.section)
+        }
+    }
+
+    /// Les mêmes notes, avec les cases de `previous` pour les actions dont le texte n'a pas changé : réécrire le compte
+    /// rendu, ou en montrer un autre, ne défait pas ce qui a été coché ou décoché.
     public func keepingDone(from previous: MeetingNotes?) -> MeetingNotes {
-        let done = Set((previous?.actions ?? []).filter(\.done).map { MeetingSearch.normalized($0.text) })
+        let done = Dictionary((previous?.actions ?? []).map { (MeetingSearch.normalized($0.text), $0.done) }, uniquingKeysWith: { $0 || $1 })
         var notes = self
-        for index in notes.actions.indices where done.contains(MeetingSearch.normalized(notes.actions[index].text)) {
-            notes.actions[index].done = true
+        for index in notes.actions.indices {
+            notes.actions[index].done = done[MeetingSearch.normalized(notes.actions[index].text)] ?? notes.actions[index].done
         }
         return notes
+    }
+}
+
+/// Une partie que l'utilisateur a demandée (« Risques »), et ses lignes.
+public struct NoteSection: Codable, Equatable, Sendable {
+    public var title: String
+    public var points: [NotePoint]
+
+    public init(title: String, points: [NotePoint]) {
+        self.title = title
+        self.points = points
     }
 }
 

@@ -32,7 +32,7 @@ struct MeetingNotesTests {
     }
 
     @Test func schemaIsValidJSONRequiringEveryField() throws {
-        let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
+        let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON(for: .standard).utf8)) as? [String: Any])
         #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions", "suggestions"])
         let properties = try #require(schema["properties"] as? [String: [String: Any]])
         for list in ["decisions", "actions", "open_questions"] {
@@ -101,13 +101,13 @@ struct MeetingNotesTests {
         #expect(notes.actions == [ActionItem(text: "A", atMs: 9_000, done: true)])
     }
 
-    @Test func format3RoundTripsWithItsKeys() throws {
+    @Test func theFormatRoundTripsWithItsKeys() throws {
         let notes = MeetingNotes(title: "T", summary: "S", decisions: [NotePoint(text: "D", atMs: 4_000, fromNote: "D")],
                                  actions: [ActionItem(text: "A", atMs: 9_000, fromNote: "A", done: true)], openQuestions: ["Q"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(notes), as: UTF8.self)
-        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"from_note":"A","text":"A"}],"decisions":[{"at_ms":4000,"from_note":"D","text":"D"}],"open_questions":[{"text":"Q"}],"suggestions":[],"summary":"S","title":"T"}"#)
+        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"from_note":"A","text":"A"}],"decisions":[{"at_ms":4000,"from_note":"D","text":"D"}],"open_questions":[{"text":"Q"}],"order":[],"recipe":{"instructions":"","style":"standard"},"sections":[],"suggestions":[],"summary":"S","title":"T"}"#)
         #expect(try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8)) == notes)
     }
 
@@ -141,8 +141,11 @@ struct MeetingNotesTests {
         #expect(notes == MeetingNotes(title: "", summary: "Point rapide."))
     }
 
-    @Test func rejectsAnswersWithoutSummaryOrNotJSON() {
-        #expect(throws: MeetingNotesParser.ParseError.missingSummary) { try MeetingNotesParser.parse(#"{"title":"x","summary":"  "}"#) }
+    @Test func rejectsAnswersWithNothingToReadOrNotJSON() {
+        #expect(throws: MeetingNotesParser.ParseError.empty) { try MeetingNotesParser.parse(#"{"title":"x","summary":"  "}"#) }
+        #expect(throws: MeetingNotesParser.ParseError.empty) {
+            try MeetingNotesParser.parse(#"{"title":"x","summary":"","sections":[{"title":"Risques","points":[]}],"order":["Risques"]}"#)
+        }
         #expect(throws: MeetingNotesParser.ParseError.notJSON) { try MeetingNotesParser.parse("Voici les notes : …") }
         #expect(throws: MeetingNotesParser.ParseError.notJSON) { try MeetingNotesParser.parse("[1, 2]") }
     }
@@ -162,8 +165,9 @@ struct MeetingNotesSchemaTests {
     private static let forbidden: Set<String> = ["minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "minLength",
                                                  "maxLength", "minItems", "maxItems", "uniqueItems", "contains", "$ref"]
 
-    @Test func everyObjectIsClosedAndRequiresAllItsProperties() throws {
-        let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
+    @Test(arguments: ReportStyle.allCases)
+    func everyObjectIsClosedAndRequiresAllItsProperties(style: ReportStyle) throws {
+        let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON(for: style).utf8)) as? [String: Any])
         var objects = 0
         func visit(_ node: Any, path: String) {
             if let list = node as? [Any] { list.forEach { visit($0, path: path) } }
@@ -178,7 +182,7 @@ struct MeetingNotesSchemaTests {
             for (key, value) in node { visit(value, path: "\(path).\(key)") }
         }
         visit(schema, path: "$")
-        // La racine, une décision, une action, un point ouvert.
-        #expect(objects == 4)
+        // La racine, une décision, une action, un point ouvert ; à la façon de l'utilisateur, une partie et sa ligne.
+        #expect(objects == (style == .custom ? 6 : 4))
     }
 }

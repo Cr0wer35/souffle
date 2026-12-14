@@ -11,16 +11,7 @@ public enum MeetingMarkdown {
     public static func render(_ record: MeetingRecord, part: Part, timeZone: TimeZone = .current) -> String {
         var lines = ["# \(record.title)", "", date(record.startedAt, timeZone: timeZone)]
         if part == .report, let notes = record.notes {
-            lines += ["", "## Résumé", "", notes.summary]
-            if !notes.decisions.isEmpty {
-                lines += ["", "## Décisions", ""] + notes.decisions.map { "- \($0.text)" }
-            }
-            if !notes.actions.isEmpty {
-                lines += ["", "## Actions", ""] + notes.actions.map(actionLine)
-            }
-            if !notes.openQuestions.isEmpty {
-                lines += ["", "## Points restés ouverts", ""] + notes.openQuestions.map { "- \($0.text)" }
-            }
+            lines += report(notes)
         }
         if part == .transcript, !record.segments.isEmpty {
             // Espace insécable avant les deux-points : typographie française.
@@ -29,6 +20,23 @@ public enum MeetingMarkdown {
             }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Un compte rendu court est une seule liste, sans titres, comme à l'écran.
+    private static func report(_ notes: MeetingNotes) -> [String] {
+        let flat = notes.recipe.style == .short
+        var lines = flat ? [""] : []
+        for part in notes.parts {
+            let (title, content) = switch part {
+            case .summary(let text): ("Résumé", [text])
+            case .decisions(let points): ("Décisions", points.map { "- \($0.text)" })
+            case .actions(let actions): ("Actions", actions.map(actionLine))
+            case .openQuestions(let points): ("Points restés ouverts", points.map { "- \($0.text)" })
+            case .section(let section): (section.title, section.points.map { "- \($0.text)" })
+            }
+            lines += (flat ? [] : ["", "## \(title)", ""]) + content
+        }
+        return lines
     }
 
     private static func actionLine(_ action: ActionItem) -> String {

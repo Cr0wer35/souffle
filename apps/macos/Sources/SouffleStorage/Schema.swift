@@ -162,6 +162,8 @@ enum Schema {
         """
 
     /// Les questions posées sur une réunion et leurs réponses. `is_cut` : la réponse s'est arrêtée avant sa fin.
+    /// `meeting_reports` : chaque compte rendu écrit, un par style et consignes ; celui qu'on montre y est aussi, en plus de
+    /// `meetings.notes_json`.
     private static let version6 = """
         CREATE TABLE meeting_questions (
             id TEXT PRIMARY KEY NOT NULL,
@@ -173,5 +175,16 @@ enum Schema {
             updated_at_ms INTEGER NOT NULL
         );
         CREATE INDEX meeting_questions_meeting ON meeting_questions (meeting_id);
+        CREATE TABLE meeting_reports (
+            meeting_id TEXT NOT NULL,
+            style TEXT NOT NULL,
+            instructions TEXT NOT NULL,
+            notes_json TEXT NOT NULL,
+            notes_version INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, style, instructions)
+        );
+        INSERT INTO meeting_reports (meeting_id, style, instructions, notes_json, notes_version, updated_at_ms)
+            SELECT id, 'standard', '', notes_json, COALESCE(notes_version, 1), updated_at_ms FROM meetings WHERE notes_json IS NOT NULL;
         """
 }

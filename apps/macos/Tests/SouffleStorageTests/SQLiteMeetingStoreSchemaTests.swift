@@ -16,7 +16,8 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try userVersion(connection) == Schema.migrations.count)
         let tables = try connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
         for table in ["meetings", "segments", "gaps", "deleted_meetings", "segments_fts", "notes_fts",
-                      "dictations", "deleted_dictations", "dictations_fts", "speaker_names", "meeting_questions"] {
+                      "dictations", "deleted_dictations", "dictations_fts", "speaker_names", "meeting_questions",
+                      "meeting_reports"] {
             #expect(tables.contains(table), "\(table) missing")
         }
         #expect(try connection.rows("PRAGMA journal_mode") { $0.text(0) } == ["wal"])
@@ -203,7 +204,8 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
     }
 
-    /// Un fichier v5, tel que Mathis l'a : la v6 ajoute les questions, sans aucune, et ne touche à rien d'autre.
+    /// Un fichier v5, tel que Mathis l'a : la v6 ajoute les questions, sans aucune, garde le compte rendu écrit
+    /// comme premier de ses versions, et ne touche à rien d'autre.
     @Test func version6AddsQuestionsAndKeepsEveryRow() async throws {
         let database = try TemporaryDatabase()
         let id = UUID(), key = id.uuidString.lowercased()
@@ -229,6 +231,7 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(loaded.segments.map(\.text) == ["Bonjour"])
         #expect(try await store.search("point").map(\.id) == [id])
         #expect(try await store.questions(of: id).isEmpty)
+        #expect(try await store.reports(of: id) == [try #require(loaded.notes)])
         #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 6)
     }
 

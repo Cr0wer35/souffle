@@ -4,27 +4,41 @@ import Foundation
 public enum MeetingNotesParser {
     public enum ParseError: Error, Equatable {
         case notJSON
-        case missingSummary
+        /// Rien à lire : ni résumé, ni aucune liste.
+        case empty
     }
 
     /// Les questions proposées : deux au plus, assez courtes pour tenir dans un bouton.
     private static let suggestionCount = 2
     private static let longestSuggestion = 44
 
-    /// Exige un objet JSON avec un résumé non vide ; les listes absentes deviennent vides, les éléments vides
+    /// Exige un objet JSON où il y a quelque chose à lire ; les parties absentes deviennent vides, les éléments vides
     /// sont écartés, les clés inconnues ignorées. `userNotes` : les notes envoyées avec la demande ; sans elles, aucune
     /// ligne ne peut en venir.
-    public static func parse(_ text: String, userNotes: String = "") throws -> MeetingNotes {
+    public static func parse(_ text: String, userNotes: String = "", recipe: ReportRecipe = .standard) throws -> MeetingNotes {
         guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
             throw ParseError.notJSON
         }
-        guard let summary = cleaned(object["summary"]) else { throw ParseError.missingSummary }
         let hasNotes = cleaned(userNotes) != nil
         let decisions = (object["decisions"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
         let actions = (object["actions"] as? [Any] ?? []).compactMap { action($0, hasNotes: hasNotes) }
         let openQuestions = (object["open_questions"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
-        return MeetingNotes(title: cleaned(object["title"]) ?? "", summary: summary, decisions: decisions, actions: actions,
-                            openQuestions: openQuestions, suggestions: suggestions(object["suggestions"]))
+        let notes = MeetingNotes(title: cleaned(object["title"]) ?? "", summary: cleaned(object["summary"]) ?? "",
+                                 decisions: decisions, actions: actions, openQuestions: openQuestions,
+                                 suggestions: suggestions(object["suggestions"]), recipe: recipe,
+                                 sections: sections(object["sections"], hasNotes: hasNotes),
+                                 order: (object["order"] as? [Any] ?? []).compactMap(cleaned))
+        guard !notes.parts.isEmpty else { throw ParseError.empty }
+        return notes
+    }
+
+    /// Une partie sans titre ou sans ligne n'en est pas une.
+    private static func sections(_ value: Any?, hasNotes: Bool) -> [NoteSection] {
+        (value as? [Any] ?? []).compactMap { value in
+            guard let item = value as? [String: Any], let title = cleaned(item["title"]) else { return nil }
+            let points = (item["points"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
+            return points.isEmpty ? nil : NoteSection(title: title, points: points)
+        }
     }
 
     private static func suggestions(_ value: Any?) -> [String] {
