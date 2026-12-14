@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import foundations
+import site_heroes
 from app_boards import App
 from boards import Board, Pictures
 from fonts import Fonts
@@ -21,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[3]
 PAGE = "souffle"
 GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
 COLUMNS = 3
-MADE_HERE = re.compile(r"^(Main|\d\d-.*)\.dc\.html$")
+MADE_HERE = re.compile(r"^(Main|Site-.*|\d\d-.*)\.dc\.html$")
 
 
 def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
@@ -41,6 +42,7 @@ def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
+        ("15 · À construire : le site, trois ouvertures", site_heroes.heroes()),
     ]
 
 
@@ -119,7 +121,7 @@ def main(render: Path, current: Path, out: Path) -> None:
     for board in made:
         (project / board.file).write_text(fonts.inside(board, with_pictures(board, pictures)))
     (project / "canvas.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
-    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"]+)"', b.markup)}
+    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"#]+)"', b.markup)}
     missing = links - set(merged["boards"])
     if missing:
         raise SystemExit(f"links to boards that do not exist: {sorted(missing)}")
