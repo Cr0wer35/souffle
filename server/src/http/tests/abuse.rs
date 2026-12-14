@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::io::AsyncWriteExt;
 
-use super::{Api, count, session_body, sql, token_request};
+use super::{Api, count, session_body, sql, token_request, until};
 
 fn opus(stream: bool) -> Value {
     json!({
@@ -53,7 +53,7 @@ async fn an_app_that_reports_nothing_still_runs_out_of_meeting_tokens(pool: PgPo
 async fn an_app_that_hangs_up_before_the_answer_is_still_counted(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
-    api.upstream.answer_after(Duration::from_millis(300));
+    api.upstream.answer_after(Duration::from_secs(2));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let router = api.router.clone();
@@ -65,17 +65,19 @@ async fn an_app_that_hangs_up_before_the_answer_is_still_counted(pool: PgPool) {
          content-type: application/json\r\ncontent-length: {}\r\n\r\n",
         body.len()
     );
-    for _ in 0..5 {
+    let refused = "SELECT count(*) FROM usage_events WHERE status = 'rate_limited'";
+    for number in 1..=5 {
         let mut connection = tokio::net::TcpStream::connect(address).await.unwrap();
         connection.write_all((head.clone() + &body).as_bytes()).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(60)).await;
+        until("the call is in, or refused", async || {
+            api.upstream.received().len() as i64 + count(&pool, refused).await == number
+        })
+        .await;
     }
-    tokio::time::sleep(Duration::from_millis(800)).await;
 
-    let reached = api.upstream.received().len() as i64;
-    assert_eq!(reached, 2, "a call left behind keeps its slot");
-    let counted = count(&pool, "SELECT count(*) FROM usage_events WHERE output_tokens > 0").await;
-    assert_eq!(counted, reached);
+    assert_eq!(api.upstream.received().len(), 2, "a call left behind keeps its slot");
+    let counted = "SELECT count(*) FROM usage_events WHERE output_tokens > 0";
+    until("both are counted", async || count(&pool, counted).await == 2).await;
 }
 
 #[sqlx::test]
@@ -86,7 +88,10 @@ async fn an_answer_cut_on_the_way_counts_all_it_could_have_written(pool: PgPool)
 
     api.call_ignoring_the_body(Method::POST, "/v1/messages", &session, opus(true))
         .await;
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    until("a row", async || {
+        count(&pool, "SELECT count(*) FROM usage_events").await == 1
+    })
+    .await;
 
     assert_eq!(
         count(&pool, "SELECT max(output_tokens)::bigint FROM usage_events").await,

@@ -7,7 +7,7 @@ use axum::http::{Method, StatusCode};
 use serde_json::json;
 use sqlx::PgPool;
 
-use super::{Api, Setup, sql, test_allowances, test_caps, token_request};
+use super::{Api, Setup, count, sql, test_allowances, test_caps, token_request, until};
 use crate::auth::limits::SignInCaps;
 use crate::usage::access::Allowances;
 
@@ -37,12 +37,19 @@ async fn ask(api: &Api, session: &str, purpose: &str) -> super::Answer {
     answer
 }
 
-/// The alerts sent so far, once the one being sent has had time to go.
-async fn alerts(api: &Api) -> Vec<String> {
-    tokio::time::sleep(Duration::from_millis(150)).await;
+fn alerts(api: &Api) -> Vec<String> {
     let sent = api.mailer.sent.lock().unwrap();
     let alerts = sent.iter().filter(|email| !email.text.contains("token="));
     alerts.map(|email| format!("{} {}", email.to, email.subject)).collect()
+}
+
+/// The first alert, then the time for a second one to show up if there were one.
+async fn only_alert(api: &Api) -> String {
+    until("an alert", async || !alerts(api).is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let alerts = alerts(api);
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    alerts[0].clone()
 }
 
 #[sqlx::test]
@@ -67,8 +74,8 @@ async fn accounts_that_lie_about_their_seconds_still_spend_it_together(pool: PgP
     assert_eq!(text.body["code"], "free_budget_reached");
     assert_eq!(api.upstream.received().len(), 3);
     assert_eq!(
-        alerts(&api).await,
-        ["mathis@example.fr Souffle\u{a0}: budget gratuit du jour atteint"]
+        only_alert(&api).await,
+        "mathis@example.fr Souffle\u{a0}: budget gratuit du jour atteint"
     );
 }
 
@@ -94,10 +101,13 @@ async fn an_alert_that_could_not_leave_goes_with_the_next_refusal(pool: PgPool) 
 
     api.mailer.down.store(true, Ordering::Relaxed);
     ask(&api, &session, "dictation").await;
-    assert!(alerts(&api).await.is_empty());
+    until("a refused alert, forgotten", async || {
+        api.mailer.refused.load(Ordering::Relaxed) == 1 && count(&pool, "SELECT count(*) FROM alerts").await == 0
+    })
+    .await;
     api.mailer.down.store(false, Ordering::Relaxed);
     ask(&api, &session, "dictation").await;
-    assert_eq!(alerts(&api).await.len(), 1);
+    only_alert(&api).await;
 }
 
 #[sqlx::test]
@@ -117,5 +127,5 @@ async fn the_admins_hear_that_no_sign_in_e_mail_is_left(pool: PgPool) {
         assert_eq!(api.request_link(address).await.body["code"], "rate_limited");
     }
 
-    assert_eq!(alerts(&api).await.len(), 1);
+    only_alert(&api).await;
 }

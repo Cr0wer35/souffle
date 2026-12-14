@@ -159,10 +159,10 @@ async fn impatient(pool: &PgPool, answer_ms: u64, silence_ms: u64) -> Api {
 
 #[sqlx::test]
 async fn an_answer_that_keeps_coming_is_never_cut_for_its_length(pool: PgPool) {
-    let api = impatient(&pool, 150, 1000).await;
+    let api = impatient(&pool, 1000, 5000).await;
     let session = api.sign_in("camille@example.fr").await;
-    // Sept événements : 350 ms en tout, plus que les 150 ms données au premier.
-    api.upstream.answer_after(Duration::from_millis(50));
+    // Sept événements : 1,75 s en tout, plus que la seconde donnée au premier.
+    api.upstream.answer_after(Duration::from_millis(250));
 
     let received = ask(&api, &session).await.into_body().collect().await;
 

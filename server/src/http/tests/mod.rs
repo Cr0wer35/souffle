@@ -14,7 +14,7 @@ mod transcription;
 mod upstream;
 
 use std::net::SocketAddr;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -53,12 +53,15 @@ const ADMINS: &str = "Mathis@Example.FR, ";
 struct RecordingMailer {
     sent: Mutex<Vec<Email>>,
     down: AtomicBool,
+    /// Sent while down.
+    refused: AtomicUsize,
 }
 
 #[async_trait]
 impl Mailer for RecordingMailer {
     async fn send(&self, email: &Email) -> Result<(), MailError> {
         if self.down.load(Ordering::Relaxed) {
+            self.refused.fetch_add(1, Ordering::Relaxed);
             return Err(MailError::Unreachable);
         }
         self.sent.lock().unwrap().push(email.clone());
@@ -239,6 +242,17 @@ impl Api {
 
 async fn sql(pool: &PgPool, statement: &'static str) {
     sqlx::query(statement).execute(pool).await.unwrap();
+}
+
+/// For what the server does after it answered.
+async fn until(what: &str, mut is_done: impl AsyncFnMut() -> bool) {
+    for _ in 0..500 {
+        if is_done().await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("not in five seconds: {what}");
 }
 
 async fn usage_rows(pool: &PgPool) -> Vec<Value> {
