@@ -20,6 +20,21 @@ struct FeedbackTests {
         #expect(Feedback(kind: .idea, message: message, appVersion: "1", osVersion: "1").canBeSent == fits)
     }
 
+    @Test("A wrong dictation carries its texts, and no empty one")
+    func dictation() throws {
+        func json(_ feedback: Feedback) throws -> [String: String]? {
+            try JSONSerialization.jsonObject(with: SouffleAPIRequest.encode(feedback)) as? [String: String]
+        }
+        let full = Feedback(heard: "chez Maëlle", written: "Chez ma elle.", expected: " Chez Maëlle. ", appVersion: "0.3.0", osVersion: "27.0")
+        #expect(try json(full) == ["kind": "dictation", "heard": "chez Maëlle", "written": "Chez ma elle.", "expected": "Chez Maëlle.",
+                                   "app_version": "0.3.0", "os_version": "27.0"])
+        let old = Feedback(heard: nil, written: "Chez ma elle.", expected: " ", appVersion: "0.3.0", osVersion: "27.0")
+        #expect(try json(old) == ["kind": "dictation", "written": "Chez ma elle.", "app_version": "0.3.0", "os_version": "27.0"])
+        #expect(old.canBeSent)
+        let long = Feedback(heard: String(repeating: "a", count: 20_001), written: "a", expected: "", appVersion: "1", osVersion: "1")
+        #expect(!long.canBeSent)
+    }
+
     @Test("The prepared e-mail keeps every character of the message")
     func mail() throws {
         let message = "Mots & raccourcis = 100 % + « ça » ?\nEt #2"

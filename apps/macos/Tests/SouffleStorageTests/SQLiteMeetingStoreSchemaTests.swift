@@ -61,6 +61,18 @@ struct SQLiteMeetingStoreSchemaTests {
         }
     }
 
+    @Test func dictationsWrittenBeforeHeardExistedAreKept() throws {
+        let database = try TemporaryDatabase()
+        let connection = try SQLiteConnection(fileURL: database.fileURL)
+        for sql in Schema.migrations.prefix(6) { try connection.execute(sql) }
+        try connection.execute("PRAGMA user_version = 6")
+        try connection.run("INSERT INTO dictations (id, created_at_ms, words, text, updated_at_ms) VALUES (?, 1, 2, ?, 1)",
+                           ["6f9619ff-8b86-d011-b42d-00c04fc964ff", "Bonjour Claire"])
+        try Schema.prepare(connection)
+        let kept = try connection.rows("SELECT text, heard FROM dictations") { [$0.text(0), $0.optionalText(1)] }
+        #expect(kept == [["Bonjour Claire", nil]])
+    }
+
     @Test func fileFromANewerVersionIsLeftUntouched() throws {
         let database = try TemporaryDatabase()
         let connection = try SQLiteConnection(fileURL: database.fileURL)
@@ -232,7 +244,7 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try await store.search("point").map(\.id) == [id])
         #expect(try await store.questions(of: id).isEmpty)
         #expect(try await store.reports(of: id) == [try #require(loaded.notes)])
-        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 6)
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
     }
 
     private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {

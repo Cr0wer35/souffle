@@ -19,6 +19,15 @@ extension ScreenRenderer {
         try render("failed")
         home.feedback.showForRendering(.sent)
         try render("sent")
+        let wrong = DictationRecord(date: Date(), appName: "Messages", words: 7, latencyMs: nil,
+                                    text: "On se voit chez ma elle à 14\u{00A0}h.", heard: "on se voit chez Maëlle à quatorze heures")
+        home.feedback.showForRendering(.writing, dictation: wrong)
+        try render("dictation")
+        let long = DictationRecord(date: Date(), appName: "Notes", words: 200, latencyMs: nil,
+                                   text: String(repeating: "Penser à relancer Claire pour la maquette. ", count: 14),
+                                   heard: String(repeating: "penser à relancer Claire pour la maquette ", count: 14))
+        home.feedback.showForRendering(.writing, dictation: long)
+        try render("dictation-long")
         home.account.showForRendering(.signedOut)
         home.feedback.showForRendering(.writing, message: text)
         try render("by-mail")

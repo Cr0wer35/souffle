@@ -9,13 +9,18 @@ brackets is to be decided or filled. Each sentence describes what the code does:
 
 **Ce que garde notre serveur.** Votre adresse e-mail, le nom de votre Mac, la version de l’app, la date de fin de votre
 essai et, pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes,
-le temps de réponse et leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions.
+le temps de réponse et leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions, sauf une dictée que vous signalez vous-même.
 
 **Ce que nous regardons.** Dans un outil interne, nous voyons votre adresse, l’état de votre compte, la date de votre
 dernier usage, le nombre de vos dictées et leur coût sur 30 jours. Donc quand et combien, jamais quoi.
 
 **Quand vous nous donnez votre avis.** Le message que vous écrivez, son type, les versions de Souffle et de macOS et votre
 adresse, pour pouvoir vous répondre. Rien d’autre n’est joint. Il est effacé au bout de 12 mois, ou avec votre compte.
+
+**Quand vous signalez une dictée fausse.** C’est la seule fois où un texte dicté est gardé sur notre serveur, et vous le voyez
+avant de l’envoyer : ce que vous avez dit, ce que Souffle a écrit et, si vous le précisez, ce qu’il fallait écrire. Ces textes
+sont effacés dès que nous avons traité votre signalement, au plus tard au bout de 30 jours ; nos sauvegardes les oublient
+14 jours après.
 
 **Ce qui passe sans être gardé.** L’audio va directement de votre Mac à ElevenLabs, qui le transcrit. Les textes à mettre
 en forme passent par notre serveur vers Anthropic, sans y être enregistrés. Brevo envoie nos e-mails de connexion. Votre

@@ -1,12 +1,13 @@
 import SouffleCore
 import SwiftUI
 
-/// Une dictée : l'heure, le texte entier (sélectionnable), l'app ; « Copier » apparaît au survol.
+/// Une dictée : l'heure, le texte entier (sélectionnable), l'app ; « Copier » et « Cette dictée est fausse » apparaissent au survol.
 struct HistoryRow: View {
     let record: DictationRecord
     let hovered: Bool
     /// Ouverte depuis la recherche : fond citron le temps de la repérer.
     var revealed = false
+    let onReport: () -> Void
     let onHover: (Bool) -> Void
 
     var body: some View {
@@ -23,7 +24,16 @@ struct HistoryRow: View {
                 Tag(text: record.appName ?? "App inconnue")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            CopyTextButton(text: record.text ?? "").opacity(hovered && record.text != nil ? 1 : 0)
+            HStack(spacing: 2) {
+                Button(action: onReport) {
+                    LineIconView(icon: .exclamation).foregroundStyle(Theme.secondaryText)
+                        .frame(width: 28, height: 28).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).help("Cette dictée est fausse").accessibilityLabel("Signaler que cette dictée est fausse")
+                CopyTextButton(text: record.text ?? "")
+            }
+            .opacity(hovered && record.text != nil ? 1 : 0)
+            .disabled(record.text == nil)
         }
         .padding(.horizontal, RowDivider.inset).padding(.vertical, 16)
         .background(revealed ? Theme.lime50 : Color.clear)

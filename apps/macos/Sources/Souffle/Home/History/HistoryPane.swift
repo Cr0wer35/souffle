@@ -50,7 +50,8 @@ struct HistoryPane: View {
             RowGroup {
                 ForEach(day.records) { record in
                     HistoryRow(record: record, hovered: model.historyBrowser.hovered == record.id,
-                               revealed: model.historyBrowser.revealed == record.id) { inside in
+                               revealed: model.historyBrowser.revealed == record.id,
+                               onReport: { model.feedback.report(record) }) { inside in
                         model.historyBrowser.hovered = inside ? record.id : nil
                     }
                     .id(record.id)

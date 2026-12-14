@@ -176,7 +176,7 @@ struct PrivacyContent: View {
             }
         )
         return SettingRow(title: "Garder aussi le texte",
-                          detail: "Pour relire et recopier vos dictées dans l’Historique.") {
+                          detail: "Ce que vous avez dit et ce que Souffle a écrit, pour relire, recopier ou signaler une erreur.") {
             Toggle("Garder aussi le texte", isOn: binding).toggleStyle(.souffle)
                 .disabled(!history.isEnabled)
         }

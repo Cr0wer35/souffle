@@ -5,10 +5,10 @@ import SouffleCore
 
 /// Dictées de test, à la seconde près : le format (millisecondes) et l'ancien JSON les gardent exactement.
 enum Dictations {
-    static func record(_ index: Int, text: String? = nil, app: String? = "Notes") -> DictationRecord {
+    static func record(_ index: Int, text: String? = nil, heard: String? = nil, app: String? = "Notes") -> DictationRecord {
         DictationRecord(date: Date(timeIntervalSince1970: 1_765_000_000 + Double(index) * 60), appName: app,
                         words: index % 40 + 1, latencyMs: index % 3 == 0 ? nil : 400 + index, speakingMs: 2_000 + index,
-                        text: text)
+                        text: text, heard: heard)
     }
 
     /// L'ancien `history.json`, écrit comme l'écrivait `HistoryStore` (encodeur par défaut).
@@ -187,11 +187,11 @@ struct SQLiteDictationStoreImportTests {
 /// Marqueurs en minuscules ASCII, d'une initiale que rien d'autre n'utilise (voir les tests des réunions).
 @Suite("SQLiteDictationStore erasing")
 struct SQLiteDictationStoreErasingTests {
-    private static let markers = ["kxdictationmark", "jxlongmark"]
+    private static let markers = ["kxdictationmark", "jxlongmark", "wxheardmark"]
 
     /// Une dictée courte et une assez longue pour déborder sur plusieurs pages.
     private static let secrets = [
-        Dictations.record(1, text: "Code d’accès kxdictationmark"),
+        Dictations.record(1, text: "Code d’accès kxdictationmark", heard: "code d’accès wxheardmark"),
         Dictations.record(2, text: String(repeating: "bla ", count: 3_000) + "jxlongmark"),
     ]
 

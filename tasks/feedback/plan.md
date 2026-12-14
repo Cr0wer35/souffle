@@ -113,11 +113,11 @@ the server).
 ### Phase 5: « Cette dictée est fausse »
 Services: server, macos
 Sensitive: yes
-Interfaces: `POST /v1/feedback` gains `kind: dictation` with `heard`, `written`, `expected`
-- [ ] From a line of the history, both texts shown before « Envoyer »
-- [ ] Erased when settled, after 30 days at most; the notice says so
+Interfaces: `POST /v1/feedback` gains `kind: dictation` with `heard`, `written`, `expected`; the Mac's history keeps `heard` beside the text (`souffle.db` version 7), erased with it
+- [x] From a line of the history, both texts shown before « Envoyer »
+- [x] Erased when settled, after 30 days at most; the notice says so
 Verification: `cargo test`: settled → the texts are gone from the row; 31 days later → gone too; from the app, the report is
-readable in « Retours ».
+readable in « Retours » (the last step waits for the server).
 
 ## Out of scope
 - Answering inside Souffle, public votes on ideas, screenshots attached: later, if people ask.

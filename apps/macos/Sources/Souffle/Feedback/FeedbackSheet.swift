@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// « Dites-nous tout. », par-dessus la fenêtre principale.
+/// « Dites-nous tout. », ou « Cette dictée est fausse ? », par-dessus la fenêtre principale.
 struct FeedbackSheet: View {
     @Bindable var model: FeedbackModel
 
@@ -24,21 +24,23 @@ struct FeedbackSheet: View {
     private var form: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Dites-nous tout.").headline(27)
+                Text(model.dictation == nil ? "Dites-nous tout." : "Cette dictée est fausse\u{00A0}?").headline(27)
                 Spacer()
                 Button(action: model.close) { LineIconView(icon: .close, size: 18).frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundStyle(Theme.secondaryText)
                     .keyboardShortcut(.cancelAction).accessibilityLabel("Fermer")
             }
-            HStack(spacing: 8) {
-                ForEach(Feedback.Kind.allCases, id: \.self) { kind in
-                    KindTile(kind: kind, selected: model.kind == kind) { model.kind = kind }
+            if let dictation = model.dictation {
+                HeardAndWritten(record: dictation)
+                editor($model.expected, placeholder: Feedback.Kind.dictation.placeholder, height: 92)
+            } else {
+                HStack(spacing: 8) {
+                    ForEach(Feedback.Kind.offered, id: \.self) { kind in
+                        KindTile(kind: kind, selected: model.kind == kind) { model.kind = kind }
+                    }
                 }
+                editor($model.message, placeholder: model.kind.placeholder, height: 132)
             }
-            NotesEditor(text: $model.message, placeholder: model.kind.placeholder, takesFocus: true, onEscape: model.close)
-                .padding(.horizontal, 16).padding(.vertical, 14)
-                .frame(height: 132)
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
             if let problem {
                 Text(problem).font(AppFont.font(13)).foregroundStyle(StatusColors.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -56,12 +58,24 @@ struct FeedbackSheet: View {
         }
     }
 
+    private func editor(_ text: Binding<String>, placeholder: String, height: CGFloat) -> some View {
+        NotesEditor(text: text, placeholder: placeholder, takesFocus: true, onEscape: model.close)
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .frame(height: height)
+            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
+    }
+
     private var problem: String? {
         model.isTooLong ? "C’est un peu long\u{00A0}: 2\u{202F}000\u{00A0}caractères au plus." : model.failure
     }
 
     private var whatLeaves: String {
-        model.goesByMail
+        if model.dictation != nil {
+            return model.goesByMail
+                ? "Un e-mail s’ouvre avec ces textes\u{00A0}: à vous de l’envoyer."
+                : "Partent ces textes, votre adresse et vos versions.\nLes textes sont effacés dès que c’est réglé."
+        }
+        return model.goesByMail
             ? "Écrivez, ou maintenez fn et dites-le.\nUn e-mail s’ouvre, déjà rempli\u{00A0}: à vous de l’envoyer."
             : "Écrivez, ou maintenez fn et dites-le.\nPartent aussi\u{00A0}: votre adresse, les versions de Souffle et de macOS."
     }
@@ -113,6 +127,7 @@ private extension Feedback.Kind {
         case .bug: "Ça ne marche pas"
         case .idea: "J’ai une idée"
         case .love: "J’aime bien"
+        case .dictation: "Dictée fausse"
         }
     }
 
@@ -121,6 +136,7 @@ private extension Feedback.Kind {
         case .bug: .exclamation
         case .idea: .pen
         case .love: .check
+        case .dictation: .exclamation
         }
     }
 
@@ -129,6 +145,7 @@ private extension Feedback.Kind {
         case .bug: "Que s’est-il passé, et dans quelle app\u{00A0}?"
         case .idea: "Qu’est-ce qui vous simplifierait la vie\u{00A0}?"
         case .love: "Qu’est-ce qui vous plaît\u{00A0}?"
+        case .dictation: "Qu’est-ce qui aurait dû être écrit\u{00A0}?"
         }
     }
 }

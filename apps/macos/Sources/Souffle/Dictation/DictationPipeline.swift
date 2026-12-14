@@ -48,7 +48,7 @@ struct DictationPipeline {
             // Les Insights comptent les mots dits, pas ceux collés (texte écrit par Claude, snippets).
             let spokenWords = transcript.split(whereSeparator: { $0.isWhitespace }).count
             history.append(DictationRecord(date: Date(), appName: context.appName, words: spokenWords,
-                                           latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text))
+                                           latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text, heard: transcript))
             // Après le collage : le jeu ne retarde jamais le texte.
             progress.record(words: spokenWords, appName: context.appName, style: AppStyle.forApp(bundleID: context.bundleID))
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
