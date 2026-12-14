@@ -38,6 +38,8 @@ struct SuggestionView: View {
     let content: Content
     /// Clic droit sur la carte d'un mot souligné.
     var neverCorrect: () -> Void = {}
+    /// La touche dessinée s'enfonce (la démonstration des Réglages).
+    var isPressed = false
 
     var body: some View {
         Group {
@@ -69,7 +71,7 @@ struct SuggestionView: View {
                 .lineSpacing(3)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Self.gesture(hint, "appliquer")
+            gesture(hint, "appliquer")
         }
     }
 
@@ -79,13 +81,13 @@ struct SuggestionView: View {
                 .font(AppFont.font(14))
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
-            Self.gesture(hint, "corriger")
+            gesture(hint, "corriger")
         }
     }
 
-    private static func gesture(_ hint: AcceptHint, _ verb: String) -> some View {
+    private func gesture(_ hint: AcceptHint, _ verb: String) -> some View {
         HStack(spacing: 6) {
-            Keycap(label: hint.keyLabel)
+            Keycap(label: hint.keyLabel, pressed: isPressed)
             Text(verb)
                 .font(AppFont.font(12, .medium))
                 .foregroundStyle(Theme.secondaryText)

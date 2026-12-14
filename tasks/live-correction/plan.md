@@ -429,6 +429,17 @@ Verification: `make test`; live, with Mathis's grouped checks: 10 minutes in Not
 gives the text back in Notes, Mail and Safari (one undo step); an automatic paste while typing continuously never
 loses or misplaces a character (lead, 2026-12-12, the risk of a paste without a gesture).
 
+### Phase 7: the cards show what each mode does (asked by Mathis, 2026-12-14)
+Services: macos
+Sensitive: no
+Interfaces: none
+« un truc joli, c'est toujours plus parlant que du texte »: each card of Réglages › Correction types the same sentence with
+the same mistake, and plays what its mode does with the app's own underline, suggestion and highlight. The sentence that
+said it stays on hover and for VoiceOver. Still with « Réduire les animations ». The stress probe's menu is a test tool:
+normal builds never had it, and test builds leave it out from now on.
+- [x] `CorrectionDemo` in the three cards; redrawn only when the picture changes.
+Verification: `--render-screens` (`correction-demo`, `settings-correction`); the live view filmed off screen.
+
 ## Out of scope
 - Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are
   drawn in Souffle's own transparent overlay above the field, never inside it.

@@ -30,10 +30,16 @@ struct CorrectionSettings: View {
         let gesture = CorrectionGesture.for(dictationKey: model.dictationKey)
         return HStack(spacing: 10) {
             ForEach(CorrectionMode.offered, id: \.self) { mode in
-                ChoiceCard(title: mode.title, detail: mode.detail(gesture: gesture),
-                           selected: model.correctionRules.defaultMode == mode) {
+                let selected = model.correctionRules.defaultMode == mode
+                ChoiceCard(title: mode.title, selected: selected, spacing: 10) {
                     model.setCorrectionDefaultMode(mode)
+                } example: {
+                    CorrectionDemo(mode: mode, gesture: gesture, acceptsTab: !Preferences.liveCorrectionKeyTapDisabled,
+                                   fieldColor: selected ? .white : Theme.surface)
                 }
+                // Le mode en mots, pour VoiceOver et au survol.
+                .accessibilityLabel("\(mode.title). \(mode.detail(gesture: gesture))")
+                .help(mode.detail(gesture: gesture))
             }
         }
     }
