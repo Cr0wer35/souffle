@@ -1,6 +1,7 @@
 /* What every page shares: the ground, the titles, the rhythm of the sections. The rest lives with each component. */
 @import "./tokens.css";
 @import "./site.css";
+@import "./zoom.css";
 
 :root {
   --display: var(--font-bricolage);
@@ -108,7 +109,7 @@ h4 {
   border-radius: 56px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1000px) {
   .wide {
     display: none !important;
   }

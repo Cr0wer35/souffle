@@ -30,7 +30,7 @@ const POINTS = [
       src={report}
       class="screen"
       widths={[1180, 2360]}
-      sizes="(max-width: 760px) 544px, 1180px"
+      sizes="(max-width: 1000px) 544px, 1180px"
       alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."
     />
     <div class="call">{TALK.map(({ who, said, mine }, i) => <div class:list={["talk", { mine }]} style={`--rank:${i}`}><b>{who}</b>{said}</div>)}</div>
@@ -66,7 +66,7 @@ const POINTS = [
   .ask .question { background: var(--lime-950); color: #fff; border-bottom-right-radius: 8px; animation-delay: -7.4s; }
   .ask .answer { margin-top: 14px; background: #fff; border-bottom-left-radius: 8px; animation-delay: -6s; }
 
-  @media (max-width: 760px) {
+  @media (max-width: 1000px) {
     /* Les bulles, l'écran, puis la question : l'un sous l'autre. */
     .stage { display: flex; flex-direction: column; height: auto; margin-top: 34px; }
     .call { order: 0; position: static; width: auto; gap: 10px; }

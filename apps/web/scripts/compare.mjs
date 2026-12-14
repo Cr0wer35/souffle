@@ -23,6 +23,8 @@ const PAGES = {
   pourquoi: { path: "/pourquoi-souffle", board: "Site-Pourquoi" },
 };
 const SIZES = [{ width: 1440, suffix: "" }, { width: 390, suffix: "-Telephone" }];
+/** Phones, tablets, small laptops, the size drawn: between the two drawings, `styles/zoom.css`. */
+const ALONE = [360, 390, 600, 768, 1024, 1280, 1366, 1440];
 // Two renderings of the same text differ by a hair: a pixel counts from this gap, out of 255, on one channel.
 const VISIBLE = 40;
 
@@ -152,7 +154,7 @@ async function comparePage(chrome, site, name, folder) {
 }
 
 async function checkPage(chrome, site, name) {
-  for (const width of [360, 390, 1440]) {
+  for (const width of ALONE) {
     const page = await chrome.open(site + PAGES[name].path, width);
     await page.run(freeze, MOMENT);
     const out = await page.run(leaving);
@@ -171,7 +173,7 @@ try {
   await mkdir(OUT, { recursive: true });
   console.log(`Page, width, height expected / obtained, share of pixels that differ at ${MOMENT} ms, and where`);
   for (const name of names) await comparePage(chrome, `http://127.0.0.1:${port}`, name, folder);
-  console.log("\nAlone, at three widths");
+  console.log("\nAlone, at every width");
   for (const name of names) await checkPage(chrome, `http://127.0.0.1:${port}`, name);
 } finally {
   await chrome.close();

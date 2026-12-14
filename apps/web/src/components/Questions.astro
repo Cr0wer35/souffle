@@ -42,7 +42,7 @@ const { title, questions, class: className, ...rest } = Astro.props;
   .upright { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.3s var(--out); }
   details[open] .upright { transform: scaleY(0); }
 
-  @media (max-width: 760px) {
+  @media (max-width: 1000px) {
     .questions { grid-template-columns: 1fr; gap: 28px; }
     h2 { font-size: 44px; }
     summary { font-size: 21px; line-height: 1.2; padding: 21px 0; }

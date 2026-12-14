@@ -73,7 +73,7 @@ const cards = phrases.map(({ card: { app, lines, x, y, tilt } }, beat) => {
     99%, 100% { opacity: 0; transform: translate(60px, -10px) rotate(var(--tilt)); }
   }
 
-  @media (max-width: 760px) {
+  @media (max-width: 1000px) {
     /* Les trois messages ont la même place : chacun s'en va avant le suivant. */
     .card { z-index: 1; gap: 13px; padding: 14px 20px 16px 14px; border-radius: 22px; animation-name: card-phone; }
     b { font-size: 13px; }
@@ -90,7 +90,7 @@ const cards = phrases.map(({ card: { app, lines, x, y, tilt } }, beat) => {
   @media (prefers-reduced-motion: reduce) {
     .lost, .later { display: none; }
   }
-  @media (prefers-reduced-motion: reduce) and (max-width: 760px) {
+  @media (prefers-reduced-motion: reduce) and (max-width: 1000px) {
     .card ~ .card { display: none; }
   }
 </style>

@@ -49,6 +49,9 @@ Interfaces: `packages/design/generate.py` also writes `apps/web/src/styles/token
 Verification: `make web` then `scripts/compare.sh`: each page at 1440 and 390 px beside its board, differences reviewed; no
   block changes height while animations play at 360, 390 and 1440 px (the check that caught a jump on 2026-12-14)
 
+Added on 2026-12-14: the boards only exist at 1440 and 390 px, and scrolled sideways on a small laptop. In between, the same
+two drawings are scaled to the window (`styles/zoom.css`), checked at eight widths by `compare.sh`.
+
 ### Phase 2: writing an article is adding one Markdown file
 Services: web
 Sensitive: no

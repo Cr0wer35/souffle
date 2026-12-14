@@ -15,7 +15,7 @@ const Tag = href ? "a" : "span";
   i { display: inline-block; font-style: normal; transition: transform 0.3s var(--out); }
   .more:hover i { transform: translateX(7px); }
 
-  @media (max-width: 760px) {
+  @media (max-width: 1000px) {
     .more { position: relative; margin-top: 18px; font-size: 18px; }
     /* Un doigt a besoin de plus de place que le texte. */
     .more::after { content: ""; position: absolute; inset: -12px -8px; }

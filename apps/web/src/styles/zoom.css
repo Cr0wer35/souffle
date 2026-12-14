@@ -1,0 +1,93 @@
+/* Drawn for 1440 and 390 px. Between the two, the same drawing at the size of the window, rather than a third layout: smaller
+   on a small laptop, the phone's one enlarged on a tablet. One step every 40 px, each leaving room for a scroll bar. */
+:root {
+  --zoom: 1;
+}
+
+.page {
+  zoom: var(--zoom);
+}
+
+@media (max-width: 1439px) {
+  :root {
+    --zoom: 0.96;
+  }
+}
+
+@media (max-width: 1399px) {
+  :root {
+    --zoom: 0.932;
+  }
+}
+
+@media (max-width: 1359px) {
+  :root {
+    --zoom: 0.904;
+  }
+}
+
+@media (max-width: 1319px) {
+  :root {
+    --zoom: 0.877;
+  }
+}
+
+@media (max-width: 1279px) {
+  :root {
+    --zoom: 0.849;
+  }
+}
+
+@media (max-width: 1239px) {
+  :root {
+    --zoom: 0.821;
+  }
+}
+
+@media (max-width: 1199px) {
+  :root {
+    --zoom: 0.793;
+  }
+}
+
+@media (max-width: 1159px) {
+  :root {
+    --zoom: 0.765;
+  }
+}
+
+@media (max-width: 1119px) {
+  :root {
+    --zoom: 0.738;
+  }
+}
+
+@media (max-width: 1079px) {
+  :root {
+    --zoom: 0.71;
+  }
+}
+
+@media (max-width: 1039px) {
+  :root {
+    --zoom: 0.683;
+  }
+}
+
+@media (max-width: 1000px) {
+  :root {
+    --zoom: 1.6;
+  }
+}
+
+@media (max-width: 760px) {
+  :root {
+    --zoom: 1.3;
+  }
+}
+
+@media (max-width: 560px) {
+  :root {
+    --zoom: 1;
+  }
+}
