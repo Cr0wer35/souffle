@@ -58,8 +58,10 @@ Verification: on a clean PC, no SmartScreen warning; version N updates to N+1.
 None needed: nothing shared changes.
 
 ## Open questions
-1. Is there a Windows 11 PC for the tests? A virtual machine on an Apple Mac runs the ARM version: good to write the
-   app, not enough to say it works.
-2. Who buys the signing certificate, and under which name? Same answer as for Stripe.
+1. A real Windows 11 PC for the last check of each phase: bought second-hand, or lent? Until then: Windows 11 ARM in a
+   virtual machine on the Mac (UTM is free, Mathis downloads it himself) to write the app, and GitHub's Windows machines,
+   free for a public repository, to build and test the x64 version. Neither has a real keyboard and microphone.
+2. Who buys the signing certificate, and under which name? The seller of `billing`, to confirm with the certificate's
+   issuer (a sole trader is checked by identity).
 3. Windows before the sovereign models? Recommended: no. The models decide what Souffle says about itself; Windows
    doubles the surface to maintain.

@@ -21,6 +21,7 @@ First reading: Gladia then Mistral Small is the pair to beat. The dictation cost
 person. Meetings cannot be called sovereign with that speaker separation.
 
 ## Decisions
+- The European path is wanted: « conçu en France » and simplicity are what sets Souffle apart (Mathis, 2026-12-14).
 - European or French hosting is never claimed before it is true for every step (AGENTS.md).
 
 ## Phases
