@@ -25,8 +25,8 @@ func load(_ path: String) throws -> [Entry] {
     return entries
 }
 
-/// Même modèle, même effort, sans réflexion, comme `LiveCorrector`.
-func ask(_ entry: Entry) -> String? {
+/// Same model, same effort, no thinking, as `LiveCorrector`, through the `claude` command line.
+func askClaude(_ entry: Entry) -> String? {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["claude", "-p", "--safe-mode", "--setting-sources", "", "--permission-mode", "default",
@@ -95,15 +95,30 @@ let times = Int(CommandLine.arguments[2]) ?? 1
 let jobs = entries.flatMap { Array(repeating: $0, count: times) }
 let lock = NSLock()
 var results = [(Outcome, String)?](repeating: nil, count: jobs.count)
-let queue = OperationQueue()
-queue.maxConcurrentOperationCount = 8
-for (index, entry) in jobs.enumerated() {
-    queue.addOperation {
-        let result = judge(entry, ask(entry))
-        lock.withLock { results[index] = result }
-    }
+/// `BENCH_MODEL`: one of `Provider.all`, called straight at its host, one line after the other so that the times are honest.
+let provider = ProcessInfo.processInfo.environment["BENCH_MODEL"].map { name in
+    Provider.all.first { $0.name == name } ?? { fatalError("unknown model: \(Provider.all.map(\.name).joined(separator: ", "))") }()
 }
-queue.waitUntilAllOperationsAreFinished()
+var answers: [Provider.Answer] = []
+if let provider {
+    for (index, entry) in jobs.enumerated() {
+        let answer = await provider.ask(system: CorrectionPrompt.system(extras), message: message(entry),
+                                        maxTokens: entry.typed.utf16.count / 2 + 256)
+        if let error = answer.error { print("error  \(error)") }
+        answers.append(answer)
+        results[index] = judge(entry, answer.text)
+    }
+} else {
+    let queue = OperationQueue()
+    queue.maxConcurrentOperationCount = 8
+    for (index, entry) in jobs.enumerated() {
+        queue.addOperation {
+            let result = judge(entry, askClaude(entry))
+            lock.withLock { results[index] = result }
+        }
+    }
+    queue.waitUntilAllOperationsAreFinished()
+}
 
 var byKind: [String: [Outcome: Int]] = [:]
 var total: [Outcome: Int] = [:]
@@ -119,3 +134,12 @@ func row(_ name: String, _ counts: [Outcome: Int]) -> String {
 print("\n\(CorrectionPrompt.version), extras \(extras.rawValue), \(jobs.count) answers\n| Kind | " + Outcome.allCases.map(\.rawValue).joined(separator: " | ") + " |\n|---|" + String(repeating: "---|", count: Outcome.allCases.count))
 byKind.sorted { $0.key < $1.key }.forEach { print(row($0.key, $0.value)) }
 print(row("**All**", total))
+if let provider {
+    let times = answers.filter { $0.text != nil }.map(\.ms).sorted()
+    guard !times.isEmpty else { exit(1) }
+    func count(_ outcome: Outcome) -> Int { total[outcome] ?? 0 }
+    print("\n| Model | Right | Missed | Wrong | Unreadable | Half under | 95 % under | $ per 1,000 |\n|---|---|---|---|---|---|---|---|")
+    print("| \(provider.name) | \(count(.right)) of \(jobs.count) | \(count(.missed)) | \(count(.wrong) + count(.noise)) | \(count(.unreadable)) | "
+        + "\(times[times.count / 2]) ms | \(times[min(times.count - 1, times.count * 95 / 100)]) ms | "
+        + String(format: "%.3f |", provider.cost(of: answers) * 1_000 / Double(times.count)))
+}

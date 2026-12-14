@@ -10,3 +10,4 @@ Lines written for this purpose, as people type them in French: nothing here was 
 - Curly or straight apostrophes and the kind of space are not compared: nobody should see an underline for them.
 
 Run: `./scripts/live-correction/bench/run.sh tune` (through the `claude` command line, with the app's model, effort and prompt).
+Other models, with your keys: `./scripts/live-correction/bench/compare.sh` prints one table (right, missed, wrong, time, price).
