@@ -1,4 +1,4 @@
-//! Read-only aggregates over `accounts` and `usage_events`, per Europe/Paris day. Numbers only: no e-mail, no
+//! Read-only aggregates over `accounts`, `usage_events` and `customers`, per Europe/Paris day. Numbers only: no e-mail, no
 //! account id leaves this module.
 
 use std::collections::BTreeMap;
@@ -11,6 +11,7 @@ use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 
 use super::AdminState;
+use super::income::{self, CostByAccess, Paying};
 use crate::usage::budget::{self, Budget};
 
 const DAY_FORMAT: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
@@ -53,8 +54,10 @@ pub struct Stats {
     /// Accounts with at least one relayed call in the period, each counted once.
     pub active_accounts: i64,
     pub budget_today: BudgetToday,
+    pub paying: Paying,
     pub cost_microdollars: u64,
     pub estimated_cost_eur: f64,
+    pub cost_by_access: CostByAccess,
     /// Relay calls refused or failed, by code (sign-in errors are not stored).
     pub errors: BTreeMap<String, i64>,
     pub days: Vec<Day>,
@@ -114,8 +117,10 @@ pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> R
         trials_ended: totals.trials_ended,
         active_accounts: totals.active_accounts,
         budget_today: budget_today(state, now).await?,
+        paying: income::paying(pool).await?,
         cost_microdollars,
         estimated_cost_eur: euros(cost_microdollars, state.eur_per_usd),
+        cost_by_access: income::cost_by_access(pool, period).await?,
         errors: errors(pool, period).await?,
         days,
     })

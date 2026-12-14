@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH running AS (\n               SELECT offer, state FROM customers WHERE lifetime_at IS NULL AND paid_until > now()\n           )\n           SELECT COUNT(*) FILTER (WHERE offer = 'month') AS \"month!\",\n               COUNT(*) FILTER (WHERE offer = 'year') AS \"year!\",\n               COUNT(*) FILTER (WHERE state = 'card_refused') AS \"card_refused!\",\n               COUNT(*) FILTER (WHERE offer = 'month' AND state = 'active') AS \"renewing_month!\",\n               COUNT(*) FILTER (WHERE offer = 'year' AND state = 'active') AS \"renewing_year!\",\n               (SELECT COUNT(*) FROM customers WHERE lifetime_at IS NOT NULL) AS \"lifetime!\"\n           FROM running",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "month!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "year!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "card_refused!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "renewing_month!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "renewing_year!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "lifetime!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "869fe2fc7620ddfbb51dcf83d994dae7a9d09d3af0b764cbe5271cb620ac8f7e"
+}

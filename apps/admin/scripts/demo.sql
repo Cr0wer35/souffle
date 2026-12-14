@@ -23,12 +23,24 @@ SELECT id, 'dictation', 600, 20 + (random() * 90)::int, cost, cost, 'trials',
        CASE WHEN random() < 0.01 THEN 'upstream_unavailable' ELSE 'ok' END, at
 FROM dictated WHERE at <= now();
 
+-- Who pays, after the trial. Their calls leave the shared budgets.
+INSERT INTO customers (stripe_id, account_id, offer, state, ends_at, paid_until, lifetime_at)
+SELECT 'cus_demo_' || n, id, CASE WHEN n % 5 = 0 THEN NULL WHEN n % 3 = 0 THEN 'year' ELSE 'month' END,
+       CASE WHEN n % 5 = 0 THEN NULL WHEN n = 7 THEN 'card_refused' WHEN n = 8 THEN 'ending' ELSE 'active' END,
+       CASE WHEN n % 5 = 0 THEN NULL ELSE now() + interval '12 days' END,
+       CASE WHEN n % 5 = 0 THEN NULL ELSE now() + interval '15 days' END,
+       CASE WHEN n % 5 = 0 THEN now() - interval '20 days' END
+FROM (SELECT id, row_number() OVER (ORDER BY created_at) AS n FROM accounts) AS oldest WHERE n <= 10;
+UPDATE usage_events SET budget = NULL WHERE account_id IN (SELECT account_id FROM customers);
+UPDATE usage_events SET budget = 'free' WHERE budget IS NOT NULL AND account_id IN (
+    SELECT id FROM accounts WHERE trial_ends_at < now());
+
 -- The clean-up of each dictation, a bad day nine days ago.
-INSERT INTO usage_events (account_id, kind, model, cost_microdollars, status, duration_ms, at)
-SELECT account_id, 'messages', 'claude-haiku-5-5', 400, CASE WHEN luck < 0.004 THEN 'daily_limit_reached' ELSE 'ok' END,
+INSERT INTO usage_events (account_id, kind, model, cost_microdollars, budget, status, duration_ms, at)
+SELECT account_id, 'messages', 'claude-haiku-5-5', 400, budget, CASE WHEN luck < 0.004 THEN 'daily_limit_reached' ELSE 'ok' END,
        (380 + luck * 420 + CASE WHEN luck > 0.94 THEN 900 ELSE 0 END)
            * CASE WHEN at::date = current_date - 9 THEN 1.7 ELSE 1 END, at
-FROM (SELECT account_id, at, random() AS luck FROM usage_events WHERE status = 'ok') AS dictated;
+FROM (SELECT account_id, budget, at, random() AS luck FROM usage_events WHERE status = 'ok') AS dictated;
 
 INSERT INTO sessions (account_id, token_hash, device_name, app_version)
 SELECT id, sha256(mailbox::bytea), 'Mac', (ARRAY['1.0.2', '1.0.2', '1.0.2', '1.0.1', '1.0.0'])[1 + (random() * 4)::int] FROM accounts;

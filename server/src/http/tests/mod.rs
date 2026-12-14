@@ -10,6 +10,7 @@ mod budget;
 mod deletion;
 mod feedback;
 mod free_part;
+mod income;
 mod leaving_stripe;
 mod logs;
 mod messages;

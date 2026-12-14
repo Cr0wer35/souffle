@@ -116,8 +116,9 @@ Verification: Stripe test clocks play a year: renewal, refused card, recovery, c
 ### Phase 4: we see what comes in and what it costs
 Services: server
 Sensitive: yes
-Interfaces: `GET /v1/admin/stats` gains subscribers, income and cost per kind of access
-- [ ] Counts only, no name, no address
+Interfaces: `GET /v1/admin/stats` gains `paying` (who pays now, what renews each month, what was paid once) and `cost_by_access`,
+shown on « Aujourd’hui » of the back office
+- [x] Counts only, no name, no address
 Verification: equal to Stripe's dashboard on the test data.
 
 ## Before the first real payment (not code)

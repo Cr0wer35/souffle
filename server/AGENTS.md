@@ -14,7 +14,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
 | `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `routes.rs` |
-| `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `routes.rs` |
+| `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `income.rs` (who pays, what each access costs), `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
 | `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
@@ -24,7 +24,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
 | `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
+Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `admin → billing::offer` (prices only), `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)

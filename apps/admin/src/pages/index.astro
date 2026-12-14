@@ -4,6 +4,8 @@ import Columns from "../components/Columns.astro";
 import Period from "../components/Period.astro";
 import Tile from "../components/Tile.astro";
 import Office from "../layouts/Office.astro";
+
+const COSTS = [["trial", "À l’essai"], ["free", "Formule gratuite"], ["friend", "Comptes offerts"], ["paying", "Clients"]];
 ---
 
 <Office title="Aujourd’hui" here="today">
@@ -28,6 +30,28 @@ import Office from "../layouts/Office.astro";
       <p class="quiet"><span data-put="budget"></span> Au-delà, Souffle s’arrête pour les comptes qui ne paient pas.</p>
     </section>
   </div>
+  <div class="two even">
+    <section class="card">
+      <header><h2>Ça rentre</h2><span class="quiet">avant les frais de Stripe</span></header>
+      <p class="big"><b data-put="monthly"></b> € par mois</p>
+      <dl>
+        <div><dt>Abonnés par mois</dt><dd data-put="month"></dd></div>
+        <div><dt>Abonnés par an</dt><dd data-put="year"></dd></div>
+        <div><dt>Dont cartes refusées</dt><dd data-put="refused"></dd></div>
+        <div><dt>Offres à vie</dt><dd data-put="lifetime"></dd></div>
+        <div><dt>Payé en une fois</dt><dd data-put="once"></dd></div>
+      </dl>
+    </section>
+    <section class="card">
+      <header><h2>Ce que coûte chacun</h2><span class="quiet">sur la période</span></header>
+      {COSTS.map(([access, label]) => (
+        <div class="cost">
+          <p><span>{label}</span><b data-put={`cost-${access}`}></b></p>
+          <div class="meter"><i data-share={access}></i></div>
+        </div>
+      ))}
+    </section>
+  </div>
   <template id="line">
     <a class="line"><span class="head"><span class="tag" data-put="kind"></span><time class="quiet" data-put="when"></time></span><span class="said" data-put="message"></span></a>
   </template>
@@ -49,5 +73,12 @@ import Office from "../layouts/Office.astro";
   .budget { margin-top: 26px; }
   .meter { height: 10px; margin: 12px 0 8px; border-radius: 9px; background: var(--lime-100); overflow: hidden; }
   .meter i { display: block; width: var(--used, 0); height: 100%; border-radius: 9px; background: var(--lime-600); }
+  .big { margin: 4px 0 14px; font-size: 15px; }
+  .big b { font-family: var(--display); font-size: 34px; letter-spacing: -0.02em; }
+  dl { margin: 0; }
+  dl div { display: flex; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--border); }
+  dd { margin: 0; font-weight: 600; }
+  .cost { padding: 8px 0; }
+  .cost p { display: flex; justify-content: space-between; margin: 0; }
   @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>

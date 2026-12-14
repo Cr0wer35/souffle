@@ -32,6 +32,15 @@ impl Offer {
         }
     }
 
+    /// The amount of its price at Stripe (`deploy/stripe-setup.sh`), to count what comes in. Never charged from here.
+    pub fn cents(self) -> i64 {
+        match self {
+            Self::Month => 899,
+            Self::Year => 8_499,
+            Self::Lifetime => 19_900,
+        }
+    }
+
     /// Stripe's `mode` of the payment page.
     pub fn mode(self) -> &'static str {
         match self {

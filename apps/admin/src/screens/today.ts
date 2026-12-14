@@ -30,6 +30,8 @@ function show({ days, stats, inbox }: Awaited<ReturnType<typeof read>>): void {
   });
   drawColumns(find("[data-columns]"), stats.days);
   showBudget(stats.budget_today);
+  showPaying(stats.paying);
+  showCosts(stats);
   showWaiting(inbox.waiting);
   showFeedback(inbox.feedback.filter((one) => !one.settled_at).slice(0, 3));
 }
@@ -38,6 +40,26 @@ function showBudget({ spent_microdollars, limit_microdollars }: Stats["budget_to
   const [spent, limit] = [spent_microdollars / 1e6, limit_microdollars / 1e6];
   find("[data-meter]").style.setProperty("--used", `${Math.min(100, (spent / Math.max(limit, 0.01)) * 100)}%`);
   put(document, { budget: `${money(spent)} $ sur ${count(limit)} $.` });
+}
+
+function showPaying(paying: Stats["paying"]): void {
+  put(document, {
+    monthly: money(paying.monthly_cents / 100),
+    month: count(paying.month),
+    year: count(paying.year),
+    lifetime: `${count(paying.lifetime)} sur 100`,
+    once: `${money(paying.lifetime_cents / 100)} €`,
+    refused: count(paying.card_refused),
+  });
+}
+
+/** In euros, at the rate the server used for the total. */
+function showCosts({ cost_by_access, cost_microdollars, estimated_cost_eur }: Stats): void {
+  const all = Math.max(cost_microdollars, 1);
+  for (const [access, cost] of Object.entries(cost_by_access)) {
+    put(document, { [`cost-${access}`]: `${money((cost / all) * estimated_cost_eur)} €` });
+    find(`[data-share=${access}]`).style.setProperty("--used", `${(cost / all) * 100}%`);
+  }
 }
 
 function showFeedback(waiting: Feedback[]): void {

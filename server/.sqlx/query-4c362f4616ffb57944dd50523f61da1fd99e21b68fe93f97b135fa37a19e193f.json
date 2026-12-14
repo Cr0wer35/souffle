@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(cost_microdollars) FILTER (WHERE budget = $3), 0)::bigint AS \"trial!\",\n               COALESCE(SUM(cost_microdollars) FILTER (WHERE budget = $4), 0)::bigint AS \"friend!\",\n               COALESCE(SUM(cost_microdollars) FILTER (WHERE budget = $5), 0)::bigint AS \"free!\",\n               COALESCE(SUM(cost_microdollars) FILTER (WHERE budget IS NULL), 0)::bigint AS \"paying!\"\n           FROM usage_events\n           WHERE at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'\n               AND at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trial!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "friend!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "free!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "paying!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4c362f4616ffb57944dd50523f61da1fd99e21b68fe93f97b135fa37a19e193f"
+}

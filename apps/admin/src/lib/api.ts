@@ -13,6 +13,11 @@ export interface Stats {
   active_accounts: number;
   budget_today: { spent_microdollars: number; limit_microdollars: number };
   estimated_cost_eur: number;
+  cost_microdollars: number;
+  /** Microdollars, over the period. */
+  cost_by_access: Record<"trial" | "friend" | "free" | "paying", number>;
+  /** Now, whatever the period. Amounts in cents, before Stripe's fees. */
+  paying: { month: number; year: number; card_refused: number; lifetime: number; monthly_cents: number; lifetime_cents: number };
   days: (Day & { dictation_seconds: number })[];
 }
 
