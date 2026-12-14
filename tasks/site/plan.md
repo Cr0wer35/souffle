@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14)
 branch: feature/souffle-complet
 services: web, design
 track: full
@@ -21,12 +21,16 @@ visited, read by a search engine, or written to by someone who is not a programm
 - « Pourquoi Souffle ? » is only in the footer; the trial is never put forward; nothing says which models or providers are
   used; no comparison with competitors; no invented review (Mathis, 2026-12-13 and 14).
 - Nothing is public without Mathis's yes: the beta address answers `noindex` until then.
+- The public site opens on the day anybody can install the app; until then only people with the beta address see it. No
+  waiting list (Mathis, 2026-12-14)
+- Visits are not counted at launch; Search Console is enough (Mathis, 2026-12-14)
+- Three articles on opening day, read by Mathis (Mathis, 2026-12-14)
 
 ## Hypotheses
 - The canvas's CSS moved as it is into Astro gives the same picture, page by page; checked in phase 1 by comparing both
-  at 1440 and 390 px — to validate
+  at 1440 and 390 px — validated (Mathis, 2026-12-14)
 - Coolify's Traefik serves a static container beside `api`, with its own certificate, as `server/deploy/COOLIFY.md` plans
-  for the API; checked with the same throwaway page — to validate
+  for the API; checked with the same throwaway page — validated (Mathis, 2026-12-14)
 
 ## Phases
 
@@ -51,7 +55,8 @@ Sensitive: no
 Structure: `src/content/blog/<slug>.md`, `src/content.config.ts` (title, description, topic, cover letter, date, draft)
 Interfaces: none
 - [ ] Collection, article page, list, « À lire ensuite » chosen by topic; a draft never reaches the built site
-- [ ] The first article, with its sources (Académie française, Apple), then the six others, read by Mathis before going out
+- [ ] The first article, with its sources (Académie française, Apple), then two others for the opening, read by Mathis before going out; the
+      remaining four stay drafts
 - [ ] For search engines: title and description per page, canonical address, sitemap, feed, article data, sharing image
       drawn from the cover
 Verification: a new Markdown file appears in the list, the sitemap and the feed; a draft in none; Lighthouse 95 or more in
@@ -93,12 +98,3 @@ Verification: the address answers 200 with a valid certificate and `X-Robots-Tag
 
 ## Rollback
 Static files: the previous image is put back by its tag. Nothing is stored.
-
-## Open questions
-- What does « Télécharger » do before the app can be installed by anybody? — recommended: the public site opens on the day
-  the signed installer exists; until then only people with the beta address see it. A waiting list would mean collecting
-  e-mails for nothing (Mathis)
-- Do we count visits? — recommended: not at launch. Search Console gives what people typed, without a cookie; a counter
-  hosted by us can come later (Mathis)
-- How many articles on opening day? — recommended: three, read by Mathis. Seven thin ones would be worth less than three good
-  ones (Mathis)
