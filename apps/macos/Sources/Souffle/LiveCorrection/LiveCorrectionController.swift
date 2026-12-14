@@ -302,8 +302,13 @@ final class LiveCorrectionController {
         acceptGesture(.key(Preferences.correctionGesture), swallowedAt: nil)
     }
 
-    /// Pendant une dictée, rien n'est lu ni envoyé ; après, le texte dicté sert de point de départ : il ne déclenche
-    /// jamais de requête à lui seul, mais un paragraphe où l'on tape ensuite part en entier, dictée comprise.
+    /// Souffle vient de coller `text` : il ne déclenche jamais de requête à lui seul, mais une ligne où l'on tape ensuite
+    /// part en entier, dictée comprise.
+    func dictated(_ text: String) {
+        machine.dictated(text)
+    }
+
+    /// Pendant une dictée, rien n'est lu ni envoyé.
     func dictationActiveChanged(_ isActive: Bool) {
         isActive ? suspend(.dictation) : unsuspend(.dictation)
     }

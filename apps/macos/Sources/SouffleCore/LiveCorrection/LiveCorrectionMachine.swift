@@ -105,7 +105,7 @@ public struct LiveCorrectionMachine: Sendable {
     private(set) var state: State = .idle
     public private(set) var mode: CorrectionMode
     private let timing: Timing
-    private var dictated = DictatedLines()
+    private var dictatedLines = DictatedLines()
     private var lastToken: UInt64 = 0
     /// Dernière touche vue qui a atteint l'app (lettre, Tab, Échap, ⌘Z…), même suspendue : le seul horodatage de la
     /// frappe. La pause se mesure depuis elle, un Tab avalé avant elle n'est plus rendu, et rien n'est accepté si elle
@@ -200,16 +200,15 @@ public struct LiveCorrectionMachine: Sendable {
         refused.fieldRead(field)
         guard !field.hasUnreliableCursor else { return [] }
         // Sur demande, l'utilisateur a demandé : aucune ligne n'est écartée.
-        if mode.readsAfterPause, dictated.takeFirstRead(of: field) { return [] }
-        guard let block = TextBlock.around(field), !mode.readsAfterPause || awaitsCorrection(block, in: field) else { return [] }
+        guard let block = TextBlock.around(field), !mode.readsAfterPause || awaitsCorrection(block) else { return [] }
         state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
         return [.request(token: token, block: block)]
     }
 
     /// À chaque pause, une ligne tapée est demandée dès que son texte a changé : la fin d'une phrase compte autant que
     /// son début.
-    private func awaitsCorrection(_ block: TextBlock, in field: FieldSnapshot) -> Bool {
-        !settled.contains(Self.settledKey(block.text)) && !settled.contains(Self.openKey(block.text)) && !dictated.contains(block, in: field)
+    private func awaitsCorrection(_ block: TextBlock) -> Bool {
+        !settled.contains(Self.settledKey(block.text)) && !settled.contains(Self.openKey(block.text)) && !dictatedLines.contains(block)
     }
 
     public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {
@@ -362,11 +361,15 @@ public struct LiveCorrectionMachine: Sendable {
         return actions
     }
 
-    /// Fin de la suspension. La lecture suivante sert de point de départ : une dictée seule ne déclenche jamais de
-    /// requête. Si l'on tape ensuite dans le même paragraphe, il part en entier, dictée comprise.
+    /// Souffle vient de coller `text` : une dictée seule ne déclenche jamais de requête. Si l'on tape ensuite dans la même
+    /// ligne, elle part en entier, dictée comprise.
+    public mutating func dictated(_ text: String) {
+        dictatedLines.remember(text)
+    }
+
+    /// Fin de la suspension.
     public mutating func resume(at time: Double) -> [Action] {
         guard state == .suspended else { return [] }
-        dictated.dictationEnded()
         state = .idle
         return []
     }

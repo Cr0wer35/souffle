@@ -18,7 +18,7 @@ final class DictationController {
     private static let pasteSettles: Duration = .seconds(1)
 
     private let openSettings: () -> Void
-    private let pipeline: DictationPipeline
+    private var pipeline: DictationPipeline
     private let pill = PillPanel()
     private let outputMuter = OutputMuter()
     private lazy var hotkey = DictationKeyMonitor { [weak self] actions in self?.handle(actions) }
@@ -33,6 +33,10 @@ final class DictationController {
 
     /// Vrai de l'appui sur fn jusqu'au collage (ou à l'abandon), faux ensuite. Appelé seulement quand cela change.
     var onActiveChanged: ((Bool) -> Void)?
+    var onPasted: (String) -> Void {
+        get { pipeline.onPasted }
+        set { pipeline.onPasted = newValue }
+    }
     /// Le serveur de Souffle a refusé la dictée, après que la pastille l'a dit.
     var onRefused: ((SouffleAPIError) -> Void)?
     /// Le micro écoute une dictée, de l'appui jusqu'à la fin de la parole : plus court que `onActiveChanged`.

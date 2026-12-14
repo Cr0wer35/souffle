@@ -14,10 +14,11 @@ struct DictatedLinesTests {
         FieldSnapshot(bundleID: "com.apple.notes", fieldID: 7, text: text, cursorUTF16: cursor)
     }
 
-    /// Une dictée vient de finir.
-    private static func afterDictation() -> Machine {
+    /// Une dictée vient de coller `text`.
+    private static func afterDictation(of text: String = first) -> Machine {
         var machine = Machine()
         _ = machine.suspend()
+        machine.dictated(text)
         _ = machine.resume(at: 1)
         return machine
     }
@@ -67,8 +68,8 @@ struct DictatedLinesTests {
 
     @Test("After a dictation of two lines, the other line is not sent as dictated, only once typed in", arguments: ["\n", "\n\n"])
     func otherLine(separator: String) {
-        var machine = Self.afterDictation()
         let text = Self.first + separator + Self.second
+        var machine = Self.afterDictation(of: text)
         #expect(Self.typeAndRead(&machine, Self.field(text, cursor: text.utf16.count), at: 2).isEmpty)
         // Un caractère tapé puis effacé sur la première ligne : elle est telle que dictée.
         #expect(Self.typeAndRead(&machine, Self.field(text, cursor: 5), at: 5).isEmpty)
@@ -92,8 +93,8 @@ struct DictatedLinesTests {
 
     @Test("Two dictated lines joined with Backspace are still dictated", arguments: ["", " "])
     func joined(separator: String) {
-        var machine = Self.afterDictation()
         let dictated = Self.first + "\n" + Self.second + "\nUne dernière ligne dictée."
+        var machine = Self.afterDictation(of: dictated)
         #expect(Self.typeAndRead(&machine, Self.field(dictated, cursor: 5), at: 2).isEmpty)
         let text = Self.first + separator + Self.second + "\nUne dernière ligne dictée."
         #expect(Self.typeAndRead(&machine, Self.field(text, cursor: 12), at: 5).isEmpty)
@@ -103,14 +104,43 @@ struct DictatedLinesTests {
 
     @Test("A short line typed after a long dictation is not taken for a piece of it")
     func shortLineAfterLongDictation() {
-        var machine = Self.afterDictation()
         let long = String(repeating: "Nous avons relu ensemble le dossier du client avant de partir. ", count: 8)
+        var machine = Self.afterDictation(of: long)
         #expect(Self.typeAndRead(&machine, Self.field(long, cursor: 5), at: 2).isEmpty)
         let text = long + "\nje te vois demain"
         #expect(Self.typeAndRead(&machine, Self.field(text, cursor: text.utf16.count), at: 5).count == 1)
     }
 
-    @Test("Return after a dictation: the empty line takes the baseline, and the line typed next is sent")
+    /// Mathis, 2026-12-14 : dicté dans une app, puis tapé dans WhatsApp et dans Slack, rien n'était corrigé.
+    @Test("Dictated in one app, typed in another: the first line typed there is sent")
+    func typedElsewhere() {
+        var machine = Self.afterDictation()
+        let typed = FieldSnapshot(bundleID: "net.whatsapp.WhatsApp", fieldID: 3, text: "je te renvoi sa demain matin", cursorUTF16: 28)
+        #expect(Self.typeAndRead(&machine, typed, at: 60).count == 1)
+    }
+
+    @Test("Typed right after a dictation, on the same line: the line is sent at the first pause")
+    func typedOnTheSameLine() {
+        var machine = Self.afterDictation()
+        let text = Self.first + " je te renvoi sa demain"
+        #expect(Self.typeAndRead(&machine, Self.field(text, cursor: text.utf16.count), at: 2).count == 1)
+    }
+
+    @Test("After the one hour pause, which dictated nothing, the first line typed is sent")
+    func afterPause() {
+        var machine = Machine()
+        _ = machine.suspend()
+        _ = machine.resume(at: 1)
+        #expect(Self.typeAndRead(&machine, Self.field("je te renvoi sa demain", cursor: 22), at: 2).count == 1)
+    }
+
+    @Test("The app changed the spaces or the apostrophes of what was pasted: still dictated")
+    func changedByTheApp() {
+        var machine = Self.afterDictation(of: "C’est prêt\u{00A0}: on l’envoie à 14\u{202F}h.")
+        #expect(Self.typeAndRead(&machine, Self.field("C'est prêt : on l'envoie à 14 h.", cursor: 5), at: 2).isEmpty)
+    }
+
+    @Test("Return after a dictation: the empty line asks nothing, and the line typed next is sent")
     func nextLine() {
         var machine = Self.afterDictation()
         let dictated = Self.first + "\n"

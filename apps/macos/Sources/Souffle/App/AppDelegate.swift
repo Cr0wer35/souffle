@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.onActiveChanged = { [weak self] active in self?.liveCorrection?.dictationActiveChanged(active) }
+        controller.onPasted = { [weak self] in self?.liveCorrection?.dictated($0) }
         controller.onRefused = { [weak self] in self?.dictationRefused($0) }
         controller.onListeningChanged = { [weak self] in self?.notetaker?.setDictating($0) }
         controller.isMeetingRecording = { [weak self] in self?.notetaker?.isRecording ?? false }

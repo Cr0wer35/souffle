@@ -5,6 +5,7 @@ import ApplicationServices
 /// une fois par lancement de l'app, seulement là où la correction en direct est allumée, et repris dès qu'elle ne l'est plus.
 @MainActor
 final class ElectronAccessibility {
+    private static let retryDelays: [Duration] = [.zero, .seconds(1), .seconds(2), .seconds(4), .seconds(8)]
     private var asked: Set<pid_t> = []
 
     func ask(_ app: NSRunningApplication) {
@@ -13,10 +14,16 @@ final class ElectronAccessibility {
         let framework = bundle.appending(path: "Contents/Frameworks/Electron Framework.framework")
         guard FileManager.default.fileExists(atPath: framework.path) else { return }
         Task {
-            let isDone = await Self.show(true, in: pid)
-            Log.liveCorrection.info("electron fields asked done=\(isDone, privacy: .public)")
-            // Occupée (elle se lance) : redemandé à son prochain passage au premier plan.
-            if !isDone { forget(pid) }
+            // Occupée (elle se lance, ou charge une page) : redemandé pendant que l'on y écrit, pas à son prochain passage au
+            // premier plan (Slack, 2026-12-14 : rien n'y était lu tant que l'on n'en sortait pas).
+            for delay in Self.retryDelays {
+                try? await Task.sleep(for: delay)
+                guard asked.contains(pid) else { return }
+                let isDone = await Self.show(true, in: pid)
+                Log.liveCorrection.info("electron fields asked done=\(isDone, privacy: .public)")
+                if isDone { return }
+            }
+            forget(pid)
         }
     }
 

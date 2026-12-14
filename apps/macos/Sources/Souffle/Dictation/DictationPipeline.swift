@@ -16,6 +16,8 @@ struct DictationPipeline {
 
     let history: HistoryStore
     let progress: ProgressStore
+    /// Le texte qui vient d'être collé, pour que la correction en direct sache qu'il n'a pas été tapé.
+    var onPasted: (String) -> Void = { _ in }
 
     func process(_ session: DictationSession) async -> Outcome {
         var timeline = session.timeline
@@ -41,6 +43,7 @@ struct DictationPipeline {
 
             await PasteInserter.insert(text, keepingInClipboard: Preferences.keepsDictationInClipboard)
             timeline.markPasted()
+            onPasted(text)
             let words = text.split(whereSeparator: { $0.isWhitespace }).count
             // Les Insights comptent les mots dits, pas ceux collés (texte écrit par Claude, snippets).
             let spokenWords = transcript.split(whereSeparator: { $0.isWhitespace }).count
