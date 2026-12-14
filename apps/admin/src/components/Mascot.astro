@@ -1,0 +1,27 @@
+---
+// The mascot, same drawing as packages/design/animations, still.
+interface Props {
+  height: number;
+}
+
+const { height } = Astro.props;
+---
+
+<svg viewBox="-40 -8 80 168" height={height} aria-hidden="true">
+  <rect x="-32" y="0" width="64" height="150" rx="32"></rect>
+  <ellipse class="light" cx="-16" cy="26" rx="6" ry="13"></ellipse>
+  <ellipse cx="-12" cy="50" rx="6.5" ry="9"></ellipse>
+  <ellipse cx="12" cy="50" rx="6.5" ry="9"></ellipse>
+  <circle cx="-10" cy="46" r="2.3"></circle>
+  <circle cx="14" cy="46" r="2.3"></circle>
+  <path d="M-7 70q7 6 14 0"></path>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  rect { fill: var(--lime-400); }
+  ellipse { fill: var(--ink); }
+  .light { fill: #fff; opacity: 0.45; }
+  circle { fill: #fff; }
+  path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+</style>

@@ -1,0 +1,56 @@
+---
+// « Aujourd'hui »: who dictates, what it costs, what waits for an answer.
+import Columns from "../components/Columns.astro";
+import Period from "../components/Period.astro";
+import Tile from "../components/Tile.astro";
+import Office from "../layouts/Office.astro";
+---
+
+<Office title="Aujourd’hui" here="today">
+  <Period slot="beside" />
+  <div class="tiles">
+    <Tile name="today" label="Ont dicté aujourd’hui" main />
+    <Tile name="accounts" label="Nouveaux comptes" />
+    <Tile name="time" label="Temps dicté" />
+    <Tile name="cost" label="Ça nous coûte" />
+  </div>
+  <div class="two">
+    <section class="card">
+      <header><h2>Personnes qui dictent, par jour</h2><span class="quiet" data-put="used"></span></header>
+      <Columns />
+    </section>
+    <section class="card">
+      <header><h2>Retours à lire</h2><a class="all" href="/retours">Tout voir</a></header>
+      <div data-lines></div>
+      <p class="quiet" data-nothing hidden>Rien à lire.</p>
+      <h2 class="budget">Budget du jour</h2>
+      <div class="meter"><i data-meter></i></div>
+      <p class="quiet"><span data-put="budget"></span> Au-delà, Souffle s’arrête pour les comptes qui ne paient pas.</p>
+    </section>
+  </div>
+  <template id="line">
+    <a class="line"><span class="head"><span class="tag" data-put="kind"></span><time class="quiet" data-put="when"></time></span><span class="said" data-put="message"></span></a>
+  </template>
+</Office>
+
+<script>
+  import "../screens/today";
+</script>
+
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+  .two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+  .two > .card:first-child { display: flex; flex-direction: column; }
+  .all { color: var(--lime-700); font-weight: 600; }
+  .line { display: grid; gap: 6px; padding: 11px 0; border-top: 1px solid var(--border); }
+  .line:first-child { padding-top: 0; border-top: 0; }
+  .line:hover .said { text-decoration: underline; }
+  .head { display: flex; justify-content: space-between; align-items: center; }
+  .said { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  time { font-size: 12px; white-space: nowrap; }
+  .budget { margin-top: 26px; }
+  .meter { height: 10px; margin: 12px 0 8px; border-radius: 9px; background: var(--lime-100); overflow: hidden; }
+  .meter i { display: block; width: var(--used, 0); height: 100%; border-radius: 9px; background: var(--lime-600); }
+  @media (max-width: 1100px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
+</style>

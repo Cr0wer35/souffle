@@ -38,7 +38,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   (`SOUFFLE_API_PORT` and `SOUFFLE_PUBLIC_URL` to move it). The console mailer prints the link and the code in the
   api logs.
 - After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, alert, retention, off-VPS
-  copy, restore, support, on a throwaway stack).
+  copy, restore, support, on a throwaway stack) and `deploy/test-coolify.sh` (the addresses behind Coolify's Traefik; build
+  `apps/admin` first).
 
 ## Rules
 

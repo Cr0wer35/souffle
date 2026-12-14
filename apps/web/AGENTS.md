@@ -10,7 +10,6 @@ Astro, static pages in French, no script sent to the visitor: animations are CSS
 - `scripts/compare.sh [page…]`: each page beside its board of the design canvas at 1440 and 390 px, then two checks at eight
   widths, from 360 to 1440 px: no block changes height while it plays, nothing leaves the screen. `BOARDS=<folder>` says where the boards are;
   the pictures go to `compare/`. Run it after any change to a style, and look at the pictures.
-- `python3 scripts/fonts.py`: cuts the app's two fonts down to what French needs, when a font changes or a sign is missing.
 
 ## Where things go
 
@@ -37,5 +36,5 @@ Pages → sections → components, never back, and no section reads another page
 - An `animation` shorthand without a name is dropped by the CSS minifier: write the name in it.
 - The non-breaking spaces of French (inside « », before ? ! ; : €) are real U+00A0 characters in the sources; editors show them.
 - A space at the end of a line between two pieces of a sentence is lost: write `{" "}`.
-- Nothing is loaded from another host: fonts and pictures are in `src/assets/`. No cookie, no counter.
+- Nothing is loaded from another host: fonts are in `packages/design/fonts/`, pictures in `src/assets/`. No cookie, no counter.
 - Words: `tasks/site/plan.md`, « Decisions ». « Pourquoi Souffle ? » and « Confidentialité » only in the footer.

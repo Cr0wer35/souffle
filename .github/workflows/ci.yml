@@ -24,10 +24,10 @@ jobs:
       - name: Toolchain
         run: swift --version
 
-      # The Swift theme and the site's colours are generated from packages/design/tokens.json: they must match the tokens.
+      # The Swift theme and the colours of both web apps are generated from packages/design/tokens.json: they must match the tokens.
       - name: Design tokens up to date
         working-directory: .
-        run: python3 packages/design/generate.py && git diff --exit-code -- apps/macos/Sources/Souffle/Brand/Theme.swift apps/web/src/styles/tokens.css
+        run: python3 packages/design/generate.py && git diff --exit-code -- apps/macos/Sources/Souffle/Brand/Theme.swift apps/web/src/styles/tokens.css apps/admin/src/styles/tokens.css
 
       - name: Test (SouffleCore)
         run: ./scripts/test.sh
@@ -82,12 +82,16 @@ jobs:
         run: cargo test
 
   web:
-    # The public site (apps/web): static pages. Skipped when nothing of the site changed.
+    # The public site and the back office: static pages. Each is skipped when nothing of it changed.
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [web, admin]
     defaults:
       run:
-        working-directory: apps/web
+        working-directory: apps/${{ matrix.app }}
     env:
       ASTRO_TELEMETRY_DISABLED: 1
     steps:
@@ -96,27 +100,27 @@ jobs:
           fetch-depth: 0
 
       # A base that git does not know (first push, rewritten branch) counts as a change.
-      - name: Did the site change?
-        id: site
+      - name: Did it change?
+        id: pages
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-        run: git diff --quiet "$BASE" HEAD -- . ../../.github/workflows/ci.yml || echo "changed=true" >> "$GITHUB_OUTPUT"
+        run: git diff --quiet "$BASE" HEAD -- . ../../packages/design/fonts ../../.github/workflows/ci.yml || echo "changed=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-node@v4
-        if: steps.site.outputs.changed
+        if: steps.pages.outputs.changed
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
 
       - name: Install
-        if: steps.site.outputs.changed
+        if: steps.pages.outputs.changed
         run: npm ci
 
       - name: Check
-        if: steps.site.outputs.changed
+        if: steps.pages.outputs.changed
         run: npm run check
 
       - name: Build
-        if: steps.site.outputs.changed
+        if: steps.pages.outputs.changed
         run: npm run build

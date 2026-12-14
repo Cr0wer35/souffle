@@ -1,0 +1,26 @@
+# The files of the back office (apps/admin), behind Coolify's Traefik, which holds the certificate and sends /v1/admin of
+# the same address to the api. Nothing here is secret: the pages are empty shells. No access log, as everywhere else.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	header {
+		# The rest of the policy is in each page, with the hashes of its styles and scripts.
+		Content-Security-Policy "frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy no-referrer
+		Cache-Control no-cache
+		-Server
+	}
+	@named_by_content path /_astro/*
+	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
+	try_files {path} {path}.html
+	file_server
+}

@@ -3,8 +3,9 @@
 
 MACOS := apps/macos
 WEB := apps/web
+ADMIN := apps/admin
 
-.PHONY: help test meeting-bench build app dmg tokens animations canvas web
+.PHONY: help test meeting-bench build app dmg tokens animations canvas web admin
 
 help:
 	@echo "make test   Swift tests of the macOS app (SouffleCore)"
@@ -13,6 +14,7 @@ help:
 	@echo "make app    Build $(MACOS)/dist/Souffle.app and open it"
 	@echo "make dmg    Build $(MACOS)/dist/Souffle-<version>.dmg to share"
 	@echo "make web    Public site on this Mac, redrawn at every change ($(WEB))"
+	@echo "make admin  Back office on this Mac, against the API of this Mac ($(ADMIN))"
 	@echo "make tokens Regenerate each app's theme from packages/design/tokens.json"
 	@echo "make animations  Regenerate the Lottie animations and icons into the Mac app"
 	@echo "make canvas LIVE=<canvas.json>  Redraw the design canvas from the real app, into $(CANVAS)/project"
@@ -33,13 +35,16 @@ dmg:
 	cd $(MACOS) && ./scripts/make-dmg.sh
 
 # The packages are installed again when the lockfile changes.
-$(WEB)/node_modules: $(WEB)/package-lock.json
-	cd $(WEB) && npm ci && touch node_modules
+%/node_modules: %/package-lock.json
+	cd $* && npm ci && touch node_modules
 
 web: $(WEB)/node_modules
 	cd $(WEB) && npm run dev
 
-THEMES := $(MACOS)/Sources/Souffle/Brand/Theme.swift $(WEB)/src/styles/tokens.css
+admin: $(ADMIN)/node_modules
+	cd $(ADMIN) && npm run dev
+
+THEMES := $(MACOS)/Sources/Souffle/Brand/Theme.swift $(WEB)/src/styles/tokens.css $(ADMIN)/src/styles/tokens.css
 
 tokens: $(THEMES)
 

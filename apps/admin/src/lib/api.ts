@@ -1,0 +1,89 @@
+// The only file that calls the API. The session is a cookie that no script can read.
+
+export type Kind = "bug" | "idea" | "love";
+export type Plan = "trial" | "free" | "expired" | "blocked";
+
+export interface Day {
+  day: string;
+  active_accounts: number;
+}
+
+export interface Stats {
+  accounts_created: number;
+  active_accounts: number;
+  budget_today: { spent_microdollars: number; limit_microdollars: number };
+  estimated_cost_eur: number;
+  days: (Day & { dictation_seconds: number })[];
+}
+
+export interface Feedback {
+  id: string;
+  kind: Kind;
+  message: string;
+  app_version: string;
+  os_version: string;
+  email: string;
+  plan: Plan;
+  trial_ends_at: string;
+  created_at: string;
+  settled_at: string | null;
+}
+
+export interface Inbox {
+  waiting: number;
+  feedback: Feedback[];
+}
+
+/** A refusal of the API, by its stable code; `unreachable` when there was no answer to read. */
+export class Refusal extends Error {
+  constructor(readonly code: string) {
+    super(code);
+  }
+}
+
+export const SIGN_IN = "/connexion";
+
+async function call(method: "GET" | "POST" | "DELETE", path: string, body?: object): Promise<Response> {
+  const request: RequestInit = { method, credentials: "same-origin", cache: "no-store" };
+  if (body) Object.assign(request, { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
+  const answer = await fetch(`/v1/admin/${path}`, request).catch(() => undefined);
+  if (answer?.ok) return answer;
+  const code: unknown = (await answer?.json().catch(() => undefined))?.code;
+  throw new Refusal(typeof code === "string" ? code : "unreachable");
+}
+
+/** Once the session is over, or the address off the list: back to the door. */
+async function inside(method: "GET" | "POST", path: string): Promise<Response> {
+  try {
+    return await call(method, path);
+  } catch (error) {
+    if (error instanceof Refusal && ["signed_out", "forbidden"].includes(error.code)) location.assign(SIGN_IN);
+    throw error;
+  }
+}
+
+export async function askCode(email: string): Promise<string> {
+  const answer = await call("POST", "link", { email });
+  return ((await answer.json()) as { request_id: string }).request_id;
+}
+
+export async function enter(requestId: string, code: string): Promise<void> {
+  await call("POST", "session", { request_id: requestId, code });
+}
+
+export async function leave(): Promise<void> {
+  await call("DELETE", "session").catch(() => undefined);
+  location.assign(SIGN_IN);
+}
+
+export async function readStats(from: string, to: string): Promise<Stats> {
+  return (await inside("GET", `stats?${new URLSearchParams({ from, to })}`)).json() as Promise<Stats>;
+}
+
+export async function readInbox(): Promise<Inbox> {
+  return (await inside("GET", "feedback")).json() as Promise<Inbox>;
+}
+
+export async function settle(id: string): Promise<void> {
+  await inside("POST", `feedback/${encodeURIComponent(id)}/settle`);
+}

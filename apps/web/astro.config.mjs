@@ -1,12 +1,12 @@
 import { defineConfig, fontProviders } from "astro/config";
 
-// Les deux polices de l'app, réduites par scripts/fonts.py et servies par le site lui-même.
+// Les deux polices de l'app, réduites par packages/design/fonts/generate.py et servies par le site lui-même.
 const font = (name, cssVariable, file, weight) => ({
   name,
   cssVariable,
   provider: fontProviders.local(),
   fallbacks: ["system-ui", "sans-serif"],
-  options: { variants: [{ src: [`./src/assets/fonts/${file}`], weight, style: "normal" }] },
+  options: { variants: [{ src: [new URL(`../../packages/design/fonts/${file}`, import.meta.url)], weight, style: "normal" }] },
 });
 
 export default defineConfig({

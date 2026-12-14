@@ -85,14 +85,15 @@ brings Astro and the shared styles
 Interfaces: on the admin host only: `POST /v1/admin/session` (the code) sets a cookie tied to that host, `HttpOnly`, `Secure`,
 `SameSite=Strict`, 12 hours, which opens `/v1/admin` and nothing else; `DELETE /v1/admin/session`; `POST /v1/admin/link` (asks
 for the code); `GET /v1/admin/feedback`, `POST /v1/admin/feedback/{id}/settle`; `GET /v1/admin/stats` gains `active_accounts`
-and `budget_today`. The server half is done (2026-12-14); the pages wait for phase 1 of `tasks/site/plan.md`
-- [ ] `admin` in `.claude/socle.json`, its commands in the `Makefile` and in CI
+and `budget_today`. Done on 2026-12-14, tried behind a real
+Traefik (`server/deploy/test-coolify.sh`) with a browser: sign-in, wrong code, a message holding `<script>`, settling, leaving
+- [x] `admin` in `.claude/socle.json`, its commands in the `Makefile` and in CI
 - [x] Sign-in by code; same answer whether the address is an admin or not; every route refuses anyone else
 - [x] A write asks for the cookie and for the admin address as origin
-- [ ] What a person wrote is shown as text, never as HTML; a strict content policy; `noindex`
-- [ ] « Aujourd'hui »: who dictates, new accounts, time dictated, cost, today's budget, feedback to read
-- [ ] « Retours »: the list, one message, settle, answer by one's own mail
-- [ ] `server/deploy/COOLIFY.md`: the address at OVH, its certificate, the files on it and `/v1/admin` towards the API
+- [x] What a person wrote is shown as text, never as HTML; a strict content policy; `noindex`
+- [x] « Aujourd'hui »: who dictates, new accounts, time dictated, cost, today's budget, feedback to read
+- [x] « Retours »: the list, one message, settle, answer by one's own mail
+- [x] `server/deploy/COOLIFY.md`: the address at OVH, its certificate, the files on it and `/v1/admin` towards the API
 States: loading → the cards, empty, in place; session over → the sign-in page; API down → « Impossible de lire les chiffres. » and
 « Réessayer »; no feedback → « Rien à lire. »
 Verification: `cargo test` (no cookie, someone else's cookie, an admin removed from the list, a write from another site, the

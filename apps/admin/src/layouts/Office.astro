@@ -1,0 +1,35 @@
+---
+// A screen of the back office: the side bar, the title with what stands beside it, the content or its failure.
+import Side, { type Screen } from "../components/Side.astro";
+import Shell from "./Shell.astro";
+
+interface Props {
+  title: string;
+  here: Screen;
+}
+
+const { title, here } = Astro.props;
+---
+
+<Shell title={title}>
+  <div class="office">
+    <Side here={here} />
+    <main class="screen" data-state="loading">
+      <div class="top"><h1>{title}</h1><slot name="beside" /></div>
+      <div class="loaded"><slot /></div>
+      <div class="failed" role="alert">
+        <p>Impossible de lire les chiffres.</p>
+        <button class="button" type="button" data-retry>Réessayer</button>
+      </div>
+    </main>
+  </div>
+</Shell>
+
+<style>
+  .office { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
+  main { box-sizing: border-box; width: 100%; max-width: 1240px; padding: 38px 44px; }
+  @media (max-width: 900px) {
+    .office { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+    main { padding: 24px 18px 40px; }
+  }
+</style>

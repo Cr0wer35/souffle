@@ -1,0 +1,43 @@
+---
+// The door: an address, then the code it receives.
+import Mascot from "../components/Mascot.astro";
+import Shell from "../layouts/Shell.astro";
+---
+
+<Shell title="Connexion">
+  <main>
+    <Mascot height={120} />
+    <h1>Qui est là&nbsp;?</h1>
+    <form data-ask>
+      <label for="email">Votre adresse e-mail</label>
+      <input id="email" type="email" autocomplete="email" required autofocus />
+      <button class="button" type="submit">Recevoir un code</button>
+    </form>
+    <form data-prove hidden>
+      <label for="code">Si <b data-put="email"></b> a sa place ici, un code vient d’y arriver.</label>
+      <input id="code" class="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000" required />
+      <button class="button" type="submit">Entrer</button>
+      <button class="again" type="button" data-again>Changer d’adresse</button>
+    </form>
+    <p class="problem" role="alert" data-problem></p>
+  </main>
+</Shell>
+
+<script>
+  import "../screens/sign-in";
+</script>
+
+<style>
+  main { box-sizing: border-box; display: flex; flex-direction: column; align-items: center; width: 100%; max-width: 380px; margin: 0 auto; padding: 16vh 20px 40px; text-align: center; }
+  h1 { margin: 24px 0 22px; }
+  form { display: grid; gap: 12px; width: 100%; }
+  label { color: var(--secondary-text); overflow-wrap: anywhere; }
+  b { color: var(--ink); font-weight: 600; }
+  input { box-sizing: border-box; width: 100%; height: 48px; padding: 0 16px; border: 1px solid var(--border); border-radius: 14px; color: var(--ink); font: 500 16px var(--font-inter); text-align: center; }
+  .code { font: 700 26px var(--display); letter-spacing: 0.2em; font-variant-numeric: tabular-nums; }
+  input:focus-visible { border-color: transparent; outline-offset: -1px; }
+  ::placeholder { color: var(--border); }
+  .button { height: 48px; border-radius: 14px; font-size: 15px; }
+  .again { padding: 8px; color: var(--secondary-text); font-size: 13px; }
+  .problem { min-height: 1.5em; margin-top: 16px; color: var(--red-text); }
+</style>

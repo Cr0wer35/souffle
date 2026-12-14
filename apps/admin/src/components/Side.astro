@@ -1,0 +1,54 @@
+---
+// The side bar: the screens, how many feedbacks wait, and the way out.
+import Icon, { type IconName } from "./Icon.astro";
+import Mascot from "./Mascot.astro";
+
+const SCREENS = [
+  { key: "today", label: "Aujourd’hui", path: "/", icon: "grid" },
+  { key: "feedback", label: "Retours", path: "/retours", icon: "bubble" },
+] as const satisfies readonly { key: string; label: string; path: string; icon: IconName }[];
+
+export type Screen = (typeof SCREENS)[number]["key"];
+
+interface Props {
+  here: Screen;
+}
+
+const { here } = Astro.props;
+---
+
+<nav>
+  <p class="logo"><Mascot height={34} />souffle</p>
+  {
+    SCREENS.map(({ key, label, path, icon }) => (
+      <a href={path} aria-current={key === here ? "page" : undefined}>
+        <Icon name={icon} />{label}{key === "feedback" && <b data-waiting hidden />}
+      </a>
+    ))
+  }
+  <button type="button" data-leave>Se déconnecter</button>
+</nav>
+
+<script>
+  import { leave } from "../lib/api";
+  import { find } from "../lib/dom";
+
+  find("[data-leave]").addEventListener("click", () => void leave());
+</script>
+
+<style>
+  nav { display: flex; flex-direction: column; box-sizing: border-box; padding: 28px 16px; background: var(--surface); }
+  .logo { display: flex; align-items: center; gap: 10px; margin: 0 0 26px 8px; font: 700 22px / 1 var(--display); letter-spacing: -0.02em; }
+  a { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 12px; border-radius: 12px; color: var(--secondary-text); font-weight: 500; }
+  a[aria-current] { background: #fff; color: var(--ink); font-weight: 600; }
+  b { margin-left: auto; min-width: 20px; padding: 2px 0; border-radius: 99px; background: var(--lime-400); color: var(--lime-950); font-size: 12px; text-align: center; }
+  button { margin-top: auto; padding: 12px; color: var(--secondary-text); font-size: 13px; text-align: left; }
+  a:hover, button:hover { color: var(--ink); }
+  @media (max-width: 900px) {
+    nav { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; }
+    .logo { width: 100%; margin: 0 0 8px 4px; }
+    a :global(svg) { display: none; }
+    a { gap: 8px; }
+    button { margin: 0 0 0 auto; }
+  }
+</style>

@@ -16,9 +16,9 @@ Below, `<host>` is the VPS's name in the Mac's SSH configuration and `<domain>` 
 
 ## 1. Before the VPS
 
-Steps 1 to 3 of README.md: the DNS of `api.<domain>`, Brevo, then one key per provider **with its spending limit**.
+Steps 1 to 3 of README.md: the DNS of `api.<domain>` and, the same way, of `admin.<domain>`, Brevo, then one key per provider **with its spending limit**.
 
-- **Check**: `dig +short A api.<domain>` gives the VPS's address, and the AAAA query gives nothing.
+- **Check**: `dig +short A api.<domain>` and `dig +short A admin.<domain>` give the VPS's address, and the AAAA query gives nothing.
 
 The sender's address must also **receive** mail: people answer the sign-in e-mails, and « Votre avis » writes to it when there
 is no account (`FeedbackModel.address` in the app, the same address). Send it one e-mail from outside and read it before the
@@ -50,12 +50,13 @@ docker run -d --rm --name souffle-whoami --network coolify --label traefik.enabl
 
 ```sh
 ./ship.sh <host>
+./ship-admin.sh <host>   # the pages of the back office
 ```
 
-It refuses changes that are not committed. Without a `.env` on the VPS it sends the image and the files, and starts
+They refuse changes that are not committed. Without a `.env` on the VPS `ship.sh` sends the image and the files, and starts
 nothing.
 
-- **Check**: the last line starts with `first install:` and names the tag.
+- **Check**: the last line of the first starts with `first install:` and names the tag.
 - **Back**: on the VPS, `docker image rm souffle-api:<tag>` and `rm -r /opt/souffle`.
 
 ## 4. The secrets and the settings, on the VPS
@@ -75,8 +76,9 @@ COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml
 SOUFFLE_API_TAG=<the tag of step 3>
 SOUFFLE_DOMAIN=api.<domain>
 SOUFFLE_PUBLIC_URL=https://api.<domain>
+SOUFFLE_ADMIN_DOMAIN=admin.<domain>
 SOUFFLE_MAIL_FROM=<the sender created in Brevo>
-SOUFFLE_ADMIN_EMAILS=<the addresses that read the statistics and get the alerts, separated by commas>
+SOUFFLE_ADMIN_EMAILS=<the addresses that open the back office and get the alerts, separated by commas>
 SOUFFLE_EUR_PER_USD=<today's rate>
 EOF
 chmod 600 .env
@@ -92,8 +94,10 @@ docker compose up -d --no-build --wait
 ```
 
 - **Check**:
-  - `docker compose ps`: `postgres` and `api`, both `healthy`, neither with a published port.
+  - `docker compose ps`: `postgres`, `api` and `admin`, all `healthy`, none with a published port.
   - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning.
+  - `https://admin.<domain>` asks for an address; one of `SOUFFLE_ADMIN_EMAILS` receives a code, which opens « Aujourd'hui ».
+  - `curl -i https://admin.<domain>/v1/me` answers the page « not found » of Caddy, never the API.
   - The other sites of the VPS still answer.
 - **If not**: `docker compose logs --tail 50 api`; for the certificate, `docker logs --tail 50 coolify-proxy`.
 - **Back**: `docker compose down` keeps the data and leaves Coolify as it was.
@@ -102,7 +106,7 @@ Then steps 9 and 10 of README.md from `/opt/souffle/deploy`, with `/opt/souffle/
 
 ## Update
 
-From the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that
+The back office: `./ship-admin.sh <host>`, nothing to restart. The API: from the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that
 ran before, for the rollback of RUNNING.md, which is the same here. When Coolify's nightly cleanup has removed that image
 (`docker image ls souffle-api` no longer shows it), send it again from the Mac: `git switch --detach <old tag>`, then
 `./ship.sh <host>`. Once a month, as root on the VPS:

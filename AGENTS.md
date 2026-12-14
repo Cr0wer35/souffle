@@ -8,8 +8,9 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 | Folder | What | State |
 |---|---|---|
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
-| `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme` and the site's `tokens.css`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
+| `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme` and the `tokens.css` of both web apps), the web fonts (`fonts/`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
 | `apps/web/` | Public site (Astro, static pages, no script) | Live on this Mac only, not published |
+| `apps/admin/` | Back office (Astro, static pages over `/v1/admin`): what people wrote, the day's numbers | Live on this Mac only, not published |
 | `server/` | Souffle's API in Rust (axum, sqlx, PostgreSQL): accounts, sign-in by e-mail link; `deploy/` for Docker Compose | Live |
 | `apps/windows/` | Windows app | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |
@@ -21,7 +22,7 @@ that needs it, never empty in advance.
 ## Commands
 
 `make` lists them. `make test`, `make build`, `make app` (builds and opens the Mac app), `make dmg`, `make web` (the site,
-redrawn at every change), `make tokens` (after editing `packages/design/tokens.json`; never edit the generated
+redrawn at every change), `make admin` (the back office), `make tokens` (after editing `packages/design/tokens.json`; never edit the generated
 `Theme.swift` and `tokens.css`).
 
 ## How we work

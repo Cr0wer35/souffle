@@ -1,0 +1,54 @@
+/* What every screen shares: the ground, the titles, the buttons, the cards, the states. The rest lives with each piece. */
+@import "./tokens.css";
+
+:root {
+  --display: var(--font-bricolage);
+  --red-ground: #fde7e4;
+  --red-text: #a3261a;
+  --sun-ground: #fff0d6;
+  --sun-text: #7a4b00;
+}
+
+body {
+  margin: 0;
+  background: #fff;
+  color: var(--ink);
+  font: 14px / 1.45 var(--font-inter);
+}
+
+h1, h2, p { margin: 0; }
+h1 { font: 700 30px / 1.2 var(--display); letter-spacing: -0.02em; }
+h2 { font-size: 15px; font-weight: 600; }
+a { color: inherit; text-decoration: none; }
+button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+:focus-visible { outline: 3px solid var(--lime-600); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+.quiet { color: var(--secondary-text); }
+.num { font: 700 42px / 1.1 var(--display); letter-spacing: -0.02em; }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; border-radius: 12px;
+  background: var(--ink); color: #fff; font-weight: 600;
+}
+.button.soft { background: var(--surface); color: var(--ink); }
+.button:disabled { opacity: 0.45; cursor: default; }
+
+.card { min-width: 0; padding: 22px 24px; border: 1px solid var(--border); border-radius: 22px; }
+.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
+
+.tag {
+  flex: none; display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--surface); color: var(--secondary-text);
+  font-size: 12px; font-weight: 600; white-space: nowrap;
+}
+.tag[data-tone="red"] { background: var(--red-ground); color: var(--red-text); }
+.tag[data-tone="lime"] { background: var(--lime-100); color: var(--lime-800); }
+.tag[data-tone="sun"] { background: var(--sun-ground); color: var(--sun-text); }
+
+/* A screen waits with its cards in place, empty; a failure replaces them. */
+.screen[data-state="loading"] .loaded { opacity: 0.35; }
+.screen[data-state="failed"] .loaded { display: none; }
+.screen:not([data-state="failed"]) .failed { display: none; }
+.failed { display: grid; justify-items: start; gap: 16px; padding: 40px 0; font-size: 16px; }

@@ -1,7 +1,7 @@
 """Generates each app's theme from tokens.json. No dependency beyond Python 3.
 
 Run: make tokens  (or python3 packages/design/generate.py)
-Writes: apps/macos/Sources/Souffle/Brand/Theme.swift and apps/web/src/styles/tokens.css
+Writes: apps/macos/Sources/Souffle/Brand/Theme.swift, then src/styles/tokens.css in apps/web and apps/admin
 """
 
 import json
@@ -11,7 +11,7 @@ import re
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 SWIFT_OUT = os.path.join(ROOT, "apps", "macos", "Sources", "Souffle", "Brand", "Theme.swift")
-CSS_OUT = os.path.join(ROOT, "apps", "web", "src", "styles", "tokens.css")
+CSS_OUTS = [os.path.join(ROOT, "apps", app, "src", "styles", "tokens.css") for app in ("web", "admin")]
 
 
 def hex_of(color):
@@ -86,7 +86,7 @@ def css(tokens):
 if __name__ == "__main__":
     with open(os.path.join(HERE, "tokens.json")) as handle:
         tokens = json.load(handle)
-    for path, content in ((SWIFT_OUT, swift(tokens)), (CSS_OUT, css(tokens))):
+    for path, content in ((SWIFT_OUT, swift(tokens)), *((path, css(tokens)) for path in CSS_OUTS)):
         with open(path, "w") as handle:
             handle.write(content)
         print(f"wrote {os.path.relpath(path, ROOT)}")

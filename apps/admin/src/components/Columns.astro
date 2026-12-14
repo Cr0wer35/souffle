@@ -1,0 +1,20 @@
+---
+// One column per day, the last one darker. `screens/columns.ts` draws them.
+---
+
+<div class="columns" role="img" data-columns></div>
+
+<style is:global>
+  .columns { display: flex; align-items: flex-end; justify-content: space-between; flex: 1; gap: 5px; min-height: 262px; margin-bottom: 28px; border-bottom: 1px solid var(--border); }
+  .columns.dense { gap: 2px; }
+  .columns i { position: relative; flex: 1; max-width: 20px; height: 100%; }
+  .columns i::before { content: ""; position: absolute; inset: auto 0 0; height: var(--height); border-radius: 4px 4px 0 0; background: var(--lime-300); }
+  .columns i:last-child::before { background: var(--lime-600); }
+  .columns i:hover::before { background: var(--lime-400); }
+  .columns i:hover::after {
+    content: attr(data-said); position: absolute; z-index: 1; left: 50%; bottom: calc(var(--height) + 6px); transform: translateX(-50%);
+    padding: 6px 10px; border-radius: 9px; background: var(--ink); color: #fff; font: 600 12px var(--font-inter); white-space: nowrap;
+  }
+  .columns b { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); color: var(--secondary-text); font: 400 12px var(--font-inter); white-space: nowrap; }
+  .columns i:last-child b { left: auto; right: 0; transform: none; }
+</style>

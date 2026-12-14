@@ -1,0 +1,35 @@
+-- Invented people and messages, to see the back office filled on this Mac. For an empty local database only.
+INSERT INTO accounts (email, mailbox, trial_ends_at, free_until, blocked_at, created_at)
+SELECT name || '@exemple.fr', name || '@exemple.fr', now() - n * interval '1 day' + interval '15 days',
+       CASE WHEN n = 3 THEN now() + interval '60 days' END, CASE WHEN n = 20 THEN now() - interval '9 days' END,
+       now() - n * interval '1 day' - interval '3 hours'
+FROM unnest(ARRAY['claire', 'karim', 'nadia', 'leo', 'ines', 'paul', 'sarah', 'hugo', 'amel', 'jules', 'lina', 'marc',
+    'elodie', 'samir', 'rose', 'theo', 'yasmine', 'louis', 'fatou', 'gabin', 'manon', 'bilal', 'alice', 'oscar',
+    'jeanne', 'noe', 'salome', 'ilan', 'camille', 'victor']) WITH ORDINALITY AS people (name, n);
+
+-- Each works some days, less at the week-end, and dictates nine times between 8 and 20.
+WITH worked AS MATERIALIZED (
+    SELECT a.id, day, random() AS luck
+    FROM accounts a
+    CROSS JOIN generate_series(date_trunc('day', now()) - interval '89 days', now(), interval '1 day') AS day
+    WHERE day >= a.created_at
+), dictated AS MATERIALIZED (
+    SELECT id, day + interval '8 hours' + random() * interval '12 hours' AS at, 3000 + (random() * 6000)::int AS cost
+    FROM worked CROSS JOIN generate_series(1, 9)
+    WHERE luck < CASE WHEN extract(isodow FROM day) > 5 THEN 0.3 ELSE 0.75 END
+)
+INSERT INTO usage_events (account_id, kind, seconds_allowed, seconds_reported, cost_microdollars, unpaid_microdollars, budget, status, at)
+SELECT id, 'dictation', 600, 20 + (random() * 90)::int, cost, cost, 'trials',
+       CASE WHEN random() < 0.01 THEN 'upstream_unavailable' ELSE 'ok' END, at
+FROM dictated WHERE at <= now();
+
+INSERT INTO feedback (account_id, kind, message, app_version, os_version, created_at, settled_at)
+SELECT a.id, f.kind, f.message, '1.0.2', '27.0', now() - f.ago, CASE WHEN f.settled THEN now() - f.ago / 2 END
+FROM (VALUES
+    ('claire', 'bug', 'Quand je dicte dans Notes, la première phrase perd sa majuscule.', interval '20 minutes', false),
+    ('karim', 'idea', E'Pouvoir dicter en espagnol avec ma belle-famille.\n\nOu au moins reconnaître les prénoms espagnols.', interval '1 day', false),
+    ('nadia', 'bug', 'Après une réunion, la musique ne revient pas toujours. <script>document.title = "raté"</script><img src=x onerror="document.title=''raté''">', interval '1 day 4 hours', false),
+    ('leo', 'love', 'J’ai répondu à tous mes mails dans le train. Merci !', interval '3 days', false),
+    ('ines', 'idea', 'Un raccourci pour ma signature selon l’app.', interval '4 days', false),
+    ('paul', 'bug', 'La pastille reste à l’écran après la mise en veille.', interval '12 days', true)
+) AS f (who, kind, message, ago, settled) JOIN accounts a ON a.mailbox = f.who || '@exemple.fr';

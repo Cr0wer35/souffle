@@ -3,8 +3,11 @@
 The brand, shared by every app. `tokens.json` (W3C DTCG format) is the source of truth.
 
 - Change a colour: edit `tokens.json`, run `make tokens`, commit both. Never edit the generated
-  `apps/macos/Sources/Souffle/Brand/Theme.swift` and `apps/web/src/styles/tokens.css`; CI fails if one drifts from the tokens.
-- No Node: the generator is plain Python 3.
+  `apps/macos/Sources/Souffle/Brand/Theme.swift` and `src/styles/tokens.css` of `apps/web` and `apps/admin`; CI fails if one
+  drifts from the tokens.
+- `fonts/`: the app's two fonts cut down to what French needs, for both web apps. A font changed or a sign is missing:
+  `python3 packages/design/fonts/generate.py` (needs `fonttools` and `brotli`).
+- No Node: the generators are plain Python 3.
 
 ## The design canvas: « Souffle, le design »
 
