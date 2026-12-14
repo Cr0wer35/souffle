@@ -15,7 +15,7 @@ use crate::relay::anthropic::Patience;
 
 fn question() -> Value {
     json!({
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "max_tokens": 2000,
         "stream": true,
         "system": "Réponds sur la réunion.",
@@ -63,7 +63,7 @@ async fn an_answer_reaches_the_app_piece_by_piece_unchanged(pool: PgPool) {
         pieces.push(frame.unwrap().into_data().unwrap());
     }
     assert!(pieces.len() > 1, "the answer came in one piece");
-    let events = streamed_events("claude-opus-5-5").concat();
+    let events = streamed_events("claude-sonnet-5-5").concat();
     assert_eq!(String::from_utf8(pieces.concat()).unwrap(), events);
     let sent = &api.upstream.received()[0].body;
     assert_eq!(sent["stream"], true);
@@ -80,9 +80,9 @@ async fn its_tokens_are_counted_and_priced_with_the_cache(pool: PgPool) {
     let row = recorded(&pool).await;
     assert_eq!(row["input_tokens"], 120 + 400 + 2000);
     // (120 + 400 × 1,25 + 2000 ÷ 20) à 4 $ le million, 34 à 20 $.
-    assert_eq!(row["cost_microdollars"], 720 * 4 + 34 * 20);
+    assert_eq!(row["cost_microdollars"], 720 * 2 + 34 * 10);
     assert_eq!(row["output_tokens"], 34);
-    assert_eq!(row["model"], "claude-opus-5-5");
+    assert_eq!(row["model"], "claude-sonnet-5-5");
     assert_eq!(row["status"], "ok");
 }
 
@@ -166,7 +166,7 @@ async fn an_answer_that_keeps_coming_is_never_cut_for_its_length(pool: PgPool) {
 
     let received = ask(&api, &session).await.into_body().collect().await;
 
-    let events = streamed_events("claude-opus-5-5").concat();
+    let events = streamed_events("claude-sonnet-5-5").concat();
     assert_eq!(received.unwrap().to_bytes(), events);
     assert_eq!(recorded(&pool).await["output_tokens"], 34);
 }
@@ -197,5 +197,5 @@ async fn a_whole_answer_that_comes_too_late_is_charged_in_full(pool: PgPool) {
     let row = recorded(&pool).await;
     assert_eq!(row["status"], "upstream_unavailable");
     assert_eq!(row["output_tokens"], 2000);
-    assert!(row["cost_microdollars"].as_i64().unwrap() >= 2000 * 20);
+    assert!(row["cost_microdollars"].as_i64().unwrap() >= 2000 * 10);
 }

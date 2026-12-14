@@ -9,9 +9,9 @@ use tokio::io::AsyncWriteExt;
 
 use super::{Api, count, session_body, sql, token_request, until};
 
-fn opus(stream: bool) -> Value {
+fn notes(stream: bool) -> Value {
     json!({
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "max_tokens": 16000,
         "stream": stream,
         "messages": [{ "role": "user", "content": "bonjour" }]
@@ -63,7 +63,7 @@ async fn an_app_that_hangs_up_before_the_answer_is_still_counted(pool: PgPool) {
     let router = api.router.clone();
     tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
 
-    let body = opus(false).to_string();
+    let body = notes(false).to_string();
     let head = format!(
         "POST /v1/messages HTTP/1.1\r\nhost: x\r\nx-souffle-version: 0.2.0\r\nauthorization: Bearer {session}\r\n\
          content-type: application/json\r\ncontent-length: {}\r\n\r\n",
@@ -90,7 +90,7 @@ async fn an_answer_cut_on_the_way_counts_all_it_could_have_written(pool: PgPool)
     let session = api.sign_in("camille@example.fr").await;
     api.upstream.cut_streams_after(3);
 
-    api.call_ignoring_the_body(Method::POST, "/v1/messages", &session, opus(true))
+    api.call_ignoring_the_body(Method::POST, "/v1/messages", &session, notes(true))
         .await;
     until("a row", async || {
         count(&pool, "SELECT count(*) FROM usage_events").await == 1

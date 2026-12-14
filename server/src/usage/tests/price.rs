@@ -19,9 +19,9 @@ fn each_model_has_its_price_and_an_unknown_one_the_dearest() {
     let cost = |model| text_microdollars(model, &fresh(100_000, 100_000));
 
     assert_eq!(cost("claude-haiku-5-5"), (100_000 + 500_000) / 10);
-    assert_eq!(cost("claude-opus-5-5"), (4_000_000 + 20_000_000) / 10);
-    assert_eq!(cost("claude-opus-4-8"), (5_000_000 + 25_000_000) / 10);
-    assert_eq!(cost("claude-some-future-model"), cost("claude-opus-4-8"));
+    assert_eq!(cost("claude-sonnet-5-5"), (2_000_000 + 10_000_000) / 10);
+    assert_eq!(cost("claude-sonnet-5"), (2_000_000 + 10_000_000) / 10);
+    assert_eq!(cost("claude-some-future-model"), (10_000_000 + 50_000_000) / 10);
     assert_eq!(
         text_microdollars("claude-haiku-5-5", &fresh(1, 0)),
         1,
@@ -36,9 +36,9 @@ fn a_long_prompt_moves_the_whole_haiku_call_to_its_second_price() {
     assert_eq!(cost(100_000, 1000), 10_000 + 500);
     assert_eq!(cost(100_001, 1000), 50_001 + 2500);
     assert_eq!(
-        text_microdollars("claude-opus-5-5", &fresh(MILLION, 0)),
-        4_000_000,
-        "Opus has one price"
+        text_microdollars("claude-sonnet-5-5", &fresh(MILLION, 0)),
+        2_000_000,
+        "Sonnet has one price"
     );
 }
 
@@ -63,8 +63,8 @@ fn the_cache_costs_a_quarter_more_to_write_and_a_fraction_to_read() {
         output: 0,
     };
 
-    assert_eq!(text_microdollars("claude-opus-5-5", &cached), (100 + 500 + 100) * 4);
-    assert_eq!(text_microdollars("claude-opus-4-8", &cached), (100 + 500 + 200) * 5);
+    assert_eq!(text_microdollars("claude-sonnet-5-5", &cached), (100 + 500 + 100) * 2);
+    assert_eq!(text_microdollars("claude-sonnet-5", &cached), (100 + 500 + 200) * 2);
 }
 
 #[test]

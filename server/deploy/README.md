@@ -274,15 +274,23 @@ every socket it may open at its full length: 30 minutes for a meeting, 10 for a 
 |---|---|---|---|
 | Trial: meetings, 2 × 30 tokens | 1.32 $ | 6.60 $ | 6.60 $ |
 | Trial: dictations, the other 240 tokens | 0.22 $ | 8.80 $ | 1.76 $ |
-| Trial: text | 0.50 $ | 0.50 $ + 2 calls, about 1.70 $ | all |
-| **Trial, total** | **2.04 $** | **about 17.60 $** | about 10.60 $ |
-| Free (`support.sh free`), total | 7.40 $ | about 34 $ | about 19 $ |
+| Trial: text | 0.50 $ | 0.50 $ + 2 calls, about 0.85 $ | all |
+| **Trial, total** | **2.04 $** | **about 16.75 $** | about 9.70 $ |
+| Free (`support.sh free`), total | 7.40 $ | about 33 $ | about 18 $ |
 
-The two calls are those running at once when the day's 0.50 $ runs out: text is checked before a call, not reserved. At
-1.70 $ they carry the longest French text the server accepts. Text made up to cost one token per byte brings them to
-about 5.90 $, and to about 13.20 $ if Opus 4.8 also has to answer in place of Opus 5.5 both times: **29 $ a day at the
-very most for a trial**, 45 $ for a free account. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the worst case most:
-3.67 $ for each hundred.
+The two calls are those running at once when the day's 0.50 $ runs out: text is checked before a call, not reserved. The
+largest ones, two meeting reports by Sonnet 5.5 (2 $ the million tokens in, 10 $ out) with a full body of 512 KB and the
+16,000 tokens an answer may have:
+
+| Two calls at once | Calculation | Cost | Trial, per day | Free, per day |
+|---|---|---|---|---|
+| Longest French text, 4 bytes a token (an estimate) | 2 × (131,072 × 2 $ + 16,000 × 10 $) / 1 M | 0.84 $ | 16.75 $ | 33 $ |
+| Text made up to cost a token per byte, written to the cache (2.50 $) | 2 × (524,288 × 2.50 $ + 16,000 × 10 $) / 1 M | 2.94 $ | 18.85 $ | 35 $ |
+| The same, and Sonnet 5, at the same prices, answers again both times | twice the line above | 5.88 $ | **22 $** | **38 $** |
+
+Sonnet 5 as the second model is what we expect of `fallbacks: "default"`, not something the price page says; a model the
+server does not know is counted at the dearest price, Fable 5's. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the
+worst case most: 3.67 $ for each hundred.
 
 **All the accounts that do not pay, per day**: `SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS`, 20 $. Past it they are refused until
 midnight in Paris (`free_budget_reached`) and the admins get one e-mail. A lying app cannot bring it to zero: a meeting

@@ -33,9 +33,8 @@ struct Price {
     cache_read_divisor: u64,
 }
 
-/// Anthropic's prices: Haiku's and Opus 5.5's read on 2026-12-12; the long prompt and Opus 4.8 from the review of
-/// 2026-12-14, to check against the price page, Opus 4.8's cache divisor above all. Opus 4.8 may answer in place of
-/// Opus 5.5 (`fallbacks`).
+/// Anthropic's prices, read on 2026-12-14 (platform.claude.com/docs/en/about-claude/pricing). Sonnet 5 may answer in
+/// place of Sonnet 5.5 (`fallbacks`).
 const PRICES: [Price; 3] = [
     Price {
         model: "claude-haiku-5-5",
@@ -53,22 +52,30 @@ const PRICES: [Price; 3] = [
         cache_read_divisor: 10,
     },
     Price {
-        model: "claude-opus-5-5",
+        model: "claude-sonnet-5-5",
         rate: Rate {
-            input_cents: 400,
-            output_cents: 2000,
+            input_cents: 200,
+            output_cents: 1000,
         },
         long_prompt: None,
         cache_read_divisor: 20,
     },
-    DEAREST,
+    Price {
+        model: "claude-sonnet-5",
+        rate: Rate {
+            input_cents: 200,
+            output_cents: 1000,
+        },
+        long_prompt: None,
+        cache_read_divisor: 10,
+    },
 ];
-/// Also the price of a model we do not know.
-const DEAREST: Price = Price {
-    model: "claude-opus-4-8",
+/// The dearest model Anthropic still serves itself, Fable 5: the price of a model we do not know.
+const UNKNOWN: Price = Price {
+    model: "claude-fable-5",
     rate: Rate {
-        input_cents: 500,
-        output_cents: 2500,
+        input_cents: 1000,
+        output_cents: 5000,
     },
     long_prompt: None,
     cache_read_divisor: 10,
@@ -78,7 +85,7 @@ const CENTS_PER_MICRODOLLAR_TOKEN: u64 = 100;
 
 /// Rounded up. A token kept in the cache for five minutes costs a quarter more than a fresh one.
 pub fn text_microdollars(model: &str, tokens: &Tokens) -> u64 {
-    let price = PRICES.iter().find(|price| price.model == model).unwrap_or(&DEAREST);
+    let price = PRICES.iter().find(|price| price.model == model).unwrap_or(&UNKNOWN);
     let rate = match &price.long_prompt {
         Some((threshold, long)) if tokens.prompt() > *threshold => long,
         _ => &price.rate,

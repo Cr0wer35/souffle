@@ -11,7 +11,7 @@ pub const MAX_BODY_BYTES: usize = 512 * 1024;
 pub const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
 /// Allowed models and their `max_tokens` cap.
-pub const MODELS: [(&str, u64); 2] = [("claude-haiku-5-5", 8_000), ("claude-opus-5-5", 16_000)];
+pub const MODELS: [(&str, u64); 2] = [("claude-haiku-5-5", 8_000), ("claude-sonnet-5-5", 16_000)];
 
 /// A body ready to forward: only allowed fields, `metadata` rewritten.
 #[derive(Debug)]

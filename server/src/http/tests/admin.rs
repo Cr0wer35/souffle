@@ -123,7 +123,7 @@ async fn an_admin_gets_numbers_and_never_an_address(pool: PgPool) {
     usage(
         &pool,
         user,
-        json!({"kind": "messages", "model": "claude-opus-5-5", "cost": 1000, "status": "upstream_unavailable"}),
+        json!({"kind": "messages", "model": "claude-sonnet-5-5", "cost": 1000, "status": "upstream_unavailable"}),
     )
     .await;
     sqlx::query("UPDATE accounts SET trial_ends_at = now() - interval '1 second' WHERE email = $1")

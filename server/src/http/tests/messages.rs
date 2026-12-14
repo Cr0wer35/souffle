@@ -55,13 +55,13 @@ async fn messages_leave_filtered_with_our_key_and_an_opaque_user_id(pool: PgPool
 }
 
 #[sqlx::test]
-async fn opus_keeps_its_fallback_and_the_answering_model_is_recorded(pool: PgPool) {
+async fn sonnet_keeps_its_fallback_and_the_answering_model_is_recorded(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
     api.upstream
         .reply_with(StatusCode::OK, messages_answer("claude-haiku-5-5", "Repli."));
     let body = json!({
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "max_tokens": 16000,
         "system": "Rédige les notes.",
         "messages": [{ "role": "user", "content": DICTATED }],
@@ -264,7 +264,7 @@ fn three_hour_meeting_body() -> Value {
         "actions":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text","owner","due"],
         "properties":{"text":{"type":"string"},"owner":{"type":"string"},"due":{"type":"string"}}}}}});
     json!({
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "max_tokens": 16_000,
         "system": "You write the notes of a meeting from its transcript. ".repeat(25),
         "messages": [{ "role": "user", "content": user }],
