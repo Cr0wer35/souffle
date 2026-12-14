@@ -7,9 +7,18 @@ public enum MeetingQuestion: Hashable, Sendable {
     case followUpMail
     case myActions
     case threeLines
+    /// Pendant l'appel : ce qui attend encore une décision.
+    case openPoints
+    /// Le mail juste au-dessus, en plus court.
+    case shorter
 
-    public static let duringCall: [MeetingQuestion] = [.missed]
-    public static let afterCall: [MeetingQuestion] = [.followUpMail, .myActions, .threeLines]
+    /// Les raccourcis à proposer, au plus quatre. `written` : ceux écrits avec le compte rendu, propres à la réunion.
+    /// Après l'appel, une question déjà posée n'est plus proposée ; pendant, sa réponse change avec ce qui se dit.
+    public static func shortcuts(isLive: Bool, written: [String] = [], asked: [String] = []) -> [MeetingQuestion] {
+        if isLive { return [.missed, .openPoints] }
+        let all = [.followUpMail, .myActions] + written.map(MeetingQuestion.typed) + [.threeLines]
+        return Array(all.filter { !asked.contains($0.title) }.prefix(4))
+    }
 
     /// « Qu'est-ce que j'ai raté ? » remonte d'autant avant les derniers mots.
     private static let missedMs = 180_000
@@ -19,23 +28,40 @@ public enum MeetingQuestion: Hashable, Sendable {
         switch self {
         case .typed(let text): text
         case .missed: "Qu’est-ce que j’ai raté\u{00A0}?"
-        case .followUpMail: "Écrire le mail de suivi"
-        case .myActions: "Mes actions seulement"
-        case .threeLines: "Résumer en 3 lignes"
+        case .followUpMail: "Mail de suivi"
+        case .myActions: "Mes actions"
+        case .threeLines: "En 3 lignes"
+        case .openPoints: "Que reste-t-il à décider\u{00A0}?"
+        case .shorter: "Plus court"
         }
     }
 
+    /// Ce que Claude reçoit. La réunion est à part : finie, elle ne change plus d'une question à l'autre, et se relit
+    /// presque pour rien.
+    public struct Request: Equatable, Sendable {
+        public let system: String
+        public let meeting: String
+        public let question: String
+        public let meetingIsOver: Bool
+    }
+
+    /// Les dernières questions suffisent pour « et quand ? » ou « plus court » ; toutes coûteraient de plus en plus cher.
+    private static let earlierCount = 6
+
     /// La demande à Claude. `isLive` : la réunion n'est pas finie.
     public func request(turns: [SpeakerTurn], names: [Int: String], userNotes: String, earlier: [MeetingExchange],
-                        isLive: Bool) -> (system: String, user: String) {
-        let exchanges = earlier.map { "<question>\n\($0.question)\n</question>\n<answer>\n\($0.answer)\n</answer>" }
-        let user = [
+                        isLive: Bool) -> Request {
+        let exchanges = earlier.suffix(Self.earlierCount).map { "<question>\n\($0.question)\n</question>\n<answer>\n\($0.answer)\n</answer>" }
+        let meeting = [
             "<meeting state=\"\(isLive ? "in progress" : "over")\" />",
             MeetingNotesPrompt.content(turns: turns, names: names, userNotes: userNotes),
+        ]
+        let asked = [
             exchanges.isEmpty ? nil : "<earlier>\n\(exchanges.joined(separator: "\n"))\n</earlier>",
             "<question>\n\(wording(turns: turns))\n</question>",
         ]
-        return (Self.system, user.compactMap { $0 }.joined(separator: "\n"))
+        return Request(system: Self.system, meeting: meeting.joined(separator: "\n"),
+                       question: asked.compactMap { $0 }.joined(separator: "\n"), meetingIsOver: !isLive)
     }
 
     private func wording(turns: [SpeakerTurn]) -> String {
@@ -59,6 +85,16 @@ public enum MeetingQuestion: Hashable, Sendable {
             return "Seulement ce que moi, j’ai à faire après cette réunion, une puce par action, avec l’échéance si elle a été dite."
         case .threeLines:
             return "Résume la réunion en trois puces, vingt mots au plus chacune\u{00A0}: le sujet, le plus important de ce qui est décidé, ce qui vient ensuite."
+        case .openPoints:
+            return """
+            Que reste-t-il à décider\u{00A0}? Seulement ce qui a été soulevé et n’a pas encore de réponse, une puce par point, \
+            du plus important au moins important. Rien d’ouvert\u{00A0}: dis-le en une phrase.
+            """
+        case .shorter:
+            return """
+            Réécris le dernier mail en deux fois moins de mots, dans la même forme\u{00A0}: la ligne «\u{00A0}Objet\u{00A0}:\u{00A0}», puis le \
+            mail. Garde ce qui est décidé, qui fait quoi et les dates.
+            """
         }
     }
 
@@ -81,41 +117,4 @@ public enum MeetingQuestion: Hashable, Sendable {
     disagree with the transcript on a fact, what was said in the meeting wins.
     - <earlier> holds the questions already asked and their answers: the new question may refer to them.
     """
-}
-
-/// La réponse de Claude, lue en paragraphes et en puces ; `text` est ce que « Copier » copie.
-public struct MeetingAnswer: Equatable, Sendable {
-    public enum Block: Equatable, Sendable {
-        case paragraph(String)
-        case bullet(String)
-    }
-
-    public let blocks: [Block]
-
-    public init(_ reply: String) {
-        blocks = reply.split(whereSeparator: \.isNewline).compactMap { line in
-            // Du gras malgré la consigne : les étoiles ne se montrent pas.
-            let line = Typography.french(line.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "**", with: ""))
-            for mark in ["- ", "• ", "* "] where line.hasPrefix(mark) {
-                return .bullet(line.dropFirst(mark.count).trimmingCharacters(in: .whitespaces))
-            }
-            return line.isEmpty ? nil : .paragraph(line)
-        }
-    }
-
-    public var text: String {
-        var text = ""
-        var previousWasBullet = false
-        for block in blocks {
-            switch block {
-            case .paragraph(let line):
-                text += (text.isEmpty ? "" : "\n\n") + line
-                previousWasBullet = false
-            case .bullet(let line):
-                text += (text.isEmpty ? "" : previousWasBullet ? "\n" : "\n\n") + "- " + line
-                previousWasBullet = true
-            }
-        }
-        return text
-    }
 }

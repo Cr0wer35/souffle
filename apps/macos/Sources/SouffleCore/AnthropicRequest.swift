@@ -56,9 +56,11 @@ public enum AnthropicRequest {
 
     /// `disablesThinking` : à n'envoyer qu'aux modèles qui l'acceptent (`FormattingModel.allowsDisablingThinking`).
     /// `outputSchema` : schéma JSON imposé à la réponse (sortie structurée), placé dans `output_config.format`.
-    public static func body(system: String, userMessage: String, model: FormattingModel, maxTokens: Int,
+    /// `cachedContext` : ce qui précède `userMessage` et reviendra tel quel à la requête suivante ; Anthropic le garde
+    /// cinq minutes et le relit à une fraction du prix. `streams` : la réponse arrive au fil de l'eau.
+    public static func body(system: String, cachedContext: String? = nil, userMessage: String, model: FormattingModel, maxTokens: Int,
                             disablesThinking: Bool, effort: Effort = .low,
-                            outputSchema: [String: Any]? = nil) -> [String: Any] {
+                            outputSchema: [String: Any]? = nil, streams: Bool = false) -> [String: Any] {
         var outputConfig: [String: Any] = ["effort": effort.rawValue]
         if let outputSchema { outputConfig["format"] = ["type": "json_schema", "schema": outputSchema] }
         var body: [String: Any] = [
@@ -66,10 +68,17 @@ public enum AnthropicRequest {
             "max_tokens": min(maxTokens, model.maximumTokens),
             "output_config": outputConfig,
             "system": system,
-            "messages": [["role": "user", "content": userMessage]],
+            "messages": [["role": "user", "content": content(cachedContext: cachedContext, userMessage: userMessage)]],
         ]
+        if streams { body["stream"] = true }
         if model.acceptsServerFallback { body["fallbacks"] = "default" }
         if disablesThinking { body["thinking"] = ["type": "disabled"] }
         return body
+    }
+
+    private static func content(cachedContext: String?, userMessage: String) -> Any {
+        guard let cachedContext else { return userMessage }
+        return [["type": "text", "text": cachedContext, "cache_control": ["type": "ephemeral"]],
+                ["type": "text", "text": userMessage]]
     }
 }

@@ -8,22 +8,17 @@ struct CallWindowView: View {
     let tab: RecordingTabModel
     let call: LiveCall
 
-    static let size = CGSize(width: 340, height: 440)
+    static let size = CGSize(width: 372, height: 500)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            TextSwitcher(choices: [(.notes, "Mes notes"), (.live, "En direct")], selection: showsAnswers ? nil : model.tab) {
-                model.tab = $0
-                model.conversation?.isShown = false
-            }
+            TextSwitcher(choices: [(.notes, "Mes notes", .pen), (.live, "En direct", .voice), (.questions, "Questions", .bubble)],
+                         selection: model.tab, fills: true) { model.tab = $0 }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if call.notesRefused {
                 Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie.")
                     .font(AppFont.font(12)).foregroundStyle(StatusColors.amberText)
-            }
-            if let conversation = model.conversation {
-                QuestionBar(conversation: conversation, placeholder: "Demandez à Souffle…")
             }
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 14, trailing: 14))
@@ -31,26 +26,16 @@ struct CallWindowView: View {
         .background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
     }
 
-    private var showsAnswers: Bool { model.conversation?.isShown ?? false }
-    /// Une question restée sans réponse revient dans son champ : le curseur y reste, les notes ne le prennent pas.
-    private var isWritingQuestion: Bool { !(model.conversation?.draft.isEmpty ?? true) }
-
     @ViewBuilder private var content: some View {
-        if let conversation = model.conversation, conversation.isShown {
-            ConversationView(conversation: conversation)
-        } else {
-            tabContent
-        }
-    }
-
-    @ViewBuilder private var tabContent: some View {
         switch model.tab {
         case .notes:
             NotesEditor(text: Binding { call.notes } set: { call.notes = $0 },
                         placeholder: "Écrivez comme ça vient, même en abrégé. Le compte rendu partira de vos notes.",
-                        takesFocus: !isWritingQuestion, onEscape: model.onFold)
+                        takesFocus: true, onEscape: model.onFold)
         case .live:
             LiveTranscriptView(model: model, call: call, isPaused: isPaused)
+        case .questions:
+            if let conversation = model.conversation { ConversationView(conversation: conversation, takesFocus: true) }
         }
     }
 
@@ -60,7 +45,7 @@ struct CallWindowView: View {
         HStack(spacing: 2) {
             HStack(spacing: 7) {
                 if isPaused {
-                    Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(StatusColors.amberText)
+                    LineIconView(icon: .pause, size: 13, weight: 4).foregroundStyle(StatusColors.amberText)
                 } else {
                     Circle().fill(isReconnecting ? StatusColors.amber : Color(hex: 0xFF3B30)).frame(width: 8, height: 8)
                 }
@@ -73,12 +58,12 @@ struct CallWindowView: View {
             .accessibilityElement(children: .combine)
             Spacer()
             if isPaused {
-                HeaderButton(label: "Reprendre l’enregistrement", systemImage: "play.fill", action: tab.onResume)
+                HeaderButton(label: "Reprendre l’enregistrement", icon: .play, action: tab.onResume)
             } else {
-                HeaderButton(label: "Mettre en pause", systemImage: "pause.fill", action: tab.onPause)
+                HeaderButton(label: "Mettre en pause", icon: .pause, action: tab.onPause)
             }
-            HeaderButton(label: "Arrêter l’enregistrement", systemImage: "stop.fill", action: tab.onStop)
-            HeaderButton(label: "Replier dans la languette", systemImage: "minus", action: model.onFold)
+            HeaderButton(label: "Arrêter l’enregistrement", icon: .stop, action: tab.onStop)
+            HeaderButton(label: "Replier dans la languette", icon: .minus, action: model.onFold)
         }
         .frame(height: 32)
     }
@@ -90,12 +75,12 @@ struct CallWindowView: View {
 
 private struct HeaderButton: View {
     let label: String
-    let systemImage: String
+    let icon: LineIcon
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemImage).font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.secondaryText)
+            LineIconView(icon: icon, size: 16, weight: 2.6).foregroundStyle(Theme.secondaryText)
                 .frame(width: 32, height: 32)
                 .contentShape(Rectangle())
         }

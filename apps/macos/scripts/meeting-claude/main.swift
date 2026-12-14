@@ -53,14 +53,14 @@ if typed.isEmpty {
     written.openQuestions.forEach { line($0.text, $0.fromNote, $0.atMs) }
 }
 
-let questions = typed.isEmpty ? MeetingQuestion.duringCall + MeetingQuestion.afterCall + [
+let questions = typed.isEmpty ? MeetingQuestion.shortcuts(isLive: true) + MeetingQuestion.shortcuts(isLive: false) + [
     .typed("Quel est le préavis de l’hébergeur ?"), .typed("Combien coûte la photographe ?"), .typed("Le devis est gratuit ?"),
     .typed("C’est quand la formation et avec qui ?"),
 ] : Array(typed)
 for question in questions {
     let request = question.request(turns: turns, names: [:], userNotes: notes, earlier: [], isLive: question == .missed)
     for model in FormattingModel.allCases {
-        let reply = ask(system: request.system, user: request.user, model: model, effort: "low")
+        let reply = ask(system: request.system, user: request.meeting + "\n" + request.question, model: model, effort: "low")
         print("\n== \(question.title) · \(model.label) (\(String(format: "%.1f", reply.seconds)) s)\n\(MeetingAnswer(reply.text).text)")
     }
 }

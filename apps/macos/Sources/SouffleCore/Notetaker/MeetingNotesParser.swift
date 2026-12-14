@@ -7,6 +7,10 @@ public enum MeetingNotesParser {
         case missingSummary
     }
 
+    /// Les questions proposées : deux au plus, assez courtes pour tenir dans un bouton.
+    private static let suggestionCount = 2
+    private static let longestSuggestion = 44
+
     /// Exige un objet JSON avec un résumé non vide ; les listes absentes deviennent vides, les éléments vides
     /// sont écartés, les clés inconnues ignorées. `userNotes` : les notes envoyées avec la demande ; sans elles, aucune
     /// ligne ne peut en venir.
@@ -20,7 +24,11 @@ public enum MeetingNotesParser {
         let actions = (object["actions"] as? [Any] ?? []).compactMap { action($0, hasNotes: hasNotes) }
         let openQuestions = (object["open_questions"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
         return MeetingNotes(title: cleaned(object["title"]) ?? "", summary: summary, decisions: decisions, actions: actions,
-                            openQuestions: openQuestions)
+                            openQuestions: openQuestions, suggestions: suggestions(object["suggestions"]))
+    }
+
+    private static func suggestions(_ value: Any?) -> [String] {
+        Array((value as? [Any] ?? []).compactMap(cleaned).filter { $0.count <= longestSuggestion }.prefix(suggestionCount))
     }
 
     /// `{text, at}`, ou une simple chaîne (sans heure).

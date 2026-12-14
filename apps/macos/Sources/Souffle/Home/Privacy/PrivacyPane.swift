@@ -37,7 +37,7 @@ struct PrivacyContent: View {
                     RowDivider()
                     if model.notetakerEnabled {
                         infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription et vos notes partent vers Anthropic, qui écrit le compte rendu. Une question posée sur une réunion part avec elles, et n’est pas gardée. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
+                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription et vos notes partent vers Anthropic, qui écrit le compte rendu. Une question posée sur une réunion part avec elles\u{00A0}; la réponse est gardée sur ce Mac, avec la réunion. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
                         RowDivider()
                     }
                     serverRows
@@ -135,7 +135,7 @@ struct PrivacyContent: View {
             : "pendant \(MeetingsSettings.label(model.meetingRetention))"
         RowDivider()
         SettingRow(title: "Vos réunions",
-                   detail: "Transcription et notes, \(kept). Aucun enregistrement audio n’est gardé.") { EmptyView() }
+                   detail: "Transcription, notes et questions, \(kept). Aucun enregistrement audio n’est gardé.") { EmptyView() }
         RowDivider()
         SettingRow(title: "Supprimer toutes les réunions",
                    detail: model.meetings?.isRecording == true

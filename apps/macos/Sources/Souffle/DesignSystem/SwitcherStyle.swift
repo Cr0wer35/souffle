@@ -3,8 +3,8 @@ import SwiftUI
 /// La forme commune de `SectionSwitcher` et `TextSwitcher` : un rail clair, le choix en blanc, comme l'onglet choisi
 /// dans la barre latérale.
 extension View {
-    func switcherRail() -> some View {
-        padding(3).background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+    func switcherRail(onSurface: Bool = false) -> some View {
+        padding(3).background(RoundedRectangle(cornerRadius: 12).fill(onSurface ? Color(hex: 0xE9EBE4) : Theme.surface))
     }
 
     /// Le texte garde sa graisse : choisir un onglet ne déplace pas les autres.

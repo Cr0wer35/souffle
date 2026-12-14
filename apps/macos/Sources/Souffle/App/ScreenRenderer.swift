@@ -116,20 +116,20 @@ enum ScreenRenderer {
         let onboarding = OnboardingModel(account: account, keys: keys)
         // Tant que Souffle n'a pas de serveur : la première étape demande les clés.
         onboarding.offersAccount = false
-        onboarding.step = .signIn
+        onboarding.showForRendering(.signIn)
         try write(OnboardingView(model: onboarding), name: "onboarding-1-no-server", to: directory)
         onboarding.offersAccount = true
         for step in OnboardingStep.allCases {
-            onboarding.step = step
+            onboarding.showForRendering(step)
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
-        onboarding.step = .signIn
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(email: "claire@exemple.fr"), nil),
             ("wrong-code", .linkSent(email: "claire@exemple.fr"), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
         ]
         for (name, phase, error) in states {
             account.showForRendering(phase, error: error?.message)
+            onboarding.showForRendering(.signIn, signedIn: name == "signed-in")
             try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
         }
         account.showForRendering(.signedOut)
@@ -230,11 +230,15 @@ enum ScreenRenderer {
         }
         try render(meetings, "home-meeting-detail")
         try render(meetings, "home-meeting-detail-large", size: largeSize)
-        meetings.page = .userNotes
+        meetings.show(.userNotes)
         try render(meetings, "home-meeting-detail-notes")
-        meetings.conversation?.ask(.followUpMail)
+        meetings.show(.questions)
+        try render(meetings, "home-meeting-detail-questions")
+        if let opened = meetings.openedID { meetings.conversation(of: opened).ask(.followUpMail) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         try render(meetings, "home-meeting-detail-question")
+        meetings.show(.report)
+        try render(meetings, "home-meeting-detail-question-large", size: largeSize)
         // Un clic sur l'heure d'une ligne : le passage est mis en valeur.
         meetings.show(passageAt: 61_000)
         try render(meetings, "home-meeting-detail-transcript")

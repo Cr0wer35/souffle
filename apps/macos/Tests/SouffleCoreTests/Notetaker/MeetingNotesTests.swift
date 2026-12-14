@@ -33,7 +33,7 @@ struct MeetingNotesTests {
 
     @Test func schemaIsValidJSONRequiringEveryField() throws {
         let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
-        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions"])
+        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions", "suggestions"])
         let properties = try #require(schema["properties"] as? [String: [String: Any]])
         for list in ["decisions", "actions", "open_questions"] {
             let items = try #require(properties[list]?["items"] as? [String: Any])
@@ -52,6 +52,13 @@ struct MeetingNotesTests {
         #expect(notes.actions == [ActionItem(text: "Écrire aux testeurs", owner: "Karim", due: "demain", atMs: 3_900_000)])
         // Une heure qui ne se lit pas est laissée de côté, pas la ligne.
         #expect(notes.openQuestions == [NotePoint(text: "Quel prix\u{00A0}?"), NotePoint(text: "Qui relit\u{00A0}?")])
+    }
+
+    @Test func suggestionsAreTwoAtMostAndFitAButton() throws {
+        let long = String(repeating: "a", count: 60)
+        let notes = try MeetingNotesParser.parse(#"{"summary":"S","suggestions":["\#(long)","Pourquoi le 22 ?","","Qui relit ?","Et le prix ?"]}"#)
+        #expect(notes.suggestions == ["Pourquoi le 22\u{00A0}?", "Qui relit\u{00A0}?"])
+        #expect(try MeetingNotesParser.parse(#"{"summary":"S"}"#).suggestions.isEmpty)
     }
 
     private let answerWithNotes = #"""
@@ -88,7 +95,7 @@ struct MeetingNotesTests {
     }
 
     @Test func format2NotesStillRead() throws {
-        let json = #"{"actions":[{"at_ms":9000,"done":true,"text":"A"}],"decisions":[{"at_ms":4000,"text":"D"}],"open_questions":[],"summary":"S","title":"T"}"#
+        let json = #"{"actions":[{"at_ms":9000,"done":true,"text":"A"}],"decisions":[{"at_ms":4000,"text":"D"}],"open_questions":[],"suggestions":[],"summary":"S","title":"T"}"#
         let notes = try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8))
         #expect(notes.decisions == [NotePoint(text: "D", atMs: 4_000)])
         #expect(notes.actions == [ActionItem(text: "A", atMs: 9_000, done: true)])
@@ -100,7 +107,7 @@ struct MeetingNotesTests {
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(notes), as: UTF8.self)
-        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"from_note":"A","text":"A"}],"decisions":[{"at_ms":4000,"from_note":"D","text":"D"}],"open_questions":[{"text":"Q"}],"summary":"S","title":"T"}"#)
+        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"from_note":"A","text":"A"}],"decisions":[{"at_ms":4000,"from_note":"D","text":"D"}],"open_questions":[{"text":"Q"}],"suggestions":[],"summary":"S","title":"T"}"#)
         #expect(try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8)) == notes)
     }
 

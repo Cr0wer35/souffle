@@ -9,11 +9,12 @@ final class CallWindowModel {
     enum Tab: Hashable {
         case notes
         case live
+        case questions
     }
 
     var tab = Tab.notes
     var call: LiveCall?
-    /// Les questions posées sur cet appel ; elles restent quand la fenêtre se replie, et partent avec l'appel.
+    /// Les questions posées sur cet appel ; elles suivent la réunion sur sa page.
     var conversation: MeetingConversation?
     /// « En direct » suit la fin du texte, sauf si l'on est remonté lire.
     var followsEnd = true

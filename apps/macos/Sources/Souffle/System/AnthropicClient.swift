@@ -17,29 +17,88 @@ struct AnthropicClient: Sendable {
     func send(system: String, userMessage: String, model: FormattingModel, maxTokens: Int, timeout: Duration,
               effort: AnthropicRequest.Effort = .low, outputSchemaJSON: String? = nil,
               log: Logger) async throws(AnthropicError) -> String? {
-        let disablesThinking = AnthropicThinking.disablesThinking(
-            model: model, refusedBefore: Self.thinkingCannotBeDisabled.withLock { $0 }
-        )
         let request = Request(system: system, userMessage: userMessage, model: model, maxTokens: maxTokens,
                               timeout: timeout, effort: effort, outputSchemaJSON: outputSchemaJSON, log: log)
-        do {
-            return try await send(request, disablesThinking: disablesThinking)
-        } catch where AnthropicThinking.retriesWithThinking(after: error, disabledThinking: disablesThinking) {
-            log.error("Thinking cannot be disabled for this model, retrying with it")
-            Self.thinkingCannotBeDisabled.withLock { $0 = true }
-            return try await send(request, disablesThinking: false)
+        return try await withoutThinking(request) { (disablesThinking) async throws(AnthropicError) in
+            try await send(request, disablesThinking: disablesThinking)
         }
     }
 
-    private struct Request {
+    /// La réponse au fil de l'eau. Une erreur peut arriver après les premiers mots : ceux déjà reçus restent valables.
+    func stream(_ request: Request, onText: @escaping @MainActor (String) -> Void) async throws(AnthropicError) -> AnthropicStream.End {
+        try await withoutThinking(request) { (disablesThinking) async throws(AnthropicError) in
+            try await stream(request, disablesThinking: disablesThinking, onText: onText)
+        }
+    }
+
+    struct Request: Sendable {
         let system: String
+        /// Ce qui précède la question et reviendra tel quel (`AnthropicRequest.body`).
+        var cachedContext: String?
         let userMessage: String
         let model: FormattingModel
         let maxTokens: Int
         let timeout: Duration
-        let effort: AnthropicRequest.Effort
-        let outputSchemaJSON: String?
+        var effort = AnthropicRequest.Effort.low
+        var outputSchemaJSON: String?
         let log: Logger
+    }
+
+    /// Sans réflexion quand le modèle le permet ; avec, dès que l'API refuse de la couper.
+    private func withoutThinking<Reply: Sendable>(
+        _ request: Request, _ attempt: (_ disablesThinking: Bool) async throws(AnthropicError) -> Reply
+    ) async throws(AnthropicError) -> Reply {
+        let disablesThinking = AnthropicThinking.disablesThinking(
+            model: request.model, refusedBefore: Self.thinkingCannotBeDisabled.withLock { $0 }
+        )
+        do {
+            return try await attempt(disablesThinking)
+        } catch where AnthropicThinking.retriesWithThinking(after: error, disabledThinking: disablesThinking) {
+            request.log.error("Thinking cannot be disabled for this model, retrying with it")
+            Self.thinkingCannotBeDisabled.withLock { $0 = true }
+            return try await attempt(false)
+        }
+    }
+
+    private func stream(_ request: Request, disablesThinking: Bool,
+                        onText: @escaping @MainActor (String) -> Void) async throws(AnthropicError) -> AnthropicStream.End {
+        let urlRequest = try makeURLRequest(request, disablesThinking: disablesThinking, streams: true)
+        let started = ContinuousClock.now
+        do {
+            let (bytes, response) = try await URLSession.shared.bytes(for: urlRequest)
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard status == 200 else {
+                var body = Data()
+                for try await byte in bytes { body.append(byte) }
+                if case .failed(let error, let message) = AnthropicResponse(status: status, data: body, access: access) {
+                    request.log.error("Claude request failed, HTTP \(status, privacy: .public): \(message, privacy: .public)")
+                    throw error
+                }
+                throw AnthropicError.server(status: status)
+            }
+            var reader = AnthropicStream()
+            var hasText = false
+            for try await byte in bytes {
+                switch reader.read(byte) {
+                case nil: break
+                case .text(let text):
+                    if !hasText {
+                        hasText = true
+                        request.log.info("Claude started answering, \(access.roundTripName, privacy: .public)=\(started.elapsedMilliseconds, privacy: .public)")
+                    }
+                    await onText(text)
+                case .ended(let end): return end
+                case .failed(let error, let message):
+                    request.log.error("Claude stopped answering: \(message, privacy: .public)")
+                    throw error
+                }
+            }
+            throw URLError(.networkConnectionLost)
+        } catch let error as AnthropicError {
+            throw error
+        } catch {
+            throw AnthropicError(error as? URLError ?? URLError(.unknown), access: access)
+        }
     }
 
     private func send(_ request: Request, disablesThinking: Bool) async throws(AnthropicError) -> String? {
@@ -90,12 +149,12 @@ struct AnthropicClient: Sendable {
         return schema
     }
 
-    private func makeURLRequest(_ request: Request, disablesThinking: Bool) throws(AnthropicError) -> URLRequest {
+    private func makeURLRequest(_ request: Request, disablesThinking: Bool, streams: Bool = false) throws(AnthropicError) -> URLRequest {
         // Chaînes, nombres et dictionnaires seulement : l'encodage JSON ne peut pas échouer.
         let body = try? JSONSerialization.data(withJSONObject: AnthropicRequest.body(
-            system: request.system, userMessage: request.userMessage, model: request.model,
+            system: request.system, cachedContext: request.cachedContext, userMessage: request.userMessage, model: request.model,
             maxTokens: request.maxTokens, disablesThinking: disablesThinking, effort: request.effort,
-            outputSchema: outputSchema(request)
+            outputSchema: outputSchema(request), streams: streams
         ))
         return try AnthropicRequest.urlRequest(access: access, api: SouffleServer.api, model: request.model,
                                                body: body ?? Data(), timeout: request.timeout / .seconds(1))

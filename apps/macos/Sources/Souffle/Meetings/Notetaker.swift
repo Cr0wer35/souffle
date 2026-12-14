@@ -42,7 +42,7 @@ final class Notetaker {
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, keepNotes: { userNotes.type($0, for: $1) },
            requestNotes: { requestNotes($0) }, closed: recordingClosed)
-        callWindow = CallWindow(tab: panel.model, answer: answerer.answer)
+        callWindow = CallWindow(tab: panel.model) { [meetings] in meetings.conversation(of: $0.id) }
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
         requestNotes = { [weak self] id in
@@ -53,6 +53,7 @@ final class Notetaker {
             }
         }
 
+        meetings.liveCall = { [recorder] in recorder.call }
         meetings.startRecording = { [weak self] in self?.startRecording(platform: nil) }
         meetings.stopRecording = { [recorder] in recorder.stop() }
         meetings.openCallWindow = { [weak self] in self?.openCallWindow() }

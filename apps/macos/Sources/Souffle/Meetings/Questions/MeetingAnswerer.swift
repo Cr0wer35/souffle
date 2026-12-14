@@ -1,30 +1,31 @@
 import Foundation
 import SouffleCore
 
-/// Pose une question sur une réunion à Claude (Opus : Haiku se trompe de personne, `scripts/meeting-claude`). Ni la
-/// question ni la réponse ne sont gardées ou écrites dans les journaux.
+/// Pose une question sur une réunion à Claude (Opus : Haiku se trompe de personne, `scripts/meeting-claude`) et rend la
+/// réponse au fil de l'eau. Ni l'une ni l'autre ne passe dans les journaux.
 struct MeetingAnswerer: Sendable {
     private static let maxTokens = 4_000
     private static let timeout: Duration = .seconds(60)
 
     let access: @MainActor @Sendable () -> ServiceAccess
 
-    /// La réponse, ou la phrase qui dit pourquoi il n'y en a pas.
     @MainActor
-    func answer(_ request: (system: String, user: String)) async -> Result<MeetingAnswer, Failure> {
+    func answer(_ request: MeetingQuestion.Request, write: @escaping @MainActor (String) -> Void) async -> MeetingConversation.Ending {
         do {
-            let reply = try await AnthropicClient(access: access()).send(
-                system: request.system, userMessage: request.user, model: .careful, maxTokens: Self.maxTokens,
-                timeout: Self.timeout, log: Log.meetings)
-            let answer = MeetingAnswer(reply ?? "")
-            return answer.blocks.isEmpty ? .failure(Failure(reason: "Claude n’a pas répondu à cette question")) : .success(answer)
+            // Finie, la réunion se garde quelques minutes chez Anthropic : les questions suivantes coûtent bien moins.
+            // En cours, elle change à chaque question : la garder coûterait plus cher.
+            let end = try await AnthropicClient(access: access()).stream(.init(
+                system: request.system, cachedContext: request.meetingIsOver ? request.meeting : nil,
+                userMessage: request.meetingIsOver ? request.question : request.meeting + "\n" + request.question,
+                model: .careful, maxTokens: Self.maxTokens, timeout: Self.timeout, log: Log.meetings), onText: write)
+            return switch end {
+            case .complete: .whole
+            case .cutOff: .cut
+            case .refused: .refused
+            }
         } catch {
-            return .failure(Failure(reason: error.meetingReason))
+            return .failed(error.meetingReason)
         }
-    }
-
-    struct Failure: Error {
-        let reason: String
     }
 }
 

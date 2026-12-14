@@ -1,10 +1,10 @@
 import SouffleCore
 import SwiftUI
 
-/// La page d'une réunion : son en-tête, puis « Compte rendu », « Mes notes » ou « Transcription ». Assez large, la
-/// transcription est à côté et les deux autres se partagent la gauche.
+/// La page d'une réunion : son en-tête, puis « Compte rendu », « Mes notes », « Questions » ou « Transcription ». Assez
+/// large, les deux premiers se partagent la gauche et les deux autres un volet à droite.
 struct MeetingDetailView: View {
-    /// Largeur du contenu à partir de laquelle la transcription tient à côté.
+    /// Largeur du contenu à partir de laquelle le volet tient à côté.
     static let twoColumnsWidth: CGFloat = 860
 
     /// Il y a une transcription à lire, et l'enregistrement est fini.
@@ -12,49 +12,35 @@ struct MeetingDetailView: View {
         record.status != .recording && !record.segments.isEmpty
     }
 
+    private static let sideWidth: CGFloat = 400
+    private static let mainChoices: [(value: MeetingsModel.Page, title: String, icon: LineIcon)] =
+        [(.report, "Compte rendu", .report), (.userNotes, "Mes notes", .pen)]
+    private static let sideChoices: [(value: MeetingsModel.Page, title: String, icon: LineIcon)] =
+        [(.questions, "Questions", .bubble), (.transcript, "Transcription", .voice)]
+
     @Bindable var meetings: MeetingsModel
     let record: MeetingRecord
     let shown: Bool
 
     private var recording: Bool { meetings.recordingIDs.contains(record.id) }
-    private var showsAnswers: Bool { meetings.conversation?.isShown ?? false }
 
     var body: some View {
         GeometryReader { proxy in
             let wide = proxy.size.width >= Self.twoColumnsWidth
-            let page = wide && meetings.page == .transcript ? .report : meetings.page
+            let page = wide ? meetings.mainPage : meetings.page
             VStack(alignment: .leading, spacing: 18) {
                 MeetingHeader(meetings: meetings, record: record, page: page).reveal(shown)
                 if let writeError = meetings.writeError {
                     Text(writeError).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
                 }
-                HStack(alignment: .top, spacing: 28) {
+                HStack(alignment: .top, spacing: 24) {
                     VStack(alignment: .leading, spacing: 18) {
-                        TextSwitcher(choices: choices(wide: wide), selection: showsAnswers ? nil : page) {
-                            meetings.page = $0
-                            meetings.conversation?.isShown = false
-                        }
-                        Group {
-                            if let conversation = meetings.conversation, conversation.isShown {
-                                ConversationView(conversation: conversation)
-                            } else {
-                                content(page)
-                            }
-                        }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                        // Pendant l'appel, les questions se posent dans la petite fenêtre ; sans compte rendu, l'écrire passe d'abord.
-                        if meetings.capturedID == record.id, meetings.page != .userNotes {
-                            Button(action: meetings.openCallWindow) {
-                                Label("Poser une question sur l’appel", systemImage: "bubble.left.and.text.bubble.right")
-                            }
-                            .buttonStyle(SecondaryButtonStyle())
-                            .help("Ouvre la petite fenêtre de l’appel")
-                        } else if let conversation = meetings.conversation, !recording, record.notes != nil, Self.canWriteNotes(record) {
-                            QuestionBar(conversation: conversation, placeholder: "Demandez quelque chose sur cette réunion…")
-                        }
+                        TextSwitcher(choices: wide ? Self.mainChoices : Self.mainChoices + Self.sideChoices, selection: page,
+                                     select: meetings.show)
+                        content(page).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    if wide { transcriptColumn.frame(width: proxy.size.width * 0.44) }
+                    if wide { sideColumn }
                 }
                 .reveal(shown, order: 1)
             }
@@ -68,12 +54,8 @@ struct MeetingDetailView: View {
             Button("Supprimer", role: .destructive) { Task { await meetings.confirmDeletion() } }
             Button("Annuler", role: .cancel) { meetings.pendingDeletion = nil }
         } message: { _ in
-            Text("La transcription, vos notes et le compte rendu seront effacés de ce Mac. Ils ne pourront pas être récupérés.")
+            Text("La transcription, vos notes, le compte rendu et vos questions seront effacés de ce Mac. Ils ne pourront pas être récupérés.")
         }
-    }
-
-    private func choices(wide: Bool) -> [(value: MeetingsModel.Page, title: String)] {
-        [(.report, "Compte rendu"), (.userNotes, "Mes notes")] + (wide ? [] : [(.transcript, "Transcription")])
     }
 
     @ViewBuilder
@@ -81,18 +63,19 @@ struct MeetingDetailView: View {
         switch page {
         case .report: ScrollIfLive { MeetingNotesColumn(meetings: meetings, record: record).padding(.bottom, 24) }
         case .userNotes: MeetingUserNotes(meetings: meetings, record: record)
+        case .questions: ConversationView(conversation: meetings.conversation(of: record.id))
         case .transcript: MeetingTranscriptView(meetings: meetings, record: record)
         }
     }
 
-    private var transcriptColumn: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Transcription").headline(17)
-            MeetingTranscriptView(meetings: meetings, record: record)
+    private var sideColumn: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            TextSwitcher(choices: Self.sideChoices, selection: meetings.sidePage, onSurface: true, select: meetings.show)
+            content(meetings.sidePage).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(18)
-        .frame(maxHeight: .infinity, alignment: .top)
-        .surfaceCard()
+        .padding(14)
+        .frame(width: Self.sideWidth)
+        .background(RoundedRectangle(cornerRadius: 20).fill(Theme.surface))
     }
 
     private var deletionShown: Binding<Bool> {

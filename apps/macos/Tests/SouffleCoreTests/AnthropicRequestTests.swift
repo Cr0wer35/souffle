@@ -29,6 +29,13 @@ struct AnthropicRequestTests {
         #expect(try json(body) == #"{"fallbacks":"default","max_tokens":16000,"messages":[{"content":"U","role":"user"}],"model":"claude-opus-5-5","output_config":{"effort":"medium","format":{"schema":{"type":"object"},"type":"json_schema"}},"system":"S"}"#)
     }
 
+    @Test("A cached context goes first in a block of its own, with the only breakpoint; the reply is streamed")
+    func cachedAndStreamed() throws {
+        let body = AnthropicRequest.body(system: "S", cachedContext: "M", userMessage: "Q", model: .careful, maxTokens: 100,
+                                         disablesThinking: false, streams: true)
+        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":100,"messages":[{"content":[{"cache_control":{"type":"ephemeral"},"text":"M","type":"text"},{"text":"Q","type":"text"}],"role":"user"}],"model":"claude-opus-5-5","output_config":{"effort":"low"},"stream":true,"system":"S"}"#)
+    }
+
     @Test("Thinking is only turned off when asked, even for Haiku (retry path)")
     func thinkingOnRetry() {
         let body = AnthropicRequest.body(system: "S", userMessage: "U", model: .fast, maxTokens: 10, disablesThinking: false)

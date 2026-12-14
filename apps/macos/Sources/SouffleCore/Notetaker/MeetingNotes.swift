@@ -3,11 +3,11 @@ import Foundation
 /// Notes d'une réunion, écrites par Claude à la fin. Forme JSON stable : elle est stockée telle quelle
 /// (`notes_json`) avec son numéro de format (`notes_version`), pour d'autres lecteurs que cette app.
 ///
-/// Format 3 : `from_note`, le morceau d'une ligne repris d'une note de l'utilisateur. Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
+/// Format 4 : `suggestions`, des questions à proposer sur cette réunion. Format 3 : `from_note`, le morceau d'une ligne repris d'une note de l'utilisateur. Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
 /// `done`. Le format 1 (décisions en simples chaînes, ni heure, ni points ouverts, ni case cochée) se lit toujours.
 public struct MeetingNotes: Codable, Equatable, Sendable {
     /// Version du format JSON ci-dessous ; à incrémenter si un champ change de sens.
-    public static let formatVersion = 3
+    public static let formatVersion = 4
 
     public var title: String
     public var summary: String
@@ -15,18 +15,21 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     public var actions: [ActionItem]
     /// Questions posées sans réponse, points à reprendre.
     public var openQuestions: [NotePoint]
+    /// Questions courtes, propres à cette réunion, proposées à côté du compte rendu : pas dans son texte.
+    public var suggestions: [String]
 
     public init(title: String, summary: String, decisions: [NotePoint] = [], actions: [ActionItem] = [],
-                openQuestions: [NotePoint] = []) {
+                openQuestions: [NotePoint] = [], suggestions: [String] = []) {
         self.title = title
         self.summary = summary
         self.decisions = decisions
         self.actions = actions
         self.openQuestions = openQuestions
+        self.suggestions = suggestions
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, summary, decisions, actions
+        case title, summary, decisions, actions, suggestions
         case openQuestions = "open_questions"
     }
 
@@ -37,6 +40,7 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
         decisions = try container.decode([NotePoint].self, forKey: .decisions)
         actions = try container.decode([ActionItem].self, forKey: .actions)
         openQuestions = try container.decodeIfPresent([NotePoint].self, forKey: .openQuestions) ?? []
+        suggestions = try container.decodeIfPresent([String].self, forKey: .suggestions) ?? []
     }
 
     /// Les mêmes notes, avec les cases déjà cochées dans `previous` pour les actions dont le texte n'a pas changé :

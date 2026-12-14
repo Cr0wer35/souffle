@@ -23,11 +23,14 @@ final class MeetingsModel {
         case platform(CallPlatform)
     }
 
-    /// Ce que la page d'une réunion montre. Assez large, la transcription est à côté : il n'en reste que deux.
+    /// Ce que la page d'une réunion montre. Assez large, les questions et la transcription se partagent le côté droit.
     enum Page: Hashable {
         case report
         case userNotes
+        case questions
         case transcript
+
+        var isBeside: Bool { self == .questions || self == .transcript }
     }
 
     /// Les réunions d'un jour, la plus récente d'abord.
@@ -43,11 +46,12 @@ final class MeetingsModel {
     var hovered: UUID?
     /// Compte rendu ouvert ; nil : la liste.
     var openedID: UUID?
-    var page = Page.report
+    /// Ce que montre une page étroite ; large, les deux derniers choix sont côte à côte.
+    private(set) var page = Page.report
+    private(set) var mainPage = Page.report
+    private(set) var sidePage = Page.questions
     /// Les notes de l'utilisateur, modifiées sur la page.
     let userNotes: UserNoteDrafts
-    /// Les questions posées sur la réunion ouverte ; elles partent avec la page.
-    private(set) var conversation: MeetingConversation?
     /// Partie qu'on vient de copier : sa coche se montre un instant.
     private(set) var justCopied: Page?
     var transcriptQuery = ""
@@ -86,12 +90,14 @@ final class MeetingsModel {
     /// lecture.
     private let openStore: () throws -> any MeetingStore
     private let notesWriter: (UUID) async -> Void
-    private let answer: MeetingConversation.Answer
+    private let conversations: MeetingConversations
+    /// L'appel en cours : ses questions se répondent avec ce qui vient d'être dit, pas avec ce que le disque a reçu.
+    @ObservationIgnored var liveCall: () -> LiveCall? = { nil }
 
     init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, writeNotes: @escaping (UUID) async -> Void,
          answer: @escaping MeetingConversation.Answer) {
         self.openStore = openStore
-        self.answer = answer
+        conversations = MeetingConversations(openStore: openStore, answer: answer)
         notesWriter = writeNotes
         self.userNotes = userNotes
     }
@@ -100,7 +106,10 @@ final class MeetingsModel {
     static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
         let model = MeetingsModel(openStore: { store }, userNotes: UserNoteDrafts { try await store.saveUserNotes($0, for: $1) },
-                                  writeNotes: { _ in }, answer: { _ in .success(MeetingSamples.mail) })
+                                  writeNotes: { _ in }, answer: { _, write in
+            write(MeetingSamples.mail)
+            return .whole
+        })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         model.notesInProgress = writing
         return model
@@ -115,6 +124,9 @@ final class MeetingsModel {
         guard reload > shownReload else { return }
         shownReload = reload
         content = read
+        if case .loaded(let records) = read {
+            conversations.keep(only: Set(records.map(\.id)).union(recordingIDs).union(inProgress))
+        }
     }
 
     private func readAll() async -> Content {
@@ -209,11 +221,31 @@ final class MeetingsModel {
     func open(_ id: UUID) {
         resetPage()
         openedID = id
-        conversation = MeetingConversation(shortcuts: MeetingQuestion.afterCall, meeting: { [weak self] in
-            let record = self?.records.first { $0.id == id }
-            return .init(turns: record?.turns ?? [], names: record?.speakerNames ?? [:],
-                         userNotes: record.flatMap { self?.userNotes.text(of: $0) } ?? "", isLive: false)
-        }, answer: answer)
+    }
+
+    func show(_ page: Page) {
+        self.page = page
+        if page.isBeside { sidePage = page } else { mainPage = page }
+    }
+
+    /// Les questions posées sur cette réunion, les mêmes dans la petite fenêtre et sur sa page.
+    func conversation(of id: UUID) -> MeetingConversation {
+        conversations.conversation(of: id, meeting: { [weak self] in
+            self?.meeting(id) ?? .init(turns: [], names: [:], userNotes: "", isLive: false)
+        }, outline: { [weak self] in
+            .init(isLive: self?.recordingIDs.contains(id) == true || self?.liveCall()?.id == id,
+                  written: self?.records.first { $0.id == id }?.notes?.suggestions ?? [])
+        })
+    }
+
+    private func meeting(_ id: UUID) -> MeetingConversation.Meeting {
+        let record = records.first { $0.id == id }
+        let names = record?.speakerNames ?? [:]
+        if let call = liveCall(), call.id == id {
+            return .init(turns: call.turns, names: names, userNotes: call.notes, isLive: true)
+        }
+        return .init(turns: record?.turns ?? [], names: names, userNotes: record.map(userNotes.text(of:)) ?? "",
+                     isLive: recordingIDs.contains(id))
     }
 
     func backToList() {
@@ -223,10 +255,8 @@ final class MeetingsModel {
 
     /// Ce qui appartient à une page de compte rendu : rien ne passe à la suivante.
     private func resetPage() {
-        page = .report
+        (page, mainPage, sidePage) = (.report, .report, .questions)
         justCopied = nil
-        conversation?.close()
-        conversation = nil
         Task { await userNotes.flush() }
         transcriptQuery = ""
         highlightedMs = nil
@@ -238,23 +268,23 @@ final class MeetingsModel {
     func show(passageAt milliseconds: Int) {
         transcriptQuery = ""
         highlightedMs = milliseconds
-        page = .transcript
-        conversation?.isShown = false
+        show(.transcript)
     }
 
     func isEmpty(_ page: Page, of record: MeetingRecord) -> Bool {
         switch page {
-        case .report: record.notes == nil
+        case .report, .questions: record.notes == nil
         case .userNotes: userNotes.text(of: record).isEmpty
         case .transcript: record.segments.isEmpty
         }
     }
 
-    /// La partie qu'on lit, prête pour un mail ou Notion ; les notes de l'utilisateur telles quelles.
+    /// La partie qu'on lit, prête pour un mail ou Notion ; les notes de l'utilisateur telles quelles. Les questions ont
+    /// leur propre bouton, réponse par réponse : devant elles, c'est le compte rendu.
     func copy(_ page: Page, of record: MeetingRecord) {
         guard !isEmpty(page, of: record) else { return }
         let text = switch page {
-        case .report: MeetingMarkdown.render(record, part: .report)
+        case .report, .questions: MeetingMarkdown.render(record, part: .report)
         case .userNotes: userNotes.text(of: record)
         case .transcript: MeetingMarkdown.render(record, part: .transcript)
         }

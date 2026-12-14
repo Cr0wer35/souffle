@@ -36,7 +36,7 @@ extension DesignSheetRenderer {
             KeyChoice(label: "⌘ droite", selected: false) {}
         }, "key-choice", to: directory)
         try write(SectionSwitcher(sections: SettingsSection.allCases, selection: .constant(.dictation)), "section-switcher", to: directory)
-        try write(TextSwitcher(choices: [(0, "Mes notes"), (1, "En direct")], selection: 0) { _ in }, "text-switcher", to: directory)
+        try write(TextSwitcher(choices: [(0, "Mes notes", .pen), (1, "En direct", .voice), (2, "Questions", .bubble)], selection: 0) { _ in }, "text-switcher", to: directory)
         try write(TabSizeChoice(selection: .large) { _ in }, "tab-size-choice", to: directory)
         try write(HStack(spacing: 12) {
             ChoiceCard(title: "Naturel", detail: "Votre phrase, sans les hésitations.", selected: true) {}

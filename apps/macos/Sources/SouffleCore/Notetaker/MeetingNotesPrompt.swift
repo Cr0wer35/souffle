@@ -64,6 +64,10 @@ public enum MeetingNotesPrompt {
     - from_note, for every decision, action and open question: the piece of text that comes from a note, copied \
     exactly from text, as short as it can be ("Devis à 4 800 €" in "Devis à 4 800 € accepté par Claire"); begin text \
     with it when the sentence allows it. An empty string when no note says it or when there are no notes.
+    - suggestions: 2 questions this person would ask about this meeting next, whose answer is in the transcript but \
+    not already in what you wrote: a reason, a detail, who said what. In the language of the meeting, 3 to 6 words \
+    each, naming what it is about ("Pourquoi décaler au 22\u{00A0}?"), never a general question. Empty when nothing \
+    more was said.
     - Do not invent anything that is neither in the transcript nor in the notes. Transcription errors are likely: \
     when a word makes no sense, leave it out rather than guess.
     """
@@ -75,12 +79,13 @@ public enum MeetingNotesPrompt {
     """
 
     static let schemaJSON = """
-    {"type":"object","additionalProperties":false,"required":["title","summary","decisions","actions","open_questions"],\
+    {"type":"object","additionalProperties":false,"required":["title","summary","decisions","actions","open_questions","suggestions"],\
     "properties":{"title":{"type":"string"},"summary":{"type":"string"},\
     "decisions":{"type":"array","items":\(pointSchema)},\
     "actions":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["text","owner","due","at","from_note"],\
     "properties":{"text":{"type":"string"},"owner":{"type":"string"},"due":{"type":"string"},"at":{"type":"string"},\
     "from_note":{"type":"string"}}}},\
-    "open_questions":{"type":"array","items":\(pointSchema)}}}
+    "open_questions":{"type":"array","items":\(pointSchema)},\
+    "suggestions":{"type":"array","items":{"type":"string"}}}}
     """
 }

@@ -2,8 +2,8 @@ import AppKit
 import Observation
 import SouffleCore
 
-/// Les questions posées sur une réunion et leurs réponses, dans la petite fenêtre ou sur sa page. Rien n'est gardé :
-/// elles partent avec la fenêtre ou la page.
+/// Les questions posées sur une réunion et leurs réponses, les mêmes dans la petite fenêtre et sur sa page. La réponse
+/// s'écrit au fil de l'eau ; finie, elle est gardée avec la réunion (`MeetingConversations`).
 @MainActor
 @Observable
 final class MeetingConversation {
@@ -15,37 +15,62 @@ final class MeetingConversation {
         let isLive: Bool
     }
 
-    /// Ce qui répond : Claude (`MeetingAnswerer`), ou une réponse d'exemple pour les images.
-    typealias Answer = @MainActor ((system: String, user: String)) async -> Result<MeetingAnswer, MeetingAnswerer.Failure>
-
-    struct Exchange: Identifiable {
-        let id = UUID()
-        let question: String
-        /// Nil : Claude lit encore.
-        var answer: MeetingAnswer?
+    /// Ce qu'il faut pour proposer des questions, sans relire toute la réunion.
+    struct Outline {
+        let isLive: Bool
+        /// Les questions écrites avec le compte rendu.
+        let written: [String]
     }
 
-    private(set) var exchanges: [Exchange] = []
+    enum Ending: Equatable {
+        case whole
+        /// Trop longue : la fin manque.
+        case cut
+        case refused
+        case failed(String)
+    }
+
+    /// Ce qui répond, morceau par morceau : Claude (`MeetingAnswerer`), ou une réponse d'exemple pour les images.
+    typealias Answer = @MainActor (MeetingQuestion.Request, _ write: @escaping @MainActor (String) -> Void) async -> Ending
+
+    private(set) var exchanges: [MeetingExchange] = []
+    /// La question dont la réponse s'écrit.
+    private(set) var writing: UUID?
     var draft = ""
-    /// Les réponses sont montrées à la place du contenu ; un clic sur un onglet y ramène.
-    var isShown = false
     private(set) var failure: String?
     /// Réponse qu'on vient de copier : sa coche se montre un instant.
     private(set) var justCopied: UUID?
-    let shortcuts: [MeetingQuestion]
+    /// Le fil suit la réponse qui s'écrit, sauf si l'on est remonté lire.
+    var followsEnd = true
 
     @ObservationIgnored private let meeting: () -> Meeting
+    @ObservationIgnored private let outline: () -> Outline
     @ObservationIgnored private let answer: Answer
+    @ObservationIgnored private let keep: @MainActor (MeetingExchange) async -> Bool
+    @ObservationIgnored private var asked: MeetingQuestion?
     @ObservationIgnored private var asking: Task<Void, Never>?
 
-    init(shortcuts: [MeetingQuestion], meeting: @escaping () -> Meeting,
-         answer: @escaping Answer) {
-        self.shortcuts = shortcuts
+    /// `keep` : enregistre une réponse finie ; faux si le disque l'a refusée.
+    init(meeting: @escaping () -> Meeting, outline: @escaping () -> Outline, answer: @escaping Answer,
+         keep: @escaping @MainActor (MeetingExchange) async -> Bool) {
         self.meeting = meeting
+        self.outline = outline
         self.answer = answer
+        self.keep = keep
     }
 
-    var isAsking: Bool { exchanges.last.map { $0.answer == nil } ?? false }
+    var isAsking: Bool { writing != nil }
+    var isLive: Bool { outline().isLive }
+    var shortcuts: [MeetingQuestion] {
+        let outline = outline()
+        return MeetingQuestion.shortcuts(isLive: outline.isLive, written: outline.written, asked: exchanges.map(\.question))
+    }
+
+    /// Les questions d'avant, relues du disque ; une question a pu être posée entre-temps.
+    func restore(_ kept: [MeetingExchange]) {
+        let here = Set(exchanges.map(\.id))
+        exchanges = kept.filter { !here.contains($0.id) } + exchanges
+    }
 
     func askDraft() {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -60,39 +85,62 @@ final class MeetingConversation {
             failure = meeting.isLive ? "Rien n’a encore été dit." : "Rien n’a été transcrit."
             return
         }
-        let earlier = exchanges.compactMap { exchange in
-            exchange.answer.map { MeetingExchange(question: exchange.question, answer: $0.text) }
-        }
         let request = question.request(turns: meeting.turns, names: meeting.names, userNotes: meeting.userNotes,
-                                       earlier: earlier, isLive: meeting.isLive)
-        exchanges.append(Exchange(question: question.title))
+                                       earlier: exchanges, isLive: meeting.isLive)
+        let exchange = MeetingExchange(question: question.title, answer: "")
+        exchanges.append(exchange)
+        (asked, writing, followsEnd) = (question, exchange.id, true)
         if case .typed = question { draft = "" }
-        isShown = true
         asking = Task {
-            let result = await answer(request)
-            guard !Task.isCancelled else { return }
-            switch result {
-            case .success(let answer):
-                exchanges[exchanges.count - 1].answer = answer
-            case .failure(let refusal):
-                exchanges.removeLast()
-                isShown = isShown && !exchanges.isEmpty
-                failure = refusal.reason + "."
-                // Tapée, elle revient dans le champ, sauf si la suivante y est déjà ; un raccourci est encore là.
-                if case .typed(let text) = question, draft.isEmpty { draft = text }
-            }
+            let ending = await answer(request) { [weak self] in self?.write($0, in: exchange.id) }
+            // Arrêtée : `stop` l'a déjà finie.
+            if !Task.isCancelled { finish(ending) }
         }
     }
 
-    /// La fenêtre ou la page se ferme : une réponse en route ne sert plus.
-    func close() {
+    /// Ce qui est déjà écrit reste ; si rien ne l'est, la question s'en va.
+    func stop() {
         asking?.cancel()
+        finish(nil)
     }
 
-    func copy(_ exchange: Exchange) {
-        guard let answer = exchange.answer else { return }
+    /// La réunion est effacée : la réponse en route ne s'enregistre nulle part.
+    func abandon() {
+        asking?.cancel()
+        writing = nil
+    }
+
+    private func write(_ text: String, in id: UUID) {
+        guard writing == id, let index = exchanges.lastIndex(where: { $0.id == id }) else { return }
+        exchanges[index].answer += text
+    }
+
+    /// `ending` nil : arrêtée par l'utilisateur.
+    private func finish(_ ending: Ending?) {
+        guard let id = writing, let index = exchanges.lastIndex(where: { $0.id == id }) else { return }
+        writing = nil
+        guard ending != .refused, !MeetingAnswer(exchanges[index].answer).isEmpty else {
+            exchanges.remove(at: index)
+            // Tapée, elle revient dans le champ, sauf si la suivante y est déjà ; un raccourci est encore là.
+            if case .typed(let text) = asked, draft.isEmpty { draft = text }
+            switch ending {
+            case nil: break
+            case .failed(let reason): failure = reason + "."
+            default: failure = "Claude n’a pas répondu à cette question."
+            }
+            return
+        }
+        exchanges[index].isCut = ending != .whole
+        if case .failed(let reason) = ending { failure = reason + "." }
+        let finished = exchanges[index]
+        Task {
+            if await !keep(finished) { failure = "Cette réponse n’a pas pu être enregistrée sur ce Mac. Copiez-la si vous en avez besoin." }
+        }
+    }
+
+    func copy(_ exchange: MeetingExchange) {
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(answer.text, forType: .string)
+        NSPasteboard.general.setString(MeetingAnswer(exchange.answer).text, forType: .string)
         justCopied = exchange.id
         Task {
             try? await Task.sleep(for: .seconds(1.5))

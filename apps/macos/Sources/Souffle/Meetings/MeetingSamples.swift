@@ -75,19 +75,20 @@ enum MeetingSamples {
                                fromNote: "Préparer l’annonce"),
                 ],
                 openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000,
-                                          fromNote: "prévenir les clients actuels")]),
+                                          fromNote: "prévenir les clients actuels")],
+                suggestions: ["Pourquoi décaler au 22\u{00A0}?", "Qu’est-ce qui bloque les tests\u{00A0}?"]),
             speakerNames: [0: "Claire"],
             userNotes: "lancement 22 janv\nclaire -> annonce jeudi\nprévenir clients actuels\u{00A0}?")
     }
 
-    static let missed = MeetingAnswer("""
+    static let missed = """
         Les trois dernières minutes\u{00A0}:
         - Le devis à 4\u{00A0}800\u{00A0}€ est accepté.
         - Le site doit être en ligne avant fin janvier.
         - Personne n’a encore pris la relance de l’hébergeur.
-        """)
+        """
 
-    static let mail = MeetingAnswer("""
+    static let mail = """
         Objet\u{00A0}: Lancement de la version 2, ce qui est décidé
 
         Bonjour à tous,
@@ -100,7 +101,7 @@ enum MeetingSamples {
         Il reste à décider si nous prévenons les clients actuels avant la bêta.
 
         Bonne journée,
-        """)
+        """
 
     /// Un appel en cours, avec des notes et une phrase qu'on est en train de dire.
     @MainActor

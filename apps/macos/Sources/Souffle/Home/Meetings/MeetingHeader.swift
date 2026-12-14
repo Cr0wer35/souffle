@@ -16,7 +16,7 @@ struct MeetingHeader: View {
         VStack(alignment: .leading, spacing: 6) {
             Button { meetings.backToList() } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
+                    LineIconView(icon: .back, size: 13, weight: 2.4)
                     Text("Réunions")
                 }
                 .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
@@ -68,7 +68,7 @@ struct MeetingHeader: View {
         let copied = meetings.justCopied == page
         let isEmpty = meetings.isEmpty(page, of: record)
         return Button { meetings.copy(page, of: record) } label: {
-            icon(copied ? "checkmark" : "doc.on.doc", color: copied ? Theme.lime700 : Theme.secondaryText)
+            icon(copied ? .check : .copy, color: copied ? Theme.lime700 : Theme.secondaryText)
         }
         .buttonStyle(.plain)
         .disabled(isEmpty)
@@ -79,7 +79,7 @@ struct MeetingHeader: View {
 
     private var copyLabel: String {
         switch page {
-        case .report: "Copier le compte rendu"
+        case .report, .questions: "Copier le compte rendu"
         case .userNotes: "Copier vos notes"
         case .transcript: "Copier la transcription"
         }
@@ -89,7 +89,7 @@ struct MeetingHeader: View {
     @ViewBuilder
     private var menu: some View {
         if rendersStill {
-            icon("ellipsis", color: Theme.secondaryText)
+            icon(.more, color: Theme.secondaryText)
         } else {
             Menu {
                 Button("Renommer") { meetings.titleDraft = record.title }
@@ -104,7 +104,7 @@ struct MeetingHeader: View {
                 Button("Supprimer la réunion…", role: .destructive) { meetings.pendingDeletion = record }
                     .disabled(recording)
             } label: {
-                icon("ellipsis", color: Theme.secondaryText)
+                icon(.more, color: Theme.secondaryText)
             }
             .menuStyle(.button)
             .buttonStyle(.plain)
@@ -115,8 +115,8 @@ struct MeetingHeader: View {
         }
     }
 
-    private func icon(_ name: String, color: Color) -> some View {
-        Image(systemName: name).font(.system(size: 14, weight: .medium)).foregroundStyle(color)
+    private func icon(_ icon: LineIcon, color: Color) -> some View {
+        LineIconView(icon: icon, size: 18, weight: icon == .more ? 2.8 : 1.9).foregroundStyle(color)
             .frame(width: 36, height: 36)
             .contentShape(Rectangle())
     }
