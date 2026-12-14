@@ -22,6 +22,23 @@ struct SelectionDictationTests {
         #expect(SelectionDictation.applies(selectedText: "salut", bundleID: "com.stablyai.orca", isWeb: true))
     }
 
+    /// L'app ne dit pas ce qui y est sélectionné : on ne copie la sélection que pour une phrase qui a l'air d'une consigne.
+    @Test("A short sentence that starts by asking for a change sounds like an instruction", arguments: [
+        "Améliore ce texte", "Remets bien en forme.", "Euh, remets-le en forme", "Corrige les fautes", "Plus court",
+        "Est-ce que tu peux reformuler ce texte\u{00A0}?", "Rends-le plus formel", "Traduis en anglais", "Make it shorter",
+    ])
+    func instruction(said: String) {
+        #expect(SelectionDictation.soundsLikeInstruction(said))
+    }
+
+    @Test("An ordinary sentence, or a long one, does not", arguments: [
+        "Bonjour Claire, je vous envoie le compte rendu demain", "Je corrige les fautes et je te renvoie ça", "", "Merci\u{00A0}!",
+        "Corrige avec Karim la liste des invités avant mercredi, puis envoie-la à Nadia pour qu’elle réserve la salle et le traiteur",
+    ])
+    func sentence(said: String) {
+        #expect(!SelectionDictation.soundsLikeInstruction(said))
+    }
+
     @Test("The marker tells a rewrite from a dictation, and is never pasted")
     func reply() {
         #expect(SelectionDictation.Reply("[REWRITE]\nBonjour Madame,\n\nMerci.") == .rewrite("Bonjour Madame,\n\nMerci."))

@@ -12,6 +12,28 @@ public enum SelectionDictation {
         return isWeb || !AppCategory.matches(bundleID, AppCategory.terminals)
     }
 
+    /// « Améliore ce texte », « est-ce que tu peux remettre en forme » : assez pour aller lire la sélection par une copie dans
+    /// une app qui ne la montre pas. Claude tranche ensuite.
+    public static func soundsLikeInstruction(_ transcript: String) -> Bool {
+        let words = transcript.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: nil)
+            .split { !$0.isLetter }.map(String.init)
+        guard words.count <= maxInstructionWords else { return false }
+        let first = words.drop { politeWords.contains($0) }.first ?? ""
+        return changeVerbs.contains { first.hasPrefix($0) }
+    }
+
+    private static let maxInstructionWords = 15
+    private static let politeWords: Set<String> = [
+        "euh", "alors", "bon", "ok", "est", "ce", "que", "tu", "vous", "peux", "pourrais", "pouvez", "pourriez", "me", "le", "la",
+        "les", "moi", "stp", "please", "can", "could", "you",
+    ]
+    /// Débuts de mots : « reformule », « reformuler », « reformulez ».
+    private static let changeVerbs = [
+        "amelior", "corrig", "reformul", "reformat", "reecri", "remet", "mets", "mettre", "mettez", "rends", "rendre", "rendez",
+        "raccourci", "resum", "tradui", "simplifi", "allong", "developp", "transform", "refai", "repren", "nettoi", "plus", "moins",
+        "improve", "fix", "rewrite", "rephrase", "make", "shorten", "translate", "summarize", "simplify", "clean",
+    ]
+
     public enum Reply: Equatable, Sendable {
         case rewrite(String)
         case dictation(String)
@@ -33,11 +55,13 @@ public enum SelectionDictation {
     public static let prompt = """
     One exception: the speaker has selected text, given in <selected_text>. Decide first what the transcript is.
 
-    - An instruction about the selected text: it asks to change that text ("rends ce texte plus formel", "plus court", \
+    - An instruction about the selected text: it asks to change that text ("améliore ce texte", "remets bien en forme", "rends ce texte plus formel", "plus court", \
     "corrige les fautes", "mets-le au vouvoiement", "traduis en anglais", "make it friendlier"). Then carry it out: reply \
     with \(marker) alone on the first line, then the full rewritten selection. Keep its language unless asked otherwise, \
     its facts, names, figures and line breaks, and change only what the instruction asks, but change it plainly: "shorter" is about half the words, a list is one \
-    line per item starting with "- ", "fix the mistakes" keeps the wording and the layout. The app's style does not apply, \
+    line per item starting with "- ", "fix the mistakes" keeps the wording and the layout, "improve" makes every sentence \
+    clear, correct and natural without adding ideas, "format it properly" also splits it into paragraphs or a list where \
+    that helps. The app's style does not apply, \
     and nothing is added: no greeting or sign-off the selection does not have.
     - Anything else is text meant to take the place of the selection: format it as usual, without \(marker). A request \
     to a person is text even when it speaks of a text: it asks to send, to bring, to do something later, or names someone \

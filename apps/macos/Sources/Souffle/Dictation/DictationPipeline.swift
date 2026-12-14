@@ -63,8 +63,9 @@ struct DictationPipeline {
     /// Dictée : commandes vocales, mise en forme par Claude au style de l'app (sauf si l'utilisateur l'a coupée),
     /// snippets, raccord avec le texte avant le curseur. Sur un texte sélectionné, une consigne le réécrit. Refusée par le serveur de Souffle (budget du jour, essai, panne),
     /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu.
-    private func dictation(_ transcript: String, context: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
+    private func dictation(_ transcript: String, context original: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
         let spoken = SpokenCommands.apply(transcript)
+        let context = await withHiddenSelection(original, transcript: transcript)
         var formatted = spoken
         var refusal: SouffleAPIError?
         if Preferences.formatsWithClaude {
@@ -101,12 +102,7 @@ struct DictationPipeline {
     /// sans sélection, il écrit le texte demandé au curseur.
     private func command(_ instruction: String, context original: FocusedTextContext) async throws -> String {
         var context = original
-        // L'app n'a rien exposé du champ (ni texte ni sélection) : la sélection se lit par une copie.
-        // Quand le champ est lisible et la sélection vide, il n'y a vraiment rien de sélectionné.
-        if context.selectedText.isEmpty, context.textBefore.isEmpty, context.textAfter.isEmpty,
-           !AppStyle.copiesLineWithoutSelection(bundleID: context.bundleID) {
-            context.selectedText = await PasteInserter.copySelection()
-        }
+        if hidesSelection(context) { context.selectedText = await PasteInserter.copySelection() }
         let style = AppStyle.forApp(bundleID: context.bundleID)
         guard let result = try await formatter.command(
             instruction: instruction,
@@ -116,6 +112,24 @@ struct DictationPipeline {
             dictionary: Preferences.dictionary
         ) else { throw FormattingError.declined }
         return context.selectedText.isEmpty ? Typography.fit(result, after: context.textBefore) : result
+    }
+
+    /// « Améliore ce texte » dicté sans ctrl, dans une app qui ne montre pas son champ.
+    private func withHiddenSelection(_ original: FocusedTextContext, transcript: String) async -> FocusedTextContext {
+        guard Preferences.formatsWithClaude, hidesSelection(original), SelectionDictation.soundsLikeInstruction(transcript),
+              !AppCategory.matches(original.bundleID, AppCategory.terminals) else { return original }
+        var context = original
+        context.selectedText = await PasteInserter.copySelection()
+        context.selectionCanBeRewritten = SelectionDictation.applies(
+            selectedText: context.selectedText, bundleID: context.bundleID, isWeb: false)
+        return context
+    }
+
+    /// L'app n'a rien exposé du champ (ni texte ni sélection) : la sélection se lit par une copie.
+    /// Quand le champ est lisible et la sélection vide, il n'y a vraiment rien de sélectionné.
+    private func hidesSelection(_ context: FocusedTextContext) -> Bool {
+        context.selectedText.isEmpty && context.textBefore.isEmpty && context.textAfter.isEmpty
+            && !AppStyle.copiesLineWithoutSelection(bundleID: context.bundleID)
     }
 
     private var formatter: ClaudeFormatter {
