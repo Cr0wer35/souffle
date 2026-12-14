@@ -28,10 +28,26 @@ Select, press the correction key: the suggestion card shows the corrected text w
 it back. In every mode, « Sur demande » included. Several lines: each line is corrected and pasted on its own, since pasting
 over a line break changes the next line's style (Notes, 2026-12-13). Where the app does not let the text be replaced, the
 corrected text is copied and Souffle says so.
-Interfaces: to be written once validated.
-- [ ] Reading a selection: secure checks first, same budget, limit of 2 000 characters, said when passed.
-- [ ] The card for a long text; apply line by line, stopped by any key.
-Verification: `make test`; live in Notes, Mail, Safari, Chrome and Slack, one line and three.
+Structure: `SouffleCore/LiveCorrection/Selection/` (the lines of a selection, what a reply changes in them, what the card
+shows); `Souffle/LiveCorrection/Selection/SelectionCorrector.swift` (reads, asks, shows, applies); the live machine is
+only asked whether it is free.
+Interfaces: `SelectionLines.read(_ selected:start:in:) -> .tooLong | .nothing | .lines`; `SelectionLines.outcome(of:style:extras:
+rewrites:filter:) -> .unreadable | .clean | .corrected(SelectionCorrection)`; `SelectionCorrection.steps` (last line
+first) and `.excerpt`; `FocusedTextReader.readSelection()`; `LiveCorrector.correct(_ selection:…)`;
+`LiveCorrectionMachine.isFree`. No server change.
+Choices (2026-12-14): one request for the whole selection, as many lines in the reply as were sent (the server lets an
+account run two text calls at once); a selection cut inside a line gets neither a capital nor a final mark; the card
+names the correction key, never Tab, which would replace the selected words.
+- [x] Reading a selection: secure checks first, same budget, limit of 2 000 characters, said when passed.
+- [x] The card for a long text; apply line by line, stopped by any key.
+- [x] « Vos consignes », for selections only.
+Verification: `make test`; `scripts/web-fields/run.sh`; live in Notes, Mail, Safari, Chrome and Slack, one line and
+three. Each line is its own paste, so ⌘Z probably gives them back one at a time: to check live.
+
+Built (2026-12-14), not yet tried live in his apps. Lines are sent numbered: without numbers the model cut one long line in two
+(1 text of 7). With instructions, a separate prompt (`SelectionPrompt`): added to the correction one, they were ignored.
+Made-up texts, Haiku: 7 of 7 corrected right, instructions followed on 13 of 14; a whole English text is translated when
+asked to « éviter les mots anglais ». `web-fields` 23 of 23. Two pastes close together no longer lose the clipboard.
 
 ### Phase 2: what Souffle corrects is your choice
 Services: macos

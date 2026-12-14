@@ -4,8 +4,17 @@ public enum CorrectionPrompt {
     /// À changer à chaque modification de la consigne ou du format attendu.
     public static let version = "live-6"
 
-    /// Sans choix en plus, c'est la consigne mesurée au banc, au caractère près.
-    public static func system(_ extras: CorrectionExtras = []) -> String {
+    /// Ce qui est corrigé.
+    public enum Target: Equatable, Sendable {
+        /// La ligne où l'on tape.
+        case line
+        /// Un texte sélectionné, d'une ou plusieurs lignes, avec les consignes de la personne (vides : aucune).
+        case selection(instructions: String)
+    }
+
+    /// Sans choix en plus, pour une ligne, c'est la consigne mesurée au banc, au caractère près.
+    public static func system(_ extras: CorrectionExtras = [], for target: Target = .line) -> String {
+        if case .selection(let instructions) = target, !instructions.isEmpty { return SelectionPrompt.rewriting(instructions) }
         let parts = Parts(extras)
         return """
         You correct the paragraph a person is typing, in any app on their Mac. You return the same paragraph, corrected.
@@ -33,7 +42,7 @@ public enum CorrectionPrompt {
         "un", a noun.
         - Keep everything that is not prose exactly as it is: emojis, @mentions, #hashtags, URLs, code, \
         markdown, list markers.
-        - The paragraph is a single line: your corrected paragraph is a single line too, never add a line break.
+        - \(lines(of: target))
         - Do not add, remove, merge, split or reorder sentences. No explanation.
         - If there is nothing to correct, reply with should_correct false, an empty corrected string and no changes.
         - List each change with the words as typed ("from"), as corrected ("to") and one category, in French: accord, \
@@ -50,6 +59,13 @@ public enum CorrectionPrompt {
         Input: <paragraph register="casual">Hello @alice, can you check the PR? https://github.com/foo/bar/pull/12 thx 🙏</paragraph>
         Output: {"should_correct": false, "corrected": "", "changes": []}
         """
+    }
+
+    private static func lines(of target: Target) -> String {
+        switch target {
+        case .line: "The paragraph is a single line: your corrected paragraph is a single line too, never add a line break."
+        case .selection: "The paragraph is a text the person selected. " + SelectionPrompt.lines
+        }
     }
 
     public static func userMessage(block: String, style: AppStyle) -> String {

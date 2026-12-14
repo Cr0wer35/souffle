@@ -126,6 +126,11 @@ final class LiveCorrectionController {
     private let habits = CorrectionHabits()
     private let panel = SuggestionPanel()
     private let overlay = UnderlineOverlay()
+    private lazy var selection = SelectionCorrector(
+        rules: { [weak self] in self?.rules ?? LiveCorrectionAppRules() },
+        filter: { [weak self] in self?.habits.filter($0, for: $1) ?? $0 },
+        onBusyChanged: { [weak self] isBusy in isBusy ? self?.suspend(.selection) : self?.unsuspend(.selection) }
+    )
     private let electron = ElectronAccessibility()
     private lazy var hover = UnderlineHover(
         onHover: { [weak self] index in self?.hovered(index) },
@@ -156,6 +161,8 @@ final class LiveCorrectionController {
     private enum Suspension {
         case dictation
         case pause
+        /// Un texte sélectionné se corrige : une seule carte à la fois.
+        case selection
     }
 
     init(rules: LiveCorrectionAppRules = Preferences.liveCorrectionRules) {
@@ -195,6 +202,7 @@ final class LiveCorrectionController {
         pauseTimer?.invalidate()
         pauseTimer = nil
         electron.releaseAll()
+        selection.cancel()
         execute(machine.suspend())
     }
 
@@ -269,25 +277,30 @@ final class LiveCorrectionController {
 
     /// Instants en secondes depuis le démarrage (`NSEvent.timestamp`).
     func keystroke(at time: Double, kind: TypingKeyRule.Kind) {
+        selection.cancel()
         execute(machine.keystroke(at: time, kind: kind))
     }
 
     /// Échap, vu passivement : annule une application en cours, sinon écarte la suggestion.
     func escape(at time: Double) {
+        selection.cancel()
         execute(machine.escape(at: time))
     }
 
     /// Un Tab seul, vu passivement : le tap ne peut l'avoir avalé que s'il existe et que ce n'est pas une répétition.
     func plainTab(at time: Double, isRepeat: Bool) {
+        selection.cancel()
         execute(machine.plainTab(at: time, swallowable: acceptTap != nil && !isRepeat))
     }
 
     /// ⌘Z, vu passivement : il rend peut-être une correction automatique.
     func undo(at time: Double) {
+        selection.cancel()
         execute(machine.undo(at: time))
     }
 
     func focusMoved() {
+        selection.cancel()
         execute(machine.focusChanged())
     }
 
@@ -297,9 +310,17 @@ final class LiveCorrectionController {
     }
 
     /// La touche de correction, choisie par la personne : elle accepte, que Tab le fasse aussi ou non. Sur demande, elle
-    /// est le seul déclencheur : le tap n'y est jamais armé.
+    /// est le seul déclencheur : le tap n'y est jamais armé. Rien de montré et un texte sélectionné : c'est lui qu'elle
+    /// corrige, dans tous les modes.
     func correctionKeyPressed() {
-        acceptGesture(.key(Preferences.correctionGesture), swallowedAt: nil)
+        guard machine.isFree || selection.isBusy else {
+            acceptGesture(.key(Preferences.correctionGesture), swallowedAt: nil)
+            return
+        }
+        guard suspensions.isSubset(of: [.selection]) else { return }
+        selection.keyPressed { [weak self] in
+            self?.acceptGesture(.key(Preferences.correctionGesture), swallowedAt: nil)
+        }
     }
 
     /// Souffle vient de coller `text` : il ne déclenche jamais de requête à lui seul, mais une ligne où l'on tape ensuite
@@ -310,6 +331,7 @@ final class LiveCorrectionController {
 
     /// Pendant une dictée, rien n'est lu ni envoyé.
     func dictationActiveChanged(_ isActive: Bool) {
+        if isActive { selection.cancel() }
         isActive ? suspend(.dictation) : unsuspend(.dictation)
     }
 
@@ -475,7 +497,7 @@ final class LiveCorrectionController {
     private func showCard(_ suggestion: LiveCorrectionMachine.Suggestion) {
         let anchor = self.anchor?.token == suggestion.token ? self.anchor : nil
         let origin = GhostPlacement.origin(panelSize: panel.size(for: panel.content(for: suggestion)), caret: anchor?.caret,
-                                           element: anchor?.element, screens: Self.screens)
+                                           element: anchor?.element, screens: .current)
         panel.show(suggestion, at: origin)
     }
 
@@ -485,10 +507,6 @@ final class LiveCorrectionController {
         hover.stop()
         overlay.hide()
         panel.hide()
-    }
-
-    private static var screens: [GhostPlacement.ScreenFrame] {
-        NSScreen.screens.map { GhostPlacement.ScreenFrame(frame: $0.frame, visibleFrame: $0.visibleFrame) }
     }
 
     // MARK: - Soulignements
@@ -558,7 +576,7 @@ final class LiveCorrectionController {
 
     private static func screenRect(_ accessibilityRect: CGRect) -> CGRect {
         AccessibilityGeometry.appKitRect(accessibilityRect,
-                                         primaryHeight: AccessibilityGeometry.primary(of: screens)?.frame.maxY ?? 0)
+                                         primaryHeight: AccessibilityGeometry.primary(of: .current)?.frame.maxY ?? 0)
     }
 
     /// La souris est sur un mot souligné : sa carte courte, posée comme la suggestion près du curseur.
@@ -573,7 +591,7 @@ final class LiveCorrectionController {
         panel.onNeverCorrect = { [weak self] in self?.neverCorrect(span) }
         let origin = GhostPlacement.origin(panelSize: panel.size(for: panel.content(for: span)),
                                            caret: underlined.accessibilityRects[index],
-                                           element: nil, screens: Self.screens)
+                                           element: nil, screens: .current)
         panel.show(span, at: origin)
     }
 
@@ -709,7 +727,7 @@ final class LiveCorrectionController {
     /// Un avis près du curseur lu.
     private func notify(_ message: String) {
         let origin = GhostPlacement.origin(panelSize: panel.size(for: .notice(message)), caret: anchor?.caret,
-                                           element: anchor?.element, screens: Self.screens)
+                                           element: anchor?.element, screens: .current)
         panel.flash(message, at: origin, for: Self.stepBackNoticeDuration)
     }
 
@@ -721,7 +739,7 @@ final class LiveCorrectionController {
         // Près du curseur lu : en « Discrète » ou sur demande, aucune carte n'a forcément été montrée avant.
         let size = panel.size(for: .notice(Self.copiedNotice))
         let origin = GhostPlacement.origin(panelSize: size, caret: anchor?.caret, element: anchor?.element,
-                                           screens: Self.screens)
+                                           screens: .current)
         panel.flash(Self.copiedNotice, at: origin, for: Self.noticeDuration)
     }
 

@@ -48,6 +48,11 @@ final class SuggestionPanel {
         return CGSize(width: size.width - margin, height: size.height - margin)
     }
 
+    /// Où poser cette carte, près de `anchor` (coordonnées d'accessibilité), sinon du champ.
+    func origin(for content: SuggestionView.Content, near anchor: CGRect?, element: CGRect?) -> CGPoint {
+        GhostPlacement.origin(panelSize: size(for: content), caret: anchor, element: element, screens: .current)
+    }
+
     /// `origin` : coin bas gauche de la carte ; la fenêtre déborde de la marge de l'ombre.
     func show(_ suggestion: LiveCorrectionMachine.Suggestion, at origin: CGPoint) {
         present(content(for: suggestion), at: origin)
@@ -67,7 +72,6 @@ final class SuggestionPanel {
     /// Un court avis à `origin` (coin bas gauche de la carte), le temps de `duration`, sauf si autre chose le remplace.
     func flash(_ message: String, at origin: CGPoint, for duration: Duration) {
         present(.notice(message), at: origin)
-        noticeCount += 1
         let notice = noticeCount
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: duration)
@@ -85,7 +89,8 @@ final class SuggestionPanel {
         return hosting.sizeThatFits(in: CGSize(width: SuggestionView.maxWidth, height: .greatestFiniteMagnitude))
     }
 
-    private func present(_ content: SuggestionView.Content, at origin: CGPoint) {
+    func present(_ content: SuggestionView.Content, at origin: CGPoint) {
+        noticeCount += 1
         let margin = SuggestionView.shadowMargin
         if case .change = content { panel.ignoresMouseEvents = false } else { panel.ignoresMouseEvents = true }
         panel.setFrame(NSRect(origin: CGPoint(x: origin.x - margin, y: origin.y - margin), size: measure(content)),
@@ -112,5 +117,11 @@ final class SuggestionPanel {
     /// Ce que montre la carte courte d'un mot souligné, avec le geste affiché.
     func content(for span: CorrectionSpan) -> SuggestionView.Content {
         .change(from: span.from, to: span.to, category: span.category, hint: acceptHint)
+    }
+}
+
+extension [GhostPlacement.ScreenFrame] {
+    @MainActor static var current: Self {
+        NSScreen.screens.map { GhostPlacement.ScreenFrame(frame: $0.frame, visibleFrame: $0.visibleFrame) }
     }
 }

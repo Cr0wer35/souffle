@@ -204,6 +204,20 @@ struct LiveCorrectionMachineTests {
         #expect(machine.state == .typing)
     }
 
+    @Test("The correction key may serve a selected text while nothing is asked, shown or paused")
+    func freeForASelection() {
+        var machine = Machine()
+        #expect(machine.isFree)
+        _ = machine.keystroke(at: 0)
+        #expect(machine.isFree)
+        let token = Self.requesting(&machine)
+        #expect(!machine.isFree)
+        _ = machine.requestFailed(token: token)
+        #expect(machine.isFree)
+        _ = machine.suspend()
+        #expect(!machine.isFree)
+    }
+
     @Test("requesting × tick past the timeout → cancelRequest")
     func requestTimeout() {
         var machine = Machine()

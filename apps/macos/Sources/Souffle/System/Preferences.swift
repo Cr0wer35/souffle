@@ -134,6 +134,12 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "correctionExtras") }
     }
 
+    /// Les consignes de la personne, pour un texte sélectionné seulement ; vides par défaut.
+    static var correctionInstructions: String {
+        get { UserDefaults.standard.string(forKey: "correctionInstructions") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "correctionInstructions") }
+    }
+
     /// Le choix fait pour chaque app (« Jamais » ou un mode), par identifiant d'app. Une valeur illisible est ignorée.
     static var liveCorrectionAppChoices: [String: AppChoice] {
         get {

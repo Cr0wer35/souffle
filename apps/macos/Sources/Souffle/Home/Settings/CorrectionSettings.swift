@@ -20,6 +20,7 @@ struct CorrectionSettings: View {
                 TitledSection("Par défaut") { defaultMode }
                 TitledSection("Votre touche") { CorrectionKeySection(model: model) }
                 TitledSection("Ce que Souffle corrige") { scope }
+                TitledSection("Sur un texte sélectionné") { selection }
                 TitledSection("Apps récentes") { apps }
                 TitledSection("Mots à laisser tels quels") { keptWords }
             }
@@ -67,6 +68,20 @@ struct CorrectionSettings: View {
         Binding(get: { model.correctionExtras.contains(extra) }, set: { model.setCorrectionExtra(extra, on: $0) })
     }
 
+    /// Les consignes ne servent que là : pendant la frappe, elles réécriraient des phrases que personne n'a demandé de changer.
+    private var selection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Sélectionnez un texte et appuyez sur \(model.correctionGesture.label)\u{00A0}: Souffle vous montre ses corrections, la même touche les applique.")
+                .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            TextField(text: $model.correctionInstructions, prompt: Text.fieldExample("Vos consignes\u{00A0}: toujours vouvoyer, éviter les mots anglais…"),
+                      axis: .vertical) { Text("Vos consignes") }
+                .textFieldStyle(.plain).font(AppFont.font(14))
+                .lineLimit(1...4)
+                .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+        }
+    }
+
     @ViewBuilder private var apps: some View {
         if model.correctionApps.isEmpty {
             Text("Les apps où vous tapez apparaîtront ici, pour leur choisir un mode.")
@@ -98,7 +113,7 @@ struct CorrectionSettings: View {
     }
 
     private var privacy: some View {
-        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac, et partent quand vous effacez l’historique.")
+        Text("Ce qui est envoyé\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez, et le texte sélectionné que vous faites corriger. Jamais un champ de mot de passe ni un gestionnaire de mots de passe. Pas de terminal ni d’éditeur de code, sauf si vous leur choisissez un mode. Les mots appris restent sur ce Mac, et partent quand vous effacez l’historique.")
             .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
             .fixedSize(horizontal: false, vertical: true)
     }

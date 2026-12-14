@@ -123,6 +123,10 @@ final class HomeModel {
     var correctionApps = Preferences.liveCorrectionRecentApps
     var correctionRules = Preferences.liveCorrectionRules
     var correctionExtras = Preferences.correctionExtras
+    /// Lues à chaque demande : rien à prévenir.
+    var correctionInstructions = Preferences.correctionInstructions {
+        didSet { Preferences.correctionInstructions = correctionInstructions }
+    }
     /// La touche choisie ; `correctionGesture` est celle qui sert, jamais la touche de dictée.
     var chosenCorrectionGesture = Preferences.chosenCorrectionGesture
     /// Une autre app a déjà cette combinaison.

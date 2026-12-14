@@ -182,6 +182,7 @@ enum ScreenRenderer {
         }
         try writePiece(SuggestionView(content: .notice(LiveCorrectionController.copiedNotice)),
                   name: "live-correction-copied", to: directory, width: SuggestionView.maxWidth)
+        try renderSelectionCards(to: directory)
         try renderCorrectionDemo(to: directory)
         try renderUnderlines(to: directory)
     }

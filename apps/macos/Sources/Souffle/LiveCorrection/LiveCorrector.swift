@@ -6,6 +6,8 @@ import SouffleCore
 struct LiveCorrector: Sendable {
     private static let model = FormattingModel.fast
     private static let timeout: Duration = .seconds(5)
+    /// Un texte sélectionné peut être long, et la personne attend sa réponse.
+    private static let selectionTimeout: Duration = .seconds(25)
     /// La réponse redit le paragraphe (environ un jeton pour deux à quatre caractères), plus l'enveloppe JSON et la liste
     /// des changements avec leur catégorie.
     private static let replyOverheadTokens = 256
@@ -26,5 +28,21 @@ struct LiveCorrector: Sendable {
         return text.flatMap(CorrectionReply.parse).map {
             CorrectionRestraint.apply($0, to: block, style: style, extras: extras, stillTyping: stillTyping)
         }
+    }
+
+    /// Un texte sélectionné, toutes ses lignes en une demande. La réponse est brute : les gardes s'appliquent ligne par
+    /// ligne (`SelectionLines.outcome`). nil si elle est illisible, ou si Claude a refusé.
+    func correct(_ selection: SelectionLines, style: AppStyle, extras: CorrectionExtras,
+                 instructions: String) async throws(AnthropicError) -> CorrectionReply? {
+        let request = selection.request
+        // La liste des changements peut être plus longue que le texte.
+        return try await client.send(
+            system: CorrectionPrompt.system(extras, for: .selection(instructions: instructions)),
+            userMessage: CorrectionPrompt.userMessage(block: request, style: style),
+            model: Self.model,
+            maxTokens: request.utf16.count * 3 + Self.replyOverheadTokens,
+            timeout: Self.selectionTimeout,
+            log: Log.liveCorrection
+        ).flatMap(CorrectionReply.parse)
     }
 }

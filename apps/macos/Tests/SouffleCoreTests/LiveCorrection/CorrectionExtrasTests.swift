@@ -55,4 +55,16 @@ struct CorrectionExtrasTests {
         #expect(!CorrectionPrompt.system(.negation).contains("so is spoken French: \"j'ai pas\""))
         #expect(Set([[], .punctuation, .negation, [.punctuation, .negation]].map { CorrectionPrompt.system($0) }).count == 4)
     }
+
+    @Test("Your own instructions only go with a selected text")
+    func instructions() {
+        #expect(CorrectionPrompt.system().contains("The paragraph is a single line"))
+        #expect(!CorrectionPrompt.system().contains("<instructions>"))
+        let plain = CorrectionPrompt.system(for: .selection(instructions: ""))
+        #expect(plain.contains("Each line starts with its number"))
+        #expect(!plain.contains("<instructions>"))
+        #expect(CorrectionPrompt.system(for: .selection(instructions: "Toujours vouvoyer")).contains("<instructions>Toujours vouvoyer</instructions>"))
+        #expect(CorrectionPrompt.system(for: .selection(instructions: "Toujours vouvoyer")).contains("every \"tu\""))
+        #expect(!CorrectionPrompt.system(for: .selection(instructions: "Plus court")).contains("every \"tu\""))
+    }
 }

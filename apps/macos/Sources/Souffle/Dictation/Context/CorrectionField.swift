@@ -11,6 +11,14 @@ struct CorrectionField: Sendable {
     var elementFrame: CGRect?
 }
 
+/// Le texte sélectionné dans le champ, et où poser sa carte.
+struct SelectedText: Sendable {
+    let bundleID: String?
+    let reading: SelectionLines.Reading
+    let selectionRect: CGRect?
+    let elementFrame: CGRect?
+}
+
 extension FocusedTextReader {
     private static let window = 2000
 
@@ -23,6 +31,22 @@ extension FocusedTextReader {
             let caret = CaretRect.probes(selectionLocation: selection.lowerBound, selectionLength: selection.count,
                                          textLength: field.text.utf16.count).lazy.compactMap(field.bounds).first
             return CorrectionField(snapshot: snapshot, caretRect: caret, elementFrame: field.node.frame)
+        }
+    }
+
+    /// Le texte sélectionné, avec les mêmes contrôles que `readField`. nil : rien de sélectionné, ou rien à lire ici.
+    static func readSelection() async -> SelectedText? {
+        await reading { field, bundleID in
+            let range = field.selection
+            let selected = range.map { (field.text as NSString).substring(with: NSRange($0)) } ?? field.selectedText ?? ""
+            guard !selected.isEmpty else { return nil }
+            let rect = range.flatMap { range in
+                field.bounds(range) ?? CaretRect.probes(selectionLocation: range.lowerBound, selectionLength: range.count,
+                                                        textLength: field.text.utf16.count).lazy.compactMap(field.bounds).first
+            }
+            return SelectedText(bundleID: bundleID,
+                                reading: SelectionLines.read(selected, start: range?.lowerBound, in: field.text),
+                                selectionRect: rect, elementFrame: field.node.frame)
         }
     }
 

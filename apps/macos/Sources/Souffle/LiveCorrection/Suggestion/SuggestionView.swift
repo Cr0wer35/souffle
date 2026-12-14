@@ -12,6 +12,8 @@ struct SuggestionView: View {
         case change(from: String, to: String, category: String?, hint: AcceptHint)
         /// Après une acceptation que l'app a refusée : « Copié — collez avec ⌘V ».
         case notice(String)
+        /// Un texte sélectionné : ses changements, ou ce qui les entoure s'il est long.
+        case selection(SelectionCorrection, hint: AcceptHint)
     }
 
     /// Le geste montré pour appliquer : Tab tant que le tap existe, sinon la touche de correction (jamais celle de
@@ -33,6 +35,8 @@ struct SuggestionView: View {
     /// Largeur maximale de la vue, ombre comprise : une carte de 420 pt.
     static let maxWidth: CGFloat = 420 + 2 * shadowMargin
     private static let radius: CGFloat = 14
+    /// Au-delà, la carte sortirait de l'écran.
+    private static let maxLines = 22
     private static let removedBackground = Color(hex: 0xFDE8E6)
 
     let content: Content
@@ -49,6 +53,10 @@ struct SuggestionView: View {
             case .change(let from, let to, let category, let hint):
                 change(from: from, to: to, category: category, hint: hint)
                     .contextMenu { Button("Ne plus corriger «\u{00A0}\(from)\u{00A0}»", action: neverCorrect) }
+            case .selection(let correction, let hint):
+                let excerpt = correction.excerpt
+                suggestion(excerpt.text, changes: excerpt.changes, hint: hint,
+                           verb: excerpt.isPartial ? "appliquer les \(correction.changes.count) corrections" : "appliquer")
             case .notice(let message):
                 Text(message)
                     .font(AppFont.font(13, .medium))
@@ -64,14 +72,15 @@ struct SuggestionView: View {
         .padding(Self.shadowMargin)
     }
 
-    private func suggestion(_ original: String, changes: [TextEdit], hint: AcceptHint) -> some View {
+    private func suggestion(_ original: String, changes: [TextEdit], hint: AcceptHint, verb: String = "appliquer") -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(Self.inlineDiff(original, changes))
                 .font(AppFont.font(14))
                 .lineSpacing(3)
                 .foregroundStyle(Theme.ink)
+                .lineLimit(Self.maxLines)
                 .fixedSize(horizontal: false, vertical: true)
-            gesture(hint, "appliquer")
+            gesture(hint, verb)
         }
     }
 

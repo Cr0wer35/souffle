@@ -11,6 +11,7 @@ enum PasteInserter {
 
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
+    private static var before = ClipboardBefore<[NSPasteboardItem]>()
 
     /// Un collage préparé : le texte est déjà dans le presse-papier, le contenu d'avant gardé pour le restaurer.
     /// Préparer avant de sélectionner laisse le moins de temps possible entre la sélection et Cmd+V.
@@ -31,13 +32,14 @@ enum PasteInserter {
     /// Met le texte dans le presse-papier, sans rien coller : suivre de `paste` ou de `discard`.
     static func prepare(_ text: String, keepingInClipboard: Bool) -> Prepared {
         let pasteboard = NSPasteboard.general
-        let snapshot = keepingInClipboard ? [] : snapshotItems(of: pasteboard)
+        let snapshot = keepingInClipboard ? [] : before.contents(at: pasteboard.changeCount) { snapshotItems(of: pasteboard) }
 
         pasteboard.clearContents()
         pasteboard.declareTypes(keepingInClipboard ? [.string] : [.string, transientType], owner: nil)
         pasteboard.setString(text, forType: .string)
         if !keepingInClipboard {
             pasteboard.setData(Data(), forType: transientType)
+            before.wrote(over: snapshot, changeCount: pasteboard.changeCount)
         }
         return Prepared(snapshot: snapshot, changeCount: pasteboard.changeCount, keepsText: keepingInClipboard)
     }
@@ -72,6 +74,7 @@ enum PasteInserter {
     private static func restore(_ snapshot: [NSPasteboardItem], ifUnchangedSince changeCount: Int) {
         let pasteboard = NSPasteboard.general
         guard pasteboard.changeCount == changeCount else { return }
+        before.forget()
         pasteboard.clearContents()
         if !snapshot.isEmpty {
             pasteboard.writeObjects(snapshot)

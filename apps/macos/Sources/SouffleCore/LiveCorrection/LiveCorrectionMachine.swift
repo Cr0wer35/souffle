@@ -152,6 +152,14 @@ public struct LiveCorrectionMachine: Sendable {
         }
     }
 
+    /// Rien de montré, de demandé ni de collé : la touche de correction peut servir à un texte sélectionné.
+    public var isFree: Bool {
+        switch state {
+        case .idle, .typing, .reading: true
+        case .requesting, .showing, .applying, .correctingAlone, .flashing, .suspended: false
+        }
+    }
+
     // MARK: - Événements
 
     /// Toute touche de l'utilisateur, sauf un Tab sans modificateur (il n'arrive que par `acceptGesture`). Toutes
