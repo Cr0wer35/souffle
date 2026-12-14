@@ -63,10 +63,10 @@ Type, stop, wait for the dotted line or the card.
 | # | Do | See | Result |
 |---|---|---|---|
 | 3.20 | Notes, a suggestion shown: press right ⌥ alone | It is applied, Tab still on | |
-| 3.21 | Réglages › Correction › « Autre… », type ⌃⌥J; in Notes, ⌃⌥J on a suggestion | Applied, no « j » typed, the text whole | |
+| 3.21 | Réglages › Correction › « Autre… », type ⌃⌥J; in Notes, ⌃⌥J on a suggestion | Applied, no « j » typed, the text whole | ok, 2026-12-14 |
 | 3.22 | « Autre… », type ⌘J, then ⇧⌘Z | Each refused, with the reason | |
 | 3.23 | « Tab corrige aussi » off; Tab on a suggestion; back on | Tab writes a tab; the cards name the other key at once | |
-| 3.24 | « La ponctuation » on, in Messages: `jarrive demain matin` | « J’arrive demain matin. » | |
+| 3.24 | « La ponctuation » on, in Messages: `jarrive demain matin` | « J’arrive demain matin. » | ok, 2026-12-14 |
 | 3.25 | « Le ne oublié » on: `je sais pas si elle vient` | « je ne sais pas si elle vient » | |
 
 ## 4. Window (5 min)
@@ -107,7 +107,7 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.5f | Close the lid for 1 min during a recording, open it, speak | It goes on; the minute shows as a gap | |
 | 5.5g | Right after « Arrêter » on the 10-minute call, in a terminal, a few times until « Compte rendu prêt »: `pmset -g assertions \| grep -i meeting` | « Saving a meeting », then « Writing meeting notes », then nothing | |
 | 5.5h | When there is time: on battery, record without touching the Mac for 45 min (the screen goes off after 30), then `pmset -g log \| grep "Entering Sleep" \| tail -3` | No sleep during the recording, no gap | |
-| 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | |
+| 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | ok, 2026-12-14 14:42: 28 s dictated with the sound cut, 127 words pasted; 148 words of the others over the 35 s that hold them, against 152 over the 34 s before. Cutting the sound does not cut the recording. Open: Mathis no longer hears the video while he dictates |
 | 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | ok, 2026-12-14 12:07: written in 6 s after the stop, no gap |
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |
 | 5.9 | « … », Renommer; then the copy icon, paste | Your title, not Claude's | |
@@ -141,11 +141,11 @@ Needs a real call in Meet, then in full screen. What only a real Mac can tell is
 ### The compte rendu in your style, and the questions kept (10 min, on a recorded meeting)
 | # | Do | See | Result |
 |---|---|---|---|
-| 5.40 | « … » on a meeting | The menu opens under the button, whole; a click beside it or Échap closes it; arrows and ↩ work, the four pictures included | |
-| 5.41 | « Court », then « Standard » again | The short one is written in about 5 s; the first one comes back at once, nothing is written twice | |
+| 5.40 | « … » on a meeting | The menu opens under the button, whole; a click beside it or Échap closes it; arrows and ↩ work, the four pictures included | ok, 2026-12-14 (the dropdowns of Réglages) |
+| 5.41 | « Court », then « Standard » again | The short one is written in about 5 s; the first one comes back at once, nothing is written twice | ok, 2026-12-14 |
 | 5.42 | « À ma façon » with no instruction | Réglages › Réunions opens on the field. Write « Commence par les décisions, ajoute les risques », go back, choose it: that order, and « Risques » only if some were said | |
 | 5.43 | « Garder ce style pour les suivantes », record 2 min | The next compte rendu has that style | |
-| 5.44 | « Écrire le mail de suivi »; leave the page, quit Souffle, launch it, come back | The mail is still under « Questions » | |
+| 5.44 | « Écrire le mail de suivi »; leave the page, quit Souffle, launch it, come back | The mail is still under « Questions » | ok, 2026-12-14 |
 | 5.45 | Ask a long question, then stop it while it is written | The words arrive as they are written; « Arrêter » keeps what is there | |
 | 5.46 | During a call | The recording tab and its cards are white, like the rest | |
 
