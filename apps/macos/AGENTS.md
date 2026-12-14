@@ -18,7 +18,7 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 - `./scripts/meeting-bench/run.sh` — the real meeting recorder against a fake microphone, system sound and ElevenLabs:
   cuts, silent network, pauses, headphones, quota, crash. Run it after any change in `Meetings/`, `TranscriptionTokens`
   or `ScribeSocket`; `run.sh soak 3600` for an hour with random trouble.
-- `./scripts/web-fields/run.sh` — a word corrected in twelve layouts of a web page (mail, lists, bold, mentions), in a separate
+- `./scripts/web-fields/run.sh` — a word corrected in fourteen layouts of a web page (mail, lists, bold, mentions) and nine selections read, in a separate
   background Chrome. Run it after any change in `Dictation/Context/` or `ApplyCancelRule`.
 - `./scripts/bundle.sh` — release build, `dist/Souffle.app`, signed with the local "Souffle Dev" certificate.
 - Visual checks without launching the app (no permission asked, no Keychain read):

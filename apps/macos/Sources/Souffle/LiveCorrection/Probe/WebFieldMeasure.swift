@@ -59,7 +59,7 @@ enum WebFieldMeasure {
         let length = value.utf16.count
         let caret = field.selectedRange.map { $0.lowerBound } ?? 0
         log("""
-        field role=\(field.role ?? "none") subrole=\(field.subrole ?? "none") web=\(field.isInWebPage == true) \
+        field role=\(field.role ?? "none") subrole=\(field.subrole ?? "none") web=\(field.attributeNames?.contains("AXDOMClassList") == true) \
         length=\(length) lines=\(value.split(separator: "\n", omittingEmptySubsequences: false).count) caret=\(caret) readMs=\(took) \
         caretRect=\(field.bounds(max(caret - 1, 0)..<max(caret, 1)) != nil) setText=\(field.canSet(kAXSelectedTextAttribute)) \
         setRange=\(field.canSet(kAXSelectedTextRangeAttribute)) setMarker=\(field.canSet(AXNode.selectedMarkers))

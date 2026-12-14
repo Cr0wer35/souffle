@@ -37,18 +37,24 @@ public struct TextRunMap: Equatable, Sendable {
         return (run, (range.lowerBound - start)..<(range.upperBound - start))
     }
 
-    /// La sélection du champ, d'après ce que chaque morceau dit de la sienne. Un morceau sans curseur dit 0, comme un
-    /// morceau dont le curseur est au début : si tous disent 0, on ne sait pas (nil), sauf au début du champ.
-    public func selection(of locals: [Range<Int>?], fieldLocation: Int?) -> Range<Int>? {
-        let found = zip(runs, locals).compactMap { run, local -> Range<Int>? in
+    /// Le curseur, d'après ce que chaque morceau dit du sien. Un morceau sans curseur dit 0, comme un morceau dont le curseur
+    /// est au début : si tous disent 0, on ne sait pas (nil), sauf au début du champ.
+    public func caret(of locals: [Range<Int>?], fieldLocation: Int?) -> Int? {
+        let found = places(of: locals)
+        if found.isEmpty, locals.allSatisfy({ $0.map { $0 == 0..<0 } ?? true }) { return fieldLocation == 0 ? 0 : nil }
+        guard found.count == 1, found[0].isEmpty else { return nil }
+        return found[0].lowerBound
+    }
+
+    /// Ce que disent les morceaux, dans le texte du champ : juste pour un curseur ou une plage dans un seul morceau.
+    public func places(of locals: [Range<Int>?]) -> [Range<Int>] {
+        zip(runs, locals).compactMap { run, local in
             guard let local, local != 0..<0, local.upperBound <= run.count else { return nil }
             return (run.lowerBound + local.lowerBound)..<(run.lowerBound + local.upperBound)
         }
-        guard let first = found.first, let last = found.last else { return fieldLocation == 0 ? 0..<0 : nil }
-        return first.lowerBound..<last.upperBound
     }
 
-    /// Quand `selection` ne sait pas : le début de ligne le plus probable, d'après la position que donne le champ, qui compte
+    /// Quand `caret` ne sait pas : le début de ligne le plus probable, d'après la position que donne le champ, qui compte
     /// les lettres et une partie seulement des sauts de ligne. Assez juste pour lire ce qui précède, pas pour écrire.
     public func nearestStart(toFieldLocation location: Int) -> Int {
         var letters = 0

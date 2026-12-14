@@ -100,6 +100,9 @@ Measured again in the evening, without a keyboard (`apps/macos/scripts/web-field
 - Read, aimed, replaced, caret put back: 12 layouts of 12 (one line, mail, paragraphs, line breaks, bold and link, bullets,
   numbers, mention and emoji, image, one piece with line breaks, the same word twice, form field), 0 to 5 ms a read.
 - A change across two styles is copied, as before. Left to see live: Gmail, Notion, Slack, with a real Tab and ⌘Z.
+- Selections (2026-12-14, after the review): Chromium gives neither the field's nor the pieces' place right once a selection
+  crosses a paragraph or a style, but its text is right. `WebSelection` finds that text again in the field; a doubt gives nothing
+  and the voice command copies the selection instead. 9 selections of 9, also backwards and over bold; 23 cases of 23 in all.
 
 ## Out of scope
 - Terminals that draw their own text (Orca, xterm.js): the focused field is empty (10 reads of 10 on 2026-12-14), nothing to

@@ -29,9 +29,6 @@ struct AXNode: @unchecked Sendable {
 
     func isSame(as other: AXNode) -> Bool { CFEqual(element, other.element) }
 
-    /// Dans une page web ; nil : l'app ne répond pas.
-    var isInWebPage: Bool? { attributeNames?.contains("AXDOMClassList") }
-
     var role: String? { copy(kAXRoleAttribute) as? String }
     var subrole: String? { copy(kAXSubroleAttribute) as? String }
     var value: String? { copy(kAXValueAttribute) as? String }
@@ -43,7 +40,7 @@ struct AXNode: @unchecked Sendable {
     }
 
     /// nil : l'app ne répond pas.
-    private var attributeNames: [String]? {
+    var attributeNames: [String]? {
         var names: CFArray?
         guard AXUIElementCopyAttributeNames(element, &names) == .success else { return nil }
         return names as? [String]
@@ -64,8 +61,9 @@ struct AXNode: @unchecked Sendable {
         let selection: Range<Int>?
     }
 
-    /// Les morceaux de texte sous cet élément, dans l'ordre de lecture, puces et numéros de liste compris. Une seule question
-    /// par élément. nil : plus de `maxVisited` éléments, une lecture partielle tromperait.
+    /// Les morceaux de texte sous cet élément, dans l'ordre de lecture, puces et numéros de liste compris. Le texte n'est
+    /// demandé qu'à eux : jamais à un champ mot de passe de la page. nil : l'app ne répond pas, ou il y a plus de `maxVisited`
+    /// éléments ; une lecture partielle tromperait.
     func pieces(maxVisited: Int) -> [Piece]? {
         var found: [Piece] = []
         var waiting = [self]
@@ -73,13 +71,14 @@ struct AXNode: @unchecked Sendable {
         while let node = waiting.popLast() {
             visited += 1
             guard visited <= maxVisited else { return nil }
-            let values = node.copy([kAXRoleAttribute, kAXValueAttribute, kAXSelectedTextRangeAttribute, kAXChildrenAttribute])
+            guard let values = node.copy([kAXRoleAttribute, kAXChildrenAttribute]) else { return nil }
             let role = values[0] as? String
             if role == kAXStaticTextRole || role == "AXListMarker" {
-                guard let text = values[1] as? String, !text.isEmpty else { continue }
-                found.append(Piece(node: node, text: text, selection: Self.range(values[2])))
+                guard let values = node.copy([kAXValueAttribute, kAXSelectedTextRangeAttribute]) else { return nil }
+                guard let text = values[0] as? String, !text.isEmpty else { continue }
+                found.append(Piece(node: node, text: text, selection: Self.range(values[1])))
             } else {
-                waiting.append(contentsOf: (values[3] as? [AXUIElement] ?? []).reversed().map(AXNode.init))
+                waiting.append(contentsOf: (values[1] as? [AXUIElement] ?? []).reversed().map(AXNode.init))
             }
         }
         return found
@@ -126,11 +125,11 @@ struct AXNode: @unchecked Sendable {
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success ? value : nil
     }
 
-    /// Plusieurs attributs d'un coup, dans l'ordre ; nil pour celui que l'élément n'a pas.
-    private func copy(_ attributes: [String]) -> [CFTypeRef?] {
+    /// Plusieurs attributs d'un coup, dans l'ordre ; nil pour celui que l'élément n'a pas. nil pour le tout : pas de réponse.
+    private func copy(_ attributes: [String]) -> [CFTypeRef?]? {
         var values: CFArray?
         guard AXUIElementCopyMultipleAttributeValues(element, attributes as CFArray, [], &values) == .success,
-              let values = values as [AnyObject]?, values.count == attributes.count else { return attributes.map { _ in nil } }
+              let values = values as [AnyObject]?, values.count == attributes.count else { return nil }
         return values.map { value in Self.axValue(value).map(AXValueGetType) == .axError ? nil : value }
     }
 

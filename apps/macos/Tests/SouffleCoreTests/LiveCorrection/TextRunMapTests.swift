@@ -36,22 +36,21 @@ struct TextRunMapTests {
         #expect(local(69..<69) == "6:12..<12")
     }
 
-    @Test func theSelectionIsReadFromThePieces() throws {
+    @Test func theCaretIsReadFromThePieces() throws {
         let mail = try #require(mail)
-        func selection(_ local: Range<Int>, in piece: Int, field: Int) -> Range<Int>? {
-            mail.selection(of: mail.runs.indices.map { $0 == piece ? local : 0..<0 }, fieldLocation: field)
+        func caret(_ local: Int, in piece: Int, field: Int) -> Int? {
+            mail.caret(of: mail.runs.indices.map { $0 == piece ? local..<local : 0..<0 }, fieldLocation: field)
         }
-        #expect(selection(3..<3, in: 1, field: 19) == 19..<19)
-        #expect(selection(11..<11, in: 6, field: 66) == 68..<68)
-        #expect(selection(0..<8, in: 2, field: 24) == 24..<32)
+        #expect(caret(3, in: 1, field: 19) == 19)
+        #expect(caret(11, in: 6, field: 66) == 68)
         // Au début d'un morceau, ou dans une ligne vide : on ne sait pas où, sauf tout au début.
-        #expect(selection(0..<0, in: 1, field: 16) == nil)
-        #expect(selection(0..<0, in: 0, field: 0) == 0..<0)
-        // Une plage d'avant, plus longue que le morceau d'aujourd'hui.
-        #expect(selection(0..<30, in: 4, field: 40) == nil)
-        // Du milieu d'un morceau au milieu d'un autre.
-        let locals: [Range<Int>?] = [0..<0, 3..<8, 0..<8, 0..<2, 0..<0, 0..<0, nil]
-        #expect(mail.selection(of: locals, fieldLocation: 19) == 19..<34)
+        #expect(caret(0, in: 1, field: 16) == nil)
+        #expect(caret(0, in: 0, field: 0) == 0)
+        // Une position d'avant, plus loin que le morceau d'aujourd'hui.
+        #expect(caret(30, in: 4, field: 40) == nil)
+        // Une plage n'est pas un curseur, deux curseurs non plus.
+        #expect(mail.caret(of: [0..<0, 3..<8, nil, nil, nil, nil, nil], fieldLocation: 19) == nil)
+        #expect(mail.caret(of: [0..<0, 3..<3, 2..<2, nil, nil, nil, nil], fieldLocation: 19) == nil)
     }
 
     @Test func whatComesBeforeAnEmptyLineIsStillFound() throws {

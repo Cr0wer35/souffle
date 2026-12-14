@@ -27,6 +27,11 @@ struct LiveCorrectionAppRulesTests {
         #expect(!rules.isEnabled(bundleID: "com.1password.1password"))
         #expect(!rules.isEnabled(bundleID: "com.bitwarden.desktop"))
         #expect(!rules.isEnabled(bundleID: "com.apple.Passwords"))
+        for id in ["me.proton.pass.electron", "com.nordsec.nordpass", "com.keepersecurity.passwordmanager", "in.sinew.Enpass-Desktop",
+                   "com.SiberSystems.RoboForm", "pw.buttercup.desktop", "net.antelle.keeweb", "com.hicknhacksoftware.MacPass",
+                   "io.ente.auth.mac", "org.keepassx.keepassxc"] {
+            #expect(!rules.canChoose(for: id), "\(id)")
+        }
     }
 
     @Test("The password and unlock windows of macOS are never read nor offered")

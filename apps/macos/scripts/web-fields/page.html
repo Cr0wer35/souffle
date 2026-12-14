@@ -2,7 +2,8 @@
 <style>body{font:16px sans-serif}#e,#t{width:460px;outline:1px solid #ccc;white-space:pre-wrap}#t{height:90px}</style>
 <div id="e" contenteditable></div><textarea id="t"></textarea>
 <script>
-// Each case holds « renvoi », and the caret goes right after « ici ».
+// Each case holds « renvoi », and the caret goes right after « ici ». In a « select » case, everything from « début » to
+// « ici » is selected.
 const cases = {
   'one line': '<div>je te renvoi sa ici</div>',
   'mail': '<div>Bonjour Claire,</div><div><br></div><div>je te renvoi sa ici</div><div><br></div><div>Cordialement</div>',
@@ -15,7 +16,18 @@ const cases = {
   'image': '<p>voila</p><p><img alt="" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="> je te renvoi sa ici</p>',
   'one piece with line breaks': 'Bonjour\n\nje te renvoi sa ici\nmerci',
   'same word twice': '<p>je te renvoi ça</p><p>je te renvoi sa ici</p>',
+  'starts with a mention': '<p><span contenteditable="false">@Claire</span> bonjour</p><p>je te renvoi sa ici</p>',
+  'starts with bullets': '<ul><li>un</li><li>je te renvoi sa ici</li></ul>',
   'form field': null,
+  'select one line': '<p>Bonjour</p><p>début je te renvoi sa ici</p><p>merci</p>',
+  'select three paragraphs': '<p>Bonjour</p><p>début je te renvoi sa</p><p>oui</p><p>a demin ici</p><p>merci</p>',
+  'select mail lines': '<div>début je te renvoi sa</div><div><br></div><div>a demin ici</div><div>merci</div>',
+  'select line breaks': 'Bonjour<br>début je te renvoi sa<br><br>a demin ici<br>merci',
+  'select bold and bullets': '<p>Salut, <b>début je te</b> renvoi sa</p><ul><li>un</li><li>deux ici</li></ul><p>merci</p>',
+  'select to the next line': '<p>Bonjour</p><p>début je te renvoi sa ici</p><p>merci</p>',
+  'select backwards': '<p>Bonjour</p><p>début je <b>te</b> renvoi sa</p><p>a demin ici</p>',
+  'select over bold': '<p>Bonjour</p><p>je te début envoi <b>le ici</b> devis demain</p>',
+  'select form field': null,
 };
 let names = Object.keys(cases), index = -1;
 function put(node, offset) { getSelection().collapse(node, offset); }
@@ -23,12 +35,23 @@ function next() {
   const name = names[++index];
   if (name === undefined) { document.title = 'end'; return; }
   if (cases[name] === null) {
-    e.innerHTML = ''; t.value = 'Bonjour\n\nje te renvoi sa ici\nmerci'; t.focus();
-    const end = t.value.indexOf('ici') + 3; t.setSelectionRange(end, end);
+    const selects = name.startsWith('select');
+    e.innerHTML = ''; t.value = selects ? 'Bonjour\ndébut je te renvoi sa\n\na demin ici\nmerci' : 'Bonjour\n\nje te renvoi sa ici\nmerci'; t.focus();
+    const end = t.value.indexOf('ici') + 3; t.setSelectionRange(selects ? t.value.indexOf('début') : end, end);
   } else {
     t.value = ''; e.innerHTML = cases[name]; e.focus();
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
-    for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('ici'); if (at >= 0) put(node, at + 3); }
+    let from = null;
+    for (let node; (node = walk.nextNode());) {
+      if (node.data.includes('début')) from = [node, node.data.indexOf('début')];
+      const at = node.data.indexOf('ici');
+      if (at < 0) continue;
+      if (!from) put(node, at + 3);
+      else if (name.endsWith('backwards')) getSelection().setBaseAndExtent(node, at + 3, ...from);
+      else getSelection().setBaseAndExtent(...from, node, at + 3);
+    }
+    // What a triple click does: the selection ends at the start of the next paragraph.
+    if (name === 'select to the next line') getSelection().extend(e.lastChild, 0);
   }
   document.title = 'case ' + name;
 }

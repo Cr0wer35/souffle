@@ -194,6 +194,7 @@ final class LiveCorrectionController {
         workspaceObservers = []
         pauseTimer?.invalidate()
         pauseTimer = nil
+        electron.releaseAll()
         execute(machine.suspend())
     }
 
@@ -258,7 +259,9 @@ final class LiveCorrectionController {
 
     /// Dans une app « Jamais », le mode importe peu : rien n'y est lu (règles vérifiées avant chaque lecture).
     private func updateMode() {
-        if let app = NSWorkspace.shared.frontmostApplication, rules.isEnabled(bundleID: app.bundleIdentifier) { electron.ask(app) }
+        if let app = NSWorkspace.shared.frontmostApplication {
+            rules.isEnabled(bundleID: app.bundleIdentifier) ? electron.ask(app) : electron.release(app.processIdentifier)
+        }
         execute(machine.setMode(currentMode ?? rules.defaultMode))
     }
 

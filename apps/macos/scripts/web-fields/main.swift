@@ -53,6 +53,19 @@ func check() -> String? {
     return nil
 }
 
+/// nil : the selection is read whole, from « début » to « ici ».
+func checkSelection() -> String? {
+    guard let node = AXNode.focused(in: pid), let field = FieldReading(node) else { return "unreadable" }
+    let text = field.text as NSString
+    let start = text.range(of: "début").location, end = NSMaxRange(text.range(of: "ici"))
+    guard let selection = field.selection else { return "no selection" }
+    let after = text.substring(with: NSRange(location: end, length: max(0, selection.upperBound - end)))
+    guard selection.lowerBound == start, selection.upperBound >= end, after.allSatisfy(\.isNewline) else {
+        return "\(selection), not \(start..<end), in \(field.text.debugDescription)"
+    }
+    return nil
+}
+
 while true {
     usleep(50_000)
     let title = title()
@@ -60,7 +73,7 @@ while true {
     guard title.hasPrefix("case"), title != last else { continue }
     last = title
     usleep(300_000)
-    let problem = check()
+    let problem = title.hasPrefix("case select") ? checkSelection() : check()
     done += 1
     if problem != nil { failures += 1 }
     print(problem == nil ? "ok " : "NO ", title.components(separatedBy: " - ")[0], problem ?? "")

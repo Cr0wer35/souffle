@@ -10,6 +10,8 @@ struct FieldReading: Sendable {
     private let aim: Aim
     /// La sélection telle que le champ la donne.
     private let fieldSelection: Range<Int>?
+    /// Dans une page web, le texte sélectionné, seul à être juste d'un paragraphe à l'autre. nil : pas de réponse.
+    private let webSelectedText: String?
 
     private enum Aim: Sendable {
         case field
@@ -24,15 +26,18 @@ struct FieldReading: Sendable {
 
     /// nil : pas un champ de texte, ou l'app ne répond pas.
     init?(_ node: AXNode) {
-        guard let text = node.value, let selection = node.selectedRange, let isWeb = node.isInWebPage else { return nil }
-        (self.node, self.text, self.isWeb, fieldSelection) = (node, text, isWeb, selection)
-        aim = isWeb ? Self.aim(in: node, text: text) : .field
+        guard let text = node.value, let selection = node.selectedRange, let names = node.attributeNames else { return nil }
+        (self.node, self.text, fieldSelection) = (node, text, selection)
+        isWeb = names.contains("AXDOMClassList")
+        webSelectedText = isWeb ? node.selectedText : nil
+        // Safari a lui aussi des morceaux, mais on n'y sélectionne pas : ses positions de champ sont bonnes.
+        aim = isWeb && names.contains("ChromeAXNodeId") ? Self.aim(in: node, text: text) : .field
     }
 
     private static func aim(in node: AXNode, text: String) -> Aim {
         guard let pieces = node.pieces(maxVisited: maxVisited) else { return .untrusted }
-        // Un champ de formulaire n'a pas de morceaux ; Safari en a, mais on n'y sélectionne pas : ses positions de champ sont bonnes.
-        guard let first = pieces.first, first.node.canSet(kAXSelectedTextRangeAttribute) else { return .field }
+        // Un champ de formulaire n'a pas de morceaux : ses positions sont bonnes.
+        if pieces.isEmpty { return .field }
         return TextRunMap(value: text, runs: pieces.map(\.text)).map { .pieces(pieces, $0) } ?? .untrusted
     }
 
@@ -44,21 +49,36 @@ struct FieldReading: Sendable {
         if case .pieces = aim { true } else { false }
     }
 
-    /// nil : dans une page, au début d'un morceau ou dans une ligne vide, on ne sait pas laquelle.
+    /// nil : dans une page, on ne sait pas où (curseur au début d'un morceau ou dans une ligne vide, mots présents deux fois).
     var selection: Range<Int>? {
+        guard isWeb else { return fieldSelection }
+        guard let webSelectedText else { return nil }
+        guard webSelectedText.isEmpty else {
+            return WebSelection.place(of: webSelectedText, in: text, fieldLocation: fieldSelection?.lowerBound, reported: reported)
+        }
         guard case .pieces(let pieces, let map) = aim else { return fieldSelection }
-        return map.selection(of: pieces.map(\.selection), fieldLocation: fieldSelection?.lowerBound)
+        return map.caret(of: pieces.map(\.selection), fieldLocation: fieldSelection?.lowerBound).map { $0..<$0 }
     }
 
-    /// Comme `selection`, ou le début de ligne le plus probable : pour lire autour du curseur, jamais pour écrire.
+    /// Les places que donnent les morceaux, ou le champ quand il compte comme son texte.
+    private var reported: [Range<Int>] {
+        switch aim {
+        case .pieces(let pieces, let map): map.places(of: pieces.map(\.selection))
+        case .field: fieldSelection.map { [$0] } ?? []
+        case .untrusted: []
+        }
+    }
+
+    /// Comme `selection`, ou le début de ligne le plus probable d'un curseur : pour lire autour de lui, jamais pour écrire.
+    /// Des mots sélectionnés dont la place est inconnue restent nil : ils ne doivent pas passer pour « rien de sélectionné ».
     var likelySelection: Range<Int>? {
         if let selection { return selection }
-        guard case .pieces(_, let map) = aim, let location = fieldSelection?.lowerBound else { return nil }
+        guard webSelectedText?.isEmpty == true, case .pieces(_, let map) = aim, let location = fieldSelection?.lowerBound else { return nil }
         let start = map.nearestStart(toFieldLocation: location)
         return start..<start
     }
 
-    var selectedText: String? { node.selectedText }
+    var selectedText: String? { isWeb ? webSelectedText : node.selectedText }
 
     /// Ce que valent les positions pour écrire dans cette ligne. Une page sans morceaux le prouve en redonnant la ligne.
     func positions(in line: TextBlock) -> ApplyCancelRule.Positions {

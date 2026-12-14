@@ -117,7 +117,7 @@ struct ApplyCancelTests {
     }
 
     /// Sélectionner pour voir n'est pas possible : la touche suivante effacerait les mauvais mots (relecture du 2026-12-13).
-    @Test("Without proof, a web page is aimed at on its first line only; no answer is never taken for a native field")
+    @Test("Without proof, a web page is aimed at on its first line only")
     func canAim() {
         func canAim(after before: String, line: String = "je pense que les envoi sont parti", _ positions: ApplyCancelRule.Positions) -> Bool {
             let start = before.utf16.count
@@ -127,7 +127,6 @@ struct ApplyCancelTests {
         #expect(!canAim(after: "Bonjour,\n", .firstLineOnly))
         #expect(!canAim(after: String(repeating: "b", count: 3_000) + "\n", .firstLineOnly))
         #expect(canAim(after: "Bonjour,\n", .exact))
-        #expect(!canAim(after: "", .unknown))
         // Une image dans la ligne décale elle aussi les positions.
         #expect(!canAim(after: "", line: "voici \u{FFFC} les envoi", .firstLineOnly))
     }

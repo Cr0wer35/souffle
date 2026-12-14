@@ -117,8 +117,6 @@ public enum ApplyCancelRule {
         /// Une page web peut compter ses positions sans tous les sauts de ligne de son texte : après une première ligne,
         /// elles peuvent désigner d'autres mots, que la touche suivante effacerait.
         case firstLineOnly
-        /// L'app n'a pas répondu.
-        case unknown
     }
 
     /// Peut-on sélectionner dans cette ligne ? Sans preuve, seulement dans la première, et sans image (U+FFFC).
@@ -126,7 +124,6 @@ public enum ApplyCancelRule {
         switch positions {
         case .exact: true
         case .firstLineOnly: line.utf16Range.lowerBound == 0 && !line.text.contains("\u{FFFC}")
-        case .unknown: false
         }
     }
 

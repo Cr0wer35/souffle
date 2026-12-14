@@ -79,7 +79,10 @@ public struct LiveCorrectionAppRules: Sendable, Equatable {
     /// réglage.
     public static let alwaysBlocked = [
         "com.1password.", "com.agilebits.onepassword", "com.apple.passwords", "com.apple.keychainaccess",
-        "com.bitwarden.", "com.dashlane.", "com.lastpass.", "com.callpod.keepermac", "org.keepassxc.",
+        "com.bitwarden.", "com.dashlane.", "com.lastpass.", "com.callpod.keepermac", "com.keepersecurity.", "org.keepassxc.",
+        "org.keepassx.", "me.proton.pass", "me.proton.authenticator", "com.nordsec.nordpass", "in.sinew.enpass", "com.sibersystems.",
+        "com.markmcguill.strongbox", "pw.buttercup.", "net.antelle.keeweb", "com.hicknhacksoftware.macpass", "io.ente.auth",
+        "com.outercorner.secrets",
         "com.apple.securityagent", "com.apple.loginwindow", "com.apple.localauthentication.",
     ]
 

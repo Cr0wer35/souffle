@@ -128,11 +128,23 @@ enum CorrectionInserter {
         case .unknown: return .cancelledWithoutTab
         case .onReadField: break
         }
+        guard let now = await readAgain(field) else { return .cancelledWithoutTab }
         return await offMain {
-            guard let now = field.readAgain(), let selection = now.selection else { return .cancelledWithoutTab }
+            guard let selection = now.selection else { return .cancelledWithoutTab }
             guard let caret = edit.caretAfterCancel(selectionNow: selection, cursorBefore: field.snapshot.cursorUTF16,
                                                     lengthBefore: field.length, lengthNow: now.text.utf16.count) else { return .cancelled }
             return now.select(caret..<caret) ? .cancelled : .cancelledWithoutTab
+        }
+    }
+
+    /// Le champ, relu tant que l'app ne répond pas ou que la page se refait, dans la limite du budget : la touche tapée
+    /// est justement ce qui l'occupe.
+    private static func readAgain(_ field: EditableField) async -> FieldReading? {
+        let deadline = ContinuousClock.now + selectionBudget
+        while true {
+            let now = await offMain { field.readAgain() }
+            guard now?.selection == nil, ContinuousClock.now < deadline else { return now }
+            try? await Task.sleep(for: selectionPollInterval)
         }
     }
 
