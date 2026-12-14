@@ -1,0 +1,104 @@
+---
+validated: no
+branch: feature/souffle-complet
+services: web, design
+track: full
+---
+
+# site: the public site, from the canvas to a real address
+
+## Context
+The site is drawn and approved (« ton design est vraiment top », Mathis, 2026-12-14): eight pages, on a computer and on a
+phone, in section 15 of the canvas. Today they are HTML written by `packages/design/canvas/site_*.py`: nothing can be
+visited, read by a search engine, or written to by someone who is not a programmer. This chantier makes it `apps/web/`.
+
+## Decisions
+- Astro, static pages, in `apps/web/` (roadmap). Astro 7.5, Node 22.23 or later (docs read 2026-12-14); no UI framework:
+  every animation of the canvas is already CSS, and the menu and questions are `<details>`.
+- One HTML for both sizes: `site_phone.py` becomes the `max-width: 760px` part of each component's style.
+- **One source of truth**: once the site exists, the canvas draws its boards from it, and `site_*.py` is deleted.
+- Fonts and pictures are served by the site itself: no request leaves for anybody else, so no cookie banner.
+- « Pourquoi Souffle ? » is only in the footer; the trial is never put forward; nothing says which models or providers are
+  used; no comparison with competitors; no invented review (Mathis, 2026-12-13 and 14).
+- Nothing is public without Mathis's yes: the beta address answers `noindex` until then.
+
+## Hypotheses
+- The canvas's CSS moved as it is into Astro gives the same picture, page by page; checked in phase 1 by comparing both
+  at 1440 and 390 px — to validate
+- Coolify's Traefik serves a static container beside `api`, with its own certificate, as `server/deploy/COOLIFY.md` plans
+  for the API; checked with the same throwaway page — to validate
+
+## Phases
+
+### Phase 1: the eight pages can be visited on this Mac, the same as on the canvas
+Services: web
+Sensitive: no
+Structure: `src/pages/` (one file per page, composition only), `src/sections/<page>/` (one block of a page: markup, style),
+  `src/components/` (menu, footer, buttons, questions, mascot, keys, rail), `src/layouts/Page.astro` (head, fonts, menu,
+  footer), `src/styles/tokens.css` generated from `packages/design/tokens.json` by `make tokens`. Pages → sections →
+  components, never back.
+Interfaces: `packages/design/generate.py` also writes `apps/web/src/styles/tokens.css`
+- [ ] `apps/web` with Astro, its `AGENTS.md`, `web` in `.claude/socle.json`, `make web`, a CI job
+- [ ] Tokens, fonts, layout, menu (computer and phone), footer
+- [ ] The eight pages, section by section
+- [ ] Reduced motion: every animation stops on its readable state
+Verification: `make web` then `scripts/compare.sh`: each page at 1440 and 390 px beside its board, differences reviewed; no
+  block changes height while animations play at 360, 390 and 1440 px (the check that caught a jump on 2026-12-14)
+
+### Phase 2: writing an article is adding one Markdown file
+Services: web
+Sensitive: no
+Structure: `src/content/blog/<slug>.md`, `src/content.config.ts` (title, description, topic, cover letter, date, draft)
+Interfaces: none
+- [ ] Collection, article page, list, « À lire ensuite » chosen by topic; a draft never reaches the built site
+- [ ] The first article, with its sources (Académie française, Apple), then the six others, read by Mathis before going out
+- [ ] For search engines: title and description per page, canonical address, sitemap, feed, article data, sharing image
+      drawn from the cover
+Verification: a new Markdown file appears in the list, the sitemap and the feed; a draft in none; Lighthouse 95 or more in
+  the four categories on the home page and the article, phone profile
+
+### Phase 3: the canvas shows the real site
+Services: design, web
+Sensitive: no
+Structure: no new code beyond one module that turns a built page into a board
+Interfaces: `site_home.boards()` reads `apps/web/dist/`
+- [ ] Boards made from the built pages, both sizes, same file names so that links and comments stay
+- [ ] `site_*.py` deleted
+Verification: `make canvas` gives the sixteen boards; opened online, menu and links lead from one to the other
+
+### Phase 4: every button does what it says
+Services: web
+Sensitive: no
+Structure: `src/pages/{confidentialite,conditions,mentions-legales,404}.astro`
+Interfaces: `/telecharger` leads to the current installer, one line to change per version
+- [ ] Phone: « Envoyer le lien sur mon Mac » opens the sharing sheet, and copies the link where there is none
+- [ ] Monthly or yearly price; « Télécharger »; « Windows » says it is not there yet
+- [ ] Privacy from `docs/privacy-notice.md`, conditions and legal notice: text to be read by Mathis, then by a lawyer
+Verification: every link of the built site answers (link checker, 0 broken); each button tried on an iPhone and on a Mac
+
+### Phase 5: the site answers on the beta address, hidden from search engines
+Services: web
+Sensitive: yes
+Structure: `apps/web/deploy/`: image with the static files, compose file for Coolify's network, same `ship.sh` as the server
+Interfaces: `souffle.<beta domain>` → the site; `api.souffle.<beta domain>` unchanged
+- [ ] Image, compose, deployment notes; strict content policy, cache, compression
+- [ ] `noindex` by a header, removed by one setting on the day Mathis says yes
+Verification: the address answers 200 with a valid certificate and `X-Robots-Tag: noindex`; the API and the other sites of
+  the VPS answer as before
+
+## Out of scope
+- Paying on the site: `tasks/billing/plan.md`.
+- English: the interface is French; the folders leave room for it.
+- Reviews and the video: real ones only, when testers have given them.
+
+## Rollback
+Static files: the previous image is put back by its tag. Nothing is stored.
+
+## Open questions
+- What does « Télécharger » do before the app can be installed by anybody? — recommended: the public site opens on the day
+  the signed installer exists; until then only people with the beta address see it. A waiting list would mean collecting
+  e-mails for nothing (Mathis)
+- Do we count visits? — recommended: not at launch. Search Console gives what people typed, without a cookie; a counter
+  hosted by us can come later (Mathis)
+- How many articles on opening day? — recommended: three, read by Mathis. Seven thin ones would be worth less than three good
+  ones (Mathis)
