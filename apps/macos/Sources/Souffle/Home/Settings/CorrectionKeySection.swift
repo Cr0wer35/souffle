@@ -30,7 +30,7 @@ struct CorrectionKeySection: View {
     private var own: some View {
         let keys = model.correctionGesture.combination
         return KeyChoice(label: form.isRecording ? "Tapez-la…" : keys?.label ?? "Autre…", selected: form.isRecording || keys != nil) {
-            form.record(taken: SearchShortcut.allCases.map(\.keys) + GlobalHotKey.usedByMacOS) { choose(.combination($0)) }
+            form.record(taken: GlobalHotKey.usedByMacOS) { choose(.combination($0)) }
         }
     }
 

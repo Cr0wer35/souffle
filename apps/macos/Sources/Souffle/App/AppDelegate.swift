@@ -44,7 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
     /// L'index de la recherche, ouvert au premier ⌘K, après l'historique qui crée et migre `souffle.db`.
     private var searchIndex: SouffleSearch?
-    /// La recherche partout.
+    /// La recherche (⌘K), dans Souffle seulement.
     private lazy var palette: PaletteController = {
         let model = PaletteModel(history: history, tabs: { [weak self] in
             HomeModel.Tab.available(notetaker: self?.notetaker != nil)
@@ -55,9 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         return PaletteController(model: model)
     }()
-    private lazy var searchHotKey = GlobalHotKey(.search) { [weak self] in self?.palette.toggle() }
     /// La touche de correction, quand c'est une combinaison.
-    private lazy var correctionHotKey = GlobalHotKey(.correction) { [weak self] in self?.liveCorrection?.correctionKeyPressed() }
+    private lazy var correctionHotKey = GlobalHotKey { [weak self] in self?.liveCorrection?.correctionKeyPressed() }
     // Correction en direct. Rien n'existe si le réglage est désactivé : sa ligne du menu reste cachée.
     private var liveCorrection: LiveCorrectionController?
     private var keyObserver: LiveCorrectionKeyObserver?
@@ -88,9 +87,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
         onboardingWindow.openOwnKeys = { [weak self] in self?.homeWindow.showOwnKeys() }
-
-        let accepted = searchHotKey.register(SearchShortcut.stored.keys)
-        homeWindow.searchShortcut(apply: { [weak self] in self?.searchHotKey.register($0.keys) ?? false }, refused: !accepted)
 
         declareCorrectionKey()
 
@@ -240,6 +236,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openHome() {
         homeWindow.show(.home)
+    }
+
+    @objc func toggleSearch() {
+        palette.toggle()
     }
 
     @objc private func openOnboarding() {

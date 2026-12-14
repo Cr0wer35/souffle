@@ -1,7 +1,7 @@
 import SouffleStorage
 import SwiftUI
 
-/// La recherche partout, piste A de la planche : un grand champ, les résultats groupés, les touches en bas.
+/// La recherche dans tout Souffle, piste A de la planche : un grand champ, les résultats groupés, les touches en bas.
 struct PaletteView: View {
     static let size = CGSize(width: 640, height: 452)
 

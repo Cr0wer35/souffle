@@ -8,8 +8,8 @@ import SouffleCore
 /// avaler une touche, et seulement Tab : ici, chaque Tab seul est transmis avec son instant et s'il pouvait être
 /// avalé ; la machine écarte celui que le tap a avalé (`ApplyCancelRule`) et traite les autres comme toute touche.
 ///
-/// Ce qui est tapé dans Souffle n'est jamais une frappe à corriger : ⌘K prend le clavier en laissant une autre app au
-/// premier plan, et la pause qui suit ferait lire le champ de cette app.
+/// Ce qui est tapé dans Souffle n'est jamais une frappe à corriger : la discussion d'une réunion prend le clavier en laissant
+/// une autre app au premier plan, et la pause qui suit ferait lire le champ de cette app.
 @MainActor
 final class LiveCorrectionKeyObserver {
     /// `kVK_Escape`.
@@ -68,7 +68,7 @@ final class LiveCorrectionKeyObserver {
         }) {
             monitors.append(local)
         }
-        // La carte d'une suggestion n'est jamais fenêtre clé (`NonKeyPanel`) : seules ⌘K et les fenêtres de Souffle passent ici.
+        // La carte d'une suggestion n'est jamais fenêtre clé (`NonKeyPanel`) : seules les fenêtres de Souffle et la discussion d'une réunion passent ici.
         ownWindowObserver = NotificationCenter.default.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.leaveField(at: ProcessInfo.processInfo.systemUptime) }
         }

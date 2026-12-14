@@ -35,12 +35,6 @@ final class HomeWindowController {
         model.reloadCorrection()
     }
 
-    /// Les Réglages montrent si macOS a refusé le raccourci de la recherche.
-    func searchShortcut(apply: @escaping (SearchShortcut) -> Bool, refused: Bool) {
-        model.applySearchShortcut = apply
-        model.searchShortcutRefused = refused
-    }
-
     /// Le Notetaker s'allume ou s'éteint : l'onglet Réunions apparaît ou part.
     func notetaker(meetings: MeetingsModel?) {
         model.meetings = meetings

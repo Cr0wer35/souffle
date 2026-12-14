@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Le champ de recherche commun aux onglets (Historique, Réunions) : même forme, même raccourci ⌘F partout.
 /// ⌘F le met au premier plan ; Échap efface, puis rend la main ; « ⌘F » s'affiche tant qu'il est au repos.
-/// ⌘K reste à la recherche partout (`PaletteController`).
+/// ⌘K reste à la recherche dans tout Souffle (`PaletteController`).
 struct SearchField: View {
     let placeholder: String
     @Binding var text: String

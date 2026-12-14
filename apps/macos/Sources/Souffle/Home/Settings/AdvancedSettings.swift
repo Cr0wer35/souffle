@@ -2,34 +2,16 @@ import Foundation
 import SouffleCore
 import SwiftUI
 
-/// Réglages › Avancé : la recherche partout, les permissions, ses propres clés, et la version.
+/// Réglages › Avancé : les permissions, ses propres clés, et la version.
 struct AdvancedSettings: View {
     @Bindable var model: HomeModel
     @Bindable var keys: APIKeysForm
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
-            RowGroup {
-                search
-                RowDivider()
-                permissions
-            }
+            RowGroup { permissions }
             TitledSection("Vos propres clés") { ownKeys }
             about
-        }
-    }
-
-    @ViewBuilder private var search: some View {
-        SettingRow(title: "Recherche partout",
-                   detail: "Ouvre la recherche depuis n’importe quelle app. Tant que Souffle tourne, les autres apps ne reçoivent plus ce raccourci.") {
-            HStack(spacing: 8) {
-                ForEach(SearchShortcut.allCases, id: \.self) { shortcut in
-                    KeyChoice(label: shortcut.label, selected: model.searchShortcut == shortcut) { model.searchShortcut = shortcut }
-                }
-            }
-        }
-        if model.searchShortcutRefused {
-            SettingWarning(message: "\(model.searchShortcut.label) est déjà pris par une autre app, ou par la correction\u{00A0}: la recherche ne s’ouvre pas avec. Choisissez-en un autre.")
         }
     }
 

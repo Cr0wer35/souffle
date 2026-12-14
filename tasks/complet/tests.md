@@ -20,7 +20,7 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 | 1.1 | Notes: hold `fn`, « On décale le point à jeudi quatorze heures », release | The sentence, punctuated, in about a second | |
 | 1.2 | Ten short dictations, released fast | None ends with a dash, no last word missing | |
 | 1.3 | A text selected, `fn` + `ctrl`, « plus court » | The selection is replaced by a shorter one | |
-| 1.4 | ⌘K from Notes, then from a full-screen app, type `devis`, ↩ ; again, Échap | The right item opens; Échap returns to the app | |
+| 1.4 | In Souffle: ⌘K, type `devis`, ↩ ; again, Échap. Then ⌘K in Slack or Chrome | The right item opens; Échap closes; in another app, ⌘K does what that app does and Souffle stays away | |
 
 ## 2. Sound cut while dictating (10 min)
 | # | Do | See | Result |
@@ -56,7 +56,7 @@ Type, stop, wait for the dotted line or the card.
 | 3.10 | Terminal, 1Password | Type a line with mistakes | Nothing at all, and nothing sent (Claude checks the log) | |
 | 3.11 | Notes | Write for 10 minutes as usual | Count: useful, useless, wrong corrections | |
 | 3.12 | Souffle | Type a sentence with a mistake in the search of Historique | No dotted line, no card: Souffle never reads its own fields | |
-| 3.13 | Mail, cursor in a line with a mistake | ⌘K, type `devis`, wait 2 s, Échap | Nothing is underlined in Mail, and no request for Mail (Claude checks the log) | |
+| 3.13 | Mail, cursor in a line with a mistake | Open Souffle's window, ⌘K, type `devis`, wait 2 s, Échap | Nothing is underlined in Mail, and no request for Mail (Claude checks the log) | |
 | 3.14 | Slack (app) | `je test la correction` | Nothing expected yet: Slack waits for the `web-fields` plan | |
 
 ### Your key and your rules (5 min)

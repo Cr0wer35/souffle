@@ -3,7 +3,7 @@ import Observation
 import SouffleCore
 import SouffleStorage
 
-/// La recherche partout : la saisie, les groupes de résultats, la ligne choisie. Les recherches dans `souffle.db`
+/// La recherche dans tout Souffle : la saisie, les groupes de résultats, la ligne choisie. Les recherches dans `souffle.db`
 /// passent hors du fil principal ; une réponse plus ancienne ne remplace jamais une plus récente.
 @MainActor
 @Observable

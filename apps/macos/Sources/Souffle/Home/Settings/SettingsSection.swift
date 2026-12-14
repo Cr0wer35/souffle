@@ -34,7 +34,7 @@ enum SettingsSection: CaseIterable, PageSection {
         case .correction: ["correction en direct", "orthographe", "fautes", "souligné"]
         case .meetings: ["notes", "compte rendu", "Meet", "Zoom", "Teams", "son du Mac"]
         case .account: ["e-mail", "connexion", "essai", "abonnement"]
-        case .advanced: ["clés", "API", "ElevenLabs", "Anthropic", "permissions", "Accessibilité", "raccourci", "recherche partout", "version"]
+        case .advanced: ["clés", "API", "ElevenLabs", "Anthropic", "permissions", "Accessibilité", "version"]
         }
     }
 }

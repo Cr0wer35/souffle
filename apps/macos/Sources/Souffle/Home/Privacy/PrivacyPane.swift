@@ -120,7 +120,7 @@ struct PrivacyContent: View {
             }
         )
         return SettingRow(title: "Garder l’historique des dictées",
-                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches \(model.searchShortcut.label)").") {
+                          detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches ⌘K").") {
             Toggle("Garder l’historique des dictées", isOn: binding).toggleStyle(.souffle)
         }
     }

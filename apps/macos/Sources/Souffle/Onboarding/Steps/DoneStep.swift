@@ -16,8 +16,8 @@ struct DoneStep: View {
             .frame(maxWidth: 640)
             RowGroup {
                 SettingRow(title: "Retrouvez tout",
-                           detail: "Vos dictées et les pages de Souffle, depuis n’importe quelle app.") {
-                    Keycap(label: SearchShortcut.stored.label)
+                           detail: "Vos dictées et les pages de Souffle, dans la fenêtre de Souffle.") {
+                    Keycap(label: "⌘K")
                 }
                 RowDivider()
                 SettingRow(title: "Plume",

@@ -110,6 +110,9 @@ Mathis, 2026-12-12: piste A of the board « Recherche partout » (a card in the 
 and ⌘K as the global shortcut, from any app (Mathis, 2026-12-12: « ⌘+K pour la recherche rapide »). ⌥ Espace is not
 used: it types the French non-breaking space. Known cost: while Souffle runs, ⌘K no longer reaches Slack, browsers,
 Notion or Linear; the presets let the user pick another.
+**Superseded (Mathis, 2026-12-14)**: « je voulais que ce truc-là s'ouvre seulement si je suis dans l'application ». ⌘K is an item of
+Souffle's own menu, « Rechercher dans Souffle »: nothing is registered with macOS any more, the presets and their setting are gone, and
+⌘K goes back to Slack, browsers and Notion.
 - [x] `System/GlobalHotKey`: the shortcut is registered with macOS (`RegisterEventHotKey`), never an event tap. Three
   presets in Réglages (⌘K by default, ⇧⌘ Espace, ⌃⌥ Espace); when macOS refuses one (another app holds it),
   Réglages says so and the others stay available.
