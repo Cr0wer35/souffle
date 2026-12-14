@@ -1,7 +1,7 @@
 import Foundation
 import SouffleCore
 
-/// Écrit le compte rendu d'une réunion : un appel à Claude (Opus, effort bas, aussi juste que moyen : `docs/research/meeting-models.md`, sortie structurée) sur la
+/// Écrit le compte rendu d'une réunion : un appel à Claude (Sonnet, effort bas : `docs/research/meeting-models.md`, sortie structurée) sur la
 /// transcription, montré à mesure, lu par `MeetingNotesParser`, enregistré par `saveNotes`. Les journaux ne portent que des durées et
 /// des états, jamais le texte.
 @MainActor

@@ -10,7 +10,8 @@ Read and measured 2026-12-14. « Vendor » = the maker's own figure. Prices move
 2. **The gap with the best tool is the method, not the provider.** Wispr Flow shows a live transcript, then « when the
    meeting ends, Notetaker re-reads the entire recording with additional context »
    ([post, 2026-08-05](https://wisprflow.ai/post/wispr-flow-notetaker)). Souffle keeps the live text as the final one.
-3. **The compte rendu is already on the right model.** Opus 5.5 finds everything, at low effort as well as at medium.
+3. **The compte rendu moves from Opus 5.5 to Sonnet 5.5 (Mathis, 2026-12-14: Opus costs too much for this).** Same facts found,
+   none wrong, half the price. Cheaper models outside Anthropic are ready to be measured (`scripts/models/compare.sh`).
 
 ## Transcription
 
@@ -68,10 +69,10 @@ with 10 wrong echo lines added (« tulipe », « 4 200 euros », « après la Sa
 
 | Model, effort | Facts (clean / echo) | Wrong facts, per run | Time | Cost |
 |---|---|---|---|---|
-| **Opus 5.5, low** (the app) | 13 / 13 | 0 | 10 s | 0.040 $ |
-| Opus 5.5, medium (until 2026-12-14) | 13 / 13 | 0 | 14 s | 0.049 $ |
+| Opus 5.5, low (the app until 2026-12-14) | 13 / 13 | 0 | 10 s | 0.040 $ |
+| Opus 5.5, medium | 13 / 13 | 0 | 14 s | 0.049 $ |
 | Sonnet 5.5, medium | 13 / 13 | 0 | 14 s | 0.028 $ |
-| Sonnet 5.5, low | 13 / 13 | 0.2 | 11 s | 0.024 $ |
+| **Sonnet 5.5, low** (the app) | 13 / 13 | 0.2 | 11 s | 0.024 $ |
 | Haiku 5.5, low | 11.7 / 11.7 | 0.2 | 12 s | 0.002 $ |
 | Haiku 5.5, medium | 12.7 / 13 | 0.2 | 17 s | 0.002 $ |
 
@@ -84,6 +85,22 @@ lundi »), taken from echo lines, and wrote « Voix 3 » in a mail. Opus and Son
 
 Limits: one short made-up meeting, read by pattern matching and by eye; an hour-long one is not measured. Times are those
 of the `claude` command line, not of the app.
+
+### Measured again, on three recordings
+
+Facts written by hand before any model was asked (`scripts/meeting-claude/ReportCheck.swift`), counted by the machine, 3 runs each.
+`workshop.txt` is the long one: 42 minutes, 7,100 words, a date corrected half an hour later, two ideas dropped, two points nobody
+settles. Its outline is by hand, the talk around it was written by Sonnet, which may favour it.
+
+| Model, low effort | Meeting of 6 min (16 facts) | Workshop of 42 min (20) | Podcast (7) | Wrong |
+|---|---|---|---|---|
+| Opus 5.5 | 48 of 48 | 60 of 60 | 19 of 21 | 0 |
+| **Sonnet 5.5** (the app) | 48 of 48 | 59 of 60 | 19 of 21 | 0 |
+| Haiku 5.5 | 44 of 48 | 58 of 60 | 19 of 21 | 3: something to do in a podcast where nobody gave any |
+
+Sonnet in the other styles: Court 4 of 4, « À ma façon » 3 of 3 (an order, a part never spoken of, a false sentence asked for), 4
+questions of 4. Court put « La scie est réparée » at the top of a report, from a note already ticked: such a note is now left
+out of a short report, 5 of 5 after that.
 
 ## The compte rendu in each style, measured
 

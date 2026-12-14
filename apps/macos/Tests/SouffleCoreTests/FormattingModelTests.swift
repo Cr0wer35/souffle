@@ -7,10 +7,15 @@ struct FormattingModelTests {
     func defaultModel() {
         #expect(FormattingModel(storedValue: nil) == .fast)
         #expect(FormattingModel(storedValue: "claude-old") == .fast)
+        #expect(FormattingModel(storedValue: "claude-sonnet-5-5") == .careful)
+    }
+
+    @Test("Who had chosen « Soignée » when it was Opus keeps it")
+    func formerCareful() {
         #expect(FormattingModel(storedValue: "claude-opus-5-5") == .careful)
     }
 
-    @Test("Only Opus is sent the server-side fallback")
+    @Test("Only Sonnet is sent the server-side fallback")
     func fallback() {
         #expect(!FormattingModel.fast.acceptsServerFallback)
         #expect(FormattingModel.careful.acceptsServerFallback)

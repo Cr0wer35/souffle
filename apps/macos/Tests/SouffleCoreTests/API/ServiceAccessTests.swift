@@ -75,7 +75,7 @@ struct MessagesAccessTests {
         #expect(request.value(forHTTPHeaderField: "anthropic-beta") == nil)
     }
 
-    @Test("Through the relay too, only Opus asks for the server fallback")
+    @Test("Through the relay too, only Sonnet asks for the server fallback")
     func fallbackBeta() throws {
         #expect(try request(session, .careful).value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01")
     }

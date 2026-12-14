@@ -6,7 +6,7 @@ import Foundation
 public enum AnthropicRequest {
     public static let url = URL(string: "https://api.anthropic.com/v1/messages")!
     public static let version = "2026-10-21"
-    /// Repli côté serveur quand le modèle refuse : seul Opus l'accepte.
+    /// Repli côté serveur quand le modèle refuse : Haiku n'en a pas.
     static let serverFallbackBeta = "server-side-fallback-2026-07-01"
 
     public static func headers(apiKey: String, model: FormattingModel) -> [String: String] {

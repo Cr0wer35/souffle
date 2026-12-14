@@ -123,8 +123,7 @@ public enum MeetingNotesPrompt {
     - <user_notes>, when present, is what the person who recorded the meeting typed during it: short, abbreviated, \
     sometimes misspelt, with Markdown marks: **bold** matters more to them, "- [ ]" is something to do, "- [x]" is already \
     done: report it as done, never as an action. Never copy a mark. It tells you what matters to them. Every note must be found again in what you write: as a \
-    decision, an action or an open question when it is one, otherwise\(sections == nil ? "" : " as a point of its subject, or") \
-    in the summary. Write it in full words and complete it with what the transcript says about it. A note the transcript says \
+    decision, an action or an open question when it is one, otherwise \(sections == nil ? "nowhere: what is already done is left out of a short report" : "as a point of its subject, or in the summary"). Write it in full words and complete it with what the transcript says about it. A note the transcript says \
     nothing about is kept as it is, without adding to it. When a note and the transcript disagree on a fact, write what was \
     said in the meeting. A note that means nothing (a few letters typed to try) is left out. Never write about the notes \
     themselves: not that they exist, nor what became of one.

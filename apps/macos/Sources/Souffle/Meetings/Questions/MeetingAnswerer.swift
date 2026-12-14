@@ -1,7 +1,7 @@
 import Foundation
 import SouffleCore
 
-/// Pose une question sur une réunion à Claude (Opus : Haiku se trompe de personne, `scripts/meeting-claude`) et rend la
+/// Pose une question sur une réunion à Claude (Sonnet : Haiku se trompe de personne, `scripts/meeting-claude`) et rend la
 /// réponse au fil de l'eau. Ni l'une ni l'autre ne passe dans les journaux.
 struct MeetingAnswerer: Sendable {
     private static let maxTokens = 4_000
