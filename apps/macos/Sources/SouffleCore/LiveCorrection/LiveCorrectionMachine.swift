@@ -100,7 +100,19 @@ public struct LiveCorrectionMachine: Sendable {
         let appliedAt: Double
     }
 
+    /// Pourquoi une lecture n'a rien demandé, pour les journaux.
+    public enum Silence: String, Sendable {
+        case unreadable
+        /// Ligne vide, trop courte, trop longue, ou coupée par la fenêtre lue.
+        case noLine = "no-line"
+        case dictated
+        /// Déjà corrigée, refusée ou sans faute.
+        case settled
+    }
+
     private static let maxSettled = 50
+    /// Une app qui se réveille (Electron, première lecture) ne montre pas tout de suite son champ : on y retourne.
+    private static let rereadDelays: [Double] = [1, 3]
 
     private(set) var state: State = .idle
     public private(set) var mode: CorrectionMode
@@ -111,6 +123,10 @@ public struct LiveCorrectionMachine: Sendable {
     /// frappe. La pause se mesure depuis elle, un Tab avalé avant elle n'est plus rendu, et rien n'est accepté si elle
     /// suit la lecture.
     private var lastKeyAt: Double?
+    /// Depuis la dernière frappe : lectures refaites, et l'instant de la prochaine.
+    private var rereads = 0
+    private var rereadAt: Double?
+    public private(set) var silence: Silence?
     /// Début de la lecture qui a produit la suggestion montrée.
     private var readAt: Double = 0
     /// Fin du bail demandé au tap : un Tab simple vu avant a été avalé par lui, il n'a pas atteint l'app. Remis à
@@ -142,6 +158,8 @@ public struct LiveCorrectionMachine: Sendable {
     /// écartent ce qui est montré ; seule une vraie frappe (`TypingKeyRule`) fait lire la ligne après la pause.
     public mutating func keystroke(at time: Double, kind: TypingKeyRule.Kind = .typing) -> [Action] {
         lastKeyAt = max(lastKeyAt ?? time, time)
+        rereads = 0
+        rereadAt = nil
         undoable = nil
         if state == .suspended { return [] }
         let actions = leave(keyAt: time)
@@ -169,7 +187,7 @@ public struct LiveCorrectionMachine: Sendable {
 
     public mutating func tick(at time: Double) -> [Action] {
         switch state {
-        case .typing where time - (lastKeyAt ?? time) >= timing.idle:
+        case .typing where time >= rereadAt ?? ((lastKeyAt ?? time) + timing.idle):
             lastToken += 1
             readAt = time
             state = .reading(token: lastToken)
@@ -196,19 +214,35 @@ public struct LiveCorrectionMachine: Sendable {
     public mutating func fieldRead(_ field: FieldSnapshot?, token: UInt64, at time: Double) -> [Action] {
         guard state == .reading(token: token) else { return [] }
         state = .idle
-        guard let field else { return [] }
-        refused.fieldRead(field)
-        guard !field.hasUnreliableCursor else { return [] }
+        if let field { refused.fieldRead(field) }
+        guard let field, !field.hasUnreliableCursor else {
+            silence = .unreadable
+            readAgain(at: time)
+            return []
+        }
+        guard let block = TextBlock.around(field) else {
+            silence = .noLine
+            return []
+        }
         // Sur demande, l'utilisateur a demandé : aucune ligne n'est écartée.
-        guard let block = TextBlock.around(field), !mode.readsAfterPause || awaitsCorrection(block) else { return [] }
+        silence = mode.readsAfterPause ? reasonToLeave(block) : nil
+        guard silence == nil else { return [] }
         state = .requesting(token: token, block: block, cursor: field.cursorUTF16, since: time)
         return [.request(token: token, block: block)]
     }
 
     /// À chaque pause, une ligne tapée est demandée dès que son texte a changé : la fin d'une phrase compte autant que
     /// son début.
-    private func awaitsCorrection(_ block: TextBlock) -> Bool {
-        !settled.contains(Self.settledKey(block.text)) && !settled.contains(Self.openKey(block.text)) && !dictatedLines.contains(block)
+    private func reasonToLeave(_ block: TextBlock) -> Silence? {
+        if settled.contains(Self.settledKey(block.text)) || settled.contains(Self.openKey(block.text)) { return .settled }
+        return dictatedLines.contains(block) ? .dictated : nil
+    }
+
+    private mutating func readAgain(at time: Double) {
+        guard mode.readsAfterPause, rereads < Self.rereadDelays.count else { return }
+        rereadAt = time + Self.rereadDelays[rereads]
+        rereads += 1
+        state = .typing
     }
 
     public mutating func replyArrived(token: UInt64, reply: CorrectionReply?, at time: Double) -> [Action] {

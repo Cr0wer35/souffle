@@ -71,11 +71,59 @@ struct LiveCorrectionMachineTests {
         _ = machine.tick(at: 1)
         #expect(machine.fieldRead(Self.field(), token: 99, at: 1.1).isEmpty)
         #expect(machine.fieldRead(nil, token: 1, at: 1.1).isEmpty)
-        #expect(machine.state == .idle)
         _ = machine.keystroke(at: 2)
         _ = machine.tick(at: 3)
         let electron = FieldSnapshot(bundleID: "com.tinyspeck.slackmacgap", fieldID: 1, text: Self.typed, cursorUTF16: 0)
         #expect(machine.fieldRead(electron, token: 2, at: 3.1).isEmpty)
+    }
+
+    /// Slack et WhatsApp, 2026-12-14 : illisibles à la première pause, plus rien n'était lu avant la frappe suivante.
+    @Test("A field that cannot be read yet is read again twice, then left alone until the next key")
+    func readsAgain() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        #expect(machine.tick(at: 1) == [.readField(token: 1)])
+        _ = machine.fieldRead(nil, token: 1, at: 1.1)
+        #expect(machine.tick(at: 1.5).isEmpty)
+        #expect(machine.tick(at: 2.2) == [.readField(token: 2)])
+        _ = machine.fieldRead(nil, token: 2, at: 2.3)
+        #expect(machine.tick(at: 3.5).isEmpty)
+        #expect(machine.tick(at: 5.4) == [.readField(token: 3)])
+        _ = machine.fieldRead(nil, token: 3, at: 5.5)
+        #expect(machine.tick(at: 60).isEmpty)
+        #expect(!machine.needsTick)
+    }
+
+    @Test("Readable at the second read: the line is sent; another app meanwhile: nothing is read again")
+    func readableLater() {
+        var machine = Machine()
+        _ = machine.keystroke(at: 0)
+        _ = machine.tick(at: 1)
+        _ = machine.fieldRead(nil, token: 1, at: 1.1)
+        _ = machine.tick(at: 2.2)
+        #expect(machine.fieldRead(Self.field(), token: 2, at: 2.3).count == 1)
+
+        var left = Machine()
+        _ = left.keystroke(at: 0)
+        _ = left.tick(at: 1)
+        _ = left.fieldRead(nil, token: 1, at: 1.1)
+        _ = left.focusChanged()
+        #expect(left.tick(at: 10).isEmpty)
+    }
+
+    @Test("Why a read asked nothing is known")
+    func silence() {
+        var machine = Machine()
+        _ = machine.suspend()
+        machine.dictated(Self.typed)
+        _ = machine.resume(at: 0)
+        for (index, (text, reason)) in [(Self.typed, Machine.Silence.dictated), ("ça va", .noLine)].enumerated() {
+            let time = Double(index * 10 + 1)
+            _ = machine.keystroke(at: time)
+            _ = machine.tick(at: time + 1)
+            _ = machine.fieldRead(Self.field(text), token: UInt64(index + 1), at: time + 1.1)
+            #expect(machine.silence == reason)
+        }
     }
 
     /// Vu en direct dans Gmail (2026-12-13) : une pause au sixième mot, deux mots de plus, et la phrase n'était jamais

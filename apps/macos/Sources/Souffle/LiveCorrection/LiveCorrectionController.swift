@@ -755,20 +755,21 @@ final class LiveCorrectionController {
         """)
     }
 
-    /// Pourquoi une pause n'a rien demandé : champ illisible (app qui ne l'expose pas, ou trop lente), ou rien à demander.
+    /// Pourquoi une pause n'a rien demandé. `notice` : gardé assez longtemps pour relire la journée.
     private func logReadWithoutRequest(_ field: FieldSnapshot?, bundleID: String?, startedAt: Double) {
         let ms = Int((Self.now - startedAt) * 1000)
-        let outcome = field.map { "nothing-to-ask length=\($0.text.utf16.count) cursor=\($0.cursorUTF16)" } ?? "unreadable"
-        Log.liveCorrection.info("""
+        let reason = machine.silence?.rawValue ?? "left"
+        let length = field?.text.utf16.count ?? 0
+        Log.liveCorrection.notice("""
         correction read app=\(bundleID ?? "unknown", privacy: .public) ms=\(ms, privacy: .public) \
-        outcome=\(outcome, privacy: .public)
+        outcome=\(reason, privacy: .public) length=\(length, privacy: .public) cursor=\(field?.cursorUTF16 ?? 0, privacy: .public)
         """)
     }
 
     /// Comptes, durée, issue et identifiant de l'app : jamais de texte.
     private func log(_ request: Request, outcome: String) {
         let ms = Int((Self.now - request.startedAt) * 1000)
-        Log.liveCorrection.info("""
+        Log.liveCorrection.notice("""
         correction request app=\(request.bundleID ?? "unknown", privacy: .public) ms=\(ms, privacy: .public) \
         words=\(request.block.wordCount, privacy: .public) outcome=\(outcome, privacy: .public)
         """)
