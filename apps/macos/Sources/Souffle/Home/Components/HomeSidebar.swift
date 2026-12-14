@@ -32,7 +32,6 @@ struct HomeSidebar: View {
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            ShortcutChip(key: model.dictationKey, collapsed: collapsed) { model.openSettings(.dictation) }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
@@ -94,30 +93,6 @@ private struct TabBubble: View {
             .background(Capsule().fill(Theme.ink))
             .shadow(color: .black.opacity(0.18), radius: 8, y: 3)
             .allowsHitTesting(false)
-    }
-}
-
-/// En bas de la barre : la touche de dictée. Un clic ouvre les Réglages, où elle se change.
-private struct ShortcutChip: View {
-    let key: DictationKey
-    let collapsed: Bool
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                Keycap(label: key.label)
-                if !collapsed {
-                    Text("maintenir pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1).transition(.opacity)
-                }
-            }
-            .padding(.horizontal, 6).padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Touche de dictée\u{00A0}: maintenez-la pour dicter. Cliquez pour la changer.")
-        .accessibilityLabel("Touche de dictée\u{00A0}: \(key.label). Ouvrir les réglages.")
     }
 }
 
