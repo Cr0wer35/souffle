@@ -13,7 +13,7 @@ Mathis, 2026-12-14, after two more real calls. The whole works; the transcript h
 said), the tabs are hard to read, an answer arrives all at once and is lost when leaving the page (« j'arrive plus à le
 retrouver »), the « … » menu is plain, the compte rendu should follow each person's instructions.
 Research and measures: `docs/research/meeting-models.md`. Clickable mock-ups, the reference over this text:
-https://claude.ai/artifact/GxxCwS7W39WuRg2SqgBuAf
+https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM
 
 ## Decisions
 

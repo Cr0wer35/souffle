@@ -312,7 +312,7 @@ Out of scope: inline text drawn inside the other app.
 
 ### Phase 4: four ways to correct, « Discrète » by default
 Mathis, 2026-12-12, on the boards « Correction · quatre façons » and « la bulle et les règles »
-(https://claude.ai/artifact/Un9EJdYQg9FzUB2uhqiZfZ): one mode per habit, « Discrète » by default, a light card in
+(https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM): one mode per habit, « Discrète » by default, a light card in
 Souffle's style (no black), « vraiment épuré ».
 Services: macos
 Sensitive: yes (what is read and sent, the accept gesture)

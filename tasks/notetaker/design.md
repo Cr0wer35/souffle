@@ -1,6 +1,6 @@
 # Notetaker design (validated by Mathis, 2026-12-12)
 
-Boards: https://claude.ai/artifact/Un9EJdYQg9FzUB2uhqiZfZ, section « Notetaker, deuxième tour »
+Boards: https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM, section « Notetaker, deuxième tour »
 (`Reunions-BordDroit`, `Reunions-Liste-v2`, `Reunions-CompteRendu`). Mathis: « extrêmement top ».
 References studied: Granola (floating indicator on the right edge, summary lines linked to the transcript),
 Notion AI Meeting Notes (citations that jump to the transcript line), Wispr Flow Notetaker (no bot, pause markers

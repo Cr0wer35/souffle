@@ -34,6 +34,8 @@ that needs it, never empty in advance.
 - Code is written only against a plan Mathis has set to `validated: yes`. Mathis merges; nobody else.
 - Commit by explicit paths (`git add <paths>`, `git commit -m "…" -- <paths>`). No co-author, no AI mention.
 - The repo is in English (code, names, commits, plans); comments may be French; the interface is French.
+- One design canvas for everything, « Souffle, le design »: https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM
+  (pages: app, meetings, identity, old explorations). A new mock-up is a board added there, never a new artifact.
 
 ## Rules that never bend
 
