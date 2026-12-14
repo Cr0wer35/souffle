@@ -53,7 +53,7 @@ img{{display:block}}
 @media (prefers-reduced-motion: reduce){{.play{{animation:none !important}}}}
 {css}</style>
 </helmet>
-<div style="width:{width}px;height:{height}px;box-sizing:border-box;position:relative;overflow:hidden;background:{background};color:{INK};font-family:Inter,system-ui,sans-serif;font-size:14px;line-height:1.45">
+<div style="width:{width}px;height:{height}px;margin:0 auto;box-sizing:border-box;position:relative;overflow:hidden;background:{background};color:{INK};font-family:Inter,system-ui,sans-serif;font-size:14px;line-height:1.45">
 {body}
 </div>
 </x-dc>
