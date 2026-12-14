@@ -1,7 +1,7 @@
 import Foundation
 import SouffleCore
 
-/// A model at a host, asked exactly as the app would: same prompt, same message, no reasoning.
+/// A model at a host, asked exactly as the app would: same prompt, same message, the least reasoning it allows.
 struct Provider: Sendable {
     let name: String
     let url: String
@@ -10,10 +10,10 @@ struct Provider: Sendable {
     let keyName: String
     /// $ per million tokens, read 2026-12-14 (`docs/research/language-models.md`).
     let price: (input: Double, output: Double)
-    /// What turns the reasoning off there.
+    /// What brings the reasoning down there.
     var options: [String: String] = [:]
-    /// Room for a reasoning we are not sure to have turned off: Gemma spent the whole answer on it (2026-12-14), and
-    /// OVHcloud documents no way to stop it.
+    /// Room for a reasoning that cannot be turned off: Gemma spent a whole answer on it (2026-12-14), and OVHcloud's
+    /// catalogue offers `low`, `medium` and `high` only.
     var spareTokens = 0
     var isAnthropic = false
 
@@ -29,7 +29,7 @@ struct Provider: Sendable {
         Provider(name: "flash-lite", url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
                  model: "gemini-3.5-flash-lite", keyName: "GEMINI_API_KEY", price: (0.30, 2.50), options: ["reasoning_effort": "minimal"]),
         Provider(name: "ovh-gemma-4", url: ovh, model: "gemma-4-26b-a4b", keyName: "OVH_AI_KEY", price: (0.10, 0.41),
-                 options: ["reasoning_effort": "none"], spareTokens: 1_000),
+                 options: ["reasoning_effort": "low"], spareTokens: 1_000),
         Provider(name: "ovh-mistral-small-3.2", url: ovh, model: "Mistral-Small-3.2-24B-Instruct-2506", keyName: "OVH_AI_KEY",
                  price: (0.10, 0.31)),
     ]
