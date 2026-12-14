@@ -2,8 +2,9 @@
 
 use serde_json::{Value, json};
 
-use super::allowlist::{self, FALLBACK_BETA};
+use super::allowlist::{self, AllowedRequest, FALLBACK_BETA};
 use super::answer_usage::{AnswerUsage, StreamMeter};
+use crate::usage::record::TextUsage;
 
 const USER: &str = "6f1c2a8e-0000-4000-8000-000000000001";
 
@@ -165,31 +166,75 @@ const STREAM: &str = concat!(
     "\n\n",
 );
 
+fn metered(stream: &str) -> TextUsage {
+    let mut meter = StreamMeter::default();
+    meter.read(stream.as_bytes());
+    meter.usage().charge(&opus_request())
+}
+
+fn opus_request() -> AllowedRequest {
+    let mut body = with("model", json!("claude-opus-5-5"));
+    body["max_tokens"] = json!(16000);
+    allowlist::check(body, None, USER).unwrap()
+}
+
 #[test]
 fn the_tokens_of_a_streamed_answer_are_read_wherever_its_pieces_are_cut() {
     for size in [1, 7, 64, STREAM.len()] {
         let mut meter = StreamMeter::default();
         STREAM.as_bytes().chunks(size).for_each(|piece| meter.read(piece));
-        let usage = meter.usage();
+        let usage = meter.usage().charge(&opus_request());
         assert_eq!(usage.model.as_deref(), Some("claude-opus-5-5"), "pieces of {size}");
-        assert_eq!(usage.usage.output_tokens, Some(34));
-        // 100 + 400 × 1,25 + 2000 ÷ 20.
-        assert_eq!(usage.billed_input(), Some(700));
+        assert_eq!(usage.output_tokens, Some(34));
+        assert_eq!(usage.input_tokens, Some(2500));
+        // (100 + 400 × 1,25 + 2000 ÷ 20) à 4 $ le million, 34 à 20 $.
+        assert_eq!(usage.cost_microdollars, 700 * 4 + 34 * 20);
     }
 }
 
 #[test]
-fn a_fallback_in_the_middle_of_an_answer_changes_the_model_recorded() {
-    let switch = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-5"}}}"#;
-    let mut meter = StreamMeter::default();
-    meter.read(STREAM.as_bytes());
-    meter.read(format!("{switch}\n\n").as_bytes());
-    assert_eq!(meter.usage().model.as_deref(), Some("claude-opus-5"));
+fn a_fallback_in_the_middle_of_an_answer_changes_the_model_and_its_price() {
+    let switch = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-4-8"}}}"#;
+
+    let usage = metered(&format!("{STREAM}{switch}\n\n"));
+
+    assert_eq!(usage.model.as_deref(), Some("claude-opus-4-8"));
+    assert_eq!(usage.cost_microdollars, (100 + 500 + 200) * 5 + 34 * 25);
 }
 
 #[test]
-fn an_answer_without_cache_is_billed_as_before() {
-    let answer = json!({ "model": "claude-haiku-5-5", "usage": { "input_tokens": 120, "output_tokens": 34 } });
-    assert_eq!(AnswerUsage::of(answer.to_string().as_bytes()).billed_input(), Some(120));
-    assert_eq!(AnswerUsage::default().billed_input(), None);
+fn a_stream_cut_before_its_count_is_charged_all_it_could_have_written() {
+    let cut = STREAM.split("event: message_delta").next().unwrap();
+
+    let usage = metered(cut);
+
+    assert_eq!(usage.input_tokens, Some(2500), "its prompt is known");
+    assert_eq!(usage.output_tokens, Some(16000));
+}
+
+#[test]
+fn an_answer_that_never_came_is_charged_an_estimate_of_its_prompt() {
+    let request = opus_request();
+
+    let usage = AnswerUsage::default().charge(&request);
+
+    let body = request.body.to_string().len() as u64;
+    assert_eq!(usage.input_tokens, Some(body.div_ceil(3)));
+    assert_eq!(usage.output_tokens, Some(16000));
+    assert_eq!(usage.model.as_deref(), Some("claude-opus-5-5"));
+}
+
+#[test]
+fn every_attempt_behind_an_answer_is_charged() {
+    let answer = json!({ "model": "claude-opus-4-8", "usage": {
+        "input_tokens": 1000, "output_tokens": 100, "iterations": [
+            { "type": "message", "model": "claude-opus-5-5", "input_tokens": 1000, "output_tokens": 50 },
+            { "type": "fallback_message", "input_tokens": 1000, "output_tokens": 100 }
+        ] } });
+
+    let usage = AnswerUsage::of(answer.to_string().as_bytes()).charge(&opus_request());
+
+    let refused_one = 1000 * 4 + 50 * 20;
+    let answering_one = 1000 * 5 + 100 * 25;
+    assert_eq!(usage.cost_microdollars, refused_one + answering_one);
 }

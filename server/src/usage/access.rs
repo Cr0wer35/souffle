@@ -1,0 +1,85 @@
+//! What an account may use right now. The only place that decides, from dates alone: nothing stores the result, so
+//! nothing can contradict it. Pure, `now` is given.
+
+use time::OffsetDateTime;
+
+use super::quota::{Limits, Refusal};
+
+/// What the database knows of an account's rights.
+#[derive(Debug, Clone, Copy)]
+pub struct Rights {
+    pub blocked_at: Option<OffsetDateTime>,
+    pub free_until: Option<OffsetDateTime>,
+    pub trial_ends_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Access {
+    /// By us, with a reason (`deploy/support.sh block`).
+    Blocked,
+    /// A friend or a tester, until a date: wide limits, never none.
+    Free,
+    Trial {
+        ends_at: OffsetDateTime,
+    },
+    /// Nothing gives access any more.
+    Over,
+}
+
+impl Access {
+    /// The first rule that applies wins; whatever none of them knows is refused.
+    pub fn of(rights: &Rights, now: OffsetDateTime) -> Self {
+        if rights.blocked_at.is_some() {
+            return Self::Blocked;
+        }
+        if rights.free_until.is_some_and(|until| now < until) {
+            return Self::Free;
+        }
+        // Un abonnement en cours passe ici, avant l'essai (chantier `billing`).
+        if now < rights.trial_ends_at {
+            return Self::Trial {
+                ends_at: rights.trial_ends_at,
+            };
+        }
+        Self::Over
+    }
+
+    /// The `plan` of `GET /v1/me`. An app that does not know a name shows nothing about it.
+    pub fn plan(self) -> &'static str {
+        match self {
+            Self::Blocked => "blocked",
+            Self::Free => "free",
+            Self::Trial { .. } => "trial",
+            Self::Over => "expired",
+        }
+    }
+
+    /// The daily limits of this kind of access, or why there are none.
+    pub fn limits(self, allowances: &Allowances) -> Result<&Limits, Refusal> {
+        match self {
+            Self::Blocked => Err(Refusal::Blocked),
+            Self::Free => Ok(&allowances.free),
+            Self::Trial { .. } => Ok(&allowances.trial),
+            Self::Over => Err(Refusal::TrialOver),
+        }
+    }
+}
+
+/// Wide enough for a day of work, never endless: a stolen session costs no more than this.
+pub const FREE: Limits = Limits {
+    dictation_seconds: 4 * 3600,
+    meeting_seconds: 8 * 3600,
+    text_microdollars: 3_000_000,
+    transcription_tokens: 600,
+    meeting_tokens: 48,
+    active_meeting_tokens: 6,
+};
+
+/// The limits of each kind of access, and what all the accounts that do not pay may cost together.
+#[derive(Debug, Clone)]
+pub struct Allowances {
+    pub trial: Limits,
+    pub free: Limits,
+    /// Every kind of access above is unpaid.
+    pub unpaid_daily_microdollars: u64,
+}

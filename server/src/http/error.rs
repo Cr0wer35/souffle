@@ -24,9 +24,15 @@ pub enum ErrorCode {
     UpstreamUnavailable,
     /// Signed in, but not allowed: only the admin routes answer it.
     Forbidden,
+    /// Blocked by us: only writing to us changes it.
+    AccountBlocked,
     TrialOver,
     /// The body also carries `resets_at`, the next midnight in Europe/Paris.
     DailyLimitReached {
+        resets_at: OffsetDateTime,
+    },
+    /// The accounts that do not pay have used the day's budget together. Also carries `resets_at`.
+    FreeBudgetReached {
         resets_at: OffsetDateTime,
     },
     Internal,
@@ -44,8 +50,10 @@ impl ErrorCode {
             Self::UpgradeRequired => "upgrade_required",
             Self::UpstreamUnavailable => "upstream_unavailable",
             Self::Forbidden => "forbidden",
+            Self::AccountBlocked => "account_blocked",
             Self::TrialOver => "trial_over",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
+            Self::FreeBudgetReached { .. } => "free_budget_reached",
             Self::Internal => "internal",
         }
     }
@@ -53,10 +61,12 @@ impl ErrorCode {
     fn status(self) -> StatusCode {
         match self {
             Self::InvalidRequest | Self::InvalidLink | Self::ExpiredLink | Self::InvalidCode => StatusCode::BAD_REQUEST,
-            Self::RateLimited | Self::DailyLimitReached { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited | Self::DailyLimitReached { .. } | Self::FreeBudgetReached { .. } => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
             Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::UpgradeRequired => StatusCode::UPGRADE_REQUIRED,
             Self::UpstreamUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -106,7 +116,7 @@ struct ErrorBody<'a> {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let resets_at = match self.code {
-            ErrorCode::DailyLimitReached { resets_at } => Some(resets_at),
+            ErrorCode::DailyLimitReached { resets_at } | ErrorCode::FreeBudgetReached { resets_at } => Some(resets_at),
             _ => None,
         };
         let body = ErrorBody {
@@ -148,14 +158,22 @@ impl From<RelayError> for ApiError {
         let code = match &error {
             RelayError::InvalidRequest(_) => ErrorCode::InvalidRequest,
             RelayError::UpstreamUnavailable(_) => ErrorCode::UpstreamUnavailable,
-            RelayError::Refused(Refusal::TrialOver) => ErrorCode::TrialOver,
-            RelayError::Refused(Refusal::DailyLimitReached { resets_at }) => {
-                ErrorCode::DailyLimitReached { resets_at: *resets_at }
-            }
-            RelayError::Refused(Refusal::TooManyActiveMeetings) | RelayError::TooManyCalls => ErrorCode::RateLimited,
-            RelayError::Database(_) => ErrorCode::Internal,
+            RelayError::Refused(refusal) => refusal_code(refusal),
+            RelayError::TooManyCalls => ErrorCode::RateLimited,
+            RelayError::Auth(error) => auth_code(error),
+            RelayError::Interrupted | RelayError::Database(_) => ErrorCode::Internal,
         };
         Self::logged(code, &error)
+    }
+}
+
+fn refusal_code(refusal: &Refusal) -> ErrorCode {
+    match *refusal {
+        Refusal::Blocked => ErrorCode::AccountBlocked,
+        Refusal::TrialOver => ErrorCode::TrialOver,
+        Refusal::DailyLimitReached { resets_at } => ErrorCode::DailyLimitReached { resets_at },
+        Refusal::TooManyActiveMeetings => ErrorCode::RateLimited,
+        Refusal::FreeBudgetReached { resets_at } => ErrorCode::FreeBudgetReached { resets_at },
     }
 }
 

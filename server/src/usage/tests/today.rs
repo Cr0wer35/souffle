@@ -8,7 +8,9 @@ use uuid::Uuid;
 use crate::usage::today;
 
 async fn account(pool: &PgPool) -> Uuid {
-    sqlx::query_scalar("INSERT INTO accounts (email, trial_ends_at) VALUES ('camille@example.fr', now()) RETURNING id")
+    sqlx::query_scalar(
+        "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('c@example.fr', 'c@example.fr', now()) RETURNING id",
+    )
         .fetch_one(pool)
         .await
         .unwrap()
@@ -59,7 +61,7 @@ async fn the_day_starts_at_midnight_in_paris_in_winter(pool: PgPool) {
         .await
         .unwrap();
 
-    assert_eq!(today.dictation_seconds, 40);
+    assert_eq!(today.dictation.seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-01-16 23:00 UTC));
 }
 
@@ -74,7 +76,7 @@ async fn the_day_starts_at_midnight_in_paris_in_summer(pool: PgPool) {
         .await
         .unwrap();
 
-    assert_eq!(today.dictation_seconds, 40);
+    assert_eq!(today.dictation.seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-07-01 22:00 UTC));
 }
 
@@ -88,8 +90,8 @@ async fn an_unreported_token_counts_in_full(pool: PgPool) {
 
     let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
-    assert_eq!(today.dictation_seconds, 600 + 600 + 30);
-    assert_eq!(today.transcription_tokens, 3);
+    assert_eq!(today.dictation.seconds, 600 + 600 + 30);
+    assert_eq!(today.dictation.tokens, 3);
 }
 
 #[sqlx::test]
@@ -115,8 +117,8 @@ async fn refusals_and_failures_are_not_counted(pool: PgPool) {
 
     let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
-    assert_eq!(today.dictation_seconds, 0);
-    assert_eq!(today.transcription_tokens, 0);
+    assert_eq!(today.dictation.seconds, 0);
+    assert_eq!(today.dictation.tokens, 0);
 }
 
 #[sqlx::test]
@@ -156,19 +158,20 @@ async fn meeting_streams_and_active_meeting_tokens(pool: PgPool) {
 
     let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
 
-    assert_eq!(today.meeting_mic_seconds, 1800 + 4 * 3600);
-    assert_eq!(today.meeting_system_seconds, 4 * 3600);
+    assert_eq!(today.meeting_mic.seconds, 1800 + 4 * 3600);
+    assert_eq!(today.meeting_mic.tokens, 2);
+    assert_eq!(today.meeting_system.seconds, 4 * 3600);
     assert_eq!(today.active_meeting_tokens, 3);
 }
 
 #[sqlx::test]
-async fn text_is_priced_per_model(pool: PgPool) {
+async fn text_counts_what_it_cost_even_when_the_answer_failed(pool: PgPool) {
     let id = account(&pool).await;
     sqlx::query(
-        "INSERT INTO usage_events (account_id, kind, model, input_tokens, output_tokens, status, at) VALUES
-         ($1, 'messages', 'claude-haiku-5-5', 1000, 1000, 'ok', '2026-12-12 09:00Z'),
-         ($1, 'messages', 'claude-opus-5-5', 1000, 1000, 'ok', '2026-12-12 09:10Z'),
-         ($1, 'messages', 'claude-opus-5-5', 1000, 1000, 'upstream_unavailable', '2026-12-12 09:20Z')",
+        "INSERT INTO usage_events (account_id, kind, cost_microdollars, status, at) VALUES
+         ($1, 'messages', 600, 'ok', '2026-12-12 09:00Z'),
+         ($1, 'messages', 24000, 'upstream_unavailable', '2026-12-12 09:20Z'),
+         ($1, 'messages', 5000, 'ok', '2026-12-11 09:20Z')",
     )
     .bind(id)
     .execute(&pool)
@@ -180,5 +183,5 @@ async fn text_is_priced_per_model(pool: PgPool) {
         .unwrap();
 
     assert_eq!(today.text_microdollars, 600 + 24_000);
-    assert_eq!(today.transcription_tokens, 0, "messages are not transcription tokens");
+    assert_eq!(today.dictation.tokens, 0, "messages are not transcription tokens");
 }

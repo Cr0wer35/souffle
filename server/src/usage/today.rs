@@ -5,72 +5,48 @@ use sqlx::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::quota::{self, Today};
+use super::quota::{StreamUse, Today};
 
-/// Counted: rows with status `ok`; an unreported token counts in full (`seconds_allowed`) until its seconds are
-/// reported, so tokens minted in parallel cannot exceed the day.
+/// Counted: the tokens handed out, in full (`seconds_allowed`) until their seconds are reported, so tokens minted in
+/// parallel cannot exceed the day; and what every text call cost, failed ones included.
 pub async fn read(conn: &mut PgConnection, account_id: Uuid, now: OffsetDateTime) -> Result<Today, sqlx::Error> {
     let day = sqlx::query!(
-        r#"WITH bounds AS (
-               SELECT date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') AS local_midnight
-           ), day AS (
-               SELECT local_midnight AT TIME ZONE 'Europe/Paris' AS day_start,
-                      (local_midnight + interval '1 day') AT TIME ZONE 'Europe/Paris' AS resets_at
-               FROM bounds
+        r#"WITH day AS (
+               SELECT date_trunc('day', $2::timestamptz, 'Europe/Paris') AS starts,
+                      (date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') + interval '1 day')
+                          AT TIME ZONE 'Europe/Paris' AS resets_at
+           ), used AS (
+               SELECT kind, cost_microdollars, COALESCE(seconds_reported, seconds_allowed) AS seconds,
+                      seconds_allowed IS NOT NULL AND status = 'ok' AS is_token
+               FROM usage_events, day
+               WHERE account_id = $1 AND at >= day.starts AND at < day.resets_at
            )
-           SELECT day.day_start AS "day_start!", day.resets_at AS "resets_at!",
-               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'dictation'), 0)
-                   AS "dictation!",
-               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'meeting_mic'), 0)
-                   AS "meeting_mic!",
-               COALESCE(SUM(COALESCE(u.seconds_reported, u.seconds_allowed)) FILTER (WHERE u.kind = 'meeting_system'), 0)
-                   AS "meeting_system!",
-               COUNT(u.id) FILTER (WHERE u.kind <> 'messages') AS "tokens!"
-           FROM day
-           LEFT JOIN usage_events u
-               ON u.account_id = $1 AND u.status = 'ok' AND u.at >= day.day_start AND u.at < day.resets_at
-           GROUP BY day.day_start, day.resets_at"#,
+           SELECT (SELECT resets_at FROM day) AS "resets_at!",
+               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'dictation'), 0) AS "dictation_seconds!",
+               COUNT(*) FILTER (WHERE is_token AND kind = 'dictation') AS "dictation_tokens!",
+               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'meeting_mic'), 0) AS "mic_seconds!",
+               COUNT(*) FILTER (WHERE is_token AND kind = 'meeting_mic') AS "mic_tokens!",
+               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'meeting_system'), 0) AS "system_seconds!",
+               COUNT(*) FILTER (WHERE is_token AND kind = 'meeting_system') AS "system_tokens!",
+               COALESCE(SUM(cost_microdollars) FILTER (WHERE kind = 'messages'), 0)::bigint AS "text!"
+           FROM used"#,
         account_id,
         now
     )
     .fetch_one(&mut *conn)
     .await?;
+    let stream = |seconds, tokens| StreamUse {
+        seconds: clamp_u32(seconds),
+        tokens: clamp_u32(tokens),
+    };
     Ok(Today {
-        dictation_seconds: clamp_u32(day.dictation),
-        meeting_mic_seconds: clamp_u32(day.meeting_mic),
-        meeting_system_seconds: clamp_u32(day.meeting_system),
-        text_microdollars: text_cost(conn, account_id, day.day_start, day.resets_at).await?,
-        transcription_tokens: clamp_u32(day.tokens),
+        dictation: stream(day.dictation_seconds, day.dictation_tokens),
+        meeting_mic: stream(day.mic_seconds, day.mic_tokens),
+        meeting_system: stream(day.system_seconds, day.system_tokens),
+        text_microdollars: u64::try_from(day.text).unwrap_or(0),
         active_meeting_tokens: active_meeting_tokens(conn, account_id, now).await?,
         resets_at: day.resets_at,
     })
-}
-
-/// Text spent today at each model's price (the model that answered, as recorded).
-async fn text_cost(
-    conn: &mut PgConnection,
-    account_id: Uuid,
-    day_start: OffsetDateTime,
-    resets_at: OffsetDateTime,
-) -> Result<u64, sqlx::Error> {
-    let per_model = sqlx::query!(
-        r#"SELECT COALESCE(model, '') AS "model!",
-               COALESCE(SUM(input_tokens), 0) AS "input!", COALESCE(SUM(output_tokens), 0) AS "output!"
-           FROM usage_events
-           WHERE account_id = $1 AND kind = 'messages' AND status = 'ok' AND at >= $2 AND at < $3
-           GROUP BY model"#,
-        account_id,
-        day_start,
-        resets_at
-    )
-    .fetch_all(&mut *conn)
-    .await?;
-    let cost = per_model.iter().map(|row| {
-        let input = u64::try_from(row.input).unwrap_or(0);
-        let output = u64::try_from(row.output).unwrap_or(0);
-        quota::cost_microdollars(&row.model, input, output)
-    });
-    Ok(cost.sum())
 }
 
 /// Meeting tokens not reported yet whose socket may still be open: minted less than 15 minutes (the token's

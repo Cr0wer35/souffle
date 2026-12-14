@@ -3,6 +3,9 @@
 use sqlx::PgPool;
 
 use super::migrate;
+use crate::auth::account;
+use crate::auth::address::Address;
+use crate::auth::trial_history::HistoryKey;
 
 /// What a newer release leaves behind: a migration this binary does not know, and its column.
 async fn apply_a_future_migration(pool: &PgPool) {
@@ -28,10 +31,10 @@ async fn an_older_binary_starts_on_a_newer_schema(pool: PgPool) {
 
     // Et ses requêtes marchent encore sur ce schéma.
     let mut conn = pool.acquire().await.unwrap();
-    let account = crate::auth::account::find_or_create(&mut conn, "camille@example.fr")
-        .await
-        .unwrap();
-    assert!(crate::auth::account::find(&pool, account.id).await.unwrap().is_some());
+    let key = HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap();
+    let address = Address::parse("camille@example.fr").unwrap();
+    let account = account::create(&mut conn, &key, &address).await.unwrap();
+    assert!(account::find(&pool, account.id).await.unwrap().is_some());
 }
 
 #[sqlx::test(migrations = false)]

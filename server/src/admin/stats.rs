@@ -9,8 +9,6 @@ use time::Date;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
 
-use crate::usage::quota;
-
 const DAY_FORMAT: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
 /// About a year: the days are listed one by one.
 const MAX_DAYS: i64 = 366;
@@ -68,6 +66,7 @@ pub struct Day {
     pub transcription_tokens: i64,
     pub input_tokens: i64,
     pub output_tokens: i64,
+    /// As kept on each call: failed ones included when the provider may bill them.
     pub cost_microdollars: u64,
 }
 
@@ -123,7 +122,8 @@ async fn days(pool: &PgPool, period: &Period) -> Result<Vec<Day>, sqlx::Error> {
                COALESCE(SUM(u.input_tokens) FILTER (WHERE u.status = 'ok' AND u.kind = 'messages'), 0)
                    AS "input_tokens!",
                COALESCE(SUM(u.output_tokens) FILTER (WHERE u.status = 'ok' AND u.kind = 'messages'), 0)
-                   AS "output_tokens!"
+                   AS "output_tokens!",
+               COALESCE(SUM(u.cost_microdollars), 0)::bigint AS "cost!"
            FROM days
            LEFT JOIN usage_events u ON u.at >= days.starts AND u.at < days.ends
            GROUP BY days.day, days.starts, days.ends
@@ -133,49 +133,20 @@ async fn days(pool: &PgPool, period: &Period) -> Result<Vec<Day>, sqlx::Error> {
     )
     .fetch_all(pool)
     .await?;
-    let text = text_cost_per_day(pool, period).await?;
     Ok(rows
         .into_iter()
-        .map(|row| {
-            let audio_seconds = u64::try_from(row.dictation_seconds + row.meeting_seconds).unwrap_or(0);
-            let text_cost = text.get(&row.day).copied().unwrap_or(0);
-            Day {
-                day: format_day(row.day),
-                accounts_created: row.accounts_created,
-                active_accounts: row.active_accounts,
-                dictation_seconds: row.dictation_seconds,
-                meeting_seconds: row.meeting_seconds,
-                transcription_tokens: row.transcription_tokens,
-                input_tokens: row.input_tokens,
-                output_tokens: row.output_tokens,
-                cost_microdollars: quota::audio_cost_microdollars(audio_seconds).saturating_add(text_cost),
-            }
+        .map(|row| Day {
+            day: format_day(row.day),
+            accounts_created: row.accounts_created,
+            active_accounts: row.active_accounts,
+            dictation_seconds: row.dictation_seconds,
+            meeting_seconds: row.meeting_seconds,
+            transcription_tokens: row.transcription_tokens,
+            input_tokens: row.input_tokens,
+            output_tokens: row.output_tokens,
+            cost_microdollars: u64::try_from(row.cost).unwrap_or(0),
         })
         .collect())
-}
-
-/// Text served each day, at the price of the model that answered, as the quotas count it.
-async fn text_cost_per_day(pool: &PgPool, period: &Period) -> Result<BTreeMap<Date, u64>, sqlx::Error> {
-    let rows = sqlx::query!(
-        r#"SELECT (u.at AT TIME ZONE 'Europe/Paris')::date AS "day!", COALESCE(u.model, '') AS "model!",
-               COALESCE(SUM(u.input_tokens), 0) AS "input!", COALESCE(SUM(u.output_tokens), 0) AS "output!"
-           FROM usage_events u
-           WHERE u.kind = 'messages' AND u.status = 'ok'
-               AND u.at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'
-               AND u.at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris'
-           GROUP BY 1, 2"#,
-        period.from,
-        period.to
-    )
-    .fetch_all(pool)
-    .await?;
-    let mut per_day = BTreeMap::new();
-    for row in rows {
-        let input = u64::try_from(row.input).unwrap_or(0);
-        let output = u64::try_from(row.output).unwrap_or(0);
-        *per_day.entry(row.day).or_insert(0) += quota::cost_microdollars(&row.model, input, output);
-    }
-    Ok(per_day)
 }
 
 async fn errors(pool: &PgPool, period: &Period) -> Result<BTreeMap<String, i64>, sqlx::Error> {

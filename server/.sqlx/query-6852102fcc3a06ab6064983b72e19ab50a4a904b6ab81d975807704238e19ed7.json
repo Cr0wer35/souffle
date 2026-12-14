@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usage_events SET account_id = NULL\n         WHERE account_id = $1 AND at < date_trunc('day', now(), 'Europe/Paris')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6852102fcc3a06ab6064983b72e19ab50a4a904b6ab81d975807704238e19ed7"
+}

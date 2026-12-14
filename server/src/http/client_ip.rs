@@ -6,7 +6,7 @@ use axum::extract::{ConnectInfo, Request, State};
 use axum::middleware::Next;
 use axum::response::Response;
 
-use crate::auth::rate_limit::ClientIp;
+use crate::auth::limits::ClientIp;
 
 /// Behind Caddy (`trust_forwarded_for`), the last `X-Forwarded-For` entry is the one Caddy wrote:
 /// entries before it come from the client and are never trusted.

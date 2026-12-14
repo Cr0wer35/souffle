@@ -1,5 +1,6 @@
 //! Outgoing e-mail: one `Mailer` trait, Brevo in production, the console for local runs.
 
+pub mod alert;
 pub mod brevo;
 pub mod console;
 pub mod sign_in;

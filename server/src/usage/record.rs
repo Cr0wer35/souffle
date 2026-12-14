@@ -4,6 +4,8 @@ use serde::Deserialize;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
+use super::{budget, price};
+
 /// A transcription socket, as the app asks for it. Each one has its own daily allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -14,6 +16,8 @@ pub enum Stream {
 }
 
 impl Stream {
+    const ALL: [Self; 3] = [Self::Dictation, Self::MeetingMic, Self::MeetingSystem];
+
     /// Also the `kind` of its rows; the messages relay writes `messages`.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -21,6 +25,14 @@ impl Stream {
             Self::MeetingMic => "meeting_mic",
             Self::MeetingSystem => "meeting_system",
         }
+    }
+
+    fn of_kind(kind: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|stream| stream.as_str() == kind)
+    }
+
+    pub fn is_meeting(self) -> bool {
+        self != Self::Dictation
     }
 }
 
@@ -31,8 +43,10 @@ pub enum Status {
     Ok,
     InvalidRequest,
     UpstreamUnavailable,
+    AccountBlocked,
     TrialOver,
     DailyLimitReached,
+    FreeBudgetReached,
     RateLimited,
 }
 
@@ -42,30 +56,46 @@ impl Status {
             Self::Ok => "ok",
             Self::InvalidRequest => "invalid_request",
             Self::UpstreamUnavailable => "upstream_unavailable",
+            Self::AccountBlocked => "account_blocked",
             Self::TrialOver => "trial_over",
             Self::DailyLimitReached => "daily_limit_reached",
+            Self::FreeBudgetReached => "free_budget_reached",
             Self::RateLimited => "rate_limited",
         }
     }
 }
 
-/// A transcription token handed out (or refused, then without `seconds_allowed`), under the id the app chose: it
-/// reports against it even when the answer never reached it. `false` when that id already names a row, left as is.
+/// A transcription token handed out, or refused with why.
+pub enum TokenDecision {
+    Granted { seconds: u32 },
+    Refused(Status),
+}
+
+/// Written under the id the app chose: it reports against it even when the answer never reached it. `false` when that
+/// id already names a row, left as is.
 pub async fn transcription_token(
     conn: &mut PgConnection,
     id: Uuid,
     account_id: Uuid,
     stream: Stream,
-    seconds_allowed: Option<i32>,
-    status: Status,
+    decision: TokenDecision,
 ) -> Result<bool, sqlx::Error> {
+    let (seconds, status) = match decision {
+        TokenDecision::Granted { seconds } => (Some(seconds), Status::Ok),
+        TokenDecision::Refused(status) => (None, status),
+    };
+    let cost = seconds.map_or(0, price::audio_microdollars);
+    let unpaid = seconds.map_or(0, |seconds| budget::token_microdollars(stream, seconds, None));
     let inserted = sqlx::query!(
-        "INSERT INTO usage_events (id, account_id, kind, seconds_allowed, status) VALUES ($1, $2, $3, $4, $5)
+        "INSERT INTO usage_events (id, account_id, kind, seconds_allowed, cost_microdollars, unpaid_microdollars, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)
          ON CONFLICT (id) DO NOTHING",
         id,
         account_id,
         stream.as_str(),
-        seconds_allowed,
+        seconds.map(as_i32),
+        as_i64(cost),
+        as_i64(unpaid),
         status.as_str()
     )
     .execute(conn)
@@ -76,7 +106,7 @@ pub async fn transcription_token(
 /// A token reserved, then refused by the provider: it stops counting.
 pub async fn token_not_minted(pool: &PgPool, token_id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE usage_events SET status = $2 WHERE id = $1",
+        "UPDATE usage_events SET status = $2, cost_microdollars = 0, unpaid_microdollars = 0 WHERE id = $1",
         token_id,
         Status::UpstreamUnavailable.as_str()
     )
@@ -98,46 +128,84 @@ pub async fn report_seconds(
     token_id: Uuid,
     seconds: f64,
 ) -> Result<Report, sqlx::Error> {
-    // Arrondi à la seconde supérieure, puis plafonné : la valeur reste un entier, jamais au-delà du jeton.
-    let seconds = seconds.ceil().min(f64::from(i32::MAX)) as i32;
-    let known = sqlx::query_scalar!(
-        r#"WITH token AS (
-               SELECT id, seconds_reported FROM usage_events
-               WHERE id = $1 AND account_id = $2 AND kind <> 'messages' AND status = 'ok'
-           ), kept AS (
-               UPDATE usage_events SET seconds_reported = LEAST($3, seconds_allowed)
-               WHERE id = (SELECT id FROM token WHERE seconds_reported IS NULL)
-               RETURNING id
-           )
-           SELECT EXISTS (SELECT 1 FROM token) AS "known!""#,
+    let mut tx = pool.begin().await?;
+    let token = sqlx::query!(
+        r#"SELECT kind, seconds_allowed AS "allowed!", seconds_reported FROM usage_events
+           WHERE id = $1 AND account_id = $2 AND seconds_allowed IS NOT NULL AND status = 'ok' FOR UPDATE"#,
         token_id,
-        account_id,
-        seconds
+        account_id
     )
-    .fetch_one(pool)
+    .fetch_optional(&mut *tx)
     .await?;
-    Ok(if known { Report::Kept } else { Report::UnknownToken })
-}
-
-pub struct MessagesUsage<'a> {
-    pub model: Option<&'a str>,
-    pub input_tokens: Option<i32>,
-    pub output_tokens: Option<i32>,
-    pub status: Status,
-}
-
-pub async fn messages(pool: &PgPool, account_id: Uuid, usage: MessagesUsage<'_>) -> Result<(), sqlx::Error> {
+    let Some((token, stream)) = token.and_then(|token| Stream::of_kind(&token.kind).map(|stream| (token, stream)))
+    else {
+        return Ok(Report::UnknownToken);
+    };
+    if token.seconds_reported.is_some() {
+        return Ok(Report::Kept);
+    }
+    let allowed = u32::try_from(token.allowed).unwrap_or(0);
+    // Arrondi à la seconde supérieure ; la conversion sature, puis le jeton plafonne.
+    let reported = (seconds.ceil() as u32).min(allowed);
     sqlx::query!(
-        "INSERT INTO usage_events (account_id, kind, model, input_tokens, output_tokens, status)
-         VALUES ($1, $2, $3, $4, $5, $6)",
+        "UPDATE usage_events SET seconds_reported = $2, cost_microdollars = $3, unpaid_microdollars = $4 WHERE id = $1",
+        token_id,
+        as_i32(reported),
+        as_i64(price::audio_microdollars(reported)),
+        as_i64(budget::token_microdollars(stream, allowed, Some(reported)))
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(Report::Kept)
+}
+
+/// One call to `/v1/messages`. Its cost counts whatever its status: an answer that never came may still be billed.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct TextUsage {
+    /// The model that answered, or the one asked for.
+    pub model: Option<String>,
+    /// All the prompt, cache included.
+    pub input_tokens: Option<u64>,
+    pub output_tokens: Option<u64>,
+    pub cost_microdollars: u64,
+}
+
+pub async fn messages(pool: &PgPool, account_id: Uuid, usage: &TextUsage, status: Status) -> Result<(), sqlx::Error> {
+    let cost = as_i64(usage.cost_microdollars);
+    sqlx::query!(
+        "INSERT INTO usage_events
+             (account_id, kind, model, input_tokens, output_tokens, cost_microdollars, unpaid_microdollars, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $6, $7)",
         account_id,
         MESSAGES_KIND,
         usage.model,
-        usage.input_tokens,
-        usage.output_tokens,
-        usage.status.as_str()
+        usage.input_tokens.map(as_i32),
+        usage.output_tokens.map(as_i32),
+        cost,
+        status.as_str()
     )
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// The calls of a deleted account lose its id the night after (`auth::account::delete`). Returns how many did.
+pub async fn forget_deleted_accounts(pool: &PgPool) -> Result<u64, sqlx::Error> {
+    let forgotten = sqlx::query!(
+        "UPDATE usage_events u SET account_id = NULL
+         WHERE account_id IS NOT NULL AND at < date_trunc('day', now(), 'Europe/Paris')
+             AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = u.account_id)"
+    )
+    .execute(pool)
+    .await?;
+    Ok(forgotten.rows_affected())
+}
+
+fn as_i32(value: impl TryInto<i32>) -> i32 {
+    value.try_into().unwrap_or(i32::MAX)
+}
+
+fn as_i64(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
 }

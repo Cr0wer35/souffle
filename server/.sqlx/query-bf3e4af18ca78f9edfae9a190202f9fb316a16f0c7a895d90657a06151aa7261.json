@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at)\n         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5)\n         ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox\n         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mailbox",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "mailbox"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "trial_ends_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "trial_ends_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "free_until",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "free_until"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "blocked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "blocked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "bf3e4af18ca78f9edfae9a190202f9fb316a16f0c7a895d90657a06151aa7261"
+}

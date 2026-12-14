@@ -5,6 +5,9 @@
 use std::env;
 use std::net::SocketAddr;
 
+use crate::auth::limits::SignInCaps;
+use crate::auth::trial_history::HistoryKey;
+use crate::usage::access::{self, Allowances};
 use crate::usage::quota::Limits;
 
 pub struct Config {
@@ -17,12 +20,13 @@ pub struct Config {
     /// Only behind Caddy: the client IP is the last `X-Forwarded-For` entry, the one Caddy appended.
     pub trust_forwarded_for: bool,
     pub mailer: MailerConfig,
-    pub links_per_email_per_hour: u32,
-    pub links_per_ip_per_hour: u32,
+    pub sign_in_caps: SignInCaps,
+    /// Lost, and every deleted account gets a new trial: kept outside the server too (`deploy/README.md`).
+    pub history_key: HistoryKey,
     pub elevenlabs: UpstreamConfig,
     pub anthropic: UpstreamConfig,
-    pub quotas: Limits,
-    /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`.
+    pub allowances: Allowances,
+    /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`, and that get the alerts.
     pub admin_emails: String,
     /// Euros for one dollar, for the admin's estimated cost.
     pub eur_per_usd: f64,
@@ -69,11 +73,11 @@ impl Config {
             min_app_version: optional("SOUFFLE_MIN_APP_VERSION").unwrap_or_else(|| "0.1.0".to_owned()),
             trust_forwarded_for: parsed("SOUFFLE_TRUST_FORWARDED_FOR", "false")?,
             mailer: mailer()?,
-            links_per_email_per_hour: parsed("SOUFFLE_LINKS_PER_EMAIL_PER_HOUR", "5")?,
-            links_per_ip_per_hour: parsed("SOUFFLE_LINKS_PER_IP_PER_HOUR", "20")?,
+            sign_in_caps: sign_in_caps()?,
+            history_key: history_key()?,
             elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
             anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
-            quotas: quotas()?,
+            allowances: allowances()?,
             admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
             eur_per_usd: parsed("SOUFFLE_EUR_PER_USD", "0.86")?,
         })
@@ -96,16 +100,39 @@ fn mailer() -> Result<MailerConfig, ConfigError> {
     }
 }
 
-/// Daily allowances of a trial (and of `paid`); `friend` has none.
-fn quotas() -> Result<Limits, ConfigError> {
+fn sign_in_caps() -> Result<SignInCaps, ConfigError> {
+    Ok(SignInCaps {
+        links_per_email_per_hour: parsed("SOUFFLE_LINKS_PER_EMAIL_PER_HOUR", "5")?,
+        links_per_ip_per_hour: parsed("SOUFFLE_LINKS_PER_IP_PER_HOUR", "20")?,
+        links_per_ip_per_day: parsed("SOUFFLE_LINKS_PER_IP_PER_DAY", "40")?,
+        // Un peu sous les 300 de l'offre gratuite de Brevo : l'alerte part par le même compte.
+        mails_per_day: parsed("SOUFFLE_MAILS_PER_DAY", "280")?,
+        sign_ins_per_ip_per_hour: parsed("SOUFFLE_SIGN_INS_PER_IP_PER_HOUR", "60")?,
+        new_accounts_per_ip_per_day: parsed("SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY", "10")?,
+    })
+}
+
+fn history_key() -> Result<HistoryKey, ConfigError> {
+    const NAME: &str = "SOUFFLE_TRIAL_HISTORY_KEY";
+    HistoryKey::new(&secret(NAME)?)
+        .ok_or_else(|| ConfigError::Invalid(NAME, format!("at least {} characters", HistoryKey::MIN_CHARS)))
+}
+
+fn allowances() -> Result<Allowances, ConfigError> {
     let dictation_minutes: u32 = parsed("SOUFFLE_DAILY_DICTATION_MINUTES", "60")?;
     let meeting_minutes: u32 = parsed("SOUFFLE_DAILY_MEETING_MINUTES", "180")?;
-    Ok(Limits {
-        dictation_seconds: dictation_minutes.saturating_mul(60),
-        meeting_seconds: meeting_minutes.saturating_mul(60),
-        text_microdollars: parsed("SOUFFLE_DAILY_TEXT_MICRODOLLARS", "500000")?,
-        transcription_tokens: parsed("SOUFFLE_DAILY_TRANSCRIPTION_TOKENS", "300")?,
-        active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
+    let unpaid_daily_dollars: u64 = parsed("SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS", "20")?;
+    Ok(Allowances {
+        trial: Limits {
+            dictation_seconds: dictation_minutes.saturating_mul(60),
+            meeting_seconds: meeting_minutes.saturating_mul(60),
+            text_microdollars: parsed("SOUFFLE_DAILY_TEXT_MICRODOLLARS", "500000")?,
+            transcription_tokens: parsed("SOUFFLE_DAILY_TRANSCRIPTION_TOKENS", "300")?,
+            meeting_tokens: parsed("SOUFFLE_DAILY_MEETING_TOKENS", "30")?,
+            active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
+        },
+        free: access::FREE,
+        unpaid_daily_microdollars: unpaid_daily_dollars.saturating_mul(1_000_000),
     })
 }
 
