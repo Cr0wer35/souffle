@@ -1,4 +1,5 @@
-//! Tells the admins by e-mail that something stopped for everyone: at most one message a day for each reason.
+//! Tells the admins by e-mail that something stopped for everyone, or that someone wrote: at most one message a day for
+//! each reason.
 
 use std::sync::Arc;
 
@@ -14,6 +15,8 @@ pub enum Alert {
     BudgetReached(Budget),
     /// Every sign-in e-mail of the day has been sent.
     NoMailLeft,
+    /// The first feedback of the day. What it says stays in the database.
+    FeedbackArrived,
 }
 
 impl Alert {
@@ -22,6 +25,7 @@ impl Alert {
             Self::BudgetReached(Budget::Trials) => "trials_budget_reached",
             Self::BudgetReached(Budget::Testers) => "testers_budget_reached",
             Self::NoMailLeft => "no_mail_left",
+            Self::FeedbackArrived => "feedback_arrived",
         }
     }
 
@@ -30,6 +34,7 @@ impl Alert {
             Self::BudgetReached(Budget::Trials) => "Souffle\u{a0}: budget des essais atteint aujourd’hui",
             Self::BudgetReached(Budget::Testers) => "Souffle\u{a0}: budget des testeurs atteint aujourd’hui",
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
+            Self::FeedbackArrived => "Souffle\u{a0}: un avis vous attend",
         }
     }
 
@@ -49,6 +54,10 @@ impl Alert {
                 "Tous les e-mails de connexion prévus pour 24 heures sont partis. Plus personne ne peut se connecter à un \
                  nouveau Mac en attendant\u{a0}; les sessions ouvertes continuent. La limite\u{a0}: SOUFFLE_MAILS_PER_DAY, à garder \
                  sous celle de Brevo."
+            }
+            Self::FeedbackArrived => {
+                "Quelqu’un vient d’écrire depuis Souffle. Pour le lire\u{a0}: le back-office, page «\u{a0}Retours\u{a0}». D’autres \
+                 avis peuvent suivre aujourd’hui\u{a0}: un seul e-mail part par jour."
             }
         }
     }
@@ -100,7 +109,10 @@ impl Alerts {
         if !first_today {
             return Ok(());
         }
-        tracing::error!(alert = alert.kind(), "limit reached for everyone");
+        match alert {
+            Alert::FeedbackArrived => tracing::info!("feedback arrived"),
+            _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
+        }
         self.send_to_all(alert).await
     }
 

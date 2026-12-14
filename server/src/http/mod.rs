@@ -20,6 +20,8 @@ use crate::admin::AdminState;
 use crate::admin::routes as admin_routes;
 use crate::auth::AuthState;
 use crate::auth::routes as auth_routes;
+use crate::feedback::FeedbackState;
+use crate::feedback::routes as feedback_routes;
 use crate::relay::RelayState;
 use crate::relay::routes as relay_routes;
 use version::AppVersion;
@@ -27,6 +29,7 @@ use version::AppVersion;
 pub fn router(
     auth: AuthState,
     relay: RelayState,
+    feedback: FeedbackState,
     admin: AdminState,
     minimum_version: AppVersion,
     trust_forwarded_for: bool,
@@ -37,6 +40,7 @@ pub fn router(
         .with_state(auth.pool.clone());
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
+        .merge(feedback_routes::api(feedback))
         .merge(admin_routes::api(admin))
         .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum));
     let trace = TraceLayer::new_for_http()

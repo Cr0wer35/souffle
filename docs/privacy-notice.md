@@ -11,12 +11,15 @@ brackets is to be decided or filled. Each sentence describes what the code does:
 essai et, pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes et
 leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions.
 
+**Quand vous nous donnez votre avis.** Le message que vous écrivez, son type, les versions de Souffle et de macOS et votre
+adresse, pour pouvoir vous répondre. Rien d’autre n’est joint. Il est effacé au bout de 12 mois, ou avec votre compte.
+
 **Ce qui passe sans être gardé.** L’audio va directement de votre Mac à ElevenLabs, qui le transcrit. Les textes à mettre
 en forme passent par notre serveur vers Anthropic, sans y être enregistrés. Brevo envoie nos e-mails de connexion. Votre
 adresse IP sert à limiter les abus : elle n’est gardée qu’en mémoire, jusqu’au prochain redémarrage au plus
 tard, et n’apparaît dans un journal technique que si notre serveur ne répond pas.
 
-**Quand vous supprimez votre compte.** Votre adresse, vos sessions et les notes de notre support sont effacées tout de
+**Quand vous supprimez votre compte.** Votre adresse, vos sessions, vos avis et les notes de notre support sont effacés tout de
 suite. Nous gardons :
 
 - une empreinte de votre adresse, calculée avec une clé secrète et qui ne permet pas de la relire, avec la date de fin de

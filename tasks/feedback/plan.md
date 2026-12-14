@@ -67,11 +67,11 @@ Structure: `server/src/feedback/` (`record.rs`, `routes.rs`), `server/src/email/
 `apps/macos/Sources/Souffle/Feedback/` (model, sheet)
 Interfaces: `POST /v1/feedback {kind: bug|idea|love, message, app_version, os_version}` → 201; migration `feedback` (id, account
 `ON DELETE CASCADE`, kind, message, versions, settled_at, created_at)
-- [ ] Signed in only, 2,000 characters, 10 a day per account; the text is in no log
-- [ ] One e-mail a day at most to the admins: how many, never the text
+- [x] Signed in only, 2,000 characters, 10 a day per account; the text is in no log
+- [x] One e-mail a day at most to the admins, at the first feedback of the day, never its text
 - [ ] The sheet, from the side bar and the menu bar; dictating into it works. With one's own keys and no account: a mail is prepared
-- [ ] Purge after 12 months, in the nightly job
-- [ ] `docs/privacy-notice.md` says what is sent and how long it stays
+- [x] Purge after 12 months, in the nightly job
+- [x] `docs/privacy-notice.md` says what is sent and how long it stays
 States: sending → the button waits; offline or refused → the text stays, « Réessayer »; sent → « Merci, c'est noté. »
 Verification: `cargo test` (limits, not signed in, deletion, nothing in logs); from the app, one feedback is in the table and one
 e-mail arrives; a second one the same day sends no second e-mail.

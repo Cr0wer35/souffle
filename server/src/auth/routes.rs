@@ -139,9 +139,10 @@ async fn open_session(
     Ok(Json(SessionResponse { session, account }))
 }
 
-fn bounded<'a>(value: &'a str, field: &str, max_chars: usize) -> Result<&'a str, AuthError> {
+/// Trimmed, not empty and not too long. Postgres keeps no NUL in a text.
+pub fn bounded<'a>(value: &'a str, field: &str, max_chars: usize) -> Result<&'a str, AuthError> {
     let value = value.trim();
-    if value.is_empty() || value.chars().count() > max_chars {
+    if value.is_empty() || value.contains('\0') || value.chars().count() > max_chars {
         return Err(AuthError::InvalidRequest(format!(
             "{field} must be 1 to {max_chars} characters"
         )));

@@ -13,15 +13,16 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: daily allowances), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `today.rs` (today's usage, Europe/Paris day), `summary.rs` (what `/v1/me` shows) |
+| `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
-| `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone |
+| `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
 | `src/rate_limit.rs` | The in-memory limiter behind every « so many per minute, hour or day » |
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
 | `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → usage → db`, `relay` and `auth → alert → email` through the trait. Nothing points back
+Dependencies go `http → relay → auth → usage → db`, `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)
@@ -69,6 +70,7 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   the nightly purge, so that coming back brings nothing new.
 - An account is extended, freed or blocked by `deploy/support.sh` alone, with a reason kept in `admin_actions`: no HTTP
   route writes to someone else's account.
+- What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
   otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.

@@ -6,6 +6,7 @@ mod admin;
 mod auth;
 mod budget;
 mod deletion;
+mod feedback;
 mod logs;
 mod messages;
 mod quota;
@@ -36,6 +37,7 @@ use crate::auth::AuthState;
 use crate::auth::limits::{SignInCaps, SignInLimits};
 use crate::auth::trial_history::HistoryKey;
 use crate::email::{Email, MailError, Mailer};
+use crate::feedback::FeedbackState;
 use crate::rate_limit::RateLimiter;
 use crate::relay::RelayState;
 use crate::relay::anthropic::{Anthropic, Patience};
@@ -136,6 +138,10 @@ impl Api {
             admins: Arc::new(admins),
             eur_per_usd: 0.5,
         };
+        let feedback = FeedbackState {
+            pool: pool.clone(),
+            alerts: alerts.clone(),
+        };
         let auth = AuthState {
             pool,
             mailer: mailer.clone(),
@@ -146,8 +152,8 @@ impl Api {
             allowances,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
-        let router =
-            router(auth, relay, admin, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
+        let router = router(auth, relay, feedback, admin, AppVersion::parse(VERSION).unwrap(), false)
+            .layer(MockConnectInfo(peer));
         Self {
             router,
             mailer,

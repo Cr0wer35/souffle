@@ -96,6 +96,13 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     api.call(Method::POST, "/v1/transcription/token", Some(&session), Some(token))
         .await;
 
+    let feedback =
+        json!({ "kind": "bug", "message": "Le docteur Lemoine", "app_version": "0.2.0", "os_version": "27.0" });
+    let answer = api
+        .call(Method::POST, "/v1/feedback", Some(&session), Some(feedback))
+        .await;
+    assert_eq!(answer.status, StatusCode::CREATED);
+
     let logs = captured.text();
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
         .fetch_one(&pool)

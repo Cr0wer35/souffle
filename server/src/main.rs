@@ -6,6 +6,7 @@ mod auth;
 mod config;
 mod db;
 mod email;
+mod feedback;
 mod http;
 mod rate_limit;
 mod relay;
@@ -23,6 +24,7 @@ use config::{Config, MailerConfig};
 use email::Mailer;
 use email::brevo::BrevoMailer;
 use email::console::ConsoleMailer;
+use feedback::FeedbackState;
 use http::version::AppVersion;
 use rate_limit::RateLimiter;
 use relay::RelayState;
@@ -52,6 +54,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         admins: Arc::new(admins),
         eur_per_usd: config.eur_per_usd,
     };
+    let feedback = FeedbackState {
+        pool: pool.clone(),
+        alerts: alerts.clone(),
+    };
     tokio::spawn(forget_daily(pool.clone()));
     let allowances = Arc::new(config.allowances);
     let text_calls = Arc::new(InFlight::default());
@@ -80,7 +86,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         history_key: config.history_key,
         allowances,
     };
-    let app = http::router(auth, relay, admin, minimum_version, config.trust_forwarded_for);
+    let app = http::router(
+        auth,
+        relay,
+        feedback,
+        admin,
+        minimum_version,
+        config.trust_forwarded_for,
+    );
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(address = %config.bind_addr, "listening");
@@ -126,6 +139,10 @@ async fn forget_daily(pool: sqlx::PgPool) {
         match usage::record::forget_deleted_accounts(&pool).await {
             Ok(forgotten) => tracing::info!(forgotten, "calls of deleted accounts made anonymous"),
             Err(error) => tracing::error!(error = %error, "calls of deleted accounts still carry an id"),
+        }
+        match feedback::record::forget_old(&pool).await {
+            Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),
+            Err(error) => tracing::error!(error = %error, "old feedback not deleted"),
         }
     }
 }

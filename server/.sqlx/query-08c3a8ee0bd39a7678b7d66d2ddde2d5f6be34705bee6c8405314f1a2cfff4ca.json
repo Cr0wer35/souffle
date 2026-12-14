@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM feedback WHERE created_at < now() - make_interval(months => $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "08c3a8ee0bd39a7678b7d66d2ddde2d5f6be34705bee6c8405314f1a2cfff4ca"
+}
