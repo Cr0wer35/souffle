@@ -86,7 +86,7 @@ final class DictationKeyMonitor {
         case .keyDown:
             // Le Cmd+V envoyé par Souffle pour coller n'est pas une frappe de l'utilisateur.
             if event.cgEvent?.getIntegerValueField(.eventSourceUserData) == SyntheticEvent.marker { return }
-            // Touche utilisée comme modificateur (fn+Suppr, ⌘ droite+Tab) ou frappe juste après un tap.
+            // Touche utilisée comme modificateur (fn+Suppr, ⌘ droite+Tab), touche effleurée, ou frappe après un tap.
             emit(machine.otherKeyPressed(at: event.timestamp))
             watchIfNeeded()
         default:
