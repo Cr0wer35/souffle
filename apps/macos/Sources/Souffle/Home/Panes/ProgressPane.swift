@@ -29,7 +29,7 @@ struct ProgressContent: View {
                 LevelCard(level: progress.level, shown: shown).reveal(shown, order: 1)
                 StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
-            .frame(height: 150)
+            .fixedSize(horizontal: false, vertical: true)
             ActivityCalendarCard(calendar: progress.activity(weeks: 53), goal: progress.goal().target,
                                  hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
                 .reveal(shown, order: 3)
