@@ -1,0 +1,34 @@
+---
+import Rail from "../../components/Rail.astro";
+
+const NAMES = ["Maëlle", "Loïc", "Saint-Brieuc", "Gaëtan", "Mme Kerouédan", "Zélie", "docteur Nguyen", "Anaïs", "Plougastel", "Joël"];
+---
+
+<section class="sec names">
+  <div class="centre">
+    <h2>Il sait écrire Maëlle.</h2>
+    <p>Et le nom de votre médecin, de votre rue, de votre plus gros client. Vous l’ajoutez une fois, c’est fini, vous ne le corrigez plus.</p>
+  </div>
+  <Rail turn={60}>{NAMES.map((name) => <span>{name}</span>)}</Rail>
+</section>
+
+<style>
+  .names { --rail-top: 48px; padding-left: 0; padding-right: 0; }
+  .centre { padding: 0 72px; text-align: center; }
+  h2 { font-size: 150px; }
+  p { margin: 28px auto 0; max-width: 720px; font-size: 22px; line-height: 1.5; }
+  span {
+    margin: 0 9px; padding: 14px 38px 18px; border-radius: 999px; background: var(--pale); white-space: nowrap;
+    font-family: var(--display); font-weight: 700; font-size: 64px; letter-spacing: -0.03em;
+  }
+  span:nth-child(3n + 1) { background: var(--lime-400); }
+  span:nth-child(3n + 2) { background: var(--lime-950); color: var(--lime-200); }
+
+  @media (max-width: 760px) {
+    .names { --rail-top: 30px; }
+    .centre { padding: 0 20px; }
+    h2 { font-size: 54px; }
+    p { font-size: 18px; margin-top: 18px; }
+    span { margin: 0 5px; padding: 9px 22px 12px; font-size: 34px; }
+  }
+</style>

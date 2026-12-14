@@ -1,0 +1,84 @@
+---
+// Four small weights off your mind, each shown rather than told.
+import Music from "../../components/Music.astro";
+
+const LINES = [100, 92, 97, 58]; // percent of the width
+const NAMES = ["Maëlle", "kiné", "Saint-Roch"];
+---
+
+<div class="extras" data-slides>
+  <article>
+    <div class="scene shorter">{LINES.map((width) => <i style={`width:${width}%`} />)}<em>« plus court »</em></div>
+    <b>Trop long ? Dites-le</b>
+    <p>« Plus court », « plus gentil », « en anglais » : votre texte se réécrit devant vous.</p>
+  </article>
+  <article>
+    <div class="scene own">{NAMES.map((name, i) => <span style={`--rank:${i}`}>{name}</span>)}</div>
+    <b>Maëlle garde son tréma</b>
+    <p>Les prénoms et les noms qui comptent pour vous, justes à chaque fois.</p>
+  </article>
+  <article>
+    <div class="scene short"><em>« mon adresse »</em><span>12, rue des Lilas<br />44000 Nantes</span></div>
+    <b>Une adresse de moins à taper</b>
+    <p>Dites « mon adresse », elle s’écrit en entier. Votre signature aussi.</p>
+  </article>
+  <article>
+    <Music bars={13} swing={46} class="scene music" />
+    <b>La musique attend son tour</b>
+    <p>Elle se coupe quand vous parlez et reprend après. Vous ne touchez à rien.</p>
+  </article>
+</div>
+
+<style>
+  .extras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px; margin-top: 72px; }
+  .scene { position: relative; box-sizing: border-box; height: 190px; margin-bottom: 24px; border-radius: 30px; background: #fff; overflow: hidden; }
+  b { font-family: var(--display); font-size: 27px; font-weight: 700; letter-spacing: -0.022em; }
+  p { margin: 8px 0 0; font-size: 18px; line-height: 1.5; text-wrap: pretty; }
+  em { padding: 9px 17px; border-radius: 999px; background: var(--lime-950); color: #fff; font-style: normal; font-weight: 600; font-size: 17px; }
+
+  .shorter { padding: 34px 30px; }
+  .shorter i { display: block; height: 13px; margin-bottom: 11px; border-radius: 7px; background: var(--lime-300); transform-origin: 0 50%; animation: shorter 7s infinite both; }
+  .shorter i:nth-child(n + 3) { --end: 0; }
+  .shorter em { position: absolute; right: 22px; bottom: 20px; animation: order 7s infinite both; }
+  @keyframes shorter {
+    0%, 8% { background: var(--line-idle); transform: none; }
+    14%, 38% { background: var(--lime-300); transform: none; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    48%, 92% { background: var(--ink); transform: scaleX(var(--end, 0.86)); }
+    100% { background: var(--line-idle); transform: none; }
+  }
+  @keyframes order {
+    0%, 16% { opacity: 0; transform: translateY(20px) scale(0.8); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    22%, 88% { opacity: 1; transform: none; }
+    94%, 100% { opacity: 0; }
+  }
+
+  .own { display: flex; flex-wrap: wrap; gap: 10px; align-content: center; padding: 0 26px; }
+  .own span {
+    padding: 9px 18px; border-radius: 999px; background: var(--lime-200); font-family: var(--display); font-weight: 650; font-size: 25px; letter-spacing: -0.02em;
+    animation: pop 7s infinite both; animation-delay: calc(var(--rank) * 0.35s - 6s);
+  }
+  @keyframes pop {
+    0% { opacity: 0; transform: scale(0.4) rotate(-14deg); animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); }
+    7%, 86% { opacity: 1; transform: none; }
+    92%, 100% { opacity: 0; transform: scale(0.9); }
+  }
+
+  .short { padding: 30px; }
+  .short span { display: block; margin-top: 20px; font-family: var(--display); font-weight: 650; font-size: 27px; line-height: 1.2; letter-spacing: -0.02em; animation: unroll 7s -3s infinite both; }
+  @keyframes unroll {
+    0%, 12% { clip-path: inset(0 0 100% 0); transform: translateY(-12px); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    24%, 92% { clip-path: inset(0 0 -10% 0); transform: none; opacity: 1; }
+    98%, 100% { clip-path: inset(0 0 -10% 0); opacity: 0; }
+  }
+
+  .extras .music { padding: 0 30px 34px; }
+
+  @media (max-width: 760px) {
+    /* Une rangée à faire glisser du pouce. */
+    .extras { display: flex; gap: 16px; margin: 38px -18px 0; padding: 0 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 18px; scrollbar-width: none; }
+    article { flex: 0 0 272px; scroll-snap-align: start; }
+    .scene { height: 180px; margin-bottom: 18px; }
+    b { font-size: 24px; }
+    p { font-size: 17px; }
+  }
+</style>

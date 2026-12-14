@@ -1,0 +1,23 @@
+---
+import Farewell from "../components/Farewell.astro";
+import Page from "../layouts/Page.astro";
+import Asking from "../sections/meetings/Asking.astro";
+import Evening from "../sections/meetings/Evening.astro";
+import Opening from "../sections/meetings/Opening.astro";
+import Polite from "../sections/meetings/Polite.astro";
+import Report from "../sections/meetings/Report.astro";
+import Scribbles from "../sections/meetings/Scribbles.astro";
+---
+
+<Page
+  title="Le compte rendu de vos réunions, sans robot : Souffle"
+  description="Souffle écoute vos appels sur Mac et écrit le compte rendu : ce qui a été décidé, qui fait quoi, et pour quand. Sans robot parmi les participants."
+>
+  <Opening />
+  <Scribbles />
+  <Report />
+  <Asking />
+  <Polite />
+  <Evening />
+  <Farewell title="Levez les yeux." />
+</Page>

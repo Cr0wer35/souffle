@@ -20,7 +20,7 @@ const heights = Array.from({ length: bars }, (_, i) => 24 + ((i * 37) % swing));
 <style>
   .music { display: flex; align-items: flex-end; gap: 7px; box-sizing: border-box; }
   i { flex: 1; height: var(--height); border-radius: 6px; background: var(--lime-400); transform-origin: 50% 100%; animation: hush 7s infinite both; animation-delay: calc(var(--rank) * -0.02s); }
-  .music .held { position: absolute; right: 24px; top: 22px; animation: hold 7s infinite; }
+  .music .held { position: absolute; right: var(--key-right, 24px); top: var(--key-top, 22px); animation: hold 7s infinite; }
 
   @keyframes hush {
     0%, 58%, 74%, 90% { transform: none; }

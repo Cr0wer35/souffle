@@ -1,0 +1,28 @@
+---
+import { Image } from "astro:assets";
+import report from "../../assets/screens/meeting-report.png";
+import Said from "../../components/Said.astro";
+---
+
+<section class="sec panel">
+  <Said
+    title="Qui fait quoi, et pour quand."
+    text="Quand vous raccrochez, c’est prêt. Vous copiez, vous envoyez, et plus personne ne dit « ah, je croyais que c’était toi »."
+  />
+  <Image
+    src={report}
+    class="screen"
+    widths={[1264, 2528]}
+    sizes="(max-width: 760px) 672px, 1264px"
+    alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."
+  />
+</section>
+
+<style>
+  section { background: var(--pale); }
+  section .screen { width: 100%; height: auto; border-radius: 28px; box-shadow: 0 50px 100px -36px rgb(var(--shade) / 0.5); }
+
+  @media (max-width: 760px) {
+    section .screen { height: 420px; object-fit: cover; object-position: 35% 0; border-radius: 22px; }
+  }
+</style>

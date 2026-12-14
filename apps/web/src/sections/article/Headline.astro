@@ -1,0 +1,19 @@
+---
+// The same headline without and with its accent: not the same news.
+---
+
+<div class="headline"><span>UN POLICIER TUE</span><span>UN POLICIER TU<b>É</b></span></div>
+
+<style>
+  .headline { display: grid; gap: 14px; margin: 36px 0 0; font-family: var(--display); font-weight: 800; font-size: 88px; line-height: 1.1; letter-spacing: -0.035em; }
+  b { display: inline-block; padding: 0 0.08em; border-radius: 0.16em; background: var(--lime-400); font-weight: 800; animation: hint 4s infinite; }
+  @keyframes hint {
+    0%, 60%, 100% { transform: none; }
+    70% { transform: translateY(-12px) rotate(6deg); }
+    82% { transform: none; }
+  }
+
+  @media (max-width: 760px) {
+    .headline { font-size: 43px; gap: 8px; margin-top: 24px; }
+  }
+</style>

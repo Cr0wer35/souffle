@@ -1,0 +1,65 @@
+---
+// Yes, no, or never again: one scene per answer.
+import Key from "../../components/Key.astro";
+import Said from "../../components/Said.astro";
+---
+
+<section class="sec">
+  <Said title="Vous avez le dernier mot." text="Il propose, vous disposez. Rien ne change dans votre texte sans que vous l’ayez voulu." />
+  <div class="choices">
+    <article>
+      <div><Key class="yes">⇥ Tab</Key></div>
+      <h3>Oui</h3>
+      <p>Une touche, c’est corrigé. Vos mains n’ont pas bougé du clavier.</p>
+    </article>
+    <article>
+      <div><span class="no"><i></i><i></i><i></i></span></div>
+      <h3>Non merci</h3>
+      <p>Continuez à taper. La proposition s’efface toute seule, sans un mot.</p>
+    </article>
+    <article>
+      <div><span class="never">Titou</span></div>
+      <h3>Plus jamais celui-là</h3>
+      <p>Un surnom, un mot à vous ? Dites-le-lui une fois, il n’y touchera plus.</p>
+    </article>
+  </div>
+</section>
+
+<style>
+  .choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  article > div { display: grid; place-items: center; height: 230px; margin-bottom: 30px; border-radius: 40px; background: var(--surface); }
+  h3 { margin: 0 0 12px; font-size: 42px; white-space: nowrap; }
+  p { margin: 0; font-size: 20px; line-height: 1.5; text-wrap: pretty; }
+
+  article .yes { width: 168px; height: 80px; border-radius: 22px; font-size: 27px; box-shadow: 0 7px 0 var(--lime-600); animation: say-yes 4s infinite; }
+  @keyframes say-yes {
+    0%, 10%, 54%, 100% { transform: none; box-shadow: 0 4px 0 var(--lime-600); }
+    14%, 50% { transform: translateY(4px); box-shadow: 0 0 0 var(--lime-600); }
+  }
+
+  .no { display: flex; gap: 12px; }
+  .no i { width: 62px; height: 62px; border-radius: 17px; background: #fff; box-shadow: 0 5px 0 var(--key-edge); animation: keep-typing 1s infinite; }
+  .no i:nth-child(2) { animation-delay: -0.65s; }
+  .no i:nth-child(3) { animation-delay: -0.3s; }
+  @keyframes keep-typing {
+    0%, 78%, 100% { transform: none; background: #fff; }
+    86% { transform: translateY(2px); background: var(--key-edge); }
+  }
+
+  .never {
+    font-family: var(--display); font-weight: 750; font-size: 62px; letter-spacing: -0.03em;
+    text-decoration: underline wavy var(--wrong-line) 4px; text-underline-offset: 11px; animation: never 5s infinite both;
+  }
+  @keyframes never {
+    0%, 40% { text-decoration-color: var(--wrong-line); }
+    50%, 94% { text-decoration-color: transparent; }
+    100% { text-decoration-color: var(--wrong-line); }
+  }
+
+  @media (max-width: 760px) {
+    .choices { grid-template-columns: 1fr; gap: 38px; }
+    article > div { height: 170px; margin-bottom: 18px; border-radius: 32px; }
+    h3 { font-size: 33px; margin-bottom: 6px; }
+    p { font-size: 18px; }
+  }
+</style>

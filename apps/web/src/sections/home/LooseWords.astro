@@ -1,0 +1,96 @@
+---
+// The words fly to the mouth; the message comes out of it.
+import AppIcon from "../../components/AppIcon.astro";
+import { APPS } from "../../components/apps";
+import type { Phrase } from "./phrases";
+
+interface Props {
+  phrases: Phrase[];
+  mouth: { x: number; y: number };
+  icon: number;
+}
+
+const { phrases, mouth, icon } = Astro.props;
+const BEAT = 4; // seconds: one phrase in, one message out
+const TURN = BEAT * phrases.length; // taken off every delay: the page opens in the middle of the loop, never empty
+
+const words = phrases.flatMap(({ words }, beat) =>
+  words.map(([text, x, y, tilt, size, fate = "said"], i) => {
+    const toMouth = { x: Math.round(mouth.x - x - size * text.length * 0.25), y: Math.round(mouth.y - y - size * 0.6) };
+    const place = `left:${x}px;top:${y}px;font-size:${size}px;--tilt:${tilt}deg;--x:${toMouth.x}px;--y:${toMouth.y}px`;
+    return { text, fate, beat, style: `${place};animation-delay:${(beat * BEAT + i * 0.05 - TURN).toFixed(2)}s` };
+  }),
+);
+const cards = phrases.map(({ card: { app, lines, x, y, tilt } }, beat) => {
+  const place = `left:${x}px;top:${y}px;--tilt:${tilt}deg;--x:${mouth.x - x - 2 * icon}px;--y:${mouth.y - y - icon}px`;
+  return { app, lines, style: `${place};animation-delay:${beat * BEAT - TURN}s` };
+});
+---
+
+{words.map(({ text, fate, beat, style }) => <span class:list={["word", fate, { later: beat > 0 }]} style={style}>{text}</span>)}
+{
+  cards.map(({ app, lines, style }) => (
+    <div class="card" style={style}>
+      <AppIcon app={app} size={icon} class="icon" />
+      <div><b>{APPS[app].name}</b><p>{lines.map((line, i) => <>{i > 0 && <br />}{line}</>)}</p></div>
+    </div>
+  ))
+}
+
+<style>
+  .word {
+    position: absolute; white-space: nowrap; font-family: var(--display); letter-spacing: -0.02em; line-height: 1.2;
+    transform: rotate(var(--tilt));
+  }
+  .said { font-weight: 650; color: var(--lime-950); animation: said 12s infinite both; }
+  .lost { font-weight: 500; color: var(--lost-word); animation: lost 12s infinite both; }
+  @keyframes said {
+    0% { opacity: 0; transform: translate(-40px, 20px) rotate(var(--tilt)) scale(0.7); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    5% { opacity: 1; transform: rotate(var(--tilt)); }
+    11% { opacity: 1; transform: translate(8px, -5px) rotate(calc(var(--tilt) * 0.4)); animation-timing-function: cubic-bezier(0.7, 0, 0.9, 0.5); }
+    17% { opacity: 1; transform: translate(var(--x), var(--y)) rotate(0) scale(0.12); }
+    17.2%, 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.1); }
+  }
+  @keyframes lost {
+    0% { opacity: 0; transform: translate(-40px, 20px) rotate(var(--tilt)) scale(0.7); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    5% { opacity: 1; transform: rotate(var(--tilt)); }
+    11% { opacity: 1; transform: rotate(var(--tilt)); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.6); }
+    20% { opacity: 0; transform: translate(-14px, 240px) rotate(calc(var(--tilt) * 5)); }
+    100% { opacity: 0; transform: translate(-14px, 240px); }
+  }
+
+  .card {
+    position: absolute; display: flex; gap: 18px; align-items: flex-start; padding: 20px 30px 22px 20px; border-radius: 26px; background: #fff;
+    box-shadow: 0 26px 60px -18px rgb(var(--shade) / 0.32), 0 2px 5px rgb(var(--shade) / 0.08); transform: rotate(var(--tilt)); animation: card 12s infinite both;
+  }
+  .card .icon { flex: none; }
+  b { font-size: 15px; font-weight: 550; color: var(--secondary-text); }
+  p { margin: 0; font-size: 22px; line-height: 1.4; letter-spacing: -0.01em; white-space: nowrap; }
+  @keyframes card {
+    0%, 20.5% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.06) rotate(-30deg); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    21% { opacity: 1; }
+    29%, 94% { opacity: 1; transform: rotate(var(--tilt)); animation-timing-function: ease-in; }
+    99%, 100% { opacity: 0; transform: translate(60px, -10px) rotate(var(--tilt)); }
+  }
+
+  @media (max-width: 760px) {
+    /* Les trois messages ont la même place : chacun s'en va avant le suivant. */
+    .card { z-index: 1; gap: 13px; padding: 14px 20px 16px 14px; border-radius: 22px; animation-name: card-phone; }
+    b { font-size: 13px; }
+    p { font-size: 18px; }
+  }
+  @keyframes card-phone {
+    0%, 20.5% { opacity: 0; transform: translate(var(--x), var(--y)) scale(0.06) rotate(-30deg); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    21% { opacity: 1; }
+    29%, 49% { opacity: 1; transform: rotate(var(--tilt)); animation-timing-function: ease-in; }
+    53%, 100% { opacity: 0; transform: translateY(40px) rotate(var(--tilt)); }
+  }
+
+  /* La première phrase, entendue ; les messages, écrits. */
+  @media (prefers-reduced-motion: reduce) {
+    .lost, .later { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) and (max-width: 760px) {
+    .card ~ .card { display: none; }
+  }
+</style>

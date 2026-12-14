@@ -1,0 +1,37 @@
+---
+// An hour on a clock face: the lime fills what is won back. `share`: how much of the hour.
+interface Props {
+  share: number;
+  rank: number;
+}
+
+const { share, rank } = Astro.props;
+const MARKS = Array.from({ length: 12 }, (_, i) => i * 30);
+---
+
+<svg viewBox="0 0 100 100" style={`--rank:${rank};--share:${share}`} aria-hidden="true">
+  <circle class="face" cx="50" cy="50" r="50"></circle>
+  <circle class="won" cx="50" cy="50" r="24" pathLength="1" stroke-dasharray={`${share} 1`} transform="rotate(-90 50 50)"></circle>
+  <g class="marks">{MARKS.map((angle) => <path d="M50 9v7" transform={`rotate(${angle} 50 50)`} />)}</g>
+  <g class="hand"><path d="M50 50V22"></path></g>
+  <circle class="axis" cx="50" cy="50" r="5"></circle>
+</svg>
+
+<style>
+  svg { display: block; width: 100%; }
+  .face { fill: var(--dial); }
+  .axis { fill: var(--lime-950); }
+  path { stroke: var(--lime-950); stroke-width: 6; stroke-linecap: round; }
+  .marks path { stroke-width: 3; }
+  .won { fill: none; stroke: var(--lime-400); stroke-width: 48; animation: won 9s infinite both; animation-delay: calc(var(--rank) * 0.8s - 2s); }
+  @keyframes won {
+    0%, 3% { stroke-dashoffset: var(--share); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+    16%, 92% { stroke-dashoffset: 0; opacity: 1; }
+    97%, 100% { stroke-dashoffset: 0; opacity: 0; }
+  }
+  .hand { transform-origin: 50px 50px; transform: rotate(calc(var(--share) * 360deg)); animation: hand 9s infinite both; animation-delay: calc(var(--rank) * 0.8s - 2s); }
+  @keyframes hand {
+    0%, 3% { transform: rotate(0); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); }
+    16%, 100% { transform: rotate(calc(var(--share) * 360deg)); }
+  }
+</style>

@@ -1,0 +1,85 @@
+---
+// The cover of an article: a letter or a sign, drawn in type, that moves. The frame sets its height.
+import type { Post } from "./posts";
+
+type Props = Pick<Post, "drawing" | "ground"> & { class?: string };
+
+const { drawing, ground, class: className, ...rest } = Astro.props;
+const WAVE = Array.from({ length: 15 }, (_, i) => `--height:${18 + ((i * 37) % 80)}%;--rank:${i}`);
+---
+
+<div class:list={["cover", ground, className]} aria-hidden="true" {...rest}>
+  {drawing === "accent" && <b class="accent">E<i>´</i></b>}
+  {drawing === "swap" && <><span class="letter bare">a</span><span class="letter">à</span></>}
+  {drawing === "note" && <span class="note">Léo sera<br />absent demain.</span>}
+  {drawing === "lines" && <span class="lines"><i /><i /><i /></span>}
+  {drawing === "wave" && <span class="wave">{WAVE.map((style) => <i style={style} />)}</span>}
+  {drawing === "quotes" && <span class="quotes"><i>«</i><i>»</i></span>}
+  {drawing === "struck" && <span class="struck">comme</span>}
+</div>
+
+<style>
+  .cover {
+    position: relative; display: grid; place-items: center; overflow: hidden; transition: transform 0.45s var(--out);
+    font-family: var(--display); font-weight: 800; letter-spacing: -0.04em; line-height: 1;
+  }
+  .lime { background: var(--lime-400); }
+  .pale { background: var(--pale); }
+  .dark { background: var(--lime-950); color: var(--lime-400); }
+  i { font-style: normal; }
+
+  .accent { position: relative; top: 0.07em; font-size: 500px; }
+  .accent i { position: absolute; left: 0.1em; top: -0.12em; color: #fff; animation: accent-drop 6s infinite both; }
+  @keyframes accent-drop {
+    0%, 10% { transform: translateY(-1.1em) rotate(-30deg); animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.5); }
+    18% { transform: translateY(0.05em) rotate(4deg); animation-timing-function: ease-out; }
+    23% { transform: translateY(-0.07em) rotate(-4deg); animation-timing-function: ease-in; }
+    28%, 90% { transform: none; animation-timing-function: cubic-bezier(0.6, 0, 0.9, 0.4); }
+    100% { transform: translateY(-1.1em) rotate(-30deg); }
+  }
+
+  .letter { grid-area: 1 / 1; margin-top: -0.16em; font-size: 280px; animation: letter-turn 6s -3s infinite both; }
+  .bare { animation-delay: 0s; }
+  @keyframes letter-turn {
+    0% { opacity: 0; transform: translateY(60%) rotate(12deg); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    9%, 46% { opacity: 1; transform: none; animation-timing-function: ease-in; }
+    52%, 100% { opacity: 0; transform: translateY(-50%) rotate(-10deg); }
+  }
+
+  .note { padding: 30px 38px 34px; border-radius: 26px; background: #fff; font-size: 40px; line-height: 1.12; rotate: -4deg; box-shadow: 0 26px 50px -22px rgb(var(--shade) / 0.45); }
+
+  .lines { display: grid; gap: 20px; width: 62%; }
+  .lines i { height: 30px; border-radius: 15px; background: var(--lime-400); transform-origin: 0 50%; animation: line-grow 6s infinite both; }
+  .lines i:nth-child(2) { width: 78%; background: var(--lime-200); animation-delay: 0.25s; }
+  .lines i:nth-child(3) { width: 46%; animation-delay: 0.5s; }
+  @keyframes line-grow {
+    0% { transform: scaleX(0); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    14%, 88% { transform: none; opacity: 1; }
+    96%, 100% { transform: none; opacity: 0; }
+  }
+
+  .wave { display: flex; align-items: center; gap: 11px; height: 190px; }
+  .wave i { width: 14px; height: var(--height); border-radius: 7px; background: var(--lime-400); animation: wave-voice 0.9s ease-in-out infinite alternate; animation-delay: calc(var(--rank) * -0.23s); }
+  @keyframes wave-voice { to { transform: scaleY(0.25); } }
+
+  .quotes { display: flex; gap: 70px; margin-top: -0.2em; font-size: 230px; }
+  .quotes i { --away: -34px; animation: quote-open 5s ease-in-out infinite; }
+  .quotes i + i { --away: 34px; }
+  @keyframes quote-open { 50% { transform: translateX(var(--away)); } }
+
+  .struck { font-size: 108px; text-decoration: line-through; text-decoration-thickness: 14px; text-decoration-color: var(--lime-400); }
+
+  @media (max-width: 760px) {
+    .accent { font-size: 250px; }
+    .note { padding: 22px 28px 26px; font-size: 33px; }
+    .struck { font-size: 88px; text-decoration-thickness: 11px; }
+    .wave { gap: 8px; }
+    .wave i { width: 12px; }
+    .quotes { gap: 44px; font-size: 190px; }
+  }
+
+  /* La bonne lettre reste. */
+  @media (prefers-reduced-motion: reduce) {
+    .bare { display: none; }
+  }
+</style>

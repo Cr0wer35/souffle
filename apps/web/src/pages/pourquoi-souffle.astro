@@ -1,0 +1,17 @@
+---
+import Farewell from "../components/Farewell.astro";
+import Page from "../layouts/Page.astro";
+import Letter from "../sections/why/Letter.astro";
+import Meanings from "../sections/why/Meanings.astro";
+import Vows from "../sections/why/Vows.astro";
+---
+
+<Page
+  title="Pourquoi Souffle ?"
+  description="Je suis dyslexique et j’écris toute la journée. J’ai construit Souffle pour dire ce que je pense sans me battre avec le clavier."
+>
+  <Letter />
+  <Meanings />
+  <Vows />
+  <Farewell title="À vous de souffler." />
+</Page>

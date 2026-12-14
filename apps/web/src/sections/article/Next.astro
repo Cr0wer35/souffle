@@ -1,0 +1,21 @@
+---
+import PostCard from "../../components/PostCard.astro";
+import { A_OR_A, QUOTES } from "../../components/posts";
+---
+
+<section class="sec">
+  <h2>À lire ensuite</h2>
+  <div><PostCard post={QUOTES} /><PostCard post={A_OR_A} /></div>
+</section>
+
+<style>
+  section { padding: 130px 48px 0; }
+  h2 { margin: 0 0 44px; font-size: 68px; }
+  div { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+
+  @media (max-width: 760px) {
+    section { padding: 84px 12px 0; }
+    h2 { margin: 0 8px 28px; font-size: 44px; }
+    div { grid-template-columns: 1fr; gap: 44px; }
+  }
+</style>

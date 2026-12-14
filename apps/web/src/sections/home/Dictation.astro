@@ -1,0 +1,26 @@
+---
+import Desk from "../../components/Desk.astro";
+import { DICTATION } from "../../components/products";
+import Extras from "./Extras.astro";
+import ProductPanel from "./ProductPanel.astro";
+---
+
+<ProductPanel
+  class="dictation"
+  product={DICTATION}
+  title={["Fini, la page blanche."]}
+  text="Vous savez très bien ce que vous voulez dire. Alors dites-le, avec vos mots, même dans le désordre. Le texte arrive propre, prêt à envoyer."
+  link="Voir la dictée"
+>
+  <div class="demo"><Desk /></div>
+  <Extras />
+</ProductPanel>
+
+<style>
+  .dictation { background: var(--pale); }
+  .demo { margin-top: 64px; }
+
+  @media (max-width: 760px) {
+    .demo { margin-top: 32px; }
+  }
+</style>

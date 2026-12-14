@@ -58,7 +58,7 @@ const unsteady = () => {
     .map(([block, seen]) => `${block.tagName.toLowerCase()}.${block.className} ${Math.min(...seen)}-${Math.max(...seen)}`);
 };
 
-/** The texts that leave the screen, apart from the ribbons made for it, and whether a finger can pull the page sideways. */
+/** The texts that leave the screen, apart from the ribbons made for it, and whether the page is wider than the screen. */
 const leaving = () => {
   const found = [];
   const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -71,7 +71,7 @@ const leaving = () => {
     if (width > 0 && (right > innerWidth + 1 || left < -1)) found.push(textContent.trim().slice(0, 40));
   }
   scrollTo(50, 0);
-  return scrollX > 0 ? ["the page scrolls sideways", ...found] : found;
+  return scrollX > 0 ? ["the page is wider than the screen", ...found] : found;
 };
 
 // MARK: - Outside

@@ -1,0 +1,36 @@
+---
+// The gesture of the article: caps lock, then the accented letter.
+import Key from "../../components/Key.astro";
+---
+
+<div class="press" role="img" aria-label="La touche verrouillage majuscules, puis la touche é, donnent É">
+  <Key class="lock">⇪</Key><Key class="letter">é</Key><span>É</span>
+</div>
+
+<style>
+  .press { display: flex; justify-content: center; align-items: center; gap: 28px; height: 420px; margin: 52px 0 56px; border-radius: 48px; background: var(--pale); }
+  .press .lock, .press .letter { width: 150px; height: 140px; border-radius: 34px; font-size: 60px; background: #fff; box-shadow: 0 12px 0 var(--key-edge-pale); }
+  .press .lock { animation: press-lock 6s infinite; }
+  .press .letter { animation: press-letter 6s infinite; }
+  span { margin-top: -0.12em; margin-left: 44px; font-family: var(--display); font-weight: 800; font-size: 250px; line-height: 1; animation: press-result 6s infinite both; }
+  @keyframes press-lock {
+    0%, 8% { transform: none; box-shadow: 0 12px 0 var(--key-edge-pale); background: #fff; }
+    12%, 88% { transform: translateY(9px); box-shadow: 0 3px 0 var(--lime-600); background: var(--lime-400); }
+    94%, 100% { transform: none; background: #fff; }
+  }
+  @keyframes press-letter {
+    0%, 22%, 32%, 100% { transform: none; box-shadow: 0 12px 0 var(--key-edge-pale); }
+    26% { transform: translateY(11px); box-shadow: 0 1px 0 var(--key-edge-pale); }
+  }
+  @keyframes press-result {
+    0%, 25% { opacity: 0; transform: scale(0.3) rotate(-20deg); animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); }
+    33%, 88% { opacity: 1; transform: none; }
+    94%, 100% { opacity: 0; transform: scale(0.9); }
+  }
+
+  @media (max-width: 760px) {
+    .press { height: 220px; gap: 13px; margin: 32px 0 34px; border-radius: 32px; }
+    .press .lock, .press .letter { width: 78px; min-width: 0; height: 74px; border-radius: 20px; font-size: 32px; }
+    span { font-size: 128px; margin-left: 14px; }
+  }
+</style>

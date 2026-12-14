@@ -1,0 +1,27 @@
+---
+const VOWS = [
+  { vow: "Qu’il ne fasse jamais de fautes.", text: "C’est ma mission. Il en reste encore, alors je l’améliore sans arrêt." },
+  { vow: "Qu’il pense en français.", text: "Notre grammaire, nos accents, nos pièges. Je veux en faire l’outil le plus complet pour notre langue." },
+  { vow: "Qu’il soit ouvert à tous.", text: "Le code est public. Si vous voulez l’utiliser ou l’améliorer de votre côté, vous pouvez." },
+];
+---
+
+<section class="sec">
+  <h2>Ce que je me suis promis</h2>
+  <ul>{VOWS.map(({ vow, text }) => <li><h3>{vow}</h3><p>{text}</p></li>)}</ul>
+</section>
+
+<style>
+  h2 { margin-bottom: 56px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 1.2fr 1fr; gap: 56px; align-items: baseline; padding: 38px 0; border-top: 1.5px solid var(--border); }
+  h3 { font-size: 52px; }
+  p { margin: 0; font-size: 23px; line-height: 1.5; }
+
+  @media (max-width: 760px) {
+    h2 { margin-bottom: 30px; }
+    li { grid-template-columns: 1fr; gap: 8px; padding: 24px 0; }
+    h3 { font-size: 34px; }
+    p { font-size: 18px; }
+  }
+</style>

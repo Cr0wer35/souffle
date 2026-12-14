@@ -1,0 +1,56 @@
+---
+import Key from "../../components/Key.astro";
+import Music from "../../components/Music.astro";
+---
+
+<section class="sec">
+  <article>
+    <div class="twice"><Key class="fn">fn</Key><span></span><span class="second"></span></div>
+    <h3>Les mains dans la farine ?</h3>
+    <p>Deux appuis, et il vous écoute sans que vous teniez la touche. Un autre appui, et c’est écrit.</p>
+  </article>
+  <article>
+    <div class="song"><Music bars={26} swing={60} class="music" /></div>
+    <h3>La musique attend son tour.</h3>
+    <p>Elle se coupe quand vous parlez et reprend quand vous avez fini. Vous ne touchez à rien.</p>
+  </article>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  article { padding: 48px 48px 52px; border-radius: 44px; background: var(--pale); }
+  h3 { margin: 40px 0 14px; font-size: 50px; }
+  p { margin: 0; max-width: 500px; font-size: 21px; line-height: 1.5; }
+  article .fn, .song :global(.key) { width: 96px; height: 88px; border-radius: 24px; font-size: 30px; box-shadow: 0 8px 0 var(--lime-600); }
+
+  .song, .twice { position: relative; height: 230px; }
+  .song { --key-right: 0; --key-top: 80px; }
+  .song .music { height: 100%; padding: 0 130px 0 0; }
+
+  .twice { display: grid; place-items: center; }
+  .twice > * { grid-area: 1 / 1; }
+  .twice .fn { z-index: 1; animation: twice 5s infinite; }
+  .twice span { box-sizing: content-box; width: 96px; height: 88px; border-radius: 24px; border: 3px solid var(--lime-400); opacity: 0; animation: ring 5s infinite both; }
+  .twice .second { animation-delay: 0.42s; }
+  @keyframes twice {
+    0%, 6%, 10%, 14.4%, 19%, 100% { transform: none; box-shadow: 0 8px 0 var(--lime-600); }
+    8%, 16.6% { transform: translateY(7px); box-shadow: 0 1px 0 var(--lime-600); }
+  }
+  @keyframes ring {
+    0%, 8% { opacity: 0; transform: none; }
+    9% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    40% { opacity: 0; transform: scale(2.7, 2.3); }
+    100% { opacity: 0; transform: scale(2.7, 2.3); }
+  }
+
+  @media (max-width: 760px) {
+    section { grid-template-columns: 1fr; gap: 12px; }
+    article { padding: 26px 24px 34px; border-radius: 32px; }
+    .song, .twice { height: 180px; }
+    .song { --key-top: 50px; }
+    .song .music { padding-right: 104px; gap: 3px; }
+    h3 { font-size: 35px; margin: 26px 0 8px; }
+    p { font-size: 18px; }
+    article .fn, .song :global(.key) { width: 80px; height: 74px; }
+  }
+</style>

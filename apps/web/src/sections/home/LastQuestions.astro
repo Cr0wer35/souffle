@@ -1,0 +1,34 @@
+---
+import Questions from "../../components/Questions.astro";
+
+const QUESTIONS = [
+  {
+    question: "Il faut parler comme un robot ?",
+    answer: "Surtout pas. Parlez comme à quelqu’un : hésitez, reprenez-vous, changez d’avis. Les virgules et les « euh », c’est son affaire.",
+  },
+  {
+    question: "Ça marche dans quelles apps ?",
+    answer: "Là où vous pouvez taper : vos mails, vos messages, vos documents, votre navigateur. Rien à brancher, le texte arrive à votre curseur.",
+  },
+  {
+    question: "Et si je parle anglais dans une phrase ?",
+    answer: "Dites « meeting », « deadline » ou « brief », il suit. Vous pouvez aussi dicter en anglais, ou lui demander de traduire.",
+  },
+  { question: "Il me faut Internet ?", answer: "Oui. Votre voix est transcrite en ligne, c’est ce qui rend Souffle rapide et précis." },
+  { question: "Et si je ne paie pas ?", answer: "Vous gardez environ 1 000 mots et 30 minutes de réunion par semaine, gratuitement." },
+  {
+    question: "Quel Mac faut-il ? Et Windows ?",
+    answer: "Un Mac avec macOS 14 ou plus récent. Pour Windows, laissez-nous votre adresse : on vous écrit le jour où c’est prêt.",
+  },
+];
+---
+
+<Questions class="last" title="Vous vous demandez sûrement" questions={QUESTIONS} />
+
+<style>
+  .last { padding: 0 72px 150px; }
+
+  @media (max-width: 760px) {
+    .last { padding: 0 20px 84px; }
+  }
+</style>

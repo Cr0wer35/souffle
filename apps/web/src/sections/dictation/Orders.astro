@@ -1,0 +1,49 @@
+---
+// The same text, rewritten on request.
+import Said from "../../components/Said.astro";
+
+const ORDERS = [
+  { order: "plus court", text: "Je ne pourrai pas venir samedi, la voiture est au garage." },
+  { order: "plus gentil", text: "Quel dommage, je ne pourrai pas venir samedi : la voiture est au garage. On se rattrape très vite ?" },
+  { order: "en anglais", text: "I can’t make it on Saturday, the car is in the garage." },
+];
+---
+
+<section class="sec panel">
+  <Said title="Trop long ? Trop sec ? Dites-le." text="Plus besoin de tourner la phrase dix fois. Sélectionnez votre texte, demandez, il se réécrit sous vos yeux." />
+  <div class="rewrite">
+    <p class="first">Alors je ne pourrai pas venir samedi parce que la voiture est au garage jusqu’à lundi et que du coup je n’ai aucun moyen de venir.</p>
+    <div class="results">{ORDERS.map(({ order, text }, i) => <div class="order" style={`--rank:${i}`}><em>« {order} »</em><p>{text}</p></div>)}</div>
+  </div>
+</section>
+
+<style>
+  section { --said-text: var(--on-green); background: var(--lime-950); color: #fff; }
+  .rewrite { display: grid; grid-template-columns: 1fr 1.5fr; gap: 24px; }
+  .rewrite > * { box-sizing: border-box; height: 390px; border-radius: 36px; }
+  .first { margin: 0; padding: 44px; background: rgb(255 255 255 / 0.09); color: var(--on-green); font-size: 25px; line-height: 1.5; letter-spacing: -0.014em; }
+  .results { position: relative; background: #fff; color: var(--ink); overflow: hidden; }
+  .order { position: absolute; inset: 0; padding: 44px 48px; animation: order-turn 12s infinite both; animation-delay: calc(var(--rank) * 4s - 12s); }
+  em { display: inline-block; padding: 11px 22px; border-radius: 999px; background: var(--lime-400); color: var(--lime-950); font-style: normal; font-weight: 650; font-size: 21px; }
+  .order p { margin: 34px 0 0; font-family: var(--display); font-weight: 650; font-size: 43px; line-height: 1.2; letter-spacing: -0.028em; text-wrap: balance; }
+  @keyframes order-turn {
+    0% { opacity: 0; clip-path: inset(0 100% 0 0); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    0.5% { opacity: 1; }
+    9%, 31% { opacity: 1; clip-path: inset(0 0 0 0); }
+    33.4%, 100% { opacity: 0; clip-path: inset(0 0 0 0); }
+  }
+
+  @media (max-width: 760px) {
+    .rewrite { grid-template-columns: 1fr; gap: 12px; }
+    .rewrite > * { height: auto; border-radius: 28px; }
+    .first { padding: 24px; font-size: 19px; }
+    .rewrite .results { height: 270px; }
+    .order { padding: 24px; }
+    em { font-size: 18px; padding: 9px 18px; }
+    .order p { font-size: 27px; margin-top: 20px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .order ~ .order { display: none; }
+  }
+</style>

@@ -1,0 +1,36 @@
+---
+import MoreLink from "../../components/MoreLink.astro";
+import { DICTATION } from "../../components/products";
+import Headline from "./Headline.astro";
+import Press from "./Press.astro";
+import Signs from "./Signs.astro";
+---
+
+<article>
+  <p class="answer">Verrouillez les majuscules avec la touche ⇪, puis tapez votre lettre accentuée comme d’habitude. <b>⇪ puis é donne É.</b></p>
+  <Press />
+  <p>La touche Majuscule ⇧ ne suffit pas : sur un clavier français, ⇧ et é donnent un 2. C’est pour ça que tant de gens abandonnent et écrivent « Ecole » ou « A bientôt ».</p>
+  <h2>Toutes les touches utiles</h2>
+  <Signs />
+  <p>Une lettre manque ? Gardez la touche <b>e</b> enfoncée une seconde : dans beaucoup d’apps, le Mac affiche tous ses accents, il reste à choisir.</p>
+  <h2>Faut-il vraiment les mettre ?</h2>
+  <p>Oui. L’Académie française les recommande, et parfois l’accent change tout :</p>
+  <Headline />
+  <h2>Ou ne plus y penser du tout</h2>
+  <p>Avec Souffle, vous dites « à bientôt à l’école » et il écrit « À bientôt à l’école », accents compris. Vous tapez plutôt au clavier ? La correction en direct les remet pour vous.</p>
+  <p><MoreLink href={DICTATION.href}>Voir la dictée</MoreLink></p>
+</article>
+
+<style>
+  article { max-width: 980px; margin: 64px auto 0; font-size: 22px; line-height: 1.6; }
+  p { max-width: 720px; margin: 0 0 26px; }
+  h2 { margin: 84px 0 26px; font-size: 52px; }
+  .answer { max-width: none; font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.25; letter-spacing: -0.024em; }
+  .answer b { display: inline-block; padding: 0 0.16em; border-radius: 0.2em; background: var(--lime-400); font-weight: 750; }
+
+  @media (max-width: 760px) {
+    article { margin-top: 36px; padding: 0 20px; font-size: 18px; }
+    h2 { margin: 58px 0 16px; font-size: 36px; }
+    .answer { font-size: 27px; }
+  }
+</style>

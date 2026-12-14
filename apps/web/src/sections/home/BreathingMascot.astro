@@ -1,0 +1,62 @@
+---
+// It leans to the words, swells, then blows. One turn lasts one beat of the hero.
+import Body from "../../components/mascot/Body.astro";
+import Eyes from "../../components/mascot/Eyes.astro";
+
+interface Props {
+  height: number;
+}
+
+const { height } = Astro.props;
+---
+
+<svg viewBox="-60 -20 120 180" height={height} aria-hidden="true">
+  <ellipse class="shade" cx="0" cy="154" rx="36" ry="5"></ellipse>
+  <g class="gulp">
+    <Body><ellipse class="cheeks" cx="0" cy="84" rx="31" ry="54"></ellipse></Body>
+    <g class="look"><Eyes /><ellipse class="mouth" cx="0" cy="73" rx="8" ry="9"></ellipse></g>
+  </g>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  .gulp, .cheeks, .shade, .mouth { transform-box: fill-box; transform-origin: 50% 50%; }
+  .shade { fill: var(--lime-950); opacity: 0.14; animation: shade 4s infinite; }
+  @keyframes shade {
+    0%, 50%, 100% { transform: none; }
+    59% { transform: scaleX(1.18); }
+    66% { transform: scaleX(0.92); }
+  }
+  .gulp { transform-origin: 50% 100%; animation: gulp 4s infinite; }
+  @keyframes gulp {
+    0% { transform: none; animation-timing-function: ease-in-out; }
+    24% { transform: rotate(-9deg) scale(0.95, 1.05); animation-timing-function: ease-in-out; }
+    50% { transform: rotate(-12deg) scale(0.96, 1.05); animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+    59% { transform: rotate(-3deg) scale(1.16, 0.9); animation-timing-function: cubic-bezier(0.6, 0, 0.2, 1); }
+    66% { transform: rotate(12deg) scale(0.93, 1.07); animation-timing-function: ease-out; }
+    80% { transform: rotate(7deg) scale(0.98, 1.02); animation-timing-function: ease-in-out; }
+    100% { transform: none; }
+  }
+  .cheeks { fill: var(--lime-400); animation: cheeks 4s cubic-bezier(0.4, 0, 0.2, 1) infinite; }
+  @keyframes cheeks {
+    0%, 49% { transform: none; }
+    59% { transform: scaleX(1.36); }
+    66%, 100% { transform: none; }
+  }
+  .look { animation: look 4s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
+  @keyframes look {
+    0% { transform: none; }
+    10%, 52% { transform: translate(-9px, -1px); }
+    64%, 84% { transform: translate(10px, -2px); }
+    100% { transform: none; }
+  }
+  .mouth { fill: var(--ink); animation: mouth 4s cubic-bezier(0.5, 0, 0.2, 1) infinite; }
+  @keyframes mouth {
+    0% { transform: scale(0.8, 0.45); }
+    14% { transform: scale(0.9, 0.8); }
+    34%, 51% { transform: scale(1.4, 1.45); }
+    56%, 60% { transform: scale(0.45, 0.14); }
+    65%, 74% { transform: scale(0.8, 0.95); }
+    88%, 100% { transform: scale(0.8, 0.45); }
+  }
+</style>

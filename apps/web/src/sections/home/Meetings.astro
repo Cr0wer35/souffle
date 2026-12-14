@@ -1,0 +1,82 @@
+---
+import { Image } from "astro:assets";
+import report from "../../assets/screens/meeting-report.png";
+import { MEETINGS } from "../../components/products";
+import Points from "./Points.astro";
+import ProductPanel from "./ProductPanel.astro";
+
+const TALK = [
+  { who: "Claire", said: "Et si on décalait d’une semaine ?" },
+  { who: "Vous", said: "D’accord pour le 22.", mine: true },
+  { who: "Karim", said: "J’écris aux testeurs demain." },
+];
+const POINTS = [
+  { title: "Plus de « on avait dit quoi ? »", text: "Posez la question. Il a suivi, il vous répond." },
+  { title: "Trois mots suffisent", text: "Griffonnez l’essentiel. Le compte rendu complète le reste." },
+  { title: "Votre soirée reste libre", text: "Rien à remettre au propre après le dernier appel." },
+  { title: "Personne en plus dans l’appel", text: "Pas de robot parmi les participants. Juste vous." },
+];
+---
+
+<ProductPanel
+  class="meetings"
+  product={MEETINGS}
+  title={["Écoutez vraiment.", "Les notes s’écrivent."]}
+  text="Regardez les gens, pas votre clavier. Quand vous raccrochez, tout est là : ce qui a été décidé, qui fait quoi, et pour quand."
+  link="Voir les réunions"
+>
+  <div class="stage">
+    <Image
+      src={report}
+      class="screen"
+      widths={[1180, 2360]}
+      sizes="(max-width: 760px) 544px, 1180px"
+      alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."
+    />
+    <div class="call">{TALK.map(({ who, said, mine }, i) => <div class:list={["talk", { mine }]} style={`--rank:${i}`}><b>{who}</b>{said}</div>)}</div>
+    <div class="ask">
+      <p class="question">Qui prépare l’annonce ?</p>
+      <p class="answer">Claire, pour jeudi. C’est dit à la cinquième minute.</p>
+    </div>
+  </div>
+  <Points points={POINTS} />
+</ProductPanel>
+
+<style>
+  .meetings { background: var(--lime-200); --tile: #fff; }
+  .stage { position: relative; height: 737px; margin: 72px 0 0; }
+  .stage .screen { position: absolute; right: 0; top: 0; width: 1180px; height: auto; border-radius: 28px; box-shadow: 0 50px 100px -36px rgb(var(--shade) / 0.5); }
+
+  .call { position: absolute; left: -28px; top: 150px; width: 350px; display: flex; flex-direction: column; gap: 14px; }
+  .talk {
+    align-self: flex-start; box-sizing: border-box; max-width: 330px; padding: 18px 24px; border-radius: 28px 28px 28px 8px; background: #fff; font-size: 21px; line-height: 1.35;
+    box-shadow: 0 20px 44px -16px rgb(var(--shade) / 0.4); transform-origin: 0 100%; animation: talk 12s infinite both; animation-delay: calc(var(--rank) * 1.1s - 1s);
+  }
+  .talk b { display: block; font-size: 15px; font-weight: 600; color: var(--secondary-text); }
+  .talk.mine { align-self: flex-end; border-radius: 28px 28px 8px 28px; background: var(--lime-950); color: #fff; transform-origin: 100% 100%; }
+  .talk.mine b { color: var(--lime-300); }
+  @keyframes talk {
+    0% { opacity: 0; transform: translateY(26px) scale(0.8); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    6%, 84% { opacity: 1; transform: none; }
+    88%, 100% { opacity: 0; }
+  }
+
+  .ask { position: absolute; right: -28px; bottom: 62px; width: 430px; font-size: 21px; line-height: 1.4; }
+  .ask p { margin: 0; padding: 18px 26px; border-radius: 28px; box-shadow: 0 20px 44px -16px rgb(var(--shade) / 0.4); animation: talk 12s infinite both; }
+  .ask .question { background: var(--lime-950); color: #fff; border-bottom-right-radius: 8px; animation-delay: -7.4s; }
+  .ask .answer { margin-top: 14px; background: #fff; border-bottom-left-radius: 8px; animation-delay: -6s; }
+
+  @media (max-width: 760px) {
+    /* Les bulles, l'écran, puis la question : l'un sous l'autre. */
+    .stage { display: flex; flex-direction: column; height: auto; margin-top: 34px; }
+    .call { order: 0; position: static; width: auto; gap: 10px; }
+    .talk { padding: 13px 19px; border-radius: 22px 22px 22px 7px; font-size: 18px; }
+    .talk.mine { border-radius: 22px 22px 7px 22px; }
+    .talk b { font-size: 13px; }
+    .stage .screen { order: 1; position: static; width: 100%; height: 340px; margin-top: 22px; object-fit: cover; object-position: 47% 0; border-radius: 22px; }
+    .ask { order: 2; position: static; width: auto; margin-top: 18px; font-size: 18px; }
+    .ask p { padding: 15px 20px; border-radius: 22px; }
+    .ask .question { margin-left: 40px; }
+    .ask .answer { margin: 10px 20px 0 0; }
+  }
+</style>

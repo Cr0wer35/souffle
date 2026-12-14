@@ -1,0 +1,15 @@
+---
+import Farewell from "../../components/Farewell.astro";
+import Page from "../../layouts/Page.astro";
+import Front from "../../sections/blog/Front.astro";
+import Posts from "../../sections/blog/Posts.astro";
+---
+
+<Page
+  title="Le blog de Souffle : mieux écrire, sans y passer la soirée"
+  description="Des réponses courtes aux questions qu’on se pose en écrivant : les accents, les mails, les comptes rendus, la dictée et le Mac."
+>
+  <Front />
+  <Posts />
+  <Farewell title="Et si vous le disiez ?" />
+</Page>

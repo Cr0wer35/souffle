@@ -1,0 +1,118 @@
+---
+// Who the page talks to: the trouble as people tell it, then what Souffle makes of it, one after the other.
+import AppIcon from "../../components/AppIcon.astro";
+import type { App } from "../../components/apps";
+import Mascot from "../../components/mascot/Mascot.astro";
+
+interface Pain {
+  trouble: string;
+  /** Une partie entre barres ne se coupe pas en fin de ligne. */
+  answer: string;
+  app: App;
+  written: string;
+}
+
+const PAINS: Pain[] = [
+  {
+    trouble: "vous êtes à l’aise à l’oral, jamais à l’écrit",
+    answer: "Restez à l’oral. L’écrit se débrouille tout seul.",
+    app: "mail",
+    written: "Bonjour, je vous appelle au sujet de ma demande du 3 mars.",
+  },
+  {
+    trouble: "vous tapez avec deux doigts",
+    answer: "Ils ont bien travaillé. Laissez-les se reposer.",
+    app: "messages",
+    written: "On arrive dans un quart d’heure, gardez-nous une place !",
+  },
+  {
+    trouble: "vous répondez à vos mails le soir, sur le canapé",
+    answer: "Dites la réponse entre deux |rendez-vous.| Ce soir, vous serez tranquille.",
+    app: "mail",
+    written: "Bonjour, je peux passer mardi à 9 h. Est-ce que cela vous convient ?",
+  },
+  {
+    trouble: "vous relisez trois fois, par peur d’une faute",
+    answer: "Il a déjà relu. Envoyez, et pensez à autre chose.",
+    app: "whatsapp",
+    written: "Je suis sûre qu’ils seraient ravis de venir !",
+  },
+  {
+    trouble: "vous écrivez « je t’appelle, ce sera plus simple »",
+    answer: "Racontez-le comme au téléphone. Ce sera lu au bon moment.",
+    app: "slack",
+    written: "Hier : la maquette. Aujourd’hui : les retours de Nadia. Rien ne bloque.",
+  },
+  {
+    trouble: "vous sortez de réunion sans savoir qui fait quoi",
+    answer: "Tout est noté, avec les noms et les dates.",
+    app: "notes",
+    written: "Karim envoie la liste demain. Vous réservez la salle.",
+  },
+];
+---
+
+<section>
+  <h2>C’est pour vous si…</h2>
+  <ul>{PAINS.map(({ trouble }, i) => <li style={`--rank:${i}`}>{trouble}</li>)}</ul>
+  <div class="scenes">
+    <div class="peek"><Mascot height={250} /></div>
+    {
+      PAINS.map(({ answer, app, written }, i) => (
+        <article style={`--rank:${i}`}>
+          <p>{answer.split("|").map((part, n) => (n % 2 ? <span class="whole">{part}</span> : part))}</p>
+          <div><AppIcon app={app} size={60} class="icon" /><span class="written">{written}</span></div>
+        </article>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1.18fr 1fr; column-gap: 80px; padding: 140px 72px 130px; }
+  h2 { grid-column: 1 / 3; margin-bottom: 60px; font-size: 112px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    padding: 17px 0; font-family: var(--display); font-weight: 700; font-size: 38px; line-height: 1.14; letter-spacing: -0.026em; text-wrap: balance;
+    transform-origin: 0 50%; animation: who 24s infinite both; animation-delay: calc(var(--rank) * 4s - 24s);
+  }
+  @keyframes who {
+    0%, 17.5%, 100% { color: var(--waiting); transform: none; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    2.5%, 15% { color: var(--ink); transform: translateX(20px); }
+  }
+
+  .scenes { position: relative; margin-top: 120px; }
+  .peek { position: absolute; right: 56px; top: -150px; }
+  article {
+    position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; padding: 44px; border-radius: 40px;
+    background: var(--lime-200); animation: scene 24s infinite both; animation-delay: calc(var(--rank) * 4s - 24s);
+  }
+  p { margin: 0; font-size: 25px; line-height: 1.35; letter-spacing: -0.015em; text-wrap: balance; }
+  .whole { white-space: nowrap; font-family: inherit; }
+  article div { display: flex; gap: 20px; align-items: flex-start; padding: 26px 28px; border-radius: 28px; background: #fff; }
+  article .icon { flex: none; }
+  .written { font-family: var(--display); font-weight: 600; font-size: 28px; line-height: 1.24; letter-spacing: -0.02em; }
+  @keyframes scene {
+    0% { opacity: 0; transform: translateY(50px) rotate(2deg); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    2.5%, 15.5% { opacity: 1; transform: none; animation-timing-function: ease-in; }
+    16.6%, 100% { opacity: 0; transform: translateY(-30px); }
+  }
+
+  @media (max-width: 760px) {
+    section { grid-template-columns: 1fr; padding: 84px 20px 84px; }
+    h2 { grid-column: auto; font-size: 54px; margin-bottom: 26px; }
+    li { font-size: 25px; padding: 10px 0; }
+    .scenes { height: 330px; margin-top: 118px; }
+    .peek { right: 34px; top: -102px; }
+    .peek :global(svg) { height: 170px; }
+    article { padding: 26px 22px 22px; border-radius: 32px; }
+    p { font-size: 23px; }
+    article div { padding: 18px; gap: 14px; border-radius: 22px; }
+    article .icon { width: 42px; height: 42px; }
+    .written { font-size: 21px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    article ~ article { display: none; }
+  }
+</style>

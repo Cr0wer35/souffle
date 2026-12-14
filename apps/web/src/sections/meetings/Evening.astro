@@ -1,0 +1,30 @@
+---
+import Check from "../../components/Check.astro";
+
+const DONE = ["Le compte rendu est écrit", "Chacun sait ce qu’il a à faire", "Vous n’avez rien à remettre au propre"];
+---
+
+<section class="sec">
+  <h2>18 h 02.<br />Vous fermez l’ordinateur.</h2>
+  <ul>{DONE.map((text, i) => <li><i style={`--rank:${i}`}><Check size={30} thickness={3.4} /></i>{text}</li>)}</ul>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1.4fr 1fr; gap: 60px; align-items: center; }
+  h2 { font-size: 100px; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 20px; padding: 16px 0; font-size: 25px; letter-spacing: -0.016em; }
+  i { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 17px; background: var(--lime-400); animation: tick 6s infinite both; animation-delay: calc(var(--rank) * 0.5s - 1.5s); }
+  @keyframes tick {
+    0% { transform: scale(0) rotate(-40deg); animation-timing-function: cubic-bezier(0.3, 1.7, 0.5, 1); }
+    10%, 90% { transform: none; }
+    100% { transform: scale(0); }
+  }
+
+  @media (max-width: 760px) {
+    section { grid-template-columns: 1fr; gap: 26px; }
+    h2 { font-size: 50px; }
+    li { gap: 15px; padding: 11px 0; font-size: 20px; }
+    i { width: 44px; height: 44px; border-radius: 14px; }
+  }
+</style>

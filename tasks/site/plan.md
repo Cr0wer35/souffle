@@ -44,7 +44,7 @@ Structure: `src/pages/` (one file per page, composition only), `src/sections/<pa
 Interfaces: `packages/design/generate.py` also writes `apps/web/src/styles/tokens.css`
 - [x] `apps/web` with Astro, its `AGENTS.md`, `web` in `.claude/socle.json`, `make web`, a CI job
 - [x] Tokens, fonts, layout, menu (computer and phone), footer
-- [ ] The eight pages, section by section
+- [x] The eight pages, section by section
 - [ ] Reduced motion: every animation stops on its readable state
 Verification: `make web` then `scripts/compare.sh`: each page at 1440 and 390 px beside its board, differences reviewed; no
   block changes height while animations play at 360, 390 and 1440 px (the check that caught a jump on 2026-12-14)

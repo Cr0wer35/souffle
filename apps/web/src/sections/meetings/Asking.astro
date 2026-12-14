@@ -1,0 +1,46 @@
+---
+// What one missed, asked afterwards.
+const ASKED = [
+  { question: "Qu’est-ce que j’ai raté ?", answer: "La date a bougé : c’est le 22. Karim prévient les invités demain." },
+  { question: "Elle a dit quoi, pour la salle ?", answer: "Claire a posé la question, personne n’a répondu. À vous de jouer." },
+  { question: "J’ai promis quelque chose, moi ?", answer: "Non, rien cette fois. Profitez-en." },
+];
+---
+
+<section class="sec">
+  <div>
+    <h2>« On avait dit quoi, déjà ? »</h2>
+    <p>On a sonné à la porte, le chien a aboyé, vous avez pensé au dîner. Ça arrive. Posez la question : lui n’a pas décroché.</p>
+  </div>
+  <div class="asks">
+    {ASKED.map(({ question, answer }, i) => <div class="asked" style={`--rank:${i}`}><p class="question">{question}</p><p class="answer">{answer}</p></div>)}
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1.1fr 1fr; gap: 80px; align-items: center; }
+  h2 { font-size: 92px; }
+  p { font-size: 22px; line-height: 1.5; }
+  .asks { position: relative; height: 420px; }
+  .asked { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px; animation: asked 13.5s infinite both; animation-delay: calc(var(--rank) * 4.5s - 13.5s); }
+  .asked p { box-sizing: border-box; max-width: 480px; margin: 0; padding: 26px 34px; font-size: 27px; line-height: 1.35; letter-spacing: -0.016em; }
+  .asked .question { align-self: flex-end; border-radius: 34px 34px 10px 34px; background: var(--lime-950); color: #fff; }
+  .asked .answer { border-radius: 34px 34px 34px 10px; background: var(--lime-200); }
+  @keyframes asked {
+    0% { opacity: 0; transform: translateY(40px); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    4%, 30% { opacity: 1; transform: none; }
+    33%, 100% { opacity: 0; transform: translateY(-24px); }
+  }
+
+  @media (max-width: 760px) {
+    section { grid-template-columns: 1fr; gap: 26px; }
+    h2 { font-size: 46px; }
+    p { font-size: 18px; }
+    .asks { height: 290px; }
+    .asked p { max-width: 310px; padding: 19px 24px; font-size: 20px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .asked ~ .asked { display: none; }
+  }
+</style>

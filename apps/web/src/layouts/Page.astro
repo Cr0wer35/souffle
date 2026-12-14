@@ -2,15 +2,16 @@
 // Every page of the site: the head, the fonts, the menu above, the footer below.
 import { Font } from "astro:assets";
 import Footer from "../components/Footer.astro";
-import Menu from "../components/Menu.astro";
+import Menu, { type Props as MenuProps } from "../components/Menu.astro";
 import "../styles/global.css";
 
 interface Props {
   title: string;
   description: string;
+  menuButton?: MenuProps["button"];
 }
 
-const { title, description } = Astro.props;
+const { title, description, menuButton = "ink" } = Astro.props;
 ---
 
 <!doctype html>
@@ -27,7 +28,7 @@ const { title, description } = Astro.props;
   </head>
   <body>
     <div class="page">
-      <Menu />
+      <Menu button={menuButton} />
       <main><slot /></main>
       <Footer />
     </div>

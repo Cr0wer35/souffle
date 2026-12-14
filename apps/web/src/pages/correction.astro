@@ -1,0 +1,22 @@
+---
+import Farewell from "../components/Farewell.astro";
+import Page from "../layouts/Page.astro";
+import LastWord from "../sections/correction/LastWord.astro";
+import Opening from "../sections/correction/Opening.astro";
+import Traps from "../sections/correction/Traps.astro";
+import Where from "../sections/correction/Where.astro";
+import Yourself from "../sections/correction/Yourself.astro";
+---
+
+<Page
+  title="La correction en direct sur Mac : Souffle"
+  description="Souffle relit pendant que vous tapez, dans les apps de votre Mac. La faute se souligne, une touche la corrige, vos mots restent les vôtres."
+  menuButton="lime"
+>
+  <Opening />
+  <Traps />
+  <Yourself />
+  <LastWord />
+  <Where />
+  <Farewell title="Envoyez, respirez." />
+</Page>

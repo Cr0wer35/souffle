@@ -1,0 +1,25 @@
+---
+import { ACCENTS } from "../../components/posts";
+---
+
+<header>
+  <a href="/blog">← Le blog</a>
+  <h1>{ACCENTS.title}</h1>
+  <small>Mis à jour le 14 décembre 2026. Deux minutes de lecture.</small>
+</header>
+
+<style>
+  header { max-width: 980px; margin: 0 auto; padding-top: 150px; }
+  a { font-size: 18px; font-weight: 600; }
+  h1 { margin: 26px 0 24px; font-family: var(--display); font-weight: 800; font-size: 104px; line-height: 0.98; letter-spacing: -0.04em; text-wrap: balance; }
+  small { font-size: 17px; color: var(--secondary-text); }
+
+  @media (max-width: 760px) {
+    header { padding: 96px 20px 0; }
+    a { position: relative; }
+    /* Un doigt a besoin de plus de place que le texte. */
+    a::after { content: ""; position: absolute; inset: -12px -8px; }
+    h1 { margin: 18px 0 14px; font-size: 45px; }
+    small { font-size: 15px; }
+  }
+</style>

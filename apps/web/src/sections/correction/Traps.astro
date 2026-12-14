@@ -1,0 +1,28 @@
+---
+import Said from "../../components/Said.astro";
+import Swap from "../../components/Swap.astro";
+
+const TRAPS = [
+  { wrong: "sa va", right: "ça va" },
+  { wrong: "j’ai manger", right: "j’ai mangé" },
+  { wrong: "si j’aurais su", right: "si j’avais su" },
+  { wrong: "ils on dit", right: "ils ont dit" },
+  { wrong: "comme même", right: "quand même" },
+  { wrong: "je vous direz", right: "je vous dirai" },
+];
+---
+
+<section class="sec">
+  <Said title="Tout le monde les fait." text="Le français est plein de pièges, et l’école est loin. Vous n’avez plus à vous méfier : il les guette à votre place." />
+  <ul>{TRAPS.map((trap, i) => <li><Swap {...trap} order={i * 2} /></li>)}</ul>
+</section>
+
+<style>
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; column-gap: 64px; }
+  li { padding: 26px 0 30px; border-top: 1.5px solid var(--border); font-family: var(--display); font-weight: 750; font-size: 76px; line-height: 1.1; letter-spacing: -0.036em; white-space: nowrap; }
+
+  @media (max-width: 760px) {
+    ul { grid-template-columns: 1fr; }
+    li { font-size: 46px; padding: 15px 0 19px; }
+  }
+</style>

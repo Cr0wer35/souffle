@@ -26,4 +26,8 @@ const { look = "full", class: className, ...rest } = Astro.props;
   @media (max-width: 760px) {
     .button { padding: 19px 28px; font-size: 17px; white-space: nowrap; }
   }
+
+  @media (max-width: 380px) {
+    .button { padding: 19px 20px; gap: 10px; }
+  }
 </style>

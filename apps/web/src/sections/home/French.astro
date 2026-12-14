@@ -1,0 +1,50 @@
+---
+// French done right: the sentence corrects itself before your eyes.
+import Swap from "../../components/Swap.astro";
+import Sailor from "./Sailor.astro";
+
+const FACTS = [
+  { sign: "« »", text: "Les vrais guillemets, et les espaces là où l’imprimeur les mettrait." },
+  { sign: "É", text: "Les accents, même sur les majuscules." },
+  { sign: "Maëlle", text: "Les prénoms et les mots de votre métier, appris une fois pour toutes." },
+  { sign: "euh", text: "Les hésitations disparaissent. « Mardi, non, jeudi » devient jeudi.", struck: true },
+];
+---
+
+<section>
+  <div class="top-line"><h2>Conçu en France.<br />Pensé en français.</h2><Sailor height={420} /></div>
+  <p class="sentence">
+    <Swap wrong="euh " right="" order={0} /><Swap wrong="tu" right="Tu" order={1} /> peux dire <Swap wrong="a" right="à" order={2} />{" "}
+    <Swap wrong="Elodie" right="Élodie" order={3} />{" "}
+    <Swap wrong={'"a'} right="« à" order={4} /> demain <Swap wrong="a" right="à" order={5} />{" "}
+    <Swap wrong={'14h"?'} right="14 h » ?" order={6} /><br />
+    <Swap wrong="ca" right="Ça" order={8} /> fait <Swap wrong="1500 euros" right="1 500 €" order={9} /> pour les deux<Swap wrong="" right="." order={10} />
+  </p>
+  <ul>{FACTS.map(({ sign, text, struck }) => <li><b class:list={{ struck }}>{sign}</b><span>{text}</span></li>)}</ul>
+</section>
+
+<style>
+  section { background: var(--lime-400); padding: 112px 72px 104px; }
+  .top-line { display: flex; justify-content: space-between; align-items: flex-end; height: 300px; }
+  h2 { font-size: 112px; align-self: flex-start; }
+  .top-line :global(svg) { margin: 0 40px -54px 0; }
+  .sentence {
+    position: relative; margin: 0; padding: 52px 56px 56px; border-radius: 40px; background: #fff; white-space: nowrap;
+    font-family: var(--display); font-weight: 600; font-size: 62px; line-height: 1.32; letter-spacing: -0.028em;
+  }
+  ul { list-style: none; margin: 56px 0 0; padding: 0; display: grid; grid-template-columns: 1fr 0.8fr 1.25fr 1.2fr; gap: 44px; }
+  b { display: block; font-family: var(--display); font-weight: 800; font-size: 68px; line-height: 1.1; letter-spacing: -0.03em; }
+  .struck { text-decoration: line-through; text-decoration-thickness: 7px; text-decoration-color: var(--lime-950); }
+  li span { display: block; margin-top: 10px; max-width: 280px; font-size: 18px; line-height: 1.45; }
+
+  @media (max-width: 760px) {
+    section { padding: 68px 20px 60px; }
+    .top-line { display: block; height: auto; }
+    h2 { font-size: 43px; }
+    .top-line :global(svg) { height: 220px; margin: 2px 28px -30px auto; }
+    .sentence { box-sizing: border-box; min-height: 277px; padding: 28px 24px 30px; border-radius: 30px; font-size: min(32px, 8.2vw); line-height: 1.36; white-space: normal; }
+    ul { grid-template-columns: 1fr 1fr; gap: 30px 18px; margin-top: 38px; }
+    b { font-size: 44px; }
+    li span { font-size: 16px; margin-top: 6px; }
+  }
+</style>

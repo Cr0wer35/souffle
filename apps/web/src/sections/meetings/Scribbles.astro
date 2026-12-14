@@ -1,0 +1,41 @@
+---
+// Three words noted, the whole sentence found again.
+import Said from "../../components/Said.astro";
+
+const SCRIBBLES = [
+  { short: "22 ok", full: "La fête est décalée au 22 juin." },
+  { short: "karim invit", full: "Karim écrit aux invités demain matin." },
+  { short: "salle ??", full: "Reste à savoir qui réserve la salle." },
+];
+---
+
+<section class="sec">
+  <Said title="Trois mots suffisent." text="Griffonnez ce qui vous semble important, même en abrégé. Il a entendu le reste et complète pour vous." />
+  <ul>{SCRIBBLES.map(({ short, full }, i) => <li style={`--rank:${i}`}><span>{short}</span><i></i><b>{full}</b></li>)}</ul>
+</section>
+
+<style>
+  ul { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: grid; grid-template-columns: 290px 130px 1fr; align-items: center; padding: 32px 0; border-top: 1.5px solid var(--border);
+    font-size: 34px; letter-spacing: -0.02em; color: var(--secondary-text);
+  }
+  b { font-family: var(--display); font-weight: 700; font-size: 50px; line-height: 1.1; letter-spacing: -0.032em; color: var(--ink); animation: fill 9s infinite both; animation-delay: calc(var(--rank) * 0.9s - 1s); }
+  i { width: 86px; height: 12px; border-radius: 6px; background: var(--lime-400); transform-origin: 0 50%; animation: pull 9s infinite both; animation-delay: calc(var(--rank) * 0.9s - 1.3s); }
+  @keyframes fill {
+    0%, 5% { clip-path: inset(0 100% 0 0); opacity: 1; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    20%, 88% { clip-path: inset(-5% 0 -20% 0); opacity: 1; }
+    94%, 100% { clip-path: inset(-5% 0 -20% 0); opacity: 0; }
+  }
+  @keyframes pull {
+    0%, 3% { transform: scaleX(0); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    12%, 90% { transform: none; opacity: 1; }
+    95%, 100% { transform: none; opacity: 0; }
+  }
+
+  @media (max-width: 760px) {
+    li { grid-template-columns: 1fr; gap: 12px; padding: 22px 0 26px; font-size: 24px; }
+    i { width: 62px; height: 9px; }
+    b { font-size: 32px; text-wrap: balance; }
+  }
+</style>

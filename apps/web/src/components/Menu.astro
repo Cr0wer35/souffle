@@ -5,6 +5,12 @@ import Glyph from "./Glyph.astro";
 import Mascot from "./mascot/Mascot.astro";
 import ProductLinks from "./ProductLinks.astro";
 
+export interface Props {
+  /** The colour of « Télécharger »: lime above a dark panel. */
+  button?: "ink" | "lime";
+}
+
+const { button = "ink" } = Astro.props;
 const PAGES = [
   { name: "Tarifs", href: "/tarifs" },
   { name: "Blog", href: "/blog" },
@@ -18,7 +24,7 @@ const PAGES = [
     <div class="drop"><ProductLinks /></div>
   </div>
   {PAGES.map(({ name, href }) => <a href={href} class="wide">{name}</a>)}
-  <Button href="#" class="get wide"><Glyph name="apple" size={18} />Télécharger</Button>
+  <Button href="#" class:list={["get", "wide", button]}><Glyph name="apple" size={18} />Télécharger</Button>
   <details class="pocket phone">
     <summary>Menu</summary>
     <div>
@@ -35,6 +41,8 @@ const PAGES = [
   }
   .home { display: flex; align-items: center; gap: 10px; margin-right: auto; font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: -0.02em; }
   .nav .get { padding: 12px 20px; font-size: 16px; gap: 9px; }
+
+  .nav .lime { --button: var(--lime-400); --button-text: var(--lime-950); }
 
   .products { position: relative; }
   button { display: inline-flex; align-items: center; gap: 7px; padding: 24px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
