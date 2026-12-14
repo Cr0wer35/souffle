@@ -23,17 +23,17 @@ struct CallOfferCard: View {
             VStack(spacing: 3) {
                 Text("Prendre des notes\u{00A0}?").font(AppFont.font(15, .semibold))
                 Text(MeetingRecord.defaultTitle(platform: platform)).font(AppFont.font(12))
-                    .foregroundStyle(Color(white: 0.96, opacity: 0.7))
+                    .foregroundStyle(Theme.secondaryText)
             }
             VStack(spacing: 6) {
                 TabButton(title: "Enregistrer", systemImage: "record.circle", style: .prominent, action: onRecord)
-                TabButton(title: "Pas cette fois", systemImage: "xmark", style: .onDark, action: onDecline)
+                TabButton(title: "Pas cette fois", systemImage: "xmark", style: .plain, action: onDecline)
             }
             Button(action: onCopyConsent) {
                 Text(consentCopied ? "Message copié" : "Copier un message pour prévenir")
                     .font(AppFont.font(11, .medium))
                     .underline(!consentCopied)
-                    .foregroundStyle(consentCopied ? Theme.lime400 : Color(white: 0.96, opacity: 0.7))
+                    .foregroundStyle(consentCopied ? Theme.lime700 : Theme.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }

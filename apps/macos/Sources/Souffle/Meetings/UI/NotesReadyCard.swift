@@ -13,7 +13,7 @@ struct NotesReadyCard: View {
             AnimationView(animation: .mascotHappy, playback: .once).frame(width: 56, height: 56)
             VStack(spacing: 3) {
                 Text("Compte rendu prêt").font(AppFont.font(15, .semibold))
-                Text(detail).font(AppFont.font(12)).foregroundStyle(Color(white: 0.96, opacity: 0.7))
+                Text(detail).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
             }
             TabButton(title: "Ouvrir", systemImage: "doc.text", style: .prominent, action: onOpen)
         }

@@ -2,8 +2,8 @@ import SouffleCore
 import SwiftUI
 
 /// La languette d'enregistrement, collée au bord de l'écran (tasks/meeting-window/plan.md, planche « Languette ») :
-/// une pastille avec le point rouge et le temps ; ouverte, la mascotte qui écrit et les boutons. En pause, claire à
-/// bordure ambre. Les cartes d'un appel prennent la même place.
+/// une pastille avec le point rouge et le temps ; ouverte, la mascotte qui écrit et les boutons. Blanche comme les
+/// fenêtres de Souffle ; en pause, sa bordure passe à l'ambre. Les cartes d'un appel prennent la même place.
 struct RecordingTabView: View {
     @Bindable var model: RecordingTabModel
     /// Glissement, suivi en coordonnées d'écran par le panneau.
@@ -16,7 +16,6 @@ struct RecordingTabView: View {
 
     static let width: CGFloat = 136
     private static let red = Color(hex: 0xFF3B30)
-    private static let light = Color(white: 0.96)
 
     var body: some View {
         content
@@ -63,7 +62,7 @@ struct RecordingTabView: View {
             }
             Text(clock).font(AppFont.font(13, .semibold)).monospacedDigit().lineLimit(1)
         }
-        .foregroundStyle(isPaused ? StatusColors.amberText : Self.light)
+        .foregroundStyle(isPaused ? StatusColors.amberText : Theme.ink)
         .padding(.horizontal, 9)
         .frame(minWidth: 68)
         .frame(height: 28)
@@ -79,7 +78,7 @@ struct RecordingTabView: View {
             status
             if controls { buttons }
         }
-        .foregroundStyle(isPaused ? Theme.ink : Self.light)
+        .foregroundStyle(Theme.ink)
         .padding(.vertical, 12)
         .padding(.horizontal, 10)
         .frame(width: Self.width)
@@ -108,7 +107,7 @@ struct RecordingTabView: View {
                     Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
                 }
                 Text("Transcription interrompue, reprise…").multilineTextAlignment(.center).font(AppFont.font(11))
-                    .foregroundStyle(StatusColors.amber)
+                    .foregroundStyle(StatusColors.amberText)
             }
         case .paused:
             Text("En pause · \(clock)").font(AppFont.font(12, .semibold)).monospacedDigit()
@@ -120,10 +119,10 @@ struct RecordingTabView: View {
             Text("Réunion enregistrée").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
         case .notSaved:
             Text("La réunion n’a pas pu être enregistrée").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
-                .foregroundStyle(StatusColors.amber)
+                .foregroundStyle(StatusColors.amberText)
         case .stopped(let reason):
             Text("Enregistrement arrêté\u{00A0}: \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
-                .foregroundStyle(StatusColors.amber)
+                .foregroundStyle(StatusColors.amberText)
         case .offer, .notesReady:
             EmptyView() // une carte, montrée à la place de la languette
         }
@@ -133,22 +132,18 @@ struct RecordingTabView: View {
         VStack(spacing: 8) {
             if isPaused {
                 TabButton(title: "Reprendre", systemImage: "play.fill", style: .prominent, action: model.onResume)
-                TabButton(title: "Mes notes", style: .onLight, action: model.onOpenWindow)
-                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .onLight, action: model.onStop)
+                TabButton(title: "Mes notes", style: .plain, action: model.onOpenWindow)
+                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .plain, action: model.onStop)
             } else {
                 TabButton(title: "Mes notes", style: .prominent, action: model.onOpenWindow)
-                TabButton(title: "Pause", systemImage: "pause.fill", style: .onDark, action: model.onPause)
-                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .onDark, action: model.onStop)
+                TabButton(title: "Pause", systemImage: "pause.fill", style: .plain, action: model.onPause)
+                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .plain, action: model.onStop)
             }
         }
     }
 
     private func background(radius: CGFloat) -> some View {
-        let shape = model.edge.shape(radius: radius)
-        return shape
-            .fill(isPaused ? Color.white : Theme.ink)
-            .overlay(shape.strokeBorder(isPaused ? StatusColors.amber : Color.clear, lineWidth: 2))
-            .edgeShadow(model.edge)
+        EdgeSurface(edge: model.edge, radius: radius, border: isPaused ? StatusColors.amber : nil)
     }
 
     // MARK: - États
@@ -208,13 +203,12 @@ struct MascotAnimation: View {
     }
 }
 
-/// Bouton du bord de l'écran, en capsule, sur fond sombre ou clair.
+/// Bouton du bord de l'écran, en capsule.
 struct TabButton: View {
     enum Style {
         /// Citron : l'action attendue (Reprendre).
         case prominent
-        case onDark
-        case onLight
+        case plain
     }
 
     let title: String
@@ -240,16 +234,14 @@ struct TabButton: View {
     private var foreground: Color {
         switch style {
         case .prominent: Theme.lime950
-        case .onDark: Color(white: 0.96)
-        case .onLight: Theme.ink
+        case .plain: Theme.ink
         }
     }
 
     private var fill: Color {
         switch style {
         case .prominent: Theme.lime400
-        case .onDark: Color(white: 1, opacity: 0.12)
-        case .onLight: Theme.border
+        case .plain: Theme.surface
         }
     }
 }
