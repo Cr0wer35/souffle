@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 import foundations
-import site_heroes
+import site_home
 from app_boards import App
 from boards import Board, Pictures
 from fonts import Fonts
@@ -21,7 +21,8 @@ from fonts import Fonts
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = "souffle"
 GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
-COLUMNS = 3
+COLUMNS = 3  # for the app; the site, whose pages are very tall, has the next one
+SITE = "15 · À construire : le site"
 MADE_HERE = re.compile(r"^(Main|Site-.*|\d\d-.*)\.dc\.html$")
 
 
@@ -42,7 +43,7 @@ def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
-        ("15 · À construire : le site, trois ouvertures", site_heroes.heroes()),
+        (SITE, site_home.boards()),
     ]
 
 
@@ -60,12 +61,13 @@ def split(heights: list[int], count: int) -> list[int]:
 
 
 def place(plan) -> tuple[dict, dict]:
-    """Sections in three columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
+    """Sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
     boards, notes = {}, {}
     width = max(sum(b.width for b in row) + GAP * (len(row) - 1) for _, rows in plan for row in rows) + 2 * MARGIN
     heights = [TITLE_ROOM + sum(max(b.height for b in row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
+    columns = split([h for (name, _), h in zip(plan, heights) if name != SITE], COLUMNS) + [COLUMNS]
     tops = {}
-    for index, ((name, rows), height, column) in enumerate(zip(plan, heights, split(heights, COLUMNS)), 1):
+    for index, ((name, rows), height, column) in enumerate(zip(plan, heights, columns), 1):
         left, top = column * (width + SECTION_GAP), tops.get(column, 0)
         y = top + TITLE_ROOM
         for row in rows:

@@ -29,6 +29,29 @@ def mascot(height: int, mouth: str = "smile", extra: str = "", feet: bool = True
             f'<circle cx="-10" cy="46" r="2.3" fill="#fff"/><circle cx="14" cy="46" r="2.3" fill="#fff"/></g>{mouths[mouth]}</g></svg>')
 
 
+APPLE = "M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"
+WINDOWS = "M0 3.449 9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"
+
+
+def glyph(path: str, size: int) -> str:
+    return f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="currentColor" aria-hidden="true"><path d="{path}"/></svg>'
+
+
+def downloads() -> str:
+    """The page knows the visitor's machine and puts its button first. Windows does not exist yet, and says so."""
+    return (f'<span class="downloads"><a href="#" class="get">{glyph(APPLE, 24)}Télécharger pour Mac</a>'
+            f'<a href="#" class="get later">{glyph(WINDOWS, 20)}Windows, bientôt</a></span>')
+
+
+def styled(css: str) -> str:
+    """`$lime` and its friends, in CSS written without doubled braces."""
+    names = {"$lime2": LIME_200, "$lime3": LIME_300, "$lime": LIME, "$green": GREEN, "$ink": INK, "$grey": SECONDARY, "$display": DISPLAY,
+             "$out": "cubic-bezier(.16,1,.3,1)"}
+    for name, value in names.items():
+        css = css.replace(name, value)
+    return css
+
+
 def menu(ground: str = "transparent", mark: str = LIME) -> str:
     products = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4"),
                 ("Correction en direct", "Les fautes se corrigent pendant que vous tapez.", "M4 7h12M4 12h8M13 17l3 3 5-6"),
@@ -38,16 +61,19 @@ def menu(ground: str = "transparent", mark: str = LIME) -> str:
     return (f'<nav style="position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550;background:{ground}">'
             f'<span style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</span>'
             f'<div class="products"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
-            f'<a href="#">Tarifs</a><a href="#">Confidentialité</a>'
-            f'<a href="#" class="get" style="padding:12px 20px;font-size:16px">Télécharger</a></nav>')
+            f'<a href="#">Tarifs</a>'
+            f'<a href="#" class="get" style="padding:12px 20px;font-size:16px;gap:9px">{glyph(APPLE, 18)}Télécharger</a></nav>')
 
 
 SHARED_CSS = f"""
 a{{text-decoration:none}}
 a:focus-visible{{outline:3px solid {GREEN};outline-offset:3px}}
 ::selection{{background:{LIME_200}}}
-.get{{display:inline-block;background:{INK};color:#fff;border-radius:999px;padding:20px 32px;font-weight:600;font-size:19px;transition:transform .25s cubic-bezier(.16,1,.3,1),background .2s}}
+.downloads{{display:inline-flex;gap:12px}}
+.get{{display:inline-flex;align-items:center;gap:12px;background:{INK};color:#fff;border-radius:999px;padding:20px 32px;font-weight:600;font-size:19px;transition:transform .25s cubic-bezier(.16,1,.3,1),background .2s}}
 .get:hover{{transform:translateY(-2px) scale(1.02);background:{GREEN}}}
+.get.later{{background:#fff;color:{INK};box-shadow:inset 0 0 0 2px {INK}}}
+.get.later:hover{{background:{LIME_200}}}
 .products{{position:relative}}
 .products>a{{display:inline-flex;align-items:center;gap:7px;padding:24px 0}}
 .arrow{{transition:transform .25s cubic-bezier(.16,1,.3,1)}}
@@ -64,5 +90,12 @@ a:focus-visible{{outline:3px solid {GREEN};outline-offset:3px}}
 """
 
 
+def typeset(body: str) -> str:
+    """French spacing: what belongs together never parts at the end of a line."""
+    for pair in ("« ", " »", " ?", " !", " ;", " €"):
+        body = body.replace(pair, pair.replace(" ", "\u00a0"))
+    return body
+
+
 def page(file: str, title: str, body: str, css: str, background: str = "#fff", height: int = HEIGHT) -> Board:
-    return Board(file, title, WIDTH, height, document(WIDTH, height, body, SHARED_CSS + css, background))
+    return Board(file, title, WIDTH, height, document(WIDTH, height, typeset(body), SHARED_CSS + css, background))
