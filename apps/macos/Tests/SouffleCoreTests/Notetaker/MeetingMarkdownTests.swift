@@ -9,7 +9,7 @@ struct MeetingMarkdownTests {
     private let start = Date(timeIntervalSince1970: 1_796_995_800)
 
     /// Le titre est celui de la fiche : renommé par l'utilisateur, il passe avant celui du compte rendu.
-    @Test func rendersNotesThenTranscriptWithFrenchTypography() {
+    @Test func rendersNotesWithFrenchTypography() {
         let record = MeetingRecord(
             startedAt: start, platform: .meet, title: "Appel Lumen", status: .notesReady,
             segments: [
@@ -38,18 +38,41 @@ struct MeetingMarkdownTests {
         - Envoyer le devis (Moi, échéance\u{00A0}: vendredi)
         - Archiver
 
+        """
+        #expect(MeetingMarkdown.render(record, part: .report, timeZone: paris) == expected)
+        #expect(MeetingMarkdown.render(record, part: .transcript, timeZone: paris) == """
+        # Appel Lumen
+
+        11 décembre 2026 à 14:30
+
         ## Transcription
 
         [00:00] Voix 2\u{00A0}: On valide ?
         [01:04] Moi\u{00A0}: Oui. J'envoie le devis.
 
-        """
-        #expect(MeetingMarkdown.render(record, timeZone: paris) == expected)
+        """)
     }
 
     @Test func withoutNotesKeepsTheRecordTitleAndSkipsEmptySections() {
         let record = MeetingRecord(startedAt: start, title: "Réunion", status: .interrupted)
-        #expect(MeetingMarkdown.render(record, timeZone: paris) == "# Réunion\n\n11 décembre 2026 à 14:30\n")
+        #expect(MeetingMarkdown.render(record, part: .report, timeZone: paris) == "# Réunion\n\n11 décembre 2026 à 14:30\n")
+    }
+}
+
+/// « Copier » copie ce qu'on lit : l'onglet ouvert, pas toute la réunion.
+@Suite("Copying a part of a meeting")
+struct MeetingPartTests {
+    private let record = MeetingRecord(
+        startedAt: Date(timeIntervalSince1970: 1_796_995_800), title: "Point",
+        segments: [TranscriptSegment(source: .microphone, startMs: 0, endMs: 1_000, text: "Bonjour.")],
+        notes: MeetingNotes(title: "", summary: "Rien."), userNotes: "devis 4800")
+
+    @Test func eachPartHoldsItsOwnTextOnly() {
+        let report = MeetingMarkdown.render(record, part: .report)
+        #expect(report.contains("Rien.") && !report.contains("Bonjour.") && !report.contains("devis"))
+        let transcript = MeetingMarkdown.render(record, part: .transcript)
+        #expect(transcript.contains("Bonjour.") && !transcript.contains("Rien."))
+        #expect(MeetingMarkdown.render(record, part: .userNotes) == "devis 4800")
     }
 }
 
@@ -69,7 +92,7 @@ struct MeetingVoicesTests {
         let record = MeetingRecord(startedAt: Date(timeIntervalSince1970: 0), title: "Point",
                                    segments: [TranscriptSegment(source: .system, speakerIndex: 0, startMs: 4_000, endMs: 5_000, text: "On valide.")],
                                    speakerNames: [0: "Claire"])
-        #expect(MeetingMarkdown.render(record).contains("[00:04] Claire\u{00A0}: On valide."))
+        #expect(MeetingMarkdown.render(record, part: .transcript).contains("[00:04] Claire\u{00A0}: On valide."))
         let request = MeetingNotesPrompt.make(turns: SpeakerTurn.turns(from: record.segments), names: record.speakerNames,
                                               platform: nil, startedAt: record.startedAt, languageCode: "fr")
         #expect(request.user.contains("[00:04] Claire: On valide."))

@@ -23,6 +23,13 @@ final class MeetingsModel {
         case platform(CallPlatform)
     }
 
+    /// Ce que la page d'une réunion montre. Assez large, la transcription est à côté : il n'en reste que deux.
+    enum Page: Hashable {
+        case report
+        case userNotes
+        case transcript
+    }
+
     /// Les réunions d'un jour, la plus récente d'abord.
     struct Day: Identifiable {
         let day: DayKey
@@ -36,8 +43,11 @@ final class MeetingsModel {
     var hovered: UUID?
     /// Compte rendu ouvert ; nil : la liste.
     var openedID: UUID?
-    /// Fenêtre étroite : la transcription s'ouvre en panneau par-dessus le compte rendu.
-    var transcriptPanelOpen = false
+    var page = Page.report
+    /// Les notes de l'utilisateur, modifiées sur la page.
+    let userNotes: UserNoteDrafts
+    /// Partie qu'on vient de copier : sa coche se montre un instant.
+    private(set) var justCopied: Page?
     var transcriptQuery = ""
     /// Passage mis en valeur dans la transcription (clic sur l'heure d'une ligne des notes), en ms.
     var highlightedMs: Int?
@@ -50,13 +60,18 @@ final class MeetingsModel {
     private(set) var notesInProgress: Set<UUID> = []
     /// Réunions enregistrées ou en train de se fermer (`MeetingRecorder.meetingsInProgress`) : jusqu'à leur écriture
     /// finale, ni leur corbeille, ni « Supprimer toutes les réunions », ni l'interrupteur du Notetaker.
-    var recordingIDs: Set<UUID> = []
+    private(set) var recordingIDs: Set<UUID> = []
     var isRecording: Bool { !recordingIDs.isEmpty }
     /// La réunion captée ou en pause, celle que « Arrêter » arrête ; nil dès qu'elle se ferme.
-    var capturedID: UUID?
+    private(set) var capturedID: UUID?
+    /// Ce que l'enregistreur a dit en dernier ; `recordingIDs` garde en plus les réunions finies pas encore relues.
+    @ObservationIgnored private(set) var inProgress: Set<UUID> = []
+    @ObservationIgnored private var recordingChanges = 0
     /// Les gestes du Notetaker, posés par lui.
     @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
+    /// La petite fenêtre de l'appel, où s'écrivent les notes pendant l'enregistrement.
+    @ObservationIgnored var openCallWindow: () -> Void = {}
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -70,6 +85,7 @@ final class MeetingsModel {
     init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> Void) {
         self.openStore = openStore
         notesWriter = writeNotes
+        userNotes = UserNoteDrafts { try await openStore().saveUserNotes($0, for: $1) }
     }
 
     /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours comprises.
@@ -101,9 +117,18 @@ final class MeetingsModel {
         capturedID == nil ? startRecording() : stopRecording()
     }
 
-    /// L'enregistrement commence, se ferme ou s'arrête : l'onglet, s'il a déjà été ouvert, le montre.
-    func recordingChanged() async {
-        if content != .loading { await reload() }
+    /// L'enregistrement commence, se ferme ou s'arrête : l'onglet, s'il a déjà été ouvert, le montre. Une réunion finie
+    /// ne redevient modifiable qu'une fois relue : ses notes prises pendant l'appel ne sont jamais écrasées.
+    func recordingChanged(inProgress: Set<UUID>, captured: UUID?) {
+        self.inProgress = inProgress
+        recordingIDs.formUnion(inProgress)
+        capturedID = captured
+        recordingChanges += 1
+        let change = recordingChanges
+        Task {
+            if content != .loading { await reload() }
+            if change == recordingChanges { recordingIDs = inProgress }
+        }
     }
 
     /// La transcription de la réunion ouverte, pendant qu'elle s'écrit.
@@ -168,32 +193,44 @@ final class MeetingsModel {
 
     /// Ce qui appartient à une page de compte rendu : rien ne passe à la suivante.
     private func resetPage() {
-        transcriptPanelOpen = false
+        page = .report
+        justCopied = nil
+        Task { await userNotes.flush() }
         transcriptQuery = ""
         highlightedMs = nil
         titleDraft = nil
         namingVoice = nil
     }
 
-    /// Clic sur l'heure d'une ligne des notes : le passage est mis en valeur, la transcription s'ouvre si elle est
-    /// en panneau.
+    /// Clic sur l'heure d'une ligne des notes : le passage est mis en valeur, dans la transcription.
     func show(passageAt milliseconds: Int) {
         transcriptQuery = ""
         highlightedMs = milliseconds
-        transcriptPanelOpen = true
+        page = .transcript
     }
 
-    /// Le compte rendu en Markdown, prêt pour un mail ou Notion.
-    func copy(_ record: MeetingRecord) {
+    /// La partie en texte, prête pour un mail ou Notion ; nil : elle est vide.
+    func text(of page: Page, _ record: MeetingRecord) -> String? {
+        switch page {
+        case .report:
+            return record.notes == nil ? nil : MeetingMarkdown.render(record, part: .report)
+        case .userNotes:
+            let notes = userNotes.text(of: record)
+            return notes.isEmpty ? nil : notes
+        case .transcript:
+            return record.segments.isEmpty ? nil : MeetingMarkdown.render(record, part: .transcript)
+        }
+    }
+
+    func copy(_ page: Page, of record: MeetingRecord) {
+        guard let text = text(of: page, record) else { return }
         NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(MeetingMarkdown.render(record), forType: .string)
-    }
-
-    /// Ouvre un nouveau mail avec le compte rendu, dans l'app de mail de l'utilisateur.
-    func email(_ record: MeetingRecord) {
-        guard let service = NSSharingService(named: .composeEmail) else { return }
-        service.subject = record.title
-        service.perform(withItems: [MeetingMarkdown.render(record)])
+        NSPasteboard.general.setString(text, forType: .string)
+        justCopied = page
+        Task {
+            try? await Task.sleep(for: .seconds(1.5))
+            justCopied = nil
+        }
     }
 
     func commitTitle() async {
@@ -226,6 +263,7 @@ final class MeetingsModel {
     /// l'échec, est relu du stockage.
     func writeNotes(for id: UUID) async {
         guard notesInProgress.insert(id).inserted else { return }
+        await userNotes.flush()
         await notesWriter(id)
         notesInProgress.remove(id)
         await reload()
@@ -234,6 +272,7 @@ final class MeetingsModel {
     func confirmDeletion() async {
         guard let record = pendingDeletion, !recordingIDs.contains(record.id) else { return }
         pendingDeletion = nil
+        userNotes.forget(record.id)
         if openedID == record.id { backToList() }
         await write { try await $0.delete(record.id) }
     }

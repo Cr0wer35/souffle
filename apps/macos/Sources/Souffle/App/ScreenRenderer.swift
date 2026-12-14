@@ -207,8 +207,7 @@ enum ScreenRenderer {
     }
 
     /// L'onglet Réunions, Notetaker allumé, sur les réunions d'exemple : la liste, vide et remplie, et le compte
-    /// rendu en une colonne (panneau de transcription fermé, puis ouvert), à la taille minimale de la fenêtre et en
-    /// grand (deux colonnes).
+    /// rendu, les notes et la transcription, à la taille minimale de la fenêtre et en grand (transcription à côté).
     private static func renderMeetings(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm,
                                        account: AccountModel, to directory: URL) throws {
         func render(_ meetings: MeetingsModel, _ name: String, size: CGSize = HomeView.minimumSize) throws {
@@ -227,7 +226,9 @@ enum ScreenRenderer {
         }
         try render(meetings, "home-meeting-detail")
         try render(meetings, "home-meeting-detail-large", size: largeSize)
-        // Un clic sur l'heure d'une ligne : le passage est mis en valeur, en panneau dans une fenêtre étroite.
+        meetings.page = .userNotes
+        try render(meetings, "home-meeting-detail-notes")
+        // Un clic sur l'heure d'une ligne : le passage est mis en valeur.
         meetings.show(passageAt: 61_000)
         try render(meetings, "home-meeting-detail-transcript")
         try render(meetings, "home-meeting-detail-passage-large", size: largeSize)
@@ -247,8 +248,7 @@ enum ScreenRenderer {
             records[index].status = .recording
             records[index].notesFailure = nil
             let recording = MeetingsModel.preview(records)
-            recording.recordingIDs = [pending]
-            recording.capturedID = pending
+            recording.recordingChanged(inProgress: [pending], captured: pending)
             recording.open(pending)
             try render(recording, "home-meeting-recording")
         }

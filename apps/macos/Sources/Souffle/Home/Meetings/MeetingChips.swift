@@ -102,9 +102,9 @@ enum MeetingLabels {
         date.formatted(date: .omitted, time: .shortened)
     }
 
-    /// « ven. 12 déc. · 10:02 ».
+    /// « lundi 14 décembre, 9:52 ».
     static func dateAndTime(_ date: Date) -> String {
-        let day = date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: "fr_FR")))
-        return "\(day) · \(time(date))"
+        let day = date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
+        return "\(day), \(time(date))"
     }
 }

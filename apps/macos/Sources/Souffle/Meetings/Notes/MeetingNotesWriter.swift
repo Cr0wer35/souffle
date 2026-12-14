@@ -50,7 +50,8 @@ final class MeetingNotesWriter {
     private func notes(for record: MeetingRecord) async -> NotesResult {
         let turns = record.turns
         guard !turns.isEmpty else { return .failed(reason: "Rien n’a été transcrit") }
-        let request = MeetingNotesPrompt.make(turns: turns, names: record.speakerNames, platform: record.platform,
+        let request = MeetingNotesPrompt.make(turns: turns, names: record.speakerNames, userNotes: record.userNotes,
+                                              platform: record.platform,
                                               startedAt: record.startedAt, languageCode: languageCode())
         let client = AnthropicClient(access: access())
         do {
@@ -60,7 +61,7 @@ final class MeetingNotesWriter {
                                                    outputSchemaJSON: request.schemaJSON, log: Log.meetings) else {
                 return .failed(reason: "Claude n’a pas écrit ces notes")
             }
-            guard let notes = try? MeetingNotesParser.parse(text) else { return .failed(reason: "Réponse de Claude illisible") }
+            guard let notes = try? MeetingNotesParser.parse(text, userNotes: record.userNotes) else { return .failed(reason: "Réponse de Claude illisible") }
             return .written(notes)
         } catch {
             return .failed(reason: Self.reason(for: error))

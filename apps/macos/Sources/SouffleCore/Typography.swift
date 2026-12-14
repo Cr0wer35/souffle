@@ -2,6 +2,16 @@ import Foundation
 
 /// Règles déterministes appliquées après Claude : raccord avec le texte déjà présent avant le curseur.
 public enum Typography {
+    /// L'apostrophe française : celle du clavier, entre deux lettres, devient ’ (« d'une » → « d’une »).
+    public static func apostrophes(_ text: String) -> String {
+        guard text.contains("'") else { return text }
+        var characters = Array(text)
+        for index in characters.indices.dropFirst().dropLast() where characters[index] == "'" {
+            if characters[index - 1].isLetter, characters[index + 1].isLetter || characters[index + 1].isNumber { characters[index] = "’" }
+        }
+        return String(characters)
+    }
+
     public static func fit(_ text: String, after textBefore: String) -> String {
         guard let previous = textBefore.last, !text.isEmpty else { return text }
         var result = text

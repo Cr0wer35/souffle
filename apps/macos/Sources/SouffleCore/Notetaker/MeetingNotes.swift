@@ -3,11 +3,11 @@ import Foundation
 /// Notes d'une réunion, écrites par Claude à la fin. Forme JSON stable : elle est stockée telle quelle
 /// (`notes_json`) avec son numéro de format (`notes_version`), pour d'autres lecteurs que cette app.
 ///
-/// Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
+/// Format 3 : `from_note`, le morceau d'une ligne repris d'une note de l'utilisateur. Format 2 : décisions et points restés ouverts sont des objets `{text, at_ms}`, chaque action porte `at_ms` et
 /// `done`. Le format 1 (décisions en simples chaînes, ni heure, ni points ouverts, ni case cochée) se lit toujours.
 public struct MeetingNotes: Codable, Equatable, Sendable {
     /// Version du format JSON ci-dessous ; à incrémenter si un champ change de sens.
-    public static let formatVersion = 2
+    public static let formatVersion = 3
 
     public var title: String
     public var summary: String
@@ -56,10 +56,13 @@ public struct NotePoint: Codable, Equatable, Sendable, ExpressibleByStringLitera
     public var text: String
     /// Position dans la réunion (ms depuis le début) ; nil quand Claude ne l'a pas située.
     public var atMs: Int?
+    /// Le morceau de `text` qui vient d'une note de l'utilisateur ; nil : la ligne ne vient que de la transcription.
+    public var fromNote: String?
 
-    public init(text: String, atMs: Int? = nil) {
+    public init(text: String, atMs: Int? = nil, fromNote: String? = nil) {
         self.text = text
         self.atMs = atMs
+        self.fromNote = fromNote
     }
 
     public init(stringLiteral text: String) {
@@ -69,6 +72,7 @@ public struct NotePoint: Codable, Equatable, Sendable, ExpressibleByStringLitera
     private enum CodingKeys: String, CodingKey {
         case text
         case atMs = "at_ms"
+        case fromNote = "from_note"
     }
 
     /// Format 1 : une décision était une simple chaîne.
@@ -79,7 +83,8 @@ public struct NotePoint: Codable, Equatable, Sendable, ExpressibleByStringLitera
         }
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.init(text: try container.decode(String.self, forKey: .text),
-                  atMs: try container.decodeIfPresent(Int.self, forKey: .atMs))
+                  atMs: try container.decodeIfPresent(Int.self, forKey: .atMs),
+                  fromNote: try container.decodeIfPresent(String.self, forKey: .fromNote))
     }
 }
 
@@ -89,19 +94,24 @@ public struct ActionItem: Codable, Equatable, Sendable {
     public var owner: String?
     public var due: String?
     public var atMs: Int?
+    /// Comme pour une décision (`NotePoint.fromNote`).
+    public var fromNote: String?
     public var done: Bool
 
-    public init(text: String, owner: String? = nil, due: String? = nil, atMs: Int? = nil, done: Bool = false) {
+    public init(text: String, owner: String? = nil, due: String? = nil, atMs: Int? = nil, fromNote: String? = nil,
+                done: Bool = false) {
         self.text = text
         self.owner = owner
         self.due = due
         self.atMs = atMs
+        self.fromNote = fromNote
         self.done = done
     }
 
     private enum CodingKeys: String, CodingKey {
         case text, owner, due, done
         case atMs = "at_ms"
+        case fromNote = "from_note"
     }
 
     /// Format 1 : ni heure, ni case cochée.
@@ -111,6 +121,7 @@ public struct ActionItem: Codable, Equatable, Sendable {
                   owner: try container.decodeIfPresent(String.self, forKey: .owner),
                   due: try container.decodeIfPresent(String.self, forKey: .due),
                   atMs: try container.decodeIfPresent(Int.self, forKey: .atMs),
+                  fromNote: try container.decodeIfPresent(String.self, forKey: .fromNote),
                   done: try container.decodeIfPresent(Bool.self, forKey: .done) ?? false)
     }
 }

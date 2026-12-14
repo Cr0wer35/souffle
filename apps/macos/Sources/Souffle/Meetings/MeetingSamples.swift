@@ -65,15 +65,19 @@ enum MeetingSamples {
             notes: MeetingNotes(
                 title: "Lancement de la version 2",
                 summary: "Les écrans sont prêts, sauf les réglages. Les tests sur les anciens Mac demandent une semaine de plus\u{00A0}: le lancement passe du 15 au 22 janvier, la bêta privée reste au 8.",
-                decisions: [NotePoint(text: "Lancement décalé au 22 janvier.", atMs: 95_000),
+                decisions: [NotePoint(text: "Lancement décalé au 22 janvier, une semaine de tests en plus.", atMs: 95_000,
+                                      fromNote: "Lancement décalé au 22 janvier"),
                             NotePoint(text: "Bêta privée maintenue au 8 janvier.", atMs: 95_000)],
                 actions: [
                     ActionItem(text: "Finir la page des réglages", owner: "Claire", due: "vendredi", atMs: 80_000, done: true),
                     ActionItem(text: "Écrire aux bêta-testeurs", owner: "Voix 3", due: "demain", atMs: 300_000),
-                    ActionItem(text: "Préparer l’annonce du lancement", owner: "Claire", due: "jeudi", atMs: 318_000),
+                    ActionItem(text: "Préparer l’annonce du lancement", owner: "Claire", due: "jeudi", atMs: 318_000,
+                               fromNote: "Préparer l’annonce"),
                 ],
-                openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000)]),
-            speakerNames: [0: "Claire"])
+                openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000,
+                                          fromNote: "prévenir les clients actuels")]),
+            speakerNames: [0: "Claire"],
+            userNotes: "lancement 22 janv\nclaire -> annonce jeudi\nprévenir clients actuels\u{00A0}?")
     }
 
     /// Un appel en cours, avec des notes et une phrase qu'on est en train de dire.

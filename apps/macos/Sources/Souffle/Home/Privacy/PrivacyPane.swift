@@ -37,7 +37,7 @@ struct PrivacyContent: View {
                     SettingDivider()
                     if model.notetakerEnabled {
                         infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription part vers Anthropic pour les notes. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
+                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription et vos notes partent vers Anthropic, qui écrit le compte rendu. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
                         SettingDivider()
                     }
                     serverRows

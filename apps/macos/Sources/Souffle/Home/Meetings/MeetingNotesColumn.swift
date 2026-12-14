@@ -1,9 +1,9 @@
 import SouffleCore
 import SwiftUI
 
-/// Le compte rendu, dans l'ordre du design : « En bref », « Décisions », « Qui fait quoi », « Points restés
-/// ouverts ». Chaque ligne datée porte son heure : un clic met le passage en valeur dans la transcription. Une
-/// section vide est masquée. Sans compte rendu, une phrase dit pourquoi, avec de quoi l'écrire quand c'est possible.
+/// Le compte rendu : le résumé, « Décisions », « Qui fait quoi », « Resté ouvert ». Un crayon et du gras disent ce qui
+/// vient des notes de l'utilisateur. Chaque ligne datée porte son heure : un clic montre le passage dans la
+/// transcription. Une section vide est masquée. Sans compte rendu, une phrase dit pourquoi, avec de quoi l'écrire quand c'est possible.
 struct MeetingNotesColumn: View {
     @Bindable var meetings: MeetingsModel
     let record: MeetingRecord
@@ -49,7 +49,7 @@ struct MeetingNotesColumn: View {
             AnimationView(animation: .mascotWriting, playback: .loop).frame(width: 44, height: 44)
             VStack(alignment: .leading, spacing: 3) {
                 Text("Compte rendu en cours d’écriture…").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.ink)
-                Text("Claude lit la transcription. Comptez jusqu’à une minute pour une heure de réunion.")
+                Text("Claude lit la transcription et vos notes. Comptez jusqu’à une minute pour une heure de réunion.")
                     .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -80,60 +80,68 @@ struct MeetingNotesColumn: View {
 
     @ViewBuilder
     private func content(_ notes: MeetingNotes) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            sectionTitle("En bref", color: Theme.lime950)
-            Text(notes.summary).font(AppFont.font(14)).lineSpacing(4).foregroundStyle(Theme.lime950)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.lime200))
-        if !notes.decisions.isEmpty { points("Décisions", notes.decisions, bullet: Theme.lime500) }
+        Text(notes.summary).font(AppFont.font(15)).lineSpacing(5).foregroundStyle(Theme.ink)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+        if !notes.decisions.isEmpty { points("Décisions", notes.decisions) }
         if !notes.actions.isEmpty { actions(notes.actions) }
-        if !notes.openQuestions.isEmpty { points("Points restés ouverts", notes.openQuestions, bullet: MeetingColors.amber) }
+        if !notes.openQuestions.isEmpty { points("Resté ouvert", notes.openQuestions) }
     }
 
-    private func points(_ title: String, _ points: [NotePoint], bullet: Color) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle(title)
+    private func points(_ title: String, _ points: [NotePoint]) -> some View {
+        section(title) {
             ForEach(Array(points.enumerated()), id: \.offset) { _, point in
-                HStack(alignment: .top, spacing: 10) {
-                    Circle().fill(bullet).frame(width: 6, height: 6).padding(.top, 7)
-                    Text(point.text).font(AppFont.font(14)).foregroundStyle(Theme.ink).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-                    time(point.atMs)
+                line(text(point.text, fromNote: point.fromNote), at: point.atMs) {
+                    if point.fromNote != nil { pencil } else { Circle().fill(Theme.muted).frame(width: 5, height: 5) }
                 }
             }
         }
     }
 
+    /// La case à cocher tient la place de la puce ; une action venue d'une note se reconnaît à son texte en gras.
     private func actions(_ actions: [ActionItem]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionTitle("Qui fait quoi")
-            VStack(spacing: 0) {
-                ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        checkbox(action.done) { Task { await meetings.toggleAction(at: index, of: record) } }
-                        Text(action.text).font(AppFont.font(14))
-                            .foregroundStyle(action.done ? Theme.secondaryText : Theme.ink)
-                            .strikethrough(action.done, color: Theme.muted)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                        if let owner = action.owner { MeetingChip(text: owner, style: .lime) }
-                        if let due = action.due {
-                            Text(due).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText).fixedSize()
-                        }
-                        time(action.atMs)
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    if index < actions.count - 1 { Rectangle().fill(Theme.border).frame(height: 1) }
+        section("Qui fait quoi") {
+            ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
+                let who = [action.owner, action.due].compactMap { $0 }.joined(separator: ", ")
+                let what = text(action.text, fromNote: action.fromNote).strikethrough(action.done, color: Theme.muted)
+                    .foregroundStyle(action.done ? Theme.secondaryText : Theme.ink)
+                line(who.isEmpty ? what : what + Text("  \(who)").foregroundStyle(Theme.secondaryText), at: action.atMs) {
+                    checkbox(action.done) { Task { await meetings.toggleAction(at: index, of: record) } }
                 }
             }
-            .surfaceCard(cornerRadius: 16)
         }
+    }
+
+    private func section(_ title: String, @ViewBuilder lines: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).headline(17).foregroundStyle(Theme.ink)
+            lines()
+        }
+    }
+
+    private func line(_ text: Text, at milliseconds: Int?, @ViewBuilder mark: () -> some View) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            mark().frame(width: 22, height: 22)
+            text.font(AppFont.font(14)).lineSpacing(3).foregroundStyle(Theme.ink).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 2)
+            time(milliseconds).padding(.top, 3)
+        }
+    }
+
+    /// Le morceau qui vient d'une note de l'utilisateur est en gras.
+    private func text(_ text: String, fromNote: String?) -> Text {
+        guard let fromNote, let range = text.range(of: fromNote) else { return Text(text) }
+        return Text(text[..<range.lowerBound]) + Text(text[range]).font(AppFont.font(14, .semibold)) + Text(text[range.upperBound...])
+    }
+
+    private var pencil: some View {
+        Image(systemName: "pencil").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.lime700)
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(Theme.lime100))
+            .help("Vient de vos notes")
+            .accessibilityLabel("Vient de vos notes")
     }
 
     private func checkbox(_ done: Bool, toggle: @escaping () -> Void) -> some View {
@@ -149,7 +157,6 @@ struct MeetingNotesColumn: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .alignmentGuide(.firstTextBaseline) { $0.height - 3 }
         .accessibilityLabel(done ? "Marquer comme à faire" : "Marquer comme fait")
     }
 
@@ -158,18 +165,13 @@ struct MeetingNotesColumn: View {
     private func time(_ milliseconds: Int?) -> some View {
         if let milliseconds {
             Button { meetings.show(passageAt: milliseconds) } label: {
-                Text(MeetingClock.label(milliseconds)).font(AppFont.font(11, .medium)).monospacedDigit()
+                Text(MeetingClock.label(milliseconds)).font(AppFont.font(12)).monospacedDigit()
                     .foregroundStyle(Theme.secondaryText)
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(Capsule().fill(Theme.surface))
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .fixedSize()
             .help("Voir le passage")
         }
-    }
-
-    private func sectionTitle(_ title: String, color: Color = Theme.ink) -> some View {
-        Text(title).headline(17).foregroundStyle(color)
     }
 }

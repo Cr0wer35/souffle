@@ -51,6 +51,7 @@ final class Notetaker {
 
         meetings.startRecording = { [weak self] in self?.startRecording(platform: nil) }
         meetings.stopRecording = { [recorder] in recorder.stop() }
+        meetings.openCallWindow = { [weak self] in self?.openCallWindow() }
         menu.onStart = { [weak self] in self?.startRecording(platform: nil) }
         menu.onOpenWindow = { [weak self] in self?.openCallWindow() }
         panel.model.onOpenWindow = { [weak self] in self?.openCallWindow() }
@@ -67,12 +68,15 @@ final class Notetaker {
         panel.hide()
         callWindow.close(unless: nil)
         menu.remove()
+        Task { [meetings] in await meetings.userNotes.flush() }
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
-    /// Souffle quitte : voir `MeetingRecorder.closeForQuit`.
+    /// Souffle quitte : les notes tapées sur la page sont écrites, puis voir `MeetingRecorder.closeForQuit`.
     func closeForQuit() async {
+        async let typed: Void = meetings.userNotes.flush()
         await recorder.closeForQuit()
+        await typed
     }
 
     /// Relu à chaque ouverture du menu.
@@ -138,10 +142,8 @@ final class Notetaker {
             let (inProgress, captured) = (recorder.meetingsInProgress, recorder.capturedID)
             callWindow.close(unless: captured)
             // Rien de nouveau à lire sur disque quand seul l'état de la capture a bougé.
-            guard inProgress != meetings.recordingIDs || captured != meetings.capturedID else { return }
-            meetings.recordingIDs = inProgress
-            meetings.capturedID = captured
-            Task { [meetings] in await meetings.recordingChanged() }
+            guard inProgress != meetings.inProgress || captured != meetings.capturedID else { return }
+            meetings.recordingChanged(inProgress: inProgress, captured: captured)
         } onChange: { [weak self] in
             Task { @MainActor in self?.followRecorder() }
         }

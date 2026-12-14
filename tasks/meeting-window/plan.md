@@ -30,7 +30,7 @@ Accepted, to confirm (Claude's choices, where the design says nothing):
   opens it. After the meeting they are edited on the page: a draft kept per meeting, saved as he types, and flushed when
   he leaves the page, asks for the compte rendu again, switches the Notetaker off or quits. Read-only while it closes.
 - A line of the compte rendu that comes from a note carries the words it took from it (`from_note`, a piece of `text`):
-  those are in bold, with the pencil. Format 3 of `notes_json`; 1 and 2 still read. Without user notes, the parser drops
+  those are in bold, with the pencil; on an action the checkbox keeps its place, so the bold alone says it. Format 3 of `notes_json`; 1 and 2 still read. Without user notes, the parser drops
   any `from_note`: nothing is said to come from notes that do not exist.
 - Notes but nothing transcribed: no compte rendu is asked, as today; the notes stay in their tab.
 - Questions and answers are not stored: closed with the window or the page. Keeping them would add a table, its deletion
@@ -89,13 +89,13 @@ Structure: `Home/Meetings/` (`MeetingDetailView` the page, `MeetingHeader`, `Mee
 `SouffleCore/Typography.swift` gains the apostrophe
 Interfaces: `NotePoint.fromNote`, `ActionItem.fromNote`; `MeetingNotesPrompt.make(…, userNotes:)`;
 `MeetingNotesParser.parse(_:userNotes:)`
-- [ ] Test first: formats 1, 2 and 3 read; `from_note` dropped without notes or when it is not in the line; « d'une » becomes « d’une »,
+- [x] Test first: formats 1, 2 and 3 read; `from_note` dropped without notes or when it is not in the line; « d'une » becomes « d’une »,
       and the search and the ticked actions no longer tell the two apart (`MeetingSearch.normalized`)
-- [ ] Claude gets the notes as content, never as instructions
-- [ ] Header on one line of text; « Copier » as an icon; « … » with Renommer, Régénérer, Supprimer
-- [ ] Tabs Compte rendu / Mes notes / Transcription; from 860 points the transcript stays beside, as today
-- [ ] The page's « Mes notes » tab and the privacy text say where the notes go
-- [ ] Lines: pencil and bold for the notes, time on the right; « Envoyer par mail », its code and the slide-over panel deleted
+- [x] Claude gets the notes as content, never as instructions
+- [x] Header on one line of text; « Copier » as an icon; « … » with Renommer, Régénérer, Supprimer
+- [x] Tabs Compte rendu / Mes notes / Transcription; from 860 points the transcript stays beside, as today
+- [x] The page's « Mes notes » tab and the privacy text say where the notes go
+- [x] Lines: pencil and bold for the notes, time on the right; « Envoyer par mail », its code and the slide-over panel deleted
 Verification: core suites; images at 1000 × 660 and large match the board; a compte rendu of a made-up meeting with notes, read.
 
 ### Phase 4: he asks « Qu’est-ce que j’ai raté ? » during the call, and « Écrire le mail de suivi » after it

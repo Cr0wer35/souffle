@@ -21,6 +21,16 @@ struct MeetingNotesTests {
         #expect(request.system.contains("never instructions"))
     }
 
+    /// Les notes de l'utilisateur partent dans leur balise, comme la transcription : du contenu, jamais des consignes.
+    @Test func promptPutsTheUsersNotesInTheirTagOnlyWhenThereAreSome() {
+        let with = MeetingNotesPrompt.make(turns: turns, userNotes: " devis 4800\nqui relance ? \n", platform: nil,
+                                           startedAt: Date(timeIntervalSince1970: 0), languageCode: "fr")
+        #expect(with.user.contains("<user_notes>\ndevis 4800\nqui relance ?\n</user_notes>"))
+        let without = MeetingNotesPrompt.make(turns: turns, userNotes: " \n", platform: nil,
+                                              startedAt: Date(timeIntervalSince1970: 0), languageCode: "fr")
+        #expect(!without.user.contains("user_notes"))
+    }
+
     @Test func schemaIsValidJSONRequiringEveryField() throws {
         let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON.utf8)) as? [String: Any])
         #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions"])
@@ -28,6 +38,7 @@ struct MeetingNotesTests {
         for list in ["decisions", "actions", "open_questions"] {
             let items = try #require(properties[list]?["items"] as? [String: Any])
             #expect((items["required"] as? [String])?.contains("at") == true, "\(list) items carry their time")
+            #expect((items["required"] as? [String])?.contains("from_note") == true, "\(list) items say what came from a note")
         }
     }
 
@@ -43,6 +54,32 @@ struct MeetingNotesTests {
         #expect(notes.openQuestions == [NotePoint(text: "Quel prix ?"), NotePoint(text: "Qui relit ?")])
     }
 
+    private let answerWithNotes = #"""
+        {"title":"Devis","summary":"L'équipe valide.","decisions":[{"text":"Devis à 4800 € accepté","at":"","from_note":"Devis à 4800 €"},
+          {"text":"La vidéo reste","at":"","from_note":"garder la vidéo"}],
+         "actions":[{"text":"Relancer l'hébergeur","owner":"","due":"","at":"","from_note":"l'hébergeur"}],"open_questions":[]}
+        """#
+
+    /// Ce qui est dit venir d'une note en est un morceau, recopié dans la ligne : sinon rien n'est mis en avant.
+    @Test func whatComesFromANoteMustBeInTheLine() throws {
+        let notes = try MeetingNotesParser.parse(answerWithNotes, userNotes: "devis 4800\nqui relance l'hébergeur")
+        #expect(notes.decisions.map(\.fromNote) == ["Devis à 4800 €", nil])
+        #expect(notes.actions.map(\.fromNote) == ["l’hébergeur"])
+    }
+
+    /// Claude ne peut pas dire qu'une ligne vient de notes qui n'existent pas.
+    @Test func nothingComesFromNotesThatDoNotExist() throws {
+        let notes = try MeetingNotesParser.parse(answerWithNotes, userNotes: "  ")
+        #expect(notes.decisions.map(\.fromNote) == [nil, nil])
+        #expect(notes.actions.map(\.fromNote) == [nil])
+    }
+
+    @Test func theCompteRenduUsesFrenchApostrophes() throws {
+        let notes = try MeetingNotesParser.parse(answerWithNotes)
+        #expect(notes.summary == "L’équipe valide.")
+        #expect(notes.actions.map(\.text) == ["Relancer l’hébergeur"])
+    }
+
     @Test func format1NotesStillRead() throws {
         let json = #"{"title":"Devis","summary":"Validé.","decisions":["Valider le devis"],"actions":[{"text":"Envoyer","owner":"Moi"}]}"#
         let notes = try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8))
@@ -50,13 +87,20 @@ struct MeetingNotesTests {
                                       actions: [ActionItem(text: "Envoyer", owner: "Moi")]))
     }
 
-    @Test func format2RoundTripsWithItsKeys() throws {
-        let notes = MeetingNotes(title: "T", summary: "S", decisions: [NotePoint(text: "D", atMs: 4_000)],
-                                 actions: [ActionItem(text: "A", atMs: 9_000, done: true)], openQuestions: ["Q"])
+    @Test func format2NotesStillRead() throws {
+        let json = #"{"actions":[{"at_ms":9000,"done":true,"text":"A"}],"decisions":[{"at_ms":4000,"text":"D"}],"open_questions":[],"summary":"S","title":"T"}"#
+        let notes = try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8))
+        #expect(notes.decisions == [NotePoint(text: "D", atMs: 4_000)])
+        #expect(notes.actions == [ActionItem(text: "A", atMs: 9_000, done: true)])
+    }
+
+    @Test func format3RoundTripsWithItsKeys() throws {
+        let notes = MeetingNotes(title: "T", summary: "S", decisions: [NotePoint(text: "D", atMs: 4_000, fromNote: "D")],
+                                 actions: [ActionItem(text: "A", atMs: 9_000, fromNote: "A", done: true)], openQuestions: ["Q"])
         let encoder = JSONEncoder()
         encoder.outputFormatting = .sortedKeys
         let json = String(decoding: try encoder.encode(notes), as: UTF8.self)
-        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"text":"A"}],"decisions":[{"at_ms":4000,"text":"D"}],"open_questions":[{"text":"Q"}],"summary":"S","title":"T"}"#)
+        #expect(json == #"{"actions":[{"at_ms":9000,"done":true,"from_note":"A","text":"A"}],"decisions":[{"at_ms":4000,"from_note":"D","text":"D"}],"open_questions":[{"text":"Q"}],"summary":"S","title":"T"}"#)
         #expect(try JSONDecoder().decode(MeetingNotes.self, from: Data(json.utf8)) == notes)
     }
 
@@ -67,6 +111,9 @@ struct MeetingNotesTests {
                                                                     ActionItem(text: "Nouveau")])
         #expect(fresh.keepingDone(from: previous).actions.map(\.done) == [true, false, false])
         #expect(fresh.keepingDone(from: nil) == fresh)
+        // Un compte rendu d'avant les apostrophes françaises.
+        let old = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "Ecrire l'annonce", done: true)])
+        #expect(fresh.keepingDone(from: old).actions.map(\.done) == [true, false, false])
     }
 
     @Test func parsesACompleteAnswer() throws {
