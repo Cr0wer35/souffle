@@ -195,7 +195,7 @@ public enum MeetingSearch {
             texts += [notes.title, notes.summary] + notes.decisions.map(\.text) + notes.actions.map(\.text)
                 + notes.openQuestions.map(\.text) + notes.sections.flatMap { [$0.title] + $0.points.map(\.text) }
         }
-        if !record.userNotes.isEmpty { texts.append(record.userNotes) }
+        if !record.userNotes.isEmpty { texts.append(RichNotes.plainText(record.userNotes)) }
         return texts
     }
 

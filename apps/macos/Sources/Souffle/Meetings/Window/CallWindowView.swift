@@ -29,9 +29,9 @@ struct CallWindowView: View {
     @ViewBuilder private var content: some View {
         switch model.tab {
         case .notes:
-            NotesEditor(text: Binding { call.notes } set: { call.notes = $0 },
-                        placeholder: "Écrivez comme ça vient, même en abrégé. Le compte rendu partira de vos notes.",
-                        takesFocus: true, onEscape: model.onFold)
+            RichNotesEditor(text: Binding { call.notes } set: { call.notes = $0 }, formatting: model.formatting,
+                            placeholder: "Écrivez comme ça vient, même en abrégé. Le compte rendu partira de vos notes.",
+                            takesFocus: true, onEscape: model.onFold)
         case .live:
             LiveTranscriptView(model: model, call: call, isPaused: isPaused)
         case .questions:

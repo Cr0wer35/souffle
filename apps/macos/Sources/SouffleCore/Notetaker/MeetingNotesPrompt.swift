@@ -121,7 +121,8 @@ public enum MeetingNotesPrompt {
     copied exactly as it appears between the brackets (for example "12:04"); an empty string when no single line \
     says it.
     - <user_notes>, when present, is what the person who recorded the meeting typed during it: short, abbreviated, \
-    sometimes misspelt. It tells you what matters to them. Every note must be found again in what you write: as a \
+    sometimes misspelt, with Markdown marks: **bold** matters more to them, "- [ ]" is something to do, "- [x]" is already \
+    done: report it as done, never as an action. Never copy a mark. It tells you what matters to them. Every note must be found again in what you write: as a \
     decision, an action or an open question when it is one, otherwise\(sections == nil ? "" : " as a point of its subject, or") \
     in the summary. Write it in full words and complete it with what the transcript says about it. A note the transcript says \
     nothing about is kept as it is, without adding to it. When a note and the transcript disagree on a fact, write what was \

@@ -52,6 +52,8 @@ final class MeetingsModel {
     private(set) var sidePage = Page.questions
     /// Les notes de l'utilisateur, modifiées sur la page.
     let userNotes: UserNoteDrafts
+    /// La barre de « Mes notes ».
+    let formatting = NotesFormatting()
     /// Partie qu'on vient de copier : sa coche se montre un instant.
     private(set) var justCopied: Page?
     var transcriptQuery = ""

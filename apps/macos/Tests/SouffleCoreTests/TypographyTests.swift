@@ -24,6 +24,11 @@ struct TypographyTests {
         #expect(Typography.fit("API prête.", after: "et l'") == "API prête.")
     }
 
+    @Test func aNewLineOfAListStartsASentence() {
+        #expect(Typography.fit("Appeler Claire.", after: "Lundi\n☐\t") == "Appeler Claire.")
+        #expect(Typography.fit("Appeler Claire.", after: "Lundi - ") == "appeler Claire.")
+    }
+
     @Test func noSpaceBeforePunctuation() {
         #expect(Typography.fit(", puis on verra.", after: "On teste") == ", puis on verra.")
     }

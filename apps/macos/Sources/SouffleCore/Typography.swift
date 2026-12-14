@@ -27,7 +27,7 @@ public enum Typography {
         // Milieu de phrase : pas de majuscule initiale (sauf un sigle ou un nom propre, qu'on ne sait pas distinguer ici).
         // On juge sur le dernier caractère visible : « Ok. » suivi d'une espace termine bien une phrase.
         let lastVisible = textBefore.last { !$0.isWhitespace }
-        let sentenceEnded = previous.isNewline || lastVisible.map { ".!?".contains($0) } ?? true
+        let sentenceEnded = previous.isNewline || isListMark(textBefore) || lastVisible.map { ".!?".contains($0) } ?? true
         if !sentenceEnded, let first = result.first, first.isUppercase, !(result.dropFirst().first?.isUppercase ?? false) {
             result = first.lowercased() + result.dropFirst()
         }
@@ -38,5 +38,11 @@ public enum Typography {
             result = " " + result
         }
         return result
+    }
+
+    /// Le curseur est au début d'une ligne de liste (« • », « - », « ☐ ») : ce qui vient est une phrase neuve.
+    private static func isListMark(_ textBefore: String) -> Bool {
+        let line = textBefore.split(whereSeparator: \.isNewline).last ?? ""
+        return ["•", "-", "*", "☐", "☑", "№"].contains(line.trimmingCharacters(in: .whitespaces))
     }
 }

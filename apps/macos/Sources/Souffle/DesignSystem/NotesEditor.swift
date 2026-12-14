@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Du texte libre, sur plusieurs lignes, sans cadre : les notes de l'utilisateur. Le texte tapé n'est ni corrigé ni
+/// Du texte libre, sur plusieurs lignes, sans cadre ni mise en forme (voir `RichNotesEditor`). Le texte tapé n'est ni corrigé ni
 /// changé par macOS (un tiret reste un tiret).
 struct NotesEditor: View {
     @Binding var text: String
@@ -42,21 +42,8 @@ struct NotesEditor: View {
             let view = NotesTextView(frame: .zero)
             view.takesFocus = takesFocus
             view.delegate = context.coordinator
+            view.prepareForNotes()
             view.isRichText = false
-            view.allowsUndo = true
-            view.drawsBackground = false
-            view.textContainerInset = .zero
-            view.textContainer?.lineFragmentPadding = 0
-            view.textContainer?.widthTracksTextView = true
-            view.isVerticallyResizable = true
-            view.autoresizingMask = [.width]
-            view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
-            view.isAutomaticDashSubstitutionEnabled = false
-            view.isAutomaticQuoteSubstitutionEnabled = false
-            view.isAutomaticTextReplacementEnabled = false
-            view.isAutomaticSpellingCorrectionEnabled = false
-            view.isContinuousSpellCheckingEnabled = false
-            view.insertionPointColor = NSColor(Theme.lime600)
             view.textColor = NSColor(Theme.ink)
             view.font = AppFont.nsFont(size)
             let paragraph = NSMutableParagraphStyle()
@@ -65,14 +52,7 @@ struct NotesEditor: View {
             view.typingAttributes = [.font: AppFont.nsFont(size), .foregroundColor: NSColor(Theme.ink), .paragraphStyle: paragraph]
             view.setAccessibilityLabel(label)
             view.string = text
-
-            let scroll = NSScrollView()
-            scroll.drawsBackground = false
-            scroll.hasVerticalScroller = true
-            scroll.autohidesScrollers = true
-            scroll.scrollerStyle = .overlay
-            scroll.documentView = view
-            return scroll
+            return .holding(view)
         }
 
         func updateNSView(_ scroll: NSScrollView, context: Context) {
@@ -103,6 +83,38 @@ struct NotesEditor: View {
                 return true
             }
         }
+    }
+}
+
+extension NSTextView {
+    /// Sans cadre, toute la largeur, et le texte tapé tel quel : macOS ne corrige et ne remplace rien.
+    func prepareForNotes() {
+        allowsUndo = true
+        drawsBackground = false
+        textContainerInset = .zero
+        textContainer?.lineFragmentPadding = 0
+        textContainer?.widthTracksTextView = true
+        isVerticallyResizable = true
+        autoresizingMask = [.width]
+        maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        isAutomaticDashSubstitutionEnabled = false
+        isAutomaticQuoteSubstitutionEnabled = false
+        isAutomaticTextReplacementEnabled = false
+        isAutomaticSpellingCorrectionEnabled = false
+        isContinuousSpellCheckingEnabled = false
+        insertionPointColor = NSColor(Theme.lime600)
+    }
+}
+
+extension NSScrollView {
+    static func holding(_ view: NSTextView) -> NSScrollView {
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay
+        scroll.documentView = view
+        return scroll
     }
 }
 

@@ -133,7 +133,9 @@ Interfaces: `MeetingNotes.isBlank`; `MeetingNotesParser.draft`; `WriteNotes` gai
 - [x] « Réunions » in the sidebar always opens the list; « Toutes les réunions » is a real button (⌘[)
 - [x] Renaming puts the cursor in the title, its text selected; a click elsewhere keeps the name
 - [x] Dictating during a recording no longer cuts the sound, and what is dictated stays out of the transcript
-- [ ] Notes: bold, italic, bullets, numbers, tick boxes, in the window and on the page
+- [x] Notes: bold, italic, bullets, numbers, tick boxes, in the window and on the page. Kept in Markdown in the same column (no
+      migration): older notes read as typed, « Copier » gives Markdown, the search sees no marks, the model is told what they mean
+      (7 comptes rendus from formatted notes: no mark leaked; a ticked note is reported as done, 3 of 3 with the last wording)
 Verification: core suites; `./scripts/meeting-bench/run.sh`; images read; then Mathis, on the next test build.
 Measured on `scripts/meeting-claude` (made-up podcast and made-up client meeting): before, 9 comptes rendus of the podcast, all
 one block of text; after, 9 comptes rendus in three styles and « À ma façon », all with subjects, 6 to 18 s each. The « x »

@@ -16,6 +16,7 @@ final class CallWindowModel {
     var call: LiveCall?
     /// Les questions posées sur cet appel ; elles suivent la réunion sur sa page.
     var conversation: MeetingConversation?
+    let formatting = NotesFormatting()
     /// « En direct » suit la fin du texte, sauf si l'on est remonté lire.
     var followsEnd = true
     /// Première prise de parole montrée : elle ne bouge plus quand on est remonté lire.

@@ -8,6 +8,7 @@ enum LineIcon: String, CaseIterable {
     case copy, clipboard, check, close, trash, more, retry, search, wand, sidebar, sliders, pin
     case arrowUp, arrowDown, arrowRight, back, forward, down, goTo
     case pause, play, stop, record, minus
+    case bold, italic, bullets, numbers, checklist
     case clock, hourglass, sunrise, wind, `repeat`
     case warning, exclamation, offline
 

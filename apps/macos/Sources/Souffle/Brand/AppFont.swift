@@ -29,9 +29,12 @@ enum AppFont {
     }
 
     /// Le même, pour un champ d'AppKit.
-    static func nsFont(_ size: CGFloat) -> NSFont {
-        textFamily.flatMap { NSFont(name: $0, size: size) ?? NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: size) }
-            ?? .systemFont(ofSize: size)
+    static func nsFont(_ size: CGFloat, bold: Bool = false) -> NSFont {
+        guard let textFamily else { return .systemFont(ofSize: size, weight: bold ? .bold : .regular) }
+        let descriptor = NSFontDescriptor(fontAttributes: [
+            .family: textFamily, .traits: [NSFontDescriptor.TraitKey.weight: bold ? NSFont.Weight.bold.rawValue : NSFont.Weight.regular.rawValue],
+        ])
+        return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: bold ? .bold : .regular)
     }
 
     /// Titres, grands chiffres, logotype.

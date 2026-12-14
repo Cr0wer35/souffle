@@ -48,8 +48,8 @@ mic - 355 Je récapitule : le devis ce soir, l'export mercredi, maquette le 12 j
 sys 0 366 Et moi je signe avant vendredi. Merci beaucoup.
 mic - 372 Merci à vous deux, bonne journée.
 ---
-4600 ok, devis ce soir
-sans compte !!
-hébergeur préavis ? qui
-photographe salomé
-penser à facturer l'acompte
+**4600 ok**, devis ce soir
+- *sans compte* !!
+- hébergeur préavis ? qui
+- [x] photographe salomé
+- [ ] penser à **facturer l'acompte**

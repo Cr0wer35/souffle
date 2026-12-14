@@ -63,6 +63,33 @@ extension LineIcon {
             case .stop: path.rounded(5.5, 5.5, 13, 13, 3)
             case .record: path.circle(12, 12, 6.5)
             case .minus: path.trace([(6, 12), (18, 12)])
+            case .bold:
+                path.move(to: CGPoint(x: 7, y: 12))
+                path.addLine(to: CGPoint(x: 12.5, y: 12))
+                path.addArc(center: CGPoint(x: 12.5, y: 8), radius: 4, startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: true)
+                path.addLine(to: CGPoint(x: 7, y: 4))
+                path.addLine(to: CGPoint(x: 7, y: 20))
+                path.addLine(to: CGPoint(x: 13.5, y: 20))
+                path.addArc(center: CGPoint(x: 13.5, y: 16), radius: 4, startAngle: .degrees(90), endAngle: .degrees(-90), clockwise: true)
+            case .italic:
+                path.trace([(10.5, 4.5), (17.5, 4.5)])
+                path.trace([(6.5, 19.5), (13.5, 19.5)])
+                path.trace([(14, 4.5), (10, 19.5)])
+            case .bullets:
+                for y in [6.0, 12, 18] {
+                    path.dot(4.5, y)
+                    path.trace([(9.5, y), (20.5, y)])
+                }
+            case .numbers:
+                path.trace([(3.5, 4.5), (5, 3.5), (5, 9)])
+                path.trace([(3.2, 15.6), (4.8, 14.6), (6.2, 15.8), (3.2, 20.2), (6.4, 20.2)])
+                path.trace([(10.5, 6.5), (20.5, 6.5)])
+                path.trace([(10.5, 17.5), (20.5, 17.5)])
+            case .checklist:
+                path.trace([(3.2, 6.2), (5, 8), (8, 4.2)])
+                path.rounded(3.2, 14, 5, 5, 1.2)
+                path.trace([(12, 6.5), (20.5, 6.5)])
+                path.trace([(12, 16.5), (20.5, 16.5)])
             case .text:
                 path.trace([(4, 6), (20, 6)])
                 path.trace([(4, 12), (20, 12)])

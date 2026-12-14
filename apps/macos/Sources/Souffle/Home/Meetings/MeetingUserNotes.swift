@@ -21,9 +21,10 @@ struct MeetingUserNotes: View {
                 .font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
         } else {
             VStack(alignment: .leading, spacing: 12) {
-                NotesEditor(text: Binding(get: { meetings.userNotes.text(of: record) },
-                                          set: { meetings.userNotes.type($0, for: record.id) }),
-                            placeholder: "Pas de note pour cette réunion. Vous pouvez en écrire ici.")
+                RichNotesEditor(text: Binding(get: { meetings.userNotes.text(of: record) },
+                                              set: { meetings.userNotes.type($0, for: record.id) }),
+                                formatting: meetings.formatting,
+                                placeholder: "Pas de note pour cette réunion. Vous pouvez en écrire ici.")
                 if meetings.userNotes.isRefused(record.id) {
                     Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie à la prochaine frappe.")
                         .font(AppFont.font(12)).foregroundStyle(StatusColors.amberText)

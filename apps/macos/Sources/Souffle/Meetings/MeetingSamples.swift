@@ -79,7 +79,7 @@ enum MeetingSamples {
                 suggestions: ["Pourquoi décaler au 22\u{00A0}?", "Qu’est-ce qui bloque les tests\u{00A0}?"],
                 sections: subjects),
             speakerNames: [0: "Claire"],
-            userNotes: "lancement 22 janv\nclaire -> annonce jeudi\nprévenir clients actuels\u{00A0}?")
+            userNotes: "**Lancement 22 janv**\n- [ ] claire -> annonce jeudi\n- [x] page des réglages\n- prévenir clients actuels\u{00A0}?")
     }
 
     private static let subjects = [
@@ -149,7 +149,7 @@ enum MeetingSamples {
                 segment(.system, 1, 684, "Et pour le prix, on était sur quatre mille huit cents euros, c’est ça\u{00A0}? Pour nous c’est bon."),
             ]
         }
-        call.notes = "devis 4800\nmise en ligne avant fin janvier\nqui relance l’hébergeur\u{00A0}?"
+        call.notes = "**Devis 4 800 €**, à signer\n- mise en ligne *avant fin janvier*\n  - frais affichés dès le panier\n- 12 000 comptes à reprendre\n- [x] relire la proposition\n- [ ] demander l’export à Karim\n- [ ] qui relance l’hébergeur\u{00A0}?"
         call.heard(.event(.partial(text: "Il reste la question de l’hébergeur…"), sessionOffsetMs: 0, receivedAtMs: 0), from: .system, wrote: false)
         return call
     }

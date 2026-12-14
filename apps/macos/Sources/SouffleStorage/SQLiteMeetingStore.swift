@@ -314,7 +314,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             texts += notes.sections.flatMap { [$0.title] + $0.points.map(\.text) }.map { (.section, $0) }
         }
         texts += try speakerNames(of: key).sorted { $0.key < $1.key }.map { (.speaker, $0.value) }
-        if !userNotes.isEmpty { texts.append((.userNotes, userNotes)) }
+        if !userNotes.isEmpty { texts.append((.userNotes, RichNotes.plainText(userNotes))) }
         let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, ?, ?)")
         for (kind, text) in texts {
             try row.run([key, kind.rawValue, text])

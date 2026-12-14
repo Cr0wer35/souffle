@@ -1,13 +1,13 @@
 # Live tests: one round, one app
 
-One build holds everything: `apps/macos/dist/essai-2/Souffle.app` of this branch. Claude follows the log and writes each result
+One build holds everything: `apps/macos/dist/essai-3/Souffle.app` of this branch. Claude follows the log and writes each result
 here. Order: short and certain first, what needs a call or an account last. About 1 h 15, plus one real call.
 
 Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called working before it is `ok`.
 
 ## 0. Before (2 min)
 - Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
-  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/essai-2/Souffle.app`
+  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/essai-3/Souffle.app`
 - **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
   `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 6; an older app no longer opens it. The copy
   keeps the meetings deleted since: throw it away at the end of the tests.
@@ -148,6 +148,17 @@ Needs a real call in Meet, then in full screen. What only a real Mac can tell is
 | 5.44 | « Écrire le mail de suivi »; leave the page, quit Souffle, launch it, come back | The mail is still under « Questions » | ok, 2026-12-14 |
 | 5.45 | Ask a long question, then stop it while it is written | The words arrive as they are written; « Arrêter » keeps what is there | |
 | 5.46 | During a call | The recording tab and its cards are white, like the rest | |
+
+### After the first real meetings (10 min, build `essai-3`)
+| # | Do | See | Result |
+|---|---|---|---|
+| 5.40 | Réunions, the meeting whose compte rendu was « x »: « Réessayer » | Souffle reads, then the compte rendu writes itself, line by line; no « Claude » anywhere | |
+| 5.41 | Record a video, dictate with `fn` in Notes meanwhile | The video keeps its sound; the dictated words are not in the transcript | |
+| 5.42 | In the small window: `- `, `[] `, Return, Tab, ⌘B, a click on a box, ⌘Z | Lists, boxes and bold as in Notion; the cursor never stuck | |
+| 5.43 | Dictate with `fn` into « Mes notes », in an empty list line | The text lands after the mark, with its capital | |
+| 5.44 | « En direct » with two or three voices | Each voice has its badge, room between the turns | |
+| 5.45 | Inside a meeting: « Réunions » in the sidebar; then Réglages and back | The list each time; « Toutes les réunions » and ⌘[ too | |
+| 5.46 | « … » › Renommer, then a click on the title | The cursor is in it, the text selected | |
 
 ## 6. Account and dictation without keys
 With Claude beside you: needs a local server with the two provider keys, then
