@@ -1,6 +1,6 @@
 """The end of the home page: what it costs, the last questions, the way out."""
 from site_hero import resting_mascot
-from site_pieces import GREEN, LIME, downloads, mascot, styled
+from site_pieces import GREEN, LIME, PRODUCTS, downloads, mascot, styled
 
 def prices() -> str:
     places = "".join(f'<i class="play" style="animation-delay:-{(i * 47) % 100 / 25:.2f}s"></i>' for i in range(100))
@@ -10,7 +10,7 @@ def prices() -> str:
 <article class="life"><div><h4>À vie</h4><b>199 €</b><p>Une seule fois. 100 places, puis c’est fini.</p></div><div class="places">{places}</div></article></div></section>"""
 
 
-QUESTIONS = [("Il faut parler comme un robot ?", "Surtout pas. Parlez comme à quelqu’un : hésitez, reprenez-vous, changez d’avis. La ponctuation et les « euh », c’est son affaire."),
+QUESTIONS = [("Il faut parler comme un robot ?", "Surtout pas. Parlez comme à quelqu’un : hésitez, reprenez-vous, changez d’avis. Les virgules et les « euh », c’est son affaire."),
              ("Ça marche dans quelles apps ?", "Là où vous pouvez taper : vos mails, vos messages, vos documents, votre navigateur. Rien à brancher, le texte arrive à votre curseur."),
              ("Et si je parle anglais dans une phrase ?", "Dites « meeting », « deadline » ou « brief », il suit. Vous pouvez aussi dicter en anglais, ou lui demander de traduire."),
              ("Il me faut Internet ?", "Oui. Votre voix est transcrite en ligne, c’est ce qui rend Souffle rapide et précis."),
@@ -18,13 +18,24 @@ QUESTIONS = [("Il faut parler comme un robot ?", "Surtout pas. Parlez comme à q
              ("Quel Mac faut-il ? Et Windows ?", "Un Mac avec macOS 14 ou plus récent. Pour Windows, laissez-nous votre adresse : on vous écrit le jour où c’est prêt.")]
 
 
-def closing() -> str:
-    items = "".join(f'<details{" open" if i == 0 else ""}><summary>{q}<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="{GREEN}" stroke-width="2.6" stroke-linecap="round"><path d="M4 12h16"/><path class="plus" d="M12 4v16"/></svg></summary><p>{a}</p></details>' for i, (q, a) in enumerate(QUESTIONS))
-    links = [("Produits", "Dictée", "Correction en direct", "Réunions"), ("Souffle", "Tarifs", "Nouveautés", "Code source"), ("Légal", "Confidentialité", "Conditions", "Mentions légales")]
-    columns = "".join(f'<div><b>{title}</b>{"".join(f"<a href=#>{name}</a>" for name in names)}</div>' for title, *names in links)
-    return f"""<section class="questions"><h2>Vous vous demandez sûrement</h2><div>{items}</div></section>
-<section class="end"><h2>Reposez vos doigts.</h2>{downloads()}<div class="end-mascot">{resting_mascot(520)}</div></section>
-<footer class="foot"><div><span class="brand">{mascot(44, feet=False, skin=LIME)}souffle</span><p>Conçu en France.</p></div>{columns}</footer>"""
+def entries(questions: list[tuple[str, str]]) -> str:
+    return "".join(f'<details{" open" if i == 0 else ""}><summary>{q}<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="{GREEN}" stroke-width="2.6" stroke-linecap="round"><path d="M4 12h16"/><path class="plus" d="M12 4v16"/></svg></summary><p>{a}</p></details>' for i, (q, a) in enumerate(questions))
+
+
+def questions() -> str:
+    return f"""<section class="questions"><h2>Vous vous demandez sûrement</h2><div>{entries(QUESTIONS)}</div></section>"""
+
+
+def link(name: str) -> str:
+    return f'<a href="Site-Tarifs.dc.html">{name}</a>' if name == "Tarifs" else f"<a href=#>{name}</a>"
+
+
+def farewell(title: str = "Reposez vos doigts.") -> str:
+    """The way out, the same on every page: one sentence, the buttons, the mascot asleep, the footer."""
+    products = "".join(f'<a href="{file}">{name}</a>' for name, _text, _drawing, file in PRODUCTS)
+    others = "".join(f'<div><b>{head}</b>{"".join(link(name) for name in names)}</div>' for head, *names in (("Souffle", "Tarifs", "Nouveautés", "Code source"), ("Légal", "Confidentialité", "Conditions", "Mentions légales")))
+    return f"""<section class="end"><h2>{title}</h2>{downloads()}<div class="end-mascot">{resting_mascot(520)}</div></section>
+<footer class="foot"><div><span class="brand">{mascot(44, feet=False, skin=LIME)}souffle</span><p>Conçu en France.</p></div><div><b>Produits</b>{products}</div>{others}</footer>"""
 
 
 CLOSING_CSS = styled("""

@@ -43,9 +43,9 @@ def downloads() -> str:
             f'<a href="#" class="get later">{glyph(WINDOWS, 20)}Windows, bientôt</a></span>')
 
 
-PRODUCTS = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4"),
-            ("Correction en direct", "Les fautes se corrigent pendant que vous tapez.", "M4 7h12M4 12h8M13 17l3 3 5-6"),
-            ("Réunions", "La transcription et le compte rendu, sans robot dans l’appel.", "M4 5h16v11H11l-4 4v-4H4zM8 10.5h8")]
+PRODUCTS = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4", "Site-Dictee.dc.html"),
+            ("Correction en direct", "Les fautes se corrigent pendant que vous tapez.", "M4 7h12M4 12h8M13 17l3 3 5-6", "Site-Correction.dc.html"),
+            ("Réunions", "La transcription et le compte rendu, sans robot dans l’appel.", "M4 5h16v11H11l-4 4v-4H4zM8 10.5h8", "Site-Reunions.dc.html")]
 
 
 def tile(drawing: str) -> str:
@@ -64,11 +64,11 @@ def styled(css: str) -> str:
 
 
 def menu(ground: str = "transparent", mark: str = LIME) -> str:
-    rows = "".join(f'<a class="product" href="#">{tile(drawing)}<span><b style="font-size:17px">{name}</b><br><span style="color:{SECONDARY}">{text}</span></span></a>' for name, text, drawing in PRODUCTS)
+    rows = "".join(f'<a class="product" href="{file}">{tile(drawing)}<span><b style="font-size:17px">{name}</b><br><span style="color:{SECONDARY}">{text}</span></span></a>' for name, text, drawing, file in PRODUCTS)
     return (f'<nav style="position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550;background:{ground}">'
-            f'<span style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</span>'
+            f'<a href="Site-Accueil.dc.html" style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</a>'
             f'<div class="products"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
-            f'<a href="#">Tarifs</a>'
+            f'<a href="Site-Tarifs.dc.html">Tarifs</a>'
             f'<a href="#" class="get" style="padding:12px 20px;font-size:16px;gap:9px">{glyph(APPLE, 18)}Télécharger</a></nav>')
 
 
@@ -99,7 +99,7 @@ a:focus-visible{{outline:3px solid {GREEN};outline-offset:3px}}
 
 def typeset(body: str) -> str:
     """French spacing: what belongs together never parts at the end of a line."""
-    for pair in ("« ", " »", " ?", " !", " ;", " €"):
+    for pair in ("« ", " »", " ?", " !", " ;", " :", " €"):
         body = body.replace(pair, pair.replace(" ", "\u00a0"))
     return body
 

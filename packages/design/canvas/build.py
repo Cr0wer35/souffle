@@ -63,7 +63,8 @@ def split(heights: list[int], count: int) -> list[int]:
 def place(plan) -> tuple[dict, dict]:
     """Sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
     boards, notes = {}, {}
-    width = max(sum(b.width for b in row) + GAP * (len(row) - 1) for _, rows in plan for row in rows) + 2 * MARGIN
+    wide = {name: max(sum(b.width for b in row) + GAP * (len(row) - 1) for row in rows) + 2 * MARGIN for name, rows in plan}
+    width = max(w for name, w in wide.items() if name != SITE)
     heights = [TITLE_ROOM + sum(max(b.height for b in row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
     columns = split([h for (name, _), h in zip(plan, heights) if name != SITE], COLUMNS) + [COLUMNS]
     tops = {}
@@ -76,7 +77,7 @@ def place(plan) -> tuple[dict, dict]:
                 boards[board.file] = {"x": x, "y": y, "w": board.width, "h": board.height, "title": board.title, "page": PAGE}
                 x += board.width + GAP
             y += max(b.height for b in row) + ROW_GAP
-        notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": width, "h": height, "name": name, "page": PAGE}
+        notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": wide[SITE] if name == SITE else width, "h": height, "name": name, "page": PAGE}
         tops[column] = top + height + SECTION_GAP
     return boards, notes
 

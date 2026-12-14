@@ -16,7 +16,8 @@ def apps() -> str:
 
 MESSAGE = ["Bonjour à tous, merci pour la réunion de ce matin.", "On garde la date du 12, Karim prépare la liste", "des invités et je m’occupe de la salle. Si quelqu’un",
            "a une idée pour le traiteur, répondez ici avant", "mercredi. Bonne journée et à demain !"]
-TYPED, SPOKEN, LOOP = 68, 18, 14  # 45 mots à 40 puis 150 mots par minute, joués en accéléré
+# 45 mots : 40 par minute au clavier ; 14 s à voix haute, mesurées sur quatre voix françaises (13,6 à 16,3 s).
+TYPED, SPOKEN, LOOP = 68, 14, 14
 
 
 def race() -> str:
@@ -33,10 +34,10 @@ def race() -> str:
     keys = "".join(f'<i class="play" style="animation-delay:-{(i * 29) % 70 / 100:.2f}s"></i>' for i in range(24))
     wave = "".join(f'<i class="play" style="height:{14 + (i * 23) % 44}px;animation-delay:-{(i * 37) % 90 / 100:.2f}s"></i>' for i in range(28))
     text = "".join(f'<p class="play">{line}</p>' for line in MESSAGE)
-    return f"""<section class="race"><h2>Le même message.<br>50 secondes de moins.</h2>
+    return f"""<section class="race"><h2>Le même message.<br>Presque une minute de moins.</h2>
 <div class="lanes"><article><div class="typed">{text}</div><footer><span class="keys">{keys}</span><b class="play clock"></b><span>au clavier</span></footer></article>
 <article class="fast"><div class="spoken">{text}</div><footer><span class="voice">{wave}</span><b class="play clock"></b><span>avec Souffle</span></footer></article></div>
-<small>45 mots, à 40 mots par minute au clavier et 150 à voix haute. Animation accélérée.</small><style>{css}</style></section>"""
+<p class="year-won">Dix messages par jour, et c’est <b>33 heures</b> de gagnées sur une année. Presque une semaine de travail.</p><small>Message de 45 mots, tapé à 40 mots par minute ou lu à voix haute. 220 jours par an. Animation accélérée.</small><style>{css}</style></section>"""
 
 
 # MARK: - Le français : la phrase se corrige sous les yeux
@@ -82,7 +83,7 @@ h4{margin:0;font-size:17px;font-weight:600}
 .lanes footer{display:grid;grid-template-columns:1fr auto;align-items:end;margin-top:40px;font-size:18px}
 .lanes footer span:last-child{grid-column:2;text-align:right}
 .clock{white-space:nowrap;$display;font-weight:800;font-size:92px;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums;counter-reset:s var(--s)}
-.typed+footer .clock{--s:68}.spoken+footer .clock{--s:18}
+.typed+footer .clock{--s:68}.spoken+footer .clock{--s:14}
 .clock:after{content:counter(s) " s"}
 .keys{grid-row:1/3;display:grid;grid-template-columns:repeat(8,28px);gap:6px}
 .keys i{height:28px;border-radius:8px;background:#fff;box-shadow:0 2px 0 #D5D8CF;animation:tap .7s infinite}
@@ -90,6 +91,7 @@ h4{margin:0;font-size:17px;font-weight:600}
 .voice{grid-row:1/3;display:flex;align-items:center;gap:6px;height:96px}
 .voice i{width:6px;border-radius:3px;background:$green;animation:voice .9s ease-in-out infinite alternate}
 @keyframes voice{to{transform:scaleY(.25)}}
+.year-won{margin:44px 0 18px;$display;font-weight:650;font-size:40px;line-height:1.2;letter-spacing:-.026em;max-width:1080px;text-wrap:balance}.year-won b{background:$lime;border-radius:.2em;padding:0 .16em}
 .race small{font-size:15px;color:$grey}
 .french{background:$lime;padding:112px 72px 104px}
 .french-top{display:flex;justify-content:space-between;align-items:flex-end;height:300px}.french-top h2{font-size:112px;align-self:flex-start}

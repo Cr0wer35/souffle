@@ -1,5 +1,6 @@
 """The three products, one large panel each: what it changes for you, the product at work, then what else it does."""
-from site_pieces import GREEN, LIME, PRODUCTS, icon, styled, tile
+from site_demo import desk
+from site_pieces import PRODUCTS, icon, styled, tile
 from site_sections import swap
 
 
@@ -8,39 +9,31 @@ def points(items: list[tuple[str, str]]) -> str:
 
 
 def opening(product: int, title: str, text: str, link: str) -> str:
-    name, _, drawing = PRODUCTS[product]
-    return f"""<header><div><span class="name">{tile(drawing)}{name}</span><h3>{title}</h3></div><div class="say"><p>{text}</p><a href="#" class="more">{link} <i>→</i></a></div></header>"""
+    name, _, drawing, file = PRODUCTS[product]
+    return f"""<header><div><span class="name">{tile(drawing)}{name}</span><h3>{title}</h3></div><div class="say"><p>{text}</p><a href="{file}" class="more">{link} <i>→</i></a></div></header>"""
 
 
 def promise() -> str:
-    return '<section class="promise"><h2><span class="play" style="--t:0">Il écrit.</span> <span class="play" style="--t:1">Il relit.</span><br><span class="play" style="--t:2">Il prend les notes.</span></h2></section>'
+    return '<section class="promise"><h2>Vous parlez.<br><span class="play">Il s’occupe du reste.</span></h2></section>'
 
 
 # MARK: - Dictée
 
-TONES = [("mail", "Mail", "soigné", "Bonjour Claire,<br>J’arrive dans dix minutes. Vous pouvez commencer sans moi."),
-         ("slack", "Slack", "naturel", "J’arrive dans 10 min, commencez sans moi !"),
-         ("whatsapp", "WhatsApp", "décontracté", "j’arrive dans 10 min commencez sans moi")]
-
-
 def extras() -> str:
-    """Four things people ask for once they have dictated for a day, each shown rather than told."""
+    """Four small weights off your mind, each shown rather than told."""
     lines = "".join(f'<i class="play" style="--w:{w}%;--t:{i}"></i>' for i, w in enumerate((100, 92, 97, 58)))
     words = "".join(f'<span class="play" style="--t:{i}">{word}</span>' for i, word in enumerate(("Maëlle", "kiné", "Saint-Roch")))
     bars = "".join(f'<i class="play" style="--h:{24 + (i * 37) % 46}%;--t:{i}"></i>' for i in range(13))
-    shows = [(f'<div class="shorter">{lines}<em class="play">« plus court »</em></div>', "Demandez-lui", "Sélectionnez un texte, dites « plus court », « plus poli » ou « en anglais ». C’est refait."),
-             (f'<div class="own">{words}</div>', "Vos mots à vous", "Les prénoms, les clients, le jargon du métier. Ajoutés une fois, toujours bien écrits."),
-             ('<div class="short"><em>« mon adresse »</em><span class="play">12, rue des Lilas<br>44000 Nantes</span></div>', "Un mot, dix lignes", "L’adresse, la signature, la phrase que vous tapez dix fois par jour."),
-             (f'<div class="music">{bars}<kbd class="play">fn</kbd></div>', "Chut, vous parlez", "La musique se coupe dès que vous parlez, et reprend quand vous avez fini.")]
+    shows = [(f'<div class="shorter">{lines}<em class="play">« plus court »</em></div>', "Trop long ? Dites-le", "« Plus court », « plus gentil », « en anglais » : votre texte se réécrit devant vous."),
+             (f'<div class="own">{words}</div>', "Maëlle garde son tréma", "Les prénoms et les noms qui comptent pour vous, justes à chaque fois."),
+             ('<div class="short"><em>« mon adresse »</em><span class="play">12, rue des Lilas<br>44000 Nantes</span></div>', "Une adresse de moins à taper", "Dites « mon adresse », elle s’écrit en entier. Votre signature aussi."),
+             (f'<div class="music">{bars}<kbd class="play">fn</kbd></div>', "La musique attend son tour", "Elle se coupe quand vous parlez et reprend après. Vous ne touchez à rien.")]
     return '<div class="extras">' + "".join(f"<article>{show}<b>{title}</b><p>{text}</p></article>" for show, title, text in shows) + "</div>"
 
 
 def dictation() -> str:
-    windows = "".join(f'<article class="play tone" style="--t:{i}">{icon(app, 64)}<h4>{label}, {tone}</h4><p>{text}</p></article>' for i, (app, label, tone, text) in enumerate(TONES))
-    wave = "".join(f'<i class="play" style="height:{12 + (i * 23) % 36}px;animation-delay:-{(i * 37) % 90 / 100:.2f}s"></i>' for i in range(14))
-    return f"""<section class="panel dictation">{opening(0, "Dites-le comme ça vient.", "Maintenez <kbd class='play'>fn</kbd>, parlez, relâchez. Pas besoin d’articuler ni de dicter les virgules : hésitez, revenez en arrière, changez d’avis. Souffle garde ce que vous vouliez dire.", "Tout sur la dictée")}
-<div class="said"><span class="voice">{wave}</span>« euh dis-leur que j’arrive dans dix minutes, qu’ils commencent sans moi »</div>
-<div class="tones">{windows}</div>{extras()}</section>"""
+    return f"""<section class="panel dictation">{opening(0, "Fini, la page blanche.", "Vous savez très bien ce que vous voulez dire. Alors dites-le, avec vos mots, même dans le désordre. Le texte arrive propre, prêt à envoyer.", "Voir la dictée")}
+{desk()}{extras()}</section>"""
 
 
 # MARK: - Correction en direct
@@ -48,11 +41,11 @@ def dictation() -> str:
 def correction() -> str:
     line = " ".join(["Je vous confirme que la réunion", swap("et", "est", 0) + " bien", swap("maintenu", "maintenue", 0) + ".", swap("Sa", "Ça", 0) + " commence", swap("a", "à", 0), swap("9h", "9 h", 0) + ",",
                      "comme", swap("prevu", "prévu", 0) + "."])
-    return f"""<section class="panel correction">{opening(1, "Tapez vite. Il relit derrière vous.", "Un accord oublié, un accent resté en route ? La faute se souligne. Vous appuyez sur Tab, c’est réglé, et vos mains n’ont pas quitté le clavier.", "Tout sur la correction")}
+    return f"""<section class="panel correction">{opening(1, "Envoyez l’esprit tranquille.", "Vous préférez taper ? Il relit en même temps que vous. La faute se souligne, vous appuyez sur une touche, elle n’a jamais existé.", "Voir la correction")}
 <div class="paper"><div class="to">{icon("mail", 44)}<span><b>Réunion de jeudi</b>à Claire</span><strong class="count"><span class="play before">6 fautes</span><span class="play after">0 faute</span></strong></div><p class="typing">{line}</p><span class="play tab">⇥ Tab</span></div>
-{points([("C’est vous qui décidez", "Tant que vous n’appuyez pas, rien ne change. Vous continuez à taper, la proposition s’en va."),
-         ("Votre style reste le vôtre", "Il corrige l’orthographe, les accords, les accents. Il ne réécrit pas vos phrases à votre place."),
-         ("Il retient vos exceptions", "Un surnom, un mot inventé ? Dites-lui une fois de le laisser. Il ne le soulignera plus.")])}</section>"""
+{points([("Plus de « oups, la faute »", "Vous la voyez avant les autres. Pas une minute après avoir appuyé sur Envoyer."),
+         ("On vous reconnaît toujours", "Seules les fautes s’en vont. Vos mots, votre humour et votre façon de parler restent."),
+         ("Vous avez le dernier mot", "Un surnom, un mot inventé ? Dites-lui une fois de le laisser. Il n’insiste pas.")])}</section>"""
 
 
 # MARK: - Réunions
@@ -60,19 +53,19 @@ def correction() -> str:
 def meetings() -> str:
     talk = [("Claire", "Et si on décalait d’une semaine ?", 0), ("Vous", "D’accord pour le 22.", 1), ("Karim", "J’écris aux testeurs demain.", 0)]
     bubbles = "".join(f'<div class="play talk {"me" if me else ""}" style="--t:{i}"><b>{who}</b>{text}</div>' for i, (who, text, me) in enumerate(talk))
-    return f"""<section class="panel meetings">{opening(2, "Écoutez vraiment.<br>Les notes s’écrivent.", "Fini de taper pendant que les autres parlent. Quand vous raccrochez, tout est là : ce qui a été décidé, qui fait quoi, et pour quand.", "Tout sur les réunions")}
+    return f"""<section class="panel meetings">{opening(2, "Écoutez vraiment.<br>Les notes s’écrivent.", "Regardez les gens, pas votre clavier. Quand vous raccrochez, tout est là : ce qui a été décidé, qui fait quoi, et pour quand.", "Voir les réunions")}
 <div class="stage"><img class="screen" src="img/home-meeting-detail-large.png" width="1180" alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."><div class="call">{bubbles}</div>
 <div class="ask"><p class="play q">Qui prépare l’annonce ?</p><p class="play a">Claire, pour jeudi. C’est dit à la cinquième minute.</p></div></div>
-{points([("Aucun robot invité", "Souffle écoute depuis votre Mac. Rien ne s’ajoute à la liste des participants."),
-         ("Trois mots suffisent", "Notez l’essentiel, même en abrégé. Le compte rendu part de vos notes, et complète le reste."),
-         ("Vous avez décroché ?", "Demandez « qu’est-ce que j’ai raté ? ». Il a suivi, il vous répond."),
-         ("Chacun est prévenu", "Un message prêt à coller pour dire que vous prenez des notes.")])}</section>"""
+{points([("Plus de « on avait dit quoi ? »", "Posez la question. Il a suivi, il vous répond."),
+         ("Trois mots suffisent", "Griffonnez l’essentiel. Le compte rendu complète le reste."),
+         ("Votre soirée reste libre", "Rien à remettre au propre après le dernier appel."),
+         ("Personne en plus dans l’appel", "Pas de robot parmi les participants. Juste vous.")])}</section>"""
 
 
 PRODUCTS_CSS = styled("""
 .promise{padding:60px 72px 110px;text-align:center}.promise h2{font-size:150px;line-height:.98}
-.promise span{display:inline-block;animation:promise 6s infinite both;animation-delay:calc(var(--t)*2s - 6s)}
-@keyframes promise{0%,36%,100%{color:$ink;transform:none;animation-timing-function:$out}6%,30%{color:#4E8A08;transform:translateY(-8px)}}
+.promise span{display:inline-block;padding:0 .12em .06em;border-radius:.2em;background:linear-gradient($lime,$lime) 0 0/100% 100% no-repeat;animation:promise 7s infinite both}
+@keyframes promise{0%{background-size:0 100%;animation-timing-function:$out}16%,90%{background-size:100% 100%;background-position:0 0}91%{background-position:100% 0;background-size:100% 100%;animation-timing-function:$out}100%{background-position:100% 0;background-size:0 100%}}
 .panel{position:relative;margin:0 24px 24px;padding:80px 64px 84px;border-radius:56px}
 .panel header{display:grid;grid-template-columns:1.62fr 1fr;gap:56px;align-items:end}
 .name{display:inline-flex;align-items:center;gap:16px;font-size:24px;font-weight:650;letter-spacing:-.015em;margin-bottom:30px}
@@ -84,12 +77,7 @@ PRODUCTS_CSS = styled("""
 kbd{margin:0 0 0 2px;display:inline-grid;place-items:center;min-width:44px;height:38px;border-radius:11px;font:650 18px Inter,sans-serif;background:$lime;color:$green;box-shadow:0 4px 0 #64AB0C;animation:press 9s infinite}
 @keyframes press{0%,3%,30%,36%,63%,69%,96%,100%{transform:none;box-shadow:0 4px 0 #64AB0C}6%,27%,39%,60%,72%,93%{transform:translateY(4px);box-shadow:0 0 0 #64AB0C}}
 .dictation{background:#F0FBDD}
-.said{margin:64px auto 0;width:max-content;display:flex;align-items:center;gap:26px;background:$green;color:#fff;border-radius:999px;padding:16px 44px 16px 34px;font-size:24px;letter-spacing:-.012em}
-.said .voice{display:flex;align-items:center;gap:5px;height:56px}.said .voice i{width:5px;border-radius:3px;background:$lime;animation:voice .9s ease-in-out infinite alternate}
-.tones{display:grid;grid-template-columns:repeat(3,1fr);margin:10px -20px 0}
-.tone{padding:34px 36px;border-radius:32px;min-height:224px;box-sizing:border-box;animation:tone 9s infinite both;animation-delay:calc(var(--t)*3s - 9s)}
-.tone h4{margin:18px 0 8px;color:$grey}.tone p{margin:0;font-size:23px;line-height:1.42;letter-spacing:-.012em}
-@keyframes tone{0%,36%,100%{background:rgba(255,255,255,0);transform:scale(.95);box-shadow:0 30px 60px -24px rgba(25,46,5,0);animation-timing-function:$out}6%,31%{background:#fff;transform:scale(1.03);box-shadow:0 30px 60px -24px rgba(25,46,5,.35)}}
+.dictation .desk{margin-top:64px}
 .extras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:36px;margin-top:72px}
 .extras article>div{position:relative;height:190px;border-radius:30px;background:#fff;margin-bottom:24px;overflow:hidden}
 .extras b{$display;font-size:27px;font-weight:700;letter-spacing:-.022em}.extras p{margin:8px 0 0;font-size:18px;line-height:1.5;text-wrap:pretty}

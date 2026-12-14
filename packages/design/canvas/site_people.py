@@ -2,11 +2,12 @@
 from site_pieces import GREEN, LIME, icon, mascot, styled
 
 # La gêne, telle qu’on se la raconte ; ce que Souffle y change ; ce qui s’écrit.
-PAINS = [("vous répondez à vos mails le soir, sur le canapé", "Dites la réponse entre deux <nobr>rendez-vous.</nobr> Ce soir, vous serez tranquille.", "mail", "Bonjour, je peux passer mardi à 9 h. Est-ce que cela vous convient ?"),
+PAINS = [("vous êtes à l’aise à l’oral, jamais à l’écrit", "Restez à l’oral. L’écrit se débrouille tout seul.", "mail", "Bonjour, je vous appelle au sujet de ma demande du 3 mars."),
+         ("vous tapez avec deux doigts", "Ils ont bien travaillé. Laissez-les se reposer.", "messages", "On arrive dans un quart d’heure, gardez-nous une place !"),
+         ("vous répondez à vos mails le soir, sur le canapé", "Dites la réponse entre deux <nobr>rendez-vous.</nobr> Ce soir, vous serez tranquille.", "mail", "Bonjour, je peux passer mardi à 9 h. Est-ce que cela vous convient ?"),
+         ("vous relisez trois fois, par peur d’une faute", "Il a déjà relu. Envoyez, et pensez à autre chose.", "whatsapp", "Je suis sûre qu’ils seraient ravis de venir !"),
          ("vous écrivez « je t’appelle, ce sera plus simple »", "Racontez-le comme au téléphone. Ce sera lu au bon moment.", "slack", "Hier : la maquette. Aujourd’hui : les retours de Nadia. Rien ne bloque."),
-         ("vous relisez trois fois, par peur d’une faute", "Il relit avec vous. Vous envoyez sans y repenser.", "whatsapp", "Je suis sûre qu’ils seraient ravis de venir !"),
-         ("vos idées vont plus vite que vos doigts", "Attrapez l’idée avant qu’elle file. Vous trierez après.", "notion", "Et si le chapitre 3 commençait par la fin ?"),
-         ("vous sortez de réunion sans savoir qui fait quoi", "Le compte rendu vous attend, avec les noms et les dates.", "notes", "Karim envoie la liste demain. Vous réservez la salle.")]
+         ("vous sortez de réunion sans savoir qui fait quoi", "Tout est noté, avec les noms et les dates.", "notes", "Karim envoie la liste demain. Vous réservez la salle.")]
 
 
 def audience() -> str:
@@ -56,13 +57,13 @@ PEOPLE_CSS = styled("""
 .audience{padding:140px 72px 130px;display:grid;grid-template-columns:1.18fr 1fr;column-gap:80px}
 .audience h2{grid-column:1/3;font-size:112px;margin-bottom:60px}
 .audience ul{list-style:none;margin:0;padding:0}
-.audience li{$display;font-weight:700;font-size:38px;line-height:1.14;letter-spacing:-.026em;padding:17px 0;text-wrap:balance;transform-origin:0 50%;animation:who 20s infinite both;animation-delay:calc(var(--t)*4s - 20s)}
-@keyframes who{0%,21%,100%{color:#767A70;transform:none;animation-timing-function:$out}3%,18%{color:$ink;transform:translateX(20px)}}
+.audience li{$display;font-weight:700;font-size:38px;line-height:1.14;letter-spacing:-.026em;padding:17px 0;text-wrap:balance;transform-origin:0 50%;animation:who 24s infinite both;animation-delay:calc(var(--t)*4s - 24s)}
+@keyframes who{0%,17.5%,100%{color:#767A70;transform:none;animation-timing-function:$out}2.5%,15%{color:$ink;transform:translateX(20px)}}
 .scenes{position:relative;margin-top:120px}.peek{position:absolute;right:56px;top:-150px}
-.scenes article{position:absolute;inset:0;padding:44px;border-radius:40px;background:$lime2;display:flex;flex-direction:column;justify-content:space-between;animation:scene 20s infinite both;animation-delay:calc(var(--t)*4s - 20s)}
+.scenes article{position:absolute;inset:0;padding:44px;border-radius:40px;background:$lime2;display:flex;flex-direction:column;justify-content:space-between;animation:scene 24s infinite both;animation-delay:calc(var(--t)*4s - 24s)}
 .scenes p{margin:0;font-size:25px;line-height:1.35;letter-spacing:-.015em;text-wrap:balance}.scenes article div{display:flex;gap:20px;align-items:flex-start;background:#fff;border-radius:28px;padding:26px 28px}.scenes img{flex:none}
 .scenes span{$display;font-weight:600;font-size:28px;line-height:1.24;letter-spacing:-.02em}
-@keyframes scene{0%{opacity:0;transform:translateY(50px) rotate(2deg);animation-timing-function:$out}3%,18.5%{opacity:1;transform:none;animation-timing-function:ease-in}20%,100%{opacity:0;transform:translateY(-30px)}}
+@keyframes scene{0%{opacity:0;transform:translateY(50px) rotate(2deg);animation-timing-function:$out}2.5%,15.5%{opacity:1;transform:none;animation-timing-function:ease-in}16.6%,100%{opacity:0;transform:translateY(-30px)}}
 .trust{padding:150px 72px 130px;display:grid;grid-template-columns:1fr 1.25fr;gap:88px;align-items:center}
 .trust h2{font-size:112px;margin-bottom:56px}.trust ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:44px 48px;font-size:19px;line-height:1.5;text-wrap:pretty}
 .trust li b{display:block;$display;font-size:30px;font-weight:700;letter-spacing:-.024em;margin-bottom:8px}
