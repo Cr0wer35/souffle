@@ -1,5 +1,8 @@
 # Running Souffle's API on the VPS
 
+On a VPS that already runs Coolify (the beta's), follow [COOLIFY.md](COOLIFY.md) instead: its proxy serves the site, and
+`ship.sh` sends the image from the Mac.
+
 Three containers run from `server/deploy/` with Docker Compose: `postgres`, `api` (applies its migrations at start)
 and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run; on the VPS `.env` adds
 `compose.vps.yaml` to it, so every command below is a plain `docker compose …` from that folder.

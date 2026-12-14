@@ -1,0 +1,107 @@
+# Running Souffle's API on a VPS that Coolify already holds
+
+For the beta: a small VPS shared with other sites, where Coolify's Traefik owns ports 80 and 443. [README.md](README.md)
+is the install on a VPS of our own; this file says only what changes. Nothing of Coolify is modified, and Coolify does
+not manage Souffle.
+
+| | README.md | Here |
+|---|---|---|
+| Public entry, certificate | our Caddy | Coolify's Traefik, through the labels of `compose.coolify.yaml` |
+| The image | compiled on the VPS | compiled on the Mac and sent by `ship.sh`: under 4 GB of RAM, compiling there would starve the other sites |
+| The files | a clone in `/opt/souffle` | `/opt/souffle/deploy`, sent by `ship.sh`: no clone, no `git pull` |
+| The database's name in `database.url` | `postgres` | **`souffle-postgres`**: on the shared network, `postgres` is Coolify's own database |
+| Docker, security updates, reboot | step 4 | **not ours to change**: the machine serves other sites |
+
+Below, `<host>` is the VPS's name in the Mac's SSH configuration and `<domain>` the product's domain.
+
+## 1. Before the VPS
+
+Steps 1 to 3 of README.md: the DNS of `api.<domain>`, Brevo, then one key per provider **with its spending limit**.
+
+- **Check**: `dig +short A api.<domain>` gives the VPS's address, and the AAAA query gives nothing.
+
+## 2. The visitor's address, through Traefik
+
+The limits per network need the visitor's real address, which the proxy passes on. To prove it before anything else, as
+root on the VPS (`sudo -i`), a throwaway page that shows what it receives:
+
+```sh
+docker run -d --rm --name souffle-whoami --network coolify --label traefik.enable=true \
+  --label 'traefik.http.routers.souffle-whoami.rule=Host(`api.<domain>`)' \
+  --label traefik.http.routers.souffle-whoami.entryPoints=https \
+  --label traefik.http.routers.souffle-whoami.tls.certresolver=letsencrypt \
+  --label traefik.http.services.souffle-whoami.loadbalancer.server.port=80 traefik/whoami
+```
+
+- **Check**, from the Mac: `curl -s -H 'X-Forwarded-For: 1.2.3.4' https://api.<domain>/ | grep -i forwarded-for` ends
+  with the Mac's public address, neither `1.2.3.4` nor an internal one (`10.…`, `172.…`). The certificate is valid: it
+  will serve the API.
+- **If not**: stop there. With one address for everybody, the whole beta would share one limit of sign-in links.
+- **Back**: `docker stop souffle-whoami`, in every case.
+
+## 3. Send the server, from the Mac
+
+```sh
+./ship.sh <host>
+```
+
+It refuses changes that are not committed. Without a `.env` on the VPS it sends the image and the files, and starts
+nothing.
+
+- **Check**: the last line starts with `first install:` and names the tag.
+- **Back**: on the VPS, `docker image rm souffle-api:<tag>` and `rm -r /opt/souffle`.
+
+## 4. The secrets and the settings, on the VPS
+
+As root, step 6 of README.md with **one line changed**:
+
+```sh
+printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" | secret database.url 10001
+```
+
+Copy `trial-history.key` to a password manager, as it says. Then:
+
+```sh
+cd /opt/souffle/deploy
+cat > .env <<EOF
+COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml
+SOUFFLE_API_TAG=<the tag of step 3>
+SOUFFLE_DOMAIN=api.<domain>
+SOUFFLE_PUBLIC_URL=https://api.<domain>
+SOUFFLE_MAIL_FROM=<the sender created in Brevo>
+SOUFFLE_ADMIN_EMAILS=<the addresses that read the statistics and get the alerts, separated by commas>
+SOUFFLE_EUR_PER_USD=<today's rate>
+EOF
+chmod 600 .env
+```
+
+- **Check**: `grep '<' .env; docker compose config --quiet` prints nothing, and
+  `grep -c @souffle-postgres: /etc/souffle/secrets/database.url` prints `1`.
+
+## 5. Start
+
+```sh
+docker compose up -d --no-build --wait
+```
+
+- **Check**:
+  - `docker compose ps`: `postgres` and `api`, both `healthy`, neither with a published port.
+  - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning.
+  - The other sites of the VPS still answer.
+- **If not**: `docker compose logs --tail 50 api`; for the certificate, `docker logs --tail 50 coolify-proxy`.
+- **Back**: `docker compose down` keeps the data and leaves Coolify as it was.
+
+Then steps 9 and 10 of README.md from `/opt/souffle/deploy`, with `/opt/souffle/deploy/backup.sh` in the cron line.
+
+## Update
+
+From the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that
+ran before, for the rollback of RUNNING.md, which is the same here. Once a month, as root on the VPS:
+`docker compose pull postgres && docker compose up -d --no-build --wait`, then `docker image rm souffle-api:<old tag>`.
+
+Support, backups, restore and statistics: RUNNING.md as it is, from `/opt/souffle/deploy`, without its lines about Caddy.
+
+## Moving to the final domain
+
+« Changing domain later » in RUNNING.md, except its step 2: `SOUFFLE_DOMAIN` holds a single name here. To serve both for a
+while, the two rules of `compose.coolify.yaml` first become ``Host(`<new>`) || Host(`<old>`)``.
