@@ -10,6 +10,8 @@ struct BillingTests {
         return calendar
     }
 
+    private let now = Date(timeIntervalSince1970: 1_797_238_800) // 2026-12-14 à Paris
+
     private func decode(_ json: String) throws -> Billing {
         try SouffleAPIRequest.decode(Billing.self, from: Data(json.utf8))
     }
@@ -21,7 +23,7 @@ struct BillingTests {
         let yearly = try decode(
             #"{"is_open":true,"lifetime_left":0,"subscription":{"offer":"year","state":"active","ends_at":"2027-12-14T10:00:00Z"}}"#)
         #expect(yearly.subscription?.title == "Abonnement par an, 84,99\u{00A0}€")
-        #expect(yearly.subscription?.detail(calendar: paris) == "Prochain paiement le 14 décembre 2027.")
+        #expect(yearly.subscription?.detail(now: now, calendar: paris) == "Prochain paiement le 14 décembre 2027.")
     }
 
     @Test("A state or an offer added later leaves the rest readable")
@@ -29,7 +31,7 @@ struct BillingTests {
         let later = try decode(
             #"{"is_open":true,"lifetime_left":5,"subscription":{"offer":"team","state":"paused","ends_at":"2027-12-14T10:00:00Z"}}"#)
         #expect(later.subscription?.title == "Abonnement")
-        #expect(later.subscription?.detail(calendar: paris) == nil)
+        #expect(later.subscription?.detail(now: now, calendar: paris) == nil)
     }
 
     @Test("Each state says its date", arguments: [
@@ -38,7 +40,23 @@ struct BillingTests {
     ])
     func states(state: String, detail: String) {
         let end = Date(timeIntervalSince1970: 1_797_843_600) // 2026-12-21 à Paris
-        #expect(Billing.Subscription(offer: "month", state: state, endsAt: end).detail(calendar: paris) == detail)
+        #expect(Billing.Subscription(offer: "month", state: state, endsAt: end).detail(now: now, calendar: paris) == detail)
+    }
+
+    @Test("Past its last day, a refused card is no longer asked for before a date")
+    func refusedForLong() {
+        let refused = Billing.Subscription(offer: "month", state: "card_refused", endsAt: now.addingTimeInterval(-86_400))
+        #expect(refused.detail(now: now, calendar: paris) == "Votre carte a été refusée. Changez-la pour parler à nouveau sans compter.")
+    }
+
+    @Test("With a subscription, whatever its state, only what the server accepts is offered", arguments: [
+        "active", "ending", "card_refused",
+    ])
+    func offersOfASubscriber(state: String) {
+        let subscription = Billing.Subscription(offer: "month", state: state, endsAt: now)
+        #expect(Billing(isOpen: true, lifetimeLeft: 5, subscription: subscription).offers == [.lifetime])
+        #expect(Billing(isOpen: true, lifetimeLeft: 0, subscription: subscription).offers.isEmpty)
+        #expect(Billing(isOpen: true, lifetimeLeft: 5, subscription: subscription).isCardRefused == (state == "card_refused"))
     }
 
     @Test("The lifetime offer goes with its last place, and nothing is for sale while the server is closed")

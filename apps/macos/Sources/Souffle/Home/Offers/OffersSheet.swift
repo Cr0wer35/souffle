@@ -1,7 +1,8 @@
 import SouffleCore
 import SwiftUI
 
-/// Par-dessus la fenêtre : l'essai est fini, la semaine gratuite est utilisée, ou la personne veut voir les offres.
+/// Par-dessus la fenêtre : l'essai est fini, la semaine gratuite est utilisée, ou la personne veut voir les offres. Avec
+/// une carte refusée, rien n'est à choisir : l'abonnement attend une carte qui marche.
 struct OffersSheet: View {
     /// En dessous, le temps gagné n'a rien d'impressionnant : il n'est pas dit.
     private static let minutesWorthSaying = 10
@@ -13,7 +14,8 @@ struct OffersSheet: View {
     let week: FreeWeek?
     let insights: DictationInsights
 
-    private var offers: [Offer] { billing.billing?.offers ?? [] }
+    private var isCardRefused: Bool { billing.billing?.isCardRefused == true }
+    private var offers: [Offer] { isCardRefused ? [] : billing.billing?.offers ?? [] }
 
     var body: some View {
         OverlaySheet(width: offers.isEmpty ? 480 : 660, label: title, close: model.close) {
@@ -25,7 +27,17 @@ struct OffersSheet: View {
                 .multilineTextAlignment(.center).lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 8)
-            if offers.isEmpty {
+            if isCardRefused {
+                // Un échec se lit dans la barre latérale, sous la même phrase.
+                Button {
+                    model.close()
+                    billing.manage()
+                } label: {
+                    Text("Changer de carte").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(PrimaryButtonStyle(height: 50)).padding(.top, 22)
+                laterLink
+            } else if offers.isEmpty {
                 Button(later, action: model.close)
                     .buttonStyle(PrimaryButtonStyle()).keyboardShortcut(.defaultAction)
                     .padding(.top, 22)
@@ -38,13 +50,17 @@ struct OffersSheet: View {
                 .buttonStyle(PrimaryButtonStyle(height: 50)).disabled(billing.isOpening || billing.note == .checking)
                 .padding(.top, 18)
                 if let note = billing.note { noteLine(note).padding(.top, 12) }
-                Button(action: model.close) {
-                    Text(later).font(AppFont.font(13, .semibold)).foregroundStyle(Theme.secondaryText)
-                        .padding(8).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain).padding(.top, 8)
+                laterLink
             }
         }
+    }
+
+    private var laterLink: some View {
+        Button(action: model.close) {
+            Text(later).font(AppFont.font(13, .semibold)).foregroundStyle(Theme.secondaryText)
+                .padding(8).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).padding(.top, 8)
     }
 
     private var choices: some View {
@@ -67,7 +83,8 @@ struct OffersSheet: View {
     private var saysTimeSaved: Bool { insights.minutesSaved >= Self.minutesWorthSaying }
 
     private var title: String {
-        switch reason {
+        if isCardRefused { return "Votre carte a été refusée" }
+        return switch reason {
         case .trialEnded where saysTimeSaved: "Vous avez gagné \(ProgressPane.duration(insights.minutesSaved))."
         case .trialEnded: "Votre essai est fini."
         case .weekUsedUp where week?.isUsedUp == true: "\(FreeWeek.words.formatted()) mots, déjà\u{00A0}!"
@@ -77,6 +94,7 @@ struct OffersSheet: View {
     }
 
     private var explanation: String {
+        if isCardRefused { return "Changez-la pour parler à nouveau sans compter." }
         switch reason {
         case .trialEnded where saysTimeSaved:
             return "\(insights.totalWords.formatted()) mots dictés au lieu d’être tapés.\nVotre essai est fini. On continue\u{00A0}?"
@@ -91,7 +109,8 @@ struct OffersSheet: View {
     }
 
     private var later: String {
-        switch reason {
+        if isCardRefused { return "Plus tard" }
+        return switch reason {
         case .weekUsedUp: week?.end(now: Date()).map { "Attendre \($0.name)" } ?? "Plus tard"
         case .asked where week == nil: "Plus tard"
         case .trialEnded, .asked: "Rester en gratuit, \(FreeWeek.words.formatted()) mots par semaine"

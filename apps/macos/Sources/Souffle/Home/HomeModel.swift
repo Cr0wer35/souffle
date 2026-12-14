@@ -163,8 +163,12 @@ final class HomeModel {
         return AccountPlan(account, now: Date())
     }
 
+    /// Reste vrai après les jours de grâce : le compte est alors revenu au gratuit, l'abonnement attend toujours une carte.
     var isCardRefused: Bool {
-        plan == .subscriber && billing.billing?.subscription?.isCardRefused == true
+        switch plan {
+        case .trial, .free, .subscriber: billing.billing?.isCardRefused == true
+        case .lifetime, .other: false
+        }
     }
 
     var freeWeek: FreeWeek? {

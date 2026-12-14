@@ -40,7 +40,15 @@ final class OffersModel {
 
     /// Une seule fois par Mac, à la première ouverture de la fenêtre après l'essai.
     func announceTrialEnd(_ plan: AccountPlan) async {
-        guard case .free = plan, !Preferences.trialEndAnnounced else { return }
+        switch plan {
+        case .free: break
+        // Après un abonnement arrêté, « Votre essai est fini » serait faux.
+        case .subscriber, .lifetime:
+            Preferences.trialEndAnnounced = true
+            return
+        case .trial, .other: return
+        }
+        guard !Preferences.trialEndAnnounced else { return }
         // Les offres d'abord : la feuille ne doit pas changer de taille sous les yeux.
         if billing.billing == nil { await billing.refresh() }
         guard sheet == nil, !Preferences.trialEndAnnounced else { return }

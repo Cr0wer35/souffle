@@ -31,6 +31,8 @@ final class BillingModel {
     @ObservationIgnored private let account: AccountModel
     @ObservationIgnored private let client: AccountClient
     @ObservationIgnored private var checking: Task<Void, Never>?
+    /// La page de gestion a été ouverte : ce qui y a été changé est relu au retour.
+    @ObservationIgnored private var isManaging = false
 
     init(account: AccountModel, client: AccountClient = SouffleServer.accountClient()) {
         self.account = account
@@ -78,7 +80,11 @@ final class BillingModel {
     func manage() {
         open { client, session throws(SouffleAPIError) in
             try await client.portal(session: session)
-        } opened: {}
+        } opened: { [self] in
+            // Un paiement laissé en route n'est plus attendu : le retour ne doit pas le chercher.
+            awaited = nil
+            isManaging = true
+        }
     }
 
     private func open(_ page: @escaping @Sendable (AccountClient, String) async throws(SouffleAPIError) -> StripePage,
@@ -95,10 +101,7 @@ final class BillingModel {
                 Log.account.error("Stripe page not opened: \(error.rawValue, privacy: .public)")
                 note = .failed(error.message)
                 // L'app n'était pas à jour : payé depuis un autre Mac, ou dernière place partie.
-                if error == .alreadyPaid || error == .offerClosed {
-                    await account.refresh()?.value
-                    await refresh()
-                }
+                if [.alreadyPaid, .cardRefused, .offerClosed].contains(error) { await readAgain() }
             }
             isOpening = false
         }
@@ -111,10 +114,8 @@ final class BillingModel {
     @discardableResult
     func cameBack(_ link: BillingLink) -> Bool {
         guard let offer = awaited else {
-            Task {
-                await account.refresh()?.value
-                await refresh()
-            }
+            isManaging = false
+            Task { await readAgain() }
             return false
         }
         switch link {
@@ -132,9 +133,18 @@ final class BillingModel {
 
     /// L'app repasse devant sans que la page de retour ait été cliquée.
     func checkIfAwaited() {
+        if isManaging {
+            isManaging = false
+            Task { await readAgain() }
+        }
         guard let offer = awaited, note != .checking else { return }
         checking?.cancel()
         checking = Task { await check(offer, tries: 1) }
+    }
+
+    private func readAgain() async {
+        await account.refresh()?.value
+        await refresh()
     }
 
     private func check(_ offer: Offer, tries: Int) async {

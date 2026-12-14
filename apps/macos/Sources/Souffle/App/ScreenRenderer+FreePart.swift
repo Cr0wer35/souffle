@@ -63,6 +63,16 @@ extension ScreenRenderer {
         home.tab = .home
         home.revealedTab = .home
         try render("home-card-refused")
+        // Les jours de grâce passés : revenu au gratuit, l'abonnement attend toujours une carte.
+        home.account.showForRendering(.signedIn(sampleFreeAccount(wordsLeft: 0)))
+        let late = Billing.Subscription(offer: "year", state: "card_refused", endsAt: Date().addingTimeInterval(-86_400))
+        home.billing.showForRendering(Billing(isOpen: true, lifetimeLeft: 63, subscription: late))
+        home.offers.open(.weekUsedUp)
+        try render("home-offers-card-refused")
+        home.offers.close()
+        home.tab = .settings
+        home.revealedTab = .settings
+        try render("settings-account-card-refused-late")
         account("lifetime")
         home.tab = .settings
         home.revealedTab = .settings

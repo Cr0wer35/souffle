@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// En bas de la barre latérale, les jours laissés après une carte refusée. Discret : Souffle marche encore.
+/// En bas de la barre latérale, après une carte refusée : pendant les jours laissés pour en changer, puis en gratuit.
 struct CardRefusedCard: View {
     let billing: BillingModel
 

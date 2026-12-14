@@ -45,11 +45,14 @@ public struct Billing: Decodable, Equatable, Sendable {
         self.subscription = subscription
     }
 
-    /// L'offre à vie disparaît avec sa dernière place.
+    /// L'offre à vie disparaît avec sa dernière place. Avec un abonnement, même arrêté ou en attente d'une carte, elle
+    /// est la seule que le serveur accepte.
     public var offers: [Offer] {
         guard isOpen else { return [] }
-        return Offer.allCases.filter { $0 != .lifetime || lifetimeLeft > 0 }
+        return Offer.allCases.filter { $0 == .lifetime ? lifetimeLeft > 0 : subscription == nil }
     }
+
+    public var isCardRefused: Bool { subscription?.isCardRefused == true }
 
     /// Le vrai nombre, jamais arrondi ni inventé.
     public var placesLeft: String {
@@ -82,13 +85,14 @@ public struct Billing: Decodable, Equatable, Sendable {
             }
         }
 
-        public func detail(calendar: Calendar = .current) -> String? {
+        public func detail(now: Date, calendar: Calendar = .current) -> String? {
             let style = Date.FormatStyle(locale: Locale(identifier: "fr_FR"), calendar: calendar, timeZone: calendar.timeZone)
             let day = endsAt.formatted(style.day().month(.wide).year())
             return switch state {
             case "active": "Prochain paiement le \(day)."
             case "ending": "Arrêté. Vous parlez sans compter jusqu’au \(day)."
-            case "card_refused": "Votre carte a été refusée. Changez-la avant le \(day)."
+            case "card_refused" where endsAt > now: "Votre carte a été refusée. Changez-la avant le \(day)."
+            case "card_refused": "Votre carte a été refusée. Changez-la pour parler à nouveau sans compter."
             default: nil
             }
         }
