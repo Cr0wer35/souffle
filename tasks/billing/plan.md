@@ -133,6 +133,12 @@ Verification: equal to Stripe's dashboard on the test data.
 - Stripe account opened by Mathis, the only one to see its live keys. Done 2026-12-14: an account « Souffle » apart from the others,
   its test environment set (product, three prices, portal, retries, disputes, branding: the list is in `server/deploy/RUNNING.md`).
 - The same settings made again on the live account, the yearly renewal announced by e-mail as French law asks (to check).
+- **Two buttons the law asks for on the site, reachable without an account, code not written** (read on 2026-12-14, to be confirmed by a
+  lawyer): « Résilier votre contrat » (name, e-mail, contract, date, then a summary, « Notification de la résiliation » and an
+  e-mail that confirms it), and since 2026-06-19 « Renoncer au contrat ici » during the 14 days (the same shape). Sources:
+  https://entreprendre.service-public.gouv.fr/vosdroits/F37351 and
+  https://entreprendre.service-public.gouv.fr/vosdroits/F23455. Proposed: one page `/resilier`, which sends a link by e-mail so that nobody
+  can end the contract of somebody else, then the existing cancellation. One more phase here, for Mathis to validate.
 
 ## Hypotheses
 - 140 words a minute is a fair rate for dictated French — to validate (Mathis's own history, counts only)
