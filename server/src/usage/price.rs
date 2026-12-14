@@ -33,7 +33,8 @@ struct Price {
     cache_read_divisor: u64,
 }
 
-/// Anthropic's prices (read 2026-12-12, the long prompt and Opus 4.8 on 2026-12-14). Opus 4.8 may answer in place of
+/// Anthropic's prices: Haiku's and Opus 5.5's read on 2026-12-12; the long prompt and Opus 4.8 from the review of
+/// 2026-12-14, to check against the price page, Opus 4.8's cache divisor above all. Opus 4.8 may answer in place of
 /// Opus 5.5 (`fallbacks`).
 const PRICES: [Price; 3] = [
     Price {

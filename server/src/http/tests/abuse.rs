@@ -18,34 +18,38 @@ fn opus(stream: bool) -> Value {
     })
 }
 
-/// Asks for tokens of `purpose` and reports each as unused at once. Returns the seconds each one allowed.
-async fn lie_about(api: &Api, session: &str, purpose: &str) -> Vec<u64> {
-    let mut allowed = Vec::new();
-    for _ in 0..400 {
+/// Asks for tokens of `purpose`, reporting each as unused at once, until one is refused. Returns how many there were,
+/// each half an hour long, and why it stopped.
+async fn lie_about(api: &Api, session: &str, purpose: &str) -> (u32, Value) {
+    let mut granted = 0;
+    loop {
         let ask = Some(token_request(purpose));
         let token = api
             .call(Method::POST, "/v1/transcription/token", Some(session), ask)
             .await;
         if token.status != StatusCode::OK {
-            break;
+            return (granted, token.body["code"].clone());
         }
-        allowed.push(token.body["max_seconds"].as_u64().unwrap());
+        assert_eq!(token.body["max_seconds"], 1800);
+        granted += 1;
         let report = Some(json!({ "token_id": token.body["token_id"], "seconds": 0 }));
         api.call(Method::POST, "/v1/transcription/usage", Some(session), report)
             .await;
     }
-    allowed
 }
 
 #[sqlx::test]
 async fn an_app_that_reports_nothing_still_runs_out_of_meeting_tokens(pool: PgPool) {
     let api = Api::new(pool).await;
-    let session = api.sign_in("camille@example.fr").await;
 
-    for purpose in ["meeting_mic", "meeting_system"] {
-        let allowed = lie_about(&api, &session, purpose).await;
-        assert!(allowed.iter().all(|seconds| *seconds <= 1800), "{allowed:?}");
-        assert!(allowed.len() <= 30, "{} sockets of {purpose}", allowed.len());
+    for (address, purpose) in [
+        ("camille@example.fr", "meeting_mic"),
+        ("dominique@example.fr", "meeting_system"),
+    ] {
+        let session = api.sign_in(address).await;
+        let (granted, refusal) = lie_about(&api, &session, purpose).await;
+        assert_eq!(granted, 30, "{purpose}");
+        assert_eq!(refusal, "daily_limit_reached", "{purpose}");
     }
 }
 

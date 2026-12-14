@@ -14,8 +14,8 @@ finish() {
   [ -z "$partial" ] || rm -f "$partial"
   [ "$status" = 0 ] && return
   echo "ERROR: backup failed (exit $status)" >&2
-  ./alert.sh "Souffle : la sauvegarde a échoué" \
-    "La sauvegarde a échoué sur le VPS. Pourquoi : journalctl -t souffle-backup --since yesterday" ||
+  ./alert.sh "Souffle : la sauvegarde a échoué" \
+    "La sauvegarde a échoué sur le VPS. Pourquoi : journalctl -t souffle-backup --since yesterday" ||
     echo "ERROR: and nobody could be told" >&2
 }
 trap finish EXIT

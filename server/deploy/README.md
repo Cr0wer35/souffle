@@ -224,7 +224,7 @@ cat > /etc/cron.d/souffle-backup <<'EOF'
 15 3 * * * root systemd-cat -t souffle-backup /opt/souffle/server/deploy/backup.sh
 EOF
 ./backup.sh && ./restore-check.sh "$(ls -t /var/backups/souffle/*.dump | head -1)"
-./alert.sh "Souffle : essai" "Cette alerte est un essai."
+./alert.sh "Souffle : essai" "Cette alerte est un essai."
 ```
 
 - **Check**: `backup written: …`, then `accounts: restored N, live N` with the same number twice, and the
