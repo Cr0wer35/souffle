@@ -65,8 +65,8 @@ def stream(paths: tuple, wind: str, width: int, height: int) -> str:
 def hero() -> str:
     wind = "".join(f'<path class="play wind" d="M{x} {y}C{x + 90} {y - bend} {x + 190} {y + bend} {x + 300} {y - bend * 2}" style="animation-delay:{d}s"/>'
                    for x, y, bend, d in ((800, 560, 22, 0), (810, 596, -14, .08), (800, 636, -30, .14)))
-    ribbons = (("M-60 420C260 360 420 620 706 596C1000 570 1120 430 1500 410", "#F1FDDC", 96), ("M-60 800C240 820 460 640 706 596C980 552 1180 760 1500 770", "#F1FDDC", 78),
-               ("M-60 600C200 560 420 606 706 596C1000 586 1180 600 1500 560", LIME_200, 40))
+    ribbons = (("M-1300 560C-800 600 -380 480 -60 420C260 360 420 620 706 596C1000 570 1120 430 1500 410C1880 390 2200 500 2800 470", "#F1FDDC", 96), ("M-1300 640C-800 640 -360 780 -60 800C240 820 460 640 706 596C980 552 1180 760 1500 770C1820 780 2200 640 2800 660", "#F1FDDC", 78),
+               ("M-1300 600C-800 560 -320 640 -60 600C200 560 420 606 706 596C1000 586 1180 600 1500 560C1820 520 2200 620 2800 580", LIME_200, 40))
     phone_ribbons = (("M-40 430C60 420 110 560 195 640C270 710 330 700 430 690", "#F1FDDC", 64), ("M430 420C330 440 250 540 195 640C150 730 60 800 -40 800", "#F1FDDC", 52))
     return f"""<header class="hero">{menu()}
 <div class="wide">{stream(ribbons, wind, 1440, 900)}{loose_words(PHRASES, MOUTH, 60)}</div>
@@ -77,9 +77,9 @@ def hero() -> str:
 
 
 HERO_CSS = styled("""
-.hero{position:relative;height:940px;overflow:hidden}
+.hero{position:relative;height:940px;overflow:visible clip}
 .hero:has(.products:hover),.hero:has(.products:focus-within){z-index:2}
-.layer{position:absolute;left:0;top:0}
+.layer{position:absolute;left:0;top:0;overflow:visible}
 .hero h1{position:absolute;left:0;right:0;top:112px;margin:0;text-align:center;$display;font-weight:800;font-size:104px;line-height:1;letter-spacing:-.034em}
 .hero-mascot{position:absolute;left:563px;top:386px}
 .hero-get{position:absolute;left:0;right:0;bottom:32px;display:flex;flex-direction:column;align-items:center;gap:12px;font-size:16px;color:$grey}

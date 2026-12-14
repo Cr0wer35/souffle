@@ -79,6 +79,7 @@ def menu(ground: str = "transparent", mark: str = LIME) -> str:
 
 
 SHARED_CSS = f"""
+body{{overflow-x:clip}}
 .phone,.get.send{{display:none}}
 .nav{{position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550}}
 a{{text-decoration:none}}
@@ -113,4 +114,6 @@ def typeset(body: str) -> str:
 
 
 def page(file: str, title: str, body: str, css: str, background: str = "#fff", height: int = HEIGHT, images: set = frozenset()) -> Board:
-    return Board(file, title, WIDTH, height, document(WIDTH, height, typeset(body), SHARED_CSS + css, background), set(images))
+    # Sur un écran plus large que la page, les rubans et les bandeaux vont jusqu'aux bords.
+    markup = document(WIDTH, height, typeset(body), SHARED_CSS + css, background).replace("position:relative;overflow:hidden;", "position:relative;", 1)
+    return Board(file, title, WIDTH, height, markup, set(images))

@@ -72,7 +72,7 @@ h2{margin:0;$display;font-weight:800;font-size:88px;line-height:1;letter-spacing
 h3{margin:0 0 18px;$display;font-weight:750;font-size:60px;line-height:1.02;letter-spacing:-.03em}
 h4{margin:0;font-size:17px;font-weight:600}
 .apps{padding:72px 0 120px;text-align:center}.apps h2{font-size:56px}
-.rail{margin-top:44px;overflow:hidden;padding:14px 0}
+.rail{margin:44px calc(50% - 50vw) 0;overflow:hidden;padding:14px 0}
 .track{display:flex;width:max-content;animation:track 48s linear infinite}
 .track span{padding:0 26px}.track img{transition:transform .35s $out}.track img:hover{transform:translateY(-10px) scale(1.1)}
 @keyframes track{to{transform:translateX(-50%)}}
