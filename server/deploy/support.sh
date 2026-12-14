@@ -10,6 +10,7 @@ usage: support.sh find <part of an address>
        support.sh free <address> <days> <reason>      wide limits for a friend or a tester; 0 ends it now
        support.sh block <address> <reason>
        support.sh unblock <address> <reason>
+       support.sh block|unblock <deleted account id>  a deleted account, by the id « costs » shows
        support.sh costs [YYYY-MM-DD]                  the 20 most expensive accounts of a day in Paris, today by default
 USAGE
   exit 2
@@ -63,13 +64,26 @@ ORDER BY created_at DESC LIMIT 20;
 SQL
 }
 
+# block_deleted <id> <blocked_at>: someone who deleted the account to escape a block finds it waiting when they return.
+# No row in admin_actions: it names an account, and this one is gone.
+block_deleted() {
+  local changed
+  changed="$(run_sql -At -v id="$1" <<SQL
+UPDATE trial_history SET blocked_at = $2 WHERE account_id::text = :'id'
+RETURNING account_id || CASE WHEN blocked_at IS NULL THEN ' | not blocked' ELSE ' | BLOCKED if they return' END;
+SQL
+  )"
+  [ -n "$changed" ] || { echo "ERROR: no deleted account $1" >&2; exit 1; }
+  echo "$changed"
+}
+
 # « dollars » believes the seconds the app reported; « counted » does not (usage::budget). Far apart, the app may lie.
 costs() {
   run_sql -v day="$1" <<'SQL'
 WITH day AS (
   SELECT COALESCE(NULLIF(:'day', '')::date, (now() AT TIME ZONE 'Europe/Paris')::date)::timestamp AS starts
 )
-SELECT COALESCE(a.email, '(deleted)') AS account,
+SELECT COALESCE(a.email, 'deleted ' || u.account_id, '(forgotten)') AS account,
   round(sum(cost_microdollars) / 1e6, 2) AS dollars, round(sum(unpaid_microdollars) / 1e6, 2) AS counted,
   count(*) FILTER (WHERE status = 'ok' AND kind = 'dictation') AS dictations,
   count(*) FILTER (WHERE status = 'ok' AND kind LIKE 'meeting%') AS meeting_tokens,
@@ -95,6 +109,8 @@ case "${1:-}:$#" in
     ;;
   block:3) change "$2" block "$3" 0 "blocked_at = COALESCE(blocked_at, now())" ;;
   unblock:3) change "$2" unblock "$3" 0 "blocked_at = NULL" ;;
+  block:2) block_deleted "$2" "COALESCE(blocked_at, now())" ;;
+  unblock:2) block_deleted "$2" NULL ;;
   costs:1) costs "" ;;
   costs:2) costs "$2" ;;
   *) usage ;;

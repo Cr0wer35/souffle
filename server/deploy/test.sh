@@ -162,8 +162,8 @@ reason="L'essai ; trop court" # ce qu'un shell ou du SQL mal protégés casserai
 rights() { sql "SELECT $1 FROM accounts WHERE email = 'camille@example.fr'"; }
 actions() { sql 'SELECT count(*) FROM admin_actions'; }
 cost() { # cost <name> <micro-dollars counted>: a dictation whose app reported no second
-  sql "INSERT INTO usage_events (account_id, kind, unpaid_microdollars, status)
-       SELECT id, 'dictation', $2, 'ok' FROM accounts WHERE email = '$1@example.fr'" >/dev/null
+  sql "INSERT INTO usage_events (account_id, kind, unpaid_microdollars, budget, status)
+       SELECT id, 'dictation', $2, 'trials', 'ok' FROM accounts WHERE email = '$1@example.fr'" >/dev/null
 }
 check "find takes a part of an address" 0 "$(exit_code ./support.sh find CAMI)"
 check "shows the account" yes "$(says camille@example.fr)"
@@ -185,6 +185,13 @@ check "an unknown address is an error" 1 "$(exit_code ./support.sh block nobody@
 check "no reason, no action" 2 "$(exit_code ./support.sh block camille@example.fr ' ')"
 check "a number of days is a number" 2 "$(exit_code ./support.sh extend camille@example.fr '1 year' x)"
 check "none of those left a row" 5 "$(actions)"
+gone=00000000-0000-4000-8000-000000000001
+sql "INSERT INTO trial_history (mailbox_hash, account_id, trial_ends_at) VALUES ('\\x01', '$gone', now())" >/dev/null
+sql "INSERT INTO usage_events (account_id, kind, status) VALUES ('$gone', 'dictation', 'ok')" >/dev/null
+check "costs names a deleted account by its id" yes "$(./support.sh costs >"$work/out" 2>&1; says "deleted $gone")"
+check "which can be blocked" 0 "$(exit_code ./support.sh block "$gone")"
+check "for when they return" t "$(sql "SELECT blocked_at IS NOT NULL FROM trial_history WHERE account_id = '$gone'")"
+check "an unknown id is an error" 1 "$(exit_code ./support.sh block 00000000-0000-4000-8000-000000000002)"
 cost camille 10000
 cost dominique 2000000
 check "costs succeeds" 0 "$(exit_code ./support.sh costs)"

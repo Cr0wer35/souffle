@@ -54,6 +54,7 @@ leaves a row in `admin_actions`, with who did it.
 ./support.sh free <address> 60 "testeuse"                   # wide limits for 60 days; 0 ends them now
 ./support.sh block <address> "partage de compte"            # account_blocked at the next call
 ./support.sh unblock <address> "erreur de notre part"
+./support.sh block <id>                                     # a deleted account, by the id that costs shows
 ./support.sh costs 2026-12-14                               # the 20 most expensive accounts of a day
 ```
 
