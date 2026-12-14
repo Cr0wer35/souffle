@@ -103,11 +103,12 @@ cookie refused on `/v1/me`); in a browser against a local server, a message hold
 ### Phase 4: who uses it, and how fast it is
 Services: server, admin
 Sensitive: yes
-Interfaces: `usage_events` gains `duration_ms` and `app_version`, nullable; `GET /v1/admin/people`, `GET /v1/admin/performance`
-- [ ] « Personnes »: address, kind of account, last use, dictations and cost over 30 days, a search; nothing of what they said
-- [ ] « Performance »: half of the calls and 95 % of them are faster than…, failures by reason, versions in use
-- [ ] `docs/privacy-notice.md`: the publisher sees when and how much, never what
-Verification: `cargo test` on made-up calls whose median and 95th percentile are known by hand; one real dictation shows its time.
+Interfaces: `usage_events` gains `duration_ms`, nullable; `sessions.app_version` follows the app when it is updated; `GET /v1/admin/people`, `GET /v1/admin/performance`
+- [x] « Personnes »: address, kind of account, last use, dictations and cost over 30 days, a search; nothing of what they said
+- [x] « Performance »: half of the calls and 95 % of them are faster than…, failures by reason, versions in use
+- [x] `docs/privacy-notice.md`: the publisher sees when and how much, never what
+Verification: `cargo test` on made-up calls whose median and 95th percentile are known by hand; one real dictation shows its time (done on a fake provider; the real one waits for
+the server).
 
 ### Phase 5: « Cette dictée est fausse »
 Services: server, macos

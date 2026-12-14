@@ -8,8 +8,11 @@ brackets is to be decided or filled. Each sentence describes what the code does:
 **Qui est responsable.** [Nom, adresse et contact de l’éditeur.]
 
 **Ce que garde notre serveur.** Votre adresse e-mail, le nom de votre Mac, la version de l’app, la date de fin de votre
-essai et, pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes et
-leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions.
+essai et, pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes,
+le temps de réponse et leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions.
+
+**Ce que nous regardons.** Dans un outil interne, nous voyons votre adresse, l’état de votre compte, la date de votre
+dernier usage, le nombre de vos dictées et leur coût sur 30 jours. Donc quand et combien, jamais quoi.
 
 **Quand vous nous donnez votre avis.** Le message que vous écrivez, son type, les versions de Souffle et de macOS et votre
 adresse, pour pouvoir vous répondre. Rien d’autre n’est joint. Il est effacé au bout de 12 mois, ou avec votre compte.
