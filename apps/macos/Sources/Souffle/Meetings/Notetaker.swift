@@ -10,6 +10,7 @@ final class Notetaker {
     let meetings: MeetingsModel
     private let recorder: MeetingRecorder
     private let panel = RecordingPanel()
+    private let callWindow: CallWindow
     private let watcher: CallWatcher
     private let openStore: () throws -> any MeetingStore
     private let openSettings: () -> Void
@@ -37,6 +38,7 @@ final class Notetaker {
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
+        callWindow = CallWindow(tab: panel.model)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
         requestNotes = { [weak self] id in
@@ -63,6 +65,7 @@ final class Notetaker {
         running = false
         watcher.stop()
         panel.hide()
+        callWindow.close(unless: nil)
         menu.remove()
         statusButton?.image = LogoImage.menuBarTemplate()
     }
@@ -85,7 +88,7 @@ final class Notetaker {
     // MARK: - Enregistrement
 
     private func openCallWindow() {
-        if let id = recorder.capturedID { openMeeting(id) }
+        if let call = recorder.call { callWindow.show(call) }
     }
 
     private func startRecording(platform: CallPlatform?) {
@@ -133,6 +136,7 @@ final class Notetaker {
             let capturing = recorder.status == .recording || recorder.status == .reconnecting
             statusButton?.image = capturing ? LogoImage.menuBarRecording() : LogoImage.menuBarTemplate()
             let (inProgress, captured) = (recorder.meetingsInProgress, recorder.capturedID)
+            callWindow.close(unless: captured)
             // Rien de nouveau à lire sur disque quand seul l'état de la capture a bougé.
             guard inProgress != meetings.recordingIDs || captured != meetings.capturedID else { return }
             meetings.recordingIDs = inProgress

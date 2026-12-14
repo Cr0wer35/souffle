@@ -266,11 +266,6 @@ final class RecordingPanel {
     }
 }
 
-/// Le premier clic agit tout de suite, même quand Souffle n'est pas l'app active.
-private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-}
-
 /// Suit l'entrée et la sortie du pointeur même quand Souffle n'est pas actif (app d'accessoire, panneau jamais clé).
 /// Seul ce qui est dessiné compte : ni l'ombre, ni la marge qui lui laisse la place.
 private final class HoverTrackingView: NSView {

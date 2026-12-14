@@ -98,6 +98,7 @@ enum ScreenRenderer {
         try write(ProgressContent(model: home).frame(width: 780).padding(40).background(Color.white), name: "home-progress-hover", to: directory)
         home.hoveredActivityDay = nil
         try renderRecordingTab(to: directory)
+        try renderCallWindow(to: directory)
         try renderMeetings(history: history, progress: progress, keys: keys, account: account, to: directory)
         try renderAccount(account, to: directory)
         try renderPalette(history: history, to: directory)

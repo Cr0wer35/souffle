@@ -70,17 +70,16 @@ deleted meeting, never a creation; no write when nothing changed); `save` keeps 
 keeps the voices' names; `MeetingTextKind.userNotes` (`user_notes`) in `reindexTexts` and `MeetingSearch.texts`;
 `MeetingRecorder.call: LiveCall?` (id, `notes: CallNotes`, `turns: [SpeakerTurn]` recomputed on a commit only, the words
 being said); migration v5: `ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''`
-- [ ] Test first: a v4 file keeps its rows and gains empty notes; `save` and `finishRecording` never erase them; deleting
+- [x] Test first: a v4 file keeps its rows and gains empty notes; `save` and `finishRecording` never erase them; deleting
       a meeting erases them, from the index too; the search finds them in both stores
-- [ ] Test first: notes typed just before the stop are stored before the compte rendu is asked, also when a write fails
+- [x] Test first: notes typed just before the stop are stored before the compte rendu is asked, also when a write fails
       and when another meeting starts meanwhile (meeting bench scenario, which reads the record where the notes are asked)
-- [ ] Test first: the words being said (`LivePartials`, core): cleared by the commit that writes them, a loss, a pause and
+- [x] Test first: the words being said (`LivePartials`, core): cleared by the commit that writes them, a loss, a pause and
       the end; after a reconnection, hidden until the first new commit (the sound sent again would repeat what is written)
-- [ ] `scripts/backup-database.sh`: a copy of `souffle.db` by SQLite itself (the file alone misses the last writes),
+- [x] `scripts/backup-database.sh`: a copy of `souffle.db` by SQLite itself (the file alone misses the last writes),
       to run once before the first launch
-- [ ] The window: time, pause, stop, fold; « Mes notes » and « En direct »; Esc folds; the keyboard goes back to the call
-- [ ] « En direct »: committed text from memory, the words being said in grey; follows the end unless scrolled up
-- [ ] The page « Mes notes » tab (phase 3 places it) and the privacy text say where the notes go
+- [x] The window: time, pause, stop, fold; « Mes notes » and « En direct »; Esc folds; the keyboard goes back to the call
+- [x] « En direct »: committed text from memory, the words being said in grey; follows the end unless scrolled up
 Verification: storage suites; `./scripts/meeting-bench/run.sh` whole; real panel measured by `--render-screens`; live list below.
 
 ### Phase 3: the compte rendu shows what came from his notes, on a page without clutter
@@ -95,6 +94,7 @@ Interfaces: `NotePoint.fromNote`, `ActionItem.fromNote`; `MeetingNotesPrompt.mak
 - [ ] Claude gets the notes as content, never as instructions
 - [ ] Header on one line of text; « Copier » as an icon; « … » with Renommer, Régénérer, Supprimer
 - [ ] Tabs Compte rendu / Mes notes / Transcription; from 860 points the transcript stays beside, as today
+- [ ] The page's « Mes notes » tab and the privacy text say where the notes go
 - [ ] Lines: pencil and bold for the notes, time on the right; « Envoyer par mail », its code and the slide-over panel deleted
 Verification: core suites; images at 1000 × 660 and large match the board; a compte rendu of a made-up meeting with notes, read.
 

@@ -98,8 +98,3 @@ final class PaletteController: NSObject, NSWindowDelegate {
         return true
     }
 }
-
-/// Un panneau sans bordure peut recevoir le clavier.
-private final class KeyPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
-}

@@ -76,6 +76,24 @@ enum MeetingSamples {
             speakerNames: [0: "Claire"])
     }
 
+    /// Un appel en cours, avec des notes et une phrase qu'on est en train de dire.
+    @MainActor
+    static func call() -> LiveCall {
+        let call = LiveCall(id: UUID()) {
+            [
+                segment(.system, 1, 655, "Alors, pour le site, vous avez reçu notre proposition\u{00A0}?"),
+                segment(.microphone, nil, 668, "Oui, on l’a relue hier avec toute l’équipe, il reste un point sur les délais."),
+                segment(.system, 0, 702, "Pour nous le devis à 4\u{00A0}800 euros, c’est bon."),
+                segment(.microphone, nil, 709, "Parfait, je vous envoie la version signée ce soir."),
+                segment(.system, 1, 716, "Il faudrait que le site soit en ligne avant fin janvier."),
+                segment(.system, 0, 722, "Oui, et il reste la question de"),
+            ]
+        }
+        call.notes = "devis 4800\nmise en ligne avant fin janvier\nqui relance l’hébergeur\u{00A0}?"
+        call.heard(.event(.partial(text: "l’hébergeur…"), sessionOffsetMs: 0, receivedAtMs: 0), from: .system, wrote: false)
+        return call
+    }
+
     /// Une phrase, `second` secondes après le début ; environ 3 mots par seconde.
     private static func segment(_ source: TranscriptSource, _ speaker: Int?, _ second: Int, _ text: String) -> TranscriptSegment {
         let words = text.split(separator: " ").count

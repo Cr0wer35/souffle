@@ -28,6 +28,12 @@ enum AppFont {
         textFamily.map { .custom($0, size: size).weight(weight) } ?? .system(size: size, weight: weight)
     }
 
+    /// Le même, pour un champ d'AppKit.
+    static func nsFont(_ size: CGFloat) -> NSFont {
+        textFamily.flatMap { NSFont(name: $0, size: size) ?? NSFontManager.shared.font(withFamily: $0, traits: [], weight: 5, size: size) }
+            ?? .systemFont(ofSize: size)
+    }
+
     /// Titres, grands chiffres, logotype.
     static func display(_ size: CGFloat, _ weight: Font.Weight = .bold) -> Font {
         displayFamily.map { .custom($0, size: size).weight(weight) } ?? .system(size: size, weight: weight, design: .rounded)

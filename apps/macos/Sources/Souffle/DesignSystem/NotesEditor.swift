@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+
+/// Du texte libre, sur plusieurs lignes, sans cadre : les notes de l'utilisateur. Le texte tapé n'est ni corrigé ni
+/// changé par macOS (un tiret reste un tiret).
+struct NotesEditor: View {
+    @Binding var text: String
+    let placeholder: String
+    /// Le curseur y est dès l'ouverture.
+    var takesFocus = false
+    /// Échap ; nil : la touche ne fait rien.
+    var onEscape: (() -> Void)?
+    @Environment(\.rendersStillAnimations) private var rendersStill
+
+    private static let lineSpacing: CGFloat = 6
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.muted)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            if rendersStill {
+                Text(text).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.ink)
+            } else {
+                Field(text: $text, label: placeholder, lineSpacing: Self.lineSpacing, takesFocus: takesFocus, onEscape: onEscape)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private struct Field: NSViewRepresentable {
+        @Binding var text: String
+        let label: String
+        let lineSpacing: CGFloat
+        let takesFocus: Bool
+        let onEscape: (() -> Void)?
+
+        func makeNSView(context: Context) -> NSScrollView {
+            let view = NotesTextView(frame: .zero)
+            view.takesFocus = takesFocus
+            view.delegate = context.coordinator
+            view.isRichText = false
+            view.allowsUndo = true
+            view.drawsBackground = false
+            view.textContainerInset = .zero
+            view.textContainer?.lineFragmentPadding = 0
+            view.textContainer?.widthTracksTextView = true
+            view.isVerticallyResizable = true
+            view.autoresizingMask = [.width]
+            view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+            view.isAutomaticDashSubstitutionEnabled = false
+            view.isAutomaticQuoteSubstitutionEnabled = false
+            view.isAutomaticTextReplacementEnabled = false
+            view.isAutomaticSpellingCorrectionEnabled = false
+            view.isContinuousSpellCheckingEnabled = false
+            view.insertionPointColor = NSColor(Theme.lime600)
+            view.textColor = NSColor(Theme.ink)
+            view.font = AppFont.nsFont(15)
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = lineSpacing
+            view.defaultParagraphStyle = paragraph
+            view.typingAttributes = [.font: AppFont.nsFont(15), .foregroundColor: NSColor(Theme.ink), .paragraphStyle: paragraph]
+            view.setAccessibilityLabel(label)
+            view.string = text
+
+            let scroll = NSScrollView()
+            scroll.drawsBackground = false
+            scroll.hasVerticalScroller = true
+            scroll.autohidesScrollers = true
+            scroll.scrollerStyle = .overlay
+            scroll.documentView = view
+            return scroll
+        }
+
+        func updateNSView(_ scroll: NSScrollView, context: Context) {
+            context.coordinator.field = self
+            guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
+            view.string = text // changé ailleurs (une autre réunion) : jamais pendant la frappe
+        }
+
+        func makeCoordinator() -> Coordinator { Coordinator(field: self) }
+
+        @MainActor
+        final class Coordinator: NSObject, NSTextViewDelegate {
+            var field: Field
+
+            init(field: Field) { self.field = field }
+
+            func textDidChange(_ notification: Notification) {
+                guard let view = notification.object as? NSTextView else { return }
+                field.text = view.string
+            }
+
+            /// Sans cela, Échap ouvre la liste des mots proposés par macOS.
+            func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+                guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+                field.onEscape?()
+                return true
+            }
+        }
+    }
+}
+
+private final class NotesTextView: NSTextView {
+    var takesFocus = false
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if takesFocus { window?.makeFirstResponder(self) }
+    }
+}
