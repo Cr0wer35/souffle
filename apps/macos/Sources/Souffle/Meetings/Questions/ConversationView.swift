@@ -101,8 +101,13 @@ private struct AnswerCard: View {
 
     private var blocks: some View {
         VStack(alignment: .leading, spacing: 7) {
-            ForEach(Array(answer.blocks.enumerated()), id: \.offset) { _, block in
+            ForEach(Array(answer.blocks.enumerated()), id: \.offset) { index, block in
                 switch block {
+                case .heading(let title):
+                    Text(title).font(AppFont.font(14, .semibold)).foregroundStyle(Theme.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, index == 0 ? 0 : 9)
+                        .accessibilityAddTraits(.isHeader)
                 case .paragraph(let line): self.line(line)
                 case .bullet(let line):
                     HStack(alignment: .top, spacing: 9) {

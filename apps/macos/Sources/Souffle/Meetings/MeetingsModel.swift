@@ -111,8 +111,8 @@ final class MeetingsModel {
         let store = InMemoryMeetingStore(records)
         let model = MeetingsModel(openStore: { store }, userNotes: UserNoteDrafts { try await store.saveUserNotes($0, for: $1) },
                                   reportChoice: ReportChoice(style: .standard, instructions: ReportExample.instructions),
-                                  writeNotes: { _, _, _ in }, answer: { _, write in
-            write(MeetingSamples.mail)
+                                  writeNotes: { _, _, _ in }, answer: { asked, write in
+            write(asked.question.contains("Écris le mail") ? MeetingSamples.mail : MeetingSamples.recap)
             return .whole
         })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })

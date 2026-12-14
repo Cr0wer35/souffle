@@ -120,6 +120,22 @@ enum MeetingSamples {
         - Personne n’a encore pris la relance de l’hébergeur.
         """
 
+    static let recap = """
+        Le lancement passe au 22 janvier, pour laisser une semaine de tests en plus.
+
+        # Décidé
+        - Lancement le 22, bêta privée le 8
+        - Les réglages restent dans la version 2
+
+        # À faire
+        - Claire\u{00A0}: page des réglages, vendredi
+        - Claire\u{00A0}: annonce du lancement, jeudi
+        - Voix 3\u{00A0}: prévenir les bêta-testeurs, demain
+
+        # En suspens
+        - Prévenir les clients actuels avant la bêta\u{00A0}?
+        """
+
     static let mail = """
         Objet\u{00A0}: Lancement de la version 2, ce qui est décidé
 

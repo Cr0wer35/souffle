@@ -231,7 +231,7 @@ enum ScreenRenderer {
         try render(meetings, "home-meeting-detail-notes")
         meetings.show(.questions)
         try render(meetings, "home-meeting-detail-questions")
-        if let opened = meetings.openedID { meetings.conversation(of: opened).ask(.followUpMail) }
+        if let opened = meetings.openedID { meetings.conversation(of: opened).ask(.typed("Fais-moi un récap de la réunion.")) }
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         try render(meetings, "home-meeting-detail-question")
         meetings.show(.report)

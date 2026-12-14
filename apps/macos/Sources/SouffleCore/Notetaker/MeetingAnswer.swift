@@ -1,10 +1,11 @@
 import Foundation
 
-/// La réponse de Claude, lue en paragraphes et en puces, avec son objet quand c'est un mail ; `text` est ce que
+/// La réponse de Claude, lue en titres, en paragraphes et en puces, avec son objet quand c'est un mail ; `text` est ce que
 /// « Copier » copie. Une réponse encore en train de s'écrire ne montre pas les signes dont la suite n'est pas arrivée :
 /// rien n'apparaît pour disparaître aussitôt.
 public struct MeetingAnswer: Equatable, Sendable {
     public enum Block: Equatable, Sendable {
+        case heading(String)
         case paragraph(String)
         case bullet(String)
     }
@@ -14,6 +15,7 @@ public struct MeetingAnswer: Equatable, Sendable {
     public let blocks: [Block]
 
     private static let bulletMarks = ["- ", "• ", "* "]
+    private static let headingMarks = ["# ", "## ", "### "]
 
     public init(_ reply: String, isWriting: Bool = false) {
         // Du gras malgré la consigne : les étoiles ne se montrent pas.
@@ -34,6 +36,9 @@ public struct MeetingAnswer: Equatable, Sendable {
             for mark in Self.bulletMarks where line.hasPrefix(mark) {
                 return .bullet(Typography.french(line.dropFirst(mark.count).trimmingCharacters(in: .whitespaces)))
             }
+            for mark in Self.headingMarks where line.hasPrefix(mark) {
+                return .heading(Typography.french(line.dropFirst(mark.count).trimmingCharacters(in: .whitespaces)))
+            }
             return .paragraph(Typography.french(line))
         }
     }
@@ -42,24 +47,28 @@ public struct MeetingAnswer: Equatable, Sendable {
 
     public var text: String {
         var text = subject.map { "Objet\u{00A0}: \($0)" } ?? ""
-        var previousWasBullet = false
+        // Une puce suit sans ligne vide une autre puce ou son titre.
+        var opensList = false
         for block in blocks {
             switch block {
+            case .heading(let line):
+                text += (text.isEmpty ? "" : "\n\n") + line
+                opensList = true
             case .paragraph(let line):
                 text += (text.isEmpty ? "" : "\n\n") + line
-                previousWasBullet = false
+                opensList = false
             case .bullet(let line):
-                text += (text.isEmpty ? "" : previousWasBullet ? "\n" : "\n\n") + "- " + line
-                previousWasBullet = true
+                text += (text.isEmpty ? "" : opensList ? "\n" : "\n\n") + "- " + line
+                opensList = true
             }
         }
         return text
     }
 
-    /// La dernière ligne reçue, sans un début de puce ni une étoile dont la jumelle arrive peut-être.
+    /// La dernière ligne reçue, sans un début de puce ou de titre, ni une étoile dont la jumelle arrive peut-être.
     private static func shownSoFar(_ line: String) -> String {
         let line = line.hasSuffix("*") ? line.dropLast().trimmingCharacters(in: .whitespaces) : line
-        return ["-", "•"].contains(line) ? "" : line
+        return ["-", "•", "#", "##", "###"].contains(line) ? "" : line
     }
 
     /// « Objet : Lancement » → « Lancement ».
