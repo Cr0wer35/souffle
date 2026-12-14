@@ -266,7 +266,7 @@ Findings 1 to 10 came out as one commit (a9218c0) and not one each: they rewrite
 
 | # | Fixed how | Test | Commit |
 |---|---|---|---|
-| 1 | Meeting tokens of 30 min; 30 a day per stream, not the 24 asked: a nine-minute ElevenLabs outage alone uses 26 (`elevenlabs-down-9m`). In the app, a renewal no longer says « Reconnexion » | `abuse::an_app_that_reports_nothing_still_runs_out_of_meeting_tokens`, `quota::a_meeting_stream_that_reports_no_second…`; bench `token-used-up` (seen red) | a9218c0, a12e972 |
+| 1 | Meeting tokens of 30 min; 30 a day per stream, not the 24 asked: a nine-minute ElevenLabs outage alone uses 26 (`elevenlabs-down-9m`). In the app, a renewal no longer says « Reconnexion » | `abuse::an_app_that_reports_nothing_still_runs_out_of_meeting_tokens`, `quota::a_meeting_stream_that_reports_no_second…`; bench `token-used-up` (seen red), and `renewal`: one hour, two renewals, 7,320 words out of 7,320 on each stream | a9218c0, a12e972 |
 | 2 | Every text call runs in its own task to its end, holding its slot (`relay/text_call.rs`) | `abuse::an_app_that_hangs_up_before_the_answer_is_still_counted` (seen red) | a9218c0 |
 | 3 | `trial_history`: HMAC of the mailbox, end of trial, block, random id. Coming back finds the same trial, the same block and the same day | `deletion::*` (5; no new trial and no new allowance seen red) | a9218c0 |
 | 4 | One account per mailbox (no `+tag`, no Gmail dots); 10 new accounts per IP and day (an IPv6 /64 is one IP); shared daily budget of 20 $ for all the accounts that do not pay, one e-mail a day to the admins | `abuse::the_aliases_of_a_mailbox_share_one_account`, `abuse::one_network_opens_ten_accounts_a_day…`, `budget::*`, `price::saying_a_socket_was_not_used…` (seen red) | a9218c0 |
