@@ -13,6 +13,13 @@ to look like one app, so that one build is tested once and merged once.
 - **macos, meetings**: both sides of a call transcribed live, a French compte rendu at the end. The recording survives a
   network cut, a frozen connection, a pause offline, a crash and a quit: what is missing shows as a gap. Off by default,
   marked « expérimental » until a real call has passed.
+- **macos, meetings, during the call**: the recording tab is a small pill on the edge, on the left or the right, large or
+  hidden if preferred; a problem always shows. A click opens a small window over the call: « Mes notes », the text as it
+  arrives, and questions (« Qu’est-ce que j’ai raté ? »).
+- **macos, meetings, after it**: the compte rendu starts from the user's own notes and shows what came from them. The page
+  has three tabs, « Copier » and « … »; « Envoyer par mail » is gone, « Écrire le mail de suivi » writes the mail itself.
+- **macos, meetings, sound**: the Mac's sound is read at the rate of the device (44.1 kHz speakers gave slowed voices), and
+  what the microphone hears of the speakers is no longer repeated under « Moi ».
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
 - **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé.
 - **macos, interface**: Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
@@ -21,28 +28,34 @@ to look like one app, so that one build is tested once and merged once.
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 697 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 738 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
-- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 29 scenarios of cuts → all pass. 86 stops and
+- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 31 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on 6d2bb4d, strict verdict, Mac awake throughout → pass: 53 s lost per side
   out of 59 minutes, all of it recorded as gaps, nothing doubled. The sound sent again covers 20 s, so a network cut costs
   something only past about 17 s; changing headphones costs the 2 s without sound. The bench refuses a run during which the Mac slept (two earlier ones were void).
 - Run: the outages that last (`run.sh long`, 13 scenarios, up to 10 minutes) on 6d2bb4d → all pass. After it, only how long the Mac
   is kept awake changed (71fde85).
+- Run: `apps/macos/scripts/meeting-claude/run.sh`, a made-up meeting with traps, read by a person: the compte rendu keeps
+  every note, corrects a wrong figure from what was said and ignores an order given by a participant. Questions go to
+  Opus: Haiku mixed up who does what.
+- Run: 10 minutes of a real Meet (2026-12-14): 44 100 Hz, no gap.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,
   1/162 after.
 - Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/server/review.md`,
   `tasks/server/review-deploy.md`.
-- Not run: a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
+- Not run: a call to its end on this build, the new window over a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
   round.
 
 ### Rollout
 Nothing special on the Mac: live correction and meetings stay off until they are turned on, and the account only shows
-when a server address is set. The migrations of `souffle.db` only add tables and columns. The server follows its own guide.
+when a server address is set. The migrations of `souffle.db` only add tables and columns (format 5); an older app refuses the newer file, so copy it
+first with `apps/macos/scripts/backup-database.sh`. The server follows its own guide.
 
 ### Rollback
-Turn the feature off in Réglages, or revert the merge. Tables added to `souffle.db` stay, unused.
+Turn the feature off in Réglages, or revert the merge. Going back to an older app needs the copy of
+`souffle.db`: it does not open format 5.
 
 ### Related merge requests
 #30, #32 and #33, closed when this one is merged. `web-fields` (correction in Slack and other web apps), billing,

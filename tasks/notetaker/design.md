@@ -7,6 +7,19 @@ Notion AI Meeting Notes (citations that jump to the transcript line), Wispr Flow
 in the transcript). Made French: the notes are a « compte rendu » (en bref, décisions, qui fait quoi pour quand,
 points restés ouverts).
 
+## Second round (validated by Mathis, 2026-12-14): it wins where the first differs
+
+Boards: https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM (`Languette`, `Reunion-Fenetre`, `Compte-Rendu`,
+`Reglages-Reunions`). Plan: `tasks/meeting-window/plan.md`.
+
+- **The tab** is large for 5 s, then a 68 × 28 pill that opens on hover; left or right edge; « Petite », « Grande » or
+  « Masquée » in Réglages. A problem shows at every size.
+- **A small window over the call** (340 × 440), on a click: « Mes notes », « En direct », and a question to Souffle.
+- **The compte rendu** (replaces screen 3's header, actions and panels): one line under the title instead of chips; « Copier »
+  as an icon and « … » (Renommer, Régénérer, Supprimer); tabs « Compte rendu », « Mes notes », « Transcription », the
+  transcript beside when there is room. The summary is plain text, without its lime panel. A pencil and bold show what came
+  from the user's notes. « Envoyer par mail » is gone: « Écrire le mail de suivi » writes the mail.
+
 ## Screens 1 and 4: everything happens on the right edge
 
 One place for the whole Notetaker, each state turning into the next at the same spot:

@@ -8,6 +8,9 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 ## 0. Before (2 min)
 - Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
   `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/Souffle.app`
+- **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
+  `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 5; an older app no longer opens it. The copy
+  keeps the meetings deleted since: throw it away at the end of the tests.
 - AZERTY keyboard, live correction on, mode « Discrète ».
 - Keep music at hand, and the AirPods in their case.
 
@@ -89,12 +92,33 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | |
 | 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | |
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |
-| 5.9 | Rename the meeting, « Copier le compte rendu », paste | Your title, not Claude's | |
+| 5.9 | « … », Renommer; then the copy icon, paste | Your title, not Claude's | |
 | 5.10 | A YouTube video alone | No offer | |
 | 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | ok (2026-12-14, not on purpose): killed after 10 min, « Interrompue », the words kept up to about 12 s before |
 | 5.12 | Record 1 min, quit with ⌘Q while recording, launch again | The meeting is complete, not « Interrompue »; « Écrire le compte rendu » is offered | |
 | 5.12b | The same after a recording of 30 min or more | The same: the meeting is whole | |
 | 5.13 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |
+
+### The recording tab, your notes, and questions (15 min, during the same call)
+Needs a real call in Meet, then in full screen. What only a real Mac can tell is in bold.
+
+| # | Do | See | Result |
+|---|---|---|---|
+| 5.20 | Start a recording, wait 5 s | The tab is large, then shrinks to a small pill with the red dot and the time | |
+| 5.21 | Put the pointer on the pill, then away | It opens in place, **without blinking**, and closes | |
+| 5.22 | Drag it to the left edge, quit and launch again, record | It stays on the left, at its height; the cards come on that side too | |
+| 5.23 | Réglages › Réunions: « Masquée », then cut the Wi-Fi for 20 s | Nothing on the call, then the tab shows the cut by itself | |
+| 5.24 | Click the pill, type three lines, click back in Meet and use its keyboard | The window takes the keyboard, then **Meet has it back at once** | |
+| 5.25 | In the window, hold `fn` and dictate a line | It lands in « Mes notes » | |
+| 5.26 | « En direct » while people talk; scroll up; « Revenir au direct » | The grey words become black; the text stays still while you read above | |
+| 5.27 | Move the window by its background, fold it, open it | It opens where you left it, with your notes | |
+| 5.28 | « Qu’est-ce que j’ai raté ? », then a question of your own | An answer in 3 to 8 s, about what was really said | |
+| 5.29 | Share your whole screen in the Meet | **Ask the others if they see the window**: macOS may not hide it | |
+| 5.30 | Type a last line and click ■ at once | The line is in « Mes notes » on the page and in the compte rendu | |
+| 5.31 | Read the compte rendu | The pencil and the bold are on what you noted, and nowhere else | |
+| 5.32 | On the page, change « Mes notes », then ⌘Q within a second; launch again | Your last words are there | |
+| 5.33 | « Écrire le mail de suivi », « Copier », paste in Mail | A mail you would send after a quick look; nobody is called « Voix 2 » | |
+| 5.34 | Wi-Fi off, ask a question | One sentence says why, and your question is still in the field | |
 
 ## 6. Account and dictation without keys
 With Claude beside you: needs a local server with the two provider keys, then
