@@ -26,9 +26,10 @@ struct SignInStep: View {
             case .signedOut, .sendingLink:
                 StepHeader(title: "Votre e-mail, et c’est parti", text: "15\u{00A0}jours d’essai, sans carte bancaire.")
                 EmailEntry(model: model.account).frame(maxWidth: 440)
-            case .linkSent(let email), .openingSession(let email?):
-                StepHeader(title: "Regardez vos e-mails", text: "Ouvrez le lien envoyé à \(email), ou tapez son code.")
-                CodeEntry(model: model.account)
+            case .linkSent(let sent):
+                codeForm(sentTo: sent.email)
+            case .openingSession(let email?):
+                codeForm(sentTo: email)
             case .openingSession(nil), .restoring:
                 StepHeader(title: "Connexion…", text: "Votre compte arrive.")
             case .unreachable:
@@ -49,6 +50,12 @@ struct SignInStep: View {
                     .help("Vos propres clés ElevenLabs et Anthropic")
             }
         }
+    }
+
+    @ViewBuilder
+    private func codeForm(sentTo email: String) -> some View {
+        StepHeader(title: "Regardez vos e-mails", text: "Ouvrez le lien envoyé à \(email), ou tapez son code.")
+        CodeEntry(model: model.account)
     }
 
     private var continueButton: some View {
