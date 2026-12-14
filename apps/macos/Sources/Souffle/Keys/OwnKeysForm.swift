@@ -17,7 +17,7 @@ struct OwnKeysForm: View {
             }
             HStack(spacing: 12) {
                 Button(action: keys.pasteFromClipboard) {
-                    Label("Coller une clé", systemImage: "doc.on.clipboard")
+                    IconLabel("Coller une clé", icon: .clipboard)
                 }
                 .buttonStyle(SecondaryButtonStyle())
                 Button("Enregistrer") { keys.save() }

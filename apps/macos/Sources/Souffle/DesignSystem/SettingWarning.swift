@@ -7,7 +7,7 @@ struct SettingWarning: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(StatusColors.amberText)
+            LineIconView(icon: .warning, size: 18, weight: 2.1).foregroundStyle(StatusColors.amberText)
             Text(message)
                 .font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
                 .fixedSize(horizontal: false, vertical: true)

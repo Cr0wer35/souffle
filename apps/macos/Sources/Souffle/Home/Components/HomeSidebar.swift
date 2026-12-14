@@ -129,8 +129,7 @@ struct SidebarToggle: View {
         Button {
             withAnimation(.spring(duration: 0.4, bounce: 0.18)) { model.sidebarCollapsed.toggle() }
         } label: {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 14, weight: .medium))
+            LineIconView(icon: .sidebar, size: 18)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 28, height: 24)
                 .contentShape(Rectangle())

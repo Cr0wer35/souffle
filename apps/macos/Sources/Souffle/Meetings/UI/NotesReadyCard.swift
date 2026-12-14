@@ -15,7 +15,7 @@ struct NotesReadyCard: View {
                 Text("Compte rendu prêt").font(AppFont.font(15, .semibold))
                 Text(detail).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
             }
-            TabButton(title: "Ouvrir", systemImage: "doc.text", style: .prominent, action: onOpen)
+            TabButton(title: "Ouvrir", icon: .report, style: .prominent, action: onOpen)
         }
         .edgeCard(edge)
         .accessibilityElement(children: .contain)

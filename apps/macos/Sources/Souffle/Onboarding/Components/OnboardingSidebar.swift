@@ -47,7 +47,7 @@ struct StepRow: View {
                 ZStack {
                     Circle().fill(isDone ? Theme.lime400 : (isCurrent ? Theme.ink : Theme.border))
                     if isDone {
-                        Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.lime950)
+                        LineIconView(icon: .check, size: 16, weight: 3).foregroundStyle(Theme.lime950)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Text("\(step.rawValue + 1)").font(AppFont.font(12, .bold))

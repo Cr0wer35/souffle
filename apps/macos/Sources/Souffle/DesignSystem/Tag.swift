@@ -5,7 +5,7 @@ import SwiftUI
 struct Tag: View {
     let text: String
     var style: Style = .neutral
-    var icon: String?
+    var icon: LineIcon?
     /// Coupe un texte trop long pour sa colonne, au lieu de déborder.
     var truncates = false
 
@@ -33,7 +33,7 @@ struct Tag: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
+            if let icon { LineIconView(icon: icon, size: 12, weight: 2.8) }
             Text(text).lineLimit(1)
         }
         .font(AppFont.font(11, .semibold)).foregroundStyle(style.ink)

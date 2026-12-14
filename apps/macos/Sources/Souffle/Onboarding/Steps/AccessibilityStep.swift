@@ -13,10 +13,10 @@ struct AccessibilityStep: View {
                     .animation(.spring(duration: 0.4), value: model.showAccessibilityRepair)
                 VStack(alignment: .leading, spacing: 16) {
                     if model.accessibilityGranted {
-                        Label("Accessibilité accordée", systemImage: "checkmark.circle.fill")
-                            .font(AppFont.font(15, .semibold))
-                            .foregroundStyle(Theme.lime700)
-                            .symbolEffect(.bounce, value: model.accessibilityGranted)
+                        HStack(spacing: 8) {
+                            CheckBadge()
+                            Text("Accessibilité accordée").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.lime700)
+                        }
                         Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
                     } else {
                         Button("Autoriser l’Accessibilité", action: model.requestAccessibility)

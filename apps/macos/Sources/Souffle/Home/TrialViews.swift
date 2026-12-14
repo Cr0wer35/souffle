@@ -8,8 +8,7 @@ struct TrialBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: isOver ? "hourglass.bottomhalf.filled" : "hourglass")
-                .font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.lime700)
+            LineIconView(icon: .hourglass).foregroundStyle(Theme.lime700)
             Text(title).font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime950)
             Spacer(minLength: 12)
             if isOver {

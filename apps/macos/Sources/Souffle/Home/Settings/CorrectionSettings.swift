@@ -108,10 +108,12 @@ private struct KeptWordChip: View {
         HStack(spacing: 6) {
             Text(word).font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime950).lineLimit(1)
             Button(action: remove) {
-                Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(Theme.secondaryText)
+                LineIconView(icon: .close, size: 12, weight: 2.6).foregroundStyle(Theme.secondaryText)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Corriger à nouveau ce mot")
+            .accessibilityLabel("Corriger à nouveau ce mot")
         }
         .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 6)
         .background(Capsule().fill(Theme.lime100))

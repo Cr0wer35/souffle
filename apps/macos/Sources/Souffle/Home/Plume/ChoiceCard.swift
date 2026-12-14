@@ -23,8 +23,7 @@ struct ChoiceCard<Example: View>: View {
             .overlay(RoundedRectangle(cornerRadius: CardCorner.standard).strokeBorder(selected ? Theme.lime400 : Theme.border, lineWidth: selected ? 1.5 : 1))
             .overlay(alignment: .topTrailing) {
                 if selected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 15)).foregroundStyle(Theme.lime600)
+                    CheckBadge()
                         .padding(10)
                         .transition(.scale(scale: 0.3).combined(with: .opacity))
                 }

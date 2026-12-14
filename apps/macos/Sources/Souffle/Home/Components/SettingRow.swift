@@ -1,19 +1,18 @@
 import SwiftUI
 
-/// Une ligne de réglage : libellé et explication à gauche, contrôle aligné à droite. `symbol` : devant une ligne qui
+/// Une ligne de réglage : libellé et explication à gauche, contrôle aligné à droite. `icon` : devant une ligne qui
 /// informe sans rien régler.
 struct SettingRow<Control: View>: View {
     let title: String
     var detail: String?
-    var symbol: String?
+    var icon: LineIcon?
     @ViewBuilder let control: Control
 
     var body: some View {
         HStack(alignment: .center, spacing: 24) {
             HStack(spacing: 14) {
-                if let symbol {
-                    Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.lime700)
-                        .frame(width: 24)
+                if let icon {
+                    LineIconView(icon: icon, size: 20).foregroundStyle(Theme.lime700).frame(width: 24)
                 }
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(AppFont.font(14, .medium))

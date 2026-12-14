@@ -9,7 +9,7 @@ struct MicrophoneStep: View {
             StepHeader(title: "Laissez Souffle vous entendre",
                        text: "Le micro ne s’ouvre que pendant que vous maintenez \(model.dictationKey.label). ElevenLabs transcrit votre voix, Claude met le texte en forme.")
             PermissionCard(
-                symbol: "mic.fill", title: "Micro",
+                icon: .microphone, title: "Micro",
                 detail: model.microphoneGranted ? "Autorisé" : "macOS va afficher sa demande d’autorisation.",
                 granted: model.microphoneGranted
             ) {

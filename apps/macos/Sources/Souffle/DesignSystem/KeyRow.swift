@@ -25,9 +25,8 @@ struct KeyRow: View {
                 .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
 
             if valid {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Theme.lime600)
+                CheckBadge(size: 22)
+                    .accessibilityElement().accessibilityLabel("Clé valide")
                     .transition(.scale.combined(with: .opacity))
             } else {
                 Button("Créer ma clé", action: create)

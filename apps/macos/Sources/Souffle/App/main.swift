@@ -20,7 +20,7 @@ runTool("--render-iconset", paths: 1) { try IconsetExporter.export(to: $0[0]) }
 // Outils de développement : planches des animations, écrans, pièces du canevas de design.
 runTool("--render-animations", paths: 2) { try AnimationRenderer.render(from: $0[1], to: $0[0]) }
 runTool("--render-screens", paths: 1) { try ScreenRenderer.render(to: $0[0]) }
-runTool("--render-design", paths: 2) { try DesignSheetRenderer.render(to: $0[0], symbols: $0[1]) }
+runTool("--render-design", paths: 1) { try DesignSheetRenderer.render(to: $0[0]) }
 
 // Outils de développement du Notetaker (voir CaptureProbe) : l'app tourne sans son délégué, donc sans dictée ni
 // fenêtre, le temps de la mesure, puis quitte seule. Même environnement que l'app pour les invites système.

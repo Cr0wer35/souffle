@@ -11,8 +11,7 @@ struct AchievementMedal: View {
         ZStack {
             Circle().fill(unlocked ? Theme.lime400 : Theme.surface)
             Circle().stroke(unlocked ? Color.clear : Theme.border)
-            Image(systemName: achievement.symbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
+            LineIconView(icon: achievement.icon, size: size * 0.52, weight: 2)
                 .foregroundStyle(unlocked ? Theme.lime950 : Theme.muted)
         }
         .frame(width: size, height: size)
@@ -54,14 +53,14 @@ struct AchievementsRow: View {
 }
 
 private extension Achievement {
-    var symbol: String {
+    var icon: LineIcon {
         switch self {
-        case .firstBreath: "wind"
-        case .earlyBird: "sunrise"
-        case .hundredTimes: "repeat"
-        case .chatterbox: "text.bubble"
-        case .tourDeFrance: "map"
-        case .goldenQuill: "pencil.and.scribble"
+        case .firstBreath: .wind
+        case .earlyBird: .sunrise
+        case .hundredTimes: .repeat
+        case .chatterbox: .bubble
+        case .tourDeFrance: .map
+        case .goldenQuill: .feather
         }
     }
 }

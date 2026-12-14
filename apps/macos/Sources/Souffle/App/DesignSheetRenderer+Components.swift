@@ -18,7 +18,7 @@ extension DesignSheetRenderer {
         try write(CopyTextButton(text: ""), "button-copy", to: directory)
         try write(Tag(text: "Google Meet"), "tag-neutral", to: directory)
         try write(Tag(text: "Compte rendu prêt", style: .lime), "tag-lime", to: directory)
-        try write(Tag(text: "En cours", style: .red, icon: "circle.fill"), "tag-red", to: directory)
+        try write(Tag(text: "En cours", style: .red, icon: .record), "tag-red", to: directory)
         try write(Tag(text: "Interrompue", style: .amber), "tag-amber", to: directory)
         try write(MadeInFranceBadge(), "badge-france", to: directory)
         for (name, size) in [("small", Keycap.Size.small), ("large", .large)] {

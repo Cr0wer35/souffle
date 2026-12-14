@@ -13,14 +13,12 @@ struct PillView: View {
             }
             if case .listening(let handsFree, let command) = model.phase {
                 if command {
-                    Image(systemName: "wand.and.stars")
-                        .font(.system(size: 12, weight: .semibold))
+                    LineIconView(icon: .wand, weight: 2.3)
                         .foregroundStyle(Theme.lime400)
                         .transition(.scale.combined(with: .opacity))
                 }
                 if handsFree {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 11, weight: .semibold))
+                    LineIconView(icon: .lock, size: 15, weight: 2.3)
                         .foregroundStyle(Theme.lime400)
                         .transition(.scale.combined(with: .opacity))
                 }
@@ -30,8 +28,7 @@ struct PillView: View {
                     .transition(.opacity)
             }
             if case .warning(let message) = model.phase {
-                Image(systemName: "exclamationmark")
-                    .font(.system(size: 12, weight: .heavy))
+                LineIconView(icon: .exclamation, size: 14, weight: 3.4)
                     .foregroundStyle(Color(hex: 0x3A2200))
                     .frame(width: 20, height: 20)
                     .background(Circle().fill(Color(hex: 0xFFB454)))

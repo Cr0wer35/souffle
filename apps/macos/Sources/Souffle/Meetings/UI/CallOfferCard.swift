@@ -26,8 +26,8 @@ struct CallOfferCard: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             VStack(spacing: 6) {
-                TabButton(title: "Enregistrer", systemImage: "record.circle", style: .prominent, action: onRecord)
-                TabButton(title: "Pas cette fois", systemImage: "xmark", style: .plain, action: onDecline)
+                TabButton(title: "Enregistrer", icon: .record, style: .prominent, action: onRecord)
+                TabButton(title: "Pas cette fois", icon: .close, style: .plain, action: onDecline)
             }
             Button(action: onCopyConsent) {
                 Text(consentCopied ? "Message copié" : "Copier un message pour prévenir")

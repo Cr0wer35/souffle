@@ -56,7 +56,7 @@ struct RecordingTabView: View {
     private var pill: some View {
         HStack(spacing: 6) {
             if isPaused {
-                Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold))
+                LineIconView(icon: .pause, size: 12, weight: 4)
             } else {
                 Circle().fill(model.phase == .reconnecting ? StatusColors.amber : Self.red).frame(width: 8, height: 8)
             }
@@ -131,13 +131,13 @@ struct RecordingTabView: View {
     @ViewBuilder private var buttons: some View {
         VStack(spacing: 8) {
             if isPaused {
-                TabButton(title: "Reprendre", systemImage: "play.fill", style: .prominent, action: model.onResume)
+                TabButton(title: "Reprendre", icon: .play, style: .prominent, action: model.onResume)
                 TabButton(title: "Mes notes", style: .plain, action: model.onOpenWindow)
-                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .plain, action: model.onStop)
+                TabButton(title: "Arrêter", icon: .stop, style: .plain, action: model.onStop)
             } else {
                 TabButton(title: "Mes notes", style: .prominent, action: model.onOpenWindow)
-                TabButton(title: "Pause", systemImage: "pause.fill", style: .plain, action: model.onPause)
-                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .plain, action: model.onStop)
+                TabButton(title: "Pause", icon: .pause, style: .plain, action: model.onPause)
+                TabButton(title: "Arrêter", icon: .stop, style: .plain, action: model.onStop)
             }
         }
     }
@@ -212,14 +212,14 @@ struct TabButton: View {
     }
 
     let title: String
-    var systemImage: String?
+    var icon: LineIcon?
     let style: Style
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                if let systemImage { Image(systemName: systemImage) }
+                if let icon { LineIconView(icon: icon, size: 14, weight: 2.6) }
                 Text(title)
             }
                 .font(AppFont.font(12, .semibold))

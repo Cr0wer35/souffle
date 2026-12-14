@@ -18,10 +18,6 @@ cp Resources/Info.plist "$bundle/Info.plist"
 cp -R Resources/Fonts Resources/Animations "$bundle/Resources/"
 cp -R .build/debug/Lottie.framework "$bundle/Frameworks/"
 
-# The macOS symbols the app names anywhere; the renderer skips the names that are not symbols.
-grep -rhE 'systemName:|symbol|icon|systemImage|systemSymbolName' Sources/Souffle --include='*.swift' \
-  | grep -oE '"[a-z0-9]+(\.[a-z0-9]+)*"' | tr -d '"' | sort -u > "$out/symbols.txt"
-
 "$bundle/MacOS/Souffle" --render-screens "$out/screens"
-"$bundle/MacOS/Souffle" --render-design "$out/pieces" "$out/symbols.txt"
+"$bundle/MacOS/Souffle" --render-design "$out/pieces"
 rm -rf "$out/Render.app"

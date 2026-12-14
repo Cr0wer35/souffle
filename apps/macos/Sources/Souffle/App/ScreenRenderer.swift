@@ -129,10 +129,12 @@ enum ScreenRenderer {
         ]
         for (name, phase, error) in states {
             account.showForRendering(phase, error: error?.message)
+            account.email = name == "sending" ? "claire@exemple.fr" : ""
             onboarding.showForRendering(.signIn, signedIn: name == "signed-in")
             try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
         }
         account.showForRendering(.signedOut)
+        account.email = ""
     }
 
     /// L'essai dans l'Accueil (12 jours, dernier jour, terminé), la feuille « Essai terminé », et les pages qui changent

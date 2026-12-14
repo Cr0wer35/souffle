@@ -15,7 +15,7 @@ struct UsageCard: View {
             }
             ForEach(Array(usage.shares.enumerated()), id: \.element.style) { index, share in
                 HStack(spacing: 12) {
-                    Image(systemName: share.style.symbol).font(.system(size: 14, weight: .medium))
+                    LineIconView(icon: share.style.icon, size: 18)
                         .foregroundStyle(Theme.lime700).frame(width: 22)
                     Text(share.style.label).font(AppFont.font(13, .medium)).frame(width: 130, alignment: .leading)
                     GeometryReader { proxy in
@@ -49,13 +49,13 @@ private extension AppStyle {
         }
     }
 
-    var symbol: String {
+    var icon: LineIcon {
         switch self {
-        case .message: "bubble.left.and.bubble.right"
-        case .mail: "envelope"
-        case .document: "doc.text"
-        case .technical: "chevron.left.forwardslash.chevron.right"
-        case .neutral: "square.grid.2x2"
+        case .message: .bubble
+        case .mail: .mail
+        case .document: .report
+        case .technical: .code
+        case .neutral: .grid
         }
     }
 }

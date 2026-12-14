@@ -69,7 +69,7 @@ struct MeetingsSettings: View {
     /// Le son du Mac, c'est-à-dire les autres participants. Son état vient des enregistrements (`SystemAudioAccess`).
     private var systemAudioCard: some View {
         let access = model.systemAudioAccess
-        return PermissionCard(symbol: "speaker.wave.2", title: Self.title(access), detail: Self.detail(access),
+        return PermissionCard(icon: .speaker, title: Self.title(access), detail: Self.detail(access),
                               granted: access == .works) {
             if access == .looksBlocked {
                 Button("Ouvrir Réglages Système", action: Permissions.openSystemAudioSettings)

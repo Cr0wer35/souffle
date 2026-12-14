@@ -73,7 +73,7 @@ private struct GoalRing: View {
                     .rotationEffect(.degrees(-90))
                     .animation(Motion.count.delay(0.2), value: shown)
                 if goal.isReached {
-                    Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(Theme.lime950)
+                    LineIconView(icon: .check, size: 22, weight: 2.8).foregroundStyle(Theme.lime950)
                 } else {
                     Text(goal.wordsToday.formatted()).font(AppFont.font(13, .semibold))
                 }

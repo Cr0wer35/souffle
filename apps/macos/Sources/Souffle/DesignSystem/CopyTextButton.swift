@@ -10,7 +10,7 @@ struct CopyTextButton: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         } label: {
-            Image(systemName: "doc.on.doc").font(.system(size: 13, weight: .medium)).foregroundStyle(Theme.secondaryText)
+            LineIconView(icon: .copy).foregroundStyle(Theme.secondaryText)
                 .frame(width: 28, height: 28)
                 .contentShape(Rectangle())
         }

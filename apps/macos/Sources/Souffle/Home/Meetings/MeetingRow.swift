@@ -26,11 +26,11 @@ struct MeetingRow: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let actions = MeetingLabels.actions(of: record) {
-                    Tag(text: actions, icon: "checkmark")
+                    Tag(text: actions, icon: .check)
                 }
                 let status = MeetingLabels.status(record.status, writingNotes: writingNotes)
-                Tag(text: status.text, style: status.style, icon: record.status == .recording ? "circle.fill" : nil)
-                Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
+                Tag(text: status.text, style: status.style, icon: record.status == .recording ? .record : nil)
+                LineIconView(icon: .forward, weight: 2.2)
                     .foregroundStyle(hovered ? Theme.ink : Theme.muted)
             }
             .padding(.horizontal, RowDivider.inset).padding(.vertical, 15)

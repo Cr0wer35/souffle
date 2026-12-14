@@ -62,7 +62,7 @@ struct MeetingTranscriptView: View {
                 Spacer()
                 Tag(text: "\(kind == .pause ? "pause" : "coupure") · \(Self.length(lengthMs))",
                             style: kind == .pause ? .amber : .neutral,
-                            icon: kind == .pause ? "pause.fill" : "wifi.slash")
+                            icon: kind == .pause ? .pause : .offline)
                 Spacer()
             }
         }

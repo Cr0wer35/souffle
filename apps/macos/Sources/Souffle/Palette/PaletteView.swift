@@ -117,8 +117,7 @@ private struct PaletteRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.symbol)
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.lime600)
+            LineIconView(icon: item.icon, size: 15, weight: 2.2).foregroundStyle(Theme.lime600)
                 .frame(width: 26, height: 26)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Theme.surface))
             Text(highlighted).font(AppFont.font(14)).foregroundStyle(Theme.ink)

@@ -51,14 +51,16 @@ private struct SnippetRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 14) {
             Text("«\u{00A0}\(snippet.trigger)\u{00A0}»").font(AppFont.font(14, .semibold)).frame(width: 180, alignment: .leading)
-            Image(systemName: "arrow.right").font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.muted)
+            LineIconView(icon: .arrowRight, size: 14).foregroundStyle(Theme.muted).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
             Text(snippet.expansion).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText).lineLimit(2)
             Spacer(minLength: 8)
             Button(action: remove) {
-                Image(systemName: "trash").font(.system(size: 12)).foregroundStyle(Theme.secondaryText)
+                LineIconView(icon: .trash).foregroundStyle(Theme.secondaryText).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Supprimer")
+            .accessibilityLabel("Supprimer")
+            .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
         }
         .padding(.horizontal, RowDivider.inset).padding(.vertical, 14)
     }

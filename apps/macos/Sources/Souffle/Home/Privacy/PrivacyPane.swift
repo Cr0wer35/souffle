@@ -26,17 +26,17 @@ struct PrivacyContent: View {
                        subtitle: "Ce que Souffle envoie, ce qu’il garde sur ce Mac, et la main sur vos données.")
             TitledSection("Ce qui part en ligne") {
                 RowGroup {
-                    infoRow("waveform", "Votre voix, vers ElevenLabs",
+                    infoRow(.voice, "Votre voix, vers ElevenLabs",
                             "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
                     RowDivider()
-                    infoRow("text.quote", "Le texte dicté, vers Anthropic",
+                    infoRow(.text, "Le texte dicté, vers Anthropic",
                             "Pour la mise en forme, avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
                     RowDivider()
-                    infoRow("character.cursor.ibeam", "Le texte tapé, vers Anthropic",
+                    infoRow(.cursor, "Le texte tapé, vers Anthropic",
                             "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
                     RowDivider()
                     if model.notetakerEnabled {
-                        infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
+                        infoRow(.people, "Réunions, vers ElevenLabs puis Anthropic",
                                 "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription et vos notes partent vers Anthropic, qui écrit le compte rendu. Une question posée sur une réunion part avec elles\u{00A0}; la réponse est gardée sur ce Mac, avec la réunion. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
                         RowDivider()
                     }
@@ -94,15 +94,15 @@ struct PrivacyContent: View {
     private var serverRows: some View {
         let usesOwnKeys = model.keys.areInUse || !model.offersAccount
         if usesOwnKeys {
-            infoRow("key", "Avec vos propres clés",
+            infoRow(.key, "Avec vos propres clés",
                     "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez ElevenLabs et Anthropic.")
         } else {
-            infoRow("server.rack", "Vos textes, par le serveur de Souffle",
+            infoRow(.server, "Vos textes, par le serveur de Souffle",
                     "Ils le traversent pour aller chez Anthropic, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
         }
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
             RowDivider()
-            infoRow("person.crop.circle", "Votre compte, chez Souffle",
+            infoRow(.person, "Votre compte, chez Souffle",
                     "Votre e-mail, le nom de ce Mac, la version de Souffle et un relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes. Le compte est relu au lancement et à l’ouverture de la fenêtre.")
         }
     }
@@ -173,8 +173,8 @@ struct PrivacyContent: View {
         }
     }
 
-    private func infoRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        SettingRow(title: title, detail: detail, symbol: symbol) { EmptyView() }
+    private func infoRow(_ icon: LineIcon, _ title: String, _ detail: String) -> some View {
+        SettingRow(title: title, detail: detail, icon: icon) { EmptyView() }
     }
 
     /// Les recherches récentes peuvent contenir des mots dictés, et les mots appris par la correction sont des mots

@@ -9,7 +9,7 @@ struct RecordingButton: View {
 
     var body: some View {
         Button(action: meetings.toggleRecording) {
-            Label(title, systemImage: isStop ? "stop.fill" : "record.circle").lineLimit(1).fixedSize()
+            IconLabel(title, icon: isStop ? .stop : .record).lineLimit(1).fixedSize()
         }
         .buttonStyle(PrimaryButtonStyle(height: height))
         .disabled(isClosing)

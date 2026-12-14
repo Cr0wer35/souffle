@@ -137,7 +137,7 @@ private struct DayBubble: View {
             Text(date).font(AppFont.font(12, .semibold)).foregroundStyle(.white)
             Text(summary).font(AppFont.font(12)).foregroundStyle(.white.opacity(0.8))
             if cell.words >= goal {
-                Label("Objectif atteint", systemImage: "checkmark.circle.fill")
+                IconLabel("Objectif atteint", icon: .check, size: 12)
                     .font(AppFont.font(11, .semibold)).foregroundStyle(Theme.lime400)
             }
         }

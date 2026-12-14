@@ -137,7 +137,7 @@ struct MeetingNotesColumn: View {
     }
 
     private var pencil: some View {
-        Image(systemName: "pencil").font(.system(size: 10, weight: .semibold)).foregroundStyle(Theme.lime700)
+        LineIconView(icon: .pen, size: 13, weight: 2.2).foregroundStyle(Theme.lime700)
             .frame(width: 22, height: 22)
             .background(Circle().fill(Theme.lime100))
             .help("Vient de vos notes")
@@ -150,7 +150,7 @@ struct MeetingNotesColumn: View {
                 RoundedRectangle(cornerRadius: 4).fill(done ? Theme.lime400 : Color.white)
                 RoundedRectangle(cornerRadius: 4).stroke(done ? Theme.lime600 : Theme.muted, lineWidth: 1.5)
                 if done {
-                    Image(systemName: "checkmark").font(.system(size: 9, weight: .heavy)).foregroundStyle(Theme.lime950)
+                    LineIconView(icon: .check, size: 12, weight: 3.4).foregroundStyle(Theme.lime950)
                 }
             }
             .frame(width: 16, height: 16)

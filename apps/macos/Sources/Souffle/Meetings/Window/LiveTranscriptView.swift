@@ -34,7 +34,7 @@ struct LiveTranscriptView: View {
 
     private var backToEnd: some View {
         Button { model.followsEnd = true } label: {
-            Label("Revenir au direct", systemImage: "arrow.down")
+            IconLabel("Revenir au direct", icon: .arrowDown, size: 13)
                 .font(AppFont.font(12, .semibold)).foregroundStyle(Theme.lime950)
                 .padding(.horizontal, 12).frame(height: 28)
                 .background(Capsule().fill(Theme.lime100).shadow(color: .black.opacity(0.12), radius: 6, y: 2))

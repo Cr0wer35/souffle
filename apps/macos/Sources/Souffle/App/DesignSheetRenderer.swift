@@ -3,17 +3,17 @@ import Lottie
 import SouffleCore
 import SwiftUI
 
-/// Outil de développement : `Souffle --render-design <dossier> <symboles.txt>` dessine ce que les écrans ne montrent pas
-/// seuls, pour le canevas de design (`make canvas`) : composants, logo, symboles, animations et pastille en mouvement.
+/// Outil de développement : `Souffle --render-design <dossier>` dessine ce que les écrans ne montrent pas
+/// seuls, pour le canevas de design (`make canvas`) : composants, logo, icônes, animations et pastille en mouvement.
 /// `sprites.json` décrit les animations.
 @MainActor
 enum DesignSheetRenderer {
-    static func render(to directory: URL, symbols: URL) throws {
+    static func render(to directory: URL) throws {
         AppFont.registerBundledFonts()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try renderComponents(to: directory)
         try renderLogo(to: directory)
-        try renderSymbols(String(contentsOf: symbols, encoding: .utf8).split(separator: "\n").map(String.init), to: directory)
+        try renderIcons(to: directory)
         let sprites = try SouffleAnimation.allCases.map { try animationSprite($0, to: directory) } + pillSprites(to: directory)
             + CorrectionMode.offered.map { try correctionSprite($0, to: directory) }
         let encoder = JSONEncoder()
@@ -21,7 +21,7 @@ enum DesignSheetRenderer {
         try encoder.encode(sprites).write(to: directory.appendingPathComponent("sprites.json"))
     }
 
-    // MARK: - Logo et symboles
+    // MARK: - Logo et icônes
 
     private static func renderLogo(to directory: URL) throws {
         for (name, image) in [("app-icon", LogoImage.appIcon(size: 160)), ("menu-bar", LogoImage.menuBarTemplate(size: 72)),
@@ -30,11 +30,11 @@ enum DesignSheetRenderer {
         }
     }
 
-    /// Un fichier par symbole de macOS utilisé dans l'app. Un nom qui n'en est pas un est ignoré.
-    private static func renderSymbols(_ names: [String], to directory: URL) throws {
-        for name in names where NSImage(systemSymbolName: name, accessibilityDescription: nil) != nil {
-            let symbol = Image(systemName: name).font(.system(size: 20, weight: .medium)).foregroundStyle(Theme.ink)
-            try ScreenRenderer.writePiece(symbol.frame(width: 40, height: 40), name: "symbol-\(name)", to: directory)
+    /// Un fichier par icône de Souffle.
+    private static func renderIcons(to directory: URL) throws {
+        for icon in LineIcon.allCases {
+            let drawing = LineIconView(icon: icon, size: 24).foregroundStyle(Theme.ink)
+            try ScreenRenderer.writePiece(drawing.frame(width: 40, height: 40), name: "line-icon-\(icon)", to: directory)
         }
     }
 
