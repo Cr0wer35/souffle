@@ -22,15 +22,16 @@ to look like one app, so that one build is tested once and merged once.
   what the microphone hears of the speakers is no longer repeated under « Moi ».
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
 - **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé.
-- **macos, interface**: Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
+- **macos, interface**: the same cards, lists, labels, buttons and spacing on every page (`tasks/complet/ui-review.md`); each
+  correction mode plays what it does instead of describing it; Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
   typography held by a test.
 - **server** (new, Rust and PostgreSQL): accounts, single-use tokens for the transcription, relay to Anthropic, daily limits,
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 738 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 746 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
-- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 31 scenarios of cuts → all pass. 86 stops and
+- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on 6d2bb4d, strict verdict, Mac awake throughout → pass: 53 s lost per side
   out of 59 minutes, all of it recorded as gaps, nothing doubled. The sound sent again covers 20 s, so a network cut costs
@@ -43,8 +44,10 @@ to look like one app, so that one build is tested once and merged once.
 - Run: 10 minutes of a real Meet (2026-12-14): 44 100 Hz, no gap.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,
   1/162 after.
-- Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/server/review.md`,
+- Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/meeting-window/review.md`, `tasks/server/review.md`,
   `tasks/server/review-deploy.md`.
+- Not reviewed: the fixes made after the last review of the meeting window, and the style pass (tests, bench and the 108
+  rendered screens only).
 - Not run: a call to its end on this build, the new window over a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
   round.
 

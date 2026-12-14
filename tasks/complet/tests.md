@@ -11,7 +11,7 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 - **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
   `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 5; an older app no longer opens it. The copy
   keeps the meetings deleted since: throw it away at the end of the tests.
-- AZERTY keyboard, live correction on, mode « Discrète ».
+- AZERTY keyboard, live correction on, mode « Suggestion » (the default).
 - Keep music at hand, and the AirPods in their case.
 
 ## 1. Dictation (5 min)
@@ -68,6 +68,8 @@ Type, stop, wait for the dotted line or the card.
 | 4.3b | Réglages: go through the tabs Dictée, Correction, Réunions, Compte (only with a server) and Avancé; turn « Couper le son pendant la dictée » off, dictate with music on, turn it back on | Each tab opens at its top, nothing is cut at the smallest window size; the music keeps playing when it is off | ok for the sound setting (Mathis, 2026-12-13); tabs at the smallest size to see |
 | 4.3c | ⌘K, type « son », then « clés », then « fautes » | Réglages › Dictée, › Avancé, › Correction are offered and open the right tab | no, 2026-12-13: what is typed is white on white in dark mode. Fixed, to try again |
 
+| 4.3d | Réglages › Correction: watch the three cards, choose one, click into another app and back | Each card plays what its mode does; nothing jerks; still while Souffle is in the background | |
+| 4.3e | Move the pointer over Historique and Réunions; press « Effacer… » in Confidentialité, then Annuler | The row lights up, its grey label stays readable; the button answers | |
 | 4.4 | Click the menu bar icon, light then dark Mac | Seven lines at most: Ouvrir Souffle, Enregistrer une réunion, Correction en direct ▸, Réglages…, Quitter | |
 
 ## 5. Notetaker (25 min, plus a real call)
