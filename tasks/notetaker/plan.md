@@ -105,13 +105,16 @@ ends on a gap of a few seconds, even in silence.
 A better proof exists, not used yet: with `keepalive_interval_ms`, ElevenLabs sends an empty partial text when it has
 processed the audio and found no speech (docs read 2026-12-13). It would replace both the pings and the 4 s. Try it once the
 first live meeting has shown how the real server behaves.
-The Mac does not fall asleep by itself while recording (it may during a pause). Lid closed, the time asleep is a gap: the
+The Mac does not fall asleep by itself from the start of a recording until the meeting and its notes are written (it may
+during a pause). Lid closed, the time asleep is a gap: the
 recording clock runs during sleep (found on 2026-12-14, the Mac slept 70 minutes during a bench and nothing said so). Asleep
 past the 3 h limit, the meeting stops on waking, as on « Arrêter ». The assertion has no effect in a dark wake (IOPMLib.h);
 a recording starts with someone at the Mac, so in a full wake.
 Accepted: about five pauses within ten seconds. Souffle's server holds one meeting token at a time, so the short spans queue;
-after 10 s the current one goes first, and an older span ends only at the stop. Every word is kept; a gap of under 1 s can show
-over silence, and the stop takes 10 s instead of 5 (bench `pause-quiet`, found by the third review, 2026-12-14).
+after 10 s the current one goes first, and an older span ends only at the stop. If « Arrêter » comes within about 10 minutes every word
+is kept, at worst a gap of under 1 s over silence and a stop in 10 s instead of 5 (bench `pause-quiet`). Stopped later, or
+Souffle quit, that span can lose its 1 to 2 s of words, with their gap (3 streams of 16, third review, 2026-12-14); a crash
+would lose them without one.
 A capture that gives no sound opens no connection: ElevenLabs closes after 15 s without audio.
 Not verified, to look at in the first live meeting: that the 20 s resent after a cut are transcribed at 4 times real time or
 more (slower, a sentence said after a long silence just before the cut could be lost without a gap); that ElevenLabs answers pings (if two sessions in a row get no answer,

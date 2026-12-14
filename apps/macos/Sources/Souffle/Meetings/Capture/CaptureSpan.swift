@@ -13,8 +13,7 @@ final class CaptureSpan {
     var routes: [TranscriptSource: SourceRoute] = [:]
     private(set) var readers: [Task<Void, Never>] = []
     private var lastReader: [TranscriptSource: Task<Void, Never>] = [:]
-    /// Autour d'une table, personne ne touche au Mac : il ne doit pas s'endormir pendant qu'il écoute.
-    private let staysAwake = ProcessInfo.processInfo.beginActivity(options: .idleSystemSleepDisabled, reason: "Recording a meeting")
+    private let awake = StayAwake("Recording a meeting")
 
     init(index: Int) { self.index = index }
 
@@ -35,7 +34,7 @@ final class CaptureSpan {
     func close() -> [TranscriptSource: Int?] {
         microphone.stop()
         system.stop()
-        ProcessInfo.processInfo.endActivity(staysAwake)
+        awake.end()
         return routes.mapValues { $0.close() }
     }
 }

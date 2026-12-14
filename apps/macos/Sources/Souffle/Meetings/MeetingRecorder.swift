@@ -172,7 +172,9 @@ final class MeetingRecorder {
         ticker = nil
         status = .saving
         let endMs = meeting.milliseconds(at: Self.now)
+        let awake = StayAwake("Saving a meeting")
         let task = Task { [weak self] in
+            defer { awake.end() }
             await meeting.waitForTranscriptions(budget: Self.closeBudget)
             meeting.assembler.markEnd(atMs: endMs)
             let write = await meeting.finish(meeting.record(status: meetingStatus, endedAt: Date()))

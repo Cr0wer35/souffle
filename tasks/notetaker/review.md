@@ -472,3 +472,66 @@ The fake server now holds its last second (two at the start), closes after 15 s 
 | 4, 5 | Left: 10 s before « Reconnexion », and 30 tokens, only when a pause falls inside an outage |
 | 6, 7 | Fixed |
 | + | Sound down for more than 15 s: no connection is opened until sound comes back or the stream ends. 50 s without sound: 6 tokens, no « Reconnexion » |
+
+## Review of 2026-12-14 (third pass)
+
+Scope: `git diff 25c7de7..HEAD -- apps/macos`; app code last changed in 6d2bb4d (19f2286, arrived during the review, changes only the bench and texts). Replayed in a private copy of the bench, loopback
+only, Mac kept awake. The hole table and the first fuzz ran on a72eb33; everything marked "HEAD" ran on 6d2bb4d.
+
+The major of the second pass is fixed: sound down for 2 to 25 s, then back or stopped, 220 runs on a72eb33 and 144 on HEAD, no
+silent loss (13 of 44 before). Slowest close 8.7 s.
+
+### Findings
+
+| # | Severity | Where | What |
+|---|---|---|---|
+| 1 | minor | `TranscriptionTokens.swift:80` (the line), `ScribeLiveSession.swift:139` (`isOver`) | After about five pauses in ten seconds, a short span can wait for its token until the stop: the stop takes its whole 10 s and writes a false gap of 0.7 s [18.0-18.7]. Replayed: 2 of 4 runs on a72eb33, 1 of 8 on HEAD. The cause was found by the lead (19f2286), who accepts it. **But the plan's « Every word is kept » is true only if « Arrêter » comes soon after.** The span gives up after 10 minutes, and quitting leaves it 2 s: its words are then lost, with their gap written. Replayed on HEAD, two streams per run: stop 11 min later, 3 streams of 16 lost 1 s of speech (gap [16.6-18.8]); quit 40 s later, 3 of 16; quit 200 s later, 1 of 16; stop 40 s later, 0 of 16. Correct the sentence in the plan |
+| 2 | minor | `CaptureSpan.swift:38` | The Mac is kept awake until the captures stop, not until the meeting is written. Scenario: nobody touches the Mac, the call ends by itself (or the 3 h limit is reached); if it falls asleep during the up to 10 s of closing, the last words become a gap and the meeting is only closed on waking. Nothing is lost without a gap. Read, not replayed |
+| 3 | minor | `ScribeLiveSession.swift:119` | `connectionLost` is sent only after the wait for sound. If the network goes more than 2 s after the sound, the tab shows a normal recording until the sound is back. The gap is written and nothing more is lost, but nobody is told that nothing is being captured. Read; the replay (network lost 1 s after the sound) shows « Reconnexion » as expected |
+
+### The questions
+
+| Question | Answer |
+|---|---|
+| Stop or pause that never settles, or overruns | Only finding 1. Nothing went over 10.1 s. Stop right after waking: 9.9 to 10 s, all words written. Quitting: at once |
+| False gap made longer by the 2 s held | Yes, by about 2 s at most, as intended: quitting in silence writes a gap of 1 to 7 s. Stopping in silence: none |
+| `waitForSound` blocking a stream | No: first session without sound, 10 to 50 s; one source silent while the other is cut twice; sound and network both away, in both orders. A stream that waits leaves as soon as its audio ends, and holds only the token line of its own source |
+| `waitForSound` hiding a failure | Finding 3 only |
+| `isFinal` true too early | No, by reading: the mark is taken when the ping leaves, after the commit was sent, and starts again with each socket. If the server never answers pings, "sent" counts as "received": the limit already written in the plan |
+| A span dropped without `close()` | Cannot keep the Mac awake: every way out of recording closes the span, and macOS ends an activity whose object is released (SDK header) |
+| `RecordingClock` mixed with `systemUptime` | No: the recorder uses one clock everywhere. The other uses (silence detector, call watcher, pill) never meet it. Checked on this Mac: the clock does count the time asleep |
+| 3 h limit after a long sleep | Stops by itself on waking, words from before the sleep written, one gap for the night (8 runs, HEAD) |
+
+### Replayed on HEAD
+
+- Sleep of 5 and 600 s while speaking, before a stop, in silence, in a pause, in an outage: 80 runs, no silent loss, no gap over
+  written words, no gap for a pause.
+- Earlier scenarios (laughs, late speech, pauses, cut in a pause, resume in an outage): 64 runs, all words written.
+- Random meetings: 180 on a72eb33, 180 on HEAD with sleeps (135 had one): no silent loss, no overlap, nothing doubled. Reds:
+  tokens not reported yet when the network is still down at the end, and passages dated 0.7 to 0.9 s off after a short hole
+  (one word then falls inside a gap), both known and accepted.
+- 101 unit tests of the rules touched: green. No test was loosened: the values moved by the 2 s held.
+
+### Not verified
+
+- A real sleep: the bench moves the clock and cuts sound and network; AirPods, Wi-Fi and the captures on waking are not covered.
+- That the request to stay awake holds for hours with the screen off, on battery. The lead saw `caffeinate -i`, the same kind of
+  request, fail after a background wake.
+- How soon macOS sleeps once the request ends (finding 2).
+- ElevenLabs itself: never called.
+- Finding 1 with a crash instead of a quit: by reading, the words still waiting would be lost without a gap (1 to 2 s).
+
+MAX SEVERITY: minor
+CONFIDENCE: 0.9
+VERDICT: ship: yes
+Ship allowed: yes
+
+### Answer to the third pass (2026-12-14)
+
+| # | Answer |
+|---|---|
+| 1 | Left; the plan's sentence is corrected |
+| 2 | Fixed: the Mac stays awake until the meeting, then its notes, are written (`StayAwake`). Seen with `pmset -g assertions`: « Recording a meeting », then « Saving a meeting »; the notes part is read only |
+| 3 | Left: network and sound both away, with the sound first. The gap is written |
+
+Not reviewed again: the fix for 2 (30 lines). Run on it: 697 tests, 29 scenarios, 86 moments, release bundle.

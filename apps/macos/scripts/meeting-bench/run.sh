@@ -15,7 +15,7 @@ work="$app/.build/meeting-bench"
 mkdir -p "$work/Sources/MeetingBench" "$work/runs"
 
 rsync -a --delete "$app/Sources/SouffleCore" "$app/Sources/SouffleStorage" "$work/Sources/"
-for file in Meetings/MeetingRecorder Meetings/ActiveMeeting Meetings/Capture/CaptureSpan \
+for file in Meetings/MeetingRecorder Meetings/ActiveMeeting Meetings/Capture/CaptureSpan Meetings/StayAwake \
             Meetings/Transcription/MeetingTranscriber Meetings/Transcription/ScribeLiveSession \
             Dictation/Transcription/ScribeSocket System/Log; do
   rsync -a "$app/Sources/Souffle/$file.swift" "$work/Sources/MeetingBench/"

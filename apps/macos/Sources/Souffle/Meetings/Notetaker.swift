@@ -41,7 +41,13 @@ final class Notetaker {
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
-        requestNotes = { [weak self] id in Task { await self?.writeNotes(afterRecording: id) } }
+        requestNotes = { [weak self] id in
+            let awake = StayAwake("Writing meeting notes")
+            Task {
+                defer { awake.end() }
+                await self?.writeNotes(afterRecording: id)
+            }
+        }
 
         meetings.startRecording = { [weak self] in self?.startRecording(platform: nil) }
         meetings.stopRecording = { [recorder] in recorder.stop() }
