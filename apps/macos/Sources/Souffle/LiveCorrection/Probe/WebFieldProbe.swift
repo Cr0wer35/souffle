@@ -21,6 +21,17 @@ final class WebFieldProbe: NSObject {
         return item
     }
 
+    /// Sans le reste de l'app, à côté de celle qui tourne : mesure le champ actif dans `seconds` secondes, puis quitte.
+    ///   open -n dist/mesure/Souffle.app --args --measure-field 5
+    static func measureAlone(after seconds: Int) {
+        let probe = WebFieldProbe()
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            await probe.run()
+            exit(0)
+        }
+    }
+
     @objc private func measure() {
         guard !isMeasuring else { return }
         isMeasuring = true

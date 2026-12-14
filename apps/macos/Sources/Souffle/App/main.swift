@@ -24,7 +24,7 @@ runTool("--render-design", paths: 1) { try DesignSheetRenderer.render(to: $0[0])
 
 // Outils de développement du Notetaker (voir CaptureProbe) : l'app tourne sans son délégué, donc sans dictée ni
 // fenêtre, le temps de la mesure, puis quitte seule. Même environnement que l'app pour les invites système.
-let captureProbe: (@MainActor () -> Void)?
+var captureProbe: (@MainActor () -> Void)?
 if let flag = arguments.firstIndex(of: "--probe-meeting-audio"), arguments.indices.contains(flag + 2),
    let seconds = Int(arguments[flag + 1]) {
     let directory = URL(fileURLWithPath: arguments[flag + 2])
@@ -36,6 +36,11 @@ if let flag = arguments.firstIndex(of: "--probe-meeting-audio"), arguments.indic
 } else {
     captureProbe = nil
 }
+#if LIVE_CORRECTION_PROBE
+if let flag = arguments.firstIndex(of: "--measure-field"), arguments.indices.contains(flag + 1), let seconds = Int(arguments[flag + 1]) {
+    captureProbe = { WebFieldProbe.measureAlone(after: seconds) }
+}
+#endif
 if let captureProbe {
     MainActor.assumeIsolated(captureProbe)
     NSApplication.shared.setActivationPolicy(.accessory)
