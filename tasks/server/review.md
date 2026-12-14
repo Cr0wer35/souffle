@@ -227,3 +227,33 @@ Fixed in f0d7c89, tests first, then the reviewer's own replay built again on fa4
 | 7, texts | « Plume › Correction » gone; non-breaking spaces held by a test | `InterfaceTypographyTests` |
 
 No new independent verdict on these lines yet: the review of c6bccd5..76c6ee3 covers f0d7c89.
+
+## Review before going live (2026-12-14, fresh context, Opus, whole `server/` at 5e21cd2)
+
+Replayed by tests in a copy of the server, not in the repo (« proved »), or read in the code (« read »).
+
+| # | Severity | Where | What happens | Fix asked |
+|---|---|---|---|---|
+| 1 | critical, proved | `usage/record.rs:108`, `usage/today.rs`, `relay/routes.rs:43` | Mint a meeting token, report 0 seconds, again: quota and « active » are freed while each socket may still run 3 h. 300 tokens × 3 h = 900 h, 198 $ a day for one account | Meeting tokens of 30 min (the app already renews a used-up token: `TranscriptionToken.wasUsedUp`); a separate daily cap of meeting tokens per stream, about 24 |
+| 2 | critical, proved | `relay/routes.rs:193`, `225-232` | `/v1/messages` without `stream`, then hang up: axum drops the handler, no usage row, slot freed. 10 calls reached the provider, 0 rows | Run the forward in its own task, carried to its end, as streaming does |
+| 3 | critical, proved | `auth/account.rs:35-44`, `68-79` | `DELETE /v1/me`, sign in again with the same address: 15 new days, counters at zero; a blocked account comes back too | `trial_history`: keyed hash (HMAC) of the canonical address, end of trial, block; kept after deletion, said in the privacy notice |
+| 4 | critical, proved for aliases | `auth/account.rs:20-31`, `auth/rate_limit.rs:72-75` | `x+1@`, `x+2@`, throwaway addresses: 480 trials a day per IP, about 980 $ a day without cheating on anything else | Canonical address (no `+tag`, Gmail dots) unique; about 10 new accounts per IP and day; a global daily budget for trials, past which they stop and we are told |
+| 5 | major, proved | `relay/anthropic.rs:14,24,35`, `answer_usage.rs:93-99`, `routes.rs:273-279` | The 150 s cover the whole answer, streamed or not: a long answer is cut and counted 1 output token (0 when not streamed) | Idle timeout for streams; an answer cut or timed out counts `max_tokens` out and an estimate in |
+| 6 | major, proved | `auth/magic_link.rs:57,105-125`, `auth/routes.rs:97` | Five wrong codes for someone's address kill the link they just received; `/v1/auth/session` has no limit | A wrong code locks the code only; `POST /auth/link` returns a `request_id` required with the code; per-IP limit on `/auth/session` |
+| 7 | major, read | `usage/quota.rs:129-142` | Haiku 5.5 costs 0.50/2.50 $ past 100,000 prompt tokens; one price in the code: counted 5 times too low | Second tier, chosen on all input tokens before the cache weighting |
+| 8 | major, rows proved | `relay/routes.rs:181-216` | A finished trial writes one row per refusal, with no rate limit | In-memory limit per account before the database, about 120 a minute |
+| 9 | major depending on Brevo's plan, read | `auth/routes.rs:49-54` | No global cap on e-mails; the free Brevo plan stops at 300 a day, one IP can send 480 | Cap per IP and day, and an alert |
+| 10 | minor, read | `quota.rs:147-149`, `answer_usage.rs` | `fallbacks: "default"` may answer with Opus 4.8 (5/25 $), priced as Opus 5.5; `usage.iterations` ignored | Add that price, read `iterations` |
+| 11 | minor, read | `deploy/compose.yaml:38-58` | `SOUFFLE_LINKS_PER_*` and `SOUFFLE_MAIL_FROM_NAME` never reach the container | Pass them |
+| 12 | minor, read | `compose.yaml:32`, `http/mod.rs:46` | The API is killed 10 s after a stop; `/health` does not look at the database | `stop_grace_period`; `SELECT 1` in `/health` |
+
+Deployment: the runbook works almost as written. To change: `main` must hold `server/` first; the repository is public, so
+clone by https and drop the deploy key; say `sudo -i`; unattended security updates; fill the spend limits; restore once from
+the remote, encrypted copy; be told when a backup fails.
+
+Before the first real account, while the first migration can still change: access computed by one pure function (blocked,
+free, subscribed, trial, over) instead of `accounts.plan` as the truth; an unknown plan refuses; limits per kind of access;
+the cost kept on each `usage_events` row; `subscription_over` and `account_blocked` known by the app.
+
+VERDICT: not deployable for open sign-up
+Ship allowed: no

@@ -653,3 +653,25 @@ MAX SEVERITY: minor
 CONFIDENCE: 0.9
 VERDICT: ship: yes
 Ship allowed: yes
+
+## Review of 2026-12-14 (fresh context, Opus, `apps/macos`, 7962ece..350f153)
+
+| # | Severity | Where | What happens | Fix asked |
+|---|---|---|---|---|
+| 1 | critical, proved | `SouffleCore/Notetaker/UserNotes/NoteEditing.swift:57-61`, `RichNotes.swift:22` | Pasted text ending in a lone `\r` makes a `\r\n` in the notes; select all, then a list button or Tab: endless loop on the main thread, during a call too | Step with `getLineStart`'s `end`; every line ending becomes `\n` on the way in |
+| 2 | major, proved | `Meetings/MeetingsModel.swift:335` | Two actions ticked 150 ms apart: the first tick is undone, the report on screen being stale until the reload ends | One store operation for one action |
+| 3 | major, proved | `SQLiteMeetingStore.swift:34,336` | `list()` reads every segment to count words nobody shows: 0.77 s at 200 hours | Delete the count |
+| 4 | major, proved | `MeetingsModel.swift:203-220`, `MeetingsPane.swift:23,29` | Search normalises every transcript on the main thread at each key: 0.38 s at 50 hours, 1.5 s at 200 | Off the main thread, or the FTS index |
+| 5 | major, proved | `RichNotes.swift:83,130` | Pasting `C:\\.config` or `\\d+` loses backslashes; old plain notes `2*3*4` too | Plain paste unless Souffle wrote the clipboard; old notes read as they are |
+| 6 | major, proved | `MeetingNotes.swift:75-93` | « À ma façon »: the second of two sections with the same title, or one titled « actions », is never shown | Sections by place, not by title |
+| 7 | minor, to decide | `AppDelegate.swift:321` | A chosen correction key is taken from every app, « Jamais » ones included; AGENTS.md only names Tab | Mathis |
+| 8 | minor, proved | `KeyCombination.swift:72-75` | ⇧⌘4 and other macOS shortcuts are accepted | Refuse what `CopySymbolicHotKeys` lists |
+| 9, 10 | minor | `MeetingsModel.swift:93,347`, `MeetingMenu.swift:35` | After a failure or a restart, « Réessayer » and « Réécrire » use another style than the one asked or shown | Keep the recipe with the failure; pass the one shown |
+| 11 to 14 | minor, proved | `RichNotesTextView.swift:82-100,121,184`, `RichNotes.swift:38,143` | Copied notes carry `\\*`; ⌃K joins a marker; a pending accent is saved; « • [ ] » reopens as a box | See each |
+| 15 to 17 | minor, read | `RichNotesTextView.swift:294`, `NoteLine.swift:22`, `MenuPanelController.swift:87` | A box cannot be ticked by keyboard; VoiceOver reads « № » and says nothing in the menus | See each |
+
+Sound: 200,000 random notes round trip, no text in the logs, no password field read, deletion removes everything, silence
+fed during a dictation. To cut: `MeetingsModel`, `AppDelegate`, `LiveCorrectionController`, `SQLiteMeetingStore`.
+
+VERDICT: one freeze and one lost tick to fix first
+Ship allowed: no
