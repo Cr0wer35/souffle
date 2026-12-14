@@ -29,7 +29,17 @@ set -euo pipefail
 cd "$1"
 previous=none
 [ ! -f .env ] || previous="$(sed -n 's/^SOUFFLE_WEB_TAG=//p' .env)"
+before=""
+[ ! -f .env ] || before="$(cat .env)"
 printf 'SOUFFLE_WEB_DOMAIN=%s\nSOUFFLE_WEB_TAG=%s\n' "$3" "$2" >.env
-docker compose up -d --no-build --wait </dev/null
+if ! docker compose up -d --no-build --wait </dev/null; then
+  docker compose logs --tail 20 >&2 </dev/null || true
+  if [ -n "$before" ]; then
+    printf '%s\n' "$before" >.env
+    docker compose up -d --no-build --wait </dev/null
+  fi
+  echo "ERROR: souffle-web:$2 does not start; back to: $previous" >&2
+  exit 1
+fi
 echo "https://$3 shows souffle-web:$2, before it: $previous"
 REMOTE

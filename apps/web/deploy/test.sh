@@ -56,11 +56,23 @@ for page in /dictee /blog /blog/majuscules-accentuees-mac /telecharger /confiden
 done
 check "a slash too many leads to the page" 301 "$(ask /dictee/)"
 check "by its one address" yes "$(holds '^location: /dictee.$' headers)"
+check "the home page has one address too" 301 "$(ask /index.html)"
+check "which is /" yes "$(holds '^location: /.$' headers)"
+check "the lost page is no page" 404 "$(ask /404)"
+# Les navigateurs lisent « /\ » et « /<tabulation>/ » comme « // » : le lien partirait chez quelqu'un d'autre.
+for elsewhere in '/%5Cevil.example/' '/%09/evil.example/' '/%0D/evil.example.html' '//evil.example/' '/%2F%2Fevil.example/'; do
+  ask "$elsewhere" --path-as-is >/dev/null
+  check "$elsewhere leads nowhere else" no "$(holds '^location: *\(https\?:\|/[^a-z0-9]\)' headers)"
+done
 check "the installer is there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
 check "whole" "an installer, for this test" "$(cat "$work/body")"
 check "a lost address answers 404" 404 "$(ask /nulle-part)"
 check "with the lost page" yes "$(holds 'Envolée' body)"
 check "hidden too" yes "$(holds '^x-robots-tag: noindex' headers)"
+check "a lost style answers 404" 404 "$(ask /_astro/gone.css)"
+check "and is not kept for a year" no "$(holds 'immutable' headers)"
+check "a lost installer answers 404" 404 "$(ask /installation/Souffle-0.0.9.dmg)"
+check "as a page" yes "$(holds '^content-type: text/html' headers)"
 if [ -n "${SOUFFLE_TEST_WAIT:-}" ]; then
   echo "up until Enter is pressed: https://$SOUFFLE_WEB_DOMAIN:$port"
   read -r

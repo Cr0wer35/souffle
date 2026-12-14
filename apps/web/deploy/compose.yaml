@@ -3,7 +3,8 @@
 name: souffle-web
 
 services:
-  web:
+  # Its name is also its address on Coolify's network, which other projects share: never a common word.
+  souffle-web:
     image: souffle-web:${SOUFFLE_WEB_TAG:?set it in .env}
     networks: [coolify]
     labels:

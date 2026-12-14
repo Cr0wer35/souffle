@@ -24,14 +24,25 @@
 	root * /srv
 	encode zstd gzip
 	import said_of_every_answer
-	@named_by_content path /_astro/*
+	# « file »: a lost address keeps none of this, it gets the lost page.
+	@named_by_content {
+		path /_astro/*
+		file
+	}
 	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
-	@installer path /installation/*
+	@installer {
+		path /installation/*
+		file
+	}
 	header @installer Content-Type application/x-apple-diskimage
 
-	# One address per page: /dictee, never /dictee/ nor /dictee.html.
-	@written_otherwise path_regexp page ^/(.+?)(/|\.html)$
+	# One address per page: /dictee, never /dictee/ nor /dictee.html. Only letters, digits, « - », « . » and « / », and a
+	# letter first: browsers read « /\ » as « // », and the visitor would land on somebody else's site.
+	redir /index.html / permanent
+	redir /index / permanent
+	@written_otherwise path_regexp page ^/([a-z0-9][a-z0-9/.-]*?)(/|\.html)$
 	redir @written_otherwise /{re.page.1} permanent
+	error /404.html 404
 	try_files {path} {path}.html
 	file_server
 

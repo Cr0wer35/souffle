@@ -19,10 +19,12 @@ context="$(mktemp -d)"
 trap 'rm -rf "$context"' EXIT
 (cd "$deploy/.." && npm test)
 cp -R "$deploy/../dist" "$context/site"
+hidden="$(find "$context/site" -name '.?*')"
+[ -z "$hidden" ] || { echo "ERROR: hidden files would be published: $hidden" >&2; exit 1; }
 if [ "$installer" != none ]; then
   mkdir "$context/site/installation"
   cp "$installer" "$context/site/installation/"
 fi
 cp "$deploy/Caddyfile" "$context/"
 chmod -R a+rX "$context"
-docker build --platform linux/amd64 -f "$deploy/Dockerfile" -t "$image" "$context"
+docker build --pull --platform linux/amd64 -f "$deploy/Dockerfile" -t "$image" "$context"

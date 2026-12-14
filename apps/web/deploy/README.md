@@ -28,7 +28,7 @@ The same command. Give the installer **every time**: with `none`, the download p
 
 ## Back
 
-`ship.sh` ends with the tag that ran before. On the VPS, as root, in `/opt/souffle/web`: write it in `.env` (`SOUFFLE_WEB_TAG=`), then
+An image that does not start is taken back by `ship.sh` itself. To go back later: `ship.sh` ends with the tag that ran before. On the VPS, as root, in `/opt/souffle/web`: write it in `.env` (`SOUFFLE_WEB_TAG=`), then
 `docker compose up -d --no-build --wait`. If Coolify's nightly cleanup has removed that image, ship the old commit again from the
 Mac. `docker compose down` takes the site off and touches nothing else.
 
