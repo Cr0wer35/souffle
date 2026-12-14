@@ -16,7 +16,7 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try userVersion(connection) == Schema.migrations.count)
         let tables = try connection.rows("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name") { $0.text(0) }
         for table in ["meetings", "segments", "gaps", "deleted_meetings", "segments_fts", "notes_fts",
-                      "dictations", "deleted_dictations", "dictations_fts", "speaker_names"] {
+                      "dictations", "deleted_dictations", "dictations_fts", "speaker_names", "meeting_questions"] {
             #expect(tables.contains(table), "\(table) missing")
         }
         #expect(try connection.rows("PRAGMA journal_mode") { $0.text(0) } == ["wal"])
@@ -200,7 +200,36 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(loaded.segments.map(\.text) == ["Bonjour"])
         #expect(loaded.speakerNames == [0: "Claire"])
         #expect(try await store.search("point").map(\.id) == [id])
-        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 5)
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
+    }
+
+    /// Un fichier v5, tel que Mathis l'a : la v6 ajoute les questions, sans aucune, et ne touche à rien d'autre.
+    @Test func version6AddsQuestionsAndKeepsEveryRow() async throws {
+        let database = try TemporaryDatabase()
+        let id = UUID(), key = id.uuidString.lowercased()
+        do {
+            let version5 = try SQLiteConnection(fileURL: database.fileURL)
+            for migration in Schema.migrations.prefix(5) { try version5.execute(migration) }
+            try version5.execute("PRAGMA user_version = 5")
+            try version5.run("""
+                INSERT INTO meetings (id, started_at_ms, title, status, notes_json, notes_version, user_notes, updated_at_ms)
+                VALUES (?, 1765000000000, 'Point', 'notes_ready', '{"title":"Produit","summary":"On lance","decisions":[],"actions":[]}', 3, 'devis ok', 1)
+                """, [key])
+            try version5.run("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, 'title', 'Point')", [key])
+            try version5.run("""
+                INSERT INTO segments (meeting_id, source, speaker_index, start_ms, end_ms, text, updated_at_ms)
+                VALUES (?, 'system', 0, 0, 900, 'Bonjour', 1)
+                """, [key])
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let loaded = try #require(try await store.load(id))
+        #expect(loaded.title == "Point")
+        #expect(loaded.notes?.summary == "On lance")
+        #expect(loaded.userNotes == "devis ok")
+        #expect(loaded.segments.map(\.text) == ["Bonjour"])
+        #expect(try await store.search("point").map(\.id) == [id])
+        #expect(try await store.questions(of: id).isEmpty)
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 6)
     }
 
     private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {

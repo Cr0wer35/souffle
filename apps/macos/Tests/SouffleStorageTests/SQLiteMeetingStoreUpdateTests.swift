@@ -72,6 +72,39 @@ struct SQLiteMeetingStoreUpdateTests {
         #expect(try await store.list().isEmpty)
     }
 
+    /// Une question ne s'écrit que par `saveQuestion` : ni l'écriture finale, ni le compte rendu ne l'effacent.
+    @Test func questionsAreKeptInOrderAcrossEveryOtherWrite() async throws {
+        var record = Meetings.record("Point", status: .recording, text: "bonjour")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        let asked = Date(timeIntervalSince1970: 1_765_000_000)
+        let first = MeetingExchange(askedAt: asked, question: "Qui\u{00A0}?", answer: "Claire.")
+        var second = MeetingExchange(askedAt: asked.addingTimeInterval(60), question: "Quand\u{00A0}?", answer: "Jeu", isCut: true)
+        try await store.saveQuestion(second, of: record.id)
+        try await store.saveQuestion(first, of: record.id)
+        try await store.save(record)
+        record.status = .transcribed
+        try await store.finishRecording(record)
+        try await store.saveNotes(MeetingNotes(title: "Point", summary: "Rien"), for: record.id)
+        #expect(try await SQLiteMeetingStore(fileURL: database.fileURL).questions(of: record.id) == [first, second])
+        // Enregistrée de nouveau, une question est remplacée, pas doublée.
+        (second.answer, second.isCut) = ("Jeudi.", false)
+        try await store.saveQuestion(second, of: record.id)
+        #expect(try await store.questions(of: record.id) == [first, second])
+        #expect(try await store.questions(of: UUID()).isEmpty)
+    }
+
+    @Test func aQuestionNeverRecreatesADeletedMeeting() async throws {
+        let record = Meetings.record("Point")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.delete(record.id)
+        await #expect(throws: MeetingStoreError.notFound(record.id)) {
+            try await store.saveQuestion(MeetingExchange(question: "Qui ?", answer: "Claire."), of: record.id)
+        }
+        #expect(try await store.questions(of: record.id).isEmpty)
+    }
+
     @Test func unchangedUserNotesAreNotWrittenAgain() async throws {
         let record = Meetings.record("Point")
         let database = try TemporaryDatabase()

@@ -44,4 +44,6 @@ actor RefusingStore: MeetingStore {
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws {
         try await inner.saveNotesFailure(reason, status: status, for: id)
     }
+    func questions(of id: UUID) async throws -> [MeetingExchange] { try await inner.questions(of: id) }
+    func saveQuestion(_ exchange: MeetingExchange, of id: UUID) async throws { try await inner.saveQuestion(exchange, of: id) }
 }

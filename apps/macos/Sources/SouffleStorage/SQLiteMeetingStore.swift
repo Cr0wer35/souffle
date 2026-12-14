@@ -190,12 +190,35 @@ public actor SQLiteMeetingStore: MeetingStore {
         try update(id, set: "notes_failure = ?, status = ?", [reason, status.rawValue])
     }
 
+    // MARK: - Questions
+
+    public func questions(of id: UUID) throws -> [MeetingExchange] {
+        try connection.rows("SELECT id, asked_at_ms, question, answer, is_cut FROM meeting_questions WHERE meeting_id = ? ORDER BY asked_at_ms, rowid",
+                            [StorageFormat.key(id)]) { row in
+            guard let id = UUID(uuidString: row.text(0)) else { throw SQLiteError.invalidValue(column: "meeting_questions.id") }
+            return MeetingExchange(id: id, askedAt: StorageFormat.date(row.int(1)), question: row.text(2), answer: row.text(3),
+                                   isCut: row.int(4) == 1)
+        }
+    }
+
+    public func saveQuestion(_ exchange: MeetingExchange, of id: UUID) throws {
+        let now = StorageFormat.milliseconds(Date())
+        try connection.transaction {
+            try touch(id, at: now)
+            try connection.run("""
+                INSERT INTO meeting_questions (id, meeting_id, asked_at_ms, question, answer, is_cut, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO UPDATE SET answer = excluded.answer, is_cut = excluded.is_cut, updated_at_ms = excluded.updated_at_ms
+                """, [StorageFormat.key(exchange.id), StorageFormat.key(id), StorageFormat.milliseconds(exchange.askedAt),
+                      exchange.question, exchange.answer, exchange.isCut ? 1 : 0, now])
+        }
+    }
+
     // MARK: - Écriture
 
     /// Tables qui portent la transcription d'une réunion et son index, réécrites par `save`.
     private static let transcriptTables = ["segments", "gaps", "segments_fts", "notes_fts"]
     /// Tout le contenu d'une réunion, par `meeting_id` : ce que la suppression efface.
-    private static let contentTables = transcriptTables + ["speaker_names"]
+    private static let contentTables = transcriptTables + ["speaker_names", "meeting_questions"]
 
     /// Change des colonnes de la réunion, puis refait l'index de ses textes.
     private func update(_ id: UUID, set assignments: String, _ values: [any SQLiteBindable]) throws {

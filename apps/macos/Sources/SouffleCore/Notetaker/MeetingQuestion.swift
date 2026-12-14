@@ -1,16 +1,5 @@
 import Foundation
 
-/// Une question déjà posée sur la réunion, et sa réponse.
-public struct MeetingExchange: Equatable, Sendable {
-    public let question: String
-    public let answer: String
-
-    public init(question: String, answer: String) {
-        self.question = question
-        self.answer = answer
-    }
-}
-
 /// Ce que l'utilisateur demande sur une réunion, pendant ou après : une question tapée, ou un raccourci.
 public enum MeetingQuestion: Hashable, Sendable {
     case typed(String)

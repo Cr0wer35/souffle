@@ -40,6 +40,12 @@ public protocol MeetingStore: Sendable {
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
     /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws
+
+    /// Les questions posées sur une réunion, la plus ancienne d'abord. À part de `MeetingRecord` : ni cherchées, ni
+    /// relues avec la liste.
+    func questions(of id: UUID) async throws -> [MeetingExchange]
+    /// Ajoute une question et sa réponse, ou la remplace. Jamais une création de réunion (`notFound`).
+    func saveQuestion(_ exchange: MeetingExchange, of id: UUID) async throws
 }
 
 public enum MeetingStoreError: Error, Equatable {
@@ -49,6 +55,7 @@ public enum MeetingStoreError: Error, Equatable {
 /// Réunions en mémoire : tests et rendu des écrans.
 public actor InMemoryMeetingStore: MeetingStore {
     private var records: [UUID: MeetingRecord]
+    private var questions: [UUID: [MeetingExchange]] = [:]
 
     public init(_ records: [MeetingRecord] = []) {
         self.records = Dictionary(uniqueKeysWithValues: records.map { ($0.id, $0) })
@@ -98,11 +105,12 @@ public actor InMemoryMeetingStore: MeetingStore {
 
     public func delete(_ id: UUID) {
         records[id] = nil
+        questions[id] = nil
     }
 
     public func deleteAll(_ ids: Set<UUID>) -> Int {
         let doomed = ids.filter { records[$0].map { $0.status != .recording } ?? false }
-        doomed.forEach { records[$0] = nil }
+        doomed.forEach(delete)
         return doomed.count
     }
 
@@ -137,6 +145,16 @@ public actor InMemoryMeetingStore: MeetingStore {
             $0.notesFailure = reason
             $0.status = status
         }
+    }
+
+    public func questions(of id: UUID) -> [MeetingExchange] {
+        questions[id, default: []].sorted { $0.askedAt < $1.askedAt }
+    }
+
+    public func saveQuestion(_ exchange: MeetingExchange, of id: UUID) throws {
+        guard records[id] != nil else { throw MeetingStoreError.notFound(id) }
+        questions[id, default: []].removeAll { $0.id == exchange.id }
+        questions[id, default: []].append(exchange)
     }
 
     private func update(_ id: UUID, _ change: (inout MeetingRecord) -> Void) throws {
