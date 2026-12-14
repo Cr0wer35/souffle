@@ -1,0 +1,53 @@
+---
+// The body of an article: what Markdown gives, in the hand of the site. Its first paragraph is the answer, in large letters.
+import type { Post } from "../../components/posts";
+
+interface Props {
+  sources: Post["data"]["sources"];
+}
+
+const { sources } = Astro.props;
+---
+
+<article>
+  <slot />
+  {
+    sources.length > 0 && (
+      <footer>
+        <p>Nos sources</p>
+        <ul>{sources.map(({ name, href }) => <li><a href={href}>{name}</a></li>)}</ul>
+      </footer>
+    )
+  }
+</article>
+
+<style>
+  article { max-width: 980px; margin: 64px auto 0; font-size: 22px; line-height: 1.6; }
+  article > :global(:is(p, ul, ol)) { max-width: 720px; margin: 0 0 26px; }
+  article > :global(h2) { margin: 84px 0 26px; font-size: 52px; }
+  article > :global(p:first-child) { max-width: none; font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.25; letter-spacing: -0.024em; }
+  article > :global(p:first-child strong) { display: inline-block; padding: 0 0.16em; border-radius: 0.2em; background: var(--lime-400); font-weight: 750; }
+  article > :global(:is(ul, ol)) { padding-left: 1.2em; }
+  article :global(li) { margin-bottom: 12px; padding-left: 0.3em; }
+  article :global(li::marker) { color: var(--subject); font-weight: 700; }
+
+  /* A model to copy, or a sentence to look at. */
+  article > :global(blockquote) { max-width: 720px; box-sizing: border-box; margin: 40px 0 46px; padding: 40px 46px; border-radius: 36px; background: var(--pale); font-size: 24px; line-height: 1.5; }
+  article > :global(blockquote p) { margin: 0 0 18px; }
+  article > :global(blockquote p:last-child) { margin: 0; }
+
+  footer { max-width: 720px; margin-top: 84px; padding-top: 26px; border-top: 1.5px solid var(--border); font-size: 17px; color: var(--secondary-text); }
+  footer p { margin: 0 0 8px; font-weight: 600; }
+  footer ul { margin: 0; padding: 0; list-style: none; }
+  footer li { padding: 0; }
+  footer a { text-decoration: underline; text-underline-offset: 3px; }
+  footer a:hover { color: var(--ink); }
+
+  @media (max-width: 1000px) {
+    article { margin-top: 36px; padding: 0 20px; font-size: 18px; }
+    article > :global(h2) { margin: 58px 0 16px; font-size: 36px; }
+    article > :global(p:first-child) { font-size: 27px; }
+    article > :global(blockquote) { margin: 28px -8px 32px; padding: 26px 26px 28px; border-radius: 28px; font-size: 19px; }
+    footer { margin-top: 58px; font-size: 16px; }
+  }
+</style>

@@ -9,9 +9,13 @@
     "dev": "astro dev",
     "build": "astro build",
     "check": "astro check",
-    "test": "astro check && astro build"
+    "typography": "node scripts/typography.mjs --fix",
+    "test": "node scripts/typography.mjs && astro check && astro build && node scripts/links.mjs"
   },
   "dependencies": {
+    "@astrojs/mdx": "8.2.0",
+    "@astrojs/rss": "4.0.20",
+    "@astrojs/sitemap": "3.7.8",
     "astro": "7.5.1",
     "sharp": "0.35.6"
   },

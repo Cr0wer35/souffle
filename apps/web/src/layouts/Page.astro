@@ -3,15 +3,14 @@
 import { Font } from "astro:assets";
 import Footer from "../components/Footer.astro";
 import Menu, { type Props as MenuProps } from "../components/Menu.astro";
+import Meta, { type Props as MetaProps } from "./Meta.astro";
 import "../styles/global.css";
 
-interface Props {
-  title: string;
-  description: string;
+interface Props extends MetaProps {
   menuButton?: MenuProps["button"];
 }
 
-const { title, description, menuButton = "ink" } = Astro.props;
+const { menuButton = "ink", ...meta } = Astro.props;
 ---
 
 <!doctype html>
@@ -19,11 +18,8 @@ const { title, description, menuButton = "ink" } = Astro.props;
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
+    <Meta {...meta} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <!-- Rien n'est public avant l'accord de Mathis (tasks/site/plan.md). -->
-    <meta name="robots" content="noindex" />
     <Font cssVariable="--font-inter" preload />
     <Font cssVariable="--font-bricolage" preload />
   </head>

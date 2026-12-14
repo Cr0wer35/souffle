@@ -63,10 +63,13 @@ h3 {
   letter-spacing: -0.03em;
 }
 
-h4 {
+/* The name of a small card: a title for a screen reader, written as plain text. */
+.label {
   margin: 0;
+  font: inherit;
   font-size: 17px;
   font-weight: 600;
+  letter-spacing: inherit;
 }
 
 /* One HTML for both sizes: a piece drawn twice shows only the version of its size. */

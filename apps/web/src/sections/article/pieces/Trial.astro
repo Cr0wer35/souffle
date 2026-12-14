@@ -1,0 +1,41 @@
+---
+// « a » or « à »: each sentence tried with « avait », and what the trial says.
+interface Props {
+  /** Before the word, the word, after it. */
+  list: [string, string, string][];
+}
+
+const { list } = Astro.props;
+---
+
+<ul class="trial">
+  {
+    list.map(([before, word, after]) => (
+      <li class:list={[{ stands: word === "a" }]}>
+        <span class="sentence">{before} <b>{word}</b> {after}</span>
+        <span class="tried">{before} <i>avait</i> {after}</span>
+        <span class="verdict">{word === "a" ? "Ça marche" : "Non"}</span>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .trial { list-style: none; max-width: none; margin: 52px 0 56px; padding: 16px 46px; border-radius: 48px; background: var(--pale); }
+  .trial li { display: grid; grid-template-columns: 1fr 1fr 130px; gap: 24px; align-items: center; margin: 0; padding: 24px 0; border-top: 1.5px solid rgb(var(--shade) / 0.12); }
+  .trial li:first-child { border-top: 0; }
+  .sentence { font-family: var(--display); font-weight: 700; font-size: 32px; line-height: 1.15; letter-spacing: -0.024em; }
+  b { padding: 0 0.14em; border-radius: 0.2em; background: var(--lime-400); font-weight: 800; }
+  .tried { color: var(--wrong-faded); }
+  .tried i { font-style: normal; font-weight: 700; color: var(--wrong); text-decoration: line-through; text-decoration-thickness: 2px; }
+  .stands .tried, .stands .tried i { color: var(--right); text-decoration: none; }
+  .verdict { justify-self: end; font-size: 18px; font-weight: 650; color: var(--wrong); }
+  .stands .verdict { color: var(--right); }
+
+  @media (max-width: 1000px) {
+    .trial { margin: 32px -8px 34px; padding: 8px 24px; border-radius: 32px; }
+    .trial li { grid-template-columns: 1fr auto; gap: 4px 12px; padding: 18px 0; }
+    .sentence { grid-column: 1 / -1; font-size: 26px; }
+    .verdict { font-size: 16px; }
+  }
+</style>

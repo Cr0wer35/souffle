@@ -1,71 +1,39 @@
-// The articles of the blog, until each one is a Markdown file (tasks/site/plan.md, phase 2).
-export type Drawing = "accent" | "swap" | "note" | "lines" | "wave" | "quotes" | "struck";
+// The articles of the blog: src/content/blog, one Markdown file each.
+import { type CollectionEntry, getCollection } from "astro:content";
 
-export interface Post {
-  subject: string;
-  title: string;
-  /** Ce que le lecteur saura faire. */
-  text: string;
-  drawing: Drawing;
-  ground: "lime" | "pale" | "dark";
-  /** Sans adresse : l'article n'est pas encore écrit. */
-  href?: string;
+export type Post = CollectionEntry<"blog">;
+
+const WORDS_PER_MINUTE = 220;
+const MINUTES = ["Une minute", "Deux minutes", "Trois minutes", "Quatre minutes", "Cinq minutes", "Six minutes", "Sept minutes"];
+
+/** The newest first. A draft is only there while writing (`make web`). */
+export async function allPosts(): Promise<Post[]> {
+  const posts = await getCollection("blog", ({ data }) => import.meta.env.DEV || !data.draft);
+  return posts.sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf() || a.id.localeCompare(b.id));
 }
 
-export const ACCENTS: Post = {
-  subject: "Sur Mac",
-  title: "É, À, Ç : les majuscules accentuées sur Mac",
-  text: "Une touche, une lettre, et c’est réglé pour la vie.",
-  drawing: "accent",
-  ground: "lime",
-  href: "/blog/majuscules-accentuees-mac",
-};
+/** The one to read first, then the others. */
+export function frontAndRest(posts: Post[]): { front: Post | undefined; rest: Post[] } {
+  const front = posts.find(({ data }) => data.front) ?? posts[0];
+  return { front, rest: posts.filter((post) => post !== front) };
+}
 
-export const A_OR_A: Post = {
-  subject: "Sans fautes",
-  title: "« a » ou « à » : la règle en dix secondes",
-  text: "Remplacez par « avait ». Si la phrase tient debout, pas d’accent.",
-  drawing: "swap",
-  ground: "lime",
-};
+/** Two other articles, those on the same subject first. */
+export function readNext(post: Post, posts: Post[]): Post[] {
+  const others = posts.filter(({ id }) => id !== post.id);
+  const isClose = ({ data }: Post) => data.subject === post.data.subject;
+  return [...others.filter(isClose), ...others.filter((other) => !isClose(other))].slice(0, 2);
+}
 
-export const QUOTES: Post = {
-  subject: "Sur Mac",
-  title: "Où se cachent les guillemets « français » ?",
-  text: "Sous la touche è. On vous montre, et on explique les espaces.",
-  drawing: "quotes",
-  ground: "lime",
-};
+export const address = ({ id }: Post) => `/blog/${id}`;
 
-export const POSTS: Post[] = [
-  A_OR_A,
-  {
-    subject: "Mails",
-    title: "Le mot d’absence pour l’école, en trois phrases",
-    text: "Qui, quand, pourquoi. Un modèle à recopier, un autre à dire tout haut.",
-    drawing: "note",
-    ground: "pale",
-  },
-  {
-    subject: "Réunions",
-    title: "Un compte rendu que les gens lisent vraiment",
-    text: "Trois titres, dix lignes. Le reste, personne ne le lira, et c’est normal.",
-    drawing: "lines",
-    ground: "dark",
-  },
-  {
-    subject: "Dicter",
-    title: "Dicter un mail sans qu’il ait l’air dicté",
-    text: "Commencez par la fin : ce que vous attendez de l’autre.",
-    drawing: "wave",
-    ground: "dark",
-  },
-  QUOTES,
-  {
-    subject: "Sans fautes",
-    title: "« Comme même » n’existe pas. Quand même !",
-    text: "Pourquoi on l’entend partout, et l’astuce pour ne plus hésiter.",
-    drawing: "struck",
-    ground: "pale",
-  },
-];
+export const picture = ({ id }: Post) => `/partage/${id}.png`;
+
+export const lastChange = ({ data }: Post) => data.updated ?? data.date;
+
+export function readingTime({ body = "" }: Post): string {
+  const minutes = Math.max(1, Math.round(body.split(/\s+/).length / WORDS_PER_MINUTE));
+  return `${MINUTES[minutes - 1] ?? `${minutes} minutes`} de lecture`;
+}
+
+export const inFrench = (date: Date) => date.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

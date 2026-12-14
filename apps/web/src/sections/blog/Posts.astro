@@ -1,14 +1,21 @@
 ---
 import PostCard from "../../components/PostCard.astro";
-import { POSTS } from "../../components/posts";
+import type { Post } from "../../components/posts";
+
+interface Props {
+  posts: Post[];
+}
+
+const { posts } = Astro.props;
 ---
 
-<section class="sec">{POSTS.map((post) => <PostCard post={post} />)}</section>
+<section class:list={["sec", { pair: posts.length === 2 }]}>{posts.map((post) => <PostCard post={post} />)}</section>
 
 <style>
   section { display: grid; grid-template-columns: repeat(3, 1fr); gap: 84px 28px; padding: 120px 48px 0; }
+  .pair { grid-template-columns: repeat(2, 1fr); }
 
   @media (max-width: 1000px) {
-    section { grid-template-columns: 1fr; gap: 50px; padding: 72px 12px 0; }
+    section, .pair { grid-template-columns: 1fr; gap: 50px; padding: 72px 12px 0; }
   }
 </style>

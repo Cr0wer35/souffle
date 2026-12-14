@@ -57,13 +57,17 @@ Services: web
 Sensitive: no
 Structure: `src/content/blog/<slug>.md`, `src/content.config.ts` (title, description, topic, cover letter, date, draft)
 Interfaces: none
-- [ ] Collection, article page, list, « À lire ensuite » chosen by topic; a draft never reaches the built site
-- [ ] The first article, with its sources (Académie française, Apple), then two others for the opening, read by Mathis before going out; the
-      remaining four stay drafts
-- [ ] For search engines: title and description per page, canonical address, sitemap, feed, article data, sharing image
+- [x] Collection, article page, list, « À lire ensuite » chosen by topic; a draft never reaches the built site
+- [x] The first article, with its sources (Académie française, Apple), then two others for the opening; the remaining four stay
+      drafts
+- [ ] The three read by Mathis before going out
+- [x] For search engines: title and description per page, canonical address, sitemap, feed, article data, sharing image
       drawn from the cover
 Verification: a new Markdown file appears in the list, the sitemap and the feed; a draft in none; Lighthouse 95 or more in
   the four categories on the home page and the article, phone profile
+
+Measured on 2026-12-14: 100 in performance, accessibility and best practices on both; search engines 69 and 66, whose only
+fault is the `noindex` we want until Mathis says yes.
 
 ### Phase 3: the canvas shows the real site
 Services: design, web

@@ -1,8 +1,16 @@
 ---
 // The same headline without and with its accent: not the same news.
+interface Props {
+  wrong: string;
+  /** The right one, without its last letter, which moves. */
+  right: string;
+  last: string;
+}
+
+const { wrong, right, last } = Astro.props;
 ---
 
-<div class="headline"><span>UN POLICIER TUE</span><span>UN POLICIER TU<b>É</b></span></div>
+<div class="headline"><span>{wrong}</span><span>{right}<b>{last}</b></span></div>
 
 <style>
   .headline { display: grid; gap: 14px; margin: 36px 0 0; font-family: var(--display); font-weight: 800; font-size: 88px; line-height: 1.1; letter-spacing: -0.035em; }

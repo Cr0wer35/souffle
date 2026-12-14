@@ -1,11 +1,17 @@
 ---
 import PostCard from "../../components/PostCard.astro";
-import { A_OR_A, QUOTES } from "../../components/posts";
+import type { Post } from "../../components/posts";
+
+interface Props {
+  posts: Post[];
+}
+
+const { posts } = Astro.props;
 ---
 
 <section class="sec">
   <h2>À lire ensuite</h2>
-  <div><PostCard post={QUOTES} /><PostCard post={A_OR_A} /></div>
+  <div>{posts.map((post) => <PostCard post={post} />)}</div>
 </section>
 
 <style>

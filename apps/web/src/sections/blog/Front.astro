@@ -2,14 +2,19 @@
 // The top of the blog: its promise, and the article to read first.
 import Cover from "../../components/Cover.astro";
 import MoreLink from "../../components/MoreLink.astro";
-import { ACCENTS } from "../../components/posts";
+import { address, type Post } from "../../components/posts";
 
-const { subject, title, text, drawing, ground, href } = ACCENTS;
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { subject, title, text, drawing, ground } = post.data;
 ---
 
 <header class="top">
   <h1>Mieux écrire,<br />sans y passer la soirée.</h1>
-  <a class="first" href={href}>
+  <a class="first" href={address(post)}>
     <Cover class="cover" drawing={drawing} ground={ground} />
     <div>
       <small>{subject}</small>

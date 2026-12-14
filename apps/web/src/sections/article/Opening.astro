@@ -1,11 +1,17 @@
 ---
-import { ACCENTS } from "../../components/posts";
+import { inFrench, lastChange, type Post, readingTime } from "../../components/posts";
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
 ---
 
 <header>
   <a href="/blog">← Le blog</a>
-  <h1>{ACCENTS.title}</h1>
-  <small>Mis à jour le 14 décembre 2026. Deux minutes de lecture.</small>
+  <h1>{post.data.title}</h1>
+  <small>{post.data.updated ? "Mis à jour" : "Publié"} le {inFrench(lastChange(post))}. {readingTime(post)}.</small>
 </header>
 
 <style>

@@ -117,10 +117,6 @@ jobs:
         if: steps.pages.outputs.changed
         run: npm ci
 
-      - name: Check
+      - name: Check and build
         if: steps.pages.outputs.changed
-        run: npm run check
-
-      - name: Build
-        if: steps.pages.outputs.changed
-        run: npm run build
+        run: npm test

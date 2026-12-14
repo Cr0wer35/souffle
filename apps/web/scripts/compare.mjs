@@ -1,12 +1,11 @@
 // Run by compare.sh, which says what it does.
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { preview } from "astro";
 import sharp from "sharp";
 import { openChrome } from "./chrome.mjs";
+import { serveSite } from "./site.mjs";
 
 const ROOT = new URL("../", import.meta.url);
 const BOARDS = process.env.BOARDS ?? fileURLToPath(new URL("../../packages/design/canvas/out/project", ROOT));
@@ -77,14 +76,6 @@ const leaving = () => {
 };
 
 // MARK: - Outside
-
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
 
 /** The board without the script that only works in the canvas. */
 async function boardAddress(name, folder) {
@@ -165,18 +156,17 @@ async function checkPage(chrome, site, name) {
 }
 
 const names = process.argv.length > 2 ? process.argv.slice(2) : Object.keys(PAGES);
-const port = await freePort();
-const server = await preview({ root: fileURLToPath(ROOT), server: { port, host: "127.0.0.1" }, logLevel: "error" });
+const site = await serveSite();
 const chrome = await openChrome();
 const folder = await mkdtemp(join(tmpdir(), "souffle-boards-"));
 try {
   await mkdir(OUT, { recursive: true });
   console.log(`Page, width, height expected / obtained, share of pixels that differ at ${MOMENT} ms, and where`);
-  for (const name of names) await comparePage(chrome, `http://127.0.0.1:${port}`, name, folder);
+  for (const name of names) await comparePage(chrome, site.address, name, folder);
   console.log("\nAlone, at every width");
-  for (const name of names) await checkPage(chrome, `http://127.0.0.1:${port}`, name);
+  for (const name of names) await checkPage(chrome, site.address, name);
 } finally {
   await chrome.close();
-  await server.stop();
+  await site.stop();
   await rm(folder, { recursive: true, force: true });
 }

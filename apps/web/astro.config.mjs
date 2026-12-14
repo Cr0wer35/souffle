@@ -1,3 +1,5 @@
+import mdx from "@astrojs/mdx";
+import sitemap from "@astrojs/sitemap";
 import { defineConfig, fontProviders } from "astro/config";
 
 // Les deux polices de l'app, réduites par packages/design/fonts/generate.py et servies par le site lui-même.
@@ -10,7 +12,10 @@ const font = (name, cssVariable, file, weight) => ({
 });
 
 export default defineConfig({
+  // L'adresse du site, écrite ici et nulle part ailleurs.
+  site: "https://souffle.mathis-fumel.fr",
   output: "static",
+  integrations: [mdx(), sitemap()],
   // L'adresse est /dictee, sans barre à la fin ni redirection.
   trailingSlash: "never",
   build: { format: "file" },

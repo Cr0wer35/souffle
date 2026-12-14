@@ -12,10 +12,10 @@ const places = Array.from({ length: 100 }, (_, i) => `animation-delay:-${(((i * 
     <Downloads class="stacked" />
   </div>
   <div class="offers">
-    <article><h4>Gratuit</h4><b>0 €</b><p>Environ 1 000 mots et 30 minutes de réunion par semaine.</p></article>
-    <article class="main"><h4>Souffle</h4><b>8,99 €<small> par mois</small></b><p>Dictée, correction et réunions. Ou 84,99 € par an.</p></article>
+    <article><h3 class="label">Gratuit</h3><b>0 €</b><p>Environ 1 000 mots et 30 minutes de réunion par semaine.</p></article>
+    <article class="main"><h3 class="label">Souffle</h3><b>8,99 €<small> par mois</small></b><p>Dictée, correction et réunions. Ou 84,99 € par an.</p></article>
     <article class="life">
-      <div><h4>À vie <em>Offre limitée</em></h4><b>199 €</b><p>Une seule fois. 100 places, pas une de plus.</p></div>
+      <div><h3 class="label">À vie <em>Offre limitée</em></h3><b>199 €</b><p>Une seule fois. 100 places, pas une de plus.</p></div>
       <div class="places">{places.map((style) => <i style={style} />)}</div>
     </article>
   </div>

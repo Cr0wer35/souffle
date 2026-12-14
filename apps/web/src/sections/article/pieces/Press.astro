@@ -1,10 +1,18 @@
 ---
-// The gesture of the article: caps lock, then the accented letter.
-import Key from "../../components/Key.astro";
+// A key held, a letter pressed, the sign they give.
+import Key from "../../../components/Key.astro";
+
+interface Props {
+  hold: string;
+  letter: string;
+  gives: string;
+}
+
+const { hold, letter, gives } = Astro.props;
 ---
 
-<div class="press" role="img" aria-label="La touche verrouillage majuscules, puis la touche é, donnent É">
-  <Key class="lock">⇪</Key><Key class="letter">é</Key><span>É</span>
+<div class="press" role="img" aria-label={`La touche ${hold}, puis la touche ${letter}, donnent ${gives}`}>
+  <Key class="lock">{hold}</Key><Key class="letter">{letter}</Key><span>{gives}</span>
 </div>
 
 <style>

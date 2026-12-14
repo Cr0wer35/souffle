@@ -2,7 +2,7 @@
 // The cover of an article: a letter or a sign, drawn in type, that moves. The frame sets its height.
 import type { Post } from "./posts";
 
-type Props = Pick<Post, "drawing" | "ground"> & { class?: string };
+type Props = Pick<Post["data"], "drawing" | "ground"> & { class?: string };
 
 const { drawing, ground, class: className, ...rest } = Astro.props;
 const WAVE = Array.from({ length: 15 }, (_, i) => `--height:${18 + ((i * 37) % 80)}%;--rank:${i}`);

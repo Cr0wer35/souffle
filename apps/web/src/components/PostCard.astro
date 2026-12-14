@@ -1,17 +1,18 @@
 ---
 import Cover from "./Cover.astro";
-import type { Post } from "./posts";
+import { address, type Post } from "./posts";
 
 interface Props {
   post: Post;
 }
 
-const { subject, title, text, drawing, ground, href = "#" } = Astro.props.post;
+const { post } = Astro.props;
+const { subject, title, text, drawing, ground, draft } = post.data;
 ---
 
-<a href={href}>
+<a href={address(post)}>
   <Cover class="cover" drawing={drawing} ground={ground} />
-  <small>{subject}</small>
+  <small>{subject}{draft && " · brouillon"}</small>
   <h3>{title}</h3>
   <p>{text}</p>
 </a>

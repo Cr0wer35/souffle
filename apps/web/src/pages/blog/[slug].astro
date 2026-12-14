@@ -1,0 +1,26 @@
+---
+import { render } from "astro:content";
+import Farewell from "../../components/Farewell.astro";
+import { allPosts, picture, readNext } from "../../components/posts";
+import Page from "../../layouts/Page.astro";
+import Next from "../../sections/article/Next.astro";
+import Opening from "../../sections/article/Opening.astro";
+import { PIECES } from "../../sections/article/pieces";
+import Text from "../../sections/article/Text.astro";
+
+export async function getStaticPaths() {
+  const posts = await allPosts();
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post, next: readNext(post, posts) } }));
+}
+
+const { post, next } = Astro.props;
+const { title, description, date, updated, sources } = post.data;
+const { Content } = await render(post);
+---
+
+<Page title={title} description={description} picture={picture(post)} article={{ date, updated }}>
+  <Opening post={post} />
+  <Text sources={sources}><Content components={PIECES} /></Text>
+  {next.length > 0 && <Next posts={next} />}
+  <Farewell title="Et si vous le disiez ?" />
+</Page>

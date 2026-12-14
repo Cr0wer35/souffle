@@ -1,0 +1,27 @@
+import { defineCollection } from "astro:content";
+import { glob } from "astro/loaders";
+import { z } from "astro/zod";
+
+/** One article is one file of src/content/blog: its name is its address. `.mdx` when it uses the drawings of `sections/article/pieces`. */
+const blog = defineCollection({
+  loader: glob({ base: "./src/content/blog", pattern: "*.{md,mdx}" }),
+  schema: z.strictObject({
+    title: z.string().max(60),
+    /** What a search engine shows under the title. */
+    description: z.string().min(70).max(160),
+    /** What the reader will be able to do, on the card. */
+    text: z.string().max(90),
+    subject: z.enum(["Sur Mac", "Sans fautes", "Mails", "Réunions", "Dicter"]),
+    drawing: z.enum(["accent", "swap", "note", "lines", "wave", "quotes", "struck"]),
+    ground: z.enum(["lime", "pale", "dark"]),
+    date: z.date(),
+    updated: z.date().optional(),
+    /** The article to read first, above the others. One at a time. */
+    front: z.boolean().default(false),
+    /** Seen on this Mac with `make web`, never in the built site. */
+    draft: z.boolean().default(false),
+    sources: z.array(z.strictObject({ name: z.string(), href: z.url() })).default([]),
+  }),
+});
+
+export const collections = { blog };
