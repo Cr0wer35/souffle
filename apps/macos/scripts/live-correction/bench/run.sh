@@ -7,14 +7,15 @@
 #   ./scripts/live-correction/bench/run.sh punctuation 1 punctuation   with a choice of « Ce que Souffle corrige » on
 #   BENCH_MODEL=mistral-small-4 ./scripts/live-correction/bench/run.sh check     another model, at its host, with times and price
 #
-# The names are in `Providers.swift`; their keys are read from the environment, never written (`compare.sh` asks for them).
+# The names are in `CorrectionProviders.swift`; their keys are read from the environment, never written (`compare.sh` asks for them).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/../../.."
 work="$app/.build/correction-bench"
+rm -rf "$work/Sources/CorrectionBench"
 mkdir -p "$work/Sources/CorrectionBench" "$work/empty"
 rsync -a --delete "$app/Sources/SouffleCore" "$work/Sources/"
-rsync -a "$here"/*.swift "$work/Sources/CorrectionBench/"
+rsync -a "$here"/*.swift "$app/scripts/models/Provider.swift" "$work/Sources/CorrectionBench/"
 cat > "$work/Package.swift" <<'P'
 // swift-tools-version: 6.0
 import PackageDescription

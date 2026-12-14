@@ -6,13 +6,18 @@
 #   ./scripts/meeting-claude/run.sh                  the compte rendu, then every question to Haiku and Opus
 #   ./scripts/meeting-claude/run.sh --style=short    the compte rendu in one style; --style=custom takes the instructions after it
 #   ./scripts/meeting-claude/run.sh "Qui signe ?"    one question, to both
+#   ./scripts/meeting-claude/run.sh --check sonnet 3 the compte rendu of one model, three times, against the facts of `ReportCheck`
+#   MEETING=podcast ./scripts/meeting-claude/run.sh …    the other made-up recording
+#
+# The models are in `ReportProviders.swift`; `compare.sh` runs them all at their host, with your keys.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/../.."
 work="$app/.build/meeting-claude"
+rm -rf "$work/Sources/MeetingClaude"
 mkdir -p "$work/Sources/MeetingClaude" "$work/empty"
 rsync -a --delete "$app/Sources/SouffleCore" "$work/Sources/"
-rsync -a "$here/main.swift" "$work/Sources/MeetingClaude/"
+rsync -a "$here"/*.swift "$app/scripts/models/Provider.swift" "$work/Sources/MeetingClaude/"
 cat > "$work/Package.swift" <<'P'
 // swift-tools-version: 6.0
 import PackageDescription

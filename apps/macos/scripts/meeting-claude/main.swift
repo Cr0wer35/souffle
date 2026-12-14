@@ -12,16 +12,16 @@ func load(_ path: String) throws -> (turns: [SpeakerTurn], notes: String) {
     return (turns, parts[1])
 }
 
-func ask(system: String, user: String, model: FormattingModel, effort: String, schema: String? = nil) -> (text: String, seconds: Double) {
+func ask(system: String, user: String, model: String, effort: String, schema: String? = nil) -> (text: String, seconds: Double) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["claude", "-p", "--safe-mode", "--setting-sources", "", "--permission-mode", "default",
-                         "--model", model.rawValue, "--effort", effort, "--tools", "", "--strict-mcp-config",
+                         "--model", model, "--effort", effort, "--tools", "", "--strict-mcp-config",
                          "--no-session-persistence", "--disable-slash-commands", "--system-prompt", system]
         + (schema.map { ["--output-format", "json", "--json-schema", $0] } ?? []) + [user]
     let own = ProcessInfo.processInfo.environment
     process.environment = ["HOME": own["HOME"]!, "PATH": own["PATH"]!, "USER": own["USER"] ?? ""]
-    if model.allowsDisablingThinking { process.environment?["MAX_THINKING_TOKENS"] = "0" }
+    if model == FormattingModel.fast.rawValue, schema == nil { process.environment?["MAX_THINKING_TOKENS"] = "0" }
     process.standardInput = FileHandle.nullDevice
     let output = Pipe()
     process.standardOutput = output
@@ -41,16 +41,27 @@ let arguments = CommandLine.arguments.dropFirst(2)
 let style = arguments.first.flatMap { $0.hasPrefix("--style=") ? ReportStyle(rawValue: String($0.dropFirst(8))) : nil }
 let typed = style == nil ? arguments.map { MeetingQuestion.typed($0) } : []
 
+func request(_ recipe: ReportRecipe) -> NotesRequest {
+    MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr", recipe: recipe)
+}
+
+func read(_ text: String, _ recipe: ReportRecipe) throws -> MeetingNotes {
+    let json = text.drop { $0 != "{" }.reversed().drop { $0 != "}" }.reversed()
+    return try MeetingNotesParser.parse(String(json), userNotes: notes, recipe: recipe)
+}
+
 func report(_ recipe: ReportRecipe) throws {
-    let request = MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr", recipe: recipe)
+    let request = request(recipe)
     // L'app impose le schéma par l'API ; la ligne de commande aussi, à sa façon.
-    let reply = ask(system: request.system, user: request.user, model: .careful, effort: "low", schema: request.schemaJSON)
-    let json = reply.text.drop { $0 != "{" }.reversed().drop { $0 != "}" }.reversed()
-    let written = try MeetingNotesParser.parse(String(json), userNotes: notes, recipe: recipe)
+    let reply = ask(system: request.system, user: request.user, model: FormattingModel.careful.rawValue, effort: "low", schema: request.schemaJSON)
+    show(try read(reply.text, recipe), recipe, seconds: reply.seconds)
+}
+
+func show(_ written: MeetingNotes, _ recipe: ReportRecipe, seconds: Double) {
     func line(_ text: String, _ fromNote: String?, _ atMs: Int?) {
         print("  \(fromNote == nil ? "•" : "✎") \(fromNote.map { text.replacingOccurrences(of: $0, with: "[\($0)]") } ?? text)  \(atMs.map(MeetingClock.label) ?? "")")
     }
-    print("\n== \(recipe.style.rawValue) \(recipe.instructions) · \(written.title) (\(Int(reply.seconds)) s)")
+    print("\n== \(recipe.style.rawValue) \(recipe.instructions) · \(written.title) (\(Int(seconds)) s)")
     for part in written.parts {
         switch part {
         case .summary(let text): print("Résumé\n  \(text)")
@@ -64,6 +75,10 @@ func report(_ recipe: ReportRecipe) throws {
     }
 }
 
+if arguments.first == "--check" {
+    await check(name: arguments.dropFirst().first ?? "opus", times: arguments.dropFirst(2).first.flatMap { Int($0) } ?? 1)
+    exit(0)
+}
 if let style {
     let instructions = arguments.dropFirst().joined(separator: " ")
     try report(ReportRecipe(style, instructions: instructions))
@@ -78,7 +93,7 @@ let questions = typed.isEmpty ? MeetingQuestion.shortcuts(isLive: true) + Meetin
 for question in questions {
     let request = question.request(turns: turns, names: [:], userNotes: notes, earlier: [], isLive: question == .missed)
     for model in FormattingModel.allCases {
-        let reply = ask(system: request.system, user: request.meeting + "\n" + request.question, model: model, effort: "low")
+        let reply = ask(system: request.system, user: request.meeting + "\n" + request.question, model: model.rawValue, effort: "low")
         print("\n== \(question.title) · \(model.label) (\(String(format: "%.1f", reply.seconds)) s)\n\(MeetingAnswer(reply.text).text)")
     }
 }

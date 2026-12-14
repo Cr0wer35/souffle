@@ -95,9 +95,9 @@ let times = Int(CommandLine.arguments[2]) ?? 1
 let jobs = entries.flatMap { Array(repeating: $0, count: times) }
 let lock = NSLock()
 var results = [(Outcome, String)?](repeating: nil, count: jobs.count)
-/// `BENCH_MODEL`: one of `Provider.all`, called straight at its host, one line after the other so that the times are honest.
+/// `BENCH_MODEL`: one of `Provider.correction`, called straight at its host, one line after the other so that the times are honest.
 let provider = ProcessInfo.processInfo.environment["BENCH_MODEL"].map { name in
-    Provider.all.first { $0.name == name } ?? { fatalError("unknown model: \(Provider.all.map(\.name).joined(separator: ", "))") }()
+    Provider.correction.first { $0.name == name } ?? { fatalError("unknown model: \(Provider.correction.map(\.name).joined(separator: ", "))") }()
 }
 var answers: [Provider.Answer] = []
 if let provider {
@@ -141,5 +141,5 @@ if let provider {
     print("\n| Model | Right | Missed | Wrong | Unreadable | Half under | 95 % under | $ per 1,000 |\n|---|---|---|---|---|---|---|---|")
     print("| \(provider.name) | \(count(.right)) of \(jobs.count) | \(count(.missed)) | \(count(.wrong) + count(.noise)) | \(count(.unreadable)) | "
         + "\(times[times.count / 2]) ms | \(times[min(times.count - 1, times.count * 95 / 100)]) ms | "
-        + String(format: "%.3f |", provider.cost(of: answers) * 1_000 / Double(times.count)))
+        + String(format: "%.3f |", answers.reduce(0) { $0 + $1.cost } * 1_000 / Double(times.count)))
 }
