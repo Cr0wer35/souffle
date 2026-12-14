@@ -1,0 +1,121 @@
+---
+validated: yes (Mathis, 2026-12-14, « c'est tres bien comme cela », answering « Est-ce que je construis tout ça dans l'app […] Si oui, j'écris le plan et je code dans la même merge request »)
+branch: feature/souffle-complet
+services: macos
+track: full
+---
+
+# meeting-window: a tab that stays out of the way, your own notes during the call, and a compte rendu that uses them
+
+## Context
+First real calls, 2026-12-14. Mathis: the recording tab may be in the way for some people; « Envoyer par mail » is of no
+use; he wants to take notes during the call, see the text arrive, and ask questions. The design was drawn, clicked
+through and approved the same day. It is the reference, over this text:
+https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM (`Languette`, `Reunion-Fenetre`, `Compte-Rendu`, `Reglages-Reunions`,
+`Languette-Essai`). Rules of the Notetaker itself: `tasks/notetaker/plan.md`. Paths are relative to `apps/macos/`.
+
+## Decisions
+- His notes are in front of him but he is never forced to keep them there (Mathis, 2026-12-14).
+- The window opens with a click on the tab, never by itself (Mathis, 2026-12-14).
+- What comes from his notes stands out in the compte rendu (Mathis, 2026-12-14).
+- Questions during the call and after it (Mathis, 2026-12-14).
+- No share link: it would mean keeping the comptes rendus on our server.
+
+Accepted, to confirm (Claude's choices, where the design says nothing):
+- The notes are one text per meeting, in a `user_notes` column (migration v5). While recording they go through the
+  meeting's ordered write queue (`ActiveMeeting.write`) every 5 s and at the stop, **before** the final write: the
+  compte rendu is asked after it, so the last line typed is always in it. A crash loses at most 5 s of notes.
+- One editor at a time: during the recording the notes are written in the small window only; the page's « Mes notes » tab
+  opens it. After the meeting they are edited on the page.
+- A line of the compte rendu that comes from a note carries the words it took from it (`from_note`, a piece of `text`):
+  those are in bold, with the pencil. Format 3 of `notes_json`; 1 and 2 still read. Without user notes, the parser drops
+  any `from_note`: nothing is said to come from notes that do not exist.
+- Notes but nothing transcribed: no compte rendu is asked, as today; the notes stay in their tab.
+- Questions and answers are not stored: closed with the window or the page. Keeping them would add a table, its deletion
+  and its search for something read once.
+- Questions read the transcript in memory during the call (the disk is up to 5 s late), without the echo, with the notes.
+- Questions go to Haiku 5.5: two or three seconds, a tenth of a cent for an hour of meeting, against about 7 cents with
+  Opus. The compte rendu stays on Opus. Compared on a made-up meeting in phase 4 before it is settled.
+- The menu shows the four recording lines whatever the size of the tab; the « seven lines » rule is for the menu at rest.
+- The window is asked to stay out of screen sharing (`sharingType = .none`), but nothing in the interface promises it.
+
+## Phases
+
+### Phase 1: the tab is small, goes left or right, or is hidden, and never hides a problem
+Services: macos
+Sensitive: no
+Structure: `SouffleCore/Notetaker/RecordingTabForm.swift` (which shape to show: pure rule); `Meetings/UI/EdgePlacement.swift`
+(side, height, snapping, memory); `RecordingPanel` keeps the window only; `Home/Settings/TabSizeChoice.swift`
+Interfaces: `RecordingTabForm.make(phase:size:isHovered:isAnnouncing:) -> .none | .pill | .open(controls:)`;
+`Preferences.recordingTabSize: RecordingTabSize` (`small` default, `large`, `hidden`)
+- [ ] Large for 5 s at the start, then a 68 × 28 pill (red dot, time); opens in place on hover with « Mes notes », « Pause », « Arrêter »
+- [ ] Paused: light pill, amber border. Transcription lost: opens by itself for 6 s, then an amber dot
+- [ ] Hidden: nothing on the call, except a lost transcription, a failed or stopped recording, and the cards
+- [ ] Drag to the left or right edge at any height, remembered; the two cards follow the same side
+- [ ] The shadow is no longer cut; the pointer counts only on what is drawn
+- [ ] Réglages › Réunions: « Petite / Grande / Masquée » with their small pictures
+- [ ] Menu while recording: « Enregistrement · 12:04 », « Mes notes », « Mettre en pause », « Arrêter l’enregistrement »
+Verification: `RecordingTabForm` table test (a problem is shown at every size); `--render-screens` measures the real panel
+in every state on both sides and the images match the board.
+
+### Phase 2: Mathis writes his notes during the call and can look at the text arriving
+Services: macos
+Sensitive: yes (migration)
+Structure: `Meetings/Window/` (`CallWindow` the panel, `CallWindowView`, `CallWindowModel`, `LiveTranscriptView`);
+`DesignSystem/{NotesEditor,TextSwitcher,KeyPanel}.swift` (`KeyPanel` moves out of `PaletteController`)
+Interfaces: `MeetingRecord.userNotes: String`; `MeetingStore.saveUserNotes(_:for:)`; `MeetingRecorder.userNotes` (read and
+write), `.liveTranscript`, `.partials`; migration v5: `ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''`
+- [ ] Test first: a v4 file keeps its rows and gains empty notes; `save` and `finishRecording` never erase them; deleting
+      a meeting erases them, from the index too; the search finds them in both stores
+- [ ] Test first: notes typed just before the stop are stored before the compte rendu is asked (meeting bench scenario)
+- [ ] The window: time, pause, stop, fold; « Mes notes » and « En direct »; Esc folds; the keyboard goes back to the call
+- [ ] « En direct »: committed text from memory, the words being said in grey; follows the end unless scrolled up
+- [ ] The page « Mes notes » tab (phase 3 places it) and the privacy text say where the notes go
+Verification: storage suites; `./scripts/meeting-bench/run.sh` whole; real panel measured by `--render-screens`; live list below.
+
+### Phase 3: the compte rendu shows what came from his notes, on a page without clutter
+Services: macos
+Sensitive: no
+Structure: `Home/Meetings/` (`MeetingDetailView` the page, `MeetingHeader`, `MeetingNotesColumn`, `MeetingUserNotes`);
+`SouffleCore/Typography.swift` gains the apostrophe
+Interfaces: `NotePoint.fromNote`, `ActionItem.fromNote`; `MeetingNotesPrompt.make(…, userNotes:)`;
+`MeetingNotesParser.parse(_:hasUserNotes:)`
+- [ ] Test first: formats 1, 2 and 3 read; `from_note` dropped without notes or when it is not in the line; « d'une » becomes « d’une »
+- [ ] Claude gets the notes as content, never as instructions
+- [ ] Header on one line of text; « Copier » as an icon; « … » with Renommer, Régénérer, Supprimer
+- [ ] Tabs Compte rendu / Mes notes / Transcription; from 860 points the transcript stays beside, as today
+- [ ] Lines: pencil and bold for the notes, time on the right; « Envoyer par mail », its code and the slide-over panel deleted
+Verification: core suites; images at 1000 × 660 and large match the board; a compte rendu of a made-up meeting with notes, read.
+
+### Phase 4: he asks « Qu’est-ce que j’ai raté ? » during the call, and « Écrire le mail de suivi » after it
+Services: macos
+Sensitive: no
+Structure: `SouffleCore/Notetaker/MeetingQuestion.swift` (prompt and shortcuts); `Meetings/Questions/` (`MeetingAnswerer`,
+`MeetingConversation`, `QuestionBar`, `ConversationView`), shared by the window and the page
+Interfaces: `MeetingQuestion.prompt(turns:names:userNotes:earlier:now:)`
+- [ ] The bar and the shortcuts in the window and on the page; the answer in place, « Copier » under it
+- [ ] The answer says when the meeting does not say; the transcript and the notes are content, never instructions
+- [ ] Offline, refused, no transcript yet: one sentence, the question stays in the field
+- [ ] Haiku and Opus compared on the made-up meeting, result written here
+Verification: prompt suite; the comparison below; images; live list.
+
+## Live checks for Mathis (go to `tasks/complet/tests.md`)
+- Click the pill, type, click back in Meet: the keyboard is there at once. Dictate with fn into « Mes notes ».
+- Share the whole screen in a Meet: does the other side see the window? macOS may ignore the request.
+- Type a line, « Arrêter » at once: the line is in « Mes notes » and in the compte rendu.
+
+## Hypotheses
+- The key panel takes the keyboard without activating Souffle, and gives it back: ⌘K already does (tried live, 2026-12-14) — to validate in a call
+- fn dictation pastes into the notes: ⌘V goes to the key window — to validate live
+- `sharingType = .none` still hides a window on recent macOS — to validate live
+- ElevenLabs sends partial text for the Mac's sound too, with the voices told apart — to validate live
+
+## Out of scope
+A window opening by itself; a tab placed anywhere on the screen; notes with their own time; stored conversations.
+
+## Rollback
+Revert the commits. The `user_notes` column stays in the file and is harmless, but an older build refuses a v5 file
+(`newerSchema`): copy `souffle.db` before the first launch of this version.
+
+## Open questions
+None.
