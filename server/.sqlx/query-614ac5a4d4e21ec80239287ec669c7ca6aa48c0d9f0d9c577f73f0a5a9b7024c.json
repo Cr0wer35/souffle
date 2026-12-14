@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at, free_week_started_at)\n         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5,\n                 (SELECT min(at) FROM usage_events\n                  WHERE account_id = $1 AND budget = $6 AND at > now() - interval '7 days'))\n         ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox\n         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at",
+  "query": "SELECT a.id, a.email, a.mailbox, a.trial_ends_at, a.free_until, a.blocked_at, a.free_week_started_at,\n                  c.paid_until AS \"paid_until?\", c.lifetime_at AS \"lifetime_at?\"\n           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id WHERE a.id = $1 FOR UPDATE OF a",
   "describe": {
     "columns": [
       {
@@ -79,16 +79,33 @@
             "name": "free_week_started_at"
           }
         }
+      },
+      {
+        "ordinal": 7,
+        "name": "paid_until?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "paid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "lifetime_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "lifetime_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Timestamptz",
-        "Timestamptz",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -98,8 +115,10 @@
       false,
       true,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "5ef3c0d37456ff1cbc190c174b905d7ba56884642063dc52b886b4a12b105cbb"
+  "hash": "614ac5a4d4e21ec80239287ec669c7ca6aa48c0d9f0d9c577f73f0a5a9b7024c"
 }

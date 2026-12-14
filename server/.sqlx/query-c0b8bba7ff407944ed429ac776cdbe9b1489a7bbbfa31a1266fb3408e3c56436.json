@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT a.email, a.trial_ends_at, a.free_until, a.blocked_at, used.last AS \"last?\",\n                  COALESCE(used.dictations, 0) AS \"dictations!\", COALESCE(used.cost, 0) AS \"cost!\"\n           FROM accounts a\n           LEFT JOIN LATERAL (\n               SELECT max(at) AS last,\n                      count(*) FILTER (WHERE kind = 'dictation' AND status = 'ok' AND at > $2) AS dictations,\n                      (sum(cost_microdollars) FILTER (WHERE at > $2))::bigint AS cost\n               FROM usage_events WHERE account_id = a.id\n           ) used ON true\n           ORDER BY used.last DESC NULLS LAST, a.created_at DESC LIMIT $1",
+  "query": "SELECT a.email, a.trial_ends_at, a.free_until, a.blocked_at, used.last AS \"last?\",\n                  c.paid_until AS \"paid_until?\", c.lifetime_at AS \"lifetime_at?\",\n                  COALESCE(used.dictations, 0) AS \"dictations!\", COALESCE(used.cost, 0) AS \"cost!\"\n           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id\n           LEFT JOIN LATERAL (\n               SELECT max(at) AS last,\n                      count(*) FILTER (WHERE kind = 'dictation' AND status = 'ok' AND at > $2) AS dictations,\n                      (sum(cost_microdollars) FILTER (WHERE at > $2))::bigint AS cost\n               FROM usage_events WHERE account_id = a.id\n           ) used ON true\n           ORDER BY used.last DESC NULLS LAST, a.created_at DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -55,12 +55,34 @@
       },
       {
         "ordinal": 5,
+        "name": "paid_until?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "paid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "lifetime_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "lifetime_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "dictations!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "cost!",
         "type_info": "Int8",
         "origin": "Expression"
@@ -78,9 +100,11 @@
       true,
       true,
       null,
+      true,
+      true,
       null,
       null
     ]
   },
-  "hash": "d520f68c1de56952b4aded0915fc2b2d39b94e8827a8657bae08a49b13b5704a"
+  "hash": "c0b8bba7ff407944ed429ac776cdbe9b1489a7bbbfa31a1266fb3408e3c56436"
 }

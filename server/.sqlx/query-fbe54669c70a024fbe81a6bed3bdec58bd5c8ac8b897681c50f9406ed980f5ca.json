@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,\n                a.email, a.trial_ends_at, a.free_until, a.blocked_at\n         FROM feedback f JOIN accounts a ON a.id = f.account_id\n         ORDER BY f.created_at DESC LIMIT $1",
+  "query": "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,\n                a.email, a.trial_ends_at, a.free_until, a.blocked_at,\n                c.paid_until AS \"paid_until?\", c.lifetime_at AS \"lifetime_at?\"\n         FROM feedback f JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id\n         ORDER BY f.created_at DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -145,6 +145,28 @@
             "name": "blocked_at"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "paid_until?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "paid_until"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "lifetime_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "lifetime_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -165,8 +187,10 @@
       false,
       false,
       true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "c4c20481537e797dfcaa835d784945eb7e00babf1665a5fb9b40c6c2df844e78"
+  "hash": "fbe54669c70a024fbe81a6bed3bdec58bd5c8ac8b897681c50f9406ed980f5ca"
 }

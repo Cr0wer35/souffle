@@ -44,10 +44,11 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
         .fetch_one(pool)
         .await?;
     let rows = sqlx::query!(
-        "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,
-                a.email, a.trial_ends_at, a.free_until, a.blocked_at
-         FROM feedback f JOIN accounts a ON a.id = f.account_id
-         ORDER BY f.created_at DESC LIMIT $1",
+        r#"SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,
+                a.email, a.trial_ends_at, a.free_until, a.blocked_at,
+                c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
+         FROM feedback f JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id
+         ORDER BY f.created_at DESC LIMIT $1"#,
         MOST
     )
     .fetch_all(pool)
@@ -59,6 +60,8 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
             trial_ends_at: row.trial_ends_at,
             // Only the name of the plan is shown, the same all week.
             free_week_started_at: None,
+            paid_until: row.paid_until,
+            lifetime_at: row.lifetime_at,
         };
         Received {
             id: row.id,

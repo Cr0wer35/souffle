@@ -52,6 +52,9 @@ services:
       # Key files are read inside the container: /run/secrets/souffle/<name>, mounted from SOUFFLE_SECRETS_DIR.
       ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
       ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      # Payments, in test mode only: without a key nothing is for sale. Prepared by stripe-setup.sh.
+      STRIPE_API_KEY_FILE: ${STRIPE_API_KEY_FILE:-}
+      STRIPE_WEBHOOK_SECRET_FILE: ${STRIPE_WEBHOOK_SECRET_FILE:-}
       # Sign-in: links per address and per network, e-mails for everyone together (Brevo's free plan: 300 a day).
       SOUFFLE_LINKS_PER_EMAIL_PER_HOUR: ${SOUFFLE_LINKS_PER_EMAIL_PER_HOUR:-5}
       SOUFFLE_LINKS_PER_IP_PER_HOUR: ${SOUFFLE_LINKS_PER_IP_PER_HOUR:-20}

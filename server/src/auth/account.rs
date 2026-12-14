@@ -21,6 +21,8 @@ pub struct Account {
     pub free_until: Option<OffsetDateTime>,
     pub blocked_at: Option<OffsetDateTime>,
     pub free_week_started_at: Option<OffsetDateTime>,
+    pub paid_until: Option<OffsetDateTime>,
+    pub lifetime_at: Option<OffsetDateTime>,
 }
 
 impl Account {
@@ -30,6 +32,8 @@ impl Account {
             free_until: self.free_until,
             trial_ends_at: self.trial_ends_at,
             free_week_started_at: self.free_week_started_at,
+            paid_until: self.paid_until,
+            lifetime_at: self.lifetime_at,
         };
         Access::of(&rights, now)
     }
@@ -46,7 +50,7 @@ impl Account {
                 let used = used::read(conn, self.id, access.span(now), now).await?;
                 Some(FreeWeek::of(week.is_some(), &allowances.free, &used))
             }
-            Access::Blocked | Access::Friend | Access::Trial { .. } => None,
+            Access::Blocked | Access::Lifetime | Access::Subscriber | Access::Friend | Access::Trial { .. } => None,
         };
         Ok(AccountShown {
             plan: access.plan(),
@@ -78,14 +82,13 @@ pub async fn create(conn: &mut PgConnection, key: &HistoryKey, address: &Address
         None => (Uuid::new_v4(), None, None),
     };
     // Deux connexions en même temps : la seconde trouve le compte de la première.
-    sqlx::query_as!(
-        Account,
+    let id = sqlx::query_scalar!(
         "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at, free_week_started_at)
          VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5,
                  (SELECT min(at) FROM usage_events
                   WHERE account_id = $1 AND budget = $6 AND at > now() - interval '7 days'))
          ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox
-         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at",
+         RETURNING id",
         id,
         address.email,
         address.mailbox,
@@ -93,14 +96,17 @@ pub async fn create(conn: &mut PgConnection, key: &HistoryKey, address: &Address
         blocked_at,
         Budget::Free.as_str()
     )
-    .fetch_one(conn)
-    .await
+    .fetch_one(&mut *conn)
+    .await?;
+    find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
 pub async fn find_by_mailbox(executor: impl PgExecutor<'_>, mailbox: &str) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE mailbox = $1",
+        r#"SELECT a.id, a.email, a.mailbox, a.trial_ends_at, a.free_until, a.blocked_at, a.free_week_started_at,
+                  c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
+           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id WHERE a.mailbox = $1"#,
         mailbox
     )
     .fetch_optional(executor)
@@ -110,7 +116,9 @@ pub async fn find_by_mailbox(executor: impl PgExecutor<'_>, mailbox: &str) -> Re
 pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1",
+        r#"SELECT a.id, a.email, a.mailbox, a.trial_ends_at, a.free_until, a.blocked_at, a.free_week_started_at,
+                  c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
+           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id WHERE a.id = $1"#,
         id
     )
     .fetch_optional(executor)
@@ -121,7 +129,9 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Acco
 pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1 FOR UPDATE",
+        r#"SELECT a.id, a.email, a.mailbox, a.trial_ends_at, a.free_until, a.blocked_at, a.free_week_started_at,
+                  c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
+           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id WHERE a.id = $1 FOR UPDATE OF a"#,
         id
     )
     .fetch_optional(conn)

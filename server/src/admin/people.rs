@@ -40,8 +40,9 @@ pub async fn read(state: &AdminState, now: OffsetDateTime) -> Result<People, sql
         .await?;
     let rows = sqlx::query!(
         r#"SELECT a.email, a.trial_ends_at, a.free_until, a.blocked_at, used.last AS "last?",
+                  c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?",
                   COALESCE(used.dictations, 0) AS "dictations!", COALESCE(used.cost, 0) AS "cost!"
-           FROM accounts a
+           FROM accounts a LEFT JOIN customers c ON c.account_id = a.id
            LEFT JOIN LATERAL (
                SELECT max(at) AS last,
                       count(*) FILTER (WHERE kind = 'dictation' AND status = 'ok' AND at > $2) AS dictations,
@@ -61,6 +62,8 @@ pub async fn read(state: &AdminState, now: OffsetDateTime) -> Result<People, sql
             trial_ends_at: row.trial_ends_at,
             // Only the name of the plan is shown, the same all week.
             free_week_started_at: None,
+            paid_until: row.paid_until,
+            lifetime_at: row.lifetime_at,
         };
         Person {
             email: row.email,

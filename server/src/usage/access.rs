@@ -14,12 +14,18 @@ pub struct Rights {
     pub trial_ends_at: OffsetDateTime,
     /// When the last week of the free part began, over or not.
     pub free_week_started_at: Option<OffsetDateTime>,
+    /// What Stripe said last (`billing::sync`).
+    pub paid_until: Option<OffsetDateTime>,
+    pub lifetime_at: Option<OffsetDateTime>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {
     /// By us, with a reason (`deploy/support.sh block`).
     Blocked,
+    /// The launch offer, paid once.
+    Lifetime,
+    Subscriber,
     /// A friend or a tester, until a date: wide limits, never unlimited.
     Friend,
     Trial {
@@ -38,10 +44,16 @@ impl Access {
         if rights.blocked_at.is_some() {
             return Self::Blocked;
         }
+        // Avant l'ami : qui paie ne dépend d'aucun budget partagé.
+        if rights.lifetime_at.is_some() {
+            return Self::Lifetime;
+        }
+        if rights.paid_until.is_some_and(|until| now < until) {
+            return Self::Subscriber;
+        }
         if rights.free_until.is_some_and(|until| now < until) {
             return Self::Friend;
         }
-        // Un abonnement en cours passe ici, avant l'essai (chantier `billing`).
         if now < rights.trial_ends_at {
             return Self::Trial {
                 ends_at: rights.trial_ends_at,
@@ -56,6 +68,8 @@ impl Access {
     pub fn plan(self) -> &'static str {
         match self {
             Self::Blocked => "blocked",
+            Self::Lifetime => "lifetime",
+            Self::Subscriber => "subscriber",
             Self::Friend => "friend",
             Self::Trial { .. } => "trial",
             Self::Free { .. } => "free",
@@ -72,17 +86,17 @@ impl Access {
                     resets_at: starts_at + FREE_WEEK,
                 }
             }
-            Self::Blocked | Self::Friend | Self::Trial { .. } => Span::Day,
+            Self::Blocked | Self::Lifetime | Self::Subscriber | Self::Friend | Self::Trial { .. } => Span::Day,
         }
     }
 
-    /// The shared budget its calls are taken from. `None`: nothing is left to spend.
+    /// The budget its calls share with the others who do not pay. `None` for who pays, and for who may spend nothing.
     pub fn budget(self) -> Option<Budget> {
         match self {
             Self::Trial { .. } => Some(Budget::Trials),
             Self::Friend => Some(Budget::Testers),
             Self::Free { .. } => Some(Budget::Free),
-            Self::Blocked => None,
+            Self::Lifetime | Self::Subscriber | Self::Blocked => None,
         }
     }
 
@@ -90,6 +104,7 @@ impl Access {
     pub fn limits(self, allowances: &Allowances) -> Result<&Limits, Refusal> {
         match self {
             Self::Blocked => Err(Refusal::Blocked),
+            Self::Lifetime | Self::Subscriber => Ok(&allowances.subscriber),
             Self::Friend => Ok(&allowances.friend),
             Self::Trial { .. } => Ok(&allowances.trial),
             Self::Free { .. } => Ok(&allowances.free),
@@ -106,6 +121,9 @@ pub const FRIEND: Limits = Limits {
     meeting_tokens: 48,
     active_meeting_tokens: 6,
 };
+
+/// Who pays, by the month or once: far above a day of work, and the most a stolen session can cost.
+pub const SUBSCRIBER: Limits = FRIEND;
 
 /// The seven days that follow the first use, so that nobody waits for a Monday.
 const FREE_WEEK: Duration = Duration::days(7);
@@ -126,6 +144,7 @@ pub const FREE: Limits = Limits {
 pub struct Allowances {
     pub trial: Limits,
     pub friend: Limits,
+    pub subscriber: Limits,
     pub free: Limits,
     pub trials_daily_microdollars: u64,
     pub testers_daily_microdollars: u64,

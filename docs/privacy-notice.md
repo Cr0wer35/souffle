@@ -22,6 +22,9 @@ avant de l’envoyer : ce que vous avez dit, ce que Souffle a écrit et, si vous
 sont effacés dès que nous avons traité votre signalement, au plus tard au bout de 30 jours ; nos sauvegardes les oublient
 14 jours après.
 
+**Quand vous payez.** Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et les informations de votre
+carte. Nous ne voyons jamais votre carte. Notre serveur garde le numéro que Stripe vous donne, votre offre, son état et ses dates.
+
 **Ce qui passe sans être gardé.** L’audio va directement de votre Mac à ElevenLabs, qui le transcrit. Les textes à mettre
 en forme passent par notre serveur vers Anthropic, sans y être enregistrés. Brevo envoie nos e-mails de connexion. Votre
 adresse IP sert à limiter les abus : elle n’est gardée qu’en mémoire, jusqu’au prochain redémarrage au plus
@@ -35,6 +38,8 @@ suite. Nous gardons :
   recommencer un essai ou lever un blocage. Elle est gardée [durée à fixer ; aujourd’hui, sans limite] ;
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Sans lui, la
   semaine gratuite recommencerait aussitôt. Les nombres restent ensuite sans aucun lien avec vous ;
+- si vous avez ouvert la page de paiement, le numéro que Stripe vous a donné, pour retrouver une offre à vie si vous revenez. Votre
+  abonnement est arrêté avant la suppression. Stripe garde les factures le temps que la loi impose [durée à confirmer] ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours [à vérifier si les sauvegardes s’arrêtent].
 
 **Base légale.** [À confirmer : le contrat pour le compte et les usages, l’intérêt légitime contre la fraude pour

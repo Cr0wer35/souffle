@@ -24,7 +24,8 @@ pub async fn show(Query(query): Query<OpenQuery>) -> Response {
     }
 }
 
-fn page(status: StatusCode, html: String) -> Response {
+/// A small page of ours that opens the app: nothing cached, nothing loaded, no address passed on.
+pub fn page(status: StatusCode, html: String) -> Response {
     let headers = [
         (header::CACHE_CONTROL, "no-store"),
         (header::REFERRER_POLICY, "no-referrer"),

@@ -4,7 +4,7 @@ use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
 use super::quota::{allowances, nothing_used};
-use crate::usage::access::{Access, FREE, FRIEND, Rights};
+use crate::usage::access::{Access, FREE, FRIEND, Rights, SUBSCRIBER};
 use crate::usage::budget::Budget;
 use crate::usage::free_week::FreeWeek;
 use crate::usage::quota::{Refusal, Span, StreamUse, Used};
@@ -17,6 +17,8 @@ fn in_trial() -> Rights {
         free_until: None,
         trial_ends_at: NOW + Duration::days(10),
         free_week_started_at: None,
+        paid_until: None,
+        lifetime_at: None,
     }
 }
 
@@ -114,4 +116,47 @@ fn what_is_left_of_the_week_in_words_and_in_the_longer_meeting_stream() {
     assert_eq!((over.words_left, over.meeting_seconds_left), (0, 0));
     let untouched = FreeWeek::of(false, &FREE, &nothing_used());
     assert_eq!((untouched.words_left, untouched.resets_at), (1000, None));
+}
+
+/// Who pays depends on nobody: neither the week nor a budget shared with others stops them.
+#[test]
+fn paying_wins_over_all_but_a_block_and_shares_no_budget() {
+    let over = NOW - Duration::days(1);
+    let subscribed = Rights {
+        trial_ends_at: over,
+        free_until: Some(NOW + Duration::days(30)),
+        paid_until: Some(NOW + Duration::days(20)),
+        ..in_trial()
+    };
+    let for_life = Rights {
+        lifetime_at: Some(over),
+        ..subscribed
+    };
+    for (rights, plan) in [(subscribed, "subscriber"), (for_life, "lifetime")] {
+        let access = Access::of(&rights, NOW);
+        assert_eq!(access.plan(), plan);
+        assert_eq!(access.budget(), None, "{plan}");
+        assert_eq!(access.span(NOW), Span::Day, "{plan}");
+        assert_eq!(
+            access.limits(&allowances()).unwrap().dictation_seconds,
+            SUBSCRIBER.dictation_seconds
+        );
+        let blocked = Rights {
+            blocked_at: Some(over),
+            ..rights
+        };
+        assert_eq!(Access::of(&blocked, NOW), Access::Blocked);
+    }
+}
+
+#[test]
+fn a_subscription_ends_exactly_when_what_is_paid_is_used() {
+    let until = NOW + Duration::days(20);
+    let rights = Rights {
+        trial_ends_at: NOW - Duration::days(1),
+        paid_until: Some(until),
+        ..in_trial()
+    };
+    assert_eq!(Access::of(&rights, until - Duration::SECOND), Access::Subscriber);
+    assert_eq!(Access::of(&rights, until), Access::Free { week: None });
 }

@@ -1,0 +1,42 @@
+//! What can be bought. The amounts live at Stripe, each price under a lookup key, so that test and live mode need no
+//! setting of their own.
+
+use serde::{Deserialize, Serialize};
+
+/// The launch offer closes for good after these.
+pub const LIFETIME_PLACES: i64 = 100;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Offer {
+    Month,
+    Year,
+    /// Paid once; the same limits as the subscription.
+    Lifetime,
+}
+
+impl Offer {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Month => "month",
+            Self::Year => "year",
+            Self::Lifetime => "lifetime",
+        }
+    }
+
+    pub fn lookup_key(self) -> &'static str {
+        match self {
+            Self::Month => "souffle_month",
+            Self::Year => "souffle_year",
+            Self::Lifetime => "souffle_lifetime",
+        }
+    }
+
+    /// Stripe's `mode` of the payment page.
+    pub fn mode(self) -> &'static str {
+        match self {
+            Self::Month | Self::Year => "subscription",
+            Self::Lifetime => "payment",
+        }
+    }
+}

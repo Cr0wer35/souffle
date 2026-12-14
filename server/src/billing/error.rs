@@ -1,0 +1,52 @@
+use axum::extract::rejection::JsonRejection;
+use reqwest::StatusCode;
+
+use crate::auth::error::AuthError;
+
+/// Why a call to Stripe gave no answer. Logged by kind and status only, never with a body.
+#[derive(Debug, thiserror::Error)]
+pub enum StripeFailure {
+    #[error("Stripe: no API key configured")]
+    MissingKey,
+    #[error("Stripe: unreachable or timed out")]
+    Unreachable,
+    #[error("Stripe: answered {0}")]
+    Refused(StatusCode),
+    #[error("Stripe: its answer cannot be read")]
+    Unreadable,
+    #[error("Stripe: no active price under {0}")]
+    MissingPrice(&'static str),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum BillingError {
+    #[error("invalid request: {0}")]
+    InvalidRequest(String),
+    /// A subscription runs, or the lifetime offer was bought: the portal, not a second payment.
+    #[error("this account already pays")]
+    AlreadyPaid,
+    #[error("every place of the launch offer is taken")]
+    OfferClosed,
+    /// Never went to the payment page: there is nothing to manage.
+    #[error("no customer for this account")]
+    NotACustomer,
+    #[error("this account is blocked")]
+    Blocked,
+    #[error("too many payment pages for this account")]
+    TooManyPages,
+    /// The header does not prove that the event comes from Stripe, now.
+    #[error("the event is not signed by Stripe")]
+    NotSigned,
+    #[error("{0}")]
+    Stripe(#[from] StripeFailure),
+    #[error("{0}")]
+    Auth(#[from] AuthError),
+    #[error("database error: {0}")]
+    Database(#[from] sqlx::Error),
+}
+
+impl From<JsonRejection> for BillingError {
+    fn from(rejection: JsonRejection) -> Self {
+        Self::InvalidRequest(rejection.body_text())
+    }
+}

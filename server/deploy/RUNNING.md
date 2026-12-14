@@ -58,6 +58,8 @@ leaves a row in `admin_actions`, with who did it.
 ./support.sh costs 2026-12-14                               # the 20 most expensive accounts of a day
 ```
 
+Blocking somebody who pays does not stop their subscription: cancel it in Stripe's dashboard, and give the money back there.
+
 A reason is read by whoever looks the account up, and by the person if they ask for their data: no judgement, no secret.
 
 `costs` shows `dollars`, which believes the seconds the app reported, and `counted`, which does not (« What it can cost » in
@@ -67,12 +69,13 @@ for; `counted` near the day's worst case with `dollars` at zero is an app that l
 ## What a deleted account leaves
 
 `DELETE /v1/me` (« Supprimer mon compte » in the app) removes the address, the sessions, the pending links and the support
-actions at once. Three things stay, and the privacy notice says so ([draft](../../docs/privacy-notice.md)):
+actions at once, after cancelling its subscription at Stripe. Four things stay, and the privacy notice says so ([draft](../../docs/privacy-notice.md)):
 
 | What stays | Why | Until |
 |---|---|---|
 | `trial_history`: a fingerprint of the address (HMAC-SHA-256 with `trial-history.key`, which is not in the database), the end of the trial, the date of a block if there was one, and the account's random id | Otherwise deleting an account and signing in again would give a new trial, or lift a block | No end yet: to be decided with the privacy notice |
 | The random id on the calls of the last seven days | Otherwise the week of the free part would start again | The nightly purge, eight days at most |
+| `customers`: Stripe's id for who went to the payment page, the account's random id, and the date of a lifetime payment | What was bought for life is found again; the invoices are kept at Stripe, as the law asks | No end yet: to be decided with the privacy notice |
 | The address in the dumps made before | A dump is never edited | The dumps' own end: `SOUFFLE_BACKUP_KEEP_DAYS`, 14 days |
 
 The calls themselves stay without any id, for the totals. After a restore, the accounts deleted since the dump are back:

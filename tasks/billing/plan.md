@@ -78,20 +78,23 @@ comes back, then dictates again the day after `resets_at`.
 ### Phase 2: « S’abonner » opens a payment page and the limit disappears by itself
 Services: server, macos
 Sensitive: yes
-Structure: `server/src/billing/` (`stripe.rs`: calls and signature; `sync.rs`: reads the subscription at Stripe and writes
-ours; `routes.rs`); migration `subscriptions` (account nullable and `ON DELETE SET NULL`, customer and subscription ids, kind,
-status, period end)
-Interfaces: `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`; `POST /v1/billing/portal` → `{url}`;
-`POST /stripe/webhook`, outside `/v1`
-- [ ] Signature checked on the raw body before anything is read
-- [ ] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
+Structure: `server/src/billing/` (layout in `server/AGENTS.md`); migration `customers`, one row per Stripe customer holding what
+Stripe said last, instead of one row per subscription: written over whole at each reading, there is nothing to reconcile
+Interfaces: `GET /v1/billing` → `{is_open, lifetime_left, subscription: null | {offer, state: active|ending|card_refused,
+ends_at}}`; `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`, or 409 `already_paid`, `offer_closed`;
+`POST /v1/billing/portal` → `{url}`; `POST /stripe/webhook`, outside `/v1`; `souffle://billing` opens the app again
+Choices: a subscriber has the limits of a friend (4 h of dictation and 8 h of meetings a day), never unlimited; three days of
+slack when a renewal is announced late; the random id stays on the customer after its account is deleted, so that a lifetime
+payment is found again by who comes back; a live key is refused at start
+- [x] Signature checked on the raw body before anything is read
+- [x] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
       same, and no table of events is needed
 - [ ] The sheet « trial over » (canvas, section 16): the time saved on this Mac, the three offers, the yearly one chosen, then Stripe.
       Under 10 minutes saved, it says « Votre essai est fini. » instead. Shown once when the trial ends, then each time the
       weekly part is used up; never during a dictation
 - [ ] On the free part, a card stays in the side bar: what is left this week, and the way to the offers
 - [ ] Staying free is always one visible click: friction, never a trap
-- [ ] Access never comes from the app nor from the return page
+- [x] Access never comes from the app nor from the return page
 - [ ] Back in the app, the account is read again; « Merci » once the server says so
 Verification: Stripe test mode, a test card → the next dictation has no limit; the same event twice, a late one and a forged one
 change nothing.
@@ -99,7 +102,8 @@ change nothing.
 ### Phase 3: cancelling, a refused card, the launch offer and leaving work without writing to us
 Services: server, macos
 Sensitive: yes
-Interfaces: none beyond phase 2; `GET /v1/offers` → `{lifetime_left}`
+Interfaces: none beyond phase 2
+Done on the server with phase 2, in the same files; what is left is in the app
 - [ ] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
 - [ ] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
 - [ ] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled

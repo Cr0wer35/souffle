@@ -9,6 +9,7 @@ use time::OffsetDateTime;
 
 use crate::admin::error::AdminError;
 use crate::auth::error::AuthError;
+use crate::billing::error::BillingError;
 use crate::relay::error::RelayError;
 use crate::usage::quota::Refusal;
 
@@ -24,10 +25,14 @@ pub enum ErrorCode {
     UpstreamUnavailable,
     /// Signed in, but not allowed: only the admin routes answer it.
     Forbidden,
-    /// Only the admin routes answer it.
+    /// The admin routes, and the portal of somebody who never paid.
     NotFound,
     /// Blocked by us: only writing to us changes it.
     AccountBlocked,
+    /// A subscription runs, or the lifetime offer was bought.
+    AlreadyPaid,
+    /// Every place of the launch offer is taken.
+    OfferClosed,
     /// The free part of the week is used up: pay, or wait until `resets_at`, also in the body.
     WeeklyLimitReached {
         resets_at: OffsetDateTime,
@@ -57,6 +62,8 @@ impl ErrorCode {
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
             Self::AccountBlocked => "account_blocked",
+            Self::AlreadyPaid => "already_paid",
+            Self::OfferClosed => "offer_closed",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::FreeBudgetReached { .. } => "free_budget_reached",
@@ -71,6 +78,7 @@ impl ErrorCode {
                 StatusCode::TOO_MANY_REQUESTS
             }
             Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
+            Self::AlreadyPaid | Self::OfferClosed => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -187,6 +195,29 @@ fn refusal_code(refusal: &Refusal) -> ErrorCode {
 }
 
 impl IntoResponse for RelayError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<BillingError> for ApiError {
+    fn from(error: BillingError) -> Self {
+        let code = match &error {
+            BillingError::InvalidRequest(_) | BillingError::NotSigned => ErrorCode::InvalidRequest,
+            BillingError::AlreadyPaid => ErrorCode::AlreadyPaid,
+            BillingError::OfferClosed => ErrorCode::OfferClosed,
+            BillingError::NotACustomer => ErrorCode::NotFound,
+            BillingError::Blocked => ErrorCode::AccountBlocked,
+            BillingError::TooManyPages => ErrorCode::RateLimited,
+            BillingError::Stripe(_) => ErrorCode::UpstreamUnavailable,
+            BillingError::Auth(error) => auth_code(error),
+            BillingError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for BillingError {
     fn into_response(self) -> Response {
         ApiError::from(self).into_response()
     }

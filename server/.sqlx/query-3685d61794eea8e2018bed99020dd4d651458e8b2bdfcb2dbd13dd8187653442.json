@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at, free_week_started_at)\n         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5,\n                 (SELECT min(at) FROM usage_events\n                  WHERE account_id = $1 AND budget = $6 AND at > now() - interval '7 days'))\n         ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3685d61794eea8e2018bed99020dd4d651458e8b2bdfcb2dbd13dd8187653442"
+}

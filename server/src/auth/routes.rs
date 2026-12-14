@@ -1,4 +1,4 @@
-//! `/v1/auth/*`, `/v1/session`, `/v1/me` and the `/auth/open` page.
+//! `/v1/auth/*`, `/v1/session`, `GET /v1/me` (its `DELETE` is `billing::leaving`) and the `/auth/open` page.
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
@@ -24,7 +24,7 @@ pub fn api(state: AuthState) -> Router {
         .route("/auth/link", post(request_link))
         .route("/auth/session", post(open_session))
         .route("/session", delete(sign_out))
-        .route("/me", get(me).delete(delete_me))
+        .route("/me", get(me))
         .with_state(state)
 }
 
@@ -169,10 +169,5 @@ async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<
 
 async fn sign_out(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {
     session::close(&state.pool, &signed_in.token).await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-async fn delete_me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {
-    account::delete(&state.pool, &state.history_key, signed_in.account_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

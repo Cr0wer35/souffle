@@ -18,7 +18,7 @@ sha2 = "0.11.3"
 hmac = "0.13.0"
 getrandom = "0.4.4"
 hex = "0.4.3"
-reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls", "form", "query"] }
 time = { version = "0.3.55", features = ["serde", "formatting", "parsing", "macros"] }
 uuid = { version = "1.29.3", features = ["v4", "serde"] }
 thiserror = "2.0.21"

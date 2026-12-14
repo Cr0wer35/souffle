@@ -13,6 +13,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
+| `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `routes.rs` |
 | `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
@@ -21,10 +22,10 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → usage → db`, `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
-to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.
+Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
+to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)
 
@@ -57,13 +58,20 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
   local fake (`http::tests::upstream`) that checks what leaves.
-- What an account may use is computed by `Access::of` from four dates, never stored, and the first rule wins: blocked,
-  friend (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, then the free part. One
+- What an account may use is computed by `Access::of` from six dates, never stored, and the first rule wins: blocked, lifetime,
+  subscriber, friend (`free_until`: friends and testers, wide limits, never unlimited), trial, then the free part. Who pays
+  shares no budget with others. One
   `Limits` per kind of access, over a day, or over a week for the free part: the seven days that follow its first call
   (`accounts.free_week_started_at`, written with that call by `Standing::allowed`).
 - A dictation started under the limit gets a full socket: it is never cut in the middle of a sentence.
 - The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budgets count a token
   no lower than its floor (`usage::budget`). A token not reported yet counts in full.
+- A paid access is what Stripe says when asked. A webhook is believed for one thing, the name of the customer, once its
+  signature is checked on the raw body; the app and the pages people come back to are believed for nothing.
+- Test keys only: the server does not start with a live one (`billing::stripe::SecretKey`). Opening real payments is a
+  change of this code, decided as such.
+- Money taken for nothing is given back by `sync`: a lifetime payment past the last place, or a second one. An account is
+  deleted once its subscription is cancelled at Stripe, or not at all.
 - Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
   a cap shared by many accounts is proved with many of them calling at once on a slow provider.
 - The cost is kept on each `usage_events` row, at the prices of the day of the call. Text counts whatever its status: an
@@ -107,8 +115,10 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 The daily allowances are those of a trial; a friend's account has its own (`usage::access::FRIEND`),
 the free week too (`usage::access::FREE`). A restart applies a change. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
-`ANTHROPIC_BASE_URL` default to the real APIs.
+`ANTHROPIC_BASE_URL` default to the real APIs. Payments: `STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET`, optional too
+(without them the app shows no offer), prepared by `deploy/stripe-setup.sh`; prices are found by lookup key (`souffle_month`,
+`souffle_year`, `souffle_lifetime`). Stripe's portal is set once, by hand, in its dashboard.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 
-`src/auth/**`, `src/relay/**`, `src/usage/**`, `migrations/**`.
+`src/auth/**`, `src/relay/**`, `src/usage/**`, `src/admin/**`, `src/billing/**`, `migrations/**`.

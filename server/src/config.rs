@@ -25,6 +25,9 @@ pub struct Config {
     pub history_key: HistoryKey,
     pub elevenlabs: UpstreamConfig,
     pub anthropic: UpstreamConfig,
+    /// Payments, in test mode only (`billing::stripe`).
+    pub stripe: UpstreamConfig,
+    pub stripe_webhook_secret: Option<String>,
     pub allowances: Allowances,
     /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`, and that get the alerts.
     pub admin_emails: String,
@@ -34,7 +37,7 @@ pub struct Config {
     pub eur_per_usd: f64,
 }
 
-/// A provider the server relays to. Without a key the server still starts; its routes answer
+/// A provider the server calls. Without a key the server still starts; its routes answer
 /// `upstream_unavailable`.
 pub struct UpstreamConfig {
     pub base_url: String,
@@ -79,6 +82,8 @@ impl Config {
             history_key: history_key()?,
             elevenlabs: upstream("ELEVENLABS", "https://api.elevenlabs.io")?,
             anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
+            stripe: upstream("STRIPE", "https://api.stripe.com")?,
+            stripe_webhook_secret: optional_secret("STRIPE_WEBHOOK_SECRET")?,
             allowances: allowances()?,
             admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
             admin_url: optional("SOUFFLE_ADMIN_URL").map(|url| url.trim_end_matches('/').to_owned()),
@@ -137,6 +142,7 @@ fn allowances() -> Result<Allowances, ConfigError> {
             active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
         },
         friend: access::FRIEND,
+        subscriber: access::SUBSCRIBER,
         free: access::FREE,
         trials_daily_microdollars: trials_daily_dollars.saturating_mul(1_000_000),
         testers_daily_microdollars: testers_daily_dollars.saturating_mul(1_000_000),

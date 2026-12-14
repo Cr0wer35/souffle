@@ -5,16 +5,19 @@ mod abuse;
 mod admin;
 mod auth;
 mod back_office;
+mod billing;
 mod budget;
 mod deletion;
 mod feedback;
 mod free_part;
+mod leaving_stripe;
 mod logs;
 mod messages;
 mod people;
 mod performance;
 mod quota;
 mod stream;
+mod stripe;
 mod transcription;
 mod upstream;
 mod wrong_dictation;
@@ -41,6 +44,9 @@ use crate::alert::Alerts;
 use crate::auth::AuthState;
 use crate::auth::limits::{SignInCaps, SignInLimits};
 use crate::auth::trial_history::HistoryKey;
+use crate::billing::signature::WebhookSecret;
+use crate::billing::stripe::{SecretKey, Stripe};
+use crate::billing::{BillingState, PAGES_PER_HOUR};
 use crate::email::{Email, MailError, Mailer};
 use crate::feedback::FeedbackState;
 use crate::rate_limit::RateLimiter;
@@ -50,6 +56,7 @@ use crate::relay::caller::CALLS_PER_MINUTE;
 use crate::relay::elevenlabs::ElevenLabs;
 use crate::usage::access::{self, Allowances};
 use crate::usage::quota::Limits;
+use stripe::FakeStripe;
 use upstream::FakeUpstream;
 
 const VERSION: &str = "0.2.0";
@@ -110,6 +117,7 @@ struct Api {
     router: Router,
     mailer: Arc<RecordingMailer>,
     upstream: FakeUpstream,
+    stripe: FakeStripe,
 }
 
 struct Answer {
@@ -155,6 +163,16 @@ impl Api {
             pool: pool.clone(),
             alerts: alerts.clone(),
         };
+        let stripe = FakeStripe::start().await;
+        let key = SecretKey::for_tests(stripe::KEY.to_owned());
+        let billing = BillingState {
+            pool: pool.clone(),
+            stripe: Arc::new(Stripe::new(stripe.base_url(), key).unwrap()),
+            webhook_secret: Some(WebhookSecret::new(stripe::WEBHOOK_SECRET)),
+            history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
+            public_url: "https://api.test".into(),
+            pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+        };
         let auth = AuthState {
             pool,
             mailer: mailer.clone(),
@@ -165,12 +183,21 @@ impl Api {
             allowances,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
-        let router = router(auth, relay, feedback, admin, AppVersion::parse(VERSION).unwrap(), false)
-            .layer(MockConnectInfo(peer));
+        let router = router(
+            auth,
+            relay,
+            billing,
+            feedback,
+            admin,
+            AppVersion::parse(VERSION).unwrap(),
+            false,
+        )
+        .layer(MockConnectInfo(peer));
         Self {
             router,
             mailer,
             upstream,
+            stripe,
         }
     }
 
@@ -298,6 +325,7 @@ fn test_allowances() -> Allowances {
             active_meeting_tokens: 3,
         },
         friend: access::FRIEND,
+        subscriber: access::SUBSCRIBER,
         free: access::FREE,
         trials_daily_microdollars: 10_000_000,
         testers_daily_microdollars: 10_000_000,

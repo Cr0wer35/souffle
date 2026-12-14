@@ -1,0 +1,100 @@
+//! `/v1/billing`: what the signed-in person can buy, has bought, and manages.
+
+use axum::extract::rejection::JsonRejection;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::StatusCode;
+use axum::routing::{delete, get, post};
+use axum::{Json, Router};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::BillingState;
+use super::customer::{self, SubscriptionShown};
+use super::error::BillingError;
+use super::offer::Offer;
+use super::{checkout, leaving, return_page, webhook};
+use crate::auth::session::SignedIn;
+
+pub fn api(state: BillingState) -> Router {
+    Router::new()
+        .route("/billing", get(show))
+        .route("/billing/checkout", post(open_checkout))
+        .route("/billing/portal", post(open_portal))
+        // Ici et pas dans `auth` : un abonnement s'arrête avant que son compte disparaisse.
+        .route("/me", delete(delete_account))
+        .with_state(state)
+}
+
+/// Outside `/v1`: Stripe and browsers have no app version.
+pub fn pages(state: BillingState) -> Router {
+    Router::new()
+        .route("/billing/done", get(return_page::done))
+        .route("/billing/cancelled", get(return_page::cancelled))
+        .route(
+            "/stripe/webhook",
+            post(webhook::receive).layer(DefaultBodyLimit::max(webhook::MOST_BYTES)),
+        )
+        .with_state(state)
+}
+
+#[derive(Serialize)]
+struct Billing {
+    /// Whether something can be bought here: without a Stripe key, the app shows no offer.
+    is_open: bool,
+    lifetime_left: i64,
+    /// `None` without one: never subscribed, over, or bought for life.
+    subscription: Option<SubscriptionShown>,
+}
+
+async fn show(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {
+    Ok(Json(Billing {
+        is_open: state.stripe.is_open(),
+        lifetime_left: customer::lifetime_places_left(&state.pool).await?,
+        subscription: customer::subscription(&state.pool, signed_in.account_id).await?,
+    }))
+}
+
+#[derive(Deserialize)]
+struct CheckoutBody {
+    offer: Offer,
+}
+
+/// A page of Stripe, to open in the browser.
+#[derive(Serialize)]
+struct Opened {
+    url: String,
+}
+
+async fn open_checkout(
+    State(state): State<BillingState>,
+    signed_in: SignedIn,
+    payload: Result<Json<CheckoutBody>, JsonRejection>,
+) -> Result<Json<Opened>, BillingError> {
+    let Json(body) = payload?;
+    state.count_page(signed_in.account_id)?;
+    let url = checkout::open(&state, signed_in.account_id, body.offer).await?;
+    Ok(Json(Opened { url }))
+}
+
+async fn open_portal(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Opened>, BillingError> {
+    state.count_page(signed_in.account_id)?;
+    let stripe_id = customer::find(&state.pool, signed_in.account_id).await?;
+    let stripe_id = stripe_id.ok_or(BillingError::NotACustomer)?;
+    let back = format!("{}/billing/done", state.public_url);
+    let url = state.stripe.portal(&stripe_id, &back).await?;
+    Ok(Json(Opened { url }))
+}
+
+async fn delete_account(State(state): State<BillingState>, signed_in: SignedIn) -> Result<StatusCode, BillingError> {
+    leaving::delete_account(&state, signed_in.account_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+impl BillingState {
+    fn count_page(&self, account_id: Uuid) -> Result<(), BillingError> {
+        self.pages
+            .allow(account_id)
+            .then_some(())
+            .ok_or(BillingError::TooManyPages)
+    }
+}

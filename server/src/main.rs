@@ -3,6 +3,7 @@
 mod admin;
 mod alert;
 mod auth;
+mod billing;
 mod config;
 mod db;
 mod email;
@@ -20,6 +21,9 @@ use admin::access::Admins;
 use alert::Alerts;
 use auth::AuthState;
 use auth::limits::SignInLimits;
+use billing::signature::WebhookSecret;
+use billing::stripe::{SecretKey, Stripe};
+use billing::{BillingState, PAGES_PER_HOUR};
 use config::{Config, MailerConfig};
 use email::Mailer;
 use email::brevo::BrevoMailer;
@@ -82,6 +86,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Patience::default(),
         )?),
     };
+    let stripe_key = upstream_key("Stripe", config.stripe.api_key)
+        .map(|key| SecretKey::for_tests(key).ok_or("STRIPE_API_KEY: only a test key (sk_test_, rk_test_)"))
+        .transpose()?;
+    let billing = BillingState {
+        pool: pool.clone(),
+        stripe: Arc::new(Stripe::new(config.stripe.base_url, stripe_key)?),
+        webhook_secret: config.stripe_webhook_secret.as_deref().map(WebhookSecret::new),
+        history_key: config.history_key.clone(),
+        public_url: config.public_url.as_str().into(),
+        pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+    };
     let auth = AuthState {
         pool,
         mailer,
@@ -94,6 +109,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = http::router(
         auth,
         relay,
+        billing,
         feedback,
         admin,
         minimum_version,
@@ -127,7 +143,7 @@ fn mailer(config: MailerConfig) -> Result<Arc<dyn Mailer>, reqwest::Error> {
 /// A missing key does not stop the server: its routes answer `upstream_unavailable`.
 fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
     if key.is_none() {
-        tracing::warn!(provider, "no API key: its relay routes answer upstream_unavailable");
+        tracing::warn!(provider, "no API key: its routes answer upstream_unavailable");
     }
     key
 }

@@ -18,7 +18,7 @@ use crate::usage::used;
 pub struct Standing {
     access: Access,
     used: Used,
-    /// `None` for an account that may spend nothing.
+    /// `None` for who pays, and for who may spend nothing.
     shared: Option<(Budget, Spent)>,
 }
 
