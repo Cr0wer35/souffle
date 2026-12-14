@@ -32,7 +32,7 @@ final class Bench {
     }
 
     func start() async {
-        startUptime = ProcessInfo.processInfo.systemUptime
+        startUptime = RecordingClock.now
         recorder.start(platform: .meet)
         while recorder.status != .recording { await wait(0.01) }
     }
@@ -167,6 +167,9 @@ struct Scenario {
         Scenario(name: "no-pong-short") { b in
             FakeScribe.shared.answersPings = false
             await b.start(); await b.wait(6); await b.stop()
+        },
+        Scenario(name: "asleep", expected: .init(gaps: 600...604)) { b in
+            await b.start(); await b.wait(8); await FakeMac.shared.sleep(for: 600); await b.wait(10); await b.stop()
         },
         // Les AirPods retirés juste avant l'arrêt, ou pas encore prêts au début : ce qui n'a pas été capté est dit.
         Scenario(name: "capture-down-at-stop", expected: .init(gaps: 2.5...4)) { b in

@@ -251,7 +251,7 @@ final class MeetingRecorder {
                    systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
                     Task { @MainActor in Self.note(.soundCaptured) }
                 }
-                let arrivedAtMs = Int(((ProcessInfo.processInfo.systemUptime - startUptime) * 1000).rounded())
+                let arrivedAtMs = Int(((RecordingClock.now - startUptime) * 1000).rounded())
                 guard let restart = route.deliver(chunk.pcm, arrivedAtMs: arrivedAtMs) else { return }
                 Task { @MainActor in
                     self?.reopen(source, after: restart, of: meeting, in: span, with: transcriber)
@@ -364,7 +364,7 @@ final class MeetingRecorder {
         }
     }
 
-    private static var now: Double { ProcessInfo.processInfo.systemUptime }
+    private static var now: Double { RecordingClock.now }
 }
 
 /// Une réunion dont la création ou l'écriture finale est en cours.

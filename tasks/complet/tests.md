@@ -81,6 +81,7 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.5c | Wi-Fi off for 20 s while people talk, back on | « Transcription interrompue, reprise… », then it goes on; what is missing shows as a gap, nothing is twice | |
 | 5.5d | Right after 5.5c, in a terminal: `/usr/bin/log show --last 15m --info --predicate 'category == "meetings"' \| grep ping` | « answers pings ». If it says « answers no ping », a network gone silent without a cut is not seen; nothing else changes | |
 | 5.5e | Nobody speaks for 5 s, then « Arrêter » | « Fin de la réunion… » for about 5 s, then « Réunion enregistrée »; no gap at the end | |
+| 5.5f | Close the lid for 1 min during a recording, open it, speak | It goes on; the minute shows as a gap | |
 | 5.6 | **Decides the merge.** A video with speech playing, dictate hands-free for 10 s in Notes | The text is pasted; the words of the video **during** those 10 s are in the transcript, and Réglages › Réunions still says « autorisé ». If not: cutting the sound also cuts the others out of the recording, and it must stop during a meeting | |
 | 5.7 | Hang up, or « Arrêter » | « Réunion enregistrée », then « Compte rendu prêt » | |
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |

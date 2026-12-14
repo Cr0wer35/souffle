@@ -47,6 +47,14 @@ final class FakeMac: @unchecked Sendable {
         lock.withLock { unplugged = [] }
     }
 
+    /// Capot fermé : plus rien n'est capté, les connexions meurent, et l'horloge de la réunion a avancé au réveil.
+    func sleep(for seconds: Double) async {
+        async let network: Void = FakeScribe.shared.freeze(for: 1)
+        async let capture: Void = unplug([.microphone, .system], for: 1.5)
+        RecordingClock.slept.withLock { $0 += seconds }
+        _ = await (network, capture)
+    }
+
     /// Quelqu'un qui écoute : le son arrive, personne n'y parle.
     func silence(_ sources: Set<TranscriptSource>) { lock.withLock { silent = sources } }
 
@@ -58,7 +66,7 @@ final class FakeMac: @unchecked Sendable {
             let targets = lock.withLock {
                 listeners.values.filter { !unplugged.contains($0.source) }.map { target in
                     let said = silent.contains(target.source) ? 0 : word
-                    if said > 0 { heardChunks.append(Heard(word: said, source: target.source, uptime: now - Double(Self.chunkMs) / 1000)) }
+                    if said > 0 { heardChunks.append(Heard(word: said, source: target.source, uptime: RecordingClock.now - Double(Self.chunkMs) / 1000)) }
                     return (source: target.source, deliver: target.deliver, word: said)
                 }
             }
@@ -97,6 +105,11 @@ final class SystemAudioCapture: @unchecked Sendable {
     }
 
     func stop() { FakeMac.shared.leave(self) }
+}
+
+enum RecordingClock {
+    static let slept = OSAllocatedUnfairLock(initialState: 0.0)
+    static var now: Double { ProcessInfo.processInfo.systemUptime + slept.withLock { $0 } }
 }
 
 /// Rien n'est lu ni écrit dans les réglages de Souffle.

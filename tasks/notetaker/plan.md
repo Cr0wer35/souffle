@@ -105,6 +105,9 @@ ends on a gap of a few seconds, even in silence.
 A better proof exists, not used yet: with `keepalive_interval_ms`, ElevenLabs sends an empty partial text when it has
 processed the audio and found no speech (docs read 2026-12-13). It would replace both the pings and the 4 s. Try it once the
 first live meeting has shown how the real server behaves.
+The Mac does not fall asleep by itself while recording (it may during a pause). Lid closed, the time asleep is a gap: the
+recording clock runs during sleep (found on 2026-12-14, the Mac slept 70 minutes during a bench and nothing said so). Asleep
+past the 3 h limit, the meeting stops on waking, as on « Arrêter ».
 A capture that gives no sound opens no connection: ElevenLabs closes after 15 s without audio.
 Not verified, to look at in the first live meeting: that the 20 s resent after a cut are transcribed at 4 times real time or
 more (slower, a sentence said after a long silence just before the cut could be lost without a gap); that ElevenLabs answers pings (if two sessions in a row get no answer,
@@ -116,7 +119,7 @@ Souffle stops counting on them and works as before), and that a partial text alw
 
 `apps/macos/scripts/meeting-bench/` plays meetings where every half second is a numbered word, so a lost, doubled or
 misplaced word is seen. Two people under one voice, a gap over written words, a false gap and the tokens used are seen too.
-27 short scenarios, 86 stops and silent captures at moments that follow each other closely (`run.sh moments`) and 13 long ones (`run.sh long`,
+28 short scenarios, 86 stops and silent captures at moments that follow each other closely (`run.sh moments`) and 13 long ones (`run.sh long`,
 about 12 minutes). Found and fixed:
 
 | What happened | Before | Now |
