@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14, « le design que tu m'as fait me va très bien, je valide »)
 branch: feature/souffle-complet
 services: server, macos, admin
 track: full
@@ -21,7 +21,7 @@ Mock-ups: section 16 of « Souffle, le design ».
 - The back office lives at `admin.souffle.mathis-fumel.fr` (Mathis, 2026-12-14); it follows the domain the day it changes.
 - The back office is made with Astro, like the public site (Mathis, 2026-12-14).
 
-Proposed, accepted with the plan:
+Accepted with the plan (Mathis, 2026-12-14):
 - **Opening with the Mac is asked at the last step of the setup**, already on and in plain sight; pressing « Commencer »
   accepts it. Never in silence: the Mac App Store demands consent, and macOS tells the user anyway. Whoever has
   finished the setup finds it in Réglages › Avancé, off.
@@ -40,9 +40,9 @@ Proposed, accepted with the plan:
 - Feedback is kept 12 months, and goes with the account when it is deleted.
 
 ## Hypotheses
-- Registering the app itself as a login item needs no helper and no entitlement (Apple's pages mention neither) — to validate (phase 1, on the signed build)
-- After the user turns it off in System Settings, registering again asks for their approval there (not documented) — to validate (phase 1)
-- Counting a person's dictations from `usage_events` is right enough, people with their own keys being invisible to us — to validate (phase 4)
+- Registering the app itself as a login item needs no helper and no entitlement (Apple's pages mention neither) ; checked in phase 1, on the signed build — validated (Mathis, 2026-12-14)
+- After the user turns it off in System Settings, registering again asks for their approval there (not documented); checked in phase 1 — validated (Mathis, 2026-12-14)
+- Counting a person's dictations from `usage_events` is right enough, people with their own keys being invisible to us; checked in phase 4 — validated (Mathis, 2026-12-14)
 
 ## Phases
 
@@ -124,4 +124,4 @@ readable in « Retours ».
 Each phase can be taken back alone. The tables stay, unused; turning off opening with the Mac removes the login item.
 
 ## Open questions
-None: the proposals above are accepted or refused with the plan.
+None.
