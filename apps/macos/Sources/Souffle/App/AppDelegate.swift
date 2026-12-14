@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         window.onLiveCorrectionChanged = { [weak self] in self?.liveCorrectionSettingsChanged() }
         window.notetakerToggle { [weak self] in self?.setNotetaker(enabled: $0) }
+        window.recordingTabSize { [weak self] in self?.notetaker?.setTabSize($0) }
         return window
     }()
 

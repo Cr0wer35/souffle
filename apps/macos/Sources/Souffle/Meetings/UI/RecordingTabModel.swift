@@ -1,7 +1,7 @@
 import Observation
 import SouffleCore
 
-/// Ce que montre le bord droit de l'écran : la carte « Prendre des notes ? » au début d'un appel, la languette
+/// Ce que montre le bord de l'écran : la carte « Prendre des notes ? » au début d'un appel, la languette
 /// d'enregistrement pendant la réunion, puis la carte « Compte rendu prêt », au même endroit (tasks/notetaker/design.md,
 /// écran 1).
 @MainActor
@@ -25,6 +25,16 @@ final class RecordingTabModel {
         /// Les notes de la réunion enregistrée sont écrites ; `detail` : « 42 min · 3 actions ».
         case notesReady(detail: String)
 
+        var moment: RecordingTabForm.Moment {
+            switch self {
+            case .recording, .offer, .notesReady: .recording
+            case .reconnecting: .reconnecting
+            case .paused: .paused
+            case .saving, .saved: .ending
+            case .notSaved, .stopped: .trouble
+            }
+        }
+
         /// Une carte, pas la languette : elle reste quand aucun enregistrement ne tourne.
         var isCard: Bool {
             switch self {
@@ -37,9 +47,21 @@ final class RecordingTabModel {
     var phase: Phase = .recording
     /// Temps enregistré, pauses exclues.
     var recordedSeconds: Double = 0
-    /// Le pointeur est sur la languette : « Pause » et « Arrêter » apparaissent.
+    /// Le pointeur est sur la languette : elle s'ouvre, avec ses boutons.
     var isHovered = false
+    /// Les premières secondes de l'enregistrement, ou d'une coupure : elle est ouverte sans qu'on la survole.
+    var isAnnouncing = false
+    /// La petite fenêtre de l'appel est ouverte : elle remplace la languette.
+    var isWindowOpen = false
+    var size = Preferences.recordingTabSize
+    var edge = EdgePlacement.stored.edge
 
+    var form: RecordingTabForm {
+        .make(phase.moment, size: size, isHovered: isHovered, isAnnouncing: isAnnouncing, isWindowOpen: isWindowOpen)
+    }
+
+    /// Clic sur la languette, ou « Mes notes ».
+    var onOpenWindow: () -> Void = {}
     var onPause: () -> Void = {}
     var onResume: () -> Void = {}
     var onStop: () -> Void = {}

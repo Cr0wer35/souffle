@@ -70,11 +70,13 @@ final class HomeModel {
     /// écrans en image les pose sans rien écrire dans les préférences.
     var notetakerEnabled = Preferences.notetakerEnabled
     var meetingRetention = Preferences.meetingRetention
+    var recordingTabSize = Preferences.recordingTabSize
     /// Relu à chaque affichage des Réglages : les enregistrements le mettent à jour (aucune API ne le donne, T2).
     var systemAudioAccess = Preferences.systemAudioAccess
     /// Les réunions gardées, Notetaker allumé ou non (Confidentialité, durée de conservation).
     let storedMeetings: StoredMeetings
     @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
+    @ObservationIgnored var onRecordingTabSize: (RecordingTabSize) -> Void = { _ in }
     let keys: APIKeysForm
     let account: AccountModel
     /// Faux tant que Souffle n'a pas de serveur : rien ne parle de compte. Le rendu des écrans pose les deux cas.
@@ -180,6 +182,12 @@ final class HomeModel {
         notetakerEnabled = enabled
         Preferences.notetakerEnabled = enabled
         onNotetakerToggle(enabled)
+    }
+
+    func setRecordingTabSize(_ size: RecordingTabSize) {
+        recordingTabSize = size
+        Preferences.recordingTabSize = size
+        onRecordingTabSize(size)
     }
 
     /// Une durée plus courte qui supprimerait des réunions attend la confirmation (`storedMeetings.pendingRetention`).

@@ -17,6 +17,11 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "notetakerEnabled") }
     }
 
+    static var recordingTabSize: RecordingTabSize {
+        get { UserDefaults.standard.string(forKey: "recordingTabSize").flatMap(RecordingTabSize.init(rawValue:)) ?? .small }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "recordingTabSize") }
+    }
+
     /// Combien de temps garder les réunions ; jusqu'à ce que l'utilisateur les supprime par défaut.
     static var meetingRetention: RetentionPolicy {
         get {

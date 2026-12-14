@@ -1,13 +1,14 @@
 import SouffleCore
 import SwiftUI
 
-/// La carte du début d'un appel, sur le bord droit, là où viendra la languette (tasks/notetaker/design.md, écran 1,
+/// La carte du début d'un appel, sur le bord de l'écran, là où viendra la languette (tasks/notetaker/design.md, écran 1,
 /// état 1) : la mascotte et son carnet, « Prendre des notes ? », le service, « Enregistrer », « Pas cette fois », et
 /// un lien qui copie un message pour prévenir les participants. Rien ne démarre sans un clic ; elle se retire seule
 /// (`CallOfferPolicy`).
 struct CallOfferCard: View {
     let platform: CallPlatform
     let consentCopied: Bool
+    let edge: ScreenEdge
     let onRecord: () -> Void
     let onDecline: () -> Void
     let onCopyConsent: () -> Void
@@ -39,7 +40,7 @@ struct CallOfferCard: View {
             .buttonStyle(.plain)
             .help(Self.consentMessage)
         }
-        .edgeCard()
+        .edgeCard(edge)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(MeetingRecord.defaultTitle(platform: platform))\u{00A0}: prendre des notes\u{00A0}?")
     }

@@ -1,12 +1,12 @@
 import SouffleCore
 import SwiftUI
 
-/// La languette d'enregistrement, collée au bord droit (tasks/notetaker/design.md, écran 1, états 2 à 4) :
-/// mascotte qui écrit, point rouge et durée ; au survol « Pause » et « Arrêter » ; en pause, languette claire à
-/// bordure ambre, mascotte endormie (« mascot-sleepy »), « En pause · 12:04 », « Reprendre ».
+/// La languette d'enregistrement, collée au bord de l'écran (tasks/meeting-window/plan.md, planche « Languette ») :
+/// une pastille avec le point rouge et le temps ; ouverte, la mascotte qui écrit et les boutons. En pause, claire à
+/// bordure ambre. Les cartes d'un appel prennent la même place.
 struct RecordingTabView: View {
     @Bindable var model: RecordingTabModel
-    /// Glissement vertical le long du bord, en coordonnées d'écran (géré par le panneau).
+    /// Glissement, suivi en coordonnées d'écran par le panneau.
     var onDrag: (DragPhase) -> Void = { _ in }
 
     enum DragPhase {
@@ -16,41 +16,75 @@ struct RecordingTabView: View {
 
     static let width: CGFloat = 136
     private static let red = Color(hex: 0xFF3B30)
+    private static let light = Color(white: 0.96)
 
     var body: some View {
+        content
+            .padding(.vertical, EdgeCard.shadowMargin)
+            .padding(model.edge.innerSide, EdgeCard.shadowMargin)
+            .animation(.spring(duration: 0.25, bounce: 0.1), value: model.form)
+            .animation(.spring(duration: 0.25, bounce: 0.1), value: model.phase)
+            // Collée au bord même pendant que la fenêtre change de taille.
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.edge.alignment)
+    }
+
+    @ViewBuilder private var content: some View {
         switch model.phase {
         case .offer(let platform):
-            CallOfferCard(platform: platform, consentCopied: model.consentCopied, onRecord: model.onRecordOffer,
-                          onDecline: model.onDeclineOffer, onCopyConsent: model.onCopyConsent)
+            CallOfferCard(platform: platform, consentCopied: model.consentCopied, edge: model.edge,
+                          onRecord: model.onRecordOffer, onDecline: model.onDeclineOffer, onCopyConsent: model.onCopyConsent)
         case .notesReady(let detail):
-            NotesReadyCard(detail: detail, onOpen: model.onOpenNotes)
+            NotesReadyCard(detail: detail, edge: model.edge, onOpen: model.onOpenNotes)
         case .recording, .reconnecting, .paused, .saving, .saved, .notSaved, .stopped:
             tab
         }
     }
 
-    private var tab: some View {
+    @ViewBuilder private var tab: some View {
+        switch model.form {
+        case .none:
+            EmptyView()
+        case .pill:
+            pill.modifier(TabBehaviour(title: accessibilityTitle, onOpen: model.onOpenWindow, onDrag: onDrag))
+        case .open(let controls):
+            opened(controls: controls)
+                .modifier(TabBehaviour(title: accessibilityTitle, onOpen: opensWindow ? model.onOpenWindow : nil, onDrag: onDrag))
+        }
+    }
+
+    // MARK: - Pastille
+
+    private var pill: some View {
+        HStack(spacing: 6) {
+            if isPaused {
+                Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold))
+            } else {
+                Circle().fill(model.phase == .reconnecting ? MeetingColors.amber : Self.red).frame(width: 8, height: 8)
+            }
+            Text(clock).font(AppFont.font(13, .semibold)).monospacedDigit().lineLimit(1)
+        }
+        .foregroundStyle(isPaused ? MeetingColors.amberText : Self.light)
+        .padding(.horizontal, 9)
+        .frame(minWidth: 68)
+        .frame(height: 28)
+        .fixedSize()
+        .background(background(radius: 14))
+    }
+
+    // MARK: - Ouverte
+
+    private func opened(controls: Bool) -> some View {
         VStack(spacing: 8) {
             mascot.frame(width: 48, height: 48)
             status
-            if showsControls { controls }
+            if controls { buttons }
         }
-        .foregroundStyle(isPaused ? Theme.ink : Color(white: 0.96))
+        .foregroundStyle(isPaused ? Theme.ink : Self.light)
         .padding(.vertical, 12)
         .padding(.horizontal, 10)
         .frame(width: Self.width)
-        .background(background)
-        .contentShape(Rectangle())
-        .gesture(DragGesture(minimumDistance: 2)
-            .onChanged { _ in onDrag(.changed) }
-            .onEnded { _ in onDrag(.ended) })
-        .animation(.spring(duration: 0.3, bounce: 0.2), value: model.isHovered)
-        .animation(.spring(duration: 0.3, bounce: 0.2), value: model.phase)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(accessibilityTitle)
+        .background(background(radius: 18))
     }
-
-    // MARK: - Contenu
 
     @ViewBuilder private var mascot: some View {
         if isPaused {
@@ -69,7 +103,10 @@ struct RecordingTabView: View {
             }
         case .reconnecting:
             VStack(spacing: 2) {
-                Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
+                HStack(spacing: 6) {
+                    Circle().fill(MeetingColors.amber).frame(width: 8, height: 8)
+                    Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
+                }
                 Text("Transcription interrompue, reprise…").multilineTextAlignment(.center).font(AppFont.font(11))
                     .foregroundStyle(MeetingColors.amber)
             }
@@ -92,40 +129,37 @@ struct RecordingTabView: View {
         }
     }
 
-    @ViewBuilder private var controls: some View {
-        VStack(spacing: 6) {
+    @ViewBuilder private var buttons: some View {
+        VStack(spacing: 8) {
             if isPaused {
                 TabButton(title: "Reprendre", systemImage: "play.fill", style: .prominent, action: model.onResume)
-                if model.isHovered {
-                    TabButton(title: "Arrêter", systemImage: "stop.fill", style: .onLight, action: model.onStop)
-                }
+                TabButton(title: "Mes notes", style: .onLight, action: model.onOpenWindow)
+                TabButton(title: "Arrêter", systemImage: "stop.fill", style: .onLight, action: model.onStop)
             } else {
+                TabButton(title: "Mes notes", style: .prominent, action: model.onOpenWindow)
                 TabButton(title: "Pause", systemImage: "pause.fill", style: .onDark, action: model.onPause)
                 TabButton(title: "Arrêter", systemImage: "stop.fill", style: .onDark, action: model.onStop)
             }
         }
-        .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
-    /// Arrondie côté écran seulement : la languette sort du bord droit.
-    private var background: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 18)
+    private func background(radius: CGFloat) -> some View {
+        let shape = model.edge.shape(radius: radius)
         return shape
-            .fill(isPaused ? Theme.surface : Theme.ink)
+            .fill(isPaused ? Color.white : Theme.ink)
             .overlay(shape.strokeBorder(isPaused ? MeetingColors.amber : Color.clear, lineWidth: 2))
-            .shadow(color: .black.opacity(0.22), radius: 10, x: -2, y: 4)
+            .edgeShadow(model.edge)
     }
 
     // MARK: - États
 
     private var isPaused: Bool { model.phase == .paused }
 
-    /// Pause et Arrêter au survol ; en pause, Reprendre reste visible et Arrêter vient au survol.
-    private var showsControls: Bool {
-        switch model.phase {
-        case .recording, .reconnecting: model.isHovered
-        case .paused: true
-        case .offer, .notesReady, .saving, .saved, .notSaved, .stopped: false
+    /// Une réunion qui se ferme n'a plus de petite fenêtre.
+    private var opensWindow: Bool {
+        switch model.phase.moment {
+        case .recording, .reconnecting, .paused: true
+        case .ending, .trouble: false
         }
     }
 
@@ -138,7 +172,25 @@ struct RecordingTabView: View {
     }
 }
 
-/// La mascotte du bord droit. Tant que son animation n'est pas livrée, la mascotte au repos, immobile.
+/// Un clic ouvre la petite fenêtre ; au-delà de 4 points, c'est un glissement.
+private struct TabBehaviour: ViewModifier {
+    let title: String
+    let onOpen: (() -> Void)?
+    let onDrag: (RecordingTabView.DragPhase) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(Rectangle())
+            .onTapGesture { onOpen?() }
+            .gesture(DragGesture(minimumDistance: 4)
+                .onChanged { _ in onDrag(.changed) }
+                .onEnded { _ in onDrag(.ended) })
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(title)
+    }
+}
+
+/// La mascotte du bord de l'écran. Tant que son animation n'est pas livrée, la mascotte au repos, immobile.
 struct MascotAnimation: View {
     let animation: SouffleAnimation
     let grayed: Bool
@@ -156,7 +208,7 @@ struct MascotAnimation: View {
     }
 }
 
-/// Bouton du bord droit, en capsule, sur fond sombre ou clair.
+/// Bouton du bord de l'écran, en capsule, sur fond sombre ou clair.
 struct TabButton: View {
     enum Style {
         /// Citron : l'action attendue (Reprendre).
@@ -166,14 +218,16 @@ struct TabButton: View {
     }
 
     let title: String
-    let systemImage: String
+    var systemImage: String?
     let style: Style
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            Label(title, systemImage: systemImage)
-                .labelStyle(.titleAndIcon)
+            HStack(spacing: 6) {
+                if let systemImage { Image(systemName: systemImage) }
+                Text(title)
+            }
                 .font(AppFont.font(12, .semibold))
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 6)

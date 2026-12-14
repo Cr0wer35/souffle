@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 
 @MainActor
 final class HomeWindowController {
@@ -39,6 +40,11 @@ final class HomeWindowController {
     /// Ce que fait l'interrupteur du Notetaker, dans les Réglages.
     func notetakerToggle(_ toggle: @escaping (Bool) -> Void) {
         model.onNotetakerToggle = toggle
+    }
+
+    /// La taille de la languette, choisie dans les Réglages : elle change tout de suite, même pendant un enregistrement.
+    func recordingTabSize(_ apply: @escaping (RecordingTabSize) -> Void) {
+        model.onRecordingTabSize = apply
     }
 
     /// Le compte rendu d'une réunion, dans l'onglet Réunions.

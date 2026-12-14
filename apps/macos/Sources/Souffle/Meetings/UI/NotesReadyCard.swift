@@ -5,6 +5,7 @@ import SwiftUI
 struct NotesReadyCard: View {
     /// « 42 min · 3 actions ».
     let detail: String
+    let edge: ScreenEdge
     let onOpen: () -> Void
 
     var body: some View {
@@ -16,7 +17,7 @@ struct NotesReadyCard: View {
             }
             TabButton(title: "Ouvrir", systemImage: "doc.text", style: .prominent, action: onOpen)
         }
-        .edgeCard()
+        .edgeCard(edge)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Compte rendu prêt, \(detail)")
     }

@@ -3,23 +3,32 @@ import Observation
 import SouffleCore
 import SwiftUI
 
-/// Le bord droit du Notetaker : la carte « Prendre des notes ? » au début d'un appel, la languette d'enregistrement,
-/// puis la carte « Compte rendu prêt », au même endroit, centré par défaut et déplaçable le long du bord.
+/// Le bord de l'écran du Notetaker : la carte « Prendre des notes ? » au début d'un appel, la languette d'enregistrement,
+/// puis la carte « Compte rendu prêt », au même endroit : le milieu du bord droit, ou la place où on l'a glissée.
 /// Panneau non activant : il ne prend jamais le focus, mais se clique (contrairement à la pastille de dictée, T3).
 /// Visible sur tous les bureaux et par-dessus une app en plein écran.
 @MainActor
 final class RecordingPanel {
-    /// Position verticale mémorisée, en fraction de la hauteur utile de l'écran (0 en bas, 1 en haut).
-    private static let positionKey = "recordingTabPosition"
+    /// Le temps de voir que l'enregistrement a commencé, puis de lire qu'une transcription est coupée.
+    private static let startVisibleFor: Duration = .seconds(5)
+    private static let outageVisibleFor: Duration = .seconds(6)
+    /// Une languette qui se replie garde sa fenêtre le temps de l'animation : sinon elle serait coupée net.
+    private static let foldingTime: Duration = .milliseconds(250)
     /// La carte « Compte rendu prêt » se retire seule, comme celle d'un appel.
     private static let notesReadyVisibleFor: Duration = .seconds(10)
 
     let model = RecordingTabModel()
     private let panel: NSPanel
     private let hosting: FirstClickHostingView<RecordingTabView>
+    private let container: HoverTrackingView
     private var screen: NSScreen?
-    private var dragStart: (mouseY: CGFloat, originY: CGFloat)?
+    private var placement = EdgePlacement.stored
+    private var dragStart: (mouse: NSPoint, origin: NSPoint)?
     private var cardTimeout: Task<Void, Never>?
+    private var announcement: Task<Void, Never>?
+    private var folding: Task<Void, Never>?
+    /// Un enregistrement ou une carte : il y a quelque chose à montrer (`RecordingTabForm` dit si on le montre).
+    private var isActive = false
 
     init() {
         panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -35,12 +44,16 @@ final class RecordingPanel {
         hosting = FirstClickHostingView(rootView: RecordingTabView(model: model))
         // La taille du contenu est lue ici, à chaque changement d'état (`contentSize`) : la fenêtre suit la languette.
         hosting.sizingOptions = [.intrinsicContentSize]
-        let container = HoverTrackingView { [model] inside in model.isHovered = inside }
+        container = HoverTrackingView { [model] inside in model.isHovered = inside }
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
         panel.contentView = container
 
         hosting.rootView = RecordingTabView(model: model) { [weak self] phase in self?.drag(phase) }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                               queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.screensChanged() }
+        }
         followModel()
     }
 
@@ -125,56 +138,93 @@ final class RecordingPanel {
 
     private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double) {
         model.recordedSeconds = recordedSeconds
+        let phase: RecordingTabModel.Phase
         switch status {
-        case .idle:
-            // Une carte montrée reste jusqu'à une réponse ou son retrait.
-            if model.phase.isCard { return }
-            hide()
+        // Une carte montrée reste jusqu'à une réponse ou son retrait.
+        case .idle, .finished(.deleted):
+            if !model.phase.isCard { hide() }
             return
-        case .recording: model.phase = .recording
-        case .reconnecting: model.phase = .reconnecting
-        case .paused: model.phase = .paused
-        case .saving: model.phase = .saving
-        case .finished(.saved): model.phase = .saved
-        case .finished(.notSaved): model.phase = .notSaved
-        case .finished(.deleted):
-            if model.phase.isCard { return }
-            hide()
-            return
-        case .finished(.stopped(let reason)): model.phase = .stopped(reason: reason)
+        case .recording: phase = .recording
+        case .reconnecting: phase = .reconnecting
+        case .paused: phase = .paused
+        case .saving: phase = .saving
+        case .finished(.saved): phase = .saved
+        case .finished(.notSaved): phase = .notSaved
+        case .finished(.stopped(let reason)): phase = .stopped(reason: reason)
         }
-        if !panel.isVisible { show() }
+        let begins = !isActive || model.phase.isCard
+        guard begins || phase != model.phase else { return }
+        model.phase = phase
+        switch phase {
+        case .recording where begins: announce(for: Self.startVisibleFor)
+        case .reconnecting: announce(for: Self.outageVisibleFor)
+        default: endAnnouncement()
+        }
+        if begins { show() }
     }
 
-    func show() {
+    private func announce(for duration: Duration) {
+        announcement?.cancel()
+        model.isAnnouncing = true
+        announcement = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            if !Task.isCancelled { self?.model.isAnnouncing = false }
+        }
+    }
+
+    private func endAnnouncement() {
+        announcement?.cancel()
+        model.isAnnouncing = false
+    }
+
+    private func show() {
         let mouse = NSEvent.mouseLocation
         screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? NSScreen.main
-        layout()
-        panel.orderFrontRegardless()
+        isActive = true
+        update()
     }
 
     func hide() {
-        panel.orderOut(nil)
-        model.isHovered = false
+        isActive = false
+        endAnnouncement()
+        update()
     }
 
     // MARK: - Taille et position
 
-    /// Le survol et l'état changent la hauteur de la languette : la fenêtre est remise à sa taille, au même endroit.
+    /// L'état et le survol changent la taille de la languette, ou la retirent.
     private func followModel() {
         withObservationTracking {
-            _ = model.phase
-            _ = model.isHovered
+            _ = (model.phase, model.form, model.edge)
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.layout()
+                self?.update()
                 self?.followModel()
             }
         }
     }
 
-    /// La taille de ce que le panneau montre. Sans mise en page d'abord, c'est encore celle de l'état d'avant ; sans
-    /// `sizingOptions`, zéro : la carte et la languette étaient ouvertes mais invisibles (2026-12-14).
+    private func update() {
+        folding?.cancel()
+        guard isActive, model.phase.isCard || model.form != .none else {
+            panel.orderOut(nil)
+            model.isHovered = false
+            return
+        }
+        guard panel.isVisible else {
+            layout()
+            panel.orderFrontRegardless()
+            return
+        }
+        guard contentSize.width < panel.frame.width || contentSize.height < panel.frame.height else { return layout() }
+        folding = Task { [weak self] in
+            try? await Task.sleep(for: Self.foldingTime)
+            if !Task.isCancelled { self?.layout() }
+        }
+    }
+
+    /// La taille de ce que le panneau montre, ombre comprise. Sans mise en page d'abord, c'est encore celle de l'état
+    /// d'avant ; sans `sizingOptions`, zéro : la carte et la languette étaient ouvertes mais invisibles (2026-12-14).
     var contentSize: CGSize {
         hosting.needsLayout = true
         hosting.layoutSubtreeIfNeeded()
@@ -185,30 +235,33 @@ final class RecordingPanel {
         guard let visible = screen?.visibleFrame else { return }
         let size = contentSize
         if size.width < 1 || size.height < 1 { Log.ui.error("Recording tab has no size: nothing shows") }
-        let fraction = UserDefaults.standard.object(forKey: Self.positionKey) as? Double ?? 0.5
-        let centreY = visible.minY + visible.height * fraction
-        let origin = NSPoint(x: visible.maxX - size.width, y: clampedOriginY(centreY - size.height / 2, height: size.height))
-        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        container.edge = placement.edge
+        panel.setFrame(placement.frame(size: size, inset: EdgeCard.shadowMargin, in: visible), display: true)
     }
 
-    private func clampedOriginY(_ y: CGFloat, height: CGFloat) -> CGFloat {
-        guard let visible = screen?.visibleFrame else { return y }
-        return min(max(y, visible.minY), visible.maxY - height)
+    private func screensChanged() {
+        if let screen, !NSScreen.screens.contains(screen) { self.screen = NSScreen.main }
+        layout()
     }
 
-    /// Glissement vertical seulement, suivi en coordonnées d'écran : la fenêtre bouge sous le pointeur.
+    /// Le glissement est suivi en coordonnées d'écran : la fenêtre bouge sous le pointeur. Lâchée, la languette rejoint
+    /// le bord le plus proche, sur l'écran où elle se trouve.
     private func drag(_ phase: RecordingTabView.DragPhase) {
-        let mouseY = NSEvent.mouseLocation.y
+        let mouse = NSEvent.mouseLocation
         switch phase {
         case .changed:
-            let start = dragStart ?? (mouseY, panel.frame.origin.y)
+            folding?.cancel()
+            let start = dragStart ?? (mouse, panel.frame.origin)
             dragStart = start
-            let y = clampedOriginY(start.originY + mouseY - start.mouseY, height: panel.frame.height)
-            panel.setFrameOrigin(NSPoint(x: panel.frame.origin.x, y: y))
+            panel.setFrameOrigin(NSPoint(x: start.origin.x + mouse.x - start.mouse.x, y: start.origin.y + mouse.y - start.mouse.y))
         case .ended:
             dragStart = nil
-            guard let visible = screen?.visibleFrame, visible.height > 0 else { return }
-            UserDefaults.standard.set(Double((panel.frame.midY - visible.minY) / visible.height), forKey: Self.positionKey)
+            screen = NSScreen.screens.first { $0.frame.contains(mouse) } ?? screen
+            guard let visible = screen?.visibleFrame else { return }
+            placement = .nearest(to: panel.frame, in: visible)
+            placement.store()
+            model.edge = placement.edge
+            layout()
         }
     }
 }
@@ -219,8 +272,18 @@ private final class FirstClickHostingView<Content: View>: NSHostingView<Content>
 }
 
 /// Suit l'entrée et la sortie du pointeur même quand Souffle n'est pas actif (app d'accessoire, panneau jamais clé).
+/// Seul ce qui est dessiné compte : ni l'ombre, ni la marge qui lui laisse la place.
 private final class HoverTrackingView: NSView {
     private let onHover: (Bool) -> Void
+    var edge: ScreenEdge = .right {
+        didSet { if edge != oldValue { updateTrackingAreas() } }
+    }
+
+    private var drawnRect: NSRect {
+        let margin = EdgeCard.shadowMargin
+        return NSRect(x: edge == .right ? margin : 0, y: margin, width: max(0, bounds.width - margin),
+                      height: max(0, bounds.height - 2 * margin))
+    }
 
     init(onHover: @escaping (Bool) -> Void) {
         self.onHover = onHover
@@ -233,7 +296,7 @@ private final class HoverTrackingView: NSView {
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+        addTrackingArea(NSTrackingArea(rect: drawnRect, options: [.mouseEnteredAndExited, .activeAlways],
                                        owner: self, userInfo: nil))
     }
 

@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Réglages › Réunions : l'interrupteur du Notetaker, la permission « son du Mac » et la durée de
+/// Réglages › Réunions : l'interrupteur du Notetaker, la taille de la languette, la permission « son du Mac » et la durée de
 /// conservation. Allumer ne démarre rien : macOS demande le son du Mac au premier enregistrement (T2, T5).
 struct MeetingsSettings: View {
     @Bindable var model: HomeModel
@@ -13,6 +13,11 @@ struct MeetingsSettings: View {
                               isOn: Binding(get: { model.notetakerEnabled }, set: { model.setNotetaker($0) }))
                     .disabled(isRecording)
                 if model.notetakerEnabled {
+                    SettingDivider()
+                    SettingRow(title: "Languette pendant l’enregistrement",
+                               detail: "Glissez-la sur le bord gauche ou droit. Masquée, il reste le point rouge de la barre des menus.") {
+                        TabSizeChoice(selection: model.recordingTabSize) { model.setRecordingTabSize($0) }
+                    }
                     SettingDivider()
                     SettingRow(title: "Garder les réunions",
                                detail: "Transcription et notes, sur ce Mac. Aucun enregistrement audio n’est gardé.") {

@@ -22,11 +22,13 @@ https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM (`Languette`, `Reunion-Fenetre
 - No share link: it would mean keeping the comptes rendus on our server.
 
 Accepted, to confirm (Claude's choices, where the design says nothing):
-- The notes are one text per meeting, in a `user_notes` column (migration v5). While recording they go through the
-  meeting's ordered write queue (`ActiveMeeting.write`) every 5 s and at the stop, **before** the final write: the
-  compte rendu is asked after it, so the last line typed is always in it. A crash loses at most 5 s of notes.
+- The notes are one text per meeting, in a `user_notes` column (migration v5). They belong to their meeting
+  (`CallNotes`, held by `ActiveMeeting`), never to « the current one »: a meeting that starts while another closes cannot
+  receive its text. They are written every 5 s, at the stop, and again before the final write if an earlier write
+  failed: the compte rendu is asked after it, so the last line typed is always in it. A crash loses at most 5 s.
 - One editor at a time: during the recording the notes are written in the small window only; the page's « Mes notes » tab
-  opens it. After the meeting they are edited on the page.
+  opens it. After the meeting they are edited on the page: a draft kept per meeting, saved as he types, and flushed when
+  he leaves the page, asks for the compte rendu again, switches the Notetaker off or quits. Read-only while it closes.
 - A line of the compte rendu that comes from a note carries the words it took from it (`from_note`, a piece of `text`):
   those are in bold, with the pencil. Format 3 of `notes_json`; 1 and 2 still read. Without user notes, the parser drops
   any `from_note`: nothing is said to come from notes that do not exist.
@@ -48,13 +50,13 @@ Structure: `SouffleCore/Notetaker/RecordingTabForm.swift` (which shape to show: 
 (side, height, snapping, memory); `RecordingPanel` keeps the window only; `Home/Settings/TabSizeChoice.swift`
 Interfaces: `RecordingTabForm.make(phase:size:isHovered:isAnnouncing:) -> .none | .pill | .open(controls:)`;
 `Preferences.recordingTabSize: RecordingTabSize` (`small` default, `large`, `hidden`)
-- [ ] Large for 5 s at the start, then a 68 × 28 pill (red dot, time); opens in place on hover with « Mes notes », « Pause », « Arrêter »
-- [ ] Paused: light pill, amber border. Transcription lost: opens by itself for 6 s, then an amber dot
-- [ ] Hidden: nothing on the call, except a lost transcription, a failed or stopped recording, and the cards
-- [ ] Drag to the left or right edge at any height, remembered; the two cards follow the same side
-- [ ] The shadow is no longer cut; the pointer counts only on what is drawn
-- [ ] Réglages › Réunions: « Petite / Grande / Masquée » with their small pictures
-- [ ] Menu while recording: « Enregistrement · 12:04 », « Mes notes », « Mettre en pause », « Arrêter l’enregistrement »
+- [x] Large for 5 s at the start, then a 68 × 28 pill (red dot, time); opens in place on hover with « Mes notes », « Pause », « Arrêter »
+- [x] Paused: light pill, amber border. Transcription lost: opens by itself for 6 s, then an amber dot
+- [x] Hidden: nothing on the call, except a lost transcription, a failed or stopped recording, and the cards
+- [x] Drag to the left or right edge at any height, remembered; the two cards follow the same side
+- [x] The shadow is no longer cut; the pointer counts only on what is drawn
+- [x] Réglages › Réunions: « Petite / Grande / Masquée » with their small pictures
+- [x] Menu while recording: « Enregistrement · 12:04 », « Mes notes », « Mettre en pause », « Arrêter l’enregistrement »
 Verification: `RecordingTabForm` table test (a problem is shown at every size); `--render-screens` measures the real panel
 in every state on both sides and the images match the board.
 
@@ -63,11 +65,19 @@ Services: macos
 Sensitive: yes (migration)
 Structure: `Meetings/Window/` (`CallWindow` the panel, `CallWindowView`, `CallWindowModel`, `LiveTranscriptView`);
 `DesignSystem/{NotesEditor,TextSwitcher,KeyPanel}.swift` (`KeyPanel` moves out of `PaletteController`)
-Interfaces: `MeetingRecord.userNotes: String`; `MeetingStore.saveUserNotes(_:for:)`; `MeetingRecorder.userNotes` (read and
-write), `.liveTranscript`, `.partials`; migration v5: `ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''`
+Interfaces: `MeetingRecord.userNotes: String`; `MeetingStore.saveUserNotes(_:for:)` (an UPDATE: `notFound` on a
+deleted meeting, never a creation; no write when nothing changed); `save` keeps the stored notes, in both stores, as it
+keeps the voices' names; `MeetingTextKind.userNotes` (`user_notes`) in `reindexTexts` and `MeetingSearch.texts`;
+`MeetingRecorder.call: LiveCall?` (id, `notes: CallNotes`, `turns: [SpeakerTurn]` recomputed on a commit only, the words
+being said); migration v5: `ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT ''`
 - [ ] Test first: a v4 file keeps its rows and gains empty notes; `save` and `finishRecording` never erase them; deleting
       a meeting erases them, from the index too; the search finds them in both stores
-- [ ] Test first: notes typed just before the stop are stored before the compte rendu is asked (meeting bench scenario)
+- [ ] Test first: notes typed just before the stop are stored before the compte rendu is asked, also when a write fails
+      and when another meeting starts meanwhile (meeting bench scenario, which reads the record where the notes are asked)
+- [ ] Test first: the words being said (`LivePartials`, core): cleared by the commit that writes them, a loss, a pause and
+      the end; after a reconnection, hidden until the first new commit (the sound sent again would repeat what is written)
+- [ ] `scripts/backup-database.sh`: a copy of `souffle.db` by SQLite itself (the file alone misses the last writes),
+      to run once before the first launch
 - [ ] The window: time, pause, stop, fold; « Mes notes » and « En direct »; Esc folds; the keyboard goes back to the call
 - [ ] « En direct »: committed text from memory, the words being said in grey; follows the end unless scrolled up
 - [ ] The page « Mes notes » tab (phase 3 places it) and the privacy text say where the notes go
@@ -79,8 +89,9 @@ Sensitive: no
 Structure: `Home/Meetings/` (`MeetingDetailView` the page, `MeetingHeader`, `MeetingNotesColumn`, `MeetingUserNotes`);
 `SouffleCore/Typography.swift` gains the apostrophe
 Interfaces: `NotePoint.fromNote`, `ActionItem.fromNote`; `MeetingNotesPrompt.make(…, userNotes:)`;
-`MeetingNotesParser.parse(_:hasUserNotes:)`
-- [ ] Test first: formats 1, 2 and 3 read; `from_note` dropped without notes or when it is not in the line; « d'une » becomes « d’une »
+`MeetingNotesParser.parse(_:userNotes:)`
+- [ ] Test first: formats 1, 2 and 3 read; `from_note` dropped without notes or when it is not in the line; « d'une » becomes « d’une »,
+      and the search and the ticked actions no longer tell the two apart (`MeetingSearch.normalized`)
 - [ ] Claude gets the notes as content, never as instructions
 - [ ] Header on one line of text; « Copier » as an icon; « … » with Renommer, Régénérer, Supprimer
 - [ ] Tabs Compte rendu / Mes notes / Transcription; from 860 points the transcript stays beside, as today
@@ -114,8 +125,13 @@ Verification: prompt suite; the comparison below; images; live list.
 A window opening by itself; a tab placed anywhere on the screen; notes with their own time; stored conversations.
 
 ## Rollback
-Revert the commits. The `user_notes` column stays in the file and is harmless, but an older build refuses a v5 file
-(`newerSchema`): copy `souffle.db` before the first launch of this version.
+Revert everything but `version5` and `MeetingTextKind.userNotes`: the column is then harmless. An older build refuses a
+v5 file (`newerSchema`), meetings and history both: going back to one means the copy made by
+`scripts/backup-database.sh`, without what was recorded since.
+
+## Architecture review (2026-12-14, s:architect)
+Ten findings, three high: whose notes they are when two meetings overlap, a failed write of the last notes, and a copy of
+the file that is not the whole base. All taken in above.
 
 ## Open questions
 None.

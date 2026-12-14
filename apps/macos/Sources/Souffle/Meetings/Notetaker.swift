@@ -1,9 +1,8 @@
 import AppKit
 import SouffleCore
 
-/// Le Notetaker allumé : l'onglet Réunions et l'écriture des notes, l'enregistreur, le bord droit (carte d'appel,
-/// languette), la détection des appels et l'entrée du menu. Créé quand le drapeau
-/// s'allume ; `shutDown()` arrête tout quand il s'éteint, et les réunions enregistrées restent.
+/// Le Notetaker allumé : l'onglet Réunions et l'écriture des notes, l'enregistreur, le bord de l'écran (carte d'appel,
+/// languette), la détection des appels et les lignes du menu. Créé quand le drapeau s'allume ; `shutDown()` arrête tout quand il s'éteint, et les réunions enregistrées restent.
 ///
 /// Rien ne capte ni ne demande de permission avant le premier enregistrement.
 @MainActor
@@ -16,8 +15,7 @@ final class Notetaker {
     private let openSettings: () -> Void
     private let openMeeting: (UUID) -> Void
     private weak var statusButton: NSStatusBarButton?
-    private weak var menu: NSMenu?
-    private var menuItem: NSMenuItem?
+    private let menu: RecordingMenu
     private var running = true
 
     /// `openStore` : toujours après `HistoryStore`, qui crée et migre `souffle.db` au lancement.
@@ -29,7 +27,6 @@ final class Notetaker {
         self.openSettings = openSettings
         self.openMeeting = openMeeting
         statusButton = statusItem?.button
-        menu = statusItem?.menu
 
         let writer = MeetingNotesWriter(openStore: openStore, access: { Credentials.access },
                                         languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
@@ -41,6 +38,7 @@ final class Notetaker {
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
+        menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
         requestNotes = { [weak self] id in
             let awake = StayAwake("Writing meeting notes")
             Task {
@@ -51,9 +49,11 @@ final class Notetaker {
 
         meetings.startRecording = { [weak self] in self?.startRecording(platform: nil) }
         meetings.stopRecording = { [recorder] in recorder.stop() }
+        menu.onStart = { [weak self] in self?.startRecording(platform: nil) }
+        menu.onOpenWindow = { [weak self] in self?.openCallWindow() }
+        panel.model.onOpenWindow = { [weak self] in self?.openCallWindow() }
         panel.follow(recorder)
         watchCalls()
-        addMenuItem()
         followRecorder()
     }
 
@@ -63,8 +63,7 @@ final class Notetaker {
         running = false
         watcher.stop()
         panel.hide()
-        if let menuItem { menu?.removeItem(menuItem) }
-        menuItem = nil
+        menu.remove()
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
@@ -75,17 +74,18 @@ final class Notetaker {
 
     /// Relu à chaque ouverture du menu.
     func refreshMenu() {
-        menuItem?.title = Self.recordTitle(recording: recorder.isRecording)
+        menu.refresh()
+    }
+
+    /// Réglages › Réunions.
+    func setTabSize(_ size: RecordingTabSize) {
+        panel.model.size = size
     }
 
     // MARK: - Enregistrement
 
-    @objc private func toggleRecording() {
-        if recorder.isRecording {
-            recorder.stop()
-        } else {
-            startRecording(platform: nil)
-        }
+    private func openCallWindow() {
+        if let id = recorder.capturedID { openMeeting(id) }
     }
 
     private func startRecording(platform: CallPlatform?) {
@@ -99,7 +99,7 @@ final class Notetaker {
     }
 
     /// Les notes d'une réunion qui vient d'être enregistrée ; écrites, la carte « Compte rendu prêt » les annonce sur
-    /// le bord droit, sauf si un nouvel enregistrement a commencé. Un échec se lit dans l'onglet Réunions.
+    /// le bord de l'écran, sauf si un nouvel enregistrement a commencé. Un échec se lit dans l'onglet Réunions.
     private func writeNotes(afterRecording id: UUID) async {
         await meetings.writeNotes(for: id)
         guard running, !recorder.isRecording, let record = try? await openStore().load(id),
@@ -124,16 +124,7 @@ final class Notetaker {
         }
     }
 
-    // MARK: - Menu et barre des menus
-
-    private func addMenuItem() {
-        guard let menu else { return }
-        let item = NSMenuItem(title: Self.recordTitle(recording: false), action: #selector(toggleRecording), keyEquivalent: "")
-        item.target = self
-        // Juste sous « Ouvrir Souffle ».
-        menu.insertItem(item, at: 1)
-        menuItem = item
-    }
+    // MARK: - Barre des menus
 
     /// Point rouge dans la barre des menus pendant que le son est capté ; l'onglet Réunions sait qu'on enregistre.
     private func followRecorder() {
@@ -150,9 +141,5 @@ final class Notetaker {
         } onChange: { [weak self] in
             Task { @MainActor in self?.followRecorder() }
         }
-    }
-
-    private static func recordTitle(recording: Bool) -> String {
-        recording ? "Arrêter l’enregistrement" : "Enregistrer une réunion"
     }
 }
