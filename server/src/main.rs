@@ -21,8 +21,7 @@ use admin::access::Admins;
 use alert::Alerts;
 use auth::AuthState;
 use auth::limits::SignInLimits;
-use billing::signature::WebhookSecret;
-use billing::stripe::{SecretKey, Stripe};
+use billing::stripe::Stripe;
 use billing::{BillingState, PAGES_PER_HOUR};
 use config::{Config, MailerConfig};
 use email::Mailer;
@@ -68,7 +67,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool: pool.clone(),
         alerts: alerts.clone(),
     };
-    tokio::spawn(forget_daily(pool.clone()));
     let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),
@@ -86,17 +84,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Patience::default(),
         )?),
     };
-    let stripe_key = upstream_key("Stripe", config.stripe.api_key)
-        .map(|key| SecretKey::for_tests(key).ok_or("STRIPE_API_KEY: only a test key (sk_test_, rk_test_)"))
-        .transpose()?;
+    let stripe_key = upstream_key("Stripe", config.stripe.api_key);
+    let (stripe_key, webhook_secret) = billing::secrets(stripe_key, config.stripe_webhook_secret)?.unzip();
     let billing = BillingState {
         pool: pool.clone(),
         stripe: Arc::new(Stripe::new(config.stripe.base_url, stripe_key)?),
-        webhook_secret: config.stripe_webhook_secret.as_deref().map(WebhookSecret::new),
+        webhook_secret,
         history_key: config.history_key.clone(),
         public_url: config.public_url.as_str().into(),
         pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+        turns: Default::default(),
     };
+    tokio::spawn(every_day(pool.clone(), billing.clone()));
     let auth = AuthState {
         pool,
         mailer,
@@ -148,8 +147,9 @@ fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
     key
 }
 
-/// What must not be kept: once at start, then every 24 hours. A failure is logged and retried the next day.
-async fn forget_daily(pool: sqlx::PgPool) {
+/// What must not be kept, and what Stripe says of everybody: once at start, then every 24 hours. A failure is logged and
+/// retried the next day.
+async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
     let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
     loop {
         every_day.tick().await;
@@ -173,6 +173,7 @@ async fn forget_daily(pool: sqlx::PgPool) {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),
             Err(error) => tracing::error!(error = %error, "old feedback not deleted"),
         }
+        billing::sync::everybody(&billing).await;
     }
 }
 

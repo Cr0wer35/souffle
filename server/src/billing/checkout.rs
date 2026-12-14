@@ -7,6 +7,7 @@ use super::BillingState;
 use super::customer;
 use super::error::{BillingError, StripeFailure};
 use super::offer::Offer;
+use super::paid::State;
 use super::stripe::Return;
 use super::sync;
 use crate::auth::account;
@@ -14,17 +15,25 @@ use crate::auth::error::AuthError;
 use crate::usage::access::Access;
 
 pub async fn open(state: &BillingState, account_id: Uuid, offer: Offer) -> Result<String, BillingError> {
+    let _turn = state.turns.of(account_id).await;
     let stripe_id = customer_of(state, account_id).await?;
-    // Relu chez Stripe : un paiement tout juste passé n'est peut-être pas encore annoncé.
+    // Une page oubliée dans un onglet pourrait encore être payée : fermée d'abord, puis relu chez Stripe, car un paiement
+    // tout juste passé n'est peut-être pas encore annoncé.
+    state.close_pages(&stripe_id).await?;
     let has = sync::customer(state, &stripe_id).await?.unwrap_or_default();
-    if has.lifetime || (has.subscription.is_some() && offer != Offer::Lifetime) {
-        return Err(BillingError::AlreadyPaid);
+    match has.subscription {
+        _ if has.lifetime => return Err(BillingError::AlreadyPaid),
+        Some(running) if offer != Offer::Lifetime => {
+            return Err(match running.state {
+                State::CardRefused => BillingError::CardRefused,
+                State::Active | State::Ending => BillingError::AlreadyPaid,
+            });
+        }
+        _ => {}
     }
     if offer == Offer::Lifetime && customer::lifetime_places_left(&state.pool).await? == 0 {
         return Err(BillingError::OfferClosed);
     }
-    // Une page oubliée dans un onglet pourrait encore être payée : une seule reste ouverte.
-    state.close_pages(&stripe_id).await?;
     let back = Return {
         success_url: &format!("{}/billing/done", state.public_url),
         cancel_url: &format!("{}/billing/cancelled", state.public_url),
@@ -41,23 +50,21 @@ impl BillingState {
     }
 }
 
-/// Its customer at Stripe, opened at the first visit. The account stays locked meanwhile: two clicks make one customer.
+/// Its customer at Stripe, opened at the first visit. Nothing of the database is held while Stripe answers: its slowness
+/// must never reach who dictates.
 async fn customer_of(state: &BillingState, account_id: Uuid) -> Result<String, BillingError> {
-    let mut tx = state.pool.begin().await?;
-    let account = account::find_for_update(&mut tx, account_id)
+    let account = account::find(&state.pool, account_id)
         .await?
         .ok_or(AuthError::SignedOut)?;
     if account.access(OffsetDateTime::now_utc()) == Access::Blocked {
         return Err(BillingError::Blocked);
     }
-    if let Some(stripe_id) = customer::find(&mut *tx, account_id).await? {
+    if let Some(stripe_id) = customer::find(&state.pool, account_id).await? {
         return Ok(stripe_id);
     }
     let stripe_id = state
         .stripe
         .open_customer(&account.email, &account_id.to_string())
         .await?;
-    customer::add(&mut tx, account_id, &stripe_id).await?;
-    tx.commit().await?;
-    Ok(stripe_id)
+    Ok(customer::add(&state.pool, account_id, &stripe_id).await?)
 }

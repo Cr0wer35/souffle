@@ -102,7 +102,7 @@ async fn the_hundred_and_first_payment_is_given_back(pool: PgPool) {
     checkout(&api, &two, "lifetime").await;
     sql(
         &pool,
-        "INSERT INTO customers (stripe_id, lifetime_at) SELECT 'cus_x' || n, now() FROM generate_series(1, 99) n",
+        "INSERT INTO customers (stripe_id, place_taken_at) SELECT 'cus_x' || n, now() FROM generate_series(1, 99) n",
     )
     .await;
     api.stripe

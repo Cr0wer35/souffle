@@ -31,6 +31,8 @@ pub enum ErrorCode {
     AccountBlocked,
     /// A subscription runs, or the lifetime offer was bought.
     AlreadyPaid,
+    /// The card of its subscription was refused: the portal changes it.
+    CardRefused,
     /// Every place of the launch offer is taken.
     OfferClosed,
     /// The free part of the week is used up: pay, or wait until `resets_at`, also in the body.
@@ -63,6 +65,7 @@ impl ErrorCode {
             Self::NotFound => "not_found",
             Self::AccountBlocked => "account_blocked",
             Self::AlreadyPaid => "already_paid",
+            Self::CardRefused => "card_refused",
             Self::OfferClosed => "offer_closed",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
@@ -78,7 +81,7 @@ impl ErrorCode {
                 StatusCode::TOO_MANY_REQUESTS
             }
             Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
-            Self::AlreadyPaid | Self::OfferClosed => StatusCode::CONFLICT,
+            Self::AlreadyPaid | Self::CardRefused | Self::OfferClosed => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -205,6 +208,7 @@ impl From<BillingError> for ApiError {
         let code = match &error {
             BillingError::InvalidRequest(_) | BillingError::NotSigned => ErrorCode::InvalidRequest,
             BillingError::AlreadyPaid => ErrorCode::AlreadyPaid,
+            BillingError::CardRefused => ErrorCode::CardRefused,
             BillingError::OfferClosed => ErrorCode::OfferClosed,
             BillingError::NotACustomer => ErrorCode::NotFound,
             BillingError::Blocked => ErrorCode::AccountBlocked,

@@ -18,6 +18,16 @@ pub enum StripeFailure {
     MissingPrice(&'static str),
 }
 
+impl StripeFailure {
+    /// Asking again would get the same answer: already done, or not possible.
+    pub fn is_final(status: StatusCode) -> bool {
+        matches!(
+            status,
+            StatusCode::BAD_REQUEST | StatusCode::PAYMENT_REQUIRED | StatusCode::NOT_FOUND
+        )
+    }
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum BillingError {
     #[error("invalid request: {0}")]
@@ -25,6 +35,9 @@ pub enum BillingError {
     /// A subscription runs, or the lifetime offer was bought: the portal, not a second payment.
     #[error("this account already pays")]
     AlreadyPaid,
+    /// A subscription whose card was refused: a new card, not a second subscription.
+    #[error("the card of this account's subscription was refused")]
+    CardRefused,
     #[error("every place of the launch offer is taken")]
     OfferClosed,
     /// Never went to the payment page: there is nothing to manage.

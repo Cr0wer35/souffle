@@ -25,21 +25,37 @@ pub async fn find(executor: impl PgExecutor<'_>, account_id: Uuid) -> Result<Opt
         .await
 }
 
-pub async fn add(conn: &mut PgConnection, account_id: Uuid, stripe_id: &str) -> Result<(), sqlx::Error> {
-    sqlx::query!(
-        "INSERT INTO customers (stripe_id, account_id) VALUES ($1, $2)",
+/// The customer of this account from now on: the one given, or the one it already had.
+pub async fn add(executor: impl PgExecutor<'_>, account_id: Uuid, stripe_id: &str) -> Result<String, sqlx::Error> {
+    sqlx::query_scalar!(
+        "INSERT INTO customers (stripe_id, account_id) VALUES ($1, $2)
+         ON CONFLICT (account_id) DO UPDATE SET account_id = excluded.account_id RETURNING stripe_id",
         stripe_id,
         account_id
     )
-    .execute(conn)
-    .await?;
-    Ok(())
+    .fetch_one(executor)
+    .await
 }
 
-/// The time of the database, taken before asking Stripe; `None` for a customer that is not ours.
-pub async fn reading_starts(pool: &PgPool, stripe_id: &str) -> Result<Option<OffsetDateTime>, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"SELECT clock_timestamp() AS "now!" FROM customers WHERE stripe_id = $1"#,
+pub async fn all(executor: impl PgExecutor<'_>) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!("SELECT stripe_id FROM customers ORDER BY created_at")
+        .fetch_all(executor)
+        .await
+}
+
+pub struct Reading {
+    /// The time of the database, taken before asking Stripe.
+    pub started_at: OffsetDateTime,
+    /// The row outlives a deleted account.
+    pub has_account: bool,
+}
+
+/// `None` for a customer that is not ours.
+pub async fn reading_starts(pool: &PgPool, stripe_id: &str) -> Result<Option<Reading>, sqlx::Error> {
+    sqlx::query_as!(
+        Reading,
+        r#"SELECT clock_timestamp() AS "started_at!", a.id IS NOT NULL AS "has_account!"
+           FROM customers c LEFT JOIN accounts a ON a.id = c.account_id WHERE c.stripe_id = $1"#,
         stripe_id
     )
     .fetch_optional(pool)
@@ -73,7 +89,8 @@ pub async fn write(
     };
     let running = paid.subscription;
     let written = sqlx::query!(
-        "UPDATE customers SET offer = $2, state = $3, ends_at = $4, paid_until = $5, lifetime_at = $6, read_at = $7
+        "UPDATE customers SET offer = $2, state = $3, ends_at = $4, paid_until = $5, lifetime_at = $6, read_at = $7,
+                place_taken_at = COALESCE(place_taken_at, $6)
          WHERE stripe_id = $1 AND read_at <= $7",
         stripe_id,
         running.map(|s| s.offer.as_str()),
@@ -100,7 +117,7 @@ async fn has_place(conn: &mut PgConnection, stripe_id: &str) -> Result<bool, sql
         .execute(&mut *conn)
         .await?;
     let taken_by_others = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "taken!" FROM customers WHERE lifetime_at IS NOT NULL AND stripe_id <> $1"#,
+        r#"SELECT count(*) AS "taken!" FROM customers WHERE place_taken_at IS NOT NULL AND stripe_id <> $1"#,
         stripe_id
     )
     .fetch_one(conn)
@@ -108,6 +125,7 @@ async fn has_place(conn: &mut PgConnection, stripe_id: &str) -> Result<bool, sql
     Ok(taken_by_others < LIFETIME_PLACES)
 }
 
+/// A card that was refused still shows past its days: Stripe goes on trying it, and only a new card settles that.
 pub async fn subscription(
     executor: impl PgExecutor<'_>,
     account_id: Uuid,
@@ -115,15 +133,26 @@ pub async fn subscription(
     sqlx::query_as!(
         SubscriptionShown,
         r#"SELECT offer AS "offer!", state AS "state!", ends_at AS "ends_at!" FROM customers
-           WHERE account_id = $1 AND offer IS NOT NULL AND paid_until > now()"#,
+           WHERE account_id = $1 AND offer IS NOT NULL AND (paid_until > now() OR state = 'card_refused')"#,
         account_id
     )
     .fetch_optional(executor)
     .await
 }
 
+/// Whether Stripe would take money again, as far as we know here.
+pub async fn renews(executor: impl PgExecutor<'_>, account_id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT FROM customers WHERE account_id = $1 AND state IN ('active', 'card_refused')) AS "renews!""#,
+        account_id
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// A place that was given back stays taken: the offer closes for good.
 pub async fn lifetime_places_left(executor: impl PgExecutor<'_>) -> Result<i64, sqlx::Error> {
-    let taken = sqlx::query_scalar!(r#"SELECT count(*) AS "taken!" FROM customers WHERE lifetime_at IS NOT NULL"#)
+    let taken = sqlx::query_scalar!(r#"SELECT count(*) AS "taken!" FROM customers WHERE place_taken_at IS NOT NULL"#)
         .fetch_one(executor)
         .await?;
     Ok((LIFETIME_PLACES - taken).max(0))

@@ -45,15 +45,22 @@ impl Stripe {
         self.key.is_some()
     }
 
-    /// `account` is our random id: it finds the account back from Stripe's dashboard.
+    /// `account` is our random id: it finds the account back from Stripe's dashboard. Asked twice, one customer.
     pub async fn open_customer(&self, email: &str, account: &str) -> Result<String, StripeFailure> {
         let form = [("email", email), ("metadata[account]", account)];
-        let customer: Object = self.post("/v1/customers", &form).await?;
+        let request = self.client.post(format!("{}/v1/customers", self.base_url));
+        let request = request.header("Idempotency-Key", format!("customer-{account}"));
+        let customer: Object = self.answer(request.form(&form)).await?;
         Ok(customer.id)
     }
 
     pub async fn subscriptions(&self, customer: &str) -> Result<Vec<Subscription>, StripeFailure> {
-        let query = [("customer", customer), ("status", "all"), ("limit", MOST)];
+        let query = [
+            ("customer", customer),
+            ("status", "all"),
+            ("limit", MOST),
+            ("expand[0]", "data.latest_invoice.payments"),
+        ];
         let list: List<Subscription> = self.get("/v1/subscriptions", &query).await?;
         Ok(list.data)
     }
@@ -66,8 +73,27 @@ impl Stripe {
             ("limit", MOST),
             ("expand[0]", "data.payment_intent.latest_charge"),
         ];
-        let list: List<CompletedPage> = self.get("/v1/checkout/sessions", &query).await?;
+        let mut list: List<CompletedPage> = self.get("/v1/checkout/sessions", &query).await?;
+        for page in &mut list.data {
+            if let Some(payment) = page.disputed_payment() {
+                page.taken_back = self.bank_took_back(&payment).await?;
+            }
+        }
         Ok(list.data)
+    }
+
+    /// Open or lost. Won, or a question from the bank that moved no money, leaves what was bought.
+    async fn bank_took_back(&self, payment: &str) -> Result<bool, StripeFailure> {
+        let query = [("payment_intent", payment), ("limit", MOST)];
+        let list: List<Dispute> = self.get("/v1/disputes", &query).await?;
+        let left = |status: &str| matches!(status, "won" | "prevented") || status.starts_with("warning_");
+        Ok(list.data.iter().any(|dispute| !left(&dispute.status)))
+    }
+
+    /// Whose payment it is: a dispute only names the payment.
+    pub async fn customer_of(&self, payment: &str) -> Result<Option<String>, StripeFailure> {
+        let payment: Payer = self.get(&format!("/v1/payment_intents/{payment}"), &[]).await?;
+        Ok(payment.customer)
     }
 
     pub async fn open_pages(&self, customer: &str) -> Result<Vec<String>, StripeFailure> {
@@ -76,16 +102,15 @@ impl Stripe {
         Ok(list.data.into_iter().map(|page| page.id).collect())
     }
 
+    /// Nobody can pay it any more. Stripe refuses to close one that was just paid: closed all the same.
     pub async fn close_page(&self, page: &str) -> Result<(), StripeFailure> {
-        let _: Object = self.post(&format!("/v1/checkout/sessions/{page}/expire"), &[]).await?;
-        Ok(())
+        done(self.post(&format!("/v1/checkout/sessions/{page}/expire"), &[]).await)
     }
 
-    /// At once. What is already paid is not given back by itself.
+    /// At once. What is already paid is not given back by itself. One that is already over is refused: done.
     pub async fn cancel(&self, subscription: &str) -> Result<(), StripeFailure> {
         let url = format!("{}/v1/subscriptions/{subscription}", self.base_url);
-        let _: Object = self.answer(self.client.delete(url)).await?;
-        Ok(())
+        done(self.answer(self.client.delete(url)).await)
     }
 
     /// The whole payment, once however many times it is asked.
@@ -105,6 +130,8 @@ impl Stripe {
             ("line_items[0][price]", &price),
             ("line_items[0][quantity]", "1"),
             ("metadata[offer]", offer.as_str()),
+            // Apple Pay et Google Pay compris. Le reste (Klarna, Kakao Pay…) est ouvert d'office chez Stripe.
+            ("allowed_payment_method_types[0]", "card"),
             ("locale", "fr"),
             ("success_url", back.success_url),
             ("cancel_url", back.cancel_url),
@@ -149,7 +176,15 @@ impl Stripe {
     }
 }
 
-#[derive(Deserialize)]
+/// Refused for good means that there was nothing left to do.
+fn done(answer: Result<Object, StripeFailure>) -> Result<(), StripeFailure> {
+    match answer {
+        Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => Ok(()),
+        answer => answer.map(|_| ()),
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
 struct List<T> {
     data: Vec<T>,
 }
@@ -164,6 +199,16 @@ struct Page {
     url: String,
 }
 
+#[derive(Deserialize)]
+struct Payer {
+    customer: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Dispute {
+    status: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Subscription {
     pub id: String,
@@ -171,7 +216,8 @@ pub struct Subscription {
     pub status: String,
     /// Set when it stops by itself, now or at the end of what is paid.
     pub cancel_at: Option<i64>,
-    items: Items,
+    items: List<Item>,
+    latest_invoice: Option<Invoice>,
 }
 
 impl Subscription {
@@ -185,20 +231,40 @@ impl Subscription {
         self.items.data.first()
     }
 
+    /// The payment of its last invoice, if it went through.
+    pub fn last_payment(&self) -> Option<&str> {
+        let payments = self.latest_invoice.as_ref()?.payments.as_ref()?;
+        let paid = payments.data.iter().find(|payment| payment.status == "paid")?;
+        paid.payment.payment_intent.as_deref()
+    }
+
     #[cfg(test)]
     pub fn with(status: &str, cancel_at: Option<i64>, item: Item) -> Self {
         Self {
             id: "sub_1".to_owned(),
             status: status.to_owned(),
             cancel_at,
-            items: Items { data: vec![item] },
+            items: List { data: vec![item] },
+            latest_invoice: None,
         }
     }
 }
 
 #[derive(Debug, Clone, Deserialize)]
-struct Items {
-    data: Vec<Item>,
+struct Invoice {
+    payments: Option<List<InvoicePayment>>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct InvoicePayment {
+    status: String,
+    payment: PaidWith,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct PaidWith {
+    /// `None` when it was marked as paid by hand.
+    payment_intent: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -226,6 +292,17 @@ pub struct CompletedPage {
     pub metadata: HashMap<String, String>,
     /// `None` for a subscription.
     pub payment_intent: Option<PaymentIntent>,
+    /// By the bank, after a dispute (`Stripe::completed_pages`).
+    #[serde(skip)]
+    pub taken_back: bool,
+}
+
+impl CompletedPage {
+    fn disputed_payment(&self) -> Option<String> {
+        let payment = self.payment_intent.as_ref()?;
+        let is_disputed = payment.latest_charge.as_ref()?.disputed;
+        is_disputed.then(|| payment.id.clone())
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -238,6 +315,8 @@ pub struct PaymentIntent {
 pub struct Charge {
     /// All of it.
     pub refunded: bool,
+    /// Stays true after the dispute ends, won or lost.
+    pub disputed: bool,
 }
 
 #[cfg(test)]

@@ -26,8 +26,9 @@ struct Data {
 
 #[derive(Deserialize)]
 struct Object {
-    /// Absent from what is about no customer.
+    /// Absent from what is about no customer, and from a dispute.
     customer: Option<String>,
+    payment_intent: Option<String>,
 }
 
 /// Anything but a success makes Stripe send the event again, for three days.
@@ -45,8 +46,17 @@ pub async fn receive(
     if event.livemode {
         return Err(BillingError::InvalidRequest("test mode only".to_owned()));
     }
-    if let Some(stripe_id) = event.data.object.customer {
-        sync::customer(&state, &stripe_id).await?;
+    let object = event.data.object;
+    let stripe_id = match (object.customer, object.payment_intent) {
+        (Some(stripe_id), _) => Some(stripe_id),
+        (None, Some(payment)) => state.stripe.customer_of(&payment).await?,
+        (None, None) => None,
+    };
+    if let Some(stripe_id) = stripe_id
+        && sync::customer(&state, &stripe_id).await?.is_none()
+    {
+        // Après une restauration, il faut le rattacher à la main (`deploy/RUNNING.md`).
+        tracing::warn!(customer = stripe_id, "an event for a customer we do not know");
     }
     Ok(StatusCode::OK)
 }

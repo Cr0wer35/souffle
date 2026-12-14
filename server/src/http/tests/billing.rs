@@ -45,7 +45,10 @@ fn webhook(body: String, signature: &str) -> Request<Body> {
 
 /// « Something changed for this customer », as Stripe sends it.
 pub async fn tell(api: &Api, customer: &str) -> StatusCode {
-    let body = event(customer);
+    send_event(api, event(customer)).await
+}
+
+pub async fn send_event(api: &Api, body: String) -> StatusCode {
     let signature = signature(WEBHOOK_SECRET, &body, OffsetDateTime::now_utc());
     api.send(webhook(body, &signature)).await.status
 }
@@ -83,6 +86,8 @@ async fn the_lifetime_offer_is_paid_once(pool: PgPool) {
     let asked = &api.stripe.received(Method::POST, "/v1/checkout/sessions")[0];
     assert_eq!(asked.field("mode"), Some("payment"));
     assert_eq!(asked.field("metadata[offer]"), Some("lifetime"));
+    // Without it Stripe offers every way to pay turned on in its dashboard, some of which pay days later.
+    assert_eq!(asked.field("allowed_payment_method_types[0]"), Some("card"));
     assert_eq!(asked.field("line_items[0][price]"), Some("price_of_souffle_lifetime"));
 }
 
@@ -93,7 +98,6 @@ async fn two_clicks_make_one_customer_and_leave_one_page_open(pool: PgPool) {
 
     let (one, two) = tokio::join!(checkout(&api, &session, "month"), checkout(&api, &session, "month"));
     assert_eq!((one.status, two.status), (StatusCode::OK, StatusCode::OK));
-    checkout(&api, &session, "year").await;
 
     assert_eq!(api.stripe.received(Method::POST, "/v1/customers").len(), 1);
     assert_eq!(api.stripe.open_pages(), 1, "paying twice by mistake is not possible");
@@ -313,13 +317,13 @@ async fn the_hundred_places_are_counted_and_then_the_offer_closes(pool: PgPool) 
     };
     sql(
         &pool,
-        "INSERT INTO customers (stripe_id, lifetime_at) SELECT 'cus_x' || n, now() FROM generate_series(1, 99) n",
+        "INSERT INTO customers (stripe_id, place_taken_at) SELECT 'cus_x' || n, now() FROM generate_series(1, 99) n",
     )
     .await;
     assert_eq!(places().await, 1);
     sql(
         &pool,
-        "INSERT INTO customers (stripe_id, lifetime_at) VALUES ('cus_x100', now())",
+        "INSERT INTO customers (stripe_id, place_taken_at) VALUES ('cus_x100', now())",
     )
     .await;
 

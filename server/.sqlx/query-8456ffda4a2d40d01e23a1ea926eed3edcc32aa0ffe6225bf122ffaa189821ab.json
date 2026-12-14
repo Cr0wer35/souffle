@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT offer AS \"offer!\", state AS \"state!\", ends_at AS \"ends_at!\" FROM customers\n           WHERE account_id = $1 AND offer IS NOT NULL AND paid_until > now()",
+  "query": "SELECT offer AS \"offer!\", state AS \"state!\", ends_at AS \"ends_at!\" FROM customers\n           WHERE account_id = $1 AND offer IS NOT NULL AND (paid_until > now() OR state = 'card_refused')",
   "describe": {
     "columns": [
       {
@@ -48,5 +48,5 @@
       true
     ]
   },
-  "hash": "3a04526c7b7b6dae1c2e616cb74aba2ee8f198b4c81b3c2bedf7b0734b7cd9ba"
+  "hash": "8456ffda4a2d40d01e23a1ea926eed3edcc32aa0ffe6225bf122ffaa189821ab"
 }

@@ -14,6 +14,7 @@ pub mod routes;
 pub mod signature;
 pub mod stripe;
 pub mod sync;
+pub mod turns;
 pub mod webhook;
 
 use std::sync::Arc;
@@ -25,7 +26,8 @@ use uuid::Uuid;
 use crate::auth::trial_history::HistoryKey;
 use crate::rate_limit::RateLimiter;
 use signature::WebhookSecret;
-use stripe::Stripe;
+use stripe::{SecretKey, Stripe};
+use turns::Turns;
 
 /// Payment pages and portals together, for one account: each one is several calls to Stripe.
 pub const PAGES_PER_HOUR: u32 = 20;
@@ -42,10 +44,46 @@ pub struct BillingState {
     pub history_key: HistoryKey,
     /// `PAGES_PER_HOUR` for each account.
     pub pages: Arc<RateLimiter<Uuid>>,
+    /// Paying and leaving, one at a time for an account.
+    pub turns: Arc<Turns>,
+}
+
+/// Both or none: a key alone would take money and never hear about it. `Err` says what to change.
+pub fn secrets(
+    api_key: Option<String>,
+    webhook_secret: Option<String>,
+) -> Result<Option<(SecretKey, WebhookSecret)>, &'static str> {
+    match (api_key, webhook_secret) {
+        (None, None) => Ok(None),
+        (Some(api_key), Some(webhook_secret)) => {
+            let api_key =
+                SecretKey::for_tests(api_key).ok_or("STRIPE_API_KEY: only a test key (sk_test_, rk_test_)")?;
+            Ok(Some((api_key, WebhookSecret::new(&webhook_secret))))
+        }
+        _ => Err("STRIPE_API_KEY and STRIPE_WEBHOOK_SECRET go together: set both or none"),
+    }
 }
 
 impl FromRef<BillingState> for PgPool {
     fn from_ref(state: &BillingState) -> Self {
         state.pool.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::secrets;
+
+    #[test]
+    fn a_key_without_its_webhook_secret_does_not_start() {
+        let given = |key: &str, secret: &str| {
+            let some = |value: &str| (!value.is_empty()).then(|| value.to_owned());
+            secrets(some(key), some(secret)).map(|both| both.is_some())
+        };
+        assert_eq!(given("", ""), Ok(false));
+        assert_eq!(given("sk_test_1", "whsec_1"), Ok(true));
+        assert!(given("sk_test_1", "").is_err());
+        assert!(given("", "whsec_1").is_err());
+        assert!(given("sk_live_1", "whsec_1").is_err());
     }
 }

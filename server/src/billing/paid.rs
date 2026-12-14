@@ -14,6 +14,8 @@ const GRACE: Duration = Duration::days(7);
 #[derive(Debug, PartialEq, Eq, Default)]
 pub struct Paid {
     pub subscription: Option<Running>,
+    /// The id of that subscription at Stripe: any other one is too many.
+    pub kept: Option<String>,
     /// The lifetime offer, the oldest payment first. One is enough.
     pub for_life: Vec<Bought>,
 }
@@ -58,8 +60,13 @@ impl Paid {
     pub fn of(subscriptions: &[Subscription], pages: &[CompletedPage]) -> Self {
         let mut for_life: Vec<Bought> = pages.iter().filter_map(bought_for_life).collect();
         for_life.sort_by_key(|bought| bought.at);
+        let running = subscriptions.iter().filter_map(|s| Some((running(s)?, s.id.clone())));
+        let (subscription, kept) = running
+            .max_by(|(one, one_id), (two, two_id)| (one.paid_until, one_id).cmp(&(two.paid_until, two_id)))
+            .unzip();
         Self {
-            subscription: subscriptions.iter().filter_map(running).max_by_key(|s| s.paid_until),
+            subscription,
+            kept,
             for_life,
         }
     }
@@ -94,7 +101,7 @@ fn running(subscription: &Subscription) -> Option<Running> {
     })
 }
 
-/// Paid, and not given back.
+/// Paid, and still with us: neither given back nor taken back by the bank.
 fn bought_for_life(page: &CompletedPage) -> Option<Bought> {
     let is_lifetime = page
         .metadata
@@ -102,7 +109,7 @@ fn bought_for_life(page: &CompletedPage) -> Option<Bought> {
         .is_some_and(|offer| offer == Offer::Lifetime.as_str());
     let payment = page.payment_intent.as_ref()?;
     let refunded = payment.latest_charge.as_ref()?.refunded;
-    if !is_lifetime || page.payment_status != "paid" || refunded {
+    if !is_lifetime || page.payment_status != "paid" || refunded || page.taken_back {
         return None;
     }
     Some(Bought {

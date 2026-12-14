@@ -6,6 +6,7 @@ mod admin;
 mod auth;
 mod back_office;
 mod billing;
+mod billing_trouble;
 mod budget;
 mod deletion;
 mod feedback;
@@ -95,6 +96,7 @@ struct Setup {
     caps: SignInCaps,
     /// Whether the server has its provider keys.
     provider_keys: bool,
+    stripe_key: bool,
     admins: &'static str,
     admin_url: Option<&'static str>,
     allowances: Allowances,
@@ -106,6 +108,7 @@ impl Default for Setup {
         Self {
             caps: test_caps(),
             provider_keys: true,
+            stripe_key: true,
             admins: ADMINS,
             admin_url: Some(ADMIN_URL),
             allowances: test_allowances(),
@@ -119,6 +122,8 @@ struct Api {
     mailer: Arc<RecordingMailer>,
     upstream: FakeUpstream,
     stripe: FakeStripe,
+    /// What the nightly reading uses.
+    billing: BillingState,
 }
 
 struct Answer {
@@ -165,7 +170,7 @@ impl Api {
             alerts: alerts.clone(),
         };
         let stripe = FakeStripe::start().await;
-        let key = SecretKey::for_tests(stripe::KEY.to_owned());
+        let key = SecretKey::for_tests(stripe::KEY.to_owned()).filter(|_| setup.stripe_key);
         let billing = BillingState {
             pool: pool.clone(),
             stripe: Arc::new(Stripe::new(stripe.base_url(), key).unwrap()),
@@ -173,6 +178,7 @@ impl Api {
             history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
             public_url: "https://api.test".into(),
             pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+            turns: Default::default(),
         };
         let auth = AuthState {
             pool,
@@ -187,7 +193,7 @@ impl Api {
         let router = router(
             auth,
             relay,
-            billing,
+            billing.clone(),
             feedback,
             admin,
             AppVersion::parse(VERSION).unwrap(),
@@ -199,6 +205,7 @@ impl Api {
             mailer,
             upstream,
             stripe,
+            billing,
         }
     }
 
