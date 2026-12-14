@@ -69,7 +69,7 @@ for; `counted` near the day's worst case with `dollars` at zero is an app that l
 ## What a deleted account leaves
 
 `DELETE /v1/me` (« Supprimer mon compte » in the app) removes the address, the sessions, the pending links and the support
-actions at once, after cancelling its subscription at Stripe. Four things stay, and the privacy notice says so ([draft](../../docs/privacy-notice.md)):
+actions at once, after cancelling its subscription at Stripe. Four things stay, and the privacy notice says so ([text](../../apps/web/src/content/legal/confidentialite.md)):
 
 | What stays | Why | Until |
 |---|---|---|

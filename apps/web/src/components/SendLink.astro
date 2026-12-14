@@ -1,0 +1,53 @@
+---
+// From a phone to the Mac: the phone's own sharing sheet, else the link is copied, else, without script, a mail to oneself.
+import Button from "./Button.astro";
+import { DOWNLOAD_PAGE } from "./installer";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className, ...rest } = Astro.props;
+const url = new URL(DOWNLOAD_PAGE, Astro.site).href;
+const mail = `mailto:?subject=${encodeURIComponent("Souffle, à installer sur mon Mac")}&body=${encodeURIComponent(url)}`;
+---
+
+<Button href={mail} class={className} data-share={url} {...rest}>
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"></path></svg>
+  <span class="labels"><span class="ask">Envoyer le lien sur mon Mac</span><span class="copied" role="status" hidden>Lien copié</span></span>
+</Button>
+
+<style>
+  svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  /* One above the other: the button keeps its size when its words change. */
+  .labels { display: grid; justify-items: center; }
+  .labels > * { grid-area: 1 / 1; }
+  .ask:has(+ .copied:not([hidden])) { visibility: hidden; }
+</style>
+
+<script>
+  const CANCELLED = "AbortError";
+
+  async function copy(button: HTMLElement, url: string) {
+    await navigator.clipboard.writeText(url);
+    const copied = button.querySelector<HTMLElement>(".copied")!;
+    copied.hidden = false;
+    setTimeout(() => (copied.hidden = true), 2500);
+  }
+
+  async function send(button: HTMLAnchorElement, url: string) {
+    try {
+      await (navigator.share ? navigator.share({ title: "Souffle", url }) : copy(button, url));
+    } catch (error) {
+      const changedTheirMind = error instanceof DOMException && error.name === CANCELLED;
+      if (!changedTheirMind) location.assign(button.href);
+    }
+  }
+
+  for (const button of document.querySelectorAll<HTMLAnchorElement>("[data-share]")) {
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      void send(button, button.dataset.share!);
+    });
+  }
+</script>

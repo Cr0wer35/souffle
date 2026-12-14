@@ -2,7 +2,6 @@
 import Mascot from "./mascot/Mascot.astro";
 import { PRODUCTS } from "./products";
 
-// Sans adresse : la page n'existe pas encore (tasks/site/plan.md, phase 4).
 const COLUMNS = [
   { title: "Produits", links: PRODUCTS.map(({ name, href }) => ({ name, href })) },
   {
@@ -11,16 +10,15 @@ const COLUMNS = [
       { name: "Pourquoi Souffle ?", href: "/pourquoi-souffle" },
       { name: "Tarifs", href: "/tarifs" },
       { name: "Blog", href: "/blog" },
-      { name: "Nouveautés", href: "#" },
-      { name: "Code source", href: "#" },
+      { name: "Code source", href: "https://github.com/Cr0wer35/souffle" },
     ],
   },
   {
     title: "Légal",
     links: [
-      { name: "Confidentialité", href: "#" },
-      { name: "Conditions", href: "#" },
-      { name: "Mentions légales", href: "#" },
+      { name: "Confidentialité", href: "/confidentialite" },
+      { name: "Conditions", href: "/conditions" },
+      { name: "Mentions légales", href: "/mentions-legales" },
     ],
   },
 ];

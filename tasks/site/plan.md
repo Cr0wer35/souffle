@@ -84,9 +84,10 @@ Services: web
 Sensitive: no
 Structure: `src/pages/{confidentialite,conditions,mentions-legales,404}.astro`
 Interfaces: `/telecharger` leads to the current installer, one line to change per version
-- [ ] Phone: « Envoyer le lien sur mon Mac » opens the sharing sheet, and copies the link where there is none
-- [ ] Monthly or yearly price; « Télécharger »; « Windows » says it is not there yet
-- [ ] Privacy from `docs/privacy-notice.md`, conditions and legal notice: text to be read by Mathis, then by a lawyer
+- [x] Phone: « Envoyer le lien sur mon Mac » opens the sharing sheet, and copies the link where there is none
+- [x] Monthly or yearly price; « Télécharger »; « Windows » says it is not there yet
+- [x] Privacy, conditions and legal notice written (`apps/web/src/content/legal/`)
+- [ ] Their marked passages filled in by Mathis, then all three read by a lawyer
 Verification: every link of the built site answers (link checker, 0 broken); each button tried on an iPhone and on a Mac
 
 ### Phase 5: the site answers on the beta address, hidden from search engines

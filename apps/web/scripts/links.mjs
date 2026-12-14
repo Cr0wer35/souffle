@@ -1,4 +1,5 @@
 // Every address written in the built site leads to something that was built: pages, pictures, anchors, sharing pictures.
+// The installer is not built here: whoever puts the site online puts it beside the pages.
 import { access, glob, readFile } from "node:fs/promises";
 
 const SITE = "https://souffle.mathis-fumel.fr";
@@ -17,20 +18,24 @@ async function fileOf(path) {
 
 const broken = [];
 let checked = 0;
-let waiting = 0;
+const toFill = [];
 for await (const page of glob("**/*.html", { cwd: DIST.pathname })) {
   const html = await readFile(new URL(page, DIST), "utf8");
+  const passages = html.match(/<mark>/g)?.length ?? 0;
+  if (passages > 0) toFill.push(`${page} (${passages})`);
   for (const [, address] of html.matchAll(ADDRESS)) {
     checked += 1;
     const [path, anchor] = address.replace(SITE, "").split("#");
-    if (path === "" && anchor === "") waiting += 1;
+    if (path.startsWith("/installation/")) continue;
+    if (path === "" && anchor === "") broken.push(`${page}: a button that leads nowhere`);
     const file = path === "" ? page : await fileOf(path.split("?")[0]);
     const target = file?.endsWith(".html") && anchor ? await readFile(new URL(file, DIST), "utf8") : undefined;
     if (!file || (target && !target.includes(`id="${anchor}"`))) broken.push(`${page}: ${address}`);
   }
 }
 
-console.log(`${checked} addresses, ${broken.length} broken, ${waiting} buttons leading nowhere yet`);
+console.log(`${checked} addresses, ${broken.length} broken`);
+if (toFill.length > 0) console.log(`Passages still to fill in: ${toFill.join(", ")}`);
 if (broken.length > 0) {
   console.error([...new Set(broken)].join("\n"));
   process.exit(1);

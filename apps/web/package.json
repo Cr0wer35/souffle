@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:released": "SOUFFLE_INSTALLER_VERSION=${SOUFFLE_INSTALLER_VERSION:-0.1.0} astro build",
     "check": "astro check",
     "typography": "node scripts/typography.mjs --fix",
     "test": "node scripts/typography.mjs && astro check && astro build && node scripts/links.mjs"

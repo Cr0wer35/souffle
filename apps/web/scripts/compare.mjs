@@ -20,6 +20,11 @@ const PAGES = {
   blog: { path: "/blog", board: "Site-Blog" },
   article: { path: "/blog/majuscules-accentuees-mac", board: "Site-Article" },
   pourquoi: { path: "/pourquoi-souffle", board: "Site-Pourquoi" },
+  telecharger: { path: "/telecharger", board: "Site-Telecharger" },
+  confidentialite: { path: "/confidentialite", board: "Site-Confidentialite" },
+  conditions: { path: "/conditions", board: "Site-Conditions" },
+  mentions: { path: "/mentions-legales", board: "Site-Mentions" },
+  envolee: { path: "/404", board: "Site-Envolee" },
 };
 const SIZES = [{ width: 1440, suffix: "" }, { width: 390, suffix: "-Telephone" }];
 /** Phones, tablets, small laptops, the size drawn: between the two drawings, `styles/zoom.css`. */

@@ -24,6 +24,11 @@ PAGES = [
     ("blog/a-ou-a", "Article-A", "Article : « a » ou « à »"),
     ("blog/guillemets-francais-mac", "Article-Guillemets", "Article : les guillemets français"),
     ("pourquoi-souffle", "Pourquoi", "Pourquoi Souffle ?"),
+    ("telecharger", "Telecharger", "Télécharger"),
+    ("confidentialite", "Confidentialite", "Confidentialité"),
+    ("conditions", "Conditions", "Conditions"),
+    ("mentions-legales", "Mentions", "Mentions légales"),
+    ("404", "Envolee", "Page introuvable"),
 ]
 # Les polices voyagent dans chaque planche (fonts.py), sous leur vrai nom.
 FONTS = ':root{--font-inter:"Inter",system-ui,sans-serif;--font-bricolage:"Bricolage Grotesque",system-ui,sans-serif}'
@@ -76,6 +81,7 @@ def body_of(html: str, width: int) -> str:
     """What the page shows, with its pictures inside and its links leading from board to board."""
     boards = {"/" if page == "index" else f"/{page}": file_of(name, width) for page, name, _ in PAGES}
     body = re.search(r"<body[^>]*>(.*)</body>", html, flags=re.S)[1]
+    body = re.sub(r"<script.*?</script>", "", body, flags=re.S)
     body = re.sub(r'\s(srcset|sizes|loading|decoding|fetchpriority)="[^"]*"', "", body)
     body = re.sub(r'src="(/[^"]+)"', lambda m: f'src="{data_of(m[1])}"', body)
     return re.sub(r'href="(/[^"#]*)"', lambda m: f'href="{boards.get(m[1], "#")}"', body)

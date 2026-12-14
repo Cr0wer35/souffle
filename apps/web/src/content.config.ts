@@ -24,4 +24,10 @@ const blog = defineCollection({
   }),
 });
 
-export const collections = { blog };
+/** The legal pages: one Markdown file each. `<mark>` is a passage still to be filled, counted by `npm test`. */
+const legal = defineCollection({
+  loader: glob({ base: "./src/content/legal", pattern: "*.md" }),
+  schema: z.strictObject({ title: z.string(), description: z.string().min(70).max(160), date: z.date() }),
+});
+
+export const collections = { blog, legal };

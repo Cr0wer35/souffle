@@ -8,16 +8,30 @@ struct EmailEntry: View {
 
     var body: some View {
         let sending = model.phase != .signedOut
-        HStack(spacing: 10) {
-            // `verbatim` : sinon SwiftUI en fait un lien bleu souligné.
-            TextField(text: $model.email, prompt: Text.fieldExample("vous@exemple.fr")) { Text("Adresse e-mail") }
-                .onSubmit(model.sendLink)
-                .disabled(sending)
-                .modifier(AccountField(onCard: onCard))
-            Button(sending ? "Envoi…" : "Recevoir le lien", action: model.sendLink)
-                .buttonStyle(PrimaryButtonStyle())
-                .disabled(!model.canSendLink)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                // `verbatim` : sinon SwiftUI en fait un lien bleu souligné.
+                TextField(text: $model.email, prompt: Text.fieldExample("vous@exemple.fr")) { Text("Adresse e-mail") }
+                    .onSubmit(model.sendLink)
+                    .disabled(sending)
+                    .modifier(AccountField(onCard: onCard))
+                Button(sending ? "Envoi…" : "Recevoir le lien", action: model.sendLink)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!model.canSendLink)
+            }
+            TermsLine()
         }
+    }
+}
+
+/// Ce qu'on accepte en créant un compte, à lire avant.
+private struct TermsLine: View {
+    var body: some View {
+        HStack(spacing: 4) {
+            Text("En créant un compte, vous acceptez les").foregroundStyle(Theme.secondaryText)
+            Link("conditions.", destination: SouffleSite.terms).foregroundStyle(Theme.lime700)
+        }
+        .font(AppFont.font(13))
     }
 }
 

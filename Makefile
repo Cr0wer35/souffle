@@ -61,6 +61,6 @@ CANVAS := packages/design/canvas/out
 canvas: $(WEB)/node_modules
 	@test -n "$(LIVE)" || { echo "usage: make canvas LIVE=<path of the live canvas.json>"; exit 1; }
 	$(MACOS)/scripts/render-design.sh $(CANVAS)/render
-	cd $(WEB) && npm run build --silent -- --silent
+	cd $(WEB) && npm run build:released --silent -- --silent
 	cd $(WEB) && node scripts/heights.mjs > $(abspath $(CANVAS))/render/site-heights.json
 	python3 packages/design/canvas/build.py $(CANVAS)/render "$(LIVE)" $(CANVAS)

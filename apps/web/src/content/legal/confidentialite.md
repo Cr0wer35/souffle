@@ -1,0 +1,72 @@
+---
+title: Confidentialité
+description: Ce que Souffle envoie, ce qu’il garde, ce qu’il ne regarde jamais, et comment tout effacer. Écrit pour être lu.
+date: 2026-12-14
+---
+
+Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos textes, ni vos réunions. Il n’y a ni publicité, ni revente de vos données. Voici le détail.
+
+## Qui est responsable
+
+<mark>À compléter : nom, adresse et e-mail de l’éditeur.</mark> Ses coordonnées sont aussi dans les [mentions légales](/mentions-legales).
+
+## Ce qui part en ligne, et quand
+
+- **Votre voix**, pendant que vous dictez, pour être transcrite. Les mots de votre dictionnaire partent avec elle.
+- **Le texte dicté**, pour être mis en forme, avec au plus 500 caractères autour du curseur : c’est ce qui permet de continuer votre phrase au lieu d’en commencer une autre.
+- **Le texte que vous avez sélectionné**, quand vous demandez à Souffle de le reprendre.
+- **Le paragraphe que vous tapez**, seulement si la correction en direct est allumée, après une pause ou quand vous le demandez.
+- **Vos réunions**, seulement pendant un enregistrement que vous avez lancé : votre micro et le son du Mac. Puis la transcription et vos notes, pour écrire le compte rendu et répondre à vos questions.
+
+Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
+
+## Qui traite tout cela
+
+La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
+
+Les e-mails de connexion partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
+
+## Ce que garde notre serveur
+
+Votre adresse e-mail, le nom de votre Mac, la version de l’app et la date de fin de votre essai. Pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes, le temps de réponse et le coût. Donc quand et combien, jamais quoi.
+
+Votre adresse IP sert à limiter les abus. Elle reste en mémoire jusqu’au prochain redémarrage du serveur, et n’apparaît dans un journal technique que si le serveur ne répond pas.
+
+## Ce que nous voyons
+
+Dans un outil interne : votre adresse, l’état de votre compte, la date de votre dernier usage, le nombre de vos dictées et leur coût sur 30 jours.
+
+## Quand vous nous écrivez
+
+Votre avis arrive avec votre adresse et les versions de Souffle et de macOS. Il est effacé au bout de 12 mois, ou avec votre compte.
+
+Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les voyez avant de les envoyer. C’est la seule fois où nous gardons un texte dicté. Il est effacé dès que c’est réglé, au plus tard au bout de 30 jours. Nos sauvegardes l’oublient 14 jours après.
+
+## Quand vous payez
+
+Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et les informations de votre carte. Nous ne voyons jamais votre carte. Nous gardons le numéro de client que Stripe vous donne, votre formule, son état et ses dates.
+
+## Ce qui reste sur votre Mac
+
+L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. Souffle vous laisse tout effacer, page « Confidentialité » de l’app.
+
+## Quand vous supprimez votre compte
+
+Votre abonnement est d’abord arrêté. Puis votre adresse, vos connexions et vos avis sont effacés tout de suite. Il reste :
+
+- une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. <mark>À décider : sa durée. Aujourd’hui, sans limite.</mark>
+- un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous ;
+- si vous avez ouvert la page de paiement, votre numéro de client chez Stripe, pour retrouver une formule à vie si vous revenez. Stripe garde les factures et les reçus aussi longtemps que la loi l’impose ;
+- les sauvegardes faites avant la suppression, effacées au bout de 14 jours.
+
+## Sur quoi nous nous appuyons
+
+Le contrat qui nous lie, pour faire marcher votre compte et l’app. L’intérêt légitime, pour empêcher les abus. <mark>À faire confirmer par un juriste.</mark>
+
+## Vos droits
+
+Vous pouvez demander à voir vos données, à les corriger, à les effacer, à les récupérer, ou vous opposer à leur usage : <mark>à compléter : e-mail</mark>. Nous répondons en un mois au plus. Vous pouvez aussi écrire à la [CNIL](https://www.cnil.fr/fr/plaintes).
+
+## Et ce site
+
+Il ne dépose aucun cookie et ne compte pas ses visites.

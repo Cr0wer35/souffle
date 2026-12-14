@@ -1,0 +1,16 @@
+---
+// Before the first installer: the three products, so that the visit is not for nothing.
+import ProductLinks from "../../components/ProductLinks.astro";
+---
+
+<section class="sec"><div><ProductLinks /></div></section>
+
+<style>
+  .sec { padding-top: 60px; padding-bottom: 40px; }
+  div { max-width: 620px; margin: 0 auto; padding: 18px; border-radius: 34px; background: var(--surface); font-size: 17px; }
+
+  @media (max-width: 1000px) {
+    .sec { padding-top: 34px; }
+    div { padding: 10px; font-size: 16px; }
+  }
+</style>

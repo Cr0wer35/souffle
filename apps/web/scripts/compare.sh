@@ -9,5 +9,5 @@
 # Pictures go to compare/: board on the left, site in the middle, differences in red on the right.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-npm run build --silent -- --silent
+npm run build:released --silent -- --silent
 exec node scripts/compare.mjs "$@"

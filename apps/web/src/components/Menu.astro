@@ -2,6 +2,7 @@
 // The menu bar: the products open under the pointer or the keyboard on a computer, in one sheet on a phone.
 import Button from "./Button.astro";
 import Glyph from "./Glyph.astro";
+import { DOWNLOAD_PAGE } from "./installer";
 import Mascot from "./mascot/Mascot.astro";
 import ProductLinks from "./ProductLinks.astro";
 
@@ -24,7 +25,7 @@ const PAGES = [
     <div class="drop"><ProductLinks /></div>
   </div>
   {PAGES.map(({ name, href }) => <a href={href} class="wide">{name}</a>)}
-  <Button href="#" class:list={["get", "wide", button]}><Glyph name="apple" size={18} />Télécharger</Button>
+  <Button href={DOWNLOAD_PAGE} class:list={["get", "wide", button]}><Glyph name="apple" size={18} />Télécharger</Button>
   <details class="pocket phone">
     <summary>Menu</summary>
     <div>

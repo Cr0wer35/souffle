@@ -1,0 +1,37 @@
+---
+// A legal text: its title, its date, then short paragraphs under small titles, to be found at a glance.
+import { inFrench } from "../../components/posts";
+
+interface Props {
+  title: string;
+  date: Date;
+}
+
+const { title, date } = Astro.props;
+---
+
+<article>
+  <h1>{title}</h1>
+  <small>Version du {inFrench(date)}.</small>
+  <slot />
+</article>
+
+<style>
+  article { max-width: 760px; margin: 0 auto; padding: 150px 0 60px; font-size: 19px; line-height: 1.6; }
+  h1 { margin: 0 0 20px; font-family: var(--display); font-weight: 800; font-size: 88px; line-height: 1; letter-spacing: -0.04em; text-wrap: balance; }
+  small { display: block; margin-bottom: 56px; font-size: 17px; color: var(--secondary-text); }
+  article > :global(h2) { margin: 60px 0 16px; font-size: 34px; line-height: 1.1; letter-spacing: -0.024em; }
+  article > :global(:is(p, ul)) { margin: 0 0 18px; }
+  article > :global(ul) { padding-left: 1.2em; }
+  article :global(li) { margin-bottom: 10px; padding-left: 0.3em; }
+  article :global(li::marker) { color: var(--subject); }
+  article :global(p a), article :global(li a) { text-decoration: underline; text-underline-offset: 3px; }
+  article :global(mark) { padding: 0.05em 0.3em; border-radius: 0.3em; background: var(--lime-400); color: inherit; }
+
+  @media (max-width: 1000px) {
+    article { padding: 96px 20px 20px; font-size: 17px; }
+    h1 { font-size: 44px; }
+    small { margin-bottom: 34px; font-size: 15px; }
+    article > :global(h2) { margin: 42px 0 12px; font-size: 27px; }
+  }
+</style>
