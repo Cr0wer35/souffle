@@ -8,12 +8,12 @@ struct DictationGestures: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 10) {
-                gesture("Dicter", "Maintenez, parlez, relâchez.") { Keycap(label: key, pressed: true) }
+                gesture("Dicter", "Maintenez, parlez, relâchez. Sur un texte sélectionné\u{00A0}: «\u{00A0}plus court\u{00A0}», «\u{00A0}en anglais\u{00A0}».") { Keycap(label: key, pressed: true) }
                 gesture("Mains libres", "Deux appuis rapides. Un appui pour finir.") {
                     Keycap(label: key)
                     Keycap(label: key)
                 }
-                gesture("Commander", "Texte sélectionné\u{00A0}: «\u{00A0}plus court\u{00A0}», «\u{00A0}en anglais\u{00A0}». Sinon\u{00A0}: «\u{00A0}écris une relance à Claire\u{00A0}».") {
+                gesture("Commander", "Demandez un texte\u{00A0}: «\u{00A0}écris une relance à Claire\u{00A0}».") {
                     Keycap(label: key, pressed: true)
                     Text("+").font(AppFont.font(13, .semibold)).foregroundStyle(Theme.muted)
                     Keycap(label: "ctrl", pressed: true)

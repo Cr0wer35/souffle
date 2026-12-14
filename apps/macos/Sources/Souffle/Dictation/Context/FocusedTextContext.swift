@@ -11,6 +11,8 @@ struct FocusedTextContext: Sendable {
     var textBefore = ""
     var selectedText = ""
     var textAfter = ""
+    /// Le texte dicté remplacera la sélection : une consigne dictée sans ctrl peut donc la réécrire.
+    var selectionCanBeRewritten = false
     /// Champ mot de passe ou saisie sécurisée active : on n'y lit rien et on n'y colle rien.
     var isSecure = false
     /// La lecture a dépassé son budget : on ne sait pas si le champ est sécurisé, il faudra revérifier.
@@ -59,7 +61,12 @@ enum FocusedTextReader {
             context.isSecure = true
             return context
         }
-        guard let field = FieldReading(node), let range = field.likelySelection else { return context }
+        guard let field = FieldReading(node) else { return context }
+        guard let range = field.likelySelection else {
+            // Des mots sélectionnés dont on ignore la place : on sait au moins lesquels.
+            context.selectedText = field.selectedText ?? ""
+            return withRewritableSelection(context, isWeb: field.isWeb)
+        }
 
         let text = field.text as NSString
         let location = min(max(range.lowerBound, 0), text.length)
@@ -69,6 +76,13 @@ enum FocusedTextReader {
         context.textBefore = text.substring(with: NSRange(location: beforeStart, length: location - beforeStart))
         context.selectedText = text.substring(with: NSRange(location: location, length: length))
         context.textAfter = text.substring(with: NSRange(location: location + length, length: afterEnd - location - length))
+        return withRewritableSelection(context, isWeb: field.isWeb)
+    }
+
+    private static func withRewritableSelection(_ read: FocusedTextContext, isWeb: Bool) -> FocusedTextContext {
+        var context = read
+        context.selectionCanBeRewritten = SelectionDictation.applies(
+            selectedText: context.selectedText, bundleID: context.bundleID, isWeb: isWeb)
         return context
     }
 

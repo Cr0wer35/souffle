@@ -7,11 +7,19 @@ struct ClaudeFormatter: Sendable {
     let model: FormattingModel
 
     func format(transcript: String, context: FocusedTextContext, style: AppStyle, tone: Tone?,
-                dictionary: [String], snippetTriggers: [String]) async throws -> String {
+                dictionary: [String], snippetTriggers: [String]) async throws -> SelectionDictation.Reply {
         let message = userMessage(transcript: transcript, context: context, style: Self.styleText(style, tone),
                                   dictionary: dictionary, snippetTriggers: snippetTriggers)
-        // Un refus n'est pas une erreur pour l'utilisateur : on colle la transcription brute.
-        return try await send(system: Self.systemPrompt, userMessage: message) ?? transcript
+        guard context.selectionCanBeRewritten else {
+            // Un refus n'est pas une erreur pour l'utilisateur : on colle la transcription brute.
+            return .dictation(try await send(system: Self.systemPrompt, userMessage: message) ?? transcript)
+        }
+        // Ici, si : la consigne elle-même serait collée à la place du texte sélectionné.
+        let prompt = Self.systemPrompt + "\n\n" + SelectionDictation.prompt
+        guard let reply = try await send(system: prompt, userMessage: message).flatMap(SelectionDictation.Reply.init) else {
+            throw FormattingError.declined
+        }
+        return reply
     }
 
     /// Mode commande (fn + ctrl) : la parole est une consigne. Avec une sélection, Claude la réécrit ;

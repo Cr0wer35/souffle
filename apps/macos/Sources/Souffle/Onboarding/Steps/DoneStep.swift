@@ -16,12 +16,8 @@ struct DoneStep: View {
             .frame(maxWidth: 640)
             RowGroup {
                 SettingRow(title: "Faites réécrire un texte",
-                           detail: "Sélectionnez-le, maintenez les deux touches et dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
-                    HStack(spacing: 6) {
-                        Keycap(label: "ctrl")
-                        Text("+").font(AppFont.font(13, .semibold)).foregroundStyle(Theme.muted)
-                        Keycap(label: model.dictationKey.label)
-                    }
+                           detail: "Sélectionnez-le, maintenez la touche et dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
+                    Keycap(label: model.dictationKey.label)
                 }
                 RowDivider()
                 SettingRow(title: "Retrouvez tout",

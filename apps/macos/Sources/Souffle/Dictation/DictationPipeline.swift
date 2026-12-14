@@ -58,7 +58,7 @@ struct DictationPipeline {
     }
 
     /// Dictée : commandes vocales, mise en forme par Claude au style de l'app (sauf si l'utilisateur l'a coupée),
-    /// snippets, raccord avec le texte avant le curseur. Refusée par le serveur de Souffle (budget du jour, essai, panne),
+    /// snippets, raccord avec le texte avant le curseur. Sur un texte sélectionné, une consigne le réécrit. Refusée par le serveur de Souffle (budget du jour, essai, panne),
     /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu.
     private func dictation(_ transcript: String, context: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
         let spoken = SpokenCommands.apply(transcript)
@@ -67,7 +67,7 @@ struct DictationPipeline {
         if Preferences.formatsWithClaude {
             let style = AppStyle.forApp(bundleID: context.bundleID)
             do {
-                let claude = try await formatter.format(
+                let reply = try await formatter.format(
                     transcript: spoken,
                     context: context,
                     style: style,
@@ -75,7 +75,14 @@ struct DictationPipeline {
                     dictionary: Preferences.dictionary,
                     snippetTriggers: Preferences.snippets.map(\.trigger)
                 )
-                formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
+                switch reply {
+                case .rewrite(let rewritten):
+                    // La réponse est toute la sélection réécrite : ni raccord, ni snippets.
+                    Log.dictation.info("Selection rewritten")
+                    return (rewritten, nil)
+                case .dictation(let claude):
+                    formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
+                }
             } catch {
                 guard let refused = SouffleAPIError(in: error) else { throw error }
                 Log.dictation.error("Formatting refused, pasted as spoken: \(refused.rawValue, privacy: .public)")
