@@ -61,13 +61,26 @@ final class ActiveMeeting {
         let notes = call.notes
         guard notes != storedNotes else { return }
         write { [id, weak self] store in
-            try await store.saveUserNotes(notes, for: id)
-            await self?.notesStored(notes)
+            do {
+                try await store.saveUserNotes(notes, for: id)
+                await self?.notesStored(notes)
+            } catch {
+                await self?.notesRefused()
+                throw error
+            }
         }
     }
 
+    /// Les notes que le disque n'a toujours pas ; nil : il a tout.
+    var unsavedNotes: String? { call.notes == storedNotes ? nil : call.notes }
+
     private func notesStored(_ notes: String) {
         storedNotes = notes
+        call.notesRefused = false
+    }
+
+    private func notesRefused() {
+        call.notesRefused = true
     }
 
     func write(_ operation: @escaping @Sendable (any MeetingStore) async throws -> Void) {

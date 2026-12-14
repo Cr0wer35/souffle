@@ -72,7 +72,6 @@ struct MeetingPartTests {
         #expect(report.contains("Rien.") && !report.contains("Bonjour.") && !report.contains("devis"))
         let transcript = MeetingMarkdown.render(record, part: .transcript)
         #expect(transcript.contains("Bonjour.") && !transcript.contains("Rien."))
-        #expect(MeetingMarkdown.render(record, part: .userNotes) == "devis 4800")
     }
 }
 

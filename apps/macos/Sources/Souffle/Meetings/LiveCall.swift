@@ -10,6 +10,8 @@ final class LiveCall {
     let id: UUID
     /// Les notes de l'utilisateur, au fil de la frappe ; `ActiveMeeting` les écrit.
     var notes = ""
+    /// Le disque a refusé la dernière écriture des notes ; elle est refaite toutes les quelques secondes.
+    var notesRefused = false
     private(set) var partials = LivePartials()
     /// Change quand du texte s'ajoute à la transcription.
     private var revision = 0
@@ -24,7 +26,7 @@ final class LiveCall {
     /// Ce qui est écrit jusqu'ici, sans l'écho des haut-parleurs. Calculé seulement si quelqu'un le lit.
     var turns: [SpeakerTurn] {
         if let cached, cached.revision == revision { return cached.turns }
-        let turns = SpeakerTurn.turns(from: EchoFilter.withoutEcho(segments()))
+        let turns = SpeakerTurn.withoutEcho(segments())
         cached = (revision, turns)
         return turns
     }

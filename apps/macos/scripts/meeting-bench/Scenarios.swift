@@ -14,6 +14,8 @@ final class Bench {
     /// Les notes que chaque réunion doit avoir sur disque au moment où son compte rendu est demandé.
     private var typedNotes: [UUID: String] = [:]
     private var notesWhenAsked: [UUID: String] = [:]
+    /// Ce que l'app fait des notes que l'enregistreur n'a pas pu écrire.
+    private let drafts: UserNoteDrafts
     private let databaseURL: URL
     private var closingSeconds = 0.0
     private let began = ContinuousClock.now
@@ -21,10 +23,11 @@ final class Bench {
     init(store: SQLiteMeetingStore, databaseURL: URL, access: ServiceAccess) {
         self.store = store
         self.databaseURL = databaseURL
+        drafts = UserNoteDrafts { try await store.saveUserNotes($0, for: $1) }
         var asked: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: { store }, makeTranscriber: {
             ScribeLiveSession(connector: ScribeConnector(access: access), languageCode: "fr", keyterms: [])
-        }, requestNotes: { asked($0) }, closed: {})
+        }, keepNotes: { [drafts] in drafts.type($0, for: $1) }, requestNotes: { asked($0) }, closed: {})
         asked = { [weak self] id in
             Task { self?.notesWhenAsked[id] = try? await store.load(id)?.userNotes }
         }
@@ -63,6 +66,12 @@ final class Bench {
             : "DROP TRIGGER refused"
         if sqlite3_exec(database, sql, nil, nil, nil) != SQLITE_OK { say("trigger not changed") }
         sqlite3_close(database)
+    }
+
+    /// Le disque accepte de nouveau : les notes gardées sont écrites, et relues.
+    func writeKeptNotes() async {
+        await drafts.flush()
+        for id in typedNotes.keys { notesWhenAsked[id] = try? await store.load(id)?.userNotes }
     }
 
     private var notesProblems: [String] {
@@ -133,6 +142,12 @@ struct Scenario {
             await b.start(); await b.wait(3); b.type("devis"); await b.wait(8)
             b.refuseNotes(true); b.type("dernière ligne"); b.recorder.stop()
             await b.wait(0.2); b.refuseNotes(false); await b.closed()
+        },
+        // Le disque refuse les notes jusqu'après la fin : elles sont gardées, et écrites dès qu'il accepte.
+        Scenario(name: "notes-refused") { b in
+            await b.start(); await b.wait(3); b.type("devis"); await b.wait(8)
+            b.refuseNotes(true); b.type("dernière ligne"); await b.stop()
+            b.refuseNotes(false); await b.writeKeptNotes()
         },
         // Une réunion commence pendant que la précédente se ferme : chacune garde ses notes.
         Scenario(name: "notes-of-two", expected: .init(onlyNotes: true)) { b in

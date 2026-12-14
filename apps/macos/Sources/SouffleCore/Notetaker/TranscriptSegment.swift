@@ -57,6 +57,11 @@ public struct SpeakerTurn: Equatable, Sendable {
         return name
     }
 
+    /// Les prises de parole, sans l'écho des haut-parleurs dans le micro.
+    public static func withoutEcho(_ segments: [TranscriptSegment]) -> [SpeakerTurn] {
+        turns(from: EchoFilter.withoutEcho(segments))
+    }
+
     /// Réunit les segments consécutifs (dans l'ordre donné) d'un même locuteur.
     public static func turns(from segments: [TranscriptSegment]) -> [SpeakerTurn] {
         segments.reduce(into: []) { turns, segment in

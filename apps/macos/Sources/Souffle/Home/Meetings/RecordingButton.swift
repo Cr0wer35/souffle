@@ -3,9 +3,7 @@ import SwiftUI
 /// Commencer ou arrêter un enregistrement depuis l'onglet Réunions : les mêmes gestes que le menu et la languette.
 struct RecordingButton: View {
     let meetings: MeetingsModel
-    /// Dans un en-tête étroit : « Enregistrer », « Arrêter ».
-    var short = false
-    var height: CGFloat = 44
+    let height: CGFloat
     /// Sur la page d'une réunion arrêtée dont les derniers mots s'écrivent encore : rien à arrêter ni à commencer ici.
     var isClosing = false
 
@@ -22,7 +20,6 @@ struct RecordingButton: View {
 
     private var title: String {
         if isClosing { return "Fin de la réunion…" }
-        if isStop { return short ? "Arrêter" : "Arrêter l’enregistrement" }
-        return short ? "Enregistrer" : "Enregistrer une réunion"
+        return isStop ? "Arrêter" : "Enregistrer"
     }
 }

@@ -45,6 +45,7 @@ final class MeetingRecorder {
 
     private let makeStore: () throws -> any MeetingStore
     private let makeTranscriber: () -> any MeetingTranscriber
+    private let keepNotes: (String, UUID) -> Void
     private let requestNotes: (UUID) -> Void
     private let closed: () -> Void
     private var machine = RecorderMachine()
@@ -53,13 +54,15 @@ final class MeetingRecorder {
     /// Souffle quitte : les notes, qui prennent plus de temps, se demandent ensuite depuis la réunion.
     private var quitting = false
 
-    /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `requestNotes` :
+    /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `keepNotes` : les notes
+    /// de l'utilisateur que le disque a refusées jusqu'au bout, à garder et à réécrire ailleurs. `requestNotes` :
     /// une réunion arrêtée normalement est écrite entière ; ses notes peuvent commencer.
     /// `closed` : une réunion vient d'être fermée, quelle qu'en soit l'issue (les réunions gardées ont changé).
     init(makeStore: @escaping () throws -> any MeetingStore, makeTranscriber: @escaping () -> any MeetingTranscriber,
-         requestNotes: @escaping (UUID) -> Void, closed: @escaping () -> Void) {
+         keepNotes: @escaping (String, UUID) -> Void, requestNotes: @escaping (UUID) -> Void, closed: @escaping () -> Void) {
         self.makeStore = makeStore
         self.makeTranscriber = makeTranscriber
+        self.keepNotes = keepNotes
         self.requestNotes = requestNotes
         self.closed = closed
     }
@@ -186,6 +189,7 @@ final class MeetingRecorder {
                                        wantsNotes: meeting.wantsNotes, write: write)
             Log.meetings.notice("Recording closed as \(meetingStatus.rawValue, privacy: .public), \(meeting.assembler.segments.count, privacy: .public) segments, \(meeting.assembler.gaps.count, privacy: .public) gaps, final write \(String(describing: write), privacy: .public)")
             guard let self else { return }
+            if write != .meetingGone, let notes = meeting.unsavedNotes { keepNotes(notes, meeting.id) }
             closing[meeting.id] = nil
             closed()
             if close.requestsNotes, !quitting { requestNotes(meeting.id) }

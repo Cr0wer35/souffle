@@ -75,8 +75,10 @@ struct NotesEditor: View {
 
         func updateNSView(_ scroll: NSScrollView, context: Context) {
             context.coordinator.field = self
-            guard let view = scroll.documentView as? NSTextView, view.string != text else { return }
-            view.string = text // changé ailleurs (une autre réunion) : jamais pendant la frappe
+            // Un accent en cours de frappe (« ^ » avant « e ») est dans la vue mais pas encore dans `text` : le remplacer
+            // l'effacerait, et la vue est mise à jour chaque seconde par l'horloge de l'enregistrement.
+            guard let view = scroll.documentView as? NSTextView, !view.hasMarkedText(), view.string != text else { return }
+            view.string = text // changé ailleurs (une autre réunion)
         }
 
         func makeCoordinator() -> Coordinator { Coordinator(field: self) }

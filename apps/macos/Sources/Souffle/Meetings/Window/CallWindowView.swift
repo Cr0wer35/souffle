@@ -18,6 +18,10 @@ struct CallWindowView: View {
                 model.conversation?.isShown = false
             }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if call.notesRefused {
+                Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie.")
+                    .font(AppFont.font(12)).foregroundStyle(MeetingColors.amberText)
+            }
             if let conversation = model.conversation {
                 QuestionBar(conversation: conversation, placeholder: "Demandez à Souffle…")
             }
@@ -28,6 +32,8 @@ struct CallWindowView: View {
     }
 
     private var showsAnswers: Bool { model.conversation?.isShown ?? false }
+    /// Une question restée sans réponse revient dans son champ : le curseur y reste, les notes ne le prennent pas.
+    private var isWritingQuestion: Bool { !(model.conversation?.draft.isEmpty ?? true) }
 
     @ViewBuilder private var content: some View {
         if let conversation = model.conversation, conversation.isShown {
@@ -42,7 +48,7 @@ struct CallWindowView: View {
         case .notes:
             NotesEditor(text: Binding { call.notes } set: { call.notes = $0 },
                         placeholder: "Écrivez comme ça vient, même en abrégé. Le compte rendu partira de vos notes.",
-                        takesFocus: true, onEscape: model.onFold)
+                        takesFocus: !isWritingQuestion, onEscape: model.onFold)
         case .live:
             LiveTranscriptView(model: model, call: call, isPaused: isPaused)
         }

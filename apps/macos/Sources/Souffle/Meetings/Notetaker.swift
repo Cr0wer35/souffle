@@ -39,7 +39,8 @@ final class Notetaker {
             ScribeLiveSession(connector: ScribeConnector(access: Credentials.access),
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
-        }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
+        }, keepNotes: { [meetings] in meetings.userNotes.type($0, for: $1) },
+           requestNotes: { requestNotes($0) }, closed: recordingClosed)
         callWindow = CallWindow(tab: panel.model, answer: answerer.answer)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
@@ -74,11 +75,13 @@ final class Notetaker {
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
-    /// Souffle quitte : les notes tapées sur la page sont écrites, puis voir `MeetingRecorder.closeForQuit`.
+    /// Souffle quitte : les notes tapées sur la page sont écrites, voir `MeetingRecorder.closeForQuit`, puis un dernier
+    /// essai pour celles que l'enregistrement n'a pas pu écrire.
     func closeForQuit() async {
         async let typed: Void = meetings.userNotes.flush()
         await recorder.closeForQuit()
         await typed
+        await meetings.userNotes.flush()
     }
 
     /// Relu à chaque ouverture du menu.

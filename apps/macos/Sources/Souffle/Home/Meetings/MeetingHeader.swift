@@ -25,7 +25,7 @@ struct MeetingHeader: View {
             .buttonStyle(.plain)
             HStack(alignment: .top, spacing: 12) {
                 title.frame(maxWidth: .infinity, alignment: .leading)
-                if recording { RecordingButton(meetings: meetings, short: true, height: 36, isClosing: meetings.capturedID != record.id) }
+                if recording { RecordingButton(meetings: meetings, height: 36, isClosing: meetings.capturedID != record.id) }
                 HStack(spacing: 2) {
                     copyButton
                     menu
@@ -66,12 +66,13 @@ struct MeetingHeader: View {
 
     private var copyButton: some View {
         let copied = meetings.justCopied == page
+        let isEmpty = meetings.isEmpty(page, of: record)
         return Button { meetings.copy(page, of: record) } label: {
             icon(copied ? "checkmark" : "doc.on.doc", color: copied ? Theme.lime700 : Theme.secondaryText)
         }
         .buttonStyle(.plain)
-        .disabled(meetings.text(of: page, record) == nil)
-        .opacity(meetings.text(of: page, record) == nil ? 0.4 : 1)
+        .disabled(isEmpty)
+        .opacity(isEmpty ? 0.4 : 1)
         .help(copied ? "Copié" : copyLabel)
         .accessibilityLabel(copyLabel)
     }

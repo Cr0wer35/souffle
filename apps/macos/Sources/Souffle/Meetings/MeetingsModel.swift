@@ -69,6 +69,9 @@ final class MeetingsModel {
     /// Ce que l'enregistreur a dit en dernier ; `recordingIDs` garde en plus les réunions finies pas encore relues.
     @ObservationIgnored private(set) var inProgress: Set<UUID> = []
     @ObservationIgnored private var recordingChanges = 0
+    @ObservationIgnored private var reloadsStarted = 0
+    @ObservationIgnored private var reloadsEnded = 0
+    @ObservationIgnored private var shownReload = 0
     /// Les gestes du Notetaker, posés par lui.
     @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
@@ -103,16 +106,27 @@ final class MeetingsModel {
     }
 
     func reload() async {
+        reloadsStarted += 1
+        let reload = reloadsStarted
+        defer { reloadsEnded += 1 }
+        let read = await readAll()
+        // Deux lectures peuvent se croiser : l'ancienne ne remplace jamais la plus récente.
+        guard reload > shownReload else { return }
+        shownReload = reload
+        content = read
+    }
+
+    private func readAll() async -> Content {
         do {
             let store = try openStore()
             var records: [MeetingRecord] = []
             for summary in try await store.list() {
                 if let record = try await store.load(summary.id) { records.append(record) }
             }
-            content = .loaded(records)
+            return .loaded(records)
         } catch {
             Log.meetings.error("Meetings list unreadable: \(error.localizedDescription, privacy: .public)")
-            content = .failed
+            return .failed
         }
     }
 
@@ -131,7 +145,8 @@ final class MeetingsModel {
         recordingChanges += 1
         let change = recordingChanges
         Task {
-            if content != .loading { await reload() }
+            // L'onglet jamais ouvert n'a rien à relire ; en train de s'ouvrir, il a pu lire la réunion avant sa fin.
+            if content != .loading || reloadsStarted > reloadsEnded { await reload() }
             if change == recordingChanges { recordingIDs = inProgress }
         }
     }
@@ -159,10 +174,7 @@ final class MeetingsModel {
     /// Réunions retenues par la recherche (titre, transcription, notes ; sans casse ni accents) et le filtre.
     var days: [Day] {
         let needle = MeetingSearch.normalized(query)
-        let kept = records.filter { record in
-            matches(filter, record)
-                && (needle.isEmpty || MeetingSearch.texts(of: record).contains { MeetingSearch.normalized($0).contains(needle) })
-        }
+        let kept = records.filter { matches(filter, $0) && (needle.isEmpty || contains(needle, $0)) }
         let calendar = Calendar.current
         let byDay = Dictionary(grouping: kept) { DayKey($0.startedAt, calendar: calendar) }
         return byDay.keys.sorted(by: >).map { Day(day: $0, meetings: byDay[$0, default: []].sorted { $0.startedAt > $1.startedAt }) }
@@ -170,6 +182,13 @@ final class MeetingsModel {
 
     var shownCount: Int {
         days.reduce(0) { $0 + $1.meetings.count }
+    }
+
+    /// Les notes de l'utilisateur telles qu'il les voit : modifiées sur la page, la liste n'est pas encore relue.
+    private func contains(_ needle: String, _ record: MeetingRecord) -> Bool {
+        var shown = record
+        shown.userNotes = userNotes.text(of: record)
+        return MeetingSearch.texts(of: shown).contains { MeetingSearch.normalized($0).contains(needle) }
     }
 
     private func matches(_ filter: Filter, _ record: MeetingRecord) -> Bool {
@@ -222,21 +241,22 @@ final class MeetingsModel {
         conversation?.isShown = false
     }
 
-    /// La partie en texte, prête pour un mail ou Notion ; nil : elle est vide.
-    func text(of page: Page, _ record: MeetingRecord) -> String? {
+    func isEmpty(_ page: Page, of record: MeetingRecord) -> Bool {
         switch page {
-        case .report:
-            return record.notes == nil ? nil : MeetingMarkdown.render(record, part: .report)
-        case .userNotes:
-            let notes = userNotes.text(of: record)
-            return notes.isEmpty ? nil : notes
-        case .transcript:
-            return record.segments.isEmpty ? nil : MeetingMarkdown.render(record, part: .transcript)
+        case .report: record.notes == nil
+        case .userNotes: userNotes.text(of: record).isEmpty
+        case .transcript: record.segments.isEmpty
         }
     }
 
+    /// La partie qu'on lit, prête pour un mail ou Notion ; les notes de l'utilisateur telles quelles.
     func copy(_ page: Page, of record: MeetingRecord) {
-        guard let text = text(of: page, record) else { return }
+        guard !isEmpty(page, of: record) else { return }
+        let text = switch page {
+        case .report: MeetingMarkdown.render(record, part: .report)
+        case .userNotes: userNotes.text(of: record)
+        case .transcript: MeetingMarkdown.render(record, part: .transcript)
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         justCopied = page
@@ -285,9 +305,11 @@ final class MeetingsModel {
     func confirmDeletion() async {
         guard let record = pendingDeletion, !recordingIDs.contains(record.id) else { return }
         pendingDeletion = nil
-        userNotes.forget(record.id)
         if openedID == record.id { backToList() }
-        await write { try await $0.delete(record.id) }
+        await write {
+            try await $0.delete(record.id)
+            userNotes.forget(record.id) // refusée, la suppression n'efface rien, pas même ce qui n'est pas encore écrit
+        }
     }
 
     /// Écrit, puis relit tout : la liste montre toujours ce que le stockage contient.

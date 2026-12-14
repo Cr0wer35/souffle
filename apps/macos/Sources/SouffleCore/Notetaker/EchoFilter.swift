@@ -4,61 +4,98 @@ import Foundation
 /// par « Moi » (premier vrai Meet, 2026-12-14 : les trois quarts de leurs mots). Ce filtre retire ces répétitions des
 /// passages du micro. Il agit à la lecture : la transcription reste entière sur disque.
 ///
-/// Un écho est une suite d'au moins trois mots que les autres disent au même moment. Chaque mot des autres n'en efface
-/// qu'un : redire ce qui vient d'être dit reste. Sans écho net dans la réunion (casque), rien n'est touché.
+/// Un écho est une suite de mots que les autres disent au même moment : sur trois vrais Meet, il arrive en moyenne moins
+/// d'une demi-seconde après eux, quand une réponse qui reprend leurs mots vient ensuite. Chaque mot des autres n'en efface
+/// qu'un. Chaque passage est jugé sur les minutes qui l'entourent : au casque, rien n'est touché. Dans le doute, la
+/// répétition reste : deux fois la même phrase gêne moins qu'une phrase perdue.
 public enum EchoFilter {
     /// En dessous, deux personnes ont pu dire la même chose (« oui », « d'accord »).
     private static let shortestRun = 3
-    /// Écart accepté entre le passage du micro et celui des autres.
-    private static let toleranceMs = 2_000
-    /// Part des mots des autres que le micro doit avoir entendue pour parler d'écho.
+    /// Une suite aussi longue, au même moment, est un écho à elle seule. Plus courte, il faut qu'elle en accompagne une,
+    /// ou qu'elle fasse la moitié du passage.
+    private static let certainRun = 5
+    /// Écart accepté entre un mot du micro et le même mot des autres.
+    private static let toleranceMs = 800
+    /// Seuls le début et la fin d'un passage sont connus ; l'heure d'un mot en est déduite, moins bien quand il est long.
+    private static let toleranceShare = 0.15
+    /// Part des mots des autres que le micro doit avoir entendue, autour du passage, pour parler d'écho.
     private static let echoShare = 0.4
+    private static let aroundMs = 120_000
     /// Au-delà, un reste entre deux échos est une vraie phrase.
     private static let longestMisheard = 3
 
     public static func withoutEcho(_ segments: [TranscriptSegment]) -> [TranscriptSegment] {
         var others = segments.filter { $0.source == .system }.map(OtherSegment.init)
-        let spoken = others.reduce(0) { $0 + $1.words.count }
-        guard spoken > 0 else { return segments }
-
-        var echoed = 0
-        let filtered = segments.map { segment -> TranscriptSegment? in
-            guard segment.source == .microphone else { return segment }
-            return clean(segment, others: &others, echoed: &echoed)
+        guard !others.isEmpty else { return segments }
+        // D'abord tous les échos possibles ; puis seulement ceux des moments où le micro entend bien les autres.
+        let cleaned = segments.map { segment -> TranscriptSegment? in
+            segment.source == .microphone ? clean(segment, others: &others) : segment
         }
-        guard Double(echoed) >= Double(spoken) * echoShare else { return segments }
-        return filtered.compactMap { $0 }
+        return zip(segments, cleaned).compactMap { segment, cleaned in
+            segment == cleaned || isEchoing(around: segment, others) ? cleaned : segment
+        }
+    }
+
+    private static func isEchoing(around segment: TranscriptSegment, _ others: [OtherSegment]) -> Bool {
+        var (spoken, echoed) = (0, 0)
+        for other in others where other.isNear(segment, within: aroundMs) {
+            spoken += other.words.count
+            echoed += other.taken.count
+        }
+        return Double(echoed) >= Double(spoken) * echoShare
     }
 
     /// Le passage sans ses échos, nil s'il n'en reste rien. Les mots des autres reconnus sont marqués comme pris.
-    private static func clean(_ segment: TranscriptSegment, others: inout [OtherSegment], echoed: inout Int) -> TranscriptSegment? {
-        let mine = Word.split(segment.text)
-        var heard: [HeardWord] = []
-        for (index, other) in others.enumerated()
-        where other.startMs <= segment.endMs + toleranceMs && other.endMs >= segment.startMs - toleranceMs {
-            heard += other.words.indices.filter { !other.taken.contains($0) }
-                .map { HeardWord(key: other.words[$0].key, segment: index, word: $0) }
+    private static func clean(_ segment: TranscriptSegment, others: inout [OtherSegment]) -> TranscriptSegment? {
+        let words = Word.split(segment.text)
+        let mine = timed(words, of: segment.startMs...max(segment.startMs, segment.endMs))
+        var heard: [TimedWord] = []
+        var places: [(segment: Int, word: Int)] = []
+        for (index, other) in others.enumerated() where other.isNear(segment, within: toleranceMs) {
+            for (word, timed) in timed(other.words, of: other.range).enumerated() where !other.taken.contains(word) {
+                heard.append(timed)
+                places.append((index, word))
+            }
         }
-        let runs = commonRuns(mine.map(\.key), heard.map(\.key), mine.indices, heard.indices)
-        guard !runs.isEmpty else { return segment }
+        let runs = commonRuns(mine, heard, mine.indices, heard.indices)
+        let common = runs.reduce(0) { $0 + $1.length }
+        guard !runs.isEmpty, runs.contains(where: { $0.length >= certainRun }) || 2 * common >= mine.count else { return segment }
 
         var kept = Array(repeating: true, count: mine.count)
         for run in runs {
             for offset in 0..<run.length {
                 kept[run.mine + offset] = false
-                let word = heard[run.heard + offset]
-                others[word.segment].taken.insert(word.word)
+                let place = places[run.heard + offset]
+                others[place.segment].taken.insert(place.word)
             }
-            echoed += run.length
         }
         for rest in misheard(mine.map(\.key), heard.map(\.key), around: runs) {
             for index in rest { kept[index] = false }
         }
-        let text = zip(mine, kept).filter(\.1).map(\.0.text).joined(separator: " ")
+        let text = zip(words, kept).filter(\.1).map(\.0.text).joined(separator: " ")
         guard text.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
         var cleaned = segment
         cleaned.text = text
         return cleaned
+    }
+
+    private struct TimedWord {
+        let key: String
+        let atMs: Double
+        let slackMs: Double
+
+        func isEcho(of other: TimedWord) -> Bool {
+            key == other.key && abs(atMs - other.atMs) <= Double(toleranceMs) + slackMs + other.slackMs
+        }
+    }
+
+    /// Les mots d'un passage, répartis régulièrement entre son début et sa fin.
+    private static func timed(_ words: [Word], of range: ClosedRange<Int>) -> [TimedWord] {
+        let length = Double(range.upperBound - range.lowerBound)
+        return words.enumerated().map { index, word in
+            TimedWord(key: word.key, atMs: Double(range.lowerBound) + length * Double(index) / Double(words.count),
+                      slackMs: length * toleranceShare)
+        }
     }
 
     private struct Run {
@@ -68,7 +105,7 @@ public enum EchoFilter {
     }
 
     /// Les suites de mots communes, la plus longue d'abord, puis de chaque côté, dans le même ordre des deux côtés.
-    private static func commonRuns(_ mine: [String], _ heard: [String], _ mineRange: Range<Int>, _ heardRange: Range<Int>) -> [Run] {
+    private static func commonRuns(_ mine: [TimedWord], _ heard: [TimedWord], _ mineRange: Range<Int>, _ heardRange: Range<Int>) -> [Run] {
         guard let longest = longestRun(mine, heard, mineRange, heardRange), longest.length >= shortestRun else { return [] }
         return commonRuns(mine, heard, mineRange.lowerBound..<longest.mine, heardRange.lowerBound..<longest.heard)
             + [longest]
@@ -77,14 +114,14 @@ public enum EchoFilter {
     }
 
     /// La première des plus longues : l'écho vient avant celui qui répète.
-    private static func longestRun(_ mine: [String], _ heard: [String], _ mineRange: Range<Int>, _ heardRange: Range<Int>) -> Run? {
+    private static func longestRun(_ mine: [TimedWord], _ heard: [TimedWord], _ mineRange: Range<Int>, _ heardRange: Range<Int>) -> Run? {
         var best: Run?
         var previous = Array(repeating: 0, count: heardRange.count + 1)
         for i in mineRange {
             var current = previous
             current[0] = 0
             for (column, j) in heardRange.enumerated() {
-                let length = mine[i] == heard[j] ? previous[column] + 1 : 0
+                let length = mine[i].isEcho(of: heard[j]) ? previous[column] + 1 : 0
                 current[column + 1] = length
                 if length > best?.length ?? 0 { best = Run(mine: i - length + 1, heard: j - length + 1, length: length) }
             }
@@ -117,21 +154,19 @@ public enum EchoFilter {
         return 3 * common >= a.count + b.count
     }
 
-    private struct HeardWord {
-        let key: String
-        let segment: Int
-        let word: Int
-    }
-
     private struct OtherSegment {
-        let startMs: Int
-        let endMs: Int
+        let range: ClosedRange<Int>
         let words: [Word]
         /// Les mots déjà reconnus dans le micro.
         var taken: Set<Int> = []
 
         init(_ segment: TranscriptSegment) {
-            (startMs, endMs, words) = (segment.startMs, segment.endMs, Word.split(segment.text))
+            range = segment.startMs...max(segment.startMs, segment.endMs)
+            words = Word.split(segment.text)
+        }
+
+        func isNear(_ segment: TranscriptSegment, within ms: Int) -> Bool {
+            range.lowerBound <= segment.endMs + ms && range.upperBound >= segment.startMs - ms
         }
     }
 

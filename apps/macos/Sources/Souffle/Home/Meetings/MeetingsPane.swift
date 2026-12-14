@@ -28,7 +28,7 @@ struct MeetingsPane: View {
                 SearchField(placeholder: "Rechercher des mots, des personnes, des décisions", text: $meetings.query,
                             resultCount: meetings.query.isEmpty ? nil : meetings.shownCount)
                     .frame(minWidth: 180, maxWidth: 320)
-                RecordingButton(meetings: meetings, short: true, height: 38)
+                RecordingButton(meetings: meetings, height: 38)
             }
             .reveal(shown)
             if case .loaded(let records) = meetings.content, !records.isEmpty {

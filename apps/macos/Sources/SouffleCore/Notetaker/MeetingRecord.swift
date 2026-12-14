@@ -60,7 +60,7 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
 
     /// Ce qui se lit, se copie et se résume : les prises de parole, sans l'écho des haut-parleurs dans le micro.
     public var turns: [SpeakerTurn] {
-        SpeakerTurn.turns(from: EchoFilter.withoutEcho(segments))
+        SpeakerTurn.withoutEcho(segments)
     }
 }
 

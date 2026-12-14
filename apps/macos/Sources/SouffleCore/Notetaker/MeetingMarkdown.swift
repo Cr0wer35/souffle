@@ -1,16 +1,14 @@
 import Foundation
 
 /// Une partie de la réunion en texte, pour « Copier » : celle qu'on lit. Le compte rendu et la transcription portent le
-/// titre et la date ; les notes de l'utilisateur sont copiées telles quelles.
+/// titre et la date.
 public enum MeetingMarkdown {
     public enum Part: Sendable {
         case report
-        case userNotes
         case transcript
     }
 
     public static func render(_ record: MeetingRecord, part: Part, timeZone: TimeZone = .current) -> String {
-        if part == .userNotes { return record.userNotes }
         var lines = ["# \(record.title)", "", date(record.startedAt, timeZone: timeZone)]
         if part == .report, let notes = record.notes {
             lines += ["", "## Résumé", "", notes.summary]
@@ -24,10 +22,9 @@ public enum MeetingMarkdown {
                 lines += ["", "## Points restés ouverts", ""] + notes.openQuestions.map { "- \($0.text)" }
             }
         }
-        let turns = record.turns
-        if part == .transcript, !turns.isEmpty {
+        if part == .transcript, !record.segments.isEmpty {
             // Espace insécable avant les deux-points : typographie française.
-            lines += ["", "## Transcription", ""] + turns.map {
+            lines += ["", "## Transcription", ""] + record.turns.map {
                 "[\(MeetingClock.label($0.startMs))] \($0.label(names: record.speakerNames))\u{00A0}: \($0.text)"
             }
         }
