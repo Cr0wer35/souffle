@@ -18,6 +18,7 @@ Mock-ups: section 16 of « Souffle, le design ».
 ## Decisions
 - Feedback from the app, a back office of four screens at most (Mathis, 2026-12-14).
 - Opening with the Mac is a setting, offered where people understand it best (Mathis, 2026-12-14).
+- The back office lives at `admin.souffle.mathis-fumel.fr` (Mathis, 2026-12-14); it follows the domain the day it changes.
 
 Proposed, accepted with the plan:
 - **Opening with the Mac is asked at the last step of the setup**, already on and in plain sight; pressing « Commencer »
@@ -27,8 +28,8 @@ Proposed, accepted with the plan:
   the versions of Souffle and macOS, all written on the sheet.
 - **A wrong dictation can be reported from the history**: both texts are on the sheet before « Envoyer ». They are erased when
   Mathis marks it settled, after 30 days at most. It is the best material to improve French, hence worth the exception.
-- **The back office is drawn by the server itself**, plain HTML without a script, at `/admin` of the API. Signing in is the
-  code by e-mail that already exists, for the addresses of `SOUFFLE_ADMIN_EMAILS`.
+- **The back office is drawn by the server itself**, plain HTML without a script: the same program as the API, which answers
+  these pages on the admin address only, and nothing of `/v1` there. Signing in is the code by e-mail that already exists, for the addresses of `SOUFFLE_ADMIN_EMAILS`.
 - **It reads, and settles feedback; it changes nobody's account.** Extending, offering or blocking stays in
   `server/deploy/support.sh`, which keeps a reason. Reconsidered if Mathis needs it often.
 - Answering opens Mathis's own mail app: no mail system to build.
@@ -74,20 +75,23 @@ e-mail arrives; a second one the same day sends no second e-mail.
 Services: server
 Sensitive: yes
 Structure: `server/src/admin/pages/` (one file per screen, `layout.rs`, `chart.rs` in SVG), `server/src/admin/web_session.rs`
-Interfaces: `GET /admin`, `/admin/feedback`, `POST /admin/feedback/{id}/settle`, `/admin/sign-in`. The cookie is `HttpOnly`, `Secure`,
-`SameSite=Strict`, 12 hours, and opens nothing under `/v1`
+Interfaces: on the host `SOUFFLE_ADMIN_HOST`: `GET /`, `/feedback`, `POST /feedback/{id}/settle`, `/sign-in`. The cookie is tied to
+that host, `HttpOnly`, `Secure`, `SameSite=Strict`, 12 hours, and opens nothing under `/v1`
+- [ ] The pages answer on the admin host only, `/v1` on the API host only; host empty in the configuration → no back office
+- [ ] `server/deploy/COOLIFY.md`: the address at OVH and its certificate
 - [ ] Sign-in by code; same answer whether the address is an admin or not; every page refuses anyone else
 - [ ] Everything written by a person is escaped; a strict content policy, no script
 - [ ] « Aujourd'hui »: who dictates, new accounts, time dictated, cost, today's budget, feedback to read
 - [ ] « Retours »: the list, one message, settle, answer by one's own mail
 States: no feedback → « Rien à lire. »; no activity → zeros, never an empty chart
-Verification: `cargo test` (no cookie, someone else's cookie, an admin removed from the list, a POST from another site, a message
+Verification: `cargo test` (no cookie, someone else's cookie, an admin removed from the list, a POST from another site, an admin page asked on the API
+host, a message
 holding `<script>`); the numbers equal `GET /v1/admin/stats` for the same days.
 
 ### Phase 4: who uses it, and how fast it is
 Services: server
 Sensitive: yes
-Interfaces: `usage_events` gains `duration_ms` and `app_version`, nullable; `GET /admin/people`, `/admin/performance`
+Interfaces: `usage_events` gains `duration_ms` and `app_version`, nullable; `GET /people`, `/performance` on the admin host
 - [ ] « Personnes »: address, kind of account, last use, dictations and cost over 30 days, a search; nothing of what they said
 - [ ] « Performance »: half of the calls and 95 % of them are faster than…, failures by reason, versions in use
 - [ ] `docs/privacy-notice.md`: the publisher sees when and how much, never what
