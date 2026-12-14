@@ -58,8 +58,8 @@ Sensitive: no
 What he liked in the mock-ups, everywhere: an icon before each tab's name, choices shown as small drawings, menus redrawn
 with icons and groups, an example beside a setting, the mascot when Souffle works or a page is empty, few words.
 Interfaces: none
-- [ ] Every page rendered, compared with the mock-ups, and the differences listed in `ui-review.md` before any change.
-- [ ] Shared pieces changed once in `DesignSystem/`, then each page.
+- [x] Every page rendered, compared with the mock-ups, and the differences listed in `ui-review.md` before any change.
+- [x] Shared pieces changed once in `DesignSystem/`, then each page.
 Verification: before and after renders of every page sent to Mathis; `make test`.
 
 ## Hypotheses

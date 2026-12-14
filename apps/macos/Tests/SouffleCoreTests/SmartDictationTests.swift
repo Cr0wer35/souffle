@@ -61,6 +61,12 @@ struct SpokenCommandsTests {
 
 @Suite("PersonalDictionary")
 struct PersonalDictionaryTests {
+    @Test("a new word goes first, and one written differently replaces the old one")
+    func addingWords() {
+        #expect(PersonalDictionary.adding("Kubernetes, souffle", to: ["Souffle", "Angel Start"]) == ["Kubernetes", "souffle", "Angel Start"])
+        #expect(PersonalDictionary.adding(" , ", to: ["Souffle"]) == ["Souffle"])
+    }
+
     @Test("Commas and lines separate words, duplicates ignored case-insensitively")
     func parse() {
         #expect(PersonalDictionary.parse(" Souffle, Angel Start\nsouffle,, Mathis ") == ["Souffle", "Angel Start", "Mathis"])

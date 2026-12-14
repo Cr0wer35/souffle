@@ -10,7 +10,7 @@ struct EmailEntry: View {
         let sending = model.phase != .signedOut
         HStack(spacing: 10) {
             // `verbatim` : sinon SwiftUI en fait un lien bleu souligné.
-            TextField(text: $model.email, prompt: AccountField.example("vous@exemple.fr")) { Text("Adresse e-mail") }
+            TextField(text: $model.email, prompt: Text.fieldExample("vous@exemple.fr")) { Text("Adresse e-mail") }
                 .onSubmit(model.sendLink)
                 .disabled(sending)
                 .modifier(AccountField(onCard: onCard))
@@ -30,7 +30,7 @@ struct CodeEntry: View {
         let checking = if case .openingSession = model.phase { true } else { false }
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                TextField(text: $model.code, prompt: AccountField.example("123456")) { Text("Code à six chiffres") }
+                TextField(text: $model.code, prompt: Text.fieldExample("123456")) { Text("Code à six chiffres") }
                     .textContentType(.oneTimeCode)
                     .onSubmit(model.submitCode)
                     .disabled(checking)
@@ -55,11 +55,6 @@ struct CodeEntry: View {
 private struct AccountField: ViewModifier {
     let onCard: Bool
     var monospaced = false
-
-    /// Plus pâle qu'une saisie : un exemple ne doit pas passer pour une adresse déjà écrite.
-    static func example(_ text: String) -> Text {
-        Text(verbatim: text).foregroundStyle(Theme.secondaryText.opacity(0.7))
-    }
 
     func body(content: Content) -> some View {
         content

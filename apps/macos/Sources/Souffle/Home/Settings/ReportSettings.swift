@@ -48,13 +48,7 @@ struct ReportSettings: View {
                 .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
             FlowLayout {
                 ForEach(ReportExample.ideas.filter { !choice.instructions.contains($0.sentence) }, id: \.label) { idea in
-                    Button { add(idea) } label: {
-                        Text("+ \(idea.label)").font(AppFont.font(12.5, .medium)).foregroundStyle(Theme.lime950)
-                            .padding(.horizontal, 12).frame(height: 28)
-                            .background(Capsule().fill(Theme.lime100))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Ajouter\u{00A0}: \(idea.label)")
+                    IdeaChip(text: idea.label) { add(idea) }
                 }
             }
         }

@@ -69,7 +69,7 @@ struct CorrectionSettings: View {
         } else {
             FlowLayout {
                 ForEach(model.correctionKeptWords, id: \.self) { word in
-                    KeptWordChip(word: word) { model.removeKeptWord(word) }
+                    RemovableChip(text: word, removal: "Corriger à nouveau ce mot") { model.removeKeptWord(word) }
                 }
             }
         }
@@ -92,26 +92,5 @@ private struct AppModeRow: View {
         SettingRow(title: app.name) {
             SelectMenu(name: app.name, choices: AppChoice.all.map { ($0, $0.title) }, selection: choice, select: select)
         }
-    }
-}
-
-/// Un mot à laisser tel quel, et sa croix.
-private struct KeptWordChip: View {
-    let word: String
-    let remove: () -> Void
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Text(word).font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime950).lineLimit(1)
-            Button(action: remove) {
-                LineIconView(icon: .close, size: 12, weight: 2.6).foregroundStyle(Theme.secondaryText)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Corriger à nouveau ce mot")
-            .accessibilityLabel("Corriger à nouveau ce mot")
-        }
-        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 6)
-        .background(Capsule().fill(Theme.lime100))
     }
 }

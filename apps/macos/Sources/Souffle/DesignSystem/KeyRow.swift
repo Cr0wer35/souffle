@@ -30,8 +30,8 @@ struct KeyRow: View {
                     .transition(.scale.combined(with: .opacity))
             } else {
                 Button("Créer ma clé", action: create)
-                    .buttonStyle(.link)
-                    .font(AppFont.font(13, .medium))
+                    .buttonStyle(.plain)
+                    .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime700)
             }
         }
         .padding(14)

@@ -17,9 +17,14 @@ struct SettingRow<Control: View>: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(AppFont.font(14, .medium))
                     if let detail {
-                        Text(detail)
-                            .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // Un retour à la ligne sépare deux idées : un peu d'air entre elles.
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(detail.components(separatedBy: "\n"), id: \.self) { idea in
+                                Text(idea)
+                                    .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
                     }
                 }
             }

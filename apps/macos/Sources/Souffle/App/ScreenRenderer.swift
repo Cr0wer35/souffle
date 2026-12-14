@@ -33,6 +33,8 @@ enum ScreenRenderer {
         ))
         let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
         home.animatesReveal = false
+        // Jamais les vrais mots de l'utilisateur dans une image.
+        (home.dictionaryWords, home.snippets) = ([], [])
         home.offersAccount = true
         // Tout allumé : la barre latérale est la même sur tous les écrans.
         home.meetings = MeetingsModel.preview(MeetingSamples.records())
@@ -45,14 +47,7 @@ enum ScreenRenderer {
             try write(HomeView(model: home).frame(width: largeSize.width, height: largeSize.height),
                       name: "home-\(tab)-large", to: directory)
         }
-        home.tab = .plume
-        home.revealedTab = .plume
-        for section in PlumeSection.allCases {
-            home.plumeSection = section
-            try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
-                      name: "home-plume-\(section)", to: directory)
-        }
-        home.plumeSection = .words
+        try renderPlume(home, to: directory)
         // Correction allumée, avec des apps d'exemple (rien n'est écrit dans les réglages).
         home.liveCorrectionEnabled = true
         home.correctionApps = ["Mail", "Notes", "Messages", "Terminal"].enumerated().map { index, name in
@@ -271,25 +266,6 @@ enum ScreenRenderer {
             recording.open(pending)
             try render(recording, "home-meeting-recording")
         }
-    }
-
-    /// La même réunion en court, puis à la façon de l'utilisateur, et le menu qui passe de l'un à l'autre.
-    private static func renderReportStyles(_ meetings: MeetingsModel, render: (MeetingsModel, String, CGSize) throws -> Void,
-                                           to directory: URL) throws {
-        guard let review = meetings.opened else { return }
-        for style in ReportStyle.allCases {
-            var record = review
-            record.notes = ReportExample.notes(meetings.reportChoice.recipe(for: style))
-            let styled = MeetingsModel.preview([record])
-            styled.open(record.id)
-            try render(styled, "home-meeting-report-\(style)", HomeView.minimumSize)
-            let menu = MenuModel(groups: MeetingMenu.groups(for: record, in: styled)) {}
-            try writePiece(MenuPanelView(model: menu, width: MeetingMenu.width), name: "meeting-menu-\(style)", to: directory)
-        }
-        let retention = MenuModel(groups: [RetentionPolicy.choices.map { policy in
-            .row(MenuChoice(title: MeetingsSettings.label(policy), isSelected: policy.days == 90) {})
-        }]) {}
-        try writePiece(MenuPanelView(model: retention, width: 250), name: "select-menu", to: directory)
     }
 
     /// Réglages › Compte dans chacun de ses états. Dans l'ordre de la vie d'un compte.

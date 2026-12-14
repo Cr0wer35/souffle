@@ -33,11 +33,11 @@ struct PrivacyContent: View {
                             "Pour la mise en forme, avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
                     RowDivider()
                     infoRow(.cursor, "Le texte tapé, vers Anthropic",
-                            "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
+                            "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause ou quand vous le demandez.\nS’il contient une dictée et que vous y tapez ensuite, il part en entier.")
                     RowDivider()
                     if model.notetakerEnabled {
                         infoRow(.people, "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription, vos notes et vos consignes partent vers Anthropic, qui écrit le compte rendu. Une question posée sur une réunion part avec elles\u{00A0}; la réponse est gardée sur ce Mac, avec la réunion. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
+                                "Pendant un enregistrement, vers ElevenLabs\u{00A0}: votre micro et tout le son du Mac, sauf Souffle. Rien ne démarre sans votre clic.\nÀ la fin, vers Anthropic, qui écrit le compte rendu\u{00A0}: la transcription, vos notes et vos consignes.\nÀ chaque question, vers Anthropic\u{00A0}: elle, la transcription et vos notes. La réponse reste sur ce Mac.\nCe que vous dictez pendant l’enregistrement en fait partie, même dans un champ mot de passe.")
                         RowDivider()
                     }
                     serverRows
@@ -103,7 +103,7 @@ struct PrivacyContent: View {
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
             RowDivider()
             infoRow(.person, "Votre compte, chez Souffle",
-                    "Votre e-mail, le nom de ce Mac, la version de Souffle et un relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes. Le compte est relu au lancement et à l’ouverture de la fenêtre.")
+                    "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
         }
     }
 

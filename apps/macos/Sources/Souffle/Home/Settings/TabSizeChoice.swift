@@ -7,20 +7,13 @@ struct TabSizeChoice: View {
     let select: (RecordingTabSize) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 4) {
             ForEach(RecordingTabSize.allCases, id: \.self) { size in
                 let selected = size == selection
                 Button { select(size) } label: {
-                    VStack(spacing: 7) {
-                        MiniScreen(size: size)
-                            .overlay(RoundedRectangle(cornerRadius: 10)
-                                .strokeBorder(selected ? Theme.lime600 : Theme.border, lineWidth: selected ? 2 : 1))
-                        Text(Self.label(size)).font(AppFont.font(12.5, selected ? .semibold : .medium))
-                            .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
-                            .lineLimit(1)
-                    }
-                    .fixedSize()
-                    .contentShape(Rectangle())
+                    PictureChoice(title: Self.label(size), isSelected: selected) { MiniScreen(size: size) }
+                        .fixedSize()
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Self.label(size))

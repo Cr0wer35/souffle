@@ -44,25 +44,13 @@ struct MeetingNotesColumn: View {
     }
 
     private var writing: some View {
-        HStack(spacing: 14) {
-            AnimationView(animation: .mascotWriting, playback: .loop).frame(width: 44, height: 44)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Compte rendu en cours d’écriture…").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.ink)
-                Text("Claude lit la transcription et vos notes. Comptez jusqu’à une minute pour une heure de réunion.")
-                    .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: CardCorner.standard).fill(Theme.lime50))
+        MascotNotice(animation: .mascotWriting, title: "Compte rendu en cours d’écriture…",
+                     detail: "Claude lit la transcription et vos notes. Comptez jusqu’à une minute pour une heure de réunion.") { EmptyView() }
     }
 
     /// Une phrase, et le bouton qui écrit le compte rendu quand il y a une transcription à lire.
     private func notice(_ text: String, retry: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(text).font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+        MascotNotice(animation: retry ? .mascotSleepy : .mascotIdle, title: text) {
             if MeetingDetailView.canWriteNotes(record) {
                 Button(retry ? "Réessayer" : "Écrire le compte rendu") {
                     Task { await meetings.writeNotes(for: record.id) }
@@ -70,8 +58,5 @@ struct MeetingNotesColumn: View {
                 .buttonStyle(PrimaryButtonStyle())
             }
         }
-        .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard()
     }
 }

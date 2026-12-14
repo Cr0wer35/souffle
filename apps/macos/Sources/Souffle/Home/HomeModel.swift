@@ -112,13 +112,12 @@ final class HomeModel {
     var formatsWithClaude = Preferences.formatsWithClaude {
         didSet { Preferences.formatsWithClaude = formatsWithClaude }
     }
-    /// Saisie libre du dictionnaire ; la liste enregistrée en est tirée à chaque frappe.
-    var dictionaryText = Preferences.dictionary.joined(separator: ", ") {
-        didSet { Preferences.dictionary = PersonalDictionary.parse(dictionaryText) }
-    }
-    var snippets = Preferences.snippets {
-        didSet { Preferences.snippets = snippets }
-    }
+    /// Plume › Mots, du plus récent au plus ancien : la transcription ne prend que les premiers. Comme les raccourcis,
+    /// changés par les fonctions qui les enregistrent ; le rendu des écrans les affecte sans toucher aux réglages.
+    var dictionaryWords = Preferences.dictionary
+    /// Saisie d'un ou plusieurs mots, séparés par des virgules.
+    var newWords = ""
+    var snippets = Preferences.snippets
     /// Saisie d'un nouveau snippet (pas de @State sans Xcode : l'état vit ici).
     var newSnippetTrigger = ""
     var newSnippetExpansion = ""
@@ -226,8 +225,15 @@ final class HomeModel {
         DictationInsights(records: history.records, now: Date())
     }
 
-    var dictionaryWords: [String] {
-        PersonalDictionary.parse(dictionaryText)
+    func addWords() {
+        dictionaryWords = PersonalDictionary.adding(newWords, to: dictionaryWords)
+        Preferences.dictionary = dictionaryWords
+        newWords = ""
+    }
+
+    func removeWord(_ word: String) {
+        dictionaryWords.removeAll { $0 == word }
+        Preferences.dictionary = dictionaryWords
     }
 
     /// Allumer ou éteindre crée ou défait tout, tout de suite.
@@ -297,12 +303,14 @@ final class HomeModel {
         guard canAddSnippet else { return }
         snippets.append(Snippet(trigger: newSnippetTrigger.trimmingCharacters(in: .whitespaces),
                                 expansion: newSnippetExpansion.trimmingCharacters(in: .whitespacesAndNewlines)))
+        Preferences.snippets = snippets
         newSnippetTrigger = ""
         newSnippetExpansion = ""
     }
 
     func removeSnippet(_ snippet: Snippet) {
         snippets.removeAll { $0.id == snippet.id }
+        Preferences.snippets = snippets
     }
 
     /// Les plus récentes d'abord ; 5 tiennent sous l'en-tête sans défilement.
