@@ -104,6 +104,9 @@ docker compose up -d --no-build --wait
 
 Then steps 9 and 10 of README.md from `/opt/souffle/deploy`, with `/opt/souffle/deploy/backup.sh` in the cron line.
 
+Payments come after, when everything above holds: « Payments » in RUNNING.md, with
+`COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.payments.yaml:compose.coolify.yaml`.
+
 ## Update
 
 The back office: `./ship-admin.sh <host>`, nothing to restart. The API: from the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that

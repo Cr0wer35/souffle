@@ -39,7 +39,7 @@ suite. Nous gardons :
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Sans lui, la
   semaine gratuite recommencerait aussitôt. Les nombres restent ensuite sans aucun lien avec vous ;
 - si vous avez ouvert la page de paiement, le numéro que Stripe vous a donné, pour retrouver une offre à vie si vous revenez. Votre
-  abonnement est arrêté avant la suppression. Stripe garde les factures le temps que la loi impose [durée à confirmer] ;
+  abonnement est arrêté avant la suppression. Stripe garde les factures et les reçus le temps que la loi impose [durée à confirmer] ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours [à vérifier si les sauvegardes s’arrêtent].
 
 **Base légale.** [À confirmer : le contrat pour le compte et les usages, l’intérêt légitime contre la fraude pour

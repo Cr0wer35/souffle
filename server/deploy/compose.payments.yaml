@@ -1,0 +1,15 @@
+# Payments, once Stripe is set (RUNNING.md, « Payments »): added to COMPOSE_FILE after compose.vps.yaml, never before its
+# two files exist, since a missing secret stops the start. Taken out again, nothing is for sale and the rest goes on.
+
+services:
+  api:
+    environment:
+      STRIPE_API_KEY_FILE: /run/secrets/stripe.key
+      STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/stripe-webhook.secret
+    secrets: [stripe.key, stripe-webhook.secret]
+
+secrets:
+  stripe.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/stripe.key
+  stripe-webhook.secret:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/stripe-webhook.secret

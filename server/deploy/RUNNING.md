@@ -75,11 +75,73 @@ actions at once, after cancelling its subscription at Stripe. Four things stay, 
 |---|---|---|
 | `trial_history`: a fingerprint of the address (HMAC-SHA-256 with `trial-history.key`, which is not in the database), the end of the trial, the date of a block if there was one, and the account's random id | Otherwise deleting an account and signing in again would give a new trial, or lift a block | No end yet: to be decided with the privacy notice |
 | The random id on the calls of the last seven days | Otherwise the week of the free part would start again | The nightly purge, eight days at most |
-| `customers`: Stripe's id for who went to the payment page, the account's random id, and the date of a lifetime payment | What was bought for life is found again; the invoices are kept at Stripe, as the law asks | No end yet: to be decided with the privacy notice |
+| `customers`: Stripe's id for who went to the payment page, the account's random id, and the date of a lifetime payment | What was bought for life is found again; Stripe keeps the invoices and receipts, as the law asks | No end yet: to be decided with the privacy notice |
 | The address in the dumps made before | A dump is never edited | The dumps' own end: `SOUFFLE_BACKUP_KEEP_DAYS`, 14 days |
 
 The calls themselves stay without any id, for the totals. After a restore, the accounts deleted since the dump are back:
 delete them again.
+
+## Payments
+
+In Stripe's **test environment** only: the server refuses to start with a live key. Stripe says what is paid; the table
+`customers` is a copy, written over at each event and, for everybody, every night and at each start.
+
+Once, in this order:
+
+1. The key of the test environment (Developers › API keys) in a file on the Mac, then the product, the prices and the webhook:
+
+   ```sh
+   (umask 077; mkdir -p ~/.config/souffle; pbpaste > ~/.config/souffle/stripe.key)   # the key just copied from Stripe
+   STRIPE_API_KEY_FILE=~/.config/souffle/stripe.key ./stripe-setup.sh https://api.<domain> ~/.config/souffle/stripe-webhook.secret
+   ```
+
+2. The settings below, in Stripe's dashboard.
+3. Both files in `/etc/souffle/secrets`, as `stripe.key` and `stripe-webhook.secret`, with the `secret` function of
+   README.md (step 6) and the owner 10001.
+4. `compose.payments.yaml` in `COMPOSE_FILE`, right after `compose.vps.yaml`, then `docker compose up -d --no-build --wait`.
+
+- **Check**: `curl -si -d '{}' https://api.<domain>/stripe/webhook | head -1` answers `400` (an event nobody signed), not `503`;
+  the app shows the offers.
+- **Back**: take the file out of `COMPOSE_FILE` and start again. Nothing is for sale, who paid keeps what is paid, and an account
+  whose subscription still renews cannot be deleted until the key is back.
+
+### What Stripe must be set to
+
+Settings › Billing. Set on the test environment on 2026-12-14; **to set again on the live account**, none of it is in the code.
+
+| Where | Setting | Why |
+|---|---|---|
+| Subscriptions, « all retries fail » | **cancel the subscription** | Otherwise a refused card blocks the account for good: the person can only change their card, never subscribe again |
+| Subscriptions, a payment left unconfirmed for 15 days | cancel the subscription | The same |
+| Subscriptions, a dispute is opened | cancel at the end of the period | Nothing more is taken; a dispute won leaves the days already paid |
+| E-mails to customers | expiring card, refused card, confirmation asked by the bank | They leave from Stripe, not from Brevo |
+| Customer portal | card, invoices, the two subscription prices to switch between (month to year at once, year to month at the end of the year paid), cancel **at the end of the period** | « Gérer mon abonnement » opens it |
+| Branding | icon of the app, `#9DE833`, buttons `#141414` | |
+
+Payment pages only take cards, with Apple Pay and Google Pay: that one is in the code (`billing::stripe`), whatever the dashboard says.
+
+### Disputes and refunds
+
+A payment taken back by the bank ends its access at the next event: a dispute opened or lost. Won, the access is back by itself.
+A refund made by hand in the dashboard has the same effect. A lifetime place given back is not for sale again.
+
+Stripe writes an invoice for each payment of a subscription, **none for the lifetime offer**: only a receipt. Invoices for single
+payments cost extra at Stripe; the accountant says whether one is needed.
+
+### After a restore
+
+Payments made since the dump are unknown here, but not lost. The nightly reading corrects every customer the dump knows; those who
+paid for the first time since then are only known by Stripe. Their next event logs
+`an event for a customer we do not know customer=cus_…`. To find them all: Stripe's dashboard, Customers, created since the dump;
+each one carries its account in the metadata `account`. If that account exists (`SELECT id FROM accounts`), link it and read again:
+
+```sh
+docker compose exec postgres psql -U souffle -d souffle \
+  -c "INSERT INTO customers (stripe_id, account_id) VALUES ('cus_…', '<account id>') ON CONFLICT DO NOTHING"
+docker compose restart api
+```
+
+If the person signed in again since, their account has another id: take it from `./support.sh find <address>`.
 
 ## Backups
 

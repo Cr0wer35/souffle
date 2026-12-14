@@ -81,11 +81,14 @@ Sensitive: yes
 Structure: `server/src/billing/` (layout in `server/AGENTS.md`); migration `customers`, one row per Stripe customer holding what
 Stripe said last, instead of one row per subscription: written over whole at each reading, there is nothing to reconcile
 Interfaces: `GET /v1/billing` → `{is_open, lifetime_left, subscription: null | {offer, state: active|ending|card_refused,
-ends_at}}`; `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`, or 409 `already_paid`, `offer_closed`;
+ends_at}}`; `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`, or 409 `already_paid`, `card_refused`, `offer_closed`;
 `POST /v1/billing/portal` → `{url}`; `POST /stripe/webhook`, outside `/v1`; `souffle://billing` opens the app again
 Choices: a subscriber has the limits of a friend (4 h of dictation and 8 h of meetings a day), never unlimited; three days of
 slack when a renewal is announced late; the random id stays on the customer after its account is deleted, so that a lifetime
 payment is found again by who comes back; a live key is refused at start
+After the review of 2026-12-14: one payment page at a time per account, held in memory (`billing::turns`, one api process); never
+two subscriptions, the second is stopped and paid back; everybody is read again at Stripe each night and at each start, so a lost
+event costs a day at most; cards only, Apple Pay and Google Pay included
 - [x] Signature checked on the raw body before anything is read
 - [x] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
       same, and no table of events is needed
@@ -108,6 +111,9 @@ Done on the server with phase 2, in the same files; what is left is in the app
 - [x] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
 - [x] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
 - [x] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled
+- [x] Refused for more than 7 days: back on the free part, the app still says « Changer de carte », and the lifetime offer stays open
+- [x] A bank dispute takes the access back while it is open or once lost; won, or a mere question of the bank, it stays (default, to
+      confirm). A lifetime place given back is never sold again
 - [x] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
 Checked so far against the same stand-in; the line below waits for Mathis's test keys.
 Verification: Stripe test clocks play a year: renewal, refused card, recovery, cancellation, deletion; two people paying the
@@ -124,7 +130,9 @@ Verification: equal to Stripe's dashboard on the test data.
 ## Before the first real payment (not code)
 - The server is live, its review says `ship: yes`, and providers have their own hard caps.
 - Terms of sale, privacy notice and legal notice written, then read by a professional. Consumers have 14 days to withdraw.
-- Stripe account opened by Mathis, the only one to see its live keys.
+- Stripe account opened by Mathis, the only one to see its live keys. Done 2026-12-14: an account « Souffle » apart from the others,
+  its test environment set (product, three prices, portal, retries, disputes, branding: the list is in `server/deploy/RUNNING.md`).
+- The same settings made again on the live account, the yearly renewal announced by e-mail as French law asks (to check).
 
 ## Hypotheses
 - 140 words a minute is a fair rate for dictated French — to validate (Mathis's own history, counts only)

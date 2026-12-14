@@ -22,7 +22,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
 Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `admin → billing::offer` (prices only), `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
@@ -117,7 +117,7 @@ the free week too (`usage::access::FREE`). A restart applies a change. Providers
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
 `ANTHROPIC_BASE_URL` default to the real APIs. Payments: `STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET`, optional too
 (without them the app shows no offer), prepared by `deploy/stripe-setup.sh`; prices are found by lookup key (`souffle_month`,
-`souffle_year`, `souffle_lifetime`). Stripe's portal is set once, by hand, in its dashboard.
+`souffle_year`, `souffle_lifetime`). Stripe's own settings (portal, retries, disputes) are made by hand: « Payments » in `deploy/RUNNING.md`.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 

@@ -19,16 +19,20 @@ stripe() { # stripe <path> [curl options]
     curl --config - --silent --show-error --fail-with-body --header "Stripe-Version: 2026-11-18.endive" "$@" "$api$path"
 }
 
-if ! stripe /v1/products/souffle >/dev/null 2>&1; then
-  stripe /v1/products --data id=souffle --data-urlencode "name=Souffle" >/dev/null
-  echo "product: made"
-fi
+# Only when a price is missing: the prices may already sit under a product made by hand in the dashboard.
+product() {
+  if ! stripe /v1/products/souffle >/dev/null 2>&1; then
+    stripe /v1/products --data id=souffle --data-urlencode "name=Souffle" >/dev/null
+    echo "product: made"
+  fi
+}
 
 price() { # price <lookup key> <cents> [interval]
   if [[ "$(stripe "/v1/prices?lookup_keys%5B0%5D=$1&active=true")" == *'"id": "price_'* ]]; then
     echo "$1: already there"
     return
   fi
+  product
   stripe /v1/prices --data product=souffle --data currency=eur --data "unit_amount=$2" --data "lookup_key=$1" \
     ${3:+--data "recurring[interval]=$3"} >/dev/null
   echo "$1: made"
@@ -49,7 +53,9 @@ made="$(stripe /v1/webhook_endpoints --data-urlencode "url=$address" \
   --data "enabled_events[]=customer.subscription.created" \
   --data "enabled_events[]=customer.subscription.updated" \
   --data "enabled_events[]=customer.subscription.deleted" \
-  --data "enabled_events[]=charge.refunded")"
+  --data "enabled_events[]=charge.refunded" \
+  --data "enabled_events[]=charge.dispute.created" \
+  --data "enabled_events[]=charge.dispute.closed")"
 umask 077
 sed -n 's/^ *"secret": "\(whsec_[^"]*\)".*/\1/p' <<<"$made" >"$2"
 [ -s "$2" ] || { echo "ERROR: no secret in Stripe's answer" >&2; exit 1; }

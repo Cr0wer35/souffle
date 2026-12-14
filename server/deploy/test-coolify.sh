@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 work="$(mktemp -d)"
 port="${SOUFFLE_TEST_HTTPS_PORT:-18444}"
 export COMPOSE_PROJECT_NAME=souffle-coolify-test SOUFFLE_API_TAG=coolify-test SOUFFLE_PROXY_NETWORK=souffle-coolify-test-proxy
-export COMPOSE_FILE="compose.yaml:compose.vps.yaml:compose.coolify.yaml:$work/console.yaml"
+export COMPOSE_FILE="compose.yaml:compose.vps.yaml:compose.payments.yaml:compose.coolify.yaml:$work/console.yaml"
 export SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test
 export SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr SOUFFLE_SECRETS_DIR="$work/secrets"
 SOUFFLE_ADMIN_DIR="$(cd ../../apps/admin && pwd)/dist"
@@ -29,6 +29,8 @@ printf test-password >"$work/secrets/postgres.password"
 printf 'postgres://souffle:test-password@souffle-postgres:5432/souffle' >"$work/secrets/database.url"
 for name in brevo elevenlabs anthropic; do printf "fake-%s" "$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
+printf 'sk_test_fake' >"$work/secrets/stripe.key"
+printf 'whsec_fake' >"$work/secrets/stripe-webhook.secret"
 # Les e-mails restent ici : le code de connexion se lit dans les journaux de l'api.
 printf 'services:\n  api:\n    environment:\n      SOUFFLE_MAILER: console\n' >"$work/console.yaml"
 
@@ -63,6 +65,9 @@ for _ in $(seq 30); do
   [ "$(ask api.souffle.test /health) $(ask admin.souffle.test /connexion)" = "200 200" ] && break || sleep 1
 done
 check "the api answers on its own address" 200 "$(ask api.souffle.test /health)"
+# Sans les deux secrets, la réponse serait `upstream_unavailable`.
+check "an event that Stripe did not sign is refused" 400 "$(ask api.souffle.test /stripe/webhook -d '{}')"
+check "because of its signature" yes "$(holds invalid_request body)"
 check "the back office opens on its own" 200 "$(ask admin.souffle.test /)"
 check "no other site can show it in a frame" yes "$(holds "frame-ancestors 'none'" headers)"
 check "a page goes without its extension" 200 "$(ask admin.souffle.test /retours)"
