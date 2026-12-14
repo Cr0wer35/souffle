@@ -48,7 +48,7 @@ final class MeetingNotesWriter {
     }
 
     private func notes(for record: MeetingRecord) async -> NotesResult {
-        let turns = SpeakerTurn.turns(from: record.segments)
+        let turns = record.turns
         guard !turns.isEmpty else { return .failed(reason: "Rien n’a été transcrit") }
         let request = MeetingNotesPrompt.make(turns: turns, names: record.speakerNames, platform: record.platform,
                                               startedAt: record.startedAt, languageCode: languageCode())

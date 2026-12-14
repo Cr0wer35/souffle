@@ -73,10 +73,11 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | # | Do | See | Result |
 |---|---|---|---|
 | 5.1 | Réglages › Réunions, switch it on | No macOS prompt; Réunions appears without a relaunch | |
-| 5.2 | Join a Meet in Chrome | The offer within 5 s, on the right edge || to redo, 2026-12-14: started by hand; the log shows the offer 8 s before. A recording started by hand now takes the call's name |
+| 5.2 | Join a Meet in Chrome | The offer within 5 s, on the right edge | to redo, 2026-12-14: the call was recognised but the card was open at 0 x 0, so invisible. Fixed (83ccd18) |
 | 5.3 | « Enregistrer » | The macOS prompt for the system audio, now and not before | |
 | 5.4 | Talk 10 min, with a video or someone on the other side | The mascot takes notes, the timer runs | |
-| 5.4b | Nothing to do: Claude reads the log of the recording | "System audio: 44100 Hz (tap says 48000)" on the speakers, and no "Capture system restarted" | no, 2026-12-14: read at the wrong rate, a false gap every 12 s. Fixed, to try again |
+| 5.4b | Nothing to do: Claude reads the log of the recording | "System audio: 44100 Hz (tap says 48000)" on the speakers, and no "Capture system restarted" | ok (2026-12-14, 10 min of a real Meet on the speakers): 44 100 Hz, no gap, 2 voices instead of 25 |
+| 5.4c | On the Mac's speakers, no headphones: read the transcript | What the others say is not repeated under « Moi », and your own sentences are all there | no, 2026-12-14: three quarters repeated. Filter added, to try |
 | 5.5 | « Pause » for 1 min, « Reprendre » | The timer stops, then goes on | |
 | 5.5b | Open Réunions, click the recording | The transcript grows while people talk; « Arrêter l’enregistrement » is there | |
 | 5.5c | Wi-Fi off for 20 s while people talk, back on | « Transcription interrompue, reprise… », then it goes on; what is missing shows as a gap, nothing is twice | |
@@ -90,7 +91,7 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | 5.8 | Open it: summary, decisions, who does what; click a time | The right passage is highlighted | |
 | 5.9 | Rename the meeting, « Copier le compte rendu », paste | Your title, not Claude's | |
 | 5.10 | A YouTube video alone | No offer | |
-| 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | |
+| 5.11 | `pkill -9 -x Souffle` while recording, launch again | « Interrompue », what was said is kept | ok (2026-12-14, not on purpose): killed after 10 min, « Interrompue », the words kept up to about 12 s before |
 | 5.12 | Record 1 min, quit with ⌘Q while recording, launch again | The meeting is complete, not « Interrompue »; « Écrire le compte rendu » is offered | |
 | 5.12b | The same after a recording of 30 min or more | The same: the meeting is whole | |
 | 5.13 | A real call with 2 to 4 people, told that notes are taken | Voices told apart usably | |

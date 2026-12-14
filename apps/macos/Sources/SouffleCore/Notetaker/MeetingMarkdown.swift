@@ -16,7 +16,7 @@ public enum MeetingMarkdown {
                 lines += ["", "## Points restés ouverts", ""] + notes.openQuestions.map { "- \($0.text)" }
             }
         }
-        let turns = SpeakerTurn.turns(from: record.segments)
+        let turns = record.turns
         if !turns.isEmpty {
             // Espace insécable avant les deux-points : typographie française.
             lines += ["", "## Transcription", ""] + turns.map {

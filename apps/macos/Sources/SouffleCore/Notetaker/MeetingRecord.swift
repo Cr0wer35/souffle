@@ -54,6 +54,11 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
     public var wordCount: Int {
         segments.reduce(0) { $0 + $1.wordCount }
     }
+
+    /// Ce qui se lit, se copie et se résume : les prises de parole, sans l'écho des haut-parleurs dans le micro.
+    public var turns: [SpeakerTurn] {
+        SpeakerTurn.turns(from: EchoFilter.withoutEcho(segments))
+    }
 }
 
 /// Ligne de la liste des réunions : ce qu'il faut pour l'afficher, sans la transcription.

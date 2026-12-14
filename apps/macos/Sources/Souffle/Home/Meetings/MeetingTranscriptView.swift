@@ -116,7 +116,7 @@ struct MeetingTranscriptView: View {
     }
 
     static func entries(of record: MeetingRecord, matching query: String) -> [Entry] {
-        let turns = SpeakerTurn.turns(from: record.segments).enumerated().map { index, turn in
+        let turns = record.turns.enumerated().map { index, turn in
             Entry(id: "turn-\(index)", startMs: turn.startMs, kind: .turn(turn))
         }
         let needle = MeetingSearch.normalized(query)

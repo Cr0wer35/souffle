@@ -83,7 +83,7 @@ Paths are relative to `apps/macos/`.
   fast, and 8.1 % of the time was missing, so `AudioTimeline` wrote a false 1 s hole every 12.3 s ("Capture system
   restarted after 1001 ms", a dozen times in 3 min). Now the rate is the aggregate device's, read after its creation,
   and a change of rate during the recording (AirPods whose microphone opens) remounts the capture. The bench cannot see
-  this: its system sound is fake. To confirm live: the log says "44100 Hz (tap says 48000)" and no "restarted" line.
+  this: its system sound is fake. Confirmed the same day on 10 min of a real Meet: no gap, 2 voices instead of 25.
 
 - 2026-12-13, first attempt: a session retried for 31 s, « sent » taken for « received » (before f0d7c89). Showed (bench): a
   silent network lost everything after it without a trace, and 31 s without network stopped the meeting. Retry only if: never.
@@ -225,7 +225,11 @@ Interfaces: `protocol MeetingTranscriber: Sendable { func outputs(audio: AsyncSt
 - [x] Tab and menu bar wired to `MeetingRecorder`, independent of the dictation pill (T3); fn dictation keeps working (T4).
 - [x] `gaps.kind` stored by migration v3 (test: a v2 file's gaps read back as `connection`), after merging `origin/feature/command-palette`; one opener for `souffle.db`.
 - [x] Capture restart handled as a reconnection: `AudioTimeline` (tested), a new session per source after a hole, a `connection` gap of the real length.
-- [ ] Echo filter in `TranscriptAssembler`, only if the Phase 3 probe showed echo (T8).
+- [x] Echo filter (T8): the first real Meet on speakers (2026-12-14) showed it, about three quarters of the others' words
+  were also in the microphone's text. `EchoFilter` (core, tested) works on reading (`MeetingRecord.turns`: the tab, the
+  copy, the notes), not in `TranscriptAssembler`: what is stored stays whole, so a wrong cut is never a loss. On that
+  meeting: 421 words under « Moi » become 100. On the next (10 min): 1 352 become 876, the 476 removed being 76 % of the others' 628. Left as they are: one or two words in common (« oui »), the word count of
+  the list and the search, which read the stored text.
 States: recording: mascot writing, red dot, timer, « Pause » and « Arrêter » on hover; paused: amber border, mascot asleep, « En pause · mm:ss », « Reprendre », timer stopped; connection lost: "Transcription interrompue, reprise…", timer keeps running; failed for good: "Enregistrement arrêté : <raison>", meeting kept as interrupted; success: "Réunion enregistrée" for 3 s.
 Verification: `make test`; `make build`. **Mathis**, flag on (`defaults write com.cr0wer35.souffle notetakerEnabled -bool true`): records a 10-minute call from the menu bar; during it, `sqlite3 ~/Library/Application\ Support/Souffle/souffle.db "select status, count(*) from meetings group by status; select source, count(*) from segments group by source;"` shows one `recording` meeting and growing segment counts for both sources; after "Arrêter", status `transcribed`; force-quit during a second recording and relaunch: status `interrupted`, segments kept; `log show --last 15m --predicate 'subsystem == "com.cr0wer35.souffle" AND category == "meetings"'` shows states and counts, no text. A 1-minute pause during the 10-minute call: segment counts frozen during it, the timer stops then resumes, and afterwards `select source, kind, end_ms - start_ms from gaps` shows the pause; the tab hovers (buttons appear), the first click lands on « Pause » without Souffle taking focus, the tab shows over a full-screen app, and its position along the edge survives a relaunch. Then one 60-minute run.
 Out of scope: notes, detection, the Réunions tab.
