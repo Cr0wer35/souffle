@@ -53,6 +53,8 @@ runs="$work/runs/$$"
 rm -rf "$runs"; mkdir -p "$runs"
 trap 'rm -f "$bench"' EXIT
 port=$((20000 + $$ % 20000))
+# `-s` and not `-i`: with the screen off after a background wake, `-i` does not hold and the Mac goes back to sleep.
+caffeinate -s -w $$ &
 pids=()
 for name in "${scenarios[@]}"; do
   port=$((port + 1))

@@ -45,6 +45,14 @@ if name == "after-crash" {
 
 guard let scenario = name == "soak" ? Scenario.soak(seconds: Double(arguments.dropFirst(3).first ?? "600")!)
     : (Scenario.all + Scenario.moments + Scenario.long).first(where: { $0.name == name }) else { fatalError("unknown scenario \(name)") }
+/// Les secondes dormies par le Mac : `systemUptime` s'arrête pendant la veille, l'autre horloge avance.
+func secondsAsleep() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 - Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
+let asleepBefore = secondsAsleep()
 let bench = await Bench(store: store, access: scenario.access)
 await scenario.play(bench)
+let slept = secondsAsleep() - asleepBefore
+guard slept < 1 else {
+    print("INVALID  \(name): the Mac slept for \(Int(slept)) s, nothing is proven")
+    exit(1)
+}
 conclude(name, try await bench.verdict(scenario.expected))
