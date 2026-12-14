@@ -8,7 +8,7 @@ struct DoneStep: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(alignment: .top, spacing: 0) {
-                StepHeader(step: .done, title: "Souffle est prêt",
+                StepHeader(title: "Souffle est prêt",
                            text: "Maintenez \(model.dictationKey.label) dans n’importe quelle app et parlez. Et quand vous voudrez aller plus loin\u{00A0}:")
                 Spacer(minLength: 0)
                 AnimationView(animation: .mascotHappy, playback: .once).frame(width: 110, height: 110)

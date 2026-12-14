@@ -17,15 +17,12 @@ struct OnboardingSidebar: View {
                     StepRow(step: step, title: step.title(offersAccount: model.offersAccount),
                             subtitle: step.subtitle(dictationKey: model.dictationKey, offersAccount: model.offersAccount),
                             isCurrent: model.step == step, isDone: model.isDone(step)) {
-                        model.step = step
+                        model.open(step)
                     }
+                    .disabled(step.rawValue > model.reached.rawValue)
                 }
             }
             Spacer()
-            Text("Pour dicter, Souffle n’a besoin que de deux autorisations\u{00A0}: le micro et l’Accessibilité.")
-                .font(AppFont.font(12))
-                .foregroundStyle(Theme.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
             MadeInFranceBadge()
         }
         .padding(.horizontal, 18)

@@ -56,14 +56,21 @@ struct OnboardingProgressTests {
         #expect(progress(Self.session, completed: true).step(after: .signIn) == nil)
     }
 
-    @Test("Steps that ask nothing are ticked once passed")
+    /// Vu sur les maquettes le 14/12 : le micro coché seul, au milieu d'étapes passées sans coche.
+    @Test("Ticks follow the steps: all of them behind, none ahead", arguments: OnboardingStep.allCases)
+    func ticksFollowTheSteps(reached: OnboardingStep) {
+        let ready = progress(Self.session, completed: false)
+        for step in OnboardingStep.allCases where step != reached {
+            #expect(ready.isDone(step, reached: reached) == (step.rawValue < reached.rawValue), "\(step) at \(reached)")
+        }
+    }
+
+    @Test("The current step is ticked as soon as it is settled, a missing permission never is")
     func done() {
         let new = progress(Self.session, accessibility: false, completed: false)
-        #expect(new.isDone(.signIn, current: .signIn))
-        #expect(new.isDone(.microphone, current: .signIn))
-        #expect(!new.isDone(.accessibility, current: .done))
-        #expect(!new.isDone(.dictationKey, current: .dictationKey))
-        #expect(new.isDone(.dictationKey, current: .tryIt))
-        #expect(!new.isDone(.done, current: .done))
+        #expect(new.isDone(.signIn, reached: .signIn))
+        #expect(!new.isDone(.accessibility, reached: .done))
+        #expect(!new.isDone(.dictationKey, reached: .dictationKey))
+        #expect(!new.isDone(.done, reached: .done))
     }
 }

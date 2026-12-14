@@ -7,7 +7,7 @@ struct KeyChoiceStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
-            StepHeader(step: .dictationKey, title: "Choisissez votre touche",
+            StepHeader(title: "Choisissez votre touche",
                        text: "Celle que vous maintiendrez pour parler, dans n’importe quelle app. Vous pourrez en changer dans les Réglages.")
             RowGroup {
                 SettingRow(title: "Touche de dictée",

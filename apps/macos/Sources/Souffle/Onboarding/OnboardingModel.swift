@@ -12,11 +12,17 @@ final class OnboardingModel {
 
     private static let completedKey = "onboardingCompleted"
 
-    var step: Step = .signIn
+    private(set) var step: Step = .signIn {
+        didSet { if step.rawValue > reached.rawValue { reached = step } }
+    }
+    /// La plus loin déjà ouverte : on revient en arrière quand on veut, on n'avance qu'une étape faite.
+    private(set) var reached: Step = .signIn
     /// Ce qui est réglé, relu chaque seconde tant que la fenêtre est ouverte.
     private var progress = OnboardingProgress(access: .missing, microphoneGranted: false, accessibilityGranted: false, completed: false)
     var microphoneGranted: Bool { isDone(.microphone) }
     var accessibilityGranted: Bool { isDone(.accessibility) }
+    /// Sur une image, les permissions de ce Mac ne comptent pas.
+    @ObservationIgnored private var isSample = false
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
     /// Les clés de l'utilisateur, demandées à la première étape tant que Souffle n'a pas de serveur.
@@ -57,7 +63,20 @@ final class OnboardingModel {
                            completed: UserDefaults.standard.bool(forKey: completedKey))
     }
 
-    func isDone(_ step: Step) -> Bool { progress.isDone(step, current: self.step) }
+    func isDone(_ step: Step) -> Bool { progress.isDone(step, reached: reached) }
+
+    func open(_ step: Step) {
+        if step.rawValue <= reached.rawValue { self.step = step }
+    }
+
+    /// Une étape pour le rendu des écrans : tout ce qui est avant elle est fait.
+    func showForRendering(_ step: Step, signedIn: Bool = false) {
+        isSample = true
+        progress = OnboardingProgress(access: step == .signIn && !signedIn ? .missing : .souffle(session: ""),
+                                      microphoneGranted: step.rawValue > Step.microphone.rawValue,
+                                      accessibilityGranted: step.rawValue > Step.accessibility.rawValue, completed: false)
+        (self.step, reached) = (step, step)
+    }
 
     /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
     /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
@@ -66,7 +85,8 @@ final class OnboardingModel {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             progress = Self.currentProgress(access: Credentials.access)
-            step = progress.firstPendingStep
+            reached = progress.firstPendingStep
+            step = reached
             dictationKey = Preferences.dictationKey
             lastCompleted = nil
             showAccessibilityRepair = false
@@ -133,6 +153,7 @@ final class OnboardingModel {
     }
 
     private func refresh() {
+        guard !isSample else { return }
         let before = progress
         // N'affecter que ce qui change : @Observable notifie même à valeur égale,
         // et l'onboarding entier se redessinait chaque seconde.
@@ -149,7 +170,7 @@ final class OnboardingModel {
 
         // La connexion ou une permission vient d'être obtenue sur l'étape affichée : on célèbre puis on avance seul.
         // Les étapes qui ne règlent rien ne changent pas ici : seul « Continuer » les passe.
-        if !before.isDone(step, current: step), isDone(step) { completeAndAdvance(step) }
+        if !before.isDone(step, reached: reached), isDone(step) { completeAndAdvance(step) }
     }
 
     private func completeAndAdvance(_ completed: Step) {

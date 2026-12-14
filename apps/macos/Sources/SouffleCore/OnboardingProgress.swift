@@ -37,13 +37,15 @@ public struct OnboardingProgress: Equatable, Sendable {
         completed ? firstMissing : OnboardingStep(rawValue: step.rawValue + 1)
     }
 
-    /// Cochée : réglée, ou passée pour celles qui ne règlent rien d'obligatoire.
-    public func isDone(_ step: OnboardingStep, current: OnboardingStep) -> Bool {
-        switch step {
+    /// Cochée : réglée, ou passée pour celles qui ne règlent rien d'obligatoire. Les coches suivent l'ordre des étapes :
+    /// une permission déjà donnée ne coche pas la sienne avant qu'on y arrive. `reached` : la plus loin déjà ouverte.
+    public func isDone(_ step: OnboardingStep, reached: OnboardingStep) -> Bool {
+        guard step.rawValue <= reached.rawValue else { return false }
+        return switch step {
         case .signIn: access.isReady
         case .microphone: microphoneGranted
         case .accessibility: accessibilityGranted
-        case .dictationKey, .tryIt: current.rawValue > step.rawValue
+        case .dictationKey, .tryIt: reached.rawValue > step.rawValue
         case .done: false
         }
     }

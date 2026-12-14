@@ -6,7 +6,7 @@ struct AccessibilityStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            StepHeader(step: .accessibility, title: "Écrire dans toutes vos apps",
+            StepHeader(title: "Écrire dans toutes vos apps",
                        text: "Pour lire le texte autour du curseur et y coller le résultat. Un clic, puis activez Souffle dans la liste.")
             HStack(alignment: .top, spacing: 28) {
                 SettingsIllustration(granted: model.accessibilityGranted)

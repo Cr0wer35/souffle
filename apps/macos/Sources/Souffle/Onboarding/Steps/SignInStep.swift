@@ -1,34 +1,57 @@
 import SwiftUI
 
-/// De quoi dicter : un compte Souffle (le même formulaire que Réglages › Compte), ou ses propres clés tant que Souffle n'a
-/// pas de serveur.
+/// De quoi dicter, le plus simplement possible : une adresse, et c'est tout. Tant que Souffle n'a pas de serveur, ses
+/// propres clés.
 struct SignInStep: View {
     let model: OnboardingModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            if model.offersAccount { account } else { ownKeys }
-            if model.isDone(.signIn) {
-                Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
-            } else if model.offersAccount {
-                Button("J’ai déjà mes clés ElevenLabs et Anthropic", action: model.openOwnKeys)
-                    .buttonStyle(.plain)
-                    .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime700)
+        if model.offersAccount {
+            account
+        } else {
+            VStack(alignment: .leading, spacing: 24) {
+                StepHeader(title: "Vos clés API",
+                           text: "L’audio part chez ElevenLabs, le texte chez Anthropic. Vos clés restent dans le Trousseau de ce Mac.")
+                OwnKeysForm(keys: model.keys).frame(maxWidth: 640)
+                if model.isDone(.signIn) { continueButton }
             }
         }
     }
 
-    @ViewBuilder
     private var account: some View {
-        StepHeader(step: .signIn, title: "Votre e-mail, et c’est parti",
-                   text: "15\u{00A0}jours d’essai, sans mot de passe ni carte bancaire. Votre voix part chez ElevenLabs pour être transcrite\u{00A0}; le texte passe par notre serveur, qui ne le garde pas, pour être mis en forme par Claude, chez Anthropic.")
-        AccountSection(model: model.account).frame(maxWidth: 640)
+        VStack(alignment: .leading, spacing: 22) {
+            AnimationView(animation: model.isDone(.signIn) ? .mascotHappy : .mascotIdle).frame(width: 96, height: 96)
+                .padding(.leading, -14)
+            switch model.account.phase {
+            case .signedOut, .sendingLink:
+                StepHeader(title: "Votre e-mail, et c’est parti", text: "15\u{00A0}jours d’essai, sans carte bancaire.")
+                EmailEntry(model: model.account).frame(maxWidth: 440)
+            case .linkSent(let email), .openingSession(let email?):
+                StepHeader(title: "Regardez vos e-mails", text: "Ouvrez le lien envoyé à \(email), ou tapez son code.")
+                CodeEntry(model: model.account)
+            case .openingSession(nil), .restoring:
+                StepHeader(title: "Connexion…", text: "Votre compte arrive.")
+            case .unreachable:
+                StepHeader(title: "Votre compte n’a pas répondu", text: "Vérifiez votre connexion, puis réessayez.")
+                Button("Réessayer", action: model.account.retry).buttonStyle(SecondaryButtonStyle())
+            case .signedIn(let account), .leaving(let account):
+                StepHeader(title: "Votre compte est prêt", text: account.email)
+            }
+            if let error = model.account.error {
+                Text(error).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
+            }
+            if model.isDone(.signIn) {
+                continueButton
+            } else if case .signedOut = model.account.phase {
+                Button("J’ai déjà mes clés", action: model.openOwnKeys)
+                    .buttonStyle(.plain)
+                    .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
+                    .help("Vos propres clés ElevenLabs et Anthropic")
+            }
+        }
     }
 
-    @ViewBuilder
-    private var ownKeys: some View {
-        StepHeader(step: .signIn, title: "Vos clés API",
-                   text: "Souffle utilise vos propres comptes\u{00A0}: l’audio part chez ElevenLabs, le texte chez Anthropic. Les clés restent dans le Trousseau de ce Mac.")
-        OwnKeysForm(keys: model.keys).frame(maxWidth: 640)
+    private var continueButton: some View {
+        Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
     }
 }

@@ -1,0 +1,68 @@
+import SwiftUI
+
+/// L'adresse et « Recevoir le lien » : la même à la première ouverture et dans Réglages › Compte.
+struct EmailEntry: View {
+    @Bindable var model: AccountModel
+    /// Posé dans une carte blanche, le champ est gris ; sinon il est blanc.
+    var onCard = false
+
+    var body: some View {
+        let sending = model.phase != .signedOut
+        HStack(spacing: 10) {
+            // `verbatim` : sinon SwiftUI en fait un lien bleu souligné.
+            TextField(text: $model.email, prompt: Text(verbatim: "vous@exemple.fr")) { Text("Adresse e-mail") }
+                .onSubmit(model.sendLink)
+                .disabled(sending)
+                .modifier(AccountField(onCard: onCard))
+            Button(sending ? "Envoi…" : "Recevoir le lien", action: model.sendLink)
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(!model.canSendLink)
+        }
+    }
+}
+
+/// Le code à six chiffres reçu avec le lien, et de quoi recommencer.
+struct CodeEntry: View {
+    @Bindable var model: AccountModel
+    var onCard = false
+
+    var body: some View {
+        let checking = if case .openingSession = model.phase { true } else { false }
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                TextField("123456", text: $model.code)
+                    .textContentType(.oneTimeCode)
+                    .onSubmit(model.submitCode)
+                    .disabled(checking)
+                    .modifier(AccountField(onCard: onCard, monospaced: true))
+                    .frame(width: 160)
+                Button(checking ? "Vérification…" : "Valider", action: model.submitCode)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(!model.canSubmitCode)
+            }
+            HStack(spacing: 18) {
+                Button("Recevoir un nouveau lien", action: model.resendLink)
+                Button("Changer d’adresse", action: model.changeEmail)
+            }
+            .buttonStyle(.plain)
+            .font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime700)
+            .disabled(checking)
+        }
+    }
+}
+
+/// Champ de saisie du compte, de la même forme que celui des clés.
+private struct AccountField: ViewModifier {
+    let onCard: Bool
+    var monospaced = false
+
+    func body(content: Content) -> some View {
+        content
+            .textFieldStyle(.plain)
+            .font(monospaced ? .system(size: 16, weight: .medium, design: .monospaced) : AppFont.font(14))
+            .padding(.horizontal, 14)
+            .frame(height: 44)
+            .background(RoundedRectangle(cornerRadius: 12).fill(onCard ? Theme.surface : Color.white))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(onCard ? Color.clear : Theme.border))
+    }
+}
