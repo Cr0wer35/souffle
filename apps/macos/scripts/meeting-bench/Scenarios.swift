@@ -104,6 +104,16 @@ struct Scenario {
             for _ in 0..<2 { b.recorder.pause(); await b.wait(0.5); b.recorder.resume(); await b.wait(1.5) }
             await b.wait(10); await b.stop()
         },
+        // Cinq pauses en dix secondes, chacune dans un silence : le serveur n'ouvre qu'un jeton de réunion à la fois, une des
+        // plages finit parfois seulement à l'arrêt. Tous les mots sont là, avec au plus un faux trou de moins d'une seconde.
+        Scenario(name: "pause-quiet", expected: .init(gaps: 0...1)) { b in
+            await b.start(); await b.wait(8)
+            for _ in 0..<5 {
+                FakeMac.shared.silence(both); await b.wait(0.6); b.recorder.pause(); await b.wait(0.4)
+                FakeMac.shared.silence([]); b.recorder.resume(); await b.wait(1.5)
+            }
+            await b.wait(40); await b.stop()
+        },
         Scenario(name: "headphones") { b in
             await b.start(); await b.wait(7)
             for _ in 0..<2 { await FakeMac.shared.unplug(both, for: 1.5); await b.wait(1.6) }

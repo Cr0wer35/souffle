@@ -23,7 +23,7 @@ to look like one app, so that one build is tested once and merged once.
 ### Tests
 - Run: `apps/macos/scripts/test.sh` → 0, 697 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 90 tests against PostgreSQL.
-- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 28 scenarios of cuts → all pass. 86 stops and
+- Run: `make meeting-bench`, a fake meeting against a fake transcription server, 29 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on the final code, strict verdict, Mac awake throughout → pass: 53 s lost per side
   out of 59 minutes, all of it recorded as gaps, nothing doubled. The sound sent again covers 20 s, so a network cut costs
