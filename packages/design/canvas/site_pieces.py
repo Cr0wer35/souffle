@@ -43,6 +43,17 @@ def downloads() -> str:
             f'<a href="#" class="get later">{glyph(WINDOWS, 20)}Windows, bientôt</a></span>')
 
 
+PRODUCTS = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4"),
+            ("Correction en direct", "Les fautes se corrigent pendant que vous tapez.", "M4 7h12M4 12h8M13 17l3 3 5-6"),
+            ("Réunions", "La transcription et le compte rendu, sans robot dans l’appel.", "M4 5h16v11H11l-4 4v-4H4zM8 10.5h8")]
+
+
+def tile(drawing: str) -> str:
+    """The sign of a product: the same in the menu and on its own panel."""
+    return (f'<span class="tile"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="{GREEN}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
+            f'<path d="{drawing}"/></svg></span>')
+
+
 def styled(css: str) -> str:
     """`$lime` and its friends, in CSS written without doubled braces."""
     names = {"$lime2": LIME_200, "$lime3": LIME_300, "$lime": LIME, "$green": GREEN, "$ink": INK, "$grey": SECONDARY, "$display": DISPLAY,
@@ -53,11 +64,7 @@ def styled(css: str) -> str:
 
 
 def menu(ground: str = "transparent", mark: str = LIME) -> str:
-    products = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4"),
-                ("Correction en direct", "Les fautes se corrigent pendant que vous tapez.", "M4 7h12M4 12h8M13 17l3 3 5-6"),
-                ("Réunions", "La transcription et le compte rendu, sans robot dans l’appel.", "M4 5h16v11H11l-4 4v-4H4zM8 10.5h8")]
-    rows = "".join(f'<a class="product" href="#"><span class="tile"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="{GREEN}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="{d}"/></svg></span>'
-                   f'<span><b style="font-size:17px">{name}</b><br><span style="color:{SECONDARY}">{text}</span></span></a>' for name, text, d in products)
+    rows = "".join(f'<a class="product" href="#">{tile(drawing)}<span><b style="font-size:17px">{name}</b><br><span style="color:{SECONDARY}">{text}</span></span></a>' for name, text, drawing in PRODUCTS)
     return (f'<nav style="position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550;background:{ground}">'
             f'<span style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</span>'
             f'<div class="products"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
@@ -97,5 +104,5 @@ def typeset(body: str) -> str:
     return body
 
 
-def page(file: str, title: str, body: str, css: str, background: str = "#fff", height: int = HEIGHT) -> Board:
-    return Board(file, title, WIDTH, height, document(WIDTH, height, typeset(body), SHARED_CSS + css, background))
+def page(file: str, title: str, body: str, css: str, background: str = "#fff", height: int = HEIGHT, images: set = frozenset()) -> Board:
+    return Board(file, title, WIDTH, height, document(WIDTH, height, typeset(body), SHARED_CSS + css, background), set(images))
