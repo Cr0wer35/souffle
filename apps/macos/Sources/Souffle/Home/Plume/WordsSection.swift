@@ -11,8 +11,8 @@ struct WordsSection: View {
             PlumeSection.words.description.reveal(shown)
             newWords.reveal(shown, order: 1)
             if !model.dictionaryWords.isEmpty { words(shown) }
-            HeardThenWritten(heard: "On passe à cube ernétesse avec Angèle Starte",
-                             written: "On passe à *Kubernetes* avec *Angel Start*").reveal(shown, order: 2)
+            HeardThenWritten(heard: "On passe à cube ernétesse avec maison verre dié",
+                             written: "On passe à *Kubernetes* avec *Maison Verdier*").reveal(shown, order: 2)
             Text("La liste reste sur ce Mac. À chaque dictée, Claude la reçoit, et ElevenLabs les \(PersonalDictionary.maxKeyterms) premiers mots\(model.keys.areInUse ? ", facturés en plus sur votre clé" : "").")
                 .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)

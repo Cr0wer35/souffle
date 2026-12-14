@@ -125,7 +125,9 @@ class App:
 
     def plume(self) -> list[list[Board]]:
         return [[self.window("07-Mots.dc.html", "Mots", "home-plume-words", PLUME), self.window("07-Raccourcis.dc.html", "Raccourcis", "home-plume-shortcuts", PLUME),
-                 self.window("07-Ton.dc.html", "Ton", "home-plume-tone", PLUME)]]
+                 self.window("07-Ton.dc.html", "Ton", "home-plume-tone", PLUME)],
+                [self.window("07-Mots-remplis.dc.html", "Mots, une liste commencée", "home-plume-words-filled", PLUME),
+                 self.window("07-Raccourcis-remplis.dc.html", "Raccourcis, deux ajoutés", "home-plume-shortcuts-filled", PLUME)]]
 
     def search(self) -> list[list[Board]]:
         return [[self.plain("08-Ouverture.dc.html", "À l’ouverture", "palette-empty"), self.plain("08-Resultats.dc.html", "Résultats", "palette-results"),
@@ -161,6 +163,12 @@ class App:
                  self.window("10-Transcription.dc.html", "Transcription", "home-meeting-detail-transcript", MEETING)],
                 [self.plain("10-Questions-grand.dc.html", "Grande fenêtre, les questions à côté", "home-meeting-detail-question-large"),
                  self.window("10-Reponse.dc.html", "Une réponse", "home-meeting-detail-question", MEETING)],
+                [self.pieces("10-Menu.dc.html", "Le menu d’une réunion", "repeat(2,minmax(0,1fr))", [
+                     ("meeting-menu-standard", "Standard", "Le style de toutes les réunions", DESK),
+                     ("meeting-menu-short", "Court", "Pour celle-ci, ou pour les suivantes", DESK)], size=(860, 520)),
+                 self.window("10-Court.dc.html", "Compte rendu court", "home-meeting-report-short", MEETING),
+                 self.window("10-Detaille.dc.html", "Compte rendu détaillé", "home-meeting-report-detailed", MEETING),
+                 self.window("10-A-ma-facon.dc.html", "Compte rendu à ma façon", "home-meeting-report-custom", MEETING)],
                 [self.window("10-Vide.dc.html", "Pas encore de réunion", "home-meetings-empty"), self.window("10-En-cours.dc.html", "En cours", "home-meeting-recording"),
                  self.window("10-Ecriture.dc.html", "Compte rendu en écriture", "home-meeting-notes-writing"), self.window("10-Echec.dc.html", "Compte rendu en échec", "home-meeting-notes-failed")]]
 
@@ -169,6 +177,10 @@ class App:
     def settings(self) -> list[list[Board]]:
         return [[self.window("11-Dictee.dc.html", "Dictée", "settings-dictation", SETTINGS), self.window("11-Correction.dc.html", "Correction", "settings-correction", SETTINGS),
                  self.window("11-Reunions.dc.html", "Réunions", "settings-meetings", SETTINGS), self.window("11-Compte.dc.html", "Compte", "settings-account", SETTINGS)],
+                [self.plain("11-Dictee-entiere.dc.html", "Dictée, page entière", "settings-dictation-content"),
+                 self.plain("11-Reunions-style.dc.html", "Réunions, page entière", "settings-meetings-on-content"),
+                 self.plain("11-Reunions-facon.dc.html", "Réunions, « À ma façon »", "settings-meetings-custom-content"),
+                 self.pieces("11-Choix.dc.html", "Un choix ouvert", "minmax(0,1fr)", [("select-menu", "Garder les réunions", "Le même menu partout", DESK)], size=(400, 360))],
                 [self.window("11-Avance.dc.html", "Avancé", "settings-advanced", SETTINGS),
                  self.plain("11-Correction-entiere.dc.html", "Correction, page entière", "settings-correction-content"),
                  self.plain("11-Avance-entier.dc.html", "Avancé, avec vos propres clés", "settings-advanced-own-keys-content")]]

@@ -63,13 +63,13 @@ struct SpokenCommandsTests {
 struct PersonalDictionaryTests {
     @Test("a new word goes first, and one written differently replaces the old one")
     func addingWords() {
-        #expect(PersonalDictionary.adding("Kubernetes, souffle", to: ["Souffle", "Angel Start"]) == ["Kubernetes", "souffle", "Angel Start"])
+        #expect(PersonalDictionary.adding("Kubernetes, souffle", to: ["Souffle", "Maison Verdier"]) == ["Kubernetes", "souffle", "Maison Verdier"])
         #expect(PersonalDictionary.adding(" , ", to: ["Souffle"]) == ["Souffle"])
     }
 
     @Test("Commas and lines separate words, duplicates ignored case-insensitively")
     func parse() {
-        #expect(PersonalDictionary.parse(" Souffle, Angel Start\nsouffle,, Mathis ") == ["Souffle", "Angel Start", "Mathis"])
+        #expect(PersonalDictionary.parse(" Souffle, Maison Verdier\nsouffle,, Mathis ") == ["Souffle", "Maison Verdier", "Mathis"])
     }
 
     @Test("Keyterms respect ElevenLabs limits")

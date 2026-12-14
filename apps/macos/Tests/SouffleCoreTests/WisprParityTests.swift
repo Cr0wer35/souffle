@@ -92,7 +92,7 @@ struct SnippetExpanderReviewTests {
 
     @Test("An expansion is never expanded again")
     func noCascade() {
-        let angel = Snippet(trigger: "angel", expansion: "Angel Start")
+        let angel = Snippet(trigger: "angel", expansion: "Angel Studio")
         let mail = Snippet(trigger: "mon mail pro", expansion: "m@angel.com")
         let signature = Snippet(trigger: "ma signature", expansion: "Mathis, mon LinkedIn")
         #expect(SnippetExpander.expand("Écris à mon mail pro.", with: [angel, mail]) == "Écris à m@angel.com.")

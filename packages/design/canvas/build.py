@@ -24,12 +24,7 @@ COLUMNS = 3
 MADE_HERE = re.compile(r"^(Main|\d\d-.*)\.dc\.html$")
 
 
-def existing(canvas: dict, *files: str) -> list[Board]:
-    """Boards already on the canvas, only placed here."""
-    return [Board(f, canvas["boards"][f]["title"], canvas["boards"][f]["w"], canvas["boards"][f]["h"]) for f in files if f in canvas["boards"]]
-
-
-def sections(app: App, canvas: dict) -> list[tuple[str, list[list[Board]]]]:
+def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
     tokens = ROOT / "packages/design/tokens.json"
     return [
         ("01 · Fondations", [[foundations.colours(tokens), foundations.typography(), foundations.shapes(), foundations.rules()]]),
@@ -46,7 +41,6 @@ def sections(app: App, canvas: dict) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
-        ("15 · À construire : le compte rendu à votre façon", [existing(canvas, "Chat-Menu.dc.html", "Chat-Reglages.dc.html")]),
     ]
 
 
@@ -113,7 +107,7 @@ def main(render: Path, current: Path, out: Path) -> None:
     canvas = json.loads(current.read_text())
     sprites = {s["name"]: s for s in json.loads((render / "pieces/sprites.json").read_text())}
     pictures = Pictures(render, sprites)
-    plan = sections(App(pictures), canvas)
+    plan = sections(App(pictures))
     merged = merge(canvas, *place(plan))
     check(merged)
 

@@ -12,7 +12,7 @@ extension ScreenRenderer {
                       name: "home-plume-\(section)", to: directory)
         }
         // Avec des mots et des raccourcis d'exemple, jamais enregistrés.
-        home.dictionaryWords = ["Kubernetes", "Angel Start", "Maison Verdier", "Claire Morel", "kick-off", "Réunion de direction du jeudi"]
+        home.dictionaryWords = ["Kubernetes", "Maison Verdier", "Atelier Nord", "Claire Morel", "kick-off", "Réunion de direction du jeudi"]
         home.snippets = [Snippet(trigger: "mon LinkedIn", expansion: "linkedin.com/in/claire-morel"),
                          Snippet(trigger: "ma signature", expansion: "Claire Morel, Maison Verdier, 06 12 34 56 78")]
         for section in [PlumeSection.words, .shortcuts] {
