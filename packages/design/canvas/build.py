@@ -1,0 +1,140 @@
+"""Builds the design canvas « Souffle, le design »: one page, laid out in numbered sections like a Figma file.
+
+    python3 build.py <render dir> <current canvas.json> <out dir>
+
+`render dir` comes from `apps/macos/scripts/render-design.sh`. `current canvas.json` is the live one: boards that this script
+does not make (interactive mock-ups, archives, anything added by hand) keep their place. `out dir`/project is then published.
+"""
+import base64
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+import foundations
+from app_boards import App
+from boards import Board, Pictures
+
+ROOT = Path(__file__).resolve().parents[3]
+PAGE = "souffle"
+GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
+COLUMNS = 3
+MADE_HERE = re.compile(r"^(Main|\d\d-.*)\.dc\.html$")
+
+
+def existing(canvas: dict, *files: str) -> list[Board]:
+    """Boards already on the canvas, only placed here."""
+    return [Board(f, canvas["boards"][f]["title"], canvas["boards"][f]["w"], canvas["boards"][f]["h"]) for f in files if f in canvas["boards"]]
+
+
+def sections(app: App, canvas: dict) -> list[tuple[str, list[list[Board]]]]:
+    tokens = ROOT / "packages/design/tokens.json"
+    return [
+        ("01 · Fondations", [[foundations.colours(tokens), foundations.typography(), foundations.shapes(), foundations.rules()]]),
+        ("02 · Mascotte et icônes", app.identity()),
+        ("03 · Composants", app.components()),
+        ("04 · Première ouverture", app.first_run()),
+        ("05 · Dicter", app.dictate()),
+        ("06 · Accueil, historique, progression", app.home()),
+        ("07 · Plume", app.plume()),
+        ("08 · Recherche partout", app.search()),
+        ("09 · Correction en direct", app.correction()),
+        ("10 · Réunions", app.meetings()),
+        ("11 · Réglages", app.settings()),
+        ("12 · Compte et essai", app.account()),
+        ("13 · Confidentialité", app.privacy()),
+        ("14 · Menu de la barre", app.menu()),
+        ("15 · À construire : le chat et le compte rendu", [existing(canvas, "Chat.dc.html", "Chat-Appel.dc.html", "Chat-Menu.dc.html", "Chat-Reglages.dc.html")]),
+    ]
+
+
+def split(heights: list[int], count: int) -> list[int]:
+    """The column of each section, kept in order, so that the tallest column is as short as possible."""
+    def columns(limit: int) -> list[int]:
+        column, used, result = 0, 0, []
+        for height in heights:
+            if used and used + height > limit:
+                column, used = column + 1, 0
+            used += height + SECTION_GAP
+            result.append(column)
+        return result
+    return next(c for limit in range(max(heights), sum(heights) + SECTION_GAP * len(heights), 20) if (c := columns(limit))[-1] < count)
+
+
+def place(plan) -> tuple[dict, dict]:
+    """Sections in three columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
+    boards, notes = {}, {}
+    width = max(sum(b.width for b in row) + GAP * (len(row) - 1) for _, rows in plan for row in rows) + 2 * MARGIN
+    heights = [TITLE_ROOM + sum(max(b.height for b in row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
+    tops = {}
+    for index, ((name, rows), height, column) in enumerate(zip(plan, heights, split(heights, COLUMNS)), 1):
+        left, top = column * (width + SECTION_GAP), tops.get(column, 0)
+        y = top + TITLE_ROOM
+        for row in rows:
+            x = left + MARGIN
+            for board in row:
+                boards[board.file] = {"x": x, "y": y, "w": board.width, "h": board.height, "title": board.title, "page": PAGE}
+                x += board.width + GAP
+            y += max(b.height for b in row) + ROW_GAP
+        notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": width, "h": height, "name": name, "page": PAGE}
+        tops[column] = top + height + SECTION_GAP
+    return boards, notes
+
+
+def merge(canvas: dict, boards: dict, notes: dict) -> dict:
+    kept = {f: b for f, b in canvas["boards"].items() if f in boards or not MADE_HERE.match(f)}
+    merged = {f: kept.get(f, {}) | boards.get(f, {}) for f in [*boards, *(f for f in kept if f not in boards)]}
+    other_notes = {k: n for k, n in canvas["notes"].items() if not k.startswith("section-")}
+    pages = [{"id": PAGE, "name": "Souffle"}] + [p for p in canvas["pages"] if p["id"] != PAGE]
+    return canvas | {"pages": pages, "launch": {"view": "canvas", "page": PAGE}, "boards": merged, "order": list(merged), "notes": notes | other_notes}
+
+
+def check(canvas: dict) -> None:
+    """No board may cover another one on the same page."""
+    items = list(canvas["boards"].items())
+    for i, (a, p) in enumerate(items):
+        for b, q in items[i + 1:]:
+            if p["page"] == q["page"] and p["x"] < q["x"] + q["w"] and q["x"] < p["x"] + p["w"] and p["y"] < q["y"] + q["h"] and q["y"] < p["y"] + p["h"]:
+                raise SystemExit(f"{a} covers {b}")
+
+
+def with_pictures(board: Board, pictures: Pictures) -> str:
+    """The board's HTML with its pictures inside: one file per board to publish, instead of hundreds of images."""
+    markup = board.markup
+    for name in board.images:
+        data = base64.b64encode(pictures.paths[name].read_bytes()).decode()
+        markup = markup.replace(f"img/{name}.png", f"data:image/png;base64,{data}")
+    return markup
+
+
+def main(render: Path, current: Path, out: Path) -> None:
+    canvas = json.loads(current.read_text())
+    sprites = {s["name"]: s for s in json.loads((render / "pieces/sprites.json").read_text())}
+    pictures = Pictures(render, sprites)
+    plan = sections(App(pictures), canvas)
+    merged = merge(canvas, *place(plan))
+    check(merged)
+
+    project = out / "project"
+    shutil.rmtree(project, ignore_errors=True)
+    (project / "fonts").mkdir(parents=True)
+    for font in ("InterVariable.ttf", "BricolageGrotesque.ttf"):
+        shutil.copy(ROOT / "apps/macos/Resources/Fonts" / font, project / "fonts")
+    for board in (b for _, rows in plan for row in rows for b in row if b.markup):
+        (project / board.file).write_text(with_pictures(board, pictures))
+    (project / "canvas.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
+    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"]+)"', b.markup)}
+    missing = links - set(merged["boards"])
+    if missing:
+        raise SystemExit(f"links to boards that do not exist: {sorted(missing)}")
+    heavy = [p.name for p in project.glob("*.dc.html") if p.stat().st_size > 2_000_000]
+    if heavy:
+        raise SystemExit(f"too heavy to show on the canvas: {heavy}")
+    print(f"{len(list(project.glob('*.dc.html')))} boards in {project}")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 4:
+        raise SystemExit(__doc__)
+    main(*map(Path, sys.argv[1:]))

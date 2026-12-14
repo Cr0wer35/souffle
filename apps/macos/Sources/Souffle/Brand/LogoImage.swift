@@ -3,8 +3,8 @@ import AppKit
 /// Le logo : la mascotte, un curseur de texte debout (capsule citron) avec deux yeux, sur une grille 40 × 88.
 enum LogoImage {
     /// Icône monochrome de la barre des menus (macOS la teinte selon le thème) : la capsule, yeux évidés.
-    static func menuBarTemplate() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
+    static func menuBarTemplate(size: CGFloat = 18) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             let scale = rect.height / grid.height
             let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: 0)
             drawMark(origin: origin, scale: scale, body: .black, eyes: .clear, eyeScale: 1.35)
@@ -16,13 +16,14 @@ enum LogoImage {
 
     /// Pendant l'enregistrement d'une réunion : la même icône, avec un point rouge. Pas un modèle (le rouge doit
     /// rester rouge) : la capsule prend la couleur du texte du thème au moment du dessin.
-    static func menuBarRecording() -> NSImage {
-        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { rect in
+    static func menuBarRecording(size: CGFloat = 18) -> NSImage {
+        let image = NSImage(size: NSSize(width: size, height: size), flipped: true) { rect in
             let scale = rect.height / grid.height
             let origin = CGPoint(x: (rect.width - grid.width * scale) / 2, y: 0)
             drawMark(origin: origin, scale: scale, body: .labelColor, eyes: .clear, eyeScale: 1.35)
             NSColor.systemRed.setFill()
-            NSBezierPath(ovalIn: NSRect(x: rect.maxX - 7, y: rect.maxY - 7, width: 7, height: 7)).fill()
+            let dot = rect.height * 7 / 18
+            NSBezierPath(ovalIn: NSRect(x: rect.maxX - dot, y: rect.maxY - dot, width: dot, height: dot)).fill()
             return true
         }
         image.isTemplate = false

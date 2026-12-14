@@ -52,7 +52,7 @@ extension ScreenRenderer {
             let model = RecordingTabModel()
             state.apply(to: model)
             let view = RecordingTabView(model: model).fixedSize().background(Color(white: 0.86))
-            try write(view, name: "recording-tab-\(state.name)", to: directory)
+            try writePiece(view, name: "recording-tab-\(state.name)", to: directory)
         }
     }
 

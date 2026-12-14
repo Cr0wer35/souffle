@@ -34,6 +34,9 @@ enum ScreenRenderer {
         let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
         home.animatesReveal = false
         home.offersAccount = true
+        // Tout allumé : la barre latérale est la même sur tous les écrans.
+        home.meetings = MeetingsModel.preview(MeetingSamples.records())
+        home.notetakerEnabled = true
         for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
@@ -70,7 +73,7 @@ enum ScreenRenderer {
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
         home.sidebarCollapsed = wasCollapsed
-        // ImageRenderer ne dessine pas le contenu d'une ScrollView : Confidentialité est rendue à part. Notetaker éteint
+        // Confidentialité est aussi rendue en entier, sans défiler. Notetaker éteint
         // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
         // Mac qui semble bloqué, 90 jours).
         // Rien n'est écrit dans les préférences.
@@ -179,10 +182,10 @@ enum ScreenRenderer {
         let diff = CorrectionDiff(original: typed, corrected: corrected)
         for (hint, name) in [(SuggestionView.AcceptHint.tab, "tab"), (.gesture(.rightOption), "right-option"),
                              (.gesture(.rightCommand), "right-command")] {
-            try write(SuggestionView(content: .suggestion(original: typed, changes: diff.changes, hint: hint)),
+            try writePiece(SuggestionView(content: .suggestion(original: typed, changes: diff.changes, hint: hint)),
                       name: "live-correction-suggestion-\(name)", to: directory, width: SuggestionView.maxWidth)
         }
-        try write(SuggestionView(content: .notice(LiveCorrectionController.copiedNotice)),
+        try writePiece(SuggestionView(content: .notice(LiveCorrectionController.copiedNotice)),
                   name: "live-correction-copied", to: directory, width: SuggestionView.maxWidth)
         try renderCorrectionDemo(to: directory)
         try renderUnderlines(to: directory)
@@ -200,10 +203,10 @@ enum ScreenRenderer {
         }
         .padding(24)
         .background(Color(hex: 0xF4F4F1))
-        try write(sample, name: "live-correction-underlines", to: directory, width: 640)
-        try write(card, name: "live-correction-hover-card", to: directory, width: SuggestionView.maxWidth)
+        try writePiece(sample, name: "live-correction-underlines", to: directory, width: 640)
+        try writePiece(card, name: "live-correction-hover-card", to: directory, width: SuggestionView.maxWidth)
         let fixed = "Je lui envoie le dossier demain, et on se voit à midi pour en parler.".split(separator: " ").map(String.init)
-        try write(UnderlineSampleField(words: fixed, marked: underlined, style: .flash).padding(24).background(Color(hex: 0xF4F4F1)),
+        try writePiece(UnderlineSampleField(words: fixed, marked: underlined, style: .flash).padding(24).background(Color(hex: 0xF4F4F1)),
                   name: "live-correction-flash", to: directory, width: 640)
     }
 
@@ -258,8 +261,7 @@ enum ScreenRenderer {
         }
     }
 
-    /// Réglages › Compte dans chacun de ses états. Les champs de saisie sont des vues AppKit : ImageRenderer les
-    /// laisse vides.
+    /// Réglages › Compte dans chacun de ses états. Dans l'ordre de la vie d'un compte.
     private static func renderAccount(_ account: AccountModel, to directory: URL) throws {
         let sample = sampleAccount(daysLeft: 15)
         let states: [(String, AccountModel.Phase, String, String, SouffleAPIError?)] = [
@@ -320,15 +322,23 @@ enum ScreenRenderer {
         }
     }
 
-    /// `width` : largeur proposée, pour un texte qui revient à la ligne comme dans son panneau.
-    static func write<V: View>(_ view: V, name: String, to directory: URL, width: CGFloat? = nil) throws {
+    /// Un écran entier, avec ses champs et ses défilements.
+    static func write<V: View>(_ view: V, name: String, to directory: URL) throws {
+        try save(OffscreenWindow.image(of: view.environment(\.rendersStillAnimations, true)), name: name, to: directory)
+    }
+
+    /// Une pièce posée au-dessus des autres apps (panneau, languette), sur fond transparent. `width` : largeur proposée,
+    /// pour un texte qui revient à la ligne comme dans son panneau.
+    static func writePiece<V: View>(_ view: V, name: String, to directory: URL, width: CGFloat? = nil) throws {
         let renderer = ImageRenderer(content: view.environment(\.rendersStillAnimations, true))
         renderer.proposedSize = ProposedViewSize(width: width, height: nil)
-        renderer.scale = 2
-        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
-              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
+        renderer.scale = OffscreenWindow.scale
+        guard let image = renderer.cgImage else { throw CocoaError(.fileWriteUnknown) }
+        try save(NSBitmapImageRep(cgImage: image), name: name, to: directory)
+    }
+
+    static func save(_ image: NSBitmapImageRep, name: String, to directory: URL) throws {
+        guard let png = image.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
         try png.write(to: directory.appendingPathComponent("\(name).png"))
     }
 }

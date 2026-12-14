@@ -21,6 +21,7 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 - `./scripts/bundle.sh` — release build, `dist/Souffle.app`, signed with the local "Souffle Dev" certificate.
 - Visual checks without launching the app (no permission asked, no Keychain read):
   `.build/debug/Souffle --render-screens <dir>` (every pane as PNG),
+  `scripts/render-design.sh <dir>` (the same, plus every shared piece and animation, with the app's fonts),
   `--render-iconset <dir>`, `--render-animations <dir> Resources/Animations` (frame sheets). Render from the bundled binary when the view uses bundled resources.
 
 ## Traps
@@ -28,8 +29,8 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 - The Command Line Tools ship no SwiftUI macro plugins: no `@State`, no `@Entry`, no `#Preview`. State lives in
   `@Observable` models used with `@Bindable`; environment keys are written by hand.
 - `swift build` needs `--build-system native` with the Command Line Tools.
-- `ImageRenderer` (used by `--render-screens`) draws no AppKit-backed view and no `ScrollView` content:
-  render scrolling content separately, as `SettingsContent` is.
+- `ImageRenderer` draws no AppKit-backed view (text field, menu) and no `ScrollView` content: the render modes draw windows
+  through `OffscreenWindow`. That one leaves blank highlighted text over a shadow: floating pieces use `writePiece`.
 - macOS ties Accessibility to the signature: build with the "Souffle Dev" certificate
   (`./scripts/create-dev-certificate.sh` once), or Accessibility is asked again after every build.
 - Do not relaunch Mathis's running app to test; build elsewhere and use the render modes.

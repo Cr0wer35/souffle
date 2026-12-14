@@ -35,6 +35,6 @@ extension ScreenRenderer {
                 }
             }
         }
-        try write(sheet.padding(28).background(Color.white), name: "correction-demo", to: directory, width: 680)
+        try writePiece(sheet.padding(28).background(Color.white), name: "correction-demo", to: directory, width: 680)
     }
 }

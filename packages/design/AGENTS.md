@@ -6,6 +6,19 @@ The brand, shared by every app. `tokens.json` (W3C DTCG format) is the source of
   `apps/macos/Sources/Souffle/Brand/Theme.swift`; CI fails if it drifts from the tokens.
 - No Node: the generator is plain Python 3. Style Dictionary can come with `apps/web` (CSS variables).
 
+## The design canvas: « Souffle, le design »
+
+One page, « Souffle », in 15 numbered sections (foundations, icons, components, then each part of the app), and a second one,
+« Archives », for replaced mock-ups. Everything but section 15 is drawn by the app itself, so it cannot drift from it.
+
+- After a change of interface: read `project/canvas.json` of the live artifact, save it, `make canvas LIVE=<that file>`, look at
+  the boards, then publish the changed files of `packages/design/canvas/out/project` to the same artifact.
+- `canvas/build.py` lays out, `boards.py` writes one board, `app_boards.py` and `foundations.py` hold the content. A new screen:
+  one line in `app_boards.py`. Boards named `NN-…` and `Main` belong to the script; every other board is left as it is.
+- A mock-up of something not built yet is a board in section 15. Once built, the real screen joins its section and the mock-up
+  moves to « Archives ».
+- A board over 2 MB stays blank on the canvas: the script refuses it. Split it, one state per board.
+
 ## Rules for every screen
 
 - No accent bar on the edge of a card, a row or a bubble (Mathis, 2026-12-12: « je veux pas le truc border, il fait

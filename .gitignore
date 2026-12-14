@@ -10,3 +10,5 @@ server/deploy/secrets/
 .worktrees/
 __pycache__/
 .serena/
+# What `make canvas` draws: rebuilt from the app at any time.
+packages/design/canvas/out/

@@ -45,7 +45,7 @@ struct CorrectionDemoMoment: Equatable {
     private static let release = 4.25
     private static let flashEnds = 5.2
     private static let end = 6.6
-    private static let length = 7.0
+    static let length = 7.0
 
     /// Les instants où l'image change : rien n'est redessiné entre deux.
     static let changes = (1...sentence.count).map { Double($0) * keystroke }

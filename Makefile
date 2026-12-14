@@ -3,7 +3,7 @@
 
 MACOS := apps/macos
 
-.PHONY: help test meeting-bench build app dmg tokens animations
+.PHONY: help test meeting-bench build app dmg tokens animations canvas
 
 help:
 	@echo "make test   Swift tests of the macOS app (SouffleCore)"
@@ -13,6 +13,7 @@ help:
 	@echo "make dmg    Build $(MACOS)/dist/Souffle-<version>.dmg to share"
 	@echo "make tokens Regenerate each app's theme from packages/design/tokens.json"
 	@echo "make animations  Regenerate the Lottie animations and icons into the Mac app"
+	@echo "make canvas LIVE=<canvas.json>  Redraw the design canvas from the real app, into $(CANVAS)/project"
 
 test:
 	cd $(MACOS) && ./scripts/test.sh
@@ -39,3 +40,11 @@ $(THEME): packages/design/tokens.json packages/design/generate.py
 
 animations:
 	python3 packages/design/animations/generate.py
+
+CANVAS := packages/design/canvas/out
+
+# LIVE: the canvas.json being shown online (packages/design/AGENTS.md says how to get it and how to publish).
+canvas:
+	@test -n "$(LIVE)" || { echo "usage: make canvas LIVE=<path of the live canvas.json>"; exit 1; }
+	$(MACOS)/scripts/render-design.sh $(CANVAS)/render
+	python3 packages/design/canvas/build.py $(CANVAS)/render "$(LIVE)" $(CANVAS)
