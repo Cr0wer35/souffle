@@ -7,7 +7,7 @@
 #   ./scripts/meeting-bench/run.sh freeze     one scenario
 #   ./scripts/meeting-bench/run.sh soak 3600  an hour of meeting with random cuts
 #   ./scripts/meeting-bench/run.sh moments    the same stops at moments that follow each other closely
-#   ./scripts/meeting-bench/run.sh long       the outages that last, about twelve minutes
+#   ./scripts/meeting-bench/run.sh long       the outages that last and a meeting of an hour, about 62 minutes
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/../.."
