@@ -54,7 +54,7 @@ for it); dictation gains the context of these apps too
 Interfaces: `ElectronAccessibility.enable(pid:)`
 - [x] Asked once per launch of the app, when it comes to the front, never for blocked apps
 - [x] The single-line case goes through the rules of #30 (through the pieces, as everywhere in Chromium)
-- [ ] Confidentialité says that Souffle reads these apps, if its wording does not already
+- [x] Confidentialité says that Souffle reads these apps: the context, the selection and the paragraph typed are named, whatever the app (2026-12-14)
 Verification: `make test`; live in Slack and Notion: « je te renvoi sa demain matin » → corrected with Tab; Slack stays fluid.
 
 ### Phase 3: on any line of a mail or a message, Tab corrects in place

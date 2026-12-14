@@ -1,18 +1,28 @@
 # Live tests: one round, one app
 
-One build holds everything: `apps/macos/dist/essai-3/Souffle.app` of this branch. Claude follows the log and writes each result
+One build holds everything: `apps/macos/dist/essai-13/Souffle.app` of this branch. Claude follows the log and writes each result
 here. Order: short and certain first, what needs a call or an account last. About 1 h 15, plus one real call.
 
 Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called working before it is `ok`.
 
 ## 0. Before (2 min)
 - Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
-  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/essai-3/Souffle.app`
+  `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/essai-13/Souffle.app`
 - **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
-  `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 6; an older app no longer opens it. The copy
+  `apps/macos/scripts/backup-database.sh`. `souffle.db` moves to format 7; an older app no longer opens it. The copy
   keeps the meetings deleted since: throw it away at the end of the tests.
 - AZERTY keyboard, live correction on, mode « Suggestion » (the default).
 - Keep music at hand, and the AirPods in their case.
+
+## What is new in essai-13 (5 min, start here)
+| # | Do | See | Result |
+|---|---|---|---|
+| 0.1 | Notes: select a clumsy paragraph, hold `fn`, « améliore ce texte », release | It is rewritten in place; ⌘Z brings the old one back | |
+| 0.2 | The same in Slack, in WhatsApp, then in an e-mail in Chrome | The same | |
+| 0.3 | Select a word, hold `fn`, say another word | It takes its place, nothing is « improved » | |
+| 0.4 | WhatsApp and Slack: a line with a mistake, Tab | Corrected in place | |
+| 0.5 | « Votre avis », in the sidebar: write a word | Without a server, a mail opens, ready to send | |
+| 0.6 | Réglages: « Ouvrir Souffle au démarrage du Mac ». Needs the app in /Applications; close and reopen the session | Souffle is there, without its window | |
 
 ## 1. Dictation (5 min)
 | # | Do | See | Result |

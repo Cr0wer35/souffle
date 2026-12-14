@@ -14,7 +14,7 @@ Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos textes, ni vos réu
 
 - **Votre voix**, pendant que vous dictez, pour être transcrite. Les mots de votre dictionnaire partent avec elle.
 - **Le texte dicté**, pour être mis en forme, avec au plus 500 caractères autour du curseur : c’est ce qui permet de continuer votre phrase au lieu d’en commencer une autre.
-- **Le texte que vous avez sélectionné**, quand vous demandez à Souffle de le reprendre.
+- **Le texte sélectionné**, quand vous dictez par-dessus : c’est ce qui permet de dire « améliore ce texte ».
 - **Le paragraphe que vous tapez**, seulement si la correction en direct est allumée, après une pause ou quand vous le demandez.
 - **Vos réunions**, seulement pendant un enregistrement que vous avez lancé : votre micro et le son du Mac. Puis la transcription et vos notes, pour écrire le compte rendu et répondre à vos questions.
 

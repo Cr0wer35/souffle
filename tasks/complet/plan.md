@@ -70,8 +70,8 @@ Services: macos
 Sensitive: no
 Structure: `tasks/complet/tests.md`
 Interfaces: none
-- [ ] One list, in order, grouped by app to launch, each line with what to do and what to see
-- [ ] One test build holding everything
+- [x] One list, in order, grouped by app to launch, each line with what to do and what to see
+- [x] One test build holding everything: `dist/essai-13`
 Verification: Mathis goes through `tests.md`; the results are written in it.
 
 ## Hypotheses
