@@ -1,5 +1,5 @@
 """Under the opening: where Souffle writes, how much faster it is, and why it is French."""
-from site_pieces import icon, styled
+from site_pieces import icon, mascot, styled
 
 APPS = ["mail", "slack", "notion", "whatsapp", "chrome", "notes", "vscode", "messages", "chatgpt", "calendar", "safari", "telegram", "reminders", "freeform", "textedit"]
 
@@ -34,12 +34,12 @@ def race() -> str:
                 css += (f".{lane} .{size} p:nth-child({i + 1}){{animation:{lane}-{size}{i} {LOOP}s linear infinite both}}"
                         f"@keyframes {lane}-{size}{i}{{0%,{start:.2f}%{{clip-path:inset(-5% 100% -5% 0)}}{end:.2f}%,94%{{clip-path:inset(-5% -2% -5% 0);opacity:1}}98%,100%{{clip-path:inset(-5% -2% -5% 0);opacity:0}}}}")
         css += f"@keyframes clock-{lane}{{0%,4%{{--s:0}}{4 + length:.2f}%,100%{{--s:{TYPED if lane == 'typed' else SPOKEN}}}}}.{lane}+footer .clock{{animation:clock-{lane} {LOOP}s linear infinite both}}"
-    keys = "".join(f'<i class="play" style="animation-delay:-{(i * 29) % 70 / 100:.2f}s"></i>' for i in range(24))
-    wave = "".join(f'<i class="play" style="height:{14 + (i * 23) % 44}px;animation-delay:-{(i * 37) % 90 / 100:.2f}s"></i>' for i in range(28))
+    keys = "".join(f'<i class="play" style="animation-delay:-{(i * 29) % 70 / 100:.2f}s">{letter}</i>' for i, letter in enumerate("AZERTYUIQSDFGHJKWXCVBN,;"))
+    wave = "".join(f'<i class="play" style="height:{14 + (i * 23) % 44}px;animation-delay:-{(i * 37) % 90 / 100:.2f}s"></i>' for i in range(20))
     text = "".join(f'<div class="{size}">' + "".join(f'<p class="play">{line}</p>' for line in lines) + "</div>" for size, lines in SIZES.items())
     return f"""<section class="race"><h2>Le même message.<br>Presque une minute de moins.</h2>
-<div class="lanes"><article><div class="typed">{text}</div><footer><span class="keys">{keys}</span><b class="play clock"></b><span>au clavier</span></footer></article>
-<article class="fast"><div class="spoken">{text}</div><footer><span class="voice">{wave}</span><b class="play clock"></b><span>avec Souffle</span></footer></article></div>
+<div class="lanes"><article><h3>Au clavier,<br>vous tapez.</h3><div class="typed">{text}</div><footer><span class="keys" aria-hidden="true">{keys}</span><b class="play clock"></b></footer></article>
+<article class="fast"><span class="speaker">{mascot(118, mouth="blow", feet=False)}</span><h3>Avec Souffle,<br>vous parlez.</h3><div class="spoken">{text}</div><footer><span class="voice" aria-hidden="true"><kbd>fn</kbd>{wave}</span><b class="play clock"></b></footer></article></div>
 <p class="year-won">Dix messages par jour, et c’est <b>33 heures</b> de gagnées sur une année. Presque une semaine de travail.</p><small>Message de 45 mots, tapé à 40 mots par minute ou lu à voix haute. 220 jours par an. Animation accélérée.</small><style>{css}</style></section>"""
 
 
@@ -80,18 +80,19 @@ h4{margin:0;font-size:17px;font-weight:600}
 @keyframes track{to{transform:translateX(-50%)}}
 .race{padding:0 72px 140px}
 .lanes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;margin:56px 0 20px}
-.lanes article{border-radius:36px;background:#F4F5F1;padding:44px 44px 36px}
+.lanes article{position:relative;border-radius:36px;background:#F4F5F1;padding:40px 44px 44px}
+.lanes h3{$display;font-weight:700;font-size:40px;line-height:1.08;letter-spacing:-.03em;margin:0 0 30px}.speaker{position:absolute;right:56px;top:34px}
 .lanes .fast{background:$lime2}
 .lanes p{margin:0;font-size:23px;line-height:1.62;letter-spacing:-.012em;white-space:nowrap}
-.lanes footer{display:grid;grid-template-columns:1fr auto;align-items:end;margin-top:40px;font-size:18px}
-.lanes footer span:last-child{grid-column:2;text-align:right}
+.lanes footer{display:flex;justify-content:space-between;align-items:center;margin-top:40px}
 .clock{white-space:nowrap;$display;font-weight:800;font-size:92px;line-height:.9;letter-spacing:-.03em;font-variant-numeric:tabular-nums;counter-reset:s var(--s)}
 .typed+footer .clock{--s:68}.spoken+footer .clock{--s:14}
 .clock:after{content:counter(s) " s"}
-.keys{grid-row:1/3;display:grid;grid-template-columns:repeat(8,28px);gap:6px}
-.keys i{height:28px;border-radius:8px;background:#fff;box-shadow:0 2px 0 #D5D8CF;animation:tap .7s infinite}
+.keys{display:grid;grid-template-columns:repeat(8,28px);gap:6px}
+.keys i{display:grid;place-items:center;font:600 12px Inter,sans-serif;color:$grey;height:28px;border-radius:8px;background:#fff;box-shadow:0 2px 0 #D5D8CF;animation:tap .7s infinite}
 @keyframes tap{0%,78%,100%{transform:none;background:#fff}86%{transform:translateY(2px);background:#D5D8CF}}
-.voice{grid-row:1/3;display:flex;align-items:center;gap:6px;height:96px}
+.voice kbd{display:grid;place-items:center;width:58px;height:52px;margin-right:12px;border-radius:14px;margin-left:0;background:#fff;font:700 19px Inter,sans-serif}
+.voice{display:flex;align-items:center;gap:6px;height:96px}
 .voice i{width:6px;border-radius:3px;background:$green;animation:voice .9s ease-in-out infinite alternate}
 @keyframes voice{to{transform:scaleY(.25)}}
 .year-won{margin:44px 0 18px;$display;font-weight:650;font-size:40px;line-height:1.2;letter-spacing:-.026em;max-width:1080px;text-wrap:balance}.year-won b{background:$lime;border-radius:.2em;padding:0 .16em}

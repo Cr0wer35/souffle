@@ -15,7 +15,7 @@ from site_pieces import page
 from site_products import PRODUCTS_CSS, correction, dictation, meetings, promise
 from site_sections import SECTIONS_CSS, apps, french, race
 
-HEIGHT = 13453
+HEIGHT = 13561
 
 
 def home() -> Board:

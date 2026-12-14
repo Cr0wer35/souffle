@@ -8,7 +8,7 @@ from site_demo import SCENE, moves
 from site_pieces import WIDTH, styled
 
 PHONE = 390
-HEIGHTS = {"Site-Accueil.dc.html": 14690, "Site-Dictee.dc.html": 7051, "Site-Correction.dc.html": 5774, "Site-Reunions.dc.html": 6359,
+HEIGHTS = {"Site-Accueil.dc.html": 14818, "Site-Dictee.dc.html": 7051, "Site-Correction.dc.html": 5774, "Site-Reunions.dc.html": 6359,
            "Site-Tarifs.dc.html": 4778, "Site-Blog.dc.html": 5005, "Site-Article.dc.html": 5197, "Site-Pourquoi.dc.html": 5033}
 SAID = 3 * SCENE  # the three messages of the desk
 
@@ -39,8 +39,8 @@ HOME = """
 .card{z-index:1;animation-name:card-phone;gap:13px;padding:14px 20px 16px 14px;border-radius:22px}.card b{font-size:13px}.card p{font-size:18px}
 @keyframes card-phone{0%,20.5%{opacity:0;transform:translate(var(--x),var(--y)) scale(.06) rotate(-30deg);animation-timing-function:$out}21%{opacity:1}29%,49%{opacity:1;transform:rotate(var(--r));animation-timing-function:ease-in}53%,100%{opacity:0;transform:translateY(40px) rotate(var(--r))}}
 .apps{padding:56px 0 76px}.apps h2{font-size:36px;margin:0 20px}.apps .track span{padding:0 12px}.apps .track img{width:60px;height:60px}
-.race{padding:0 20px 84px}.race h2{font-size:42px}.lanes{grid-template-columns:1fr;gap:12px;margin:32px 0 16px}.lanes article{padding:26px 22px 24px;border-radius:30px}.lanes p{font-size:18px}.lanes footer{margin-top:24px;font-size:16px}
-.keys{grid-template-columns:repeat(8,15px);gap:4px}.keys i{height:16px;border-radius:4px}.voice{height:60px;gap:3px}.voice i{width:3px}.clock{font-size:62px}.year-won{font-size:27px;margin-top:34px}
+.race{padding:0 20px 84px}.race h2{font-size:42px}.lanes{grid-template-columns:1fr;gap:12px;margin:32px 0 16px}.lanes article{padding:26px 22px 24px;border-radius:30px}.lanes p{font-size:18px}.lanes h3{font-size:30px;margin-bottom:20px}.speaker{right:34px;top:22px}.speaker svg{height:84px}.lanes footer{margin-top:24px}
+.keys{grid-template-columns:repeat(8,15px);gap:4px}.keys i{height:16px;border-radius:4px;font-size:9px}.voice{height:60px;gap:3px}.voice i{width:3px}.voice kbd{width:42px;height:40px;margin-right:7px;border-radius:11px;font-size:15px}.clock{font-size:62px}.year-won{font-size:27px;margin-top:34px}
 .french{padding:68px 20px 60px}.french-top{display:block;height:auto}.french-top h2{font-size:43px}.french-top svg{height:220px;margin:2px 28px -30px auto}
 .sentence{padding:28px 24px 30px;border-radius:30px;font-size:min(32px,8.2vw);line-height:1.36;white-space:normal;min-height:277px;box-sizing:border-box}.french ul{grid-template-columns:1fr 1fr;gap:30px 18px;margin-top:38px}.french li b{font-size:44px}.french li span{font-size:16px;margin-top:6px}
 .audience{grid-template-columns:1fr;padding:84px 20px 84px}.audience h2{grid-column:auto;font-size:54px;margin-bottom:26px}.audience li{font-size:25px;padding:10px 0;transform-origin:0 50%}
