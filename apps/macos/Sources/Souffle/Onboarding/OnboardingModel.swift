@@ -29,8 +29,6 @@ final class OnboardingModel {
     let keys: APIKeysForm
     /// Faux tant que Souffle n'a pas de serveur. Le rendu des écrans pose les deux cas.
     @ObservationIgnored var offersAccount = SouffleServer.isAvailable
-    /// « J'ai déjà mes clés » : ouvre Réglages › Avancé ; les clés enregistrées, la configuration avance seule.
-    @ObservationIgnored var openOwnKeys: () -> Void = {}
     var tryText = ""
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }

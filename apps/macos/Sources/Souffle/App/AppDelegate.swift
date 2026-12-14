@@ -86,7 +86,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             storedMeetings.keepPurging() // une seule lecture si aucune réunion n'est gardée
         }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
-        onboardingWindow.openOwnKeys = { [weak self] in self?.homeWindow.showOwnKeys() }
 
         declareCorrectionKey()
 

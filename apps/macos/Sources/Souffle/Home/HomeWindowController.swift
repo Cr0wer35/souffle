@@ -58,12 +58,6 @@ final class HomeWindowController {
         show(.meetings)
     }
 
-    /// Réglages › Avancé › « Utiliser mes propres clés ».
-    func showOwnKeys() {
-        model.openOwnKeys()
-        show(.settings)
-    }
-
     /// Une dictée vient d'être refusée parce que l'essai est terminé.
     func showTrialOver() {
         show(.home)

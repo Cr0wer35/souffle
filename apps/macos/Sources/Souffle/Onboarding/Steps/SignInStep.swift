@@ -42,11 +42,6 @@ struct SignInStep: View {
             }
             if model.isDone(.signIn) {
                 continueButton
-            } else if case .signedOut = model.account.phase {
-                Button("J’ai déjà mes clés", action: model.openOwnKeys)
-                    .buttonStyle(.plain)
-                    .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
-                    .help("Vos propres clés API")
             }
         }
     }
