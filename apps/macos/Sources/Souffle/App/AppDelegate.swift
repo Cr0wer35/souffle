@@ -67,6 +67,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let liveCorrectionSeparator = NSMenuItem.separator()
     #if LIVE_CORRECTION_PROBE
     private var probe: LiveCorrectionProbe?
+    private let webFieldProbe = WebFieldProbe()
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -201,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         liveCorrectionMenu.isTabOn = { [weak self] in self?.acceptTap != nil }
         liveCorrectionMenu.onToggleTab = { [weak self] in self?.toggleAcceptTap() }
         #if LIVE_CORRECTION_PROBE
+        liveCorrectionMenu.append(webFieldProbe.makeMenuItem())
         if let probe { liveCorrectionMenu.append(probe.makeMenuItem()) }
         #endif
         updateLiveCorrectionMenu()

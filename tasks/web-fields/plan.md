@@ -35,11 +35,13 @@ Services: macos
 Sensitive: yes
 Structure: `Sources/Souffle/LiveCorrection/Probe/WebFieldProbe.swift`, only in a `LIVE_CORRECTION_PROBE` build
 Interfaces: none
-- [ ] Menu item « Mesurer ce champ » : for the focused field, logs roles, counts, lengths and times, never a word of it;
+- [x] Menu item « Mesurer ce champ » : for the focused field, logs roles, counts, lengths and times, never a word of it;
       password fields and secure input refused as everywhere
-- [ ] For Electron apps: sets `AXManualAccessibility`, measures the time until the field is readable, and Slack's CPU and
+- [x] For Electron apps: sets `AXManualAccessibility`, measures the time until the field is readable, and Slack's CPU and
       memory before and after
-- [ ] For each text piece: whether its place on screen, its offsets and a selection on it are right
+- [x] For each text piece: whether its place on screen, its offsets and a selection on it are right
+- [ ] The four results written here (`log show --predicate 'category == "live-correction"'`, lines `web-field`)
+Also measured: the text selected before the click, for `correction-custom` phase 1 (read, the right one, selectable again).
 Verification: Mathis runs it in Gmail (three lines), Slack, Notion and Safari on a made-up text; the four results are
 written here, and each hypothesis is marked true or false. Phase 2 does not start otherwise.
 Out of scope: any change for the user.
