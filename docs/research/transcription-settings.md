@@ -7,7 +7,7 @@ measured on our side yet**: « to try » means the documentation gives a reason,
 
 | Setting | Ours | Documentation | Verdict |
 |---|---|---|---|
-| Model | `scribe_v3_live`, then `scribe_v3` after a meeting | the most accurate of each kind | right |
+| Model | `scribe_v3_live` everywhere | the most accurate live model; `scribe_v3` is the one for recorded sound | right live; second reading after a meeting waits for its measure |
 | Sound | 16 kHz PCM | recommended | right |
 | Language | sent when chosen | helps when known | right |
 | End of a dictation | commit by hand on release | commits itself after about 36 s of sound | right |
