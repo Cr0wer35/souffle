@@ -45,7 +45,7 @@ Interfaces: `packages/design/generate.py` also writes `apps/web/src/styles/token
 - [x] `apps/web` with Astro, its `AGENTS.md`, `web` in `.claude/socle.json`, `make web`, a CI job
 - [x] Tokens, fonts, layout, menu (computer and phone), footer
 - [x] The eight pages, section by section
-- [ ] Reduced motion: every animation stops on its readable state
+- [x] Reduced motion: every animation stops on its readable state
 Verification: `make web` then `scripts/compare.sh`: each page at 1440 and 390 px beside its board, differences reviewed; no
   block changes height while animations play at 360, 390 and 1440 px (the check that caught a jump on 2026-12-14)
 
