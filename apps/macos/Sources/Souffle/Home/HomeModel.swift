@@ -146,18 +146,18 @@ final class HomeModel {
     /// Confirmation en cours avant de perdre des données (page Confidentialité).
     var privacyPrompt: PrivacyPrompt?
 
-    /// « Essai terminé » par-dessus la fenêtre, après une dictée refusée.
-    var showsTrialOver = false
+    /// Fin de l'essai ou de la semaine gratuite, par-dessus la fenêtre.
+    let offers = OffersModel()
 
-    /// L'essai à annoncer. Avec ses propres clés, l'utilisateur n'en dépend pas : rien n'est dit.
-    var trial: Trial {
-        guard !keys.areInUse, case .signedIn(let account) = account.phase else { return .notInTrial }
-        return Trial(account, now: Date())
+    /// Avec ses propres clés, l'utilisateur ne dépend d'aucune offre : rien n'est dit.
+    var plan: AccountPlan {
+        guard !keys.areInUse, case .signedIn(let account) = account.phase else { return .other }
+        return AccountPlan(account, now: Date())
     }
 
-    func openOwnKeys() {
-        showsTrialOver = false
-        openSettings(.advanced)
+    var freeWeek: FreeWeek? {
+        guard case .free(let week) = plan else { return nil }
+        return week
     }
 
     /// Un clic sur « Réunions » mène toujours à la liste, même depuis une réunion ouverte plus tôt.

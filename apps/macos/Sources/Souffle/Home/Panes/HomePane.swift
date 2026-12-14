@@ -9,9 +9,7 @@ struct HomePane: View {
         let stats = model.stats
         let shown = model.revealedTab == .home
         VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
-            if let title = model.trial.title {
-                TrialBanner(title: title, isOver: model.trial == .over, useOwnKeys: model.openOwnKeys)
-            }
+            if let title = model.plan.trialTitle { TrialBanner(title: title) }
             ProgressHeader(progress: model.progress, dictationKey: model.dictationKey, shown: shown)
             HStack(spacing: PaneLayout.cardSpacing) {
                 WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)

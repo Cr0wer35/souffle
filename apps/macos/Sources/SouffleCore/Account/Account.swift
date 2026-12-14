@@ -6,11 +6,14 @@ public struct Account: Decodable, Equatable, Sendable {
     public let trialEndsAt: Date
     /// Gardé en texte : une offre ajoutée plus tard ne doit pas empêcher une ancienne version de lire le compte.
     public let plan: String
+    /// Seulement après l'essai, sans abonnement.
+    public let freeWeek: FreeWeek?
 
-    public init(email: String, trialEndsAt: Date, plan: String) {
+    public init(email: String, trialEndsAt: Date, plan: String, freeWeek: FreeWeek? = nil) {
         self.email = email
         self.trialEndsAt = trialEndsAt
         self.plan = plan
+        self.freeWeek = freeWeek
     }
 }
 

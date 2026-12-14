@@ -10,6 +10,12 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
+    /// « Votre essai est fini » a été montré sur ce Mac.
+    static var trialEndAnnounced: Bool {
+        get { UserDefaults.standard.bool(forKey: "trialEndAnnounced") }
+        set { UserDefaults.standard.set(newValue, forKey: "trialEndAnnounced") }
+    }
+
     /// Prise de notes des réunions (expérimental), allumée dans les Réglages. Éteinte par défaut : rien ne démarre,
     /// rien n'est créé sur disque.
     static var notetakerEnabled: Bool {

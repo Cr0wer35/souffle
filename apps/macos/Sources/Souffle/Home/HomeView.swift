@@ -45,12 +45,15 @@ struct HomeView: View {
         }
         .animation(Motion.reveal, value: model.celebration)
         .overlay {
-            if model.showsTrialOver {
-                TrialOverView(useOwnKeys: model.openOwnKeys) { model.showsTrialOver = false }
+            if let reason = model.offers.reason, let week = model.freeWeek {
+                OffersSheet(reason: reason, week: week, insights: model.insights, close: model.offers.close)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .animation(Motion.reveal, value: model.showsTrialOver)
+        .animation(Motion.reveal, value: model.offers.reason)
+        .onChange(of: model.plan, initial: true) { _, plan in
+            if model.animatesReveal { model.offers.announceTrialEnd(plan) }
+        }
         .overlay {
             if model.feedback.isShown {
                 FeedbackSheet(model: model.feedback).transition(.opacity)

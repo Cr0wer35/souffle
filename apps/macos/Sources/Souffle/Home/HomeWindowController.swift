@@ -58,10 +58,13 @@ final class HomeWindowController {
         show(.meetings)
     }
 
-    /// Une dictée vient d'être refusée parce que l'essai est terminé.
-    func showTrialOver() {
-        show(.home)
-        model.showsTrialOver = true
+    /// Une dictée vient d'être refusée : la semaine gratuite est utilisée. Le compte est relu avant, pour dire le bon jour.
+    func showWeekUsedUp() {
+        Task {
+            await model.account.refresh()?.value
+            show(.home)
+            model.offers.open(.weekUsedUp)
+        }
     }
 
     /// « Votre avis », depuis la barre des menus.

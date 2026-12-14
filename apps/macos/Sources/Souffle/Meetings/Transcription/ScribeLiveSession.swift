@@ -7,8 +7,8 @@ import os
 /// Une coupure n'arrête pas la réunion : la session est rouverte, dix minutes durant s'il le faut. Les 20 dernières
 /// secondes d'audio sont gardées et renvoyées à la nouvelle ; l'assembleur écarte ce qui était déjà validé, et ce qui
 /// est sorti de la fenêtre devient un trou. Un réseau muet compte comme une coupure. Une clé refusée, un quota atteint ou
-/// un essai terminé arrêtent tout de suite. Par le serveur de Souffle, chaque socket a son jeton ; un jeton épuisé n'est
-/// pas une panne.
+/// une semaine gratuite utilisée arrêtent tout de suite. Par le serveur de Souffle, chaque socket a son jeton ; un jeton
+/// épuisé n'est pas une panne.
 ///
 /// Ce qui est écrit est annoncé au fur et à mesure (`settled`). L'audio fini (arrêt, pause, casque changé), le flux ne lève
 /// plus d'erreur : il rend ses derniers mots et le dit (`ended`), ou se tait, et ce qui manque est un trou.

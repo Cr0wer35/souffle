@@ -84,6 +84,18 @@ struct AccountRequestTests {
         #expect(answer.requestId == UUID(uuidString: "6F1C2A8E-0000-4000-8000-000000000001"))
     }
 
+    @Test("The free week is read, before and after its first use")
+    func freeWeek() throws {
+        let read = { (week: String) in
+            try SouffleAPIRequest.decode(Account.self, from: Data(
+                #"{"email":"a@b.fr","trial_ends_at":"2026-12-27T10:00:00Z","plan":"free","free_week":\#(week)}"#.utf8)).freeWeek
+        }
+        #expect(try read(#"{"words_left":1000,"meeting_seconds_left":1800,"resets_at":null}"#) == .untouched)
+        let begun = try read(#"{"words_left":380,"meeting_seconds_left":600,"resets_at":"2026-12-27T10:00:00Z"}"#)
+        #expect(begun?.wordsLeft == 380)
+        #expect(begun?.resetsAt != nil)
+    }
+
     @Test("A plan this version does not know is kept as text")
     func unknownPlan() throws {
         let account = try SouffleAPIRequest.decode(Account.self, from: Data(

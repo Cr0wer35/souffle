@@ -13,7 +13,7 @@ final class LiveCorrectionController {
     enum Status {
         case keyRefused
         case offline
-        /// Le compte Souffle ne permet plus de corriger : session finie, essai terminé, limite du jour.
+        /// Le compte Souffle ne permet plus de corriger : session finie, semaine gratuite utilisée, limite du jour.
         case refused(SouffleAPIError)
 
         private static func title(_ reason: String) -> String {

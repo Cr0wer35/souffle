@@ -14,10 +14,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     case signedOut = "signed_out"
     case upgradeRequired = "upgrade_required"
     case upstreamUnavailable = "upstream_unavailable"
-    /// Les 15 jours d'essai sont passés et aucun abonnement n'a pris la suite.
-    case trialOver = "trial_over"
-    /// L'abonnement est terminé. Le serveur ne le dira qu'avec la facturation : cette version le comprend déjà.
-    case subscriptionOver = "subscription_over"
+    /// Les mots ou les réunions de la semaine gratuite sont épuisés : payer, ou attendre qu'elle reparte.
+    case weeklyLimitReached = "weekly_limit_reached"
     /// Bloqué par nous, à la main : seul un message au support y change quelque chose.
     case accountBlocked = "account_blocked"
     /// Dictée, réunions ou textes du jour épuisés. Le serveur compte en jours de Paris.
@@ -41,7 +39,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         self = switch status {
         case 400: .invalidRequest
         case 401: .signedOut
-        case 402: .trialOver
+        case 402: .weeklyLimitReached
         case 426: .upgradeRequired
         case 429: .rateLimited
         case 502, 503, 504: .upstreamUnavailable
@@ -66,8 +64,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     public var mayPassOnRetry: Bool {
         switch self {
         case .rateLimited, .upstreamUnavailable, .internal, .offline, .timeout: true
-        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired, .trialOver,
-             .subscriptionOver, .accountBlocked, .dailyLimitReached, .freeBudgetReached: false
+        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired,
+             .weeklyLimitReached, .accountBlocked, .dailyLimitReached, .freeBudgetReached: false
         }
     }
 
@@ -90,16 +88,14 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
             "Cette version de Souffle n’est plus prise en charge. Installez la dernière version."
         case .upstreamUnavailable:
             "Le service est momentanément indisponible. Réessayez dans quelques minutes."
-        case .trialOver:
-            "Votre essai est terminé. Vous pouvez continuer avec vos propres clés."
-        case .subscriptionOver:
-            "Votre abonnement est terminé. Vous pouvez continuer avec vos propres clés."
+        case .weeklyLimitReached:
+            "Votre semaine gratuite est utilisée. Elle repart sept jours après son début, ou continuez sans compter."
         case .accountBlocked:
             "Votre compte Souffle est bloqué. Écrivez-nous, ou continuez avec vos propres clés."
         case .dailyLimitReached:
             "Vous avez atteint la limite du jour. Elle repart à zéro à minuit, heure de Paris."
         case .freeBudgetReached:
-            "Les essais de Souffle sont complets pour aujourd’hui. Revenez après minuit, ou continuez avec vos propres clés."
+            "La part gratuite de Souffle est épuisée pour aujourd’hui. Revenez demain."
         case .internal:
             "Une erreur est survenue de notre côté. Réessayez dans un instant."
         case .offline:
@@ -119,11 +115,10 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .signedOut: "Connectez-vous à Souffle"
         case .upgradeRequired: "Installez la dernière version de Souffle"
         case .upstreamUnavailable: "Service indisponible, réessayez"
-        case .trialOver: "Essai terminé"
-        case .subscriptionOver: "Abonnement terminé"
+        case .weeklyLimitReached: "Semaine gratuite utilisée"
         case .accountBlocked: "Compte Souffle bloqué"
         case .dailyLimitReached: "Limite du jour atteinte"
-        case .freeBudgetReached: "Essais complets pour aujourd’hui"
+        case .freeBudgetReached: "Complet pour aujourd’hui, revenez demain"
         case .internal: "Erreur de Souffle, réessayez"
         case .offline, .timeout: "Serveur Souffle injoignable"
         }
@@ -133,11 +128,10 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     /// dit pourquoi.
     public var pastedAsIsMessage: String {
         let reason = switch self {
-        case .trialOver: "essai terminé"
-        case .subscriptionOver: "abonnement terminé"
+        case .weeklyLimitReached: "semaine gratuite utilisée"
         case .accountBlocked: "compte bloqué"
         case .dailyLimitReached: "limite du jour atteinte"
-        case .freeBudgetReached: "essais complets"
+        case .freeBudgetReached: "complet aujourd’hui"
         case .signedOut: "connectez-vous à Souffle"
         case .upgradeRequired: "mettez Souffle à jour"
         case .offline, .timeout: "serveur injoignable"

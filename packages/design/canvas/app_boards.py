@@ -188,9 +188,11 @@ class App:
     def account(self) -> list[list[Board]]:
         state = lambda file, title, name: self.plain(f"12-{file}.dc.html", title, f"account-{name}")
         return [[self.window("12-Essai.dc.html", "Essai, 12 jours", "home-trial-12-days"), self.window("12-Dernier-jour.dc.html", "Essai, dernier jour", "home-trial-last-day"),
-                 self.window("12-Termine.dc.html", "Essai terminé", "home-trial-over"), self.plain("12-Feuille.dc.html", "Essai terminé, la feuille", "home-trial-over-sheet")],
+                 self.window("12-Feuille.dc.html", "Fin de l’essai", "home-offers-trial-ended")],
+                [self.window("12-Gratuit.dc.html", "Formule gratuite", "home-free"), self.window("12-Gratuit-bientot.dc.html", "Formule gratuite, bientôt utilisée", "home-free-low"),
+                 self.window("12-Gratuit-fini.dc.html", "Semaine utilisée", "home-free-used-up"), self.window("12-Semaine.dc.html", "Semaine utilisée, la feuille", "home-offers-week-used-up")],
                 [state("Deconnecte", "Déconnecté", "signed-out"), state("Lien", "Lien envoyé", "link-sent"), state("Code-faux", "Code faux", "link-sent-wrong-code"), state("Hors-ligne", "Hors ligne", "unreachable")],
-                [state("Connecte", "Connecté", "signed-in"), state("Ami", "Formule gratuite", "signed-in-free"), state("Suppression", "Suppression en échec", "delete-failed"), state("Fini", "Essai terminé", "trial-over")]]
+                [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Gratuit", "Formule gratuite", "free")]]
 
     def privacy(self) -> list[list[Board]]:
         return [[self.window("13-Confidentialite.dc.html", "Confidentialité", "home-privacy"),

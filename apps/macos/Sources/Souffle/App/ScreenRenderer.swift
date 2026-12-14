@@ -138,8 +138,7 @@ enum ScreenRenderer {
         account.email = ""
     }
 
-    /// L'essai dans l'Accueil (12 jours, dernier jour, terminé), la feuille « Essai terminé », et les pages qui changent
-    /// avec ses propres clés.
+    /// L'essai dans l'Accueil (12 jours, dernier jour), et les pages qui changent avec ses propres clés.
     private static func renderTrial(_ home: HomeModel, to directory: URL) throws {
         func render(_ name: String) throws {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
@@ -147,15 +146,13 @@ enum ScreenRenderer {
         }
         home.tab = .home
         home.revealedTab = .home
-        for (name, days) in [("trial-12-days", 12), ("trial-last-day", 1), ("trial-over", 0)] {
+        for (name, days) in [("trial-12-days", 12), ("trial-last-day", 1)] {
             home.account.showForRendering(.signedIn(sampleAccount(daysLeft: days)))
             try render("home-\(name)")
             try write(AccountSection(model: home.account).frame(width: 640).padding(40).background(Color.white),
                       name: "account-\(name)", to: directory)
         }
-        home.showsTrialOver = true
-        try render("home-trial-over-sheet")
-        home.showsTrialOver = false
+        try renderFreePart(home, to: directory)
         home.account.showForRendering(.signedOut)
 
         let own = HomeModel(history: home.history, progress: home.progress,
@@ -290,7 +287,7 @@ enum ScreenRenderer {
             ("opening-link", .openingSession(sentTo: nil), "", "", nil),
             ("unreachable", .unreachable, "", "", .offline),
             ("signed-in", .signedIn(sample), "", "", nil),
-            ("signed-in-free", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "free")), "", "", nil),
+            ("signed-in-friend", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "friend")), "", "", nil),
             ("leaving", .leaving(sample), "", "", nil),
             ("delete-failed", .signedIn(sample), "", "", .upstreamUnavailable),
         ]

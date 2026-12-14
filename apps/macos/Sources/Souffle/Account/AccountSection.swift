@@ -84,16 +84,16 @@ struct AccountSection: View {
         }
     }
 
-    /// Seul l'essai a quelque chose à dire ; les autres offres arrivent avec l'abonnement.
     private static func planText(_ account: Account) -> String? {
-        let trial = Trial(account, now: Date())
-        switch trial {
-        case .running:
+        let now = Date()
+        let plan = AccountPlan(account, now: now)
+        switch plan {
+        case .trial:
             let end = account.trialEndsAt.formatted(.dateTime.day().month(.wide).year().locale(Locale(identifier: "fr_FR")))
-            return trial.title.map { "\($0), jusqu’au \(end)." }
-        case .over:
-            return "Essai terminé. Vous pouvez continuer avec vos propres clés, dans l’onglet Avancé."
-        case .notInTrial:
+            return plan.trialTitle.map { "\($0), jusqu’au \(end)." }
+        case .free(let week):
+            return week.detail(now: now)
+        case .other:
             return nil
         }
     }

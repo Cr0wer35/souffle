@@ -88,13 +88,14 @@ final class AccountModel {
 
     /// Relit le compte connecté, à l'ouverture de la fenêtre ou quand le serveur refuse une dictée. Rien ne bouge à
     /// l'écran avant la réponse ; seule une session finie déconnecte, une panne ne change rien.
-    func refresh() {
+    @discardableResult
+    func refresh() -> Task<Void, Never>? {
         guard case .signedIn(let known) = phase else {
             restore()
-            return
+            return nil
         }
-        guard let session = Credentials.session else { return }
-        Task {
+        guard let session = Credentials.session else { return nil }
+        return Task {
             do throws(SouffleAPIError) {
                 let account = try await client.account(session: session)
                 if phase == .signedIn(known), account != known { phase = .signedIn(account) }

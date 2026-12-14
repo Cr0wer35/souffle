@@ -73,7 +73,7 @@ public actor TranscriptionTokens {
         }
     }
 
-    /// « Limite du jour » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
+    /// « Limite du jour » ou « semaine gratuite utilisée » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
     /// refus : pour une réunion, un seul retient une demi-heure, et le socket précédent du flux finit
     /// peut-être ses derniers mots (casque branché, pause puis reprise). On attend qu'il soit rendu, puis on redemande.
     private func grantedToken(for purpose: ElevenLabsRequest.Purpose, session: String,
@@ -91,10 +91,10 @@ public actor TranscriptionTokens {
             let before = counting(purpose)
             do {
                 return try await mintToTheEnd(purpose, session: session)
-            } catch .dailyLimitReached {
+            } catch let limit where limit == .dailyLimitReached || limit == .weeklyLimitReached {
                 let after = counting(purpose)
-                guard !before.isEmpty || !after.isEmpty else { throw .dailyLimitReached }
-                // Toujours pas rendu : attendre encore peut suffire, la limite du jour n'est pas prouvée.
+                guard !before.isEmpty || !after.isEmpty else { throw limit }
+                // Toujours pas rendu : attendre encore peut suffire, la limite n'est pas prouvée.
                 guard ContinuousClock.now < deadline else { throw .rateLimited }
                 while !after.isEmpty, counting(purpose) == after, ContinuousClock.now < deadline { try await pause() }
             }

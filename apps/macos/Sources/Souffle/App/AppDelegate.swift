@@ -105,11 +105,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Session finie : le compte est relu, oublié s'il le faut, et la prochaine dictée proposera de se reconnecter.
-    /// Essai terminé : la fenêtre le dit et propose la suite.
+    /// Semaine gratuite utilisée : la fenêtre le dit et propose la suite.
     private func dictationRefused(_ refusal: SouffleAPIError) {
         switch refusal {
         case .signedOut: account.refresh()
-        case .trialOver: homeWindow.showTrialOver()
+        case .weeklyLimitReached: homeWindow.showWeekUsedUp()
         default: break
         }
     }

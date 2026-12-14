@@ -70,8 +70,8 @@ budget (10 $), so it never shuts out somebody trying Souffle; a deleted account 
 reading of meetings exists yet (`tasks/meeting-transcript`): the phase that adds it refuses it here
 - [x] The access function and its table of cases, before any route uses it
 - [x] Weekly window for dictation and for meetings; a dictation started under the limit ends normally
-- [ ] Daily budget for everyone who does not pay; reached: « Revenez demain », never for subscribers
-- [ ] The app: what is left this week in Réglages › Compte, one quiet line at 80 %, the end-of-trial screen rewritten
+- [x] Daily budget for everyone who does not pay; reached: « Revenez demain », never for subscribers
+- [x] The app: what is left this week in Réglages › Compte, one quiet line at 80 %, the end-of-trial screen rewritten
 Verification: `cargo test` covers the table; an account whose trial ended yesterday dictates 8 min, is refused with the day it
 comes back, then dictates again the day after `resets_at`.
 

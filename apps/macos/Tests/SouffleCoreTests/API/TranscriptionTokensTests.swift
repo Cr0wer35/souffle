@@ -21,6 +21,8 @@ private final class FakeServer: TranscriptionTokenServer {
         var counted: [UUID: ElevenLabsRequest.Purpose] = [:]
         /// Un jeton non déclaré prend toute la journée de son flux, comme pour les réunions d'un essai.
         var oneTokenHoldsTheDay = false
+        /// Ce que le serveur répond quand un jeton retient tout : la semaine gratuite, pour un compte après l'essai.
+        var limit = SouffleAPIError.dailyLimitReached
     }
 
     let state = OSAllocatedUnfairLock(initialState: State())
@@ -34,7 +36,7 @@ private final class FakeServer: TranscriptionTokenServer {
         let (failure, delay, loses) = state.withLock { state -> (SouffleAPIError?, Duration, Bool) in
             state.calls.append("mint")
             if let failure = state.mintFailure { return (failure, .zero, false) }
-            if state.oneTokenHoldsTheDay, state.counted.values.contains(purpose) { return (.dailyLimitReached, .zero, false) }
+            if state.oneTokenHoldsTheDay, state.counted.values.contains(purpose) { return (state.limit, .zero, false) }
             state.minted += 1
             state.counted[id] = purpose
             return (nil, state.mintDelay, state.losesAnswer)
@@ -185,8 +187,8 @@ struct TranscriptionTokensTests {
     @Test("A refusal reaches the caller and leaves nothing to report")
     func refused() async {
         let tokens = launch()
-        server.set { $0.mintFailure = .trialOver }
-        await #expect(throws: SouffleAPIError.trialOver) { try await tokens.token(for: .dictation, session: "s") }
+        server.set { $0.mintFailure = .weeklyLimitReached }
+        await #expect(throws: SouffleAPIError.weeklyLimitReached) { try await tokens.token(for: .dictation, session: "s") }
         #expect(disk.content.isEmpty)
     }
 
@@ -283,10 +285,11 @@ struct TranscriptionTokensTests {
     }
 
     /// Il reste cinq minutes, et la dictée d'avant finit ses derniers mots : son jeton en retient dix.
-    @Test("A dictation refused while another one finishes waits for it: the day is not used up")
-    func dictationWaitsForTheOtherOne() async throws {
+    @Test("A dictation refused while another one finishes waits for it: the day, or the free week, is not used up",
+          arguments: [SouffleAPIError.dailyLimitReached, .weeklyLimitReached])
+    func dictationWaitsForTheOtherOne(limit: SouffleAPIError) async throws {
         let tokens = launch()
-        server.set { $0.oneTokenHoldsTheDay = true }
+        server.set { $0.oneTokenHoldsTheDay = true; $0.limit = limit }
         let first = try await tokens.token(for: .dictation, session: "s")
         let next = Task { try await tokens.token(for: .dictation, session: "s") }
         try await Task.sleep(for: .milliseconds(100))
@@ -465,7 +468,7 @@ struct TranscriptionErrorTests {
 
     @Test("A meeting stops on what waiting cannot fix, and reconnects otherwise")
     func meeting() {
-        for error in [TranscriptionError.keyRejected, .quotaReached, .souffle(.trialOver), .souffle(.dailyLimitReached),
+        for error in [TranscriptionError.keyRejected, .quotaReached, .souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
                       .souffle(.signedOut), .souffle(.upgradeRequired)] {
             #expect(error.endsTheMeeting, "\(error)")
         }
@@ -477,7 +480,7 @@ struct TranscriptionErrorTests {
 
     @Test("The refusal of the server is found again in what reaches the pill")
     func carried() {
-        #expect(SouffleAPIError(in: TranscriptionError.souffle(.trialOver)) == .trialOver)
+        #expect(SouffleAPIError(in: TranscriptionError.souffle(.weeklyLimitReached)) == .weeklyLimitReached)
         #expect(SouffleAPIError(in: FormattingError.anthropic(.souffle(.signedOut))) == .signedOut)
         #expect(SouffleAPIError(in: TranscriptionError.timedOut) == nil)
         #expect(SouffleAPIError(in: FormattingError.declined) == nil)

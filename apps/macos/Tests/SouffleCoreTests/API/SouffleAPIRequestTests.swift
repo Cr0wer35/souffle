@@ -68,9 +68,8 @@ struct SouffleAPIErrorTests {
         ("expired_link", .expiredLink), ("invalid_code", .invalidCode), ("rate_limited", .rateLimited),
         ("signed_out", .signedOut), ("upgrade_required", .upgradeRequired),
         ("upstream_unavailable", .upstreamUnavailable), ("internal", .internal),
-        ("trial_over", .trialOver), ("daily_limit_reached", .dailyLimitReached),
-        ("free_budget_reached", .freeBudgetReached), ("subscription_over", .subscriptionOver),
-        ("account_blocked", .accountBlocked),
+        ("weekly_limit_reached", .weeklyLimitReached), ("daily_limit_reached", .dailyLimitReached),
+        ("free_budget_reached", .freeBudgetReached), ("account_blocked", .accountBlocked),
     ])
     func codes(code: String, expected: SouffleAPIError) {
         #expect(error(418, #"{"code":"\#(code)","message":"detail"}"#) == expected)
@@ -78,7 +77,7 @@ struct SouffleAPIErrorTests {
 
     @Test("An unknown code or an unreadable body falls back on the status", arguments: [
         (400, SouffleAPIError.invalidRequest), (401, .signedOut), (426, .upgradeRequired), (429, .rateLimited),
-        (502, .upstreamUnavailable), (503, .upstreamUnavailable), (500, .internal), (402, .trialOver),
+        (502, .upstreamUnavailable), (503, .upstreamUnavailable), (500, .internal), (402, .weeklyLimitReached),
     ])
     func fallback(status: Int, expected: SouffleAPIError) {
         #expect(error(status, #"{"code":"from_the_future","message":"later server"}"#) == expected)
@@ -105,9 +104,8 @@ struct SouffleAPIErrorTests {
         #expect(SouffleAPIError.invalidLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.expiredLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.invalidCode.message.contains("code du dernier e-mail"))
-        for error in [SouffleAPIError.trialOver, .subscriptionOver, .accountBlocked, .freeBudgetReached] {
-            #expect(error.message.contains("vos propres clés"), "\(error) says what still works")
-        }
+        #expect(SouffleAPIError.accountBlocked.message.contains("vos propres clés"), "it says what still works")
+        #expect(SouffleAPIError.freeBudgetReached.message.contains("Revenez demain"))
         #expect(SouffleAPIError.offline.localizedDescription == SouffleAPIError.offline.message)
         for error in SouffleAPIError.allCases {
             for text in [error.message, error.pillMessage, error.pastedAsIsMessage] {
@@ -135,7 +133,7 @@ struct SouffleAPIErrorTests {
         }
         #expect(SouffleAPIError.offline.pillMessage == "Serveur Souffle injoignable")
         #expect(SouffleAPIError.timeout.pillMessage == "Serveur Souffle injoignable")
-        #expect(SouffleAPIError.trialOver.pillMessage == "Essai terminé")
+        #expect(SouffleAPIError.weeklyLimitReached.pillMessage == "Semaine gratuite utilisée")
         #expect(SouffleAPIError.dailyLimitReached.pillMessage.contains("Limite du jour"))
     }
 

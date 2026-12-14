@@ -104,7 +104,7 @@ struct MessagesAccessTests {
             AnthropicResponse(status: status, data: Data(#"{"code":"\#(code)","message":"m"}"#.utf8), access: access).error
         }
         #expect(failure(401, "signed_out", session) == .souffle(.signedOut))
-        #expect(failure(402, "trial_over", session) == .souffle(.trialOver))
+        #expect(failure(402, "weekly_limit_reached", session) == .souffle(.weeklyLimitReached))
         #expect(failure(429, "daily_limit_reached", session) == .souffle(.dailyLimitReached))
         #expect(failure(503, "upstream_unavailable", session) == .souffle(.upstreamUnavailable))
         #expect(failure(401, "", own) == .keyRejected)
