@@ -14,9 +14,11 @@ use uuid::Uuid;
 
 use super::RelayState;
 use super::allowlist::{self, AllowedRequest};
-use super::anthropic::AnswerUsage;
+use super::answer_usage::AnswerUsage;
 use super::elevenlabs::TOKEN_LIFETIME;
-use super::error::RelayError;
+use super::error::{RelayError, UpstreamFailure};
+use super::in_flight::Slot;
+use super::streaming;
 use crate::auth::account;
 use crate::auth::session::SignedIn;
 use crate::usage::quota::{self, Access, Refusal, Today};
@@ -188,7 +190,7 @@ async fn messages(
             return Err(RelayError::InvalidRequest(reason));
         }
     };
-    let Some(_slot) = state.text_calls.take(account_id) else {
+    let Some(slot) = state.text_calls.take(account_id) else {
         record_messages(
             &state,
             account_id,
@@ -213,29 +215,68 @@ async fn messages(
         .await?;
         return Err(RelayError::Refused(refusal));
     }
-    forward(&state, account_id, &allowed).await
+    if allowed.streams {
+        stream(state, account_id, allowed, slot).await
+    } else {
+        forward(&state, account_id, &allowed).await
+    }
 }
 
 async fn forward(state: &RelayState, account_id: Uuid, allowed: &AllowedRequest) -> Result<Response, RelayError> {
     match state.anthropic.forward(allowed).await {
         Ok(answer) => {
-            let usage = AnswerUsage::of(&answer);
-            // La réponse est déjà payée : elle part même si sa ligne d'usage ne s'écrit pas.
-            if let Err(error) = record_messages(state, account_id, Some(&allowed.model), &usage, Status::Ok).await {
-                tracing::error!(error = %error, "usage row lost for an answer already paid for");
-            }
+            record_answer(state, account_id, &allowed.model, &AnswerUsage::of(&answer)).await;
             Ok(([(header::CONTENT_TYPE, "application/json")], answer).into_response())
         }
-        Err(failure) => {
-            let status = if failure.is_bad_request() {
-                Status::InvalidRequest
-            } else {
-                Status::UpstreamUnavailable
-            };
-            record_messages(state, account_id, Some(&allowed.model), &AnswerUsage::default(), status).await?;
-            Err(failure.into())
-        }
+        Err(failure) => Err(refused_upstream(state, account_id, &allowed.model, failure).await?),
     }
+}
+
+/// The slot is held until the provider is done, not until the app has left: leaving and asking again must not run
+/// more calls than allowed.
+async fn stream(
+    state: RelayState,
+    account_id: Uuid,
+    allowed: AllowedRequest,
+    slot: Slot,
+) -> Result<Response, RelayError> {
+    let upstream = match state.anthropic.open(&allowed).await {
+        Ok(upstream) => upstream,
+        Err(failure) => return Err(refused_upstream(&state, account_id, &allowed.model, failure).await?),
+    };
+    let body = streaming::pass_on(upstream, async move |usage| {
+        record_answer(&state, account_id, &allowed.model, &usage).await;
+        drop(slot);
+    });
+    let headers = [
+        (header::CONTENT_TYPE, "text/event-stream; charset=utf-8"),
+        // Caddy laisse alors passer tel quel : compresser des morceaux de vingt octets les alourdit.
+        (header::CACHE_CONTROL, "no-cache, no-transform"),
+    ];
+    Ok((headers, body).into_response())
+}
+
+/// An answer already paid for goes out even if its usage row cannot be written.
+async fn record_answer(state: &RelayState, account_id: Uuid, model: &str, usage: &AnswerUsage) {
+    if let Err(error) = record_messages(state, account_id, Some(model), usage, Status::Ok).await {
+        tracing::error!(error = %error, "usage row lost for an answer already paid for");
+    }
+}
+
+/// Records the failure and gives back what the app is told.
+async fn refused_upstream(
+    state: &RelayState,
+    account_id: Uuid,
+    model: &str,
+    failure: UpstreamFailure,
+) -> Result<RelayError, sqlx::Error> {
+    let status = if failure.is_bad_request() {
+        Status::InvalidRequest
+    } else {
+        Status::UpstreamUnavailable
+    };
+    record_messages(state, account_id, Some(model), &AnswerUsage::default(), status).await?;
+    Ok(failure.into())
 }
 
 /// The quota prices the model that answered, which a fallback may have changed.
@@ -249,7 +290,7 @@ async fn record_messages(
     let model = usage.model.as_deref().or(requested_model);
     let usage = MessagesUsage {
         model,
-        input_tokens: usage.usage.input_tokens,
+        input_tokens: usage.billed_input(),
         output_tokens: usage.usage.output_tokens,
         status,
     };

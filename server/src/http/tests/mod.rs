@@ -6,6 +6,7 @@ mod auth;
 mod logs;
 mod quota;
 mod relay;
+mod stream;
 mod upstream;
 
 use std::net::SocketAddr;

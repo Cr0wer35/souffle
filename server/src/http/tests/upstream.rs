@@ -3,11 +3,13 @@
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
-use axum::body::Bytes;
+use axum::body::{Body, Bytes};
 use axum::extract::State;
-use axum::http::{HeaderMap, StatusCode, Uri};
-use axum::response::IntoResponse;
+use axum::http::{HeaderMap, StatusCode, Uri, header};
+use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_stream::wrappers::ReceiverStream;
 
 pub const ELEVENLABS_KEY: &str = "test-elevenlabs-key";
 pub const ANTHROPIC_KEY: &str = "test-anthropic-key";
@@ -27,6 +29,8 @@ struct Shared {
     forced_reply: Arc<Mutex<Option<(StatusCode, Value)>>>,
     /// How long every answer waits, to hold calls in flight.
     delay: Arc<Mutex<std::time::Duration>>,
+    /// The connection breaks after this many streamed events.
+    stream_cut_after: Arc<Mutex<Option<usize>>>,
 }
 
 pub struct FakeUpstream {
@@ -56,6 +60,10 @@ impl FakeUpstream {
         *self.shared.delay.lock().unwrap() = delay;
     }
 
+    pub fn cut_streams_after(&self, events: usize) {
+        *self.shared.stream_cut_after.lock().unwrap() = Some(events);
+    }
+
     pub fn received(&self) -> Vec<Received> {
         self.shared.received.lock().unwrap().clone()
     }
@@ -74,7 +82,45 @@ pub fn messages_answer(model: &str, text: &str) -> Value {
     })
 }
 
-async fn answer(State(shared): State<Shared>, uri: Uri, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+/// The same answer as it streams, one server-sent event each; most of the prompt comes from the cache.
+pub fn streamed_events(model: &str) -> Vec<String> {
+    let usage = json!({
+        "input_tokens": 120, "cache_creation_input_tokens": 400, "cache_read_input_tokens": 2000, "output_tokens": 1
+    });
+    let events = [
+        json!({ "type": "message_start", "message": { "id": "msg_fake", "model": model, "usage": usage } }),
+        json!({ "type": "content_block_start", "index": 0, "content_block": { "type": "text", "text": "" } }),
+        json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "Texte " } }),
+        json!({ "type": "content_block_delta", "index": 0, "delta": { "type": "text_delta", "text": "mis en forme." } }),
+        json!({ "type": "content_block_stop", "index": 0 }),
+        json!({ "type": "message_delta", "delta": { "stop_reason": "end_turn" }, "usage": { "output_tokens": 34 } }),
+        json!({ "type": "message_stop" }),
+    ];
+    let named = |event: &Value| format!("event: {}\ndata: {event}\n\n", event["type"].as_str().unwrap());
+    events.iter().map(named).collect()
+}
+
+/// Events leave one by one, `delay` apart.
+fn stream(model: &str, delay: std::time::Duration, cut_after: Option<usize>) -> Response {
+    let events = streamed_events(model);
+    let (sender, receiver) = mpsc::channel::<Result<String, std::io::Error>>(1);
+    tokio::spawn(async move {
+        for (index, event) in events.into_iter().enumerate() {
+            if cut_after == Some(index) {
+                let _ = sender.send(Err(std::io::Error::other("cut"))).await;
+                return;
+            }
+            if sender.send(Ok(event)).await.is_err() {
+                return;
+            }
+            tokio::time::sleep(delay).await;
+        }
+    });
+    let body = Body::from_stream(ReceiverStream::new(receiver));
+    ([(header::CONTENT_TYPE, "text/event-stream; charset=utf-8")], body).into_response()
+}
+
+async fn answer(State(shared): State<Shared>, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
     let path_and_query = uri.path_and_query().map(|p| p.as_str().to_owned()).unwrap_or_default();
     let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let request = Received {
@@ -84,16 +130,17 @@ async fn answer(State(shared): State<Shared>, uri: Uri, headers: HeaderMap, body
     };
     shared.received.lock().unwrap().push(request);
     let delay = *shared.delay.lock().unwrap();
+    let model = body["model"].as_str().unwrap_or("claude-haiku-5-5");
+    let forced_reply = shared.forced_reply.lock().unwrap().clone();
+    if forced_reply.is_none() && body["stream"] == true {
+        return stream(model, delay, *shared.stream_cut_after.lock().unwrap());
+    }
     tokio::time::sleep(delay).await;
-    if let Some((status, reply)) = shared.forced_reply.lock().unwrap().clone() {
-        return (status, axum::Json(reply));
+    if let Some((status, reply)) = forced_reply {
+        return (status, axum::Json(reply)).into_response();
     }
     if path_and_query.starts_with("/v1/single-use-token/realtime_scribe") {
-        return (StatusCode::OK, axum::Json(json!({ "token": MINTED_TOKEN })));
+        return axum::Json(json!({ "token": MINTED_TOKEN })).into_response();
     }
-    let model = body["model"].as_str().unwrap_or("claude-haiku-5-5");
-    (
-        StatusCode::OK,
-        axum::Json(messages_answer(model, "Texte mis en forme.")),
-    )
+    axum::Json(messages_answer(model, "Texte mis en forme.")).into_response()
 }

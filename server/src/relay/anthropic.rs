@@ -3,7 +3,6 @@
 use std::time::Duration;
 
 use axum::body::Bytes;
-use serde::Deserialize;
 
 use super::allowlist::{AllowedRequest, FALLBACK_BETA};
 use super::error::UpstreamFailure;
@@ -30,8 +29,14 @@ impl Anthropic {
         })
     }
 
-    /// Anthropic's body on success; on failure only its status, never its body.
+    /// Anthropic's whole body on success.
     pub async fn forward(&self, request: &AllowedRequest) -> Result<Bytes, UpstreamFailure> {
+        let answer = self.open(request).await?.bytes().await;
+        answer.map_err(|_| UpstreamFailure::Unreachable(PROVIDER))
+    }
+
+    /// The answer once accepted, its body still to be read; on failure only its status, never its body.
+    pub async fn open(&self, request: &AllowedRequest) -> Result<reqwest::Response, UpstreamFailure> {
         let api_key = self.api_key.as_deref().ok_or(UpstreamFailure::MissingKey(PROVIDER))?;
         let mut call = self
             .client
@@ -47,29 +52,6 @@ impl Anthropic {
         if !status.is_success() {
             return Err(UpstreamFailure::Refused(PROVIDER, status));
         }
-        response
-            .bytes()
-            .await
-            .map_err(|_| UpstreamFailure::Unreachable(PROVIDER))
-    }
-}
-
-/// What the quota needs from an answer: the model that actually answered (fallbacks may change it) and tokens.
-#[derive(Debug, Default, Deserialize)]
-pub struct AnswerUsage {
-    pub model: Option<String>,
-    #[serde(default)]
-    pub usage: Tokens,
-}
-
-#[derive(Debug, Default, Deserialize)]
-pub struct Tokens {
-    pub input_tokens: Option<i32>,
-    pub output_tokens: Option<i32>,
-}
-
-impl AnswerUsage {
-    pub fn of(answer: &[u8]) -> Self {
-        serde_json::from_slice(answer).unwrap_or_default()
+        Ok(response)
     }
 }

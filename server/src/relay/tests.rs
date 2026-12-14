@@ -3,6 +3,7 @@
 use serde_json::{Value, json};
 
 use super::allowlist::{self, FALLBACK_BETA};
+use super::answer_usage::{AnswerUsage, StreamMeter};
 
 const USER: &str = "6f1c2a8e-0000-4000-8000-000000000001";
 
@@ -85,7 +86,6 @@ fn tools_and_unknown_fields_are_refused() {
     for field in [
         "tools",
         "tool_choice",
-        "stream",
         "temperature",
         "mcp_servers",
         "container",
@@ -123,4 +123,73 @@ fn output_config_allows_effort_and_a_json_schema_format_only() {
 fn fallbacks_and_beta_are_limited_to_the_server_side_fallback() {
     assert!(refused(with("fallbacks", json!([{ "model": "claude-fable-5-2" }]))));
     assert!(allowlist::check(app_body(), Some("interleaved-thinking-2025-05-14"), USER).is_err());
+}
+
+#[test]
+fn an_answer_may_stream_and_nothing_else_than_true_or_false_asks_for_it() {
+    assert!(!allowlist::check(app_body(), None, USER).unwrap().streams);
+    assert!(
+        !allowlist::check(with("stream", json!(false)), None, USER)
+            .unwrap()
+            .streams
+    );
+    let streamed = allowlist::check(with("stream", json!(true)), None, USER).unwrap();
+    assert!(streamed.streams);
+    assert_eq!(streamed.body["stream"], true);
+    assert!(refused(with("stream", json!("true"))));
+}
+
+#[test]
+fn a_text_block_may_be_kept_five_minutes_by_the_provider_never_an_hour() {
+    let block = |cache: Value| {
+        json!([{ "role": "user", "content": [
+            { "type": "text", "text": "la réunion", "cache_control": cache }, { "type": "text", "text": "la question" }
+        ] }])
+    };
+    assert!(!refused(with("messages", block(json!({ "type": "ephemeral" })))));
+    assert!(refused(with(
+        "messages",
+        block(json!({ "type": "ephemeral", "ttl": "1h" }))
+    )));
+    assert!(refused(with("messages", block(json!("ephemeral")))));
+}
+
+const STREAM: &str = concat!(
+    "event: message_start\n",
+    r#"data: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":100,"#,
+    r#""cache_creation_input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":1}}}"#,
+    "\n\nevent: content_block_delta\n",
+    r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"\"message_delta\" é"}}"#,
+    "\n\nevent: message_delta\n",
+    r#"data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":34}}"#,
+    "\n\n",
+);
+
+#[test]
+fn the_tokens_of_a_streamed_answer_are_read_wherever_its_pieces_are_cut() {
+    for size in [1, 7, 64, STREAM.len()] {
+        let mut meter = StreamMeter::default();
+        STREAM.as_bytes().chunks(size).for_each(|piece| meter.read(piece));
+        let usage = meter.usage();
+        assert_eq!(usage.model.as_deref(), Some("claude-opus-5-5"), "pieces of {size}");
+        assert_eq!(usage.usage.output_tokens, Some(34));
+        // 100 + 400 × 1,25 + 2000 ÷ 20.
+        assert_eq!(usage.billed_input(), Some(700));
+    }
+}
+
+#[test]
+fn a_fallback_in_the_middle_of_an_answer_changes_the_model_recorded() {
+    let switch = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-5"}}}"#;
+    let mut meter = StreamMeter::default();
+    meter.read(STREAM.as_bytes());
+    meter.read(format!("{switch}\n\n").as_bytes());
+    assert_eq!(meter.usage().model.as_deref(), Some("claude-opus-5"));
+}
+
+#[test]
+fn an_answer_without_cache_is_billed_as_before() {
+    let answer = json!({ "model": "claude-haiku-5-5", "usage": { "input_tokens": 120, "output_tokens": 34 } });
+    assert_eq!(AnswerUsage::of(answer.to_string().as_bytes()).billed_input(), Some(120));
+    assert_eq!(AnswerUsage::default().billed_input(), None);
 }

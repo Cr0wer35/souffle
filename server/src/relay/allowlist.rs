@@ -19,6 +19,8 @@ pub struct AllowedRequest {
     pub model: String,
     pub body: Value,
     pub with_fallback_beta: bool,
+    /// The answer is wanted as it is written.
+    pub streams: bool,
 }
 
 /// `user_id` is the opaque id written in `metadata` (the account id, never the e-mail).
@@ -48,15 +50,20 @@ pub fn check(body: Value, beta_header: Option<&str>, user_id: &str) -> Result<Al
     if fields.get("fallbacks").is_some_and(|fallbacks| fallbacks != "default") {
         return Err("fallbacks may only be \"default\"".to_owned());
     }
+    let streams = match fields.get("stream") {
+        None => false,
+        Some(stream) => stream.as_bool().ok_or("stream must be true or false")?,
+    };
     fields.insert("metadata".to_owned(), json!({ "user_id": user_id }));
     Ok(AllowedRequest {
         model,
         body: Value::Object(fields),
         with_fallback_beta,
+        streams,
     })
 }
 
-const ALLOWED_FIELDS: [&str; 8] = [
+const ALLOWED_FIELDS: [&str; 9] = [
     "model",
     "max_tokens",
     "system",
@@ -65,6 +72,7 @@ const ALLOWED_FIELDS: [&str; 8] = [
     "thinking",
     "fallbacks",
     "metadata",
+    "stream",
 ];
 
 fn check_model(fields: &Map<String, Value>) -> Result<String, String> {
@@ -101,7 +109,7 @@ fn check_text_messages(messages: Option<&Value>) -> Result<(), String> {
     Ok(())
 }
 
-/// A string, or a list of `{type: "text", text}` blocks: no image, document, tool use or tool result.
+/// A string, or a list of `{type: "text", text}` blocks, kept in the provider's five-minute cache or not: no image, document, tool use or tool result.
 fn check_text_content(content: &Value) -> Result<(), String> {
     match content {
         Value::String(_) => Ok(()),
@@ -114,7 +122,12 @@ fn is_text_block(block: &Value) -> bool {
     let Some(fields) = block.as_object() else { return false };
     fields.get("type").and_then(Value::as_str) == Some("text")
         && fields.get("text").is_some_and(Value::is_string)
-        && fields.keys().all(|key| key == "type" || key == "text")
+        && fields
+            .get("cache_control")
+            .is_none_or(|cache| *cache == json!({ "type": "ephemeral" }))
+        && fields
+            .keys()
+            .all(|key| ["type", "text", "cache_control"].contains(&key.as_str()))
 }
 
 /// `effort`, and `format` of type `json_schema` only.

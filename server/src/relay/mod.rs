@@ -3,11 +3,13 @@
 //! Text for Anthropic transits and is never stored nor logged.
 
 pub mod allowlist;
+pub mod answer_usage;
 pub mod anthropic;
 pub mod elevenlabs;
 pub mod error;
 pub mod in_flight;
 pub mod routes;
+pub mod streaming;
 
 #[cfg(test)]
 mod tests;

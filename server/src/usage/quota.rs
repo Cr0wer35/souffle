@@ -117,17 +117,51 @@ pub fn messages(access: Access, today: &Today, limits: &Limits, now: OffsetDateT
     Ok(())
 }
 
-/// Dollars per million tokens, input then output (Anthropic's prices, read 2026-12-12).
-const PRICES: [(&str, (u64, u64)); 2] = [("claude-haiku-5-5", (10, 50)), ("claude-opus-5-5", (400, 2000))];
-/// The prices above are in cents: 1 cent per million tokens is 0.01 micro-dollar per token.
+struct Price {
+    model: &'static str,
+    input_cents: u64,
+    output_cents: u64,
+    /// A token read from the cache costs this many times less than a fresh one.
+    cache_read_divisor: u64,
+}
+
+/// Cents per million tokens (Anthropic's prices, read 2026-12-12).
+const PRICES: [Price; 2] = [
+    Price {
+        model: "claude-haiku-5-5",
+        input_cents: 10,
+        output_cents: 50,
+        cache_read_divisor: 10,
+    },
+    Price {
+        model: "claude-opus-5-5",
+        input_cents: 400,
+        output_cents: 2000,
+        cache_read_divisor: 20,
+    },
+];
+/// 1 cent per million tokens is 0.01 micro-dollar per token.
 const CENTS_PER_MICRODOLLAR_TOKEN: u64 = 100;
 
-/// Provider price of a call in micro-dollars: Opus costs forty times Haiku. An unknown model is priced as Opus.
+/// An unknown model is priced as Opus.
+fn price(model: &str) -> &'static Price {
+    PRICES.iter().find(|price| price.model == model).unwrap_or(&PRICES[1])
+}
+
+/// Input tokens as if none had gone through the cache, at the same cost: a token kept for five minutes costs a quarter
+/// more, one read back far less. Rounded up.
+pub fn input_equivalent(model: &str, fresh: u64, cache_written: u64, cache_read: u64) -> u64 {
+    let written = cache_written.saturating_mul(5).div_ceil(4);
+    let read = cache_read.div_ceil(price(model).cache_read_divisor);
+    fresh.saturating_add(written).saturating_add(read)
+}
+
+/// Provider price of a call in micro-dollars: Opus costs forty times Haiku.
 pub fn cost_microdollars(model: &str, input_tokens: u64, output_tokens: u64) -> u64 {
-    let (_, (input_cents, output_cents)) = PRICES.iter().find(|(name, _)| *name == model).unwrap_or(&PRICES[1]);
+    let price = price(model);
     let cents = input_tokens
-        .saturating_mul(*input_cents)
-        .saturating_add(output_tokens.saturating_mul(*output_cents));
+        .saturating_mul(price.input_cents)
+        .saturating_add(output_tokens.saturating_mul(price.output_cents));
     cents.div_ceil(CENTS_PER_MICRODOLLAR_TOKEN)
 }
 

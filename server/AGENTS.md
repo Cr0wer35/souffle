@@ -11,7 +11,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/config.rs` | Environment; secrets from `NAME` or the file named by `NAME_FILE` |
 | `src/http/` | Router, `/health`, the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
 | `src/auth/` | `magic_link.rs` (sign-in rules), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `rate_limit.rs`, `routes.rs`, `open_page.rs` (`/auth/open`) |
-| `src/relay/` | `elevenlabs.rs` (single-use transcription tokens), `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `routes.rs` |
+| `src/relay/` | `elevenlabs.rs` (single-use transcription tokens), `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `streaming.rs` (an answer passed on as it is written, read to its end even when the app leaves), `answer_usage.rs` (its tokens, the cache counted at its price), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `today.rs` (today's usage, Europe/Paris day), `quota.rs` (pure: trial and daily allowances) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail) |
 | `src/db/` | Pool and migrator |

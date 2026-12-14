@@ -9,7 +9,8 @@ publish = false
 axum = { version = "0.8.9", features = ["macros"] }
 tower = "0.5.3"
 tower-http = { version = "0.7.1", features = ["trace", "timeout", "request-id", "limit"] }
-tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "net", "time"] }
+tokio = { version = "1.54.2", features = ["macros", "rt-multi-thread", "signal", "net", "time", "sync"] }
+tokio-stream = { version = "0.1.19", default-features = false }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-none", "postgres", "macros", "migrate", "time", "uuid"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
