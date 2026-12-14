@@ -1,6 +1,6 @@
 ## Souffle, all together: live correction, meeting notes, accounts without API keys, sound cut while dictating, one interface
 
-Replaces #30, #32 and #33. **Merge after the live round** (`tasks/complet/tests.md`); 5.6 decides for the meetings.
+**Draft until the live round is finished** (`tasks/complet/tests.md`); 5.6 decides for the meetings.
 
 ### Context
 Four workstreams lived on four branches that touched the same files. They are brought together here, reviewed, and made
@@ -9,8 +9,8 @@ to look like one app, so that one build is tested once and merged once.
 ### Changes
 - **macos, live correction**: what is typed in any app is read again after a pause and corrected with Tab. Three modes
   (Sur demande, Discrète, Suggestion by default), a choice per app, words to leave alone. A chat line keeps its tone: no capital
-  nor full stop added. The key that corrects can be changed, punctuation and the missing « ne » are options, and a tool
-  (a probe build only) measures what a web field answers (`tasks/web-fields`). Off by default.
+  nor full stop added. The key that corrects can be changed, punctuation and the missing « ne » are options. It works in web
+  pages and web apps (Gmail, Notion, Slack), in the middle of a message too (`tasks/web-fields`). Off by default.
 - **macos, meetings**: both sides of a call transcribed live, a French compte rendu at the end. The recording survives a
   network cut, a frozen connection, a pause offline, a crash and a quit: what is missing shows as a gap. Off by default,
   marked « expérimental » until a real call has passed.
@@ -29,8 +29,13 @@ to look like one app, so that one build is tested once and merged once.
   the transcript.
 - **macos, meetings, sound**: the Mac's sound is read at the rate of the device (44.1 kHz speakers gave slowed voices), and
   what the microphone hears of the speakers is no longer repeated under « Moi ».
+- **macos, rewriting by voice**: several paragraphs selected in a web page are read as they are. The last welcome page shows the
+  gesture (ctrl + the dictation key).
+- **macos, search**: ⌘K opens it inside Souffle only; other apps keep their own.
+- **macos, models**: meeting reports, answers and « Soignée » use Sonnet 5.5 instead of Opus 5.5, as right on our three recordings for half the price.
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
-- **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé.
+- **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé. Confidentialité says
+  what leaves the Mac and who handles it.
 - **macos, interface**: the same cards, lists, labels, buttons and spacing on every page (`tasks/complet/ui-review.md`); each
   correction mode plays what it does instead of describing it; Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
   typography held by a test. 50 icons drawn for Souffle, no macOS symbol left; dropdowns of its own; the first-run page is one
@@ -39,7 +44,7 @@ to look like one app, so that one build is tested once and merged once.
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 803 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 822 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 100 tests against PostgreSQL.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
@@ -49,14 +54,14 @@ to look like one app, so that one build is tested once and merged once.
 - Run: the outages that last (`run.sh long`, 13 scenarios, up to 10 minutes) on 6d2bb4d → all pass. After it, only how long the Mac
   is kept awake changed (71fde85).
 - Run: `apps/macos/scripts/meeting-claude/run.sh`, a made-up meeting with traps, read by a person: the compte rendu keeps
-  every note, corrects a wrong figure from what was said and ignores an order given by a participant. Questions go to
-  Opus: Haiku mixed up who does what. The four styles, three runs each (`docs/research/meeting-models.md`): nothing invented;
-  « Court » can leave out a small promise when many notes were taken.
+  every note, corrects a wrong figure from what was said and ignores an order given by a participant. Three recordings,
+  facts written by hand before any model was asked, 3 runs each (`docs/research/meeting-models.md`): Sonnet 126 of 129, Opus 127, Haiku
+  121 with 3 invented tasks. « Court » can leave out a small promise when many notes were taken.
 - Run: 10 minutes of a real Meet (2026-12-14): 44 100 Hz, no gap.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,
   1/162 after.
-- Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/meeting-window/review.md`, `tasks/server/review.md`,
-  `tasks/server/review-deploy.md`.
+- Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/meeting-window/review.md`,
+  `tasks/web-fields/review.md`; the server's are kept out of this repository until it is online.
 - Not reviewed: the fixes made after the last review of the meeting window, and the style pass (tests, bench and the 108
   rendered screens only), the styles of the compte rendu, the new dropdowns,
   the notes editor and the compte rendu by subjects (tests, bench, renders, and a simulated typing for the editor).
@@ -72,6 +77,5 @@ first with `apps/macos/scripts/backup-database.sh`. The server follows its own g
 Turn the feature off in Réglages, or revert the merge. Going back to an older app needs the copy of
 `souffle.db`: it does not open format 6.
 
-### Related merge requests
-#30, #32 and #33, closed when this one is merged. `web-fields` (correction in Slack and other web apps), billing,
-European models and Windows are plans, not code.
+### Next
+Billing, a French transcription engine and Windows are plans, not code.
