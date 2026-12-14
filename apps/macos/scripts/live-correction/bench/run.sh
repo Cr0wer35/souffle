@@ -4,6 +4,7 @@
 #
 #   ./scripts/live-correction/bench/run.sh tune      one corpus
 #   ./scripts/live-correction/bench/run.sh check 3   three times each line: the model does not always answer the same
+#   ./scripts/live-correction/bench/run.sh punctuation 1 punctuation   with a choice of « Ce que Souffle corrige » on
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 app="$here/../../.."
@@ -24,4 +25,4 @@ if ! swift build --build-system native --package-path "$work" > "$work/build.log
 fi
 corpus="$(cd "$here/../corpus" && pwd)/${1:-tune}.txt"
 cd "$work/empty"
-exec "$work/.build/debug/CorrectionBench" "$corpus" "${2:-1}"
+exec "$work/.build/debug/CorrectionBench" "$corpus" "${2:-1}" "${@:3}"

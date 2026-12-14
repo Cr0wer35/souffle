@@ -130,6 +130,7 @@ final class HomeModel {
     /// Les apps où l'on a tapé récemment, et ce qui s'y applique.
     var correctionApps = Preferences.liveCorrectionRecentApps
     var correctionRules = Preferences.liveCorrectionRules
+    var correctionExtras = Preferences.correctionExtras
     /// « Mots à laisser tels quels », du plus récent au plus ancien.
     var correctionKeptWords: [String] = LearnedWords().kept.reversed()
     /// Prévient l'app qu'un réglage de la correction en direct a changé.
@@ -248,6 +249,12 @@ final class HomeModel {
         Preferences.liveCorrectionMode = mode
         correctionRules = Preferences.liveCorrectionRules
         onLiveCorrectionChanged()
+    }
+
+    /// Lu à chaque demande : rien à prévenir.
+    func setCorrectionExtra(_ extra: CorrectionExtras, on: Bool) {
+        if on { correctionExtras.insert(extra) } else { correctionExtras.remove(extra) }
+        Preferences.correctionExtras = correctionExtras
     }
 
     func setCorrection(_ choice: AppChoice, for app: RecentApp) {

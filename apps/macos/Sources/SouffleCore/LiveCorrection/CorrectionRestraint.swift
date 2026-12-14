@@ -4,10 +4,17 @@ import Foundation
 /// phrase ou un mot que la personne est en train de taper. La consigne le demande aussi ; ici, c'est certain.
 public enum CorrectionRestraint {
     private static let highSigns = "?!:;»"
+    private static let finalMarks = ".?!…"
+    /// Ces mots en annoncent un autre : derrière eux, une phrase n'est pas finie, quoi qu'en dise le modèle.
+    private static let openWords: Set<Substring> = [
+        "que", "qu", "de", "d", "du", "des", "le", "la", "les", "l", "un", "une", "et", "ou", "à", "au", "aux", "avec", "dans", "sur",
+        "pour", "par", "chez", "ce", "cet", "cette", "ces", "mon", "ma", "mes", "ton", "ta", "tes", "son", "sa", "ses", "notre", "votre",
+        "nos", "vos", "si", "parce", "comme", "mais", "donc", "dès", "the", "a", "an", "of", "to", "and", "or", "with", "from", "that",
+    ]
 
     /// `stillTyping` : la réponse suit une pause. Sur demande, la personne a fini : son dernier mot est corrigé aussi.
     public static func apply(_ reply: CorrectionReply, to block: TextBlock, style: AppStyle,
-                             stillTyping: Bool = true) -> CorrectionReply {
+                             extras: CorrectionExtras = [], stillTyping: Bool = true) -> CorrectionReply {
         guard reply.shouldCorrect else { return reply }
         // Les espaces du bout ne sont pas comparées : celles que la personne a tapées restent.
         let typed = trimmingSpaces(block.text), corrected = trimmingSpaces(reply.corrected)
@@ -18,15 +25,16 @@ public enum CorrectionRestraint {
             return CorrectionReply(shouldCorrect: true, corrected: whole, changes: reply.changes)
         }
         let words = WordCount(typed: typed, corrected: corrected)
+        let capitals = style.startsWithCapitals || extras.contains(.punctuation)
         var choice = Choice()
         for (change, place) in changes(from: typed, to: corrected) {
             guard change.utf16Range.upperBound == typed.utf16.count else {
-                choice.keep(restrained(change, at: place, style: style))
+                choice.keep(restrained(change, at: place, capitals: capitals))
                 continue
             }
             switch OpenEnd.judge(change, of: typed, lastWordOpen: stillTyping && typed.count == block.text.count,
                                  words: words, described: reply.changes) {
-            case .keep(let edit): choice.keep(restrained(edit, at: place, style: style))
+            case .keep(let edit): choice.keep(restrained(edit, at: place, capitals: capitals))
             case .refuse(let isLastWord): choice.refuseEnd(change, at: place, holdsLastWord: isLastWord)
             }
         }
@@ -34,10 +42,15 @@ public enum CorrectionRestraint {
             // Déplacé jusqu'au bout, ou depuis le bout : la fin n'apporte rien de nouveau, elle va avec le reste.
             if let (change, place) = choice.refusedEnd,
                let moved = [change, OpenEnd.withoutSigns(change)].first(where: { words.wereTyped($0.replacement) }) {
-                choice.keep(restrained(moved, at: place, style: style))
+                choice.keep(restrained(moved, at: place, capitals: capitals))
                 choice.holdsLastWord = false
             }
             if !words.allow(CorrectionFilter.rebuild(typed, keeping: choice.kept)) { choice = Choice(holdsLastWord: true) }
+        }
+        // Seul, à chaque pause d'une phrase qui se tient déjà, il serait proposé sans cesse.
+        if extras.contains(.punctuation), !choice.holdsLastWord, !stillTyping || !choice.kept.isEmpty {
+            choice.end(with: finalMark(of: corrected, behind: CorrectionFilter.rebuild(typed, keeping: choice.kept)),
+                       at: typed.utf16.count)
         }
         return CorrectionFilter.reduced(CorrectionReply(shouldCorrect: true, corrected: corrected, changes: reply.changes,
                                                         holdsLastWord: choice.holdsLastWord), to: choice.kept, in: block)
@@ -56,6 +69,26 @@ public enum CorrectionRestraint {
         mutating func refuseEnd(_ change: TextEdit, at place: Place, holdsLastWord: Bool) {
             (refusedEnd, self.holdsLastWord) = ((change, place), holdsLastWord)
         }
+
+        /// `length` : la fin de la ligne tapée.
+        mutating func end(with mark: String, at length: Int) {
+            guard !mark.isEmpty else { return }
+            if let last = kept.last, last.utf16Range.upperBound == length {
+                kept[kept.count - 1] = TextEdit(utf16Range: last.utf16Range, replacement: last.replacement + mark)
+            } else {
+                kept.append(TextEdit(utf16Range: length..<length, replacement: mark))
+            }
+        }
+    }
+
+    /// Le signe qui finit la réponse (« . », «  ? »), si `line` finit bien sur le même mot qu'elle : derrière un mot que le
+    /// modèle a ajouté ou complété, la phrase n'était pas finie.
+    private static func finalMark(of corrected: String, behind line: String) -> String {
+        let unmarked = trimmingSpaces(String(corrected.reversed().drop { finalMarks.contains($0) }.reversed()))
+        guard unmarked.count < corrected.count, let last = Token.split(line).last, last.isWord,
+              Token.split(unmarked).last?.text.lowercased() == last.text.lowercased(),
+              !openWords.contains(Substring(last.text.lowercased())) else { return "" }
+        return joiningHighSigns(String(corrected.dropFirst(unmarked.count)), next: "")
     }
 
     /// Chaque changement et l'endroit où il tombe ; aucun pour une réécriture.
@@ -78,11 +111,11 @@ public enum CorrectionRestraint {
     }
 
     /// Le changement sans ce que la personne n'a pas demandé ; nil s'il n'en reste rien.
-    private static func restrained(_ change: TextEdit, at place: Place, style: AppStyle) -> TextEdit? {
+    private static func restrained(_ change: TextEdit, at place: Place, capitals: Bool) -> TextEdit? {
         let typed = place.line.substring(with: NSRange(change.utf16Range))
         var new = change.replacement
-        if !style.startsWithCapitals, CorrectionAutomatic.startsSentence(place.line.substring(to: change.utf16Range.lowerBound)) {
-            new = keepingSmallLetter(new, typed: typed, corrected: place.after)
+        if !capitals, CorrectionAutomatic.startsSentence(place.line.substring(to: change.utf16Range.lowerBound)) {
+            new = keepingSmallLetter(new, typed: typed, in: place)
         }
         if change.utf16Range.lowerBound == 0 { new = listMarker(of: typed, missingFrom: new) + new }
         let next = change.utf16Range.upperBound < place.line.length
@@ -101,12 +134,17 @@ public enum CorrectionRestraint {
     }
 
     /// La minuscule tapée revient, sauf dans un mot qui a d'autres majuscules (« SNCF », « Jean-Pierre ») : c'est son
-    /// orthographe, pas un début de phrase. `corrected` : la ligne corrigée, pour voir le mot jusqu'au bout.
-    private static func keepingSmallLetter(_ new: String, typed: String, corrected: String) -> String {
-        guard let old = typed.first(where: \.isLetter), old.isLowercase,
+    /// orthographe, pas un début de phrase. Devant la phrase, un mot ajouté (« faut pas » → « il ne faut pas ») prend la
+    /// minuscule de celui qu'il précède ; un nom venu de plus loin dans la ligne garde sa majuscule.
+    private static func keepingSmallLetter(_ new: String, typed: String, in place: Place) -> String {
+        let isAdded = !typed.contains { !$0.isWhitespace }
+        let start = isAdded ? String(place.after.dropFirst(new.count)) : typed
+        guard let old = start.first(where: \.isLetter), old.isLowercase,
               let index = new.firstIndex(where: \.isLetter), new[index].isUppercase else { return new }
-        let word = corrected.drop { !$0.isLetter }.dropFirst().prefix { !$0.isWhitespace }
-        guard !word.contains(where: \.isUppercase) else { return new }
+        let word = place.after.drop { !$0.isLetter }.prefix { !$0.isWhitespace }
+        guard !word.dropFirst().contains(where: \.isUppercase) else { return new }
+        if isAdded, let first = Token.split(new).first(where: \.isWord)?.text,
+           Token.split(place.line as String).contains(where: { $0.text == first }) { return new }
         return new[..<index] + new[index].lowercased() + new[new.index(after: index)...]
     }
 

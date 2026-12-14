@@ -116,8 +116,6 @@ final class LiveCorrectionController {
     var onStatusChanged: (Status?) -> Void = { _ in }
     /// Un mot vient d'entrer dans les mots à laisser tels quels (« Ne plus corriger ») : la page Plume le relit.
     var onKeptWordsChanged: () -> Void = {}
-    /// Un choix d'app a changé tout seul (retrait « Sur demande ») : Plume et le menu le relisent.
-    var onRulesChanged: () -> Void = {}
     /// Le tap de Tab, tenu par l'app (menu, abandon) ; nil : la touche de correction est le seul geste.
     var acceptTap: AcceptKeyTap? {
         didSet { updateHint() }
@@ -390,10 +388,11 @@ final class LiveCorrectionController {
         let style = AppStyle.forApp(bundleID: bundleID)
         let corrector = LiveCorrector(client: AnthropicClient(access: Credentials.access))
         let stillTyping = machine.mode.readsAfterPause
+        let extras = Preferences.correctionExtras
         let task = Task { [weak self] in
             let result: Result<CorrectionReply?, AnthropicError>
             do throws(AnthropicError) {
-                result = .success(try await corrector.correct(block, style: style, stillTyping: stillTyping))
+                result = .success(try await corrector.correct(block, style: style, extras: extras, stillTyping: stillTyping))
             } catch {
                 result = .failure(error)
             }
@@ -664,20 +663,17 @@ final class LiveCorrectionController {
 
     // MARK: - Ce qui s'apprend
 
-    /// Une suggestion vue puis refusée. Si son app ne fait plus qu'ignorer, elle passe « Sur demande », et Souffle le
-    /// dit une fois, près du curseur.
+    /// Une suggestion vue puis refusée. Si on ne fait plus qu'ignorer dans cette app, Souffle dit une fois, près du
+    /// curseur, où la régler.
     private func ignored(_ suggestion: LiveCorrectionMachine.Suggestion) {
         let bundleID = anchor?.token == suggestion.token ? anchor?.bundleID : nil
         guard habits.ignored(suggestion, in: bundleID, at: Self.now) else { return }
-        reloadRules()
-        onRulesChanged()
         let name = currentApp?.bundleID.lowercased() == bundleID?.lowercased() ? currentApp?.name : nil
-        notify(Self.steppedBackNotice(app: name, gesture: .for(dictationKey: Preferences.dictationKey)))
+        notify(Self.ignoredNotice(app: name))
     }
 
-    static func steppedBackNotice(app: String?, gesture: CorrectionGesture) -> String {
-        let place = app.map { "dans \($0)" } ?? "ici"
-        return "Correction sur demande \(place)\u{00A0}: \(gesture.label) pour corriger"
+    static func ignoredNotice(app: String?) -> String {
+        "Trop de suggestions \(app.map { "dans \($0)" } ?? "ici")\u{00A0}? Réglez-les depuis l’icône Souffle, en haut de l’écran."
     }
 
     /// ⌘Z juste après une correction automatique : l'app a rendu le texte ; ces mots ne se corrigent plus seuls ici.

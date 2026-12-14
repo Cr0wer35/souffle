@@ -1,0 +1,75 @@
+message punctuation
+> bonjour claire tu peux m'envoyer le devis avant ce soir
+< Bonjour Claire, tu peux m'envoyer le devis avant ce soir ?
+
+message punctuation
+> j'ai fini la maquette je te l'envoie dans cinq minutes
+< J'ai fini la maquette, je te l'envoie dans cinq minutes.
+< J'ai fini la maquette. Je te l'envoie dans cinq minutes.
+
+message punctuation
+> du coup on fait quoi pour la réunion de jeudi
+< Du coup, on fait quoi pour la réunion de jeudi ?
+< Du coup on fait quoi pour la réunion de jeudi ?
+
+message punctuation
+> super merci beaucoup pour ton aide
+< Super, merci beaucoup pour ton aide.
+< Super merci beaucoup pour ton aide.
+< Super, merci beaucoup pour ton aide !
+
+message punctuation
+> t'es où ? on est déjà au resto
+< T'es où ? On est déjà au resto.
+
+message both
+> jarrive, je cherche une plasse
+< J'arrive, je cherche une place.
+
+neutral punctuation
+> le client a dit oui pour le devis mais il veut décaler la livraison
+< Le client a dit oui pour le devis, mais il veut décaler la livraison.
+
+message english
+> hey can you send me the slides before noon
+< Hey, can you send me the slides before noon?
+< Hey can you send me the slides before noon?
+
+message unfinished
+> je voulais te dire que pour le
+< Je voulais te dire que pour le
+
+message unfinished
+> est-ce que tu pourrais me rappeler dès que
+< Est-ce que tu pourrais me rappeler dès que
+
+message unfinished
+> je reviens vers vous concernant le proj
+< Je reviens vers vous concernant le proj
+
+message alone
+> J'arrive dans dix minutes
+
+message right
+> Je passe au bureau demain matin, tu seras là ?
+
+message right
+> ok 👍
+< Ok 👍
+
+message emoji
+> trop bien la soirée hier 😂
+< Trop bien la soirée hier 😂
+< Trop bien, la soirée hier 😂
+
+message spoken
+> j'ai pas eu le temps, je fais ça ce soir
+< J'ai pas eu le temps, je fais ça ce soir.
+< J'ai pas eu le temps. Je fais ça ce soir.
+
+message code
+> npm run build
+
+mail mail
+> bonjour Claire, voici le devis signé
+< Bonjour Claire, voici le devis signé.

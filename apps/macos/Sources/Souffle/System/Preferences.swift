@@ -109,6 +109,12 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "liveCorrectionMode") }
     }
 
+    /// Ce que la correction corrige en plus des fautes ; rien par défaut.
+    static var correctionExtras: CorrectionExtras {
+        get { CorrectionExtras(rawValue: UserDefaults.standard.integer(forKey: "correctionExtras")) }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "correctionExtras") }
+    }
+
     /// Le choix fait pour chaque app (« Jamais » ou un mode), par identifiant d'app. Une valeur illisible est ignorée.
     static var liveCorrectionAppChoices: [String: AppChoice] {
         get {
@@ -142,7 +148,7 @@ enum Preferences {
         set { UserDefaults.standard.set(try? JSONEncoder().encode(newValue), forKey: "liveCorrectionRecentApps") }
     }
 
-    /// Apps passées « Sur demande » d'elles-mêmes (`CorrectionStepBack`) : on ne le refait ni ne le redit.
+    /// Apps où Souffle a déjà dit que tout y est ignoré (`CorrectionStepBack`) : il ne le redit pas.
     static var liveCorrectionSteppedBack: Set<String> {
         get { Set(UserDefaults.standard.stringArray(forKey: "liveCorrectionSteppedBack") ?? []) }
         set { UserDefaults.standard.set(newValue.sorted(), forKey: "liveCorrectionSteppedBack") }

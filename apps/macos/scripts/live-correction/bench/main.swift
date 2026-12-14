@@ -31,7 +31,7 @@ func ask(_ entry: Entry) -> String? {
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["claude", "-p", "--safe-mode", "--setting-sources", "", "--permission-mode", "default",
                          "--model", FormattingModel.fast.rawValue, "--effort", "low", "--tools", "", "--strict-mcp-config",
-                         "--no-session-persistence", "--disable-slash-commands", "--system-prompt", CorrectionPrompt.system,
+                         "--no-session-persistence", "--disable-slash-commands", "--system-prompt", CorrectionPrompt.system(extras),
                          message(entry)]
     let own = ProcessInfo.processInfo.environment
     process.environment = ["HOME": own["HOME"]!, "PATH": own["PATH"]!, "USER": own["USER"] ?? "", "MAX_THINKING_TOKENS": "0"]
@@ -67,7 +67,7 @@ enum Outcome: String, CaseIterable {
 func judge(_ entry: Entry, _ answer: String?) -> (Outcome, String) {
     guard let answer, let parsed = CorrectionReply.parse(answer) else { return (.unreadable, answer ?? "no answer") }
     let block = TextBlock(text: entry.typed, utf16Range: 0..<entry.typed.utf16.count)
-    let reply = CorrectionRestraint.apply(parsed, to: block, style: entry.app)
+    let reply = CorrectionRestraint.apply(parsed, to: block, style: entry.app, extras: extras)
     let diff = CorrectionDiff(original: entry.typed, corrected: reply.corrected)
     // Ce que la machine refuse de montrer.
     let shown = reply.shouldCorrect && !diff.isEmpty && diff.keepsLineBreaks && !diff.isRewrite ? reply.corrected : entry.typed
@@ -82,6 +82,14 @@ func judge(_ entry: Entry, _ answer: String?) -> (Outcome, String) {
     return (wanted.contains { got.isSubset(of: $0) } ? .missed : .wrong, shown)
 }
 
+/// `punctuation`, `negation`, ou les deux : ce que la personne a choisi en plus des fautes.
+let extras: CorrectionExtras = {
+    let names = CommandLine.arguments.dropFirst(3).joined(separator: " ")
+    var extras: CorrectionExtras = []
+    if names.contains("punctuation") { extras.insert(.punctuation) }
+    if names.contains("negation") { extras.insert(.negation) }
+    return extras
+}()
 let entries = try load(CommandLine.arguments[1])
 let times = Int(CommandLine.arguments[2]) ?? 1
 let jobs = entries.flatMap { Array(repeating: $0, count: times) }
@@ -108,6 +116,6 @@ for (entry, result) in zip(jobs, results) {
 func row(_ name: String, _ counts: [Outcome: Int]) -> String {
     "| \(name) | " + Outcome.allCases.map { String(counts[$0] ?? 0) }.joined(separator: " | ") + " |"
 }
-print("\n\(CorrectionPrompt.version), \(jobs.count) answers\n| Kind | " + Outcome.allCases.map(\.rawValue).joined(separator: " | ") + " |\n|---|" + String(repeating: "---|", count: Outcome.allCases.count))
+print("\n\(CorrectionPrompt.version), extras \(extras.rawValue), \(jobs.count) answers\n| Kind | " + Outcome.allCases.map(\.rawValue).joined(separator: " | ") + " |\n|---|" + String(repeating: "---|", count: Outcome.allCases.count))
 byKind.sorted { $0.key < $1.key }.forEach { print(row($0.key, $0.value)) }
 print(row("**All**", total))

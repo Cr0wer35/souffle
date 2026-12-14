@@ -74,7 +74,8 @@ struct CorrectionRestraintTests {
         ("can you tell me where is it", "can you tell me where it is", "can you tell me where it is"),
         ("do you know what time is it", "Do you know what time it is?", "do you know what time it is"),
         ("je veux savoir où est il", "Je veux savoir où il est.", "je veux savoir où il est"),
-        ("je vous rappelle au bureau demain", "Demain, je vous rappelle au bureau.", "Demain, je vous rappelle au bureau"),
+        ("je vous rappelle au bureau demain", "Demain, je vous rappelle au bureau.", "demain, je vous rappelle au bureau"),
+        ("on se voit à midi Claire", "Claire, on se voit à midi.", "Claire, on se voit à midi"),
         ("can you tell me where is it", "can you tell me where it is now", "can you tell me where is it"),
         ("je vous rappelle au bureau demain", "Demain, je vous rappelle au bureau Claire.", "je vous rappelle au bureau demain"),
     ])

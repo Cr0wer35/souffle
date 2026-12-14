@@ -20,8 +20,7 @@ final class HomeWindowController {
         set { model.onLiveCorrectionChanged = newValue }
     }
 
-    /// Un choix de correction ou un mot à laisser tel quel a changé hors de la page (menu, retrait « Sur demande »,
-    /// « Ne plus corriger »).
+    /// Un choix de correction ou un mot à laisser tel quel a changé hors de la page (menu, « Ne plus corriger »).
     func liveCorrectionChanged() {
         model.reloadCorrection()
     }

@@ -40,9 +40,14 @@ Réglages › Correction, « Ce que Souffle corrige ». Mistakes are always corr
 majuscules, même dans les messages », « Le « ne » oublié (j’ai pas → je n’ai pas) ». Each one opens its guard in
 `CorrectionRestraint` as well as the prompt: the prompt alone would be undone by the guard. « Vos consignes », a free text,
 applies to selections only: while typing, a free instruction would rewrite sentences nobody asked to change.
-- [ ] Rules stored, sent with the paragraph, tested against the guards.
-- [ ] The final stop waits for the end of the sentence, never while a word is being typed.
+- [x] Rules stored, sent with the paragraph, tested against the guards.
+- [x] The final stop waits for the end of the sentence, never while a word is being typed.
 Verification: `make test`; a bench of sentences with each rule on and off.
+Done (2026-12-14): `CorrectionExtras`. Bench (made-up lines, Haiku): punctuation 31/36 right, 3 wrong (a comma or a mark
+too many; the mark behind « dès que » is now refused by the guard), « ne » 50/60 right, 0 wrong, 7 of 36 left as typed;
+nothing chosen: the prompt is the same to the character, 50/54 on `check`. A final mark alone is not offered at each pause:
+it comes with another change, or on demand. « Vos consignes » moves to phase 1, the only place that uses it. Ignoring
+everything for 10 minutes no longer changes the app's mode: Souffle says once where to change it.
 
 ### Phase 3: your key
 Services: macos

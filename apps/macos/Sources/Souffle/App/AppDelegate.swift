@@ -249,7 +249,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let liveCorrection = LiveCorrectionController()
         liveCorrection.onStatusChanged = { [weak self] status in self?.showLiveCorrectionStatus(status) }
         liveCorrection.onKeptWordsChanged = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
-        liveCorrection.onRulesChanged = { [weak self] in self?.homeWindow.liveCorrectionChanged() }
         liveCorrection.start()
         self.liveCorrection = liveCorrection
         let observer = LiveCorrectionKeyObserver(

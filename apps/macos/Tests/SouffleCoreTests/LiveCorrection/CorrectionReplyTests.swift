@@ -65,12 +65,12 @@ struct CorrectionPromptTests {
 
     @Test("The system prompt states the JSON contract the parser reads")
     func contract() {
-        #expect(CorrectionPrompt.system.contains("\"should_correct\""))
-        #expect(CorrectionPrompt.system.contains("\"corrected\""))
-        #expect(!CorrectionPrompt.system.contains("Caret"))
-        #expect(CorrectionPrompt.system.contains("\"changes\""))
+        #expect(CorrectionPrompt.system().contains("\"should_correct\""))
+        #expect(CorrectionPrompt.system().contains("\"corrected\""))
+        #expect(!CorrectionPrompt.system().contains("Caret"))
+        #expect(CorrectionPrompt.system().contains("\"changes\""))
         for category in CorrectionReply.categories {
-            #expect(CorrectionPrompt.system.contains(category))
+            #expect(CorrectionPrompt.system().contains(category))
         }
     }
 }

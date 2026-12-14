@@ -18,6 +18,7 @@ struct CorrectionSettings: View {
             }
             if model.liveCorrectionEnabled {
                 TitledSection("Par défaut") { defaultMode }
+                TitledSection("Ce que Souffle corrige") { scope }
                 TitledSection("Apps récentes") { apps }
                 TitledSection("Mots à laisser tels quels") { keptWords }
             }
@@ -43,6 +44,26 @@ struct CorrectionSettings: View {
                 .help(mode.detail(gesture: gesture, acceptsTab: acceptsTab))
             }
         }
+    }
+
+    private var scope: some View {
+        RowGroup {
+            SettingRow(title: "Les fautes", detail: "Orthographe, accords, conjugaison, accents. Vos mots et votre ton restent les vôtres.") {
+                Tag(text: "Toujours", style: .lime)
+            }
+            RowDivider()
+            SettingToggle(title: "La ponctuation, même dans les messages",
+                          detail: "«\u{00A0}tu viens demain\u{00A0}» devient «\u{00A0}Tu viens demain\u{00A0}?\u{00A0}».",
+                          isOn: extra(.punctuation))
+            RowDivider()
+            SettingToggle(title: "Le «\u{00A0}ne\u{00A0}» oublié",
+                          detail: "«\u{00A0}j’ai pas fini\u{00A0}» devient «\u{00A0}je n’ai pas fini\u{00A0}».",
+                          isOn: extra(.negation))
+        }
+    }
+
+    private func extra(_ extra: CorrectionExtras) -> Binding<Bool> {
+        Binding(get: { model.correctionExtras.contains(extra) }, set: { model.setCorrectionExtra(extra, on: $0) })
     }
 
     @ViewBuilder private var apps: some View {
