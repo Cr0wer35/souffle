@@ -16,6 +16,10 @@ final class ActiveMeeting {
     var failureReason: String?
     /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
     var wantsNotes = false
+    /// Ce que la petite fenêtre montre et écrit.
+    private(set) lazy var call = LiveCall(id: id) { [weak self] in self?.assembler.segments ?? [] }
+    /// Les notes de l'utilisateur telles que le disque les a : le reste est encore à écrire.
+    private var storedNotes = ""
     private var gapsCollected = 0
     private var closingSpans: [CaptureSpan] = []
     private let store: any MeetingStore
@@ -51,6 +55,21 @@ final class ActiveMeeting {
         write { [id] store in try await store.append(segments, gaps: gaps, to: id) }
     }
 
+    /// Les notes tapées depuis la dernière écriture réussie. Ratée, elle est refaite au prochain passage, et une
+    /// dernière fois avant l'écriture finale.
+    func saveNotes() {
+        let notes = call.notes
+        guard notes != storedNotes else { return }
+        write { [id, weak self] store in
+            try await store.saveUserNotes(notes, for: id)
+            await self?.notesStored(notes)
+        }
+    }
+
+    private func notesStored(_ notes: String) {
+        storedNotes = notes
+    }
+
     func write(_ operation: @escaping @Sendable (any MeetingStore) async throws -> Void) {
         let previous = lastWrite
         lastWrite = Task { [store] in
@@ -65,6 +84,8 @@ final class ActiveMeeting {
 
     /// L'écriture finale, après toutes les autres. Jamais une recréation : supprimée entre-temps, la réunion le reste.
     func finish(_ record: MeetingRecord) async -> FinalWrite {
+        await lastWrite?.value
+        saveNotes()
         await lastWrite?.value
         do {
             try await store.finishRecording(record)

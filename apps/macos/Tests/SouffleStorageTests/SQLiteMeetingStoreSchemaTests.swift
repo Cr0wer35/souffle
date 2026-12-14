@@ -168,7 +168,39 @@ struct SQLiteMeetingStoreSchemaTests {
         #expect(try await store.load(id)?.notesFailure == "Connexion impossible")
         try await store.nameSpeaker(1, of: id, as: "Claire")
         #expect(try await store.load(id)?.speakerNames == [1: "Claire"])
-        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 4)
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == Schema.migrations.count)
+    }
+
+    /// Un fichier v4, tel que Mathis l'a : la v5 ajoute ses notes, vides, et ne touche à rien d'autre.
+    @Test func version5AddsEmptyUserNotesAndKeepsEveryRow() async throws {
+        let database = try TemporaryDatabase()
+        let id = UUID(), key = id.uuidString.lowercased()
+        do {
+            let version4 = try SQLiteConnection(fileURL: database.fileURL)
+            for migration in Schema.migrations.prefix(4) { try version4.execute(migration) }
+            try version4.execute("PRAGMA user_version = 4")
+            try version4.run("""
+                INSERT INTO meetings (id, started_at_ms, title, status, notes_json, notes_version, notes_failure, updated_at_ms)
+                VALUES (?, 1765000000000, 'Point', 'notes_ready', '{"title":"Produit","summary":"On lance","decisions":[],"actions":[]}', 2, 'Hors ligne', 1)
+                """, [key])
+            try version4.run("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, 'title', 'Point')", [key])
+            try version4.run("""
+                INSERT INTO segments (meeting_id, source, speaker_index, start_ms, end_ms, text, updated_at_ms)
+                VALUES (?, 'system', 0, 0, 900, 'Bonjour', 1)
+                """, [key])
+            try version4.run("INSERT INTO speaker_names (meeting_id, source, speaker_index, name, updated_at_ms) VALUES (?, 'system', 0, 'Claire', 1)", [key])
+        }
+        let store = try SQLiteMeetingStore(fileURL: database.fileURL)
+        let loaded = try #require(try await store.load(id))
+        #expect(loaded.userNotes == "")
+        #expect(loaded.title == "Point")
+        #expect(loaded.status == .notesReady)
+        #expect(loaded.notes?.summary == "On lance")
+        #expect(loaded.notesFailure == "Hors ligne")
+        #expect(loaded.segments.map(\.text) == ["Bonjour"])
+        #expect(loaded.speakerNames == [0: "Claire"])
+        #expect(try await store.search("point").map(\.id) == [id])
+        #expect(try userVersion(SQLiteConnection(fileURL: database.fileURL)) == 5)
     }
 
     private func indexedNotes(of id: UUID, in connection: SQLiteConnection) throws -> [String] {

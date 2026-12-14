@@ -25,11 +25,12 @@ let directory = URL(fileURLWithPath: arguments[2], isDirectory: true)
 try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
 try FakeScribe.shared.listen(on: UInt16(ProcessInfo.processInfo.environment["BENCH_PORT"] ?? "18999")!)
 FakeMac.shared.run()
-let store = try SQLiteMeetingStore(fileURL: directory.appending(path: "bench.db"))
+let databaseURL = directory.appending(path: "bench.db")
+let store = try SQLiteMeetingStore(fileURL: databaseURL)
 let crashFile = directory.appending(path: "crash.json")
 
 if name == "crash" {
-    let bench = await Bench(store: store, access: .souffle(session: "bench"))
+    let bench = await Bench(store: store, databaseURL: databaseURL, access: .souffle(session: "bench"))
     await bench.start()
     await bench.wait(19)
     try JSONEncoder().encode(Crash(startUptime: bench.startUptime, heard: FakeMac.shared.heard)).write(to: crashFile)
@@ -48,7 +49,7 @@ guard let scenario = name == "soak" ? Scenario.soak(seconds: Double(arguments.dr
 /// Les secondes dormies par le Mac : `systemUptime` s'arrête pendant la veille, l'autre horloge avance.
 func secondsAsleep() -> Double { Double(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1e9 - Double(clock_gettime_nsec_np(CLOCK_UPTIME_RAW)) / 1e9 }
 let asleepBefore = secondsAsleep()
-let bench = await Bench(store: store, access: scenario.access)
+let bench = await Bench(store: store, databaseURL: databaseURL, access: scenario.access)
 await scenario.play(bench)
 let slept = secondsAsleep() - asleepBefore
 guard slept < 1 else {

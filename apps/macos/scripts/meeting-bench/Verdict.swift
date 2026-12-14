@@ -20,6 +20,8 @@ struct Verdict {
         /// Secondes entre l'arrêt et la réunion écrite.
         var closesWithin = 11.0
         var tokensAtMost = 40
+        /// Plusieurs réunions de suite : seules leurs notes sont vérifiées.
+        var onlyNotes = false
     }
 
     static func of(_ record: MeetingRecord, heard: [FakeMac.Heard], startUptime: Double, expecting expected: Expectation) -> Verdict {

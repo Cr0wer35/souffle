@@ -1,6 +1,7 @@
 import Foundation
 import SouffleCore
 import SouffleStorage
+import SQLite3
 
 /// Une réunion du banc : le vrai enregistreur de l'app, et de quoi attendre.
 @MainActor
@@ -10,14 +11,23 @@ final class Bench {
     private(set) var startUptime = 0.0
     /// Ce que les pannes jouées au hasard peuvent coûter au plus (`soak`).
     var mayLose = 0.0
+    /// Les notes que chaque réunion doit avoir sur disque au moment où son compte rendu est demandé.
+    private var typedNotes: [UUID: String] = [:]
+    private var notesWhenAsked: [UUID: String] = [:]
+    private let databaseURL: URL
     private var closingSeconds = 0.0
     private let began = ContinuousClock.now
 
-    init(store: SQLiteMeetingStore, access: ServiceAccess) {
+    init(store: SQLiteMeetingStore, databaseURL: URL, access: ServiceAccess) {
         self.store = store
+        self.databaseURL = databaseURL
+        var asked: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: { store }, makeTranscriber: {
             ScribeLiveSession(connector: ScribeConnector(access: access), languageCode: "fr", keyterms: [])
-        }, requestNotes: { _ in }, closed: {})
+        }, requestNotes: { asked($0) }, closed: {})
+        asked = { [weak self] id in
+            Task { self?.notesWhenAsked[id] = try? await store.load(id)?.userNotes }
+        }
         Task {
             var last = recorder.status
             while true {
@@ -37,6 +47,34 @@ final class Bench {
         while recorder.status != .recording { await wait(0.01) }
     }
 
+    /// Tape une ligne dans les notes de la réunion en cours.
+    func type(_ line: String) {
+        guard let call = recorder.call else { return say("no meeting to write in") }
+        call.notes += line + "\n"
+        typedNotes[call.id] = call.notes
+    }
+
+    /// Le disque refuse les notes de l'utilisateur, et elles seules.
+    func refuseNotes(_ refused: Bool) {
+        var database: OpaquePointer?
+        sqlite3_open(databaseURL.path, &database)
+        sqlite3_busy_timeout(database, 2_000)
+        let sql = refused ? "CREATE TRIGGER refused BEFORE UPDATE OF user_notes ON meetings BEGIN SELECT RAISE(ABORT, 'bench'); END"
+            : "DROP TRIGGER refused"
+        if sqlite3_exec(database, sql, nil, nil, nil) != SQLITE_OK { say("trigger not changed") }
+        sqlite3_close(database)
+    }
+
+    private var notesProblems: [String] {
+        typedNotes.compactMap { id, typed in
+            switch notesWhenAsked[id] {
+            case typed: nil
+            case nil: "the notes of a meeting were never asked for"
+            case let found?: "notes: \(found.count) characters on disk when asked, \(typed.count) typed"
+            }
+        }
+    }
+
     func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
     func stop() async {
@@ -52,11 +90,16 @@ final class Bench {
         var expected = expected
         expected.lostAtMost += mayLose
         let heard = FakeMac.shared.heard
+        if expected.onlyNotes {
+            await wait(0.5)
+            return Verdict(problems: notesProblems, summary: "\(typedNotes.count) meetings with notes")
+        }
         guard let id = try await store.list().first?.id, let record = try await store.load(id) else {
             return Verdict(problems: ["no meeting on disk"])
         }
         var verdict = Verdict.of(record, heard: heard, startUptime: startUptime, expecting: expected)
         await wait(0.5)
+        verdict.problems += notesProblems
         // Ce que le réseau a empêché de déclarer part au lancement suivant.
         await SouffleServer.transcriptionTokens.reportPending(session: "bench")
         let left = SouffleServer.fake.unreported
@@ -83,6 +126,18 @@ struct Scenario {
         },
         Scenario(name: "own-keys", access: .ownKeys(transcription: "bench", anthropic: "bench")) { b in
             await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(8); await b.stop()
+        },
+        // La dernière ligne, tapée juste avant l'arrêt, est sur disque quand le compte rendu est demandé ; le disque la refuse
+        // d'abord.
+        Scenario(name: "notes") { b in
+            await b.start(); await b.wait(3); b.type("devis"); await b.wait(8)
+            b.refuseNotes(true); b.type("dernière ligne"); b.recorder.stop()
+            await b.wait(0.2); b.refuseNotes(false); await b.closed()
+        },
+        // Une réunion commence pendant que la précédente se ferme : chacune garde ses notes.
+        Scenario(name: "notes-of-two", expected: .init(onlyNotes: true)) { b in
+            await b.start(); await b.wait(7); b.type("première"); b.recorder.stop()
+            await b.start(); b.type("seconde"); await b.wait(7); b.type("suite"); await b.stop()
         },
         Scenario(name: "cut-twice") { b in
             await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(6); FakeScribe.shared.cut(); await b.wait(8); await b.stop()

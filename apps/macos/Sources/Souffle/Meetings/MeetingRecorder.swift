@@ -67,6 +67,8 @@ final class MeetingRecorder {
     var isRecording: Bool { machine.isRecording }
     /// La réunion captée ou en pause.
     var capturedID: UUID? { active?.id }
+    /// La même, pour la petite fenêtre : ses notes et ce qui s'y dit.
+    var call: LiveCall? { active?.call }
 
     /// Réunions enregistrées ou en train de se fermer : ni supprimées, ni effacées par « Supprimer toutes les
     /// réunions » avant leur écriture finale.
@@ -138,6 +140,7 @@ final class MeetingRecorder {
             case .pauseCapture:
                 Log.meetings.notice("Recording paused")
                 meeting.closeSpan(atMs: meeting.milliseconds(at: Self.now))
+                meeting.call.silence()
             case .resumeCapture:
                 Log.meetings.notice("Recording resumed")
                 openSpan(for: meeting, atMs: meeting.milliseconds(at: Self.now))
@@ -171,6 +174,7 @@ final class MeetingRecorder {
         ticker?.cancel()
         ticker = nil
         status = .saving
+        meeting.saveNotes()
         let endMs = meeting.milliseconds(at: Self.now)
         let awake = StayAwake("Saving a meeting")
         let task = Task { [weak self] in
@@ -316,6 +320,7 @@ final class MeetingRecorder {
                         in span: CaptureSpan, with transcriber: any MeetingTranscriber) {
         Log.meetings.notice("Capture \(source.rawValue, privacy: .public) restarted after \(restart.toMs - restart.fromMs, privacy: .public) ms without audio")
         meeting.assembler.sessionAwaited(from: source, in: span.index)
+        meeting.call.silence()
         span.read(transcriber.outputs(audio: restart.session.audio, source: source), source: source,
                   afterPreviousWithin: Self.previousSessionBudget) { [weak self] outputs in
             guard let self else { return }
@@ -328,10 +333,15 @@ final class MeetingRecorder {
     }
 
     private func receive(_ output: TranscriberOutput, from source: TranscriptSource, in span: Int, for meeting: ActiveMeeting) {
-        meeting.pendingSegments += meeting.assembler.apply(output, from: source, in: span)
+        let new = meeting.assembler.apply(output, from: source, in: span)
+        meeting.pendingSegments += new
         meeting.collectGaps()
         // Derniers mots d'une réunion close, ou d'avant une pause : l'indicateur montre l'enregistrement en cours.
-        guard isCurrent(span, of: meeting) else { return }
+        guard isCurrent(span, of: meeting) else {
+            if !new.isEmpty { meeting.call.transcriptGrew() }
+            return
+        }
+        meeting.call.heard(output, from: source, wrote: !new.isEmpty)
         switch output {
         case .connectionLost: perform(machine.handle(.connectionLost(source)))
         case .sessionRestarted: perform(machine.handle(.connectionRestored(source)))
@@ -352,7 +362,8 @@ final class MeetingRecorder {
 
     // MARK: - Horloge
 
-    /// Chaque seconde : durée maximale et temps affiché ; toutes les 5 s, les nouveaux segments vont sur disque.
+    /// Chaque seconde : durée maximale et temps affiché ; toutes les 5 s, les nouveaux segments et les notes de
+    /// l'utilisateur vont sur disque.
     private func startTicker() {
         ticker = Task { [weak self] in
             var count = 0
@@ -361,7 +372,10 @@ final class MeetingRecorder {
                 guard let self, let meeting = self.active else { return }
                 count += 1
                 self.perform(self.machine.handle(.tick(at: Self.now)))
-                if count % Self.appendInterval == 0 { meeting.appendPending() }
+                if count % Self.appendInterval == 0 {
+                    meeting.appendPending()
+                    meeting.saveNotes()
+                }
             }
         }
     }

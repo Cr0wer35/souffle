@@ -42,6 +42,47 @@ struct SQLiteMeetingStoreUpdateTests {
         #expect(try await store.search("claire").isEmpty)
     }
 
+    /// Ses notes ne s'écrivent que par `saveUserNotes` : aucune autre écriture, même l'écriture finale, ne les efface.
+    @Test func userNotesSurviveEveryOtherWriteAndAreSearched() async throws {
+        var record = Meetings.record("Point", status: .recording, text: "bonjour")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.saveUserNotes("- budget validé\n- voir Claire", for: record.id)
+        #expect(try await store.search("budget").map(\.id) == [record.id])
+        try await store.save(record)
+        record.status = .transcribed
+        try await store.finishRecording(record)
+        try await store.saveNotes(MeetingNotes(title: "Point", summary: "Rien"), for: record.id)
+        try await store.rename(record.id, to: "Autre")
+        let loaded = try #require(try await SQLiteMeetingStore(fileURL: database.fileURL).load(record.id))
+        #expect(loaded.userNotes == "- budget validé\n- voir Claire")
+        #expect(loaded.segments == record.segments)
+        #expect(try await store.search("budget").map(\.id) == [record.id])
+        try await store.saveUserNotes("", for: record.id)
+        #expect(try await store.load(record.id)?.userNotes == "")
+        #expect(try await store.search("budget").isEmpty)
+    }
+
+    @Test func userNotesNeverRecreateADeletedMeeting() async throws {
+        let record = Meetings.record("Point")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.delete(record.id)
+        await #expect(throws: MeetingStoreError.notFound(record.id)) { try await store.saveUserNotes("x", for: record.id) }
+        #expect(try await store.list().isEmpty)
+    }
+
+    @Test func unchangedUserNotesAreNotWrittenAgain() async throws {
+        let record = Meetings.record("Point")
+        let database = try TemporaryDatabase()
+        let store = try await stored(record, in: database)
+        try await store.saveUserNotes("idem", for: record.id)
+        let reader = try SQLiteConnection(fileURL: database.fileURL)
+        try reader.run("UPDATE meetings SET updated_at_ms = 7", [])
+        try await store.saveUserNotes("idem", for: record.id)
+        #expect(try reader.rows("SELECT updated_at_ms FROM meetings") { $0.int(0) } == [7])
+    }
+
     @Test func notesSavedThenFailedKeepTheTranscriptAndThePreviousNotes() async throws {
         let record = Meetings.record("Point", status: .transcribed, text: "on lance lundi")
         let database = try TemporaryDatabase()

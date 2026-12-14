@@ -172,8 +172,8 @@ struct ScribeLiveSession: MeetingTranscriber {
                     let event = try await socket.receive()
                     let receivedAtMs = feed.endMs
                     switch event {
-                    case .sessionStarted, .partial, .ignored, .failure: break
-                    case .committed, .committedWithTimestamps, .diarized:
+                    case .sessionStarted, .ignored, .failure: break
+                    case .partial, .committed, .committedWithTimestamps, .diarized:
                         output.yield(.event(event, sessionOffsetMs: opened.startMs, receivedAtMs: receivedAtMs))
                     }
                     ledger.update { $0.apply(event, from: opened.startMs, at: ledger.now) }

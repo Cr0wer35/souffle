@@ -14,6 +14,8 @@ public enum MeetingTextKind: String, Sendable, CaseIterable {
     case openQuestion = "open_question"
     /// Nom donné à une voix.
     case speaker
+    /// Ce que l'utilisateur a noté lui-même.
+    case userNotes = "user_notes"
 }
 
 /// Les réunions dans le fichier SQLite de Souffle sur ce Mac (`souffle.db`). Format décrit dans `Schema`.
@@ -40,11 +42,12 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     public func load(_ id: UUID) throws -> MeetingRecord? {
         let key = StorageFormat.key(id)
-        let sql = "SELECT \(Self.meetingColumns), notes_json, notes_failure FROM meetings WHERE id = ?"
+        let sql = "SELECT \(Self.meetingColumns), notes_json, notes_failure, user_notes FROM meetings WHERE id = ?"
         guard var record = try connection.rows(sql, [key], { row in
             var record = try Self.meeting(row)
             record.notes = try row.optionalText(6).map { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }
             record.notesFailure = row.optionalText(7)
+            record.userNotes = row.text(8)
             return record
         }).first else {
             return nil
@@ -172,6 +175,12 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
+    public func saveUserNotes(_ text: String, for id: UUID) throws {
+        let stored = try connection.rows("SELECT user_notes FROM meetings WHERE id = ?", [StorageFormat.key(id)]) { $0.text(0) }
+        guard stored != [text] else { return }
+        try update(id, set: "user_notes = ?", [text])
+    }
+
     public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
         try update(id, set: "notes_json = ?, notes_version = ?, status = ?, notes_failure = NULL",
                    [try Self.json(notes), MeetingNotes.formatVersion, MeetingStatus.notesReady.rawValue])
@@ -245,13 +254,13 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
-    /// Titre, notes et noms des voix, une ligne par texte avec sa nature, relus dans la base : les mêmes textes que
+    /// Titre, notes, noms des voix et notes de l'utilisateur, une ligne par texte avec sa nature, relus dans la base : les mêmes textes que
     /// la recherche en mémoire (`MeetingSearch.texts`), transcription à part. La migration v2 refait le même index
     /// depuis les tables.
     private func reindexTexts(of key: String) throws {
         try connection.run("DELETE FROM notes_fts WHERE meeting_id = ?", [key])
-        guard let (title, notesJSON) = try connection.rows("SELECT title, notes_json FROM meetings WHERE id = ?", [key], {
-            ($0.text(0), $0.optionalText(1))
+        guard let (title, notesJSON, userNotes) = try connection.rows("SELECT title, notes_json, user_notes FROM meetings WHERE id = ?", [key], {
+            ($0.text(0), $0.optionalText(1), $0.text(2))
         }).first else { return }
         var texts: [(MeetingTextKind, String)] = [(.title, title)]
         if let notes = try notesJSON.map({ try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }) {
@@ -260,6 +269,7 @@ public actor SQLiteMeetingStore: MeetingStore {
             texts += notes.openQuestions.map { (.openQuestion, $0.text) }
         }
         texts += try speakerNames(of: key).sorted { $0.key < $1.key }.map { (.speaker, $0.value) }
+        if !userNotes.isEmpty { texts.append((.userNotes, userNotes)) }
         let row = try connection.prepare("INSERT INTO notes_fts (meeting_id, kind, text) VALUES (?, ?, ?)")
         for (kind, text) in texts {
             try row.run([key, kind.rawValue, text])

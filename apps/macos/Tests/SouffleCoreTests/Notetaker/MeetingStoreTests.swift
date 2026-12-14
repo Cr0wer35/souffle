@@ -53,6 +53,26 @@ struct MeetingStoreTests {
         #expect(try await store.search("absent").isEmpty)
     }
 
+    @Test func userNotesAreKeptBySavesAndSearched() async throws {
+        let record = meeting("Point", hoursAgo: 1, status: .recording)
+        let store = InMemoryMeetingStore([record])
+        try await store.saveUserNotes("Budget validé", for: record.id)
+        try await store.save(record)
+        try await store.finishRecording(record)
+        #expect(try await store.load(record.id)?.userNotes == "Budget validé")
+        #expect(try await store.search("budget").map(\.id) == [record.id])
+        await #expect(throws: MeetingStoreError.notFound(UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)) {
+            try await store.saveUserNotes("x", for: UUID(uuidString: "00000000-0000-0000-0000-000000000000")!)
+        }
+    }
+
+    /// Les notes d'avant et les textes tapés au clavier ont des ' ; le reste de Souffle écrit ’.
+    @Test func searchTellsNoApostropheApart() async throws {
+        let store = InMemoryMeetingStore([meeting("Point d’équipe", hoursAgo: 1), meeting("Point d'étape", hoursAgo: 2)])
+        #expect(try await store.search("d'equipe").count == 1)
+        #expect(try await store.search("d’etape").count == 1)
+    }
+
     @Test func finishingNeverRecreatesNorRenames() async throws {
         var recording = meeting("Défaut", hoursAgo: 1)
         recording.status = .recording

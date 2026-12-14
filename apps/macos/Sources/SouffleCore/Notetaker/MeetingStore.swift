@@ -6,11 +6,13 @@ public protocol MeetingStore: Sendable {
     /// Les réunions, les plus récentes d'abord, sans leur transcription.
     func list() async throws -> [MeetingSummary]
     func load(_ id: UUID) async throws -> MeetingRecord?
-    /// Crée la réunion ou la remplace entièrement, sauf les noms des voix : seul `nameSpeaker` les change.
+    /// Crée la réunion ou la remplace entièrement, sauf ce que l'utilisateur y a mis : les noms des voix et ses
+    /// propres notes ne changent que par `nameSpeaker` et `saveUserNotes`.
     func save(_ record: MeetingRecord) async throws
     /// Fin d'un enregistrement : statut, fin et transcription complète. La réunion doit encore exister (supprimée
     /// pendant l'enregistrement ou sa fermeture : `notFound`, rien n'est recréé) ; ni son titre, que l'utilisateur a pu
-    /// changer pendant l'enregistrement, ni ses notes, ni les noms des voix ne changent.
+    /// changer pendant l'enregistrement, ni ses notes (les siennes et celles de Claude), ni les noms des
+    /// voix ne changent.
     func finishRecording(_ record: MeetingRecord) async throws
     /// Ajoute des segments et des trous pendant l'enregistrement : un plantage ne perd que les dernières secondes.
     func append(_ segments: [TranscriptSegment], gaps: [TranscriptGap], to id: UUID) async throws
@@ -32,6 +34,8 @@ public protocol MeetingStore: Sendable {
     func rename(_ id: UUID, to title: String) async throws
     /// Nomme une voix du son du Mac pour toute la réunion ; un nom vide la renomme « Voix n ».
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
+    /// Les notes de l'utilisateur, en entier. Jamais une création (`notFound`) ; rien n'est écrit si rien n'a changé.
+    func saveUserNotes(_ text: String, for id: UUID) async throws
     /// Notes écrites (ou modifiées : une action cochée) : la réunion passe en « compte rendu prêt », sans échec.
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
     /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
@@ -61,6 +65,7 @@ public actor InMemoryMeetingStore: MeetingStore {
     public func save(_ record: MeetingRecord) {
         var saved = record
         saved.speakerNames = records[record.id]?.speakerNames ?? [:]
+        saved.userNotes = records[record.id]?.userNotes ?? ""
         records[record.id] = saved
     }
 
@@ -115,6 +120,10 @@ public actor InMemoryMeetingStore: MeetingStore {
         try update(id) { $0.speakerNames[speakerIndex] = trimmed.isEmpty ? nil : trimmed }
     }
 
+    public func saveUserNotes(_ text: String, for id: UUID) throws {
+        try update(id) { $0.userNotes = text }
+    }
+
     public func saveNotes(_ notes: MeetingNotes, for id: UUID) throws {
         try update(id) {
             $0.notes = notes
@@ -150,12 +159,14 @@ public enum MeetingSearch {
             texts += [notes.title, notes.summary] + notes.decisions.map(\.text) + notes.actions.map(\.text)
                 + notes.openQuestions.map(\.text)
         }
+        if !record.userNotes.isEmpty { texts.append(record.userNotes) }
         return texts
     }
 
-    /// Minuscules, sans accents, espaces autour retirées.
+    /// Minuscules, sans accents, une seule apostrophe, espaces autour retirées.
     public static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr_FR"))
+            .replacingOccurrences(of: "’", with: "'")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

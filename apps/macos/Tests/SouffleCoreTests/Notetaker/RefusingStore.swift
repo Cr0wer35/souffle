@@ -39,6 +39,7 @@ actor RefusingStore: MeetingStore {
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws {
         try await inner.nameSpeaker(speakerIndex, of: id, as: name)
     }
+    func saveUserNotes(_ text: String, for id: UUID) async throws { try await inner.saveUserNotes(text, for: id) }
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws { try await inner.saveNotes(notes, for: id) }
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws {
         try await inner.saveNotesFailure(reason, status: status, for: id)

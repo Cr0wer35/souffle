@@ -6,7 +6,7 @@
 /// Chaque version du format est une migration ; `PRAGMA user_version` dit la dernière appliquée.
 enum Schema {
     /// Migration `n` (index `n - 1`) : amène le fichier à la version `n`. On ajoute, on ne réécrit jamais.
-    static let migrations = [version1, version2, version3, version4]
+    static let migrations = [version1, version2, version3, version4, version5]
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
@@ -154,5 +154,10 @@ enum Schema {
             PRIMARY KEY (meeting_id, source, speaker_index)
         );
         ALTER TABLE meetings ADD COLUMN notes_failure TEXT;
+        """
+
+    /// Ce que l'utilisateur note lui-même pendant l'appel, en un seul texte ; vide s'il n'a rien noté.
+    private static let version5 = """
+        ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT '';
         """
 }
