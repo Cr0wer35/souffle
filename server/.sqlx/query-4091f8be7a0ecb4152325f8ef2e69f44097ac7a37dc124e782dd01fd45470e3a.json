@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO admin_sessions (token_hash, mailbox, expires_at) VALUES ($1, $2, now() + make_interval(hours => $3))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4091f8be7a0ecb4152325f8ef2e69f44097ac7a37dc124e782dd01fd45470e3a"
+}

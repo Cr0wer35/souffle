@@ -11,7 +11,7 @@ use super::{Api, Setup};
 /// Listed in the test configuration with another case: `Mathis@Example.FR`.
 const ADMIN: &str = "mathis@example.fr";
 
-fn stats_path() -> String {
+pub fn stats_path() -> String {
     // De la veille au lendemain en UTC : la journée de Paris en cours tombe dedans quelle que soit l'heure du test.
     let today = OffsetDateTime::now_utc().date();
     let day = |date: time::Date| date.format(format_description!("[year]-[month]-[day]")).unwrap();

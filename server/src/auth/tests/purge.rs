@@ -24,7 +24,9 @@ async fn remaining(pool: &PgPool) -> Vec<String> {
 #[sqlx::test]
 async fn only_tokens_expired_for_more_than_a_day_are_purged(pool: PgPool) {
     for email in ["ancien@example.fr", "recent@example.fr", "vivant@example.fr"] {
-        magic_link::issue(&pool, &Address::parse(email).unwrap()).await.unwrap();
+        magic_link::issue(&pool, &Address::parse(email).unwrap(), uuid::Uuid::new_v4())
+            .await
+            .unwrap();
     }
     expire_by_email(&pool, "ancien@example.fr", "25 hours").await;
     expire_by_email(&pool, "recent@example.fr", "1 hour").await;

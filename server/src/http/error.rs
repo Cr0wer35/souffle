@@ -24,6 +24,8 @@ pub enum ErrorCode {
     UpstreamUnavailable,
     /// Signed in, but not allowed: only the admin routes answer it.
     Forbidden,
+    /// Only the admin routes answer it.
+    NotFound,
     /// Blocked by us: only writing to us changes it.
     AccountBlocked,
     TrialOver,
@@ -50,6 +52,7 @@ impl ErrorCode {
             Self::UpgradeRequired => "upgrade_required",
             Self::UpstreamUnavailable => "upstream_unavailable",
             Self::Forbidden => "forbidden",
+            Self::NotFound => "not_found",
             Self::AccountBlocked => "account_blocked",
             Self::TrialOver => "trial_over",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
@@ -67,6 +70,7 @@ impl ErrorCode {
             Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
+            Self::NotFound => StatusCode::NOT_FOUND,
             Self::UpgradeRequired => StatusCode::UPGRADE_REQUIRED,
             Self::UpstreamUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
@@ -188,6 +192,7 @@ impl From<AdminError> for ApiError {
         let code = match &error {
             AdminError::Auth(error) => auth_code(error),
             AdminError::Forbidden => ErrorCode::Forbidden,
+            AdminError::NotFound => ErrorCode::NotFound,
             AdminError::InvalidRequest(_) => ErrorCode::InvalidRequest,
             AdminError::Database(_) => ErrorCode::Internal,
         };

@@ -13,6 +13,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: daily allowances), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `today.rs` (today's usage, Europe/Paris day), `summary.rs` (what `/v1/me` shows) |
+| `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
 | `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
@@ -72,8 +73,10 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   route writes to someone else's account.
 - What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
-- `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
-  otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
+- `/v1/admin/*` is for the addresses of `SOUFFLE_ADMIN_EMAILS`, read again at every request. The back office has its own
+  sessions (12 hours, a `__Host-` cookie, `admin_sessions`): its cookie opens nothing else, a session of the app opens only
+  the numbers (`GET /v1/admin/stats`, for the command line). A write must come from `SOUFFLE_ADMIN_URL`. These routes ask
+  for no app version. Expired sign-in tokens are purged daily, a day after they expire.
 - `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind a proxy of ours (Caddy, or Coolify's Traefik once `deploy/COOLIFY.md`
   step 2 has passed), which sets `X-Forwarded-For` to the real client IP and drops a
   forged one.
@@ -95,6 +98,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS`, `SOUFFLE_DAILY_MEETING_TOKENS` (per meeting stream), `SOUFFLE_ACTIVE_MEETING_TOKENS` | 300, 30, 3 |
 | `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` (all the trials), `SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` (all the free accounts) | 10, 10 |
 | `SOUFFLE_ADMIN_EMAILS` (comma-separated: `/v1/admin/stats` and the alerts) | nobody |
+| `SOUFFLE_ADMIN_URL` (where the back office is, `https://…`) | none: nobody signs in to it |
 | `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
 
 The daily allowances are those of a trial; a free account has its own (`usage::access::FREE`). A restart applies a

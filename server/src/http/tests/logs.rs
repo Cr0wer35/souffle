@@ -102,6 +102,11 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         .call(Method::POST, "/v1/feedback", Some(&session), Some(feedback))
         .await;
     assert_eq!(answer.status, StatusCode::CREATED);
+    let cookie = super::back_office::cookie(&api).await;
+    let read = api
+        .call_with_headers(Method::GET, "/v1/admin/feedback", None, &[("cookie", &cookie)], None)
+        .await;
+    assert_eq!(read.body["feedback"][0]["message"], "Le docteur Lemoine");
 
     let logs = captured.text();
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
@@ -120,6 +125,8 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         &link_token,
         &code,
         "camille@example.fr",
+        "mathis@example.fr",
+        cookie.split('=').nth(1).unwrap(),
         "token=",
         MINTED_TOKEN,
         ELEVENLABS_KEY,

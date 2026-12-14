@@ -61,7 +61,7 @@ async fn request_link(
         }
         return Err(AuthError::RateLimited);
     }
-    let issued = magic_link::issue(&state.pool, &address).await?;
+    let issued = magic_link::issue(&state.pool, &address, Uuid::new_v4()).await?;
     let link = format!("{}/auth/open?token={}", state.public_url, issued.token);
     let email = sign_in_email(&address.email, &link, &issued.code);
     state.mailer.send(&email).await?;
@@ -91,15 +91,21 @@ impl ProofBody {
         match self {
             Self::Link { token } if secret::is_token(&token) => Ok(Proof::Link { token }),
             Self::Link { .. } => Err(AuthError::InvalidLink),
-            Self::Code { request_id, code } => {
-                let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-                if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
-                    return Err(AuthError::InvalidRequest("code must be 6 digits".to_owned()));
-                }
-                Ok(Proof::Code { request_id, code })
-            }
+            Self::Code { request_id, code } => Ok(Proof::Code {
+                request_id,
+                code: six_digits(&code)?,
+            }),
         }
     }
+}
+
+/// The code as typed, with or without spaces.
+pub fn six_digits(typed: &str) -> Result<String, AuthError> {
+    let code: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+    if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(AuthError::InvalidRequest("code must be 6 digits".to_owned()));
+    }
+    Ok(code)
 }
 
 #[derive(Serialize)]

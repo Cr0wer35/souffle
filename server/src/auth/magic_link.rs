@@ -27,11 +27,12 @@ pub struct IssuedLink {
     pub request_id: Uuid,
 }
 
-pub async fn issue(pool: &PgPool, address: &Address) -> Result<IssuedLink, sqlx::Error> {
+/// `request_id` is drawn by the caller, which may answer before this is written.
+pub async fn issue(pool: &PgPool, address: &Address, request_id: Uuid) -> Result<IssuedLink, sqlx::Error> {
     let issued = IssuedLink {
         token: secret::random_token(),
         code: secret::random_code(),
-        request_id: Uuid::new_v4(),
+        request_id,
     };
     sqlx::query!(
         "INSERT INTO login_tokens (email, mailbox, request_id, token_hash, code_hash, expires_at)

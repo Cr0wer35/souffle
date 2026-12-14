@@ -5,8 +5,10 @@ use crate::auth::error::AuthError;
 pub enum AdminError {
     #[error(transparent)]
     Auth(#[from] AuthError),
-    #[error("this account is not an admin")]
+    #[error("not an admin, or not from the back office")]
     Forbidden,
+    #[error("no such thing")]
+    NotFound,
     #[error("invalid request: {0}")]
     InvalidRequest(String),
     #[error("database error: {0}")]

@@ -4,6 +4,7 @@
 mod abuse;
 mod admin;
 mod auth;
+mod back_office;
 mod budget;
 mod deletion;
 mod feedback;
@@ -50,6 +51,7 @@ use upstream::FakeUpstream;
 const VERSION: &str = "0.2.0";
 /// The admin of the tests, written with another case than the address that signs in.
 const ADMINS: &str = "Mathis@Example.FR, ";
+const ADMIN_URL: &str = "https://admin.test";
 
 #[derive(Default)]
 struct RecordingMailer {
@@ -82,6 +84,7 @@ struct Setup {
     /// Whether the server has its provider keys.
     provider_keys: bool,
     admins: &'static str,
+    admin_url: Option<&'static str>,
     allowances: Allowances,
     patience: Patience,
 }
@@ -92,6 +95,7 @@ impl Default for Setup {
             caps: test_caps(),
             provider_keys: true,
             admins: ADMINS,
+            admin_url: Some(ADMIN_URL),
             allowances: test_allowances(),
             patience: Patience::default(),
         }
@@ -133,9 +137,14 @@ impl Api {
             elevenlabs: Arc::new(elevenlabs),
             anthropic: Arc::new(anthropic),
         };
+        let limits = Arc::new(SignInLimits::new(&setup.caps));
         let admin = AdminState {
             pool: pool.clone(),
             admins: Arc::new(admins),
+            url: setup.admin_url.map(Into::into),
+            mailer: mailer.clone(),
+            limits: limits.clone(),
+            allowances: allowances.clone(),
             eur_per_usd: 0.5,
         };
         let feedback = FeedbackState {
@@ -147,7 +156,7 @@ impl Api {
             mailer: mailer.clone(),
             alerts,
             public_url: "https://api.test".into(),
-            limits: Arc::new(SignInLimits::new(&setup.caps)),
+            limits,
             history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
             allowances,
         };

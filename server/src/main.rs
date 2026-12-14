@@ -49,9 +49,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .map_err(|entry| format!("SOUFFLE_ADMIN_EMAILS: not an address: {entry}"))?;
     let mailer = mailer(config.mailer)?;
     let alerts = Alerts::new(pool.clone(), mailer.clone(), admins.emails());
+    let allowances = Arc::new(config.allowances);
+    let limits = Arc::new(SignInLimits::new(&config.sign_in_caps));
     let admin = AdminState {
         pool: pool.clone(),
         admins: Arc::new(admins),
+        url: config.admin_url.map(Into::into),
+        mailer: mailer.clone(),
+        limits: limits.clone(),
+        allowances: allowances.clone(),
         eur_per_usd: config.eur_per_usd,
     };
     let feedback = FeedbackState {
@@ -59,7 +65,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         alerts: alerts.clone(),
     };
     tokio::spawn(forget_daily(pool.clone()));
-    let allowances = Arc::new(config.allowances);
     let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),
@@ -82,7 +87,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         mailer,
         alerts,
         public_url: config.public_url.into(),
-        limits: Arc::new(SignInLimits::new(&config.sign_in_caps)),
+        limits,
         history_key: config.history_key,
         allowances,
     };
@@ -139,6 +144,10 @@ async fn forget_daily(pool: sqlx::PgPool) {
         match usage::record::forget_deleted_accounts(&pool).await {
             Ok(forgotten) => tracing::info!(forgotten, "calls of deleted accounts made anonymous"),
             Err(error) => tracing::error!(error = %error, "calls of deleted accounts still carry an id"),
+        }
+        match admin::web_session::forget_expired(&pool).await {
+            Ok(deleted) => tracing::info!(deleted, "ended back office sessions deleted"),
+            Err(error) => tracing::error!(error = %error, "ended back office sessions not deleted"),
         }
         match feedback::record::forget_old(&pool).await {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),

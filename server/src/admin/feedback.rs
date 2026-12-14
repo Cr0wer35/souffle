@@ -1,0 +1,86 @@
+//! What people wrote, for the back office: with their address, to answer them.
+
+use serde::Serialize;
+use sqlx::PgPool;
+use time::OffsetDateTime;
+use uuid::Uuid;
+
+use crate::usage::access::{Access, Rights};
+
+/// The newest. Twelve months of them may be more than a page should load.
+const MOST: i64 = 500;
+
+#[derive(Debug, Serialize)]
+pub struct Inbox {
+    /// All of those not settled, even past the ones listed.
+    pub waiting: i64,
+    pub feedback: Vec<Received>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Received {
+    pub id: Uuid,
+    pub kind: String,
+    /// As written: the page shows it as text.
+    pub message: String,
+    pub app_version: String,
+    pub os_version: String,
+    pub email: String,
+    /// As in `GET /v1/me`.
+    pub plan: &'static str,
+    #[serde(with = "time::serde::rfc3339")]
+    pub trial_ends_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub settled_at: Option<OffsetDateTime>,
+}
+
+pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Error> {
+    let waiting = sqlx::query_scalar!(r#"SELECT count(*) AS "count!" FROM feedback WHERE settled_at IS NULL"#)
+        .fetch_one(pool)
+        .await?;
+    let rows = sqlx::query!(
+        "SELECT f.id, f.kind, f.message, f.app_version, f.os_version, f.created_at, f.settled_at,
+                a.email, a.trial_ends_at, a.free_until, a.blocked_at
+         FROM feedback f JOIN accounts a ON a.id = f.account_id
+         ORDER BY f.created_at DESC LIMIT $1",
+        MOST
+    )
+    .fetch_all(pool)
+    .await?;
+    let feedback = rows.into_iter().map(|row| {
+        let rights = Rights {
+            blocked_at: row.blocked_at,
+            free_until: row.free_until,
+            trial_ends_at: row.trial_ends_at,
+        };
+        Received {
+            id: row.id,
+            kind: row.kind,
+            message: row.message,
+            app_version: row.app_version,
+            os_version: row.os_version,
+            email: row.email,
+            plan: Access::of(&rights, now).plan(),
+            trial_ends_at: row.trial_ends_at,
+            created_at: row.created_at,
+            settled_at: row.settled_at,
+        }
+    });
+    Ok(Inbox {
+        waiting,
+        feedback: feedback.collect(),
+    })
+}
+
+/// False when there is no such feedback. Settled twice, the first time stays.
+pub async fn settle(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
+    let found = sqlx::query!(
+        "UPDATE feedback SET settled_at = COALESCE(settled_at, now()) WHERE id = $1",
+        id
+    )
+    .execute(pool)
+    .await?;
+    Ok(found.rows_affected() == 1)
+}

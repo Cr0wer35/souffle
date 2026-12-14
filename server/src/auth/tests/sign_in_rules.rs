@@ -13,7 +13,7 @@ fn camille() -> Address {
 }
 
 async fn issue(pool: &PgPool) -> IssuedLink {
-    magic_link::issue(pool, &camille()).await.unwrap()
+    magic_link::issue(pool, &camille(), uuid::Uuid::new_v4()).await.unwrap()
 }
 
 fn link(issued: &IssuedLink) -> Proof {

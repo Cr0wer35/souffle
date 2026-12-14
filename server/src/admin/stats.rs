@@ -6,8 +6,12 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use sqlx::PgPool;
 use time::Date;
+use time::OffsetDateTime;
 use time::format_description::BorrowedFormatItem;
 use time::macros::format_description;
+
+use super::AdminState;
+use crate::usage::budget::{self, Budget};
 
 const DAY_FORMAT: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
 /// About a year: the days are listed one by one.
@@ -46,11 +50,21 @@ pub struct Stats {
     pub trials_started: i64,
     /// Trials whose end fell in the period, already past.
     pub trials_ended: i64,
+    /// Accounts with at least one relayed call in the period, each counted once.
+    pub active_accounts: i64,
+    pub budget_today: BudgetToday,
     pub cost_microdollars: u64,
     pub estimated_cost_eur: f64,
     /// Relay calls refused or failed, by code (sign-in errors are not stored).
     pub errors: BTreeMap<String, i64>,
     pub days: Vec<Day>,
+}
+
+/// Today, whatever the period: what the accounts that do not pay may still spend together.
+#[derive(Debug, Serialize)]
+pub struct BudgetToday {
+    pub spent_microdollars: u64,
+    pub limit_microdollars: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -70,7 +84,8 @@ pub struct Day {
     pub cost_microdollars: u64,
 }
 
-pub async fn read(pool: &PgPool, period: &Period, eur_per_usd: f64) -> Result<Stats, sqlx::Error> {
+pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> Result<Stats, sqlx::Error> {
+    let pool = &state.pool;
     let totals = sqlx::query!(
         r#"WITH period AS (
                SELECT $1::date::timestamp AT TIME ZONE 'Europe/Paris' AS starts,
@@ -81,7 +96,9 @@ pub async fn read(pool: &PgPool, period: &Period, eur_per_usd: f64) -> Result<St
                    AS "accounts_created!",
                (SELECT COUNT(*) FROM accounts, period
                 WHERE trial_ends_at >= starts AND trial_ends_at < ends AND trial_ends_at <= now())
-                   AS "trials_ended!""#,
+                   AS "trials_ended!",
+               (SELECT COUNT(DISTINCT account_id) FROM usage_events, period WHERE at >= starts AND at < ends)
+                   AS "active_accounts!""#,
         period.from,
         period.to
     )
@@ -95,10 +112,26 @@ pub async fn read(pool: &PgPool, period: &Period, eur_per_usd: f64) -> Result<St
         accounts_created: totals.accounts_created,
         trials_started: totals.accounts_created,
         trials_ended: totals.trials_ended,
+        active_accounts: totals.active_accounts,
+        budget_today: budget_today(state, now).await?,
         cost_microdollars,
-        estimated_cost_eur: euros(cost_microdollars, eur_per_usd),
+        estimated_cost_eur: euros(cost_microdollars, state.eur_per_usd),
         errors: errors(pool, period).await?,
         days,
+    })
+}
+
+async fn budget_today(state: &AdminState, now: OffsetDateTime) -> Result<BudgetToday, sqlx::Error> {
+    let mut conn = state.pool.acquire().await?;
+    let mut spent_microdollars = 0;
+    for budget in [Budget::Trials, Budget::Testers] {
+        let spent = budget::spent_today(&mut conn, budget, now).await?;
+        spent_microdollars += spent.for_good + spent.held;
+    }
+    let limits = &state.allowances;
+    Ok(BudgetToday {
+        spent_microdollars,
+        limit_microdollars: limits.trials_daily_microdollars + limits.testers_daily_microdollars,
     })
 }
 

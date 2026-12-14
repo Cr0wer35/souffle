@@ -52,17 +52,27 @@ impl SignInLimits {
 
     /// The aliases of one mailbox count together. What is refused here takes nothing from the e-mails of the day.
     pub fn link(&self, address: &Address, ip: IpAddr) -> Result<(), LinkRefusal> {
-        let ip = network(ip);
-        let within = self.links_per_ip_hourly.allow(ip)
-            && self.links_per_ip_daily.allow(ip)
-            && self.links_per_mailbox.allow(address.mailbox.clone());
-        if !within {
+        if !self.asks(address, ip) {
             return Err(LinkRefusal::TooOften);
         }
-        if !self.mails.allow(()) {
-            return Err(LinkRefusal::NoMailLeft);
+        self.mail()
+    }
+
+    /// The first half of `link`, for a request that may send nothing.
+    pub fn asks(&self, address: &Address, ip: IpAddr) -> bool {
+        let ip = network(ip);
+        self.links_per_ip_hourly.allow(ip)
+            && self.links_per_ip_daily.allow(ip)
+            && self.links_per_mailbox.allow(address.mailbox.clone())
+    }
+
+    /// The second half: one e-mail of the day.
+    pub fn mail(&self) -> Result<(), LinkRefusal> {
+        if self.mails.allow(()) {
+            Ok(())
+        } else {
+            Err(LinkRefusal::NoMailLeft)
         }
-        Ok(())
     }
 
     pub fn sign_in(&self, ip: IpAddr) -> bool {

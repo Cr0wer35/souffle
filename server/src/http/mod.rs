@@ -41,8 +41,9 @@ pub fn router(
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
         .merge(feedback_routes::api(feedback))
-        .merge(admin_routes::api(admin))
-        .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum));
+        .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum))
+        // Après la version : une page web n'est pas une version de l'app.
+        .merge(admin_routes::api(admin));
     let trace = TraceLayer::new_for_http()
         .make_span_with(request_log::span)
         .on_request(())

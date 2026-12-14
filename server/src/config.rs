@@ -28,6 +28,8 @@ pub struct Config {
     pub allowances: Allowances,
     /// Comma-separated e-mails of the accounts that may read `/v1/admin/stats`, and that get the alerts.
     pub admin_emails: String,
+    /// Where the back office is, e.g. `https://admin.souffle.app`. Without it, nobody signs in to it.
+    pub admin_url: Option<String>,
     /// Euros for one dollar, for the admin's estimated cost.
     pub eur_per_usd: f64,
 }
@@ -79,6 +81,7 @@ impl Config {
             anthropic: upstream("ANTHROPIC", "https://api.anthropic.com")?,
             allowances: allowances()?,
             admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
+            admin_url: optional("SOUFFLE_ADMIN_URL").map(|url| url.trim_end_matches('/').to_owned()),
             eur_per_usd: parsed("SOUFFLE_EUR_PER_USD", "0.86")?,
         })
     }
