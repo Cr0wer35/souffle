@@ -17,7 +17,7 @@ pub struct Rights {
 pub enum Access {
     /// By us, with a reason (`deploy/support.sh block`).
     Blocked,
-    /// A friend or a tester, until a date: wide limits, never none.
+    /// A friend or a tester, until a date: wide limits, never unlimited.
     Free,
     Trial {
         ends_at: OffsetDateTime,

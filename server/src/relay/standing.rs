@@ -17,7 +17,7 @@ use crate::usage::today;
 
 pub struct Standing {
     access: Access,
-    pub today: Today,
+    today: Today,
     unpaid_today: u64,
 }
 
@@ -47,8 +47,8 @@ impl Standing {
     }
 }
 
-/// The account of a live session, locked or not. La session vient d'être lue et part avec le compte : un compte absent
-/// ici vient d'être supprimé.
+/// The account of a live session, locked until the end of the transaction. La session vient d'être lue et part avec le
+/// compte : un compte absent ici vient d'être supprimé.
 pub async fn locked_account(conn: &mut PgConnection, id: Uuid) -> Result<Account, RelayError> {
     Ok(account::find_for_update(conn, id)
         .await?

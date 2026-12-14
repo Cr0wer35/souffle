@@ -289,7 +289,7 @@ enum ScreenRenderer {
             ("opening-link", .openingSession(sentTo: nil), "", "", nil),
             ("unreachable", .unreachable, "", "", .offline),
             ("signed-in", .signedIn(sample), "", "", nil),
-            ("signed-in-friend", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "friend")), "", "", nil),
+            ("signed-in-free", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "free")), "", "", nil),
             ("leaving", .leaving(sample), "", "", nil),
             ("delete-failed", .signedIn(sample), "", "", .upstreamUnavailable),
         ]

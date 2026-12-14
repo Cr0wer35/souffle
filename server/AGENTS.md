@@ -55,7 +55,7 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
   local fake (`http::tests::upstream`) that checks what leaves.
 - What an account may use is computed by `Access::of` from three dates, never stored, and the first rule wins: blocked,
-  free (`free_until`: friends and testers, wide limits, never none), subscribed (to come), trial, over. Anything else is
+  free (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, over. Anything else is
   refused. One `Limits` per kind of access.
 - The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budget counts a token
   no lower than its floor (`usage::budget`). A token not reported yet counts in full.
