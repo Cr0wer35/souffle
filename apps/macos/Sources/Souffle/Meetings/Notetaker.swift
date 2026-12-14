@@ -33,7 +33,7 @@ final class Notetaker {
         let writer = MeetingNotesWriter(openStore: openStore, userNotes: userNotes.text(of:), access: { Credentials.access },
                                         languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
         let answerer = MeetingAnswerer { Credentials.access }
-        meetings = MeetingsModel(openStore: openStore, userNotes: userNotes, writeNotes: { await writer.write(for: $0) },
+        meetings = MeetingsModel(openStore: openStore, userNotes: userNotes, writeNotes: { await writer.write(for: $0, recipe: $1) },
                                  answer: answerer.answer)
         var requestNotes: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: openStore, makeTranscriber: {

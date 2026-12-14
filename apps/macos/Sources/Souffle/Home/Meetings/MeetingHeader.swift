@@ -8,7 +8,6 @@ struct MeetingHeader: View {
     /// Ce que la page montre : c'est ce que « Copier » copie.
     let page: MeetingsModel.Page
     @FocusState private var editsTitle: Bool
-    @Environment(\.rendersStillAnimations) private var rendersStill
 
     private var recording: Bool { meetings.recordingIDs.contains(record.id) }
 
@@ -85,33 +84,9 @@ struct MeetingHeader: View {
         }
     }
 
-    /// ImageRenderer ne dessine pas un `Menu` : l'icône seule sur les images.
-    @ViewBuilder
     private var menu: some View {
-        if rendersStill {
+        DropMenu(name: "Autres actions", width: MeetingMenu.width) { MeetingMenu.groups(for: record, in: meetings) } label: {
             icon(.more, color: Theme.secondaryText)
-        } else {
-            Menu {
-                Button("Renommer") { meetings.titleDraft = record.title }
-                if record.notes != nil, MeetingDetailView.canWriteNotes(record) {
-                    Button("Régénérer le compte rendu") { Task { await meetings.writeNotes(for: record.id) } }
-                        .disabled(meetings.notesInProgress.contains(record.id))
-                }
-                Button("Copier la transcription") { meetings.copy(.transcript, of: record) }
-                    .disabled(record.segments.isEmpty)
-                Divider()
-                // Rien ne s'efface pendant l'enregistrement ni sa fermeture, comme pour l'interrupteur du Notetaker.
-                Button("Supprimer la réunion…", role: .destructive) { meetings.pendingDeletion = record }
-                    .disabled(recording)
-            } label: {
-                icon(.more, color: Theme.secondaryText)
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("Renommer, régénérer, supprimer")
-            .accessibilityLabel("Autres actions")
         }
     }
 

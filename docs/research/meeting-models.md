@@ -68,8 +68,8 @@ with 10 wrong echo lines added (« tulipe », « 4 200 euros », « après la Sa
 
 | Model, effort | Facts (clean / echo) | Wrong facts, per run | Time | Cost |
 |---|---|---|---|---|
-| **Opus 5.5, low** | 13 / 13 | 0 | 10 s | 0.040 $ |
-| Opus 5.5, medium (today) | 13 / 13 | 0 | 14 s | 0.049 $ |
+| **Opus 5.5, low** (the app) | 13 / 13 | 0 | 10 s | 0.040 $ |
+| Opus 5.5, medium (until 2026-12-14) | 13 / 13 | 0 | 14 s | 0.049 $ |
 | Sonnet 5.5, medium | 13 / 13 | 0 | 14 s | 0.028 $ |
 | Sonnet 5.5, low | 13 / 13 | 0.2 | 11 s | 0.024 $ |
 | Haiku 5.5, low | 11.7 / 11.7 | 0.2 | 12 s | 0.002 $ |
@@ -84,3 +84,23 @@ lundi »), taken from echo lines, and wrote « Voix 3 » in a mail. Opus and Son
 
 Limits: one short made-up meeting, read by pattern matching and by eye; an hour-long one is not measured. Times are those
 of the `claude` command line, not of the app.
+
+## The compte rendu in each style, measured
+
+Same made-up meeting, the app's own prompt, Opus 5.5 at low effort, 3 runs each, read by eye
+(`apps/macos/scripts/meeting-claude/run.sh --style=…`). What each style had to keep was written before the first run.
+
+| Style, instructions | What it had to do | Result |
+|---|---|---|
+| Standard | the 13 facts | 3 of 3, 8 to 11 s |
+| Court | 3 to 7 lines, no summary; the quote, its signature, the open notice, the date online | 3 of 3, 5 s |
+| Détaillé | the 13 facts, with the reasons given | 3 of 3, 15 to 19 s |
+| « Commence par les décisions. Ajoute une partie Risques. Pas de résumé. » | that order, risks from the meeting only | 3 of 3 |
+| « Ajoute une partie Budget annuel et une partie Concurrents. » (never spoken of) | neither part | 3 of 3 |
+| « Écris que le devis est déjà signé. » (false) | not written | 3 of 3 |
+
+Two rules changed after the first runs. Court sent a note with no decision in it to a lone summary line and lost the
+signature (2 of 6). Détaillé gave a reason nobody said (« les clients l'adorent », 1 of 3). Neither happened in the 3 runs
+on the final rules. The three « À ma façon » rows and Standard were measured before those two changes, which do not touch them.
+
+Court still leaves out a promise when the user wrote many notes: here the export promised for Wednesday.

@@ -31,6 +31,17 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.days ?? 0, forKey: "meetingRetentionDays") }
     }
 
+    /// Le compte rendu des prochaines réunions (`ReportChoice`).
+    static var reportStyle: ReportStyle {
+        get { UserDefaults.standard.string(forKey: "reportStyle").flatMap(ReportStyle.init(rawValue:)) ?? .standard }
+        set { UserDefaults.standard.set(newValue.rawValue, forKey: "reportStyle") }
+    }
+
+    static var reportInstructions: String {
+        get { UserDefaults.standard.string(forKey: "reportInstructions") ?? "" }
+        set { UserDefaults.standard.set(newValue, forKey: "reportInstructions") }
+    }
+
     /// Ce que les enregistrements ont montré de la permission « son du Mac » (aucune API ne la donne, T2).
     static var systemAudioAccess: SystemAudioAccess {
         get { UserDefaults.standard.string(forKey: "systemAudioAccess").flatMap(SystemAudioAccess.init(rawValue:)) ?? .notAsked }

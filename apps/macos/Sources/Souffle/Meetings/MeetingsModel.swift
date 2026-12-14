@@ -81,6 +81,12 @@ final class MeetingsModel {
     @ObservationIgnored var stopRecording: () -> Void = {}
     /// La petite fenêtre de l'appel, où s'écrivent les notes pendant l'enregistrement.
     @ObservationIgnored var openCallWindow: () -> Void = {}
+    /// Le compte rendu voulu pour les prochaines réunions.
+    let reportChoice: ReportChoice
+    /// Réglages › Réunions, où s'écrivent les consignes.
+    @ObservationIgnored var openReportSettings: () -> Void = {}
+    /// La recette de la dernière demande, pour « Réessayer ».
+    @ObservationIgnored private var requested: [UUID: ReportRecipe] = [:]
     /// Réunion dont la suppression attend une confirmation.
     var pendingDeletion: MeetingRecord?
     /// Dernière écriture refusée par le stockage, montrée sous l'en-tête.
@@ -89,13 +95,14 @@ final class MeetingsModel {
     /// Ouvre le stockage, ou rend celui déjà ouvert ; un échec laisse l'onglet en « illisible », réessayé à chaque
     /// lecture.
     private let openStore: () throws -> any MeetingStore
-    private let notesWriter: (UUID) async -> Void
+    private let notesWriter: (UUID, ReportRecipe) async -> Void
     private let conversations: MeetingConversations
     /// L'appel en cours : ses questions se répondent avec ce qui vient d'être dit, pas avec ce que le disque a reçu.
     @ObservationIgnored var liveCall: () -> LiveCall? = { nil }
 
-    init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, writeNotes: @escaping (UUID) async -> Void,
-         answer: @escaping MeetingConversation.Answer) {
+    init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, reportChoice: ReportChoice = .stored(),
+         writeNotes: @escaping (UUID, ReportRecipe) async -> Void, answer: @escaping MeetingConversation.Answer) {
+        self.reportChoice = reportChoice
         self.openStore = openStore
         conversations = MeetingConversations(openStore: openStore, answer: answer)
         notesWriter = writeNotes
@@ -106,7 +113,8 @@ final class MeetingsModel {
     static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
         let model = MeetingsModel(openStore: { store }, userNotes: UserNoteDrafts { try await store.saveUserNotes($0, for: $1) },
-                                  writeNotes: { _ in }, answer: { _, write in
+                                  reportChoice: ReportChoice(style: .standard, instructions: ReportExample.instructions),
+                                  writeNotes: { _, _ in }, answer: { _, write in
             write(MeetingSamples.mail)
             return .whole
         })
@@ -324,13 +332,29 @@ final class MeetingsModel {
     }
 
     /// Écrit (ou réécrit) le compte rendu ; une seule demande à la fois par réunion. Le résultat, notes ou raison de
-    /// l'échec, est relu du stockage.
-    func writeNotes(for id: UUID) async {
+    /// l'échec, est relu du stockage. Sans `recipe` : celle qu'on vient de demander, le style d'aujourd'hui, ou celui des
+    /// prochaines réunions.
+    func writeNotes(for id: UUID, recipe: ReportRecipe? = nil) async {
         guard notesInProgress.insert(id).inserted else { return }
+        let shown = records.first { $0.id == id }
+        let failed = shown?.notesFailure == nil ? nil : requested[id]
+        let recipe = recipe ?? failed ?? shown?.notes.map { reportChoice.recipe(for: $0.recipe.style) } ?? reportChoice.recipe
+        requested[id] = recipe
         await userNotes.flush()
-        await notesWriter(id)
+        await notesWriter(id, recipe)
         notesInProgress.remove(id)
         await reload()
+    }
+
+    /// Montre la réunion dans un autre style : déjà écrit, il revient tout de suite, avec les cases cochées depuis ; sinon il
+    /// est demandé. « À ma façon » sans consigne mène là où elles s'écrivent.
+    func show(_ style: ReportStyle, of record: MeetingRecord) async {
+        let recipe = reportChoice.recipe(for: style)
+        if style == .custom, recipe.style != .custom { return openReportSettings() }
+        guard recipe != record.notes?.recipe else { return }
+        let written = (try? await openStore().reports(of: record.id))?.first { $0.recipe == recipe }
+        guard let written else { return await writeNotes(for: record.id, recipe: recipe) }
+        await write { try await $0.saveNotes(written.keepingDone(from: record.notes), for: record.id) }
     }
 
     func confirmDeletion() async {

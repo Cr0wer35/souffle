@@ -5,8 +5,8 @@ import SwiftUI
 enum LineIcon: String, CaseIterable {
     case report, text, pen, feather, bubble, voice, microphone, speaker, cursor, mail, code, grid
     case person, people, key, lock, server, map
-    case copy, clipboard, check, close, trash, more, retry, search, wand, sidebar
-    case arrowUp, arrowDown, arrowRight, back, forward, goTo
+    case copy, clipboard, check, close, trash, more, retry, search, wand, sidebar, sliders, pin
+    case arrowUp, arrowDown, arrowRight, back, forward, down, goTo
     case pause, play, stop, record, minus
     case clock, hourglass, sunrise, wind, `repeat`
     case warning, exclamation, offline

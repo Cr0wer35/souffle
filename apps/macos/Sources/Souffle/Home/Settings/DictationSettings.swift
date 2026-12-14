@@ -33,13 +33,8 @@ struct DictationSettings: View {
             }
             RowDivider()
             SettingRow(title: "Langue", detail: "La langue que vous parlez le plus souvent.") {
-                Picker("Langue", selection: $model.languageCode) {
-                    Text("Français").tag("fr")
-                    Text("Anglais").tag("en")
-                    Text("Détection automatique").tag("")
-                }
-                .labelsHidden()
-                .frame(width: 200, alignment: .trailing)
+                SelectMenu(name: "Langue", choices: [("fr", "Français"), ("en", "Anglais"), ("", "Détection automatique")],
+                           selection: model.languageCode) { model.languageCode = $0 }
             }
             RowDivider()
             SettingToggle(title: "Couper le son pendant la dictée",
@@ -67,11 +62,8 @@ struct DictationSettings: View {
                           isOn: $model.formatsWithClaude)
             RowDivider()
             SettingRow(title: "Modèle", detail: "Haiku répond en quelques centaines de millisecondes\u{00A0}; Opus soigne davantage les textes longs.") {
-                Picker("Modèle", selection: $model.formattingModel) {
-                    ForEach(FormattingModel.allCases, id: \.self) { Text($0.label).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 200, alignment: .trailing)
+                SelectMenu(name: "Modèle", choices: FormattingModel.allCases.map { ($0, $0.label) },
+                           selection: model.formattingModel) { model.formattingModel = $0 }
                 .disabled(!model.formatsWithClaude)
             }
         }

@@ -11,6 +11,7 @@ final class HomeWindowController {
         model = HomeModel(history: history, progress: progress, keys: keys, account: account,
                           meetings: meetings, storedMeetings: storedMeetings)
         model.openOnboarding = openOnboarding
+        notetaker(meetings: meetings)
     }
 
     /// Réglages › Correction a changé un réglage de la correction en direct.
@@ -34,6 +35,7 @@ final class HomeWindowController {
     /// Le Notetaker s'allume ou s'éteint : l'onglet Réunions apparaît ou part.
     func notetaker(meetings: MeetingsModel?) {
         model.meetings = meetings
+        meetings?.openReportSettings = { [weak model] in model?.openSettings(.meetings) }
         if meetings == nil, model.tab == .meetings { model.openSettings(.meetings) }
     }
 

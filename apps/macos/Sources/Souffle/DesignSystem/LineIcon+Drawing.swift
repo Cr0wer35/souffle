@@ -44,6 +44,18 @@ extension LineIcon {
                 path.trace([(6, 13), (12, 19), (18, 13)])
             case .back: path.trace([(15, 5.5), (8.5, 12), (15, 18.5)])
             case .forward: path.trace([(9, 5.5), (15.5, 12), (9, 18.5)])
+            case .down: path.trace([(5.5, 9), (12, 15.5), (18.5, 9)])
+            case .sliders:
+                path.trace([(3.5, 8), (12.5, 8)])
+                path.trace([(18, 8), (20.5, 8)])
+                path.circle(15.2, 8, 2.7)
+                path.trace([(3.5, 16), (6, 16)])
+                path.trace([(11.5, 16), (20.5, 16)])
+                path.circle(8.8, 16, 2.7)
+            case .pin:
+                path.trace([(8.5, 3.5), (15.5, 3.5)])
+                path.trace([(9.5, 3.5), (9.5, 10), (6.5, 14), (17.5, 14), (14.5, 10), (14.5, 3.5)])
+                path.trace([(12, 14), (12, 20.5)])
             case .pause:
                 path.trace([(8.5, 6), (8.5, 18)])
                 path.trace([(15.5, 6), (15.5, 18)])

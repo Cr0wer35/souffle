@@ -58,10 +58,10 @@ private struct MiniScreen: View {
             }
             switch size {
             case .small:
-                ScreenEdge.right.shape(radius: 4.5).fill(Theme.ink).frame(width: 22, height: 9)
+                ScreenEdge.right.shape(radius: 4.5).fill(.white).frame(width: 22, height: 9)
                     .overlay(alignment: .leading) { Circle().fill(Self.red).frame(width: 3, height: 3).padding(.leading, 4) }
             case .large:
-                ScreenEdge.right.shape(radius: 6).fill(Theme.ink).frame(width: 32, height: 34)
+                ScreenEdge.right.shape(radius: 6).fill(.white).frame(width: 32, height: 34)
                     .overlay {
                         VStack(spacing: 4) {
                             Capsule().fill(Theme.lime400).frame(width: 7, height: 14)

@@ -21,16 +21,17 @@ struct MeetingsSettings: View {
                     RowDivider()
                     SettingRow(title: "Garder les réunions",
                                detail: "Transcription et notes, sur ce Mac. Aucun enregistrement audio n’est gardé.") {
-                        Picker("Garder les réunions", selection: Binding(get: { model.meetingRetention },
-                                                                         set: { model.setMeetingRetention($0) })) {
-                            ForEach(RetentionPolicy.choices, id: \.days) { Text(Self.label($0)).tag($0) }
-                        }
-                        .labelsHidden()
-                        .frame(width: 200, alignment: .trailing)
+                        SelectMenu(name: "Garder les réunions", choices: RetentionPolicy.choices.map { ($0, Self.label($0)) },
+                                   selection: model.meetingRetention) { model.setMeetingRetention($0) }
                     }
                 }
             }
-            if model.notetakerEnabled { systemAudioCard }
+            if model.notetakerEnabled {
+                systemAudioCard
+                if let choice = model.meetings?.reportChoice {
+                    TitledSection("Compte rendu") { ReportSettings(choice: choice) }.padding(.top, PaneLayout.sectionSpacing - 12)
+                }
+            }
         }
         .confirmationDialog(retentionTitle, isPresented: retentionPrompt, titleVisibility: .visible,
                             presenting: model.storedMeetings.pendingRetention) { pending in

@@ -32,26 +32,40 @@ func ask(system: String, user: String, model: FormattingModel, effort: String) -
 }
 
 let (turns, notes) = try load(CommandLine.arguments[1])
-let typed = CommandLine.arguments.dropFirst(2).map { MeetingQuestion.typed($0) }
+let arguments = CommandLine.arguments.dropFirst(2)
+let style = arguments.first.flatMap { $0.hasPrefix("--style=") ? ReportStyle(rawValue: String($0.dropFirst(8))) : nil }
+let typed = style == nil ? arguments.map { MeetingQuestion.typed($0) } : []
 
-if typed.isEmpty {
-    // Le compte rendu, avec les notes.
-    let request = MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr")
+func report(_ recipe: ReportRecipe) throws {
+    let request = MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr", recipe: recipe)
     // L'app impose le schéma par l'API ; ici il est demandé dans la consigne.
     let reply = ask(system: request.system + "\nAnswer with one JSON object only, no code fence, matching: " + request.schemaJSON,
-                    user: request.user, model: .careful, effort: "medium")
+                    user: request.user, model: .careful, effort: "low")
     let json = reply.text.drop { $0 != "{" }.reversed().drop { $0 != "}" }.reversed()
-    let written = try MeetingNotesParser.parse(String(json), userNotes: notes)
+    let written = try MeetingNotesParser.parse(String(json), userNotes: notes, recipe: recipe)
     func line(_ text: String, _ fromNote: String?, _ atMs: Int?) {
         print("  \(fromNote == nil ? "•" : "✎") \(fromNote.map { text.replacingOccurrences(of: $0, with: "[\($0)]") } ?? text)  \(atMs.map(MeetingClock.label) ?? "")")
     }
-    print("== \(written.title) (\(Int(reply.seconds)) s)\n\(written.summary)\nDécisions")
-    written.decisions.forEach { line($0.text, $0.fromNote, $0.atMs) }
-    print("Qui fait quoi")
-    written.actions.forEach { line($0.text + " — " + [$0.owner, $0.due].compactMap { $0 }.joined(separator: ", "), $0.fromNote, $0.atMs) }
-    print("Resté ouvert")
-    written.openQuestions.forEach { line($0.text, $0.fromNote, $0.atMs) }
+    print("\n== \(recipe.style.rawValue) \(recipe.instructions) · \(written.title) (\(Int(reply.seconds)) s)")
+    for part in written.parts {
+        switch part {
+        case .summary(let text): print("Résumé\n  \(text)")
+        case .decisions(let points): print("Décisions"); points.forEach { line($0.text, $0.fromNote, $0.atMs) }
+        case .actions(let actions):
+            print("Qui fait quoi")
+            actions.forEach { line($0.text + " — " + [$0.owner, $0.due].compactMap { $0 }.joined(separator: ", "), $0.fromNote, $0.atMs) }
+        case .openQuestions(let points): print("Resté ouvert"); points.forEach { line($0.text, $0.fromNote, $0.atMs) }
+        case .section(let section): print(section.title); section.points.forEach { line($0.text, $0.fromNote, $0.atMs) }
+        }
+    }
 }
+
+if let style {
+    let instructions = arguments.dropFirst().joined(separator: " ")
+    try report(ReportRecipe(style, instructions: instructions))
+    exit(0)
+}
+if typed.isEmpty { try report(.standard) }
 
 let questions = typed.isEmpty ? MeetingQuestion.shortcuts(isLive: true) + MeetingQuestion.shortcuts(isLive: false) + [
     .typed("Quel est le préavis de l’hébergeur ?"), .typed("Combien coûte la photographe ?"), .typed("Le devis est gratuit ?"),

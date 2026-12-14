@@ -4,6 +4,7 @@
 # (no API key read).
 #
 #   ./scripts/meeting-claude/run.sh                  the compte rendu, then every question to Haiku and Opus
+#   ./scripts/meeting-claude/run.sh --style=short    the compte rendu in one style; --style=custom takes the instructions after it
 #   ./scripts/meeting-claude/run.sh "Qui signe ?"    one question, to both
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"

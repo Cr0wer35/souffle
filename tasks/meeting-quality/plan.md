@@ -47,8 +47,9 @@ Sensitive: no
 Standard, Court, Détaillé, or « À ma façon » in your own words. Default in Réglages › Réunions with an example beside it;
 per meeting from the « … » menu, redrawn (icons, groups, keyboard, VoiceOver).
 Interfaces: `MeetingNotesPrompt.make` takes a style and instructions; the notes gain free sections.
-- [ ] Every version written is kept: going back costs nothing.
-- [ ] Instructions are the user's, yet never allow inventing: the rules on facts stay above them. Tested on the bench.
+- [x] Every version written is kept: going back costs nothing. Table `meeting_reports`, in the migration of phase 1 (format 6).
+- [x] Instructions are the user's, yet never allow inventing: the rules on facts stay above them. Tested on the bench.
+  Invited to invent twice, 3 runs each: nothing invented (`docs/research/meeting-models.md`).
 Verification: the report bench on each style, the same 13 facts where the style keeps them; renders reviewed.
 
 ### Phase 3: the rest of the app, in the same style

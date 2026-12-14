@@ -6,6 +6,7 @@ import SwiftUI
 struct NotesEditor: View {
     @Binding var text: String
     let placeholder: String
+    var size: CGFloat = 15
     /// Le curseur y est dès l'ouverture.
     var takesFocus = false
     /// Échap ; nil : la touche ne fait rien.
@@ -17,13 +18,13 @@ struct NotesEditor: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.secondaryText)
+                Text(placeholder).font(AppFont.font(size)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.secondaryText)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
             if rendersStill {
-                Text(text).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.ink)
+                Text(text).font(AppFont.font(size)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.ink)
             } else {
-                Field(text: $text, label: placeholder, lineSpacing: Self.lineSpacing, takesFocus: takesFocus, onEscape: onEscape)
+                Field(text: $text, label: placeholder, size: size, lineSpacing: Self.lineSpacing, takesFocus: takesFocus, onEscape: onEscape)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -32,6 +33,7 @@ struct NotesEditor: View {
     private struct Field: NSViewRepresentable {
         @Binding var text: String
         let label: String
+        let size: CGFloat
         let lineSpacing: CGFloat
         let takesFocus: Bool
         let onEscape: (() -> Void)?
@@ -56,11 +58,11 @@ struct NotesEditor: View {
             view.isContinuousSpellCheckingEnabled = false
             view.insertionPointColor = NSColor(Theme.lime600)
             view.textColor = NSColor(Theme.ink)
-            view.font = AppFont.nsFont(15)
+            view.font = AppFont.nsFont(size)
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineSpacing = lineSpacing
             view.defaultParagraphStyle = paragraph
-            view.typingAttributes = [.font: AppFont.nsFont(15), .foregroundColor: NSColor(Theme.ink), .paragraphStyle: paragraph]
+            view.typingAttributes = [.font: AppFont.nsFont(size), .foregroundColor: NSColor(Theme.ink), .paragraphStyle: paragraph]
             view.setAccessibilityLabel(label)
             view.string = text
 
