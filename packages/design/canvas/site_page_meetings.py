@@ -66,7 +66,7 @@ def evening() -> str:
 
 def meetings_page() -> Board:
     opening = top("Soyez là.<br>Il prend les notes.", "Regardez les gens, rebondissez, riez. Pendant ce temps, Souffle écoute et retient tout ce qu’il faudra faire après.", call(), "pale")
-    return product_page("Site-Reunions.dc.html", "Les réunions", [opening, scribbles(), report(), ask(), polite(), evening()], "Levez les yeux.", CSS, height=6349, images={"home-meeting-detail-large", "recording-tab-offer"})
+    return product_page("Site-Reunions.dc.html", "Les réunions", [opening, scribbles(), report(), ask(), polite(), evening()], "Levez les yeux.", CSS, height=6439, images={"home-meeting-detail-large", "recording-tab-offer"})
 
 
 CSS = styled("""

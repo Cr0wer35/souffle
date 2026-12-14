@@ -17,6 +17,16 @@ PHRASES = [
      ("notes", "Notes", "• Acheter du pain<br>• Rappeler Léa<br>• Réserver le train", 1010, 668, 1.5)),
 ]
 
+PHONE_MOUTH = (195, 646)
+PHONE_PHRASES = [
+    ([("-euh", 24, 424, -8, 26), ("bonjour Claire", 112, 440, 3, 31), ("on se voit", 18, 494, -4, 31), ("-mardi", 262, 500, 7, 26), ("jeudi", 22, 572, -6, 36), ("14 heures", 262, 580, 5, 27)],
+     ("mail", "Mail", "Bonjour Claire,<br>On se voit jeudi à 14 h ?", 62, 738, 2)),
+    ([("-du coup", 28, 420, 5, 27), ("j’ai dix minutes", 118, 452, -3, 30), ("de retard", 22, 520, 4, 32), ("-enfin", 286, 520, -8, 26), ("commencez", 8, 600, -5, 27), ("sans moi", 272, 596, 5, 28)],
+     ("slack", "Slack", "J’ai 10 minutes de retard,<br>commencez sans moi", 44, 742, -2)),
+    ([("-alors", 24, 424, 7, 26), ("acheter du pain", 116, 440, -3, 30), ("rappeler Léa", 14, 506, 4, 30), ("-et puis", 276, 504, -8, 25), ("réserver", 12, 588, -6, 31), ("le train", 278, 586, 5, 30)],
+     ("notes", "Notes", "• Acheter du pain<br>• Rappeler Léa<br>• Réserver le train", 84, 728, 1.5)),
+]
+
 
 def breathing_mascot(height: int) -> str:
     """It leans to the words, swells, then blows. One turn lasts one beat."""
@@ -34,25 +44,36 @@ def resting_mascot(height: int) -> str:
             f'<ellipse cx="-16" cy="26" rx="6" ry="13" fill="#fff" opacity=".45"/><g fill="none" stroke="#141414" stroke-width="4" stroke-linecap="round"><path d="M-19 50q7 6 14 0M5 50q7 6 14 0"/><path d="M-6 68q6 5 12 0"/></g></g></svg>')
 
 
-def hero() -> str:
+def loose_words(phrases: list, mouth: tuple[int, int], size_of_icon: int) -> str:
+    """The words fly to the mouth; the message comes out of it."""
     words, cards = "", ""
-    for beat, (said, (app, label, text, x, y, tilt)) in enumerate(PHRASES):
+    for beat, (said, (app, label, text, x, y, tilt)) in enumerate(phrases):
         for i, (word, left, top, turn, size) in enumerate(said):
             lost = word.startswith("-")
-            words += (f'<span class="play {"lost" if lost else "word"} b{beat}" style="left:{left}px;top:{top}px;font-size:{size}px;--r:{turn}deg;--x:{MOUTH[0] - left - size * len(word) * .25:.0f}px;'
-                      f'--y:{MOUTH[1] - top - size * .6:.0f}px;animation-delay:{beat * BEAT + i * .05 - TURN:.2f}s">{word.lstrip("-")}</span>')
-        cards += (f'<div class="play card" style="left:{x}px;top:{y}px;--r:{tilt}deg;--x:{MOUTH[0] - x - 120}px;--y:{MOUTH[1] - y - 60}px;animation-delay:{beat * BEAT - TURN}s">{icon(app, 60)}'
+            words += (f'<span class="play {"lost" if lost else "word"} b{beat}" style="left:{left}px;top:{top}px;font-size:{size}px;--r:{turn}deg;--x:{mouth[0] - left - size * len(word) * .25:.0f}px;'
+                      f'--y:{mouth[1] - top - size * .6:.0f}px;animation-delay:{beat * BEAT + i * .05 - TURN:.2f}s">{word.lstrip("-")}</span>')
+        cards += (f'<div class="play card" style="left:{x}px;top:{y}px;--r:{tilt}deg;--x:{mouth[0] - x - 2 * size_of_icon}px;--y:{mouth[1] - y - size_of_icon}px;animation-delay:{beat * BEAT - TURN}s">{icon(app, size_of_icon)}'
                   f'<div><b>{label}</b><p>{text}</p></div></div>')
-    stream = "".join(f'<path d="{d}" stroke="{colour}" stroke-width="{width}"/>' for d, colour, width in (
-        ("M-60 420C260 360 420 620 706 596C1000 570 1120 430 1500 410", "#F1FDDC", 96), ("M-60 800C240 820 460 640 706 596C980 552 1180 760 1500 770", "#F1FDDC", 78),
-        ("M-60 600C200 560 420 606 706 596C1000 586 1180 600 1500 560", LIME_200, 40)))
+    return words + cards
+
+
+def stream(paths: tuple, wind: str, width: int, height: int) -> str:
+    ribbons = "".join(f'<path d="{d}" stroke="{colour}" stroke-width="{thick}"/>' for d, colour, thick in paths)
+    return f'<svg viewBox="0 0 {width} {height}" width="{width}" height="{height}" fill="none" stroke-linecap="round" class="layer">{ribbons}<g stroke="{LIME}" stroke-width="9">{wind}</g></svg>'
+
+
+def hero() -> str:
     wind = "".join(f'<path class="play wind" d="M{x} {y}C{x + 90} {y - bend} {x + 190} {y + bend} {x + 300} {y - bend * 2}" style="animation-delay:{d}s"/>'
                    for x, y, bend, d in ((800, 560, 22, 0), (810, 596, -14, .08), (800, 636, -30, .14)))
+    ribbons = (("M-60 420C260 360 420 620 706 596C1000 570 1120 430 1500 410", "#F1FDDC", 96), ("M-60 800C240 820 460 640 706 596C980 552 1180 760 1500 770", "#F1FDDC", 78),
+               ("M-60 600C200 560 420 606 706 596C1000 586 1180 600 1500 560", LIME_200, 40))
+    phone_ribbons = (("M-40 430C60 420 110 560 195 640C270 710 330 700 430 690", "#F1FDDC", 64), ("M430 420C330 440 250 540 195 640C150 730 60 800 -40 800", "#F1FDDC", 52))
     return f"""<header class="hero">{menu()}
-<svg viewBox="0 0 1440 900" width="1440" height="900" fill="none" stroke-linecap="round" class="layer">{stream}<g stroke="{LIME}" stroke-width="9">{wind}</g></svg>
-{words}<div class="hero-mascot">{breathing_mascot(430)}</div>{cards}
+<div class="wide">{stream(ribbons, wind, 1440, 900)}{loose_words(PHRASES, MOUTH, 60)}</div>
+<div class="phone">{stream(phone_ribbons, "", 390, 880)}{loose_words(PHONE_PHRASES, PHONE_MOUTH, 40)}</div>
+<div class="hero-mascot">{breathing_mascot(430)}</div>
 <h1>Parlez en vrac.<br>Souffle met au propre.</h1>
-<div class="hero-get">{downloads()}<span>15 jours complets, sans carte bancaire.</span></div></header>"""
+<div class="hero-get">{downloads()}<span>Gratuit pour commencer, sans carte bancaire.</span></div></header>"""
 
 
 HERO_CSS = styled("""

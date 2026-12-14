@@ -37,10 +37,16 @@ def glyph(path: str, size: int) -> str:
     return f'<svg viewBox="0 0 24 24" width="{size}" height="{size}" fill="currentColor" aria-hidden="true"><path d="{path}"/></svg>'
 
 
+SEND = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"/></svg>'
+
+
 def downloads() -> str:
-    """The page knows the visitor's machine and puts its button first. Windows does not exist yet, and says so."""
+    """The page knows the visitor's machine and puts its button first. Windows does not exist yet, and says so.
+
+    On a phone nothing can be installed: the button opens the phone's own share sheet, and no address is asked."""
     return (f'<span class="downloads"><a href="#" class="get">{glyph(APPLE, 24)}Télécharger pour Mac</a>'
-            f'<a href="#" class="get later">{glyph(WINDOWS, 20)}Windows, bientôt</a></span>')
+            f'<a href="#" class="get later">{glyph(WINDOWS, 20)}Windows, bientôt</a>'
+            f'<a href="#" class="get send">{SEND}Envoyer le lien sur mon Mac</a></span>')
 
 
 PRODUCTS = [("Dictée", "Parlez, le texte s’écrit là où est le curseur.", "M5 5v14M9 12h2M14 8v8M19 10v4", "Site-Dictee.dc.html"),
@@ -65,14 +71,16 @@ def styled(css: str) -> str:
 
 def menu(ground: str = "transparent", mark: str = LIME) -> str:
     rows = "".join(f'<a class="product" href="{file}">{tile(drawing)}<span><b style="font-size:17px">{name}</b><br><span style="color:{SECONDARY}">{text}</span></span></a>' for name, text, drawing, file in PRODUCTS)
-    return (f'<nav style="position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550;background:{ground}">'
-            f'<a href="Site-Accueil.dc.html" style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</a>'
-            f'<div class="products"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
-            f'<a href="Site-Tarifs.dc.html">Tarifs</a>'
-            f'<a href="#" class="get" style="padding:12px 20px;font-size:16px;gap:9px">{glyph(APPLE, 18)}Télécharger</a></nav>')
+    return (f'<nav class="nav" style="background:{ground}"><a href="Site-Accueil.dc.html" style="display:flex;align-items:center;gap:10px;{DISPLAY};font-weight:700;font-size:26px;letter-spacing:-.02em;margin-right:auto">{mascot(34, feet=False, skin=mark)}souffle</a>'
+            f'<div class="products wide"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
+            f'<a href="Site-Tarifs.dc.html" class="wide">Tarifs</a><a href="Site-Blog.dc.html" class="wide">Blog</a>'
+            f'<a href="#" class="get wide" style="padding:12px 20px;font-size:16px;gap:9px">{glyph(APPLE, 18)}Télécharger</a>'
+            f'<details class="sheet phone"><summary>Menu</summary><div>{rows}<a class="tariffs" href="Site-Tarifs.dc.html">Tarifs</a><a class="tariffs" href="Site-Blog.dc.html">Blog</a></div></details></nav>')
 
 
 SHARED_CSS = f"""
+.phone,.get.send{{display:none}}
+.nav{{position:absolute;z-index:9;left:0;right:0;top:0;height:84px;padding:0 48px;display:flex;align-items:center;gap:36px;font-size:16px;font-weight:550}}
 a{{text-decoration:none}}
 a:focus-visible{{outline:3px solid {GREEN};outline-offset:3px}}
 ::selection{{background:{LIME_200}}}

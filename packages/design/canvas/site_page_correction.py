@@ -56,7 +56,7 @@ def where() -> str:
 
 def correction_page() -> Board:
     opening = top("Une faute ?<br>Quelle faute ?", "Il relit pendant que vous tapez. Une touche, et elle n’a jamais existé. Personne ne l’aura vue, sauf vous.", typed(), "night")
-    return product_page("Site-Correction.dc.html", "La correction en direct", [opening, traps(), yourself(), last_word(), where()], "Envoyez, respirez.", CSS, height=5388)
+    return product_page("Site-Correction.dc.html", "La correction en direct", [opening, traps(), yourself(), last_word(), where()], "Envoyez, respirez.", CSS, height=5479)
 
 
 CSS = styled(f"""

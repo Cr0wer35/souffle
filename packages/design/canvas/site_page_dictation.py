@@ -62,7 +62,7 @@ def comfort() -> str:
 def dictation_page() -> Board:
     opening = top("Vous l’avez dit.<br>C’est écrit.", "Pas besoin de bien écrire, ni de taper vite. Vous parlez comme d’habitude, le texte arrive propre, là où vous en avez besoin.", desk(), "centred")
     sections = [opening, sorted_out(), tones(), names(), orders(), shortcuts(), comfort()]
-    return product_page("Site-Dictee.dc.html", "La dictée", sections, "Allez-y, parlez.", CSS, height=7176)
+    return product_page("Site-Dictee.dc.html", "La dictée", sections, "Allez-y, parlez.", CSS, height=7267)
 
 
 CSS = styled("""

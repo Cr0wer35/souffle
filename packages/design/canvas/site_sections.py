@@ -16,6 +16,7 @@ def apps() -> str:
 
 MESSAGE = ["Bonjour à tous, merci pour la réunion de ce matin.", "On garde la date du 12, Karim prépare la liste", "des invités et je m’occupe de la salle. Si quelqu’un",
            "a une idée pour le traiteur, répondez ici avant", "mercredi. Bonne journée et à demain !"]
+PHONE_MESSAGE = ["Bonjour à tous, merci pour", "la réunion de ce matin. On garde", "la date du 12, Karim prépare", "la liste des invités et je", "m’occupe de la salle. Si", "quelqu’un a une idée pour", "le traiteur, répondez ici avant", "mercredi. Bonne journée", "et à demain !"]
 # 45 mots : 40 par minute au clavier ; 14 s à voix haute, mesurées sur quatre voix françaises (13,6 à 16,3 s).
 TYPED, SPOKEN, LOOP = 68, 14, 14
 

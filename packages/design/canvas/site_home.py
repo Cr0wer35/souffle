@@ -3,16 +3,18 @@ from boards import Board
 from site_closing import CLOSING_CSS, farewell, prices, questions
 from site_demo import DEMO_CSS
 from site_hero import HERO_CSS, hero
+from site_page_blog import article_page, blog_page
 from site_page_correction import correction_page
 from site_page_dictation import dictation_page
 from site_page_meetings import meetings_page
 from site_page_prices import prices_page
+from site_page_why import why_page
 from site_people import PEOPLE_CSS, audience, habit, trust
 from site_pieces import page
 from site_products import PRODUCTS_CSS, correction, dictation, meetings, promise
 from site_sections import SECTIONS_CSS, apps, french, race
 
-HEIGHT = 13363
+HEIGHT = 13453
 
 
 def home() -> Board:
@@ -22,4 +24,4 @@ def home() -> Board:
 
 
 def boards() -> list[list[Board]]:
-    return [[home(), dictation_page(), correction_page(), meetings_page(), prices_page()]]
+    return [[home(), dictation_page(), correction_page(), meetings_page(), prices_page(), blog_page(), article_page(), why_page()]]

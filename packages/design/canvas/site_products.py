@@ -54,7 +54,7 @@ def meetings() -> str:
     talk = [("Claire", "Et si on décalait d’une semaine ?", 0), ("Vous", "D’accord pour le 22.", 1), ("Karim", "J’écris aux testeurs demain.", 0)]
     bubbles = "".join(f'<div class="play talk {"me" if me else ""}" style="--t:{i}"><b>{who}</b>{text}</div>' for i, (who, text, me) in enumerate(talk))
     return f"""<section class="panel meetings">{opening(2, "Écoutez vraiment.<br>Les notes s’écrivent.", "Regardez les gens, pas votre clavier. Quand vous raccrochez, tout est là : ce qui a été décidé, qui fait quoi, et pour quand.", "Voir les réunions")}
-<div class="stage"><img class="screen" src="img/home-meeting-detail-large.png" width="1180" alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."><div class="call">{bubbles}</div>
+<div class="stage"><div class="frame"><img class="screen" src="img/home-meeting-detail-large.png" width="1180" alt="Le compte rendu d’une réunion dans Souffle : les décisions, les tâches de chacun, les questions restées ouvertes."></div><div class="call">{bubbles}</div>
 <div class="ask"><p class="play q">Qui prépare l’annonce ?</p><p class="play a">Claire, pour jeudi. C’est dit à la cinquième minute.</p></div></div>
 {points([("Plus de « on avait dit quoi ? »", "Posez la question. Il a suivi, il vous répond."),
          ("Trois mots suffisent", "Griffonnez l’essentiel. Le compte rendu complète le reste."),
