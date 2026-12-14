@@ -15,6 +15,7 @@ from pathlib import Path
 import foundations
 from app_boards import App
 from boards import Board, Pictures
+from fonts import Fonts
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGE = "souffle"
@@ -118,11 +119,11 @@ def main(render: Path, current: Path, out: Path) -> None:
 
     project = out / "project"
     shutil.rmtree(project, ignore_errors=True)
-    (project / "fonts").mkdir(parents=True)
-    for font in ("InterVariable.ttf", "BricolageGrotesque.ttf"):
-        shutil.copy(ROOT / "apps/macos/Resources/Fonts" / font, project / "fonts")
-    for board in (b for _, rows in plan for row in rows for b in row if b.markup):
-        (project / board.file).write_text(with_pictures(board, pictures))
+    project.mkdir(parents=True)
+    made = [b for _, rows in plan for row in rows for b in row if b.markup]
+    fonts = Fonts(made)
+    for board in made:
+        (project / board.file).write_text(fonts.inside(board, with_pictures(board, pictures)))
     (project / "canvas.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
     links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"]+)"', b.markup)}
     missing = links - set(merged["boards"])

@@ -46,8 +46,7 @@ def document(width: int, height: int, body: str, css: str = "", background: str 
 <x-dc>
 <helmet>
 <style>
-@font-face{{font-family:"Inter";src:url("fonts/InterVariable.ttf");font-weight:100 900}}
-@font-face{{font-family:"Bricolage Grotesque";src:url("fonts/BricolageGrotesque.ttf");font-weight:200 800}}
+/*fonts*/
 body{{margin:0}}
 a{{color:inherit}}
 img{{display:block}}
