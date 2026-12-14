@@ -46,6 +46,8 @@ final class MeetingsModel {
     var page = Page.report
     /// Les notes de l'utilisateur, modifiées sur la page.
     let userNotes: UserNoteDrafts
+    /// Les questions posées sur la réunion ouverte ; elles partent avec la page.
+    private(set) var conversation: MeetingConversation?
     /// Partie qu'on vient de copier : sa coche se montre un instant.
     private(set) var justCopied: Page?
     var transcriptQuery = ""
@@ -81,9 +83,12 @@ final class MeetingsModel {
     /// lecture.
     private let openStore: () throws -> any MeetingStore
     private let notesWriter: (UUID) async -> Void
+    private let answer: MeetingConversation.Answer
 
-    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> Void) {
+    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> Void,
+         answer: @escaping MeetingConversation.Answer) {
         self.openStore = openStore
+        self.answer = answer
         notesWriter = writeNotes
         userNotes = UserNoteDrafts { try await openStore().saveUserNotes($0, for: $1) }
     }
@@ -91,7 +96,7 @@ final class MeetingsModel {
     /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours comprises.
     static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
-        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in })
+        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in }, answer: { _ in .success(MeetingSamples.mail) })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         model.notesInProgress = writing
         return model
@@ -184,6 +189,11 @@ final class MeetingsModel {
     func open(_ id: UUID) {
         resetPage()
         openedID = id
+        conversation = MeetingConversation(shortcuts: MeetingQuestion.afterCall, meeting: { [weak self] in
+            let record = self?.records.first { $0.id == id }
+            return .init(turns: record?.turns ?? [], names: record?.speakerNames ?? [:],
+                         userNotes: record.flatMap { self?.userNotes.text(of: $0) } ?? "", isLive: false)
+        }, answer: answer)
     }
 
     func backToList() {
@@ -195,6 +205,8 @@ final class MeetingsModel {
     private func resetPage() {
         page = .report
         justCopied = nil
+        conversation?.close()
+        conversation = nil
         Task { await userNotes.flush() }
         transcriptQuery = ""
         highlightedMs = nil
@@ -207,6 +219,7 @@ final class MeetingsModel {
         transcriptQuery = ""
         highlightedMs = milliseconds
         page = .transcript
+        conversation?.isShown = false
     }
 
     /// La partie en texte, prête pour un mail ou Notion ; nil : elle est vide.

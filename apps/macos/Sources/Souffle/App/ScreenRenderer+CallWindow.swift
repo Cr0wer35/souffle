@@ -8,10 +8,12 @@ extension ScreenRenderer {
         let tab = RecordingTabModel()
         (tab.phase, tab.recordedSeconds) = (.recording, 724)
         let call = MeetingSamples.call()
-        let window = CallWindow(tab: tab)
+        let window = CallWindow(tab: tab) { _ in .success(MeetingSamples.missed) }
         try draw(window.prepare(call), name: "call-window-notes", to: directory)
         window.model.tab = .live
         try draw(window.prepare(call), name: "call-window-live", to: directory)
+        window.model.conversation?.ask(.missed)
+        try draw(window.prepare(call), name: "call-window-question", to: directory)
         tab.phase = .paused
         window.model.tab = .notes
         try draw(window.prepare(LiveCall(id: UUID()) { [] }), name: "call-window-paused-empty", to: directory)

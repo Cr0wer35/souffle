@@ -17,6 +17,7 @@ struct MeetingDetailView: View {
     let shown: Bool
 
     private var recording: Bool { meetings.recordingIDs.contains(record.id) }
+    private var showsAnswers: Bool { meetings.conversation?.isShown ?? false }
 
     var body: some View {
         GeometryReader { proxy in
@@ -29,8 +30,22 @@ struct MeetingDetailView: View {
                 }
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 18) {
-                        TextSwitcher(choices: choices(wide: wide), selection: page) { meetings.page = $0 }
-                        content(page)
+                        TextSwitcher(choices: choices(wide: wide), selection: showsAnswers ? nil : page) {
+                            meetings.page = $0
+                            meetings.conversation?.isShown = false
+                        }
+                        Group {
+                            if let conversation = meetings.conversation, conversation.isShown {
+                                ConversationView(conversation: conversation)
+                            } else {
+                                content(page)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        // Pendant l'appel, les questions se posent dans la petite fenêtre ; sans compte rendu, l'écrire passe d'abord.
+                        if let conversation = meetings.conversation, !recording, record.notes != nil, Self.canWriteNotes(record) {
+                            QuestionBar(conversation: conversation, placeholder: "Demandez quelque chose sur cette réunion…")
+                        }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     if wide { transcriptColumn.frame(width: proxy.size.width * 0.44) }

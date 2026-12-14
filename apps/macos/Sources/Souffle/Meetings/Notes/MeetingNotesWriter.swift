@@ -61,21 +61,12 @@ final class MeetingNotesWriter {
                                                    outputSchemaJSON: request.schemaJSON, log: Log.meetings) else {
                 return .failed(reason: "Claude n’a pas écrit ces notes")
             }
-            guard let notes = try? MeetingNotesParser.parse(text, userNotes: record.userNotes) else { return .failed(reason: "Réponse de Claude illisible") }
+            guard let notes = try? MeetingNotesParser.parse(text, userNotes: record.userNotes) else {
+                return .failed(reason: "Réponse de Claude illisible")
+            }
             return .written(notes)
         } catch {
-            return .failed(reason: Self.reason(for: error))
-        }
-    }
-
-    /// Libellé court gardé avec la réunion (`notes_failure`) : jamais le message de l'API.
-    private static func reason(for error: AnthropicError) -> String {
-        switch error {
-        case .keyRejected, .noCredit, .overloaded, .souffle:
-            FormattingError.anthropic(error).errorDescription ?? "Claude n’a pas pu répondre"
-        case .offline: "Connexion impossible"
-        case .timeout: "Claude n’a pas répondu à temps"
-        case .server, .invalidRequest: "Claude n’a pas pu répondre"
+            return .failed(reason: error.meetingReason)
         }
     }
 }

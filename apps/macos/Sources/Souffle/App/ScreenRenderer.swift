@@ -228,6 +228,9 @@ enum ScreenRenderer {
         try render(meetings, "home-meeting-detail-large", size: largeSize)
         meetings.page = .userNotes
         try render(meetings, "home-meeting-detail-notes")
+        meetings.conversation?.ask(.followUpMail)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        try render(meetings, "home-meeting-detail-question")
         // Un clic sur l'heure d'une ligne : le passage est mis en valeur.
         meetings.show(passageAt: 61_000)
         try render(meetings, "home-meeting-detail-transcript")

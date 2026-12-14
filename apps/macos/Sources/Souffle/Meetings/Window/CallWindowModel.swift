@@ -13,6 +13,8 @@ final class CallWindowModel {
 
     var tab = Tab.notes
     var call: LiveCall?
+    /// Les questions posées sur cet appel ; elles restent quand la fenêtre se replie, et partent avec l'appel.
+    var conversation: MeetingConversation?
     /// « En direct » suit la fin du texte, sauf si l'on est remonté lire.
     var followsEnd = true
     /// Première prise de parole montrée : elle ne bouge plus quand on est remonté lire.

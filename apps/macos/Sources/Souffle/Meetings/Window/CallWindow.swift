@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 import SwiftUI
 
 /// La petite fenêtre d'un appel, par-dessus Meet ou Zoom : elle prend le clavier pour les notes sans faire passer
@@ -7,14 +8,16 @@ import SwiftUI
 final class CallWindow {
     let model = CallWindowModel()
     private let tab: RecordingTabModel
+    private let answer: MeetingConversation.Answer
     private lazy var panel = makePanel()
     /// Où l'utilisateur l'a laissée, le temps que Souffle tourne.
     private var leftAt: NSPoint?
 
     private static let gap: CGFloat = 16
 
-    init(tab: RecordingTabModel) {
+    init(tab: RecordingTabModel, answer: @escaping MeetingConversation.Answer) {
         self.tab = tab
+        self.answer = answer
         model.onFold = { [weak self] in self?.hide() }
     }
 
@@ -29,6 +32,12 @@ final class CallWindow {
     /// La fenêtre de cette réunion, pas encore montrée.
     @discardableResult
     func prepare(_ call: LiveCall) -> NSPanel {
+        if model.call !== call {
+            model.conversation?.close()
+            model.conversation = MeetingConversation(shortcuts: MeetingQuestion.duringCall, meeting: {
+                .init(turns: call.turns, names: [:], userNotes: call.notes, isLive: true)
+            }, answer: answer)
+        }
         model.call = call
         let hosting = FirstClickHostingView(rootView: CallWindowView(model: model, tab: tab, call: call))
         hosting.sizingOptions = []
@@ -50,6 +59,8 @@ final class CallWindow {
         guard let call = model.call, call.id != capturedID else { return }
         hide()
         model.call = nil
+        model.conversation?.close()
+        model.conversation = nil
         model.tab = .notes
     }
 

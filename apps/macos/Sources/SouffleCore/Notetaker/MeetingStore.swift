@@ -163,10 +163,12 @@ public enum MeetingSearch {
         return texts
     }
 
-    /// Minuscules, sans accents, une seule apostrophe, espaces autour retirées.
+    /// Minuscules, sans accents, une seule apostrophe et une seule sorte d'espace, espaces autour retirées.
     public static func normalized(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "fr_FR"))
             .replacingOccurrences(of: "’", with: "'")
+            .replacingOccurrences(of: "\u{00A0}", with: " ")
+            .replacingOccurrences(of: "\u{202F}", with: " ")
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

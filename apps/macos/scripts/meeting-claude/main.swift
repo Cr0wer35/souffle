@@ -1,0 +1,66 @@
+import Foundation
+import SouffleCore
+
+func load(_ path: String) throws -> (turns: [SpeakerTurn], notes: String) {
+    let parts = try String(contentsOfFile: path, encoding: .utf8).components(separatedBy: "\n---\n")
+    let turns = parts[0].split(separator: "\n").filter { !$0.hasPrefix("#") }.map { line in
+        let fields = line.split(separator: " ", maxSplits: 3)
+        let (start, text) = (Int(fields[2])! * 1000, String(fields[3]))
+        return SpeakerTurn(source: fields[0] == "mic" ? .microphone : .system, speakerIndex: Int(fields[1]),
+                           startMs: start, endMs: start + text.split(separator: " ").count * 330, text: text)
+    }
+    return (turns, parts[1])
+}
+
+func ask(system: String, user: String, model: FormattingModel, effort: String) -> (text: String, seconds: Double) {
+    let process = Process()
+    process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+    process.arguments = ["claude", "-p", "--safe-mode", "--setting-sources", "", "--permission-mode", "default",
+                         "--model", model.rawValue, "--effort", effort, "--tools", "", "--strict-mcp-config",
+                         "--no-session-persistence", "--disable-slash-commands", "--system-prompt", system, user]
+    let own = ProcessInfo.processInfo.environment
+    process.environment = ["HOME": own["HOME"]!, "PATH": own["PATH"]!, "USER": own["USER"] ?? ""]
+    if model.allowsDisablingThinking { process.environment?["MAX_THINKING_TOKENS"] = "0" }
+    process.standardInput = FileHandle.nullDevice
+    let output = Pipe()
+    process.standardOutput = output
+    let started = Date()
+    try! process.run()
+    let data = output.fileHandleForReading.readDataToEndOfFile()
+    process.waitUntilExit()
+    return (String(decoding: data, as: UTF8.self), Date().timeIntervalSince(started))
+}
+
+let (turns, notes) = try load(CommandLine.arguments[1])
+let typed = CommandLine.arguments.dropFirst(2).map { MeetingQuestion.typed($0) }
+
+if typed.isEmpty {
+    // Le compte rendu, avec les notes.
+    let request = MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr")
+    // L'app impose le schéma par l'API ; ici il est demandé dans la consigne.
+    let reply = ask(system: request.system + "\nAnswer with one JSON object only, no code fence, matching: " + request.schemaJSON,
+                    user: request.user, model: .careful, effort: "medium")
+    let json = reply.text.drop { $0 != "{" }.reversed().drop { $0 != "}" }.reversed()
+    let written = try MeetingNotesParser.parse(String(json), userNotes: notes)
+    func line(_ text: String, _ fromNote: String?, _ atMs: Int?) {
+        print("  \(fromNote == nil ? "•" : "✎") \(fromNote.map { text.replacingOccurrences(of: $0, with: "[\($0)]") } ?? text)  \(atMs.map(MeetingClock.label) ?? "")")
+    }
+    print("== \(written.title) (\(Int(reply.seconds)) s)\n\(written.summary)\nDécisions")
+    written.decisions.forEach { line($0.text, $0.fromNote, $0.atMs) }
+    print("Qui fait quoi")
+    written.actions.forEach { line($0.text + " — " + [$0.owner, $0.due].compactMap { $0 }.joined(separator: ", "), $0.fromNote, $0.atMs) }
+    print("Resté ouvert")
+    written.openQuestions.forEach { line($0.text, $0.fromNote, $0.atMs) }
+}
+
+let questions = typed.isEmpty ? MeetingQuestion.duringCall + MeetingQuestion.afterCall + [
+    .typed("Quel est le préavis de l’hébergeur ?"), .typed("Combien coûte la photographe ?"), .typed("Le devis est gratuit ?"),
+    .typed("C’est quand la formation et avec qui ?"),
+] : Array(typed)
+for question in questions {
+    let request = question.request(turns: turns, names: [:], userNotes: notes, earlier: [], isLive: question == .missed)
+    for model in FormattingModel.allCases {
+        let reply = ask(system: request.system, user: request.user, model: model, effort: "low")
+        print("\n== \(question.title) · \(model.label) (\(String(format: "%.1f", reply.seconds)) s)\n\(MeetingAnswer(reply.text).text)")
+    }
+}

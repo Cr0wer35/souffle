@@ -31,14 +31,16 @@ final class Notetaker {
 
         let writer = MeetingNotesWriter(openStore: openStore, access: { Credentials.access },
                                         languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
-        meetings = MeetingsModel(openStore: openStore, writeNotes: { await writer.write(for: $0) })
+        let answerer = MeetingAnswerer { Credentials.access }
+        meetings = MeetingsModel(openStore: openStore, writeNotes: { await writer.write(for: $0) },
+                                 answer: answerer.answer)
         var requestNotes: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: openStore, makeTranscriber: {
             ScribeLiveSession(connector: ScribeConnector(access: Credentials.access),
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
         }, requestNotes: { requestNotes($0) }, closed: recordingClosed)
-        callWindow = CallWindow(tab: panel.model)
+        callWindow = CallWindow(tab: panel.model, answer: answerer.answer)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
         menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
         requestNotes = { [weak self] id in

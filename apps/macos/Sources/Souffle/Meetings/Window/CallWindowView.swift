@@ -13,15 +13,31 @@ struct CallWindowView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             header
-            TextSwitcher(choices: [(.notes, "Mes notes"), (.live, "En direct")], selection: model.tab) { model.tab = $0 }
+            TextSwitcher(choices: [(.notes, "Mes notes"), (.live, "En direct")], selection: showsAnswers ? nil : model.tab) {
+                model.tab = $0
+                model.conversation?.isShown = false
+            }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            if let conversation = model.conversation {
+                QuestionBar(conversation: conversation, placeholder: "Demandez à Souffle…")
+            }
         }
         .padding(EdgeInsets(top: 12, leading: 14, bottom: 14, trailing: 14))
         .frame(width: Self.size.width, height: Self.size.height)
         .background(RoundedRectangle(cornerRadius: 20).fill(Color.white))
     }
 
+    private var showsAnswers: Bool { model.conversation?.isShown ?? false }
+
     @ViewBuilder private var content: some View {
+        if let conversation = model.conversation, conversation.isShown {
+            ConversationView(conversation: conversation)
+        } else {
+            tabContent
+        }
+    }
+
+    @ViewBuilder private var tabContent: some View {
         switch model.tab {
         case .notes:
             NotesEditor(text: Binding { call.notes } set: { call.notes = $0 },

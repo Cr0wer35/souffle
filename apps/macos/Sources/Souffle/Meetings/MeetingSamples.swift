@@ -80,6 +80,28 @@ enum MeetingSamples {
             userNotes: "lancement 22 janv\nclaire -> annonce jeudi\nprévenir clients actuels\u{00A0}?")
     }
 
+    static let missed = MeetingAnswer("""
+        Les trois dernières minutes\u{00A0}:
+        - Le devis à 4\u{00A0}800\u{00A0}€ est accepté.
+        - Le site doit être en ligne avant fin janvier.
+        - Personne n’a encore pris la relance de l’hébergeur.
+        """)
+
+    static let mail = MeetingAnswer("""
+        Objet\u{00A0}: Lancement de la version 2, ce qui est décidé
+
+        Bonjour à tous,
+
+        Merci pour ce point. Le lancement passe au 22 janvier, pour une semaine de tests en plus. La bêta privée reste au 8.
+
+        - Claire finit la page des réglages vendredi et prépare l’annonce pour jeudi.
+        - Les bêta-testeurs sont prévenus demain.
+
+        Il reste à décider si nous prévenons les clients actuels avant la bêta.
+
+        Bonne journée,
+        """)
+
     /// Un appel en cours, avec des notes et une phrase qu'on est en train de dire.
     @MainActor
     static func call() -> LiveCall {

@@ -12,6 +12,14 @@ public enum Typography {
         return String(characters)
     }
 
+    /// L'apostrophe, et l'espace insécable devant « : ; ? ! » et dans les guillemets quand Claude en a mis une simple.
+    /// Seulement si elle y est : une heure (« 12:04 ») ou une adresse ne changent pas.
+    public static func french(_ text: String) -> String {
+        var text = apostrophes(text)
+        for mark in [":", ";", "?", "!", "»"] { text = text.replacingOccurrences(of: " \(mark)", with: "\u{00A0}\(mark)") }
+        return text.replacingOccurrences(of: "«\u{20}", with: "«\u{00A0}")
+    }
+
     public static func fit(_ text: String, after textBefore: String) -> String {
         guard let previous = textBefore.last, !text.isEmpty else { return text }
         var result = text

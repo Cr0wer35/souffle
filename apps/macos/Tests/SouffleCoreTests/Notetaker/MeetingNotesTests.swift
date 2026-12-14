@@ -51,7 +51,7 @@ struct MeetingNotesTests {
         #expect(notes.decisions == [NotePoint(text: "Lancer le 22", atMs: 95_000), NotePoint(text: "Bêta le 8")])
         #expect(notes.actions == [ActionItem(text: "Écrire aux testeurs", owner: "Karim", due: "demain", atMs: 3_900_000)])
         // Une heure qui ne se lit pas est laissée de côté, pas la ligne.
-        #expect(notes.openQuestions == [NotePoint(text: "Quel prix ?"), NotePoint(text: "Qui relit ?")])
+        #expect(notes.openQuestions == [NotePoint(text: "Quel prix\u{00A0}?"), NotePoint(text: "Qui relit\u{00A0}?")])
     }
 
     private let answerWithNotes = #"""
@@ -114,6 +114,9 @@ struct MeetingNotesTests {
         // Un compte rendu d'avant les apostrophes françaises.
         let old = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "Ecrire l'annonce", done: true)])
         #expect(fresh.keepingDone(from: old).actions.map(\.done) == [true, false, false])
+        let spaced = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "Demander : quel prix ?", done: true)])
+        let french = MeetingNotes(title: "", summary: "", actions: [ActionItem(text: "Demander\u{00A0}: quel prix\u{00A0}?")])
+        #expect(french.keepingDone(from: spaced).actions.map(\.done) == [true])
     }
 
     @Test func parsesACompleteAnswer() throws {

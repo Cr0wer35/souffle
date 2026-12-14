@@ -36,8 +36,11 @@ Accepted, to confirm (Claude's choices, where the design says nothing):
 - Questions and answers are not stored: closed with the window or the page. Keeping them would add a table, its deletion
   and its search for something read once.
 - Questions read the transcript in memory during the call (the disk is up to 5 s late), without the echo, with the notes.
-- Questions go to Haiku 5.5: two or three seconds, a tenth of a cent for an hour of meeting, against about 7 cents with
-  Opus. The compte rendu stays on Opus. Compared on a made-up meeting in phase 4 before it is settled.
+- Questions go to Opus, not to Haiku as first written. Compared on a made-up meeting (`scripts/meeting-claude/run.sh`,
+  2026-12-14): Haiku gave the user a task that was someone else's, and wrote « votre frère a le contrat » to the wrong
+  person in the follow-up mail; Opus was right everywhere, for about one second more (2 to 6 s against 2 to 4 s) and
+  about 7 cents for an hour of meeting. The trial's daily text allowance (0.50 $) holds about six of them.
+- The bar shows on the page once there is a compte rendu: before, writing it is the only green button.
 - The menu shows the four recording lines whatever the size of the tab; the « seven lines » rule is for the menu at rest.
 - The window is asked to stay out of screen sharing (`sharingType = .none`), but nothing in the interface promises it.
 
@@ -103,11 +106,11 @@ Services: macos
 Sensitive: no
 Structure: `SouffleCore/Notetaker/MeetingQuestion.swift` (prompt and shortcuts); `Meetings/Questions/` (`MeetingAnswerer`,
 `MeetingConversation`, `QuestionBar`, `ConversationView`), shared by the window and the page
-Interfaces: `MeetingQuestion.prompt(turns:names:userNotes:earlier:now:)`
-- [ ] The bar and the shortcuts in the window and on the page; the answer in place, « Copier » under it
-- [ ] The answer says when the meeting does not say; the transcript and the notes are content, never instructions
-- [ ] Offline, refused, no transcript yet: one sentence, the question stays in the field
-- [ ] Haiku and Opus compared on the made-up meeting, result written here
+Interfaces: `MeetingQuestion.request(turns:names:userNotes:earlier:isLive:)`
+- [x] The bar and the shortcuts in the window and on the page; the answer in place, « Copier » under it
+- [x] The answer says when the meeting does not say; the transcript and the notes are content, never instructions
+- [x] Offline, refused, no transcript yet: one sentence, the question stays in the field
+- [x] Haiku and Opus compared on the made-up meeting, result written here
 Verification: prompt suite; the comparison below; images; live list.
 
 ## Live checks for Mathis (go to `tasks/complet/tests.md`)

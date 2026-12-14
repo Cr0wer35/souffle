@@ -46,11 +46,11 @@ public enum MeetingNotesParser {
         cleaned(value).flatMap(MeetingClock.milliseconds(fromLabel:))
     }
 
-    /// Le texte sans espaces autour, à l'apostrophe française, ou nil s'il est absent, vide ou n'est pas du texte.
+    /// Le texte sans espaces autour, à la typographie française, ou nil s'il est absent, vide ou n'est pas du texte.
     private static func cleaned(_ value: Any?) -> String? {
         guard let text = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
             return nil
         }
-        return Typography.apostrophes(text)
+        return Typography.french(text)
     }
 }
