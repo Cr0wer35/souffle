@@ -61,11 +61,15 @@ Accepted, to confirm:
 ### Phase 1: after the trial, Souffle keeps working, a little
 Services: server, macos
 Sensitive: yes
-Structure: `server/src/access/` (one pure function: account, subscription and use → what is allowed now, and why), used by every
-route that costs money; nothing else decides
-Interfaces: `GET /v1/me` gains `access: {kind: trial|free|subscriber|lifetime|friend, resets_at, words_left, meeting_seconds_left}`
-- [ ] The access function and its table of cases, before any route uses it
-- [ ] Weekly window for dictation and for meetings; a dictation started under the limit ends normally
+Structure: `usage::access::Access::of`, already the one pure function that decides, gains the free part; no second module beside it
+Interfaces: `GET /v1/me` and the sign-in answer `plan: trial|free|friend|blocked` (`subscriber`, `lifetime` with phase 2) and
+`free_week: {words_left, meeting_seconds_left, resets_at}`, null outside the free part, `resets_at` null before the first use. Refusal:
+402 `weekly_limit_reached` with `resets_at`. What nothing read is gone: `today`, `limits`, `trial_days_left`, the code `trial_over`
+Choices: texts have a week of their own (0.15 $), otherwise live correction would never stop; the free part has its own daily
+budget (10 $), so it never shuts out somebody trying Souffle; a deleted account finds its week again for seven days; no second
+reading of meetings exists yet (`tasks/meeting-transcript`): the phase that adds it refuses it here
+- [x] The access function and its table of cases, before any route uses it
+- [x] Weekly window for dictation and for meetings; a dictation started under the limit ends normally
 - [ ] Daily budget for everyone who does not pay; reached: « Revenez demain », never for subscribers
 - [ ] The app: what is left this week in Réglages › Compte, one quiet line at 80 %, the end-of-trial screen rewritten
 Verification: `cargo test` covers the table; an account whose trial ended yesterday dictates 8 min, is refused with the day it

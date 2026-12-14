@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usage_events u SET account_id = NULL\n         WHERE account_id IS NOT NULL AND at < now() - interval '7 days'\n             AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = u.account_id)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "d17fba369e6dc3d36d072585badf2e8717d9d848a6d8f000211cacec46a39eb9"
+}

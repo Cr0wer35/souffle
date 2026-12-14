@@ -279,7 +279,8 @@ every socket it may open at its full length: 30 minutes for a meeting, 10 for a 
 | Trial: dictations, the other 240 tokens | 0.27 $ | 10.80 $ | 2.16 $ |
 | Trial: text | 0.50 $ | 0.50 $ + 4 calls, about 1 $ | all |
 | **Trial, total** | **2.39 $** | **about 20.40 $** | about 11.80 $, stopped at 10 $ |
-| Free (`support.sh free`), total | 8.40 $ | about 40 $ | about 21 $, stopped at 10 $ |
+| Friend (`support.sh free`), total | 8.40 $ | about 40 $ | about 21 $, stopped at 10 $ |
+| Free part, **per week**, total | 0.46 $ | about 21 $ | about 7.60 $, stopped at 10 $ a day |
 
 The four calls are those running at once when the account's own day runs out, two per model: that limit is checked before
 a call, not reserved. The largest ones have a full body of 512 KB and the longest answer allowed (16,000 tokens for
@@ -294,20 +295,21 @@ Sonnet 5 is what we expect behind `fallbacks: "default"`, not something the pric
 know is counted at the dearest price, Fable 5's. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the worst case most:
 4.50 $ for each hundred.
 
-**All the accounts of a kind, per day**: `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` for the trials, which anybody can open, and
-`SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` for the accounts freed by `support.sh free`, 10 $ each. Past its own, a kind is
-refused until midnight in Paris (`free_budget_reached`) and the admins get one e-mail; the other goes on. Every call is
+**All the accounts of a kind, per day**: `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` for the trials, which anybody can open,
+`SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` for the accounts freed by `support.sh free`, and `SOUFFLE_FREE_DAILY_BUDGET_DOLLARS` for
+those whose trial is over, 10 $ each. Past its own, a kind is
+refused until midnight in Paris (`free_budget_reached`) and the admins get one e-mail; the others go on. Every call is
 written before it leaves, at the most it can cost, one decision at a time: calls sent together cannot pass the budget.
 Only an answer that takes two attempts (`fallbacks`) can cost more than was written, and it is corrected when it ends.
 
 A lying app cannot bring its sockets to zero: a meeting token always counts for its full half hour, a dictation token for
 two minutes at least. So the most that can be hidden is a dictation socket kept open ten minutes and counted two: about
-**50 $ a day at ElevenLabs for each budget**, if every account lied and only dictated: four trials are enough, or two free
-accounts. An
+**50 $ a day at ElevenLabs for each budget**, if every account lied and only dictated: four trials are enough, or two
+friends. An
 honest day of 10 $ is 37 hours of meeting audio, or 1,100 dictations: raise the testers' budget past five heavy testers.
 
 **At the providers**, the last resort, for what nobody foresaw. To set by hand in each console (where exactly is to verify
-there) **before** the keys are on the VPS. 30 days at both budgets are 600 $: start far below, and raise it when the
+there) **before** the keys are on the VPS. 30 days at the three budgets are 900 $: start far below, and raise it when the
 number of accounts asks for it. Write here what was set:
 
 | Provider | What | Suggested to start | Chosen | Set on |

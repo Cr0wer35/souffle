@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::budget::{self, Budget};
 use super::price;
 
-/// A transcription socket, as the app asks for it. Each one has its own daily allowance.
+/// A transcription socket, as the app asks for it. Each one has its own allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stream {
@@ -47,8 +47,8 @@ pub enum Status {
     InvalidRequest,
     UpstreamUnavailable,
     AccountBlocked,
-    TrialOver,
     DailyLimitReached,
+    WeeklyLimitReached,
     FreeBudgetReached,
     RateLimited,
 }
@@ -61,8 +61,8 @@ impl Status {
             Self::InvalidRequest => "invalid_request",
             Self::UpstreamUnavailable => "upstream_unavailable",
             Self::AccountBlocked => "account_blocked",
-            Self::TrialOver => "trial_over",
             Self::DailyLimitReached => "daily_limit_reached",
+            Self::WeeklyLimitReached => "weekly_limit_reached",
             Self::FreeBudgetReached => "free_budget_reached",
             Self::RateLimited => "rate_limited",
         }
@@ -242,11 +242,12 @@ pub async fn text_refused(
     Ok(())
 }
 
-/// The calls of a deleted account lose its id the night after (`auth::account::delete`). Returns how many did.
+/// The calls of a deleted account lose its id after a week, the longest an allowance lasts: coming back before brings
+/// nothing new. Returns how many did.
 pub async fn forget_deleted_accounts(pool: &PgPool) -> Result<u64, sqlx::Error> {
     let forgotten = sqlx::query!(
         "UPDATE usage_events u SET account_id = NULL
-         WHERE account_id IS NOT NULL AND at < date_trunc('day', now(), 'Europe/Paris')
+         WHERE account_id IS NOT NULL AND at < now() - interval '7 days'
              AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = u.account_id)"
     )
     .execute(pool)

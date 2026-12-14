@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at)\n         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5)\n         ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox\n         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at",
+  "query": "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -68,15 +68,22 @@
             "name": "blocked_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "free_week_started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "free_week_started_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Text",
-        "Text",
-        "Timestamptz",
-        "Timestamptz"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -85,8 +92,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "bf3e4af18ca78f9edfae9a190202f9fb316a16f0c7a895d90657a06151aa7261"
+  "hash": "e8bda97184c08d2e9aa8a0b4fd6e677500af7e796f76ce635697fe1c363d4e4b"
 }

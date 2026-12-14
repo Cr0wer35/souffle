@@ -1,11 +1,11 @@
-//! The daily allowances of one account, decided from today's usage. Pure: no I/O.
+//! The allowances of one account, decided from what it used over the same days. Pure: no I/O.
 
 use time::OffsetDateTime;
 
 use super::budget::Budget;
 use super::record::Stream;
 
-/// Daily limits of one kind of access (`usage::access`).
+/// The limits of one kind of access (`usage::access`), over a day or a week.
 #[derive(Debug, Clone)]
 pub struct Limits {
     pub dictation_seconds: u32,
@@ -20,34 +20,49 @@ pub struct Limits {
     pub active_meeting_tokens: u32,
 }
 
-/// What one transcription stream used today.
+/// What one transcription stream used.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct StreamUse {
     pub seconds: u32,
     pub tokens: u32,
 }
 
-/// Today's usage of one account, in the Europe/Paris day.
+/// The days an allowance covers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Span {
+    /// The Europe/Paris calendar day.
+    Day,
+    Week {
+        starts_at: OffsetDateTime,
+        resets_at: OffsetDateTime,
+    },
+}
+
+/// What one account used over its span.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Today {
+pub struct Used {
     pub dictation: StreamUse,
     pub meeting_mic: StreamUse,
     pub meeting_system: StreamUse,
     pub text_microdollars: u64,
-    /// Meeting tokens not reported yet whose socket may still be open (not tied to the day).
+    /// Meeting tokens not reported yet whose socket may still be open (not tied to the span).
     pub active_meeting_tokens: u32,
-    /// Next midnight in Europe/Paris.
+    pub by_the_week: bool,
+    /// Next midnight in Europe/Paris, or the end of the week.
     pub resets_at: OffsetDateTime,
 }
 
-impl Today {
+impl Used {
     fn transcription_tokens(&self) -> u32 {
         self.dictation.tokens + self.meeting_mic.tokens + self.meeting_system.tokens
     }
 
     fn spent(&self) -> Refusal {
-        Refusal::DailyLimitReached {
-            resets_at: self.resets_at,
+        let resets_at = self.resets_at;
+        if self.by_the_week {
+            Refusal::WeeklyLimitReached { resets_at }
+        } else {
+            Refusal::DailyLimitReached { resets_at }
         }
     }
 }
@@ -55,8 +70,10 @@ impl Today {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     Blocked,
-    TrialOver,
     DailyLimitReached {
+        resets_at: OffsetDateTime,
+    },
+    WeeklyLimitReached {
         resets_at: OffsetDateTime,
     },
     TooManyActiveMeetings,
@@ -69,35 +86,37 @@ pub enum Refusal {
     },
 }
 
-/// How many seconds the next socket of this stream may last: at most `socket_cap`, never above what is left today.
-pub fn transcription_seconds(limits: &Limits, today: &Today, stream: Stream, socket_cap: u32) -> Result<u32, Refusal> {
-    if today.transcription_tokens() >= limits.transcription_tokens {
-        return Err(today.spent());
+/// How many seconds the next socket of this stream may last. A meeting gets what is left, at most `socket_cap`: it goes on
+/// over the next one. A dictation gets `socket_cap` whatever is left: started under the limit, it ends normally.
+pub fn transcription_seconds(limits: &Limits, used: &Used, stream: Stream, socket_cap: u32) -> Result<u32, Refusal> {
+    if used.transcription_tokens() >= limits.transcription_tokens {
+        return Err(used.spent());
     }
-    let (used, allowance) = match stream {
-        Stream::Dictation => (today.dictation, limits.dictation_seconds),
-        Stream::MeetingMic => (today.meeting_mic, limits.meeting_seconds),
-        Stream::MeetingSystem => (today.meeting_system, limits.meeting_seconds),
+    let (stream_use, allowance) = match stream {
+        Stream::Dictation => (used.dictation, limits.dictation_seconds),
+        Stream::MeetingMic => (used.meeting_mic, limits.meeting_seconds),
+        Stream::MeetingSystem => (used.meeting_system, limits.meeting_seconds),
     };
     if stream.is_meeting() {
-        if used.tokens >= limits.meeting_tokens {
-            return Err(today.spent());
+        if stream_use.tokens >= limits.meeting_tokens {
+            return Err(used.spent());
         }
-        if today.active_meeting_tokens >= limits.active_meeting_tokens {
+        if used.active_meeting_tokens >= limits.active_meeting_tokens {
             return Err(Refusal::TooManyActiveMeetings);
         }
     }
-    match allowance.saturating_sub(used.seconds) {
-        0 => Err(today.spent()),
+    match allowance.saturating_sub(stream_use.seconds) {
+        0 => Err(used.spent()),
+        _ if stream == Stream::Dictation => Ok(socket_cap),
         left => Ok(left.min(socket_cap)),
     }
 }
 
-/// Checked before each call, not reserved: calls running at the same time all pass while the day's cost is under
+/// Checked before each call, not reserved: calls running at the same time all pass while what was spent is under
 /// the limit, so the overshoot is their number (`relay::in_flight`) times the cost of one call.
-pub fn messages(limits: &Limits, today: &Today) -> Result<(), Refusal> {
-    if today.text_microdollars >= limits.text_microdollars {
-        return Err(today.spent());
+pub fn messages(limits: &Limits, used: &Used) -> Result<(), Refusal> {
+    if used.text_microdollars >= limits.text_microdollars {
+        return Err(used.spent());
     }
     Ok(())
 }

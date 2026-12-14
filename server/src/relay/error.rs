@@ -38,7 +38,7 @@ pub enum RelayError {
     UpstreamUnavailable(UpstreamFailure),
     #[error("too many requests for this account")]
     TooManyCalls,
-    #[error("refused by the plan or today's allowance: {0:?}")]
+    #[error("refused by the plan or its allowance: {0:?}")]
     Refused(Refusal),
     /// The call ended without an answer: a bug of ours, never the provider's.
     #[error("the call was interrupted")]

@@ -72,7 +72,7 @@ actions at once. Three things stay, and the privacy notice says so ([draft](../.
 | What stays | Why | Until |
 |---|---|---|
 | `trial_history`: a fingerprint of the address (HMAC-SHA-256 with `trial-history.key`, which is not in the database), the end of the trial, the date of a block if there was one, and the account's random id | Otherwise deleting an account and signing in again would give a new trial, or lift a block | No end yet: to be decided with the privacy notice |
-| The random id on the calls of the day | Otherwise the day's allowance would start again | The nightly purge, two days at most |
+| The random id on the calls of the last seven days | Otherwise the week of the free part would start again | The nightly purge, eight days at most |
 | The address in the dumps made before | A dump is never edited | The dumps' own end: `SOUFFLE_BACKUP_KEEP_DAYS`, 14 days |
 
 The calls themselves stay without any id, for the totals. After a restore, the accounts deleted since the dump are back:

@@ -8,6 +8,7 @@ mod back_office;
 mod budget;
 mod deletion;
 mod feedback;
+mod free_part;
 mod logs;
 mod messages;
 mod people;
@@ -285,7 +286,7 @@ async fn count(pool: &PgPool, query: &'static str) -> i64 {
 }
 
 /// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day; 10 $ a day for all
-/// the trials, as much for the testers.
+/// the trials, as much for the testers and for the free part.
 fn test_allowances() -> Allowances {
     Allowances {
         trial: Limits {
@@ -297,8 +298,10 @@ fn test_allowances() -> Allowances {
             active_meeting_tokens: 3,
         },
         friend: access::FRIEND,
+        free: access::FREE,
         trials_daily_microdollars: 10_000_000,
         testers_daily_microdollars: 10_000_000,
+        free_daily_microdollars: 10_000_000,
     }
 }
 

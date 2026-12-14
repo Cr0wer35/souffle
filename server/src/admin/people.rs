@@ -59,6 +59,8 @@ pub async fn read(state: &AdminState, now: OffsetDateTime) -> Result<People, sql
             blocked_at: row.blocked_at,
             free_until: row.free_until,
             trial_ends_at: row.trial_ends_at,
+            // Only the name of the plan is shown, the same all week.
+            free_week_started_at: None,
         };
         Person {
             email: row.email,

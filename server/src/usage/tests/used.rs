@@ -1,11 +1,12 @@
-//! Today's usage from `usage_events`: the Europe/Paris day, what counts and what does not.
+//! What an account used, from `usage_events`: the Europe/Paris day or a week, what counts and what does not.
 
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use time::macros::datetime;
 use uuid::Uuid;
 
-use crate::usage::today;
+use crate::usage::quota::Span;
+use crate::usage::used;
 
 async fn account(pool: &PgPool) -> Uuid {
     sqlx::query_scalar(
@@ -57,9 +58,14 @@ async fn the_day_starts_at_midnight_in_paris_in_winter(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-01-15 22:59 UTC), Some(100))).await;
     insert(&pool, id, dictation(datetime!(2026-01-15 23:30 UTC), Some(40))).await;
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-01-16 08:00 UTC))
-        .await
-        .unwrap();
+    let today = used::read(
+        &mut pool.acquire().await.unwrap(),
+        id,
+        Span::Day,
+        datetime!(2026-01-16 08:00 UTC),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(today.dictation.seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-01-16 23:00 UTC));
@@ -72,9 +78,14 @@ async fn the_day_starts_at_midnight_in_paris_in_summer(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-06-30 21:30 UTC), Some(100))).await;
     insert(&pool, id, dictation(datetime!(2026-06-30 22:30 UTC), Some(40))).await;
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-07-01 21:30 UTC))
-        .await
-        .unwrap();
+    let today = used::read(
+        &mut pool.acquire().await.unwrap(),
+        id,
+        Span::Day,
+        datetime!(2026-07-01 21:30 UTC),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(today.dictation.seconds, 40);
     assert_eq!(today.resets_at, datetime!(2026-07-01 22:00 UTC));
@@ -88,7 +99,9 @@ async fn an_unreported_token_counts_in_full(pool: PgPool) {
     insert(&pool, id, dictation(datetime!(2026-12-12 09:59 UTC), None)).await;
     insert(&pool, id, dictation(datetime!(2026-12-12 09:00 UTC), Some(30))).await;
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
+    let today = used::read(&mut pool.acquire().await.unwrap(), id, Span::Day, now)
+        .await
+        .unwrap();
 
     assert_eq!(today.dictation.seconds, 600 + 600 + 30);
     assert_eq!(today.dictation.tokens, 3);
@@ -100,7 +113,7 @@ async fn refusals_and_failures_are_not_counted(pool: PgPool) {
     let now = datetime!(2026-12-12 10:00 UTC);
     for status in [
         "upstream_unavailable",
-        "trial_over",
+        "weekly_limit_reached",
         "daily_limit_reached",
         "rate_limited",
     ] {
@@ -115,7 +128,9 @@ async fn refusals_and_failures_are_not_counted(pool: PgPool) {
         .await;
     }
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
+    let today = used::read(&mut pool.acquire().await.unwrap(), id, Span::Day, now)
+        .await
+        .unwrap();
 
     assert_eq!(today.dictation.seconds, 0);
     assert_eq!(today.dictation.tokens, 0);
@@ -156,7 +171,9 @@ async fn meeting_streams_and_active_meeting_tokens(pool: PgPool) {
     // Une réunion de la veille terminée depuis longtemps : plus active.
     insert(&pool, id, meeting("meeting_mic", datetime!(2026-12-11 12:00 UTC), None)).await;
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, now).await.unwrap();
+    let today = used::read(&mut pool.acquire().await.unwrap(), id, Span::Day, now)
+        .await
+        .unwrap();
 
     assert_eq!(today.meeting_mic.seconds, 1800 + 4 * 3600);
     assert_eq!(today.meeting_mic.tokens, 2);
@@ -178,10 +195,35 @@ async fn text_counts_what_it_cost_even_when_the_answer_failed(pool: PgPool) {
     .await
     .unwrap();
 
-    let today = today::read(&mut pool.acquire().await.unwrap(), id, datetime!(2026-12-12 10:00 UTC))
-        .await
-        .unwrap();
+    let today = used::read(
+        &mut pool.acquire().await.unwrap(),
+        id,
+        Span::Day,
+        datetime!(2026-12-12 10:00 UTC),
+    )
+    .await
+    .unwrap();
 
     assert_eq!(today.text_microdollars, 600 + 24_000);
     assert_eq!(today.dictation.tokens, 0, "messages are not transcription tokens");
+}
+
+#[sqlx::test]
+async fn a_week_runs_from_one_instant_to_another(pool: PgPool) {
+    let id = account(&pool).await;
+    let starts_at = datetime!(2026-12-09 14:32 UTC);
+    let resets_at = datetime!(2026-12-16 14:32 UTC);
+    insert(&pool, id, dictation(starts_at - time::Duration::seconds(1), Some(100))).await;
+    insert(&pool, id, dictation(starts_at, Some(40))).await;
+    insert(&pool, id, dictation(datetime!(2026-12-13 09:00 UTC), Some(50))).await;
+    insert(&pool, id, dictation(resets_at, Some(200))).await;
+
+    let week = Span::Week { starts_at, resets_at };
+    let used = used::read(&mut pool.acquire().await.unwrap(), id, week, resets_at)
+        .await
+        .unwrap();
+
+    assert_eq!(used.dictation.seconds, 90);
+    assert_eq!(used.resets_at, resets_at);
+    assert!(used.by_the_week);
 }

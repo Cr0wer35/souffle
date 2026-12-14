@@ -28,7 +28,10 @@ pub enum ErrorCode {
     NotFound,
     /// Blocked by us: only writing to us changes it.
     AccountBlocked,
-    TrialOver,
+    /// The free part of the week is used up: pay, or wait until `resets_at`, also in the body.
+    WeeklyLimitReached {
+        resets_at: OffsetDateTime,
+    },
     /// The body also carries `resets_at`, the next midnight in Europe/Paris.
     DailyLimitReached {
         resets_at: OffsetDateTime,
@@ -54,7 +57,7 @@ impl ErrorCode {
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
             Self::AccountBlocked => "account_blocked",
-            Self::TrialOver => "trial_over",
+            Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::FreeBudgetReached { .. } => "free_budget_reached",
             Self::Internal => "internal",
@@ -67,7 +70,7 @@ impl ErrorCode {
             Self::RateLimited | Self::DailyLimitReached { .. } | Self::FreeBudgetReached { .. } => {
                 StatusCode::TOO_MANY_REQUESTS
             }
-            Self::TrialOver => StatusCode::PAYMENT_REQUIRED,
+            Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -120,7 +123,9 @@ struct ErrorBody<'a> {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let resets_at = match self.code {
-            ErrorCode::DailyLimitReached { resets_at } | ErrorCode::FreeBudgetReached { resets_at } => Some(resets_at),
+            ErrorCode::DailyLimitReached { resets_at }
+            | ErrorCode::WeeklyLimitReached { resets_at }
+            | ErrorCode::FreeBudgetReached { resets_at } => Some(resets_at),
             _ => None,
         };
         let body = ErrorBody {
@@ -174,8 +179,8 @@ impl From<RelayError> for ApiError {
 fn refusal_code(refusal: &Refusal) -> ErrorCode {
     match *refusal {
         Refusal::Blocked => ErrorCode::AccountBlocked,
-        Refusal::TrialOver => ErrorCode::TrialOver,
         Refusal::DailyLimitReached { resets_at } => ErrorCode::DailyLimitReached { resets_at },
+        Refusal::WeeklyLimitReached { resets_at } => ErrorCode::WeeklyLimitReached { resets_at },
         Refusal::TooManyActiveMeetings | Refusal::BudgetHeld => ErrorCode::RateLimited,
         Refusal::FreeBudgetReached { resets_at, .. } => ErrorCode::FreeBudgetReached { resets_at },
     }

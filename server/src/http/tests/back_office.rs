@@ -366,7 +366,7 @@ async fn the_numbers_say_how_many_people_and_what_is_left_today(pool: PgPool) {
     );
     assert_eq!(
         stats["budget_today"],
-        json!({ "spent_microdollars": 3_000_000, "limit_microdollars": 20_000_000 })
+        json!({ "spent_microdollars": 3_000_000, "limit_microdollars": 30_000_000 })
     );
 }
 

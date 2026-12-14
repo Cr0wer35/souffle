@@ -56,24 +56,24 @@ async fn nothing_that_names_the_person_is_kept(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn past_calls_lose_the_account_at_once_and_those_of_the_day_the_next_night(pool: PgPool) {
+async fn past_calls_lose_the_account_at_once_and_those_of_the_week_seven_days_later(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
     let other = api.sign_in("dominique@example.fr").await;
     sql(
         &pool,
         "INSERT INTO usage_events (account_id, kind, status, at)
-         SELECT id, 'messages', 'ok', at FROM accounts, unnest(ARRAY[now(), now() - interval '2 days']) AS at",
+         SELECT id, 'messages', 'ok', at FROM accounts, unnest(ARRAY[now(), now() - interval '8 days']) AS at",
     )
     .await;
     let with_an_id = "SELECT count(account_id) FROM usage_events";
 
     delete(&api, &session).await;
-    assert_eq!(count(&pool, with_an_id).await, 3, "its call of two days ago");
+    assert_eq!(count(&pool, with_an_id).await, 3, "its call of eight days ago");
 
     record::forget_deleted_accounts(&pool).await.unwrap();
-    assert_eq!(count(&pool, with_an_id).await, 3, "the day is not over");
-    sql(&pool, "UPDATE usage_events SET at = at - interval '1 day'").await;
+    assert_eq!(count(&pool, with_an_id).await, 3, "the week is not over");
+    sql(&pool, "UPDATE usage_events SET at = at - interval '7 days'").await;
     record::forget_deleted_accounts(&pool).await.unwrap();
     assert_eq!(count(&pool, with_an_id).await, 2, "only the account still there");
     assert_eq!(
@@ -96,7 +96,8 @@ async fn coming_back_brings_no_new_trial(pool: PgPool) {
     delete(&api, &session).await;
     let session = api.sign_in("camille+encore@example.fr").await;
 
-    assert_eq!(refusal(&api, &session).await, "trial_over");
+    let me = api.call(Method::GET, "/v1/me", Some(&session), None).await;
+    assert_eq!(me.body["plan"], "free");
 }
 
 #[sqlx::test]

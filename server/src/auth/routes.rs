@@ -18,8 +18,6 @@ use super::session::{self, NewSession, SignedIn};
 use super::{AuthState, open_page, secret};
 use crate::alert::Alert;
 use crate::email::sign_in::sign_in_email;
-use crate::usage::summary::Summary;
-use crate::usage::today;
 
 pub fn api(state: AuthState) -> Router {
     Router::new()
@@ -140,8 +138,10 @@ async fn open_session(
         app_version,
     };
     let session = session::open(&mut tx, new_session).await?;
+    let account = account
+        .shown(&mut tx, &state.allowances, OffsetDateTime::now_utc())
+        .await?;
     tx.commit().await?;
-    let account = account.shown(OffsetDateTime::now_utc());
     Ok(Json(SessionResponse { session, account }))
 }
 
@@ -156,24 +156,15 @@ pub fn bounded<'a>(value: &'a str, field: &str, max_chars: usize) -> Result<&'a 
     Ok(value)
 }
 
-#[derive(Serialize)]
-struct Me {
-    #[serde(flatten)]
-    account: AccountShown,
-    #[serde(flatten)]
-    usage: Summary,
-}
-
-/// The account, its trial and today's usage against the allowances in force (read from the configuration).
-async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<Me>, AuthError> {
+async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<AccountShown>, AuthError> {
     let account = account::find(&state.pool, signed_in.account_id)
         .await?
         .ok_or(AuthError::SignedOut)?;
-    let now = OffsetDateTime::now_utc();
-    let today = today::read(&mut *state.pool.acquire().await?, account.id, now).await?;
-    let usage = Summary::of(account.access(now), &today, &state.allowances, now);
-    let account = account.shown(now);
-    Ok(Json(Me { account, usage }))
+    let mut conn = state.pool.acquire().await?;
+    let shown = account
+        .shown(&mut conn, &state.allowances, OffsetDateTime::now_utc())
+        .await?;
+    Ok(Json(shown))
 }
 
 async fn sign_out(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {

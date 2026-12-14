@@ -18,31 +18,6 @@ fn haiku() -> Option<Value> {
     }))
 }
 
-async fn statuses(pool: &PgPool) -> Vec<String> {
-    sqlx::query_scalar("SELECT status FROM usage_events ORDER BY at")
-        .fetch_all(pool)
-        .await
-        .unwrap()
-}
-
-#[sqlx::test]
-async fn after_the_trial_nothing_reaches_the_providers(pool: PgPool) {
-    let api = Api::new(pool.clone()).await;
-    let session = api.sign_in("camille@example.fr").await;
-    sql(&pool, "UPDATE accounts SET trial_ends_at = now() - interval '1 day'").await;
-
-    let token = api
-        .call(Method::POST, "/v1/transcription/token", Some(&session), dictation())
-        .await;
-    let text = api.call(Method::POST, "/v1/messages", Some(&session), haiku()).await;
-
-    assert_eq!(token.status, StatusCode::PAYMENT_REQUIRED);
-    assert_eq!(token.body["code"], "trial_over");
-    assert_eq!(text.body["code"], "trial_over");
-    assert!(api.upstream.received().is_empty());
-    assert_eq!(statuses(&pool).await, ["trial_over", "trial_over"]);
-}
-
 #[sqlx::test]
 async fn a_friend_goes_past_a_trial_but_not_without_end(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
@@ -69,8 +44,7 @@ async fn a_friend_goes_past_a_trial_but_not_without_end(pool: PgPool) {
 
     assert_eq!(past_a_trial.body["max_seconds"], 600, "{}", past_a_trial.body);
     assert_eq!(me.body["plan"], "friend");
-    assert_eq!(me.body["limits"]["dictation_seconds"], 4 * 3600);
-    assert_eq!(me.body["trial_days_left"], Value::Null);
+    assert_eq!(me.body["free_week"], Value::Null);
     assert_eq!(past_four_hours.body["code"], "daily_limit_reached");
 }
 
@@ -90,23 +64,24 @@ async fn a_blocked_account_is_told_so_and_reaches_no_provider(pool: PgPool) {
     assert_eq!(token.body["code"], "account_blocked");
     assert_eq!(text.body["code"], "account_blocked");
     assert_eq!(me.body["plan"], "blocked");
-    assert_eq!(me.body["limits"], Value::Null);
+    assert_eq!(me.body["free_week"], Value::Null);
     assert!(api.upstream.received().is_empty());
 }
 
 #[sqlx::test]
-async fn a_token_gets_only_what_is_left_of_the_day(pool: PgPool) {
+async fn a_meeting_token_gets_only_what_is_left_of_the_day(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
     sql(
         &pool,
         "INSERT INTO usage_events (account_id, kind, seconds_allowed, seconds_reported, status)
-                SELECT id, 'dictation', 3300, 3300, 'ok' FROM accounts",
+                SELECT id, 'meeting_mic', 10500, 10500, 'ok' FROM accounts",
     )
     .await;
 
+    let ask = Some(token_request("meeting_mic"));
     let token = api
-        .call(Method::POST, "/v1/transcription/token", Some(&session), dictation())
+        .call(Method::POST, "/v1/transcription/token", Some(&session), ask)
         .await;
 
     assert_eq!(token.body["max_seconds"], 300);
@@ -148,32 +123,6 @@ async fn a_spent_day_answers_daily_limit_reached_with_the_reset_time(pool: PgPoo
         "{resets_at}"
     );
     assert_eq!(meeting.status, StatusCode::OK, "meetings have their own allowance");
-}
-
-#[sqlx::test]
-async fn me_shows_the_trial_and_today_against_the_limits(pool: PgPool) {
-    let api = Api::new(pool.clone()).await;
-    let session = api.sign_in("camille@example.fr").await;
-    sql(
-        &pool,
-        "INSERT INTO usage_events (account_id, kind, seconds_allowed, seconds_reported, status)
-                SELECT id, 'dictation', 600, 42, 'ok' FROM accounts",
-    )
-    .await;
-
-    let me = api.call(Method::GET, "/v1/me", Some(&session), None).await;
-
-    assert_eq!(me.status, StatusCode::OK);
-    assert_eq!(me.body["email"], "camille@example.fr");
-    assert_eq!(me.body["plan"], "trial");
-    assert_eq!(me.body["trial_days_left"], 15);
-    assert_eq!(me.body["today"]["dictation_seconds"], 42);
-    assert_eq!(me.body["today"]["meeting_seconds"], 0);
-    assert!(me.body["today"]["resets_at"].is_string());
-    assert_eq!(
-        me.body["limits"],
-        json!({ "dictation_seconds": 3600, "meeting_seconds": 10800, "text_microdollars": 500000 })
-    );
 }
 
 #[sqlx::test]

@@ -63,7 +63,7 @@ async fn an_ended_trial_is_not_a_failure(pool: PgPool) {
         "upstream_unavailable",
         "upstream_unavailable",
         "daily_limit_reached",
-        "trial_over",
+        "weekly_limit_reached",
         "account_blocked",
         "running",
     ] {

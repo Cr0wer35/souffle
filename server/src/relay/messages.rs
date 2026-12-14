@@ -16,7 +16,6 @@ use super::caller::Caller;
 use super::error::RelayError;
 use super::standing::{self, Standing};
 use super::text_call::TextCall;
-use crate::auth::account;
 use crate::usage::quota;
 use crate::usage::record::{self, Status};
 
@@ -63,13 +62,14 @@ pub async fn relay(
 /// many, cannot pass the shared budget. Returns the id of its row.
 async fn reserve(state: &RelayState, account_id: Uuid, request: &AllowedRequest) -> Result<Uuid, RelayError> {
     let mut tx = state.pool.begin().await?;
-    let account = account::find(&mut *tx, account_id)
-        .await?
-        .ok_or(sqlx::Error::RowNotFound)?;
+    let account = standing::locked_account(&mut tx, account_id).await?;
     let standing = Standing::read(&mut tx, &account, OffsetDateTime::now_utc()).await?;
     let at_most = answer_usage::at_most_microdollars(request);
     let decision = match standing.decide(&state.allowances, quota::messages, |()| at_most) {
-        Ok(()) => Ok(record::text_started(&mut tx, account_id, standing.budget(), &request.model, at_most).await?),
+        Ok(()) => {
+            standing.allowed(&mut tx, account_id).await?;
+            Ok(record::text_started(&mut tx, account_id, standing.budget(), &request.model, at_most).await?)
+        }
         Err(refusal) => {
             let status = standing::status(&refusal);
             record::text_refused(&mut tx, account_id, Some(&request.model), status).await?;

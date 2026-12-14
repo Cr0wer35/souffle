@@ -57,6 +57,8 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
             blocked_at: row.blocked_at,
             free_until: row.free_until,
             trial_ends_at: row.trial_ends_at,
+            // Only the name of the plan is shown, the same all week.
+            free_week_started_at: None,
         };
         Received {
             id: row.id,

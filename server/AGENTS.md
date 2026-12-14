@@ -12,7 +12,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/http/` | Router, `/health` (with the database), `/live` (without, for Docker), the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
-| `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: daily allowances), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `today.rs` (today's usage, Europe/Paris day), `summary.rs` (what `/v1/me` shows) |
+| `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
 | `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
@@ -57,9 +57,11 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
   local fake (`http::tests::upstream`) that checks what leaves.
-- What an account may use is computed by `Access::of` from three dates, never stored, and the first rule wins: blocked,
-  free (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, over. Anything else is
-  refused. One `Limits` per kind of access.
+- What an account may use is computed by `Access::of` from four dates, never stored, and the first rule wins: blocked,
+  friend (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, then the free part. One
+  `Limits` per kind of access, over a day, or over a week for the free part: the seven days that follow its first call
+  (`accounts.free_week_started_at`, written with that call by `Standing::allowed`).
+- A dictation started under the limit gets a full socket: it is never cut in the middle of a sentence.
 - The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budgets count a token
   no lower than its floor (`usage::budget`). A token not reported yet counts in full.
 - Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
@@ -68,8 +70,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
   answer cut on the way may be billed, so it counts as long as it was allowed to be. The day is the Europe/Paris
   calendar day, computed by Postgres.
 - One account per mailbox (`Address`): no `+tag`, no Gmail dots. Deleting an account removes everything that names the
-  person; its keyed hash stays with the end of the trial and the block, and the calls of the day keep its random id until
-  the nightly purge, so that coming back brings nothing new.
+  person; its keyed hash stays with the end of the trial and the block, and the calls of the last seven days keep its random
+  id, so that coming back brings nothing new.
 - An account is extended, freed or blocked by `deploy/support.sh` alone, with a reason kept in `admin_actions`: no HTTP
   route writes to someone else's account.
 - What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it.
@@ -97,13 +99,13 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | `SOUFFLE_DAILY_DICTATION_MINUTES`, `SOUFFLE_DAILY_MEETING_MINUTES` (per meeting stream) | 60, 180 |
 | `SOUFFLE_DAILY_TEXT_MICRODOLLARS` | 500000 |
 | `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS`, `SOUFFLE_DAILY_MEETING_TOKENS` (per meeting stream), `SOUFFLE_ACTIVE_MEETING_TOKENS` | 300, 30, 3 |
-| `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` (all the trials), `SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` (all the free accounts) | 10, 10 |
+| `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` (all the trials), `SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` (all the friends), `SOUFFLE_FREE_DAILY_BUDGET_DOLLARS` (all those past their trial) | 10, 10, 10 |
 | `SOUFFLE_ADMIN_EMAILS` (comma-separated: `/v1/admin/stats` and the alerts) | nobody |
 | `SOUFFLE_ADMIN_URL` (where the back office is, `https://…`) | none: nobody signs in to it |
 | `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
 
-The daily allowances are those of a trial; a friend's account has its own (`usage::access::FRIEND`). A restart applies a
-change, `GET /v1/me` shows them to the app. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
+The daily allowances are those of a trial; a friend's account has its own (`usage::access::FRIEND`),
+the free week too (`usage::access::FREE`). A restart applies a change. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
 `ANTHROPIC_BASE_URL` default to the real APIs.
 

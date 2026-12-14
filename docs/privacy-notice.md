@@ -33,8 +33,8 @@ suite. Nous gardons :
 - une empreinte de votre adresse, calculée avec une clé secrète et qui ne permet pas de la relire, avec la date de fin de
   votre essai et, si le compte a été bloqué, la date du blocage. Sans elle, supprimer son compte suffirait pour
   recommencer un essai ou lever un blocage. Elle est gardée [durée à fixer ; aujourd’hui, sans limite] ;
-- un numéro tiré au hasard sur les usages des dernières heures, effacé dans les deux jours. Les nombres restent ensuite
-  sans aucun lien avec vous ;
+- un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Sans lui, la
+  semaine gratuite recommencerait aussitôt. Les nombres restent ensuite sans aucun lien avec vous ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours [à vérifier si les sauvegardes s’arrêtent].
 
 **Base légale.** [À confirmer : le contrat pour le compte et les usages, l’intérêt légitime contre la fraude pour

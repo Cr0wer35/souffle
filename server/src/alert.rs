@@ -24,6 +24,7 @@ impl Alert {
         match self {
             Self::BudgetReached(Budget::Trials) => "trials_budget_reached",
             Self::BudgetReached(Budget::Testers) => "testers_budget_reached",
+            Self::BudgetReached(Budget::Free) => "free_budget_reached",
             Self::NoMailLeft => "no_mail_left",
             Self::FeedbackArrived => "feedback_arrived",
         }
@@ -33,6 +34,7 @@ impl Alert {
         match self {
             Self::BudgetReached(Budget::Trials) => "Souffle\u{a0}: budget des essais atteint aujourd’hui",
             Self::BudgetReached(Budget::Testers) => "Souffle\u{a0}: budget des testeurs atteint aujourd’hui",
+            Self::BudgetReached(Budget::Free) => "Souffle\u{a0}: budget de la part gratuite atteint aujourd’hui",
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
             Self::FeedbackArrived => "Souffle\u{a0}: un avis vous attend",
         }
@@ -42,13 +44,18 @@ impl Alert {
         match self {
             Self::BudgetReached(Budget::Trials) => {
                 "Les comptes en essai ont consommé leur budget du jour. Ils sont refusés jusqu’à minuit, heure de Paris\u{a0}; \
-                 les testeurs ne sont pas touchés. Les comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. \
+                 les autres ne sont pas touchés. Les comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. \
                  Le budget\u{a0}: SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS."
             }
             Self::BudgetReached(Budget::Testers) => {
-                "Les comptes gratuits ont consommé leur budget du jour. Ils sont refusés jusqu’à minuit, heure de Paris. Les \
+                "Les comptes offerts ont consommé leur budget du jour. Ils sont refusés jusqu’à minuit, heure de Paris. Les \
                  comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. Le budget\u{a0}: \
                  SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS."
+            }
+            Self::BudgetReached(Budget::Free) => {
+                "Les comptes restés en gratuit après leur essai ont consommé leur budget du jour. Ils sont refusés jusqu’à \
+                 minuit, heure de Paris\u{a0}; les autres ne sont pas touchés. Les comptes les plus chers\u{a0}: «\u{a0}support.sh \
+                 costs\u{a0}» sur le VPS. Le budget\u{a0}: SOUFFLE_FREE_DAILY_BUDGET_DOLLARS."
             }
             Self::NoMailLeft => {
                 "Tous les e-mails de connexion prévus pour 24 heures sont partis. Plus personne ne peut se connecter à un \

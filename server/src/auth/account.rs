@@ -7,7 +7,10 @@ use uuid::Uuid;
 
 use super::address::Address;
 use super::trial_history::{self, HistoryKey};
-use crate::usage::access::{Access, Rights};
+use crate::usage::access::{Access, Allowances, Rights};
+use crate::usage::budget::Budget;
+use crate::usage::free_week::FreeWeek;
+use crate::usage::used;
 
 #[derive(Debug)]
 pub struct Account {
@@ -17,6 +20,7 @@ pub struct Account {
     pub trial_ends_at: OffsetDateTime,
     pub free_until: Option<OffsetDateTime>,
     pub blocked_at: Option<OffsetDateTime>,
+    pub free_week_started_at: Option<OffsetDateTime>,
 }
 
 impl Account {
@@ -25,16 +29,31 @@ impl Account {
             blocked_at: self.blocked_at,
             free_until: self.free_until,
             trial_ends_at: self.trial_ends_at,
+            free_week_started_at: self.free_week_started_at,
         };
         Access::of(&rights, now)
     }
 
-    pub fn shown(self, now: OffsetDateTime) -> AccountShown {
-        AccountShown {
-            plan: self.access(now).plan(),
+    pub async fn shown(
+        self,
+        conn: &mut PgConnection,
+        allowances: &Allowances,
+        now: OffsetDateTime,
+    ) -> Result<AccountShown, sqlx::Error> {
+        let access = self.access(now);
+        let free_week = match access {
+            Access::Free { week } => {
+                let used = used::read(conn, self.id, access.span(now), now).await?;
+                Some(FreeWeek::of(week.is_some(), &allowances.free, &used))
+            }
+            Access::Blocked | Access::Friend | Access::Trial { .. } => None,
+        };
+        Ok(AccountShown {
+            plan: access.plan(),
             email: self.email,
             trial_ends_at: self.trial_ends_at,
-        }
+            free_week,
+        })
     }
 }
 
@@ -46,9 +65,12 @@ pub struct AccountShown {
     pub trial_ends_at: OffsetDateTime,
     /// Computed (`Access::plan`), never stored.
     pub plan: &'static str,
+    /// Only on the free part.
+    pub free_week: Option<FreeWeek>,
 }
 
-/// A new account and its fifteen days of trial; for a mailbox that had one before, the same trial and the same block.
+/// A new account and its fifteen days of trial; for a mailbox that had one before, the same trial, the same block and the
+/// same week of the free part: the one its oldest call not forgotten yet belongs to.
 pub async fn create(conn: &mut PgConnection, key: &HistoryKey, address: &Address) -> Result<Account, sqlx::Error> {
     let past = trial_history::recall(conn, key, &address.mailbox).await?;
     let (id, trial_ends_at, blocked_at) = match past {
@@ -58,15 +80,18 @@ pub async fn create(conn: &mut PgConnection, key: &HistoryKey, address: &Address
     // Deux connexions en même temps : la seconde trouve le compte de la première.
     sqlx::query_as!(
         Account,
-        "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at)
-         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5)
+        "INSERT INTO accounts (id, email, mailbox, trial_ends_at, blocked_at, free_week_started_at)
+         VALUES ($1, $2, $3, COALESCE($4, now() + interval '15 days'), $5,
+                 (SELECT min(at) FROM usage_events
+                  WHERE account_id = $1 AND budget = $6 AND at > now() - interval '7 days'))
          ON CONFLICT (mailbox) DO UPDATE SET mailbox = EXCLUDED.mailbox
-         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at",
+         RETURNING id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at",
         id,
         address.email,
         address.mailbox,
         trial_ends_at,
-        blocked_at
+        blocked_at,
+        Budget::Free.as_str()
     )
     .fetch_one(conn)
     .await
@@ -75,7 +100,7 @@ pub async fn create(conn: &mut PgConnection, key: &HistoryKey, address: &Address
 pub async fn find_by_mailbox(executor: impl PgExecutor<'_>, mailbox: &str) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at FROM accounts WHERE mailbox = $1",
+        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE mailbox = $1",
         mailbox
     )
     .fetch_optional(executor)
@@ -85,7 +110,7 @@ pub async fn find_by_mailbox(executor: impl PgExecutor<'_>, mailbox: &str) -> Re
 pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at FROM accounts WHERE id = $1",
+        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1",
         id
     )
     .fetch_optional(executor)
@@ -96,7 +121,7 @@ pub async fn find(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Acco
 pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Account,
-        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at FROM accounts WHERE id = $1 FOR UPDATE",
+        "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1 FOR UPDATE",
         id
     )
     .fetch_optional(conn)
@@ -105,7 +130,7 @@ pub async fn find_for_update(conn: &mut PgConnection, id: Uuid) -> Result<Option
 
 /// Everything that says who the person is goes at once: sessions and support actions with the account
 /// (`ON DELETE CASCADE`), pending links, and the id on its past calls. Two things stay: a keyed hash with the end of the
-/// trial (`trial_history`), and the id on the calls of the day, until the nightly purge
+/// trial (`trial_history`), and the id on the calls of the last seven days
 /// (`usage::record::forget_deleted_accounts`).
 pub async fn delete(pool: &PgPool, key: &HistoryKey, id: Uuid) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
@@ -121,7 +146,7 @@ pub async fn delete(pool: &PgPool, key: &HistoryKey, id: Uuid) -> Result<(), sql
         .await?;
     sqlx::query!(
         "UPDATE usage_events SET account_id = NULL
-         WHERE account_id = $1 AND at < date_trunc('day', now(), 'Europe/Paris')",
+         WHERE account_id = $1 AND at < now() - interval '7 days'",
         id
     )
     .execute(&mut *tx)

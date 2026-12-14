@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(unpaid_microdollars) FILTER (WHERE status <> 'running'), 0)::bigint AS \"for_good!\",\n                  COALESCE(SUM(unpaid_microdollars) FILTER (WHERE status = 'running'), 0)::bigint AS \"held!\",\n                  (date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') + interval '1 day')\n                      AT TIME ZONE 'Europe/Paris' AS \"resets_at!\"\n           FROM usage_events\n           WHERE unpaid_microdollars > 0 AND budget = $1 AND at >= date_trunc('day', $2::timestamptz, 'Europe/Paris')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "for_good!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "held!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "resets_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f78d78672d20bda23f801e2052b42991d8d5750c22d32bb9e525ddbf2f7b2f0d"
+}

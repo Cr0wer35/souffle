@@ -9,7 +9,7 @@ use super::stats::{Period, format_day};
 /// hide them.
 const WAITED_FOR: &str = "claude-haiku-%";
 /// Answers as intended, not failures.
-const INTENDED: [&str; 3] = ["running", "trial_over", "account_blocked"];
+const INTENDED: [&str; 3] = ["running", "weekly_limit_reached", "account_blocked"];
 
 #[derive(Debug, Serialize)]
 pub struct Performance {

@@ -1,4 +1,4 @@
-//! Whether one account may make one more call: its access, its day, then the budget it shares (`usage::budget`). Read
+//! Whether one account may make one more call: its access, what it used, then the budget it shares (`usage::budget`). Read
 //! before any provider call.
 
 use sqlx::PgConnection;
@@ -11,13 +11,13 @@ use crate::alert::Alert;
 use crate::auth::account::{self, Account};
 use crate::usage::access::{Access, Allowances};
 use crate::usage::budget::{self, Budget, Spent};
-use crate::usage::quota::{Limits, Refusal, Today};
+use crate::usage::quota::{Limits, Refusal, Used};
 use crate::usage::record::Status;
-use crate::usage::today;
+use crate::usage::used;
 
 pub struct Standing {
     access: Access,
-    today: Today,
+    used: Used,
     /// `None` for an account that may spend nothing.
     shared: Option<(Budget, Spent)>,
 }
@@ -33,7 +33,7 @@ impl Standing {
         };
         Ok(Self {
             access,
-            today: today::read(conn, account.id, now).await?,
+            used: used::read(conn, account.id, access.span(now), now).await?,
             shared,
         })
     }
@@ -42,15 +42,29 @@ impl Standing {
         self.shared.map(|(budget, _)| budget)
     }
 
+    /// The call was allowed and is written in the same transaction: the first one of the free part starts its week, at the
+    /// very time of its row (`now()` is that of the transaction).
+    pub async fn allowed(&self, conn: &mut PgConnection, account_id: Uuid) -> Result<(), sqlx::Error> {
+        if self.access == (Access::Free { week: None }) {
+            sqlx::query!(
+                "UPDATE accounts SET free_week_started_at = now() WHERE id = $1",
+                account_id
+            )
+            .execute(conn)
+            .await?;
+        }
+        Ok(())
+    }
+
     /// `decide` applies the account's own limits, `takes` says what the call it allows can cost at most. The shared budget
-    /// comes last: an account that has used its day is told so, not that Souffle is full.
+    /// comes last: an account that has used its part is told so, not that Souffle is full.
     pub fn decide<T>(
         &self,
         allowances: &Allowances,
-        decide: impl FnOnce(&Limits, &Today) -> Result<T, Refusal>,
+        decide: impl FnOnce(&Limits, &Used) -> Result<T, Refusal>,
         takes: impl FnOnce(&T) -> u64,
     ) -> Result<T, Refusal> {
-        let allowed = decide(self.access.limits(allowances)?, &self.today)?;
+        let allowed = decide(self.access.limits(allowances)?, &self.used)?;
         let Some((budget, spent)) = self.shared else {
             return Ok(allowed);
         };
@@ -59,7 +73,7 @@ impl Standing {
         if after > cap {
             return Err(Refusal::FreeBudgetReached {
                 budget,
-                resets_at: self.today.resets_at,
+                resets_at: spent.resets_at,
             });
         }
         if after.saturating_add(spent.held) > cap {
@@ -80,8 +94,8 @@ pub async fn locked_account(conn: &mut PgConnection, id: Uuid) -> Result<Account
 pub fn status(refusal: &Refusal) -> Status {
     match refusal {
         Refusal::Blocked => Status::AccountBlocked,
-        Refusal::TrialOver => Status::TrialOver,
         Refusal::DailyLimitReached { .. } => Status::DailyLimitReached,
+        Refusal::WeeklyLimitReached { .. } => Status::WeeklyLimitReached,
         Refusal::TooManyActiveMeetings | Refusal::BudgetHeld => Status::RateLimited,
         Refusal::FreeBudgetReached { .. } => Status::FreeBudgetReached,
     }

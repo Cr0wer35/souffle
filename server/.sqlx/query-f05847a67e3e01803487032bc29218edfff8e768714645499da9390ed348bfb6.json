@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at FROM accounts WHERE id = $1 FOR UPDATE",
+  "query": "SELECT id, email, mailbox, trial_ends_at, free_until, blocked_at, free_week_started_at FROM accounts WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "blocked_at"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "free_week_started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "free_week_started_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -81,8 +92,9 @@
       false,
       false,
       true,
+      true,
       true
     ]
   },
-  "hash": "a811a148b8107ed3de8e961914e268cd99ba71a7f15b5318f255b78b8eda490d"
+  "hash": "f05847a67e3e01803487032bc29218edfff8e768714645499da9390ed348bfb6"
 }

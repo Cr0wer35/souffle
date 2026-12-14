@@ -4,9 +4,10 @@ use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
 use super::quota::{allowances, nothing_used};
-use crate::usage::access::{Access, FRIEND, Rights};
-use crate::usage::quota::{Refusal, StreamUse, Today};
-use crate::usage::summary::Summary;
+use crate::usage::access::{Access, FREE, FRIEND, Rights};
+use crate::usage::budget::Budget;
+use crate::usage::free_week::FreeWeek;
+use crate::usage::quota::{Refusal, Span, StreamUse, Used};
 
 const NOW: OffsetDateTime = datetime!(2026-12-12 10:00 UTC);
 
@@ -15,6 +16,7 @@ fn in_trial() -> Rights {
         blocked_at: None,
         free_until: None,
         trial_ends_at: NOW + Duration::days(10),
+        free_week_started_at: None,
     }
 }
 
@@ -45,7 +47,7 @@ fn a_friend_has_wide_limits_until_its_date_then_what_is_left_of_its_trial() {
     let limits = allowances();
     let limits = Access::Friend.limits(&limits).unwrap();
     assert_eq!(limits.dictation_seconds, FRIEND.dictation_seconds);
-    assert_eq!(Access::of(&rights, until), Access::Over);
+    assert_eq!(Access::of(&rights, until), Access::Free { week: None });
     let trial_outlasts = Rights {
         free_until: Some(NOW),
         ..in_trial()
@@ -54,45 +56,62 @@ fn a_friend_has_wide_limits_until_its_date_then_what_is_left_of_its_trial() {
 }
 
 #[test]
-fn the_trial_ends_exactly_at_its_end_and_then_nothing_is_allowed() {
+fn the_free_part_begins_exactly_at_the_end_of_the_trial() {
     let rights = in_trial();
     let end = rights.trial_ends_at;
 
-    assert_eq!(
-        Access::of(&rights, end - Duration::seconds(1)),
-        Access::Trial { ends_at: end }
-    );
-    let over = Access::of(&rights, end);
-    assert_eq!(over, Access::Over);
-    assert_eq!(over.plan(), "expired");
-    assert_eq!(over.limits(&allowances()).err(), Some(Refusal::TrialOver));
+    let last = Access::of(&rights, end - Duration::seconds(1));
+    let after = Access::of(&rights, end);
+
+    assert_eq!(last, Access::Trial { ends_at: end });
+    assert_eq!((last.budget(), last.span(NOW)), (Some(Budget::Trials), Span::Day));
+    assert_eq!(after, Access::Free { week: None });
+    assert_eq!((after.plan(), after.budget()), ("free", Some(Budget::Free)));
+    let limits = allowances();
+    assert_eq!(after.limits(&limits).unwrap().dictation_seconds, FREE.dictation_seconds);
 }
 
 #[test]
-fn the_summary_counts_trial_days_left_and_the_longer_meeting_stream() {
+fn a_free_week_lasts_seven_days_then_waits_for_the_next_use() {
+    let started = |ago: Duration| {
+        let rights = Rights {
+            trial_ends_at: NOW - Duration::days(30),
+            free_week_started_at: Some(NOW - ago),
+            ..in_trial()
+        };
+        Access::of(&rights, NOW)
+    };
+    let week = |starts_at| Span::Week {
+        starts_at,
+        resets_at: starts_at + Duration::days(7),
+    };
+    let almost = Duration::days(7) - Duration::seconds(1);
+
+    assert_eq!(started(almost).span(NOW), week(NOW - almost));
+    assert_eq!(started(Duration::days(7)), Access::Free { week: None });
+    assert_eq!(started(Duration::days(7)).span(NOW), week(NOW));
+}
+
+#[test]
+fn what_is_left_of_the_week_in_words_and_in_the_longer_meeting_stream() {
     let seconds = |seconds| StreamUse { seconds, tokens: 1 };
-    let today = Today {
+    let used = Used {
+        dictation: seconds(59),
         meeting_mic: seconds(1200),
         meeting_system: seconds(1500),
         ..nothing_used()
     };
-    let ends_at = NOW + Duration::days(14) + Duration::hours(1);
+    let too_much = Used {
+        dictation: seconds(700),
+        meeting_mic: seconds(1801),
+        ..nothing_used()
+    };
 
-    let summary = Summary::of(Access::Trial { ends_at }, &today, &allowances(), NOW);
-
-    assert_eq!(summary.trial_days_left, Some(15), "a started day counts");
-    assert_eq!(summary.today.meeting_seconds, 1500);
-    assert_eq!(summary.limits.unwrap().meeting_seconds, 3 * 3600);
-}
-
-#[test]
-fn the_summary_shows_no_limits_to_who_may_use_nothing() {
-    let summary = |access| Summary::of(access, &nothing_used(), &allowances(), NOW);
-
-    let over = summary(Access::Over);
-    assert!(over.limits.is_none());
-    assert_eq!(over.trial_days_left, Some(0));
-    let blocked = summary(Access::Blocked);
-    assert!(blocked.limits.is_none());
-    assert_eq!(blocked.trial_days_left, None);
+    let week = FreeWeek::of(true, &FREE, &used);
+    assert_eq!((week.words_left, week.meeting_seconds_left), (870, 300));
+    assert_eq!(week.resets_at, Some(used.resets_at));
+    let over = FreeWeek::of(true, &FREE, &too_much);
+    assert_eq!((over.words_left, over.meeting_seconds_left), (0, 0));
+    let untouched = FreeWeek::of(false, &FREE, &nothing_used());
+    assert_eq!((untouched.words_left, untouched.resets_at), (1000, None));
 }

@@ -63,7 +63,7 @@ pub async fn token(
 }
 
 /// Decides and records the token's seconds in one transaction, the account locked: requests sent at once are
-/// decided one after the other and cannot hand out more than the day.
+/// decided one after the other and cannot hand out more than the limit.
 async fn reserve(
     state: &RelayState,
     account_id: Uuid,
@@ -76,7 +76,7 @@ async fn reserve(
     let standing = Standing::read(&mut tx, &account, now).await?;
     let decision = standing.decide(
         &state.allowances,
-        |limits, today| quota::transcription_seconds(limits, today, stream, socket_cap(stream)),
+        |limits, used| quota::transcription_seconds(limits, used, stream, socket_cap(stream)),
         |seconds| budget::token_microdollars(stream, *seconds, None),
     );
     let recorded = match &decision {
@@ -88,6 +88,9 @@ async fn reserve(
     };
     if !record::transcription_token(&mut tx, request.token_id, account_id, stream, recorded).await? {
         return Err(RelayError::InvalidRequest("token_id already used".to_owned()));
+    }
+    if decision.is_ok() {
+        standing.allowed(&mut tx, account_id).await?;
     }
     tx.commit().await?;
     decision.map_err(|refusal| state.refuse(refusal))

@@ -126,6 +126,7 @@ fn allowances() -> Result<Allowances, ConfigError> {
     let meeting_minutes: u32 = parsed("SOUFFLE_DAILY_MEETING_MINUTES", "180")?;
     let trials_daily_dollars: u64 = parsed("SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS", "10")?;
     let testers_daily_dollars: u64 = parsed("SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS", "10")?;
+    let free_daily_dollars: u64 = parsed("SOUFFLE_FREE_DAILY_BUDGET_DOLLARS", "10")?;
     Ok(Allowances {
         trial: Limits {
             dictation_seconds: dictation_minutes.saturating_mul(60),
@@ -136,8 +137,10 @@ fn allowances() -> Result<Allowances, ConfigError> {
             active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
         },
         friend: access::FRIEND,
+        free: access::FREE,
         trials_daily_microdollars: trials_daily_dollars.saturating_mul(1_000_000),
         testers_daily_microdollars: testers_daily_dollars.saturating_mul(1_000_000),
+        free_daily_microdollars: free_daily_dollars.saturating_mul(1_000_000),
     })
 }
 

@@ -124,14 +124,16 @@ pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> R
 async fn budget_today(state: &AdminState, now: OffsetDateTime) -> Result<BudgetToday, sqlx::Error> {
     let mut conn = state.pool.acquire().await?;
     let mut spent_microdollars = 0;
-    for budget in [Budget::Trials, Budget::Testers] {
+    for budget in [Budget::Trials, Budget::Testers, Budget::Free] {
         let spent = budget::spent_today(&mut conn, budget, now).await?;
         spent_microdollars += spent.for_good + spent.held;
     }
     let limits = &state.allowances;
     Ok(BudgetToday {
         spent_microdollars,
-        limit_microdollars: limits.trials_daily_microdollars + limits.testers_daily_microdollars,
+        limit_microdollars: limits.trials_daily_microdollars
+            + limits.testers_daily_microdollars
+            + limits.free_daily_microdollars,
     })
 }
 
