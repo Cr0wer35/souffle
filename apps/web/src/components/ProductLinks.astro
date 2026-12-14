@@ -1,0 +1,21 @@
+---
+// The three products, as the menu lists them on a computer and on a phone.
+import { PRODUCTS } from "./products";
+import Tile from "./Tile.astro";
+---
+
+{
+  PRODUCTS.map(({ name, text, sign, href }) => (
+    <a href={href}>
+      <Tile sign={sign} />
+      <span><b>{name}</b><br />{text}</span>
+    </a>
+  ))
+}
+
+<style>
+  a { display: flex; gap: 16px; align-items: center; padding: 14px; border-radius: 18px; transition: background 0.15s; }
+  a:hover { background: var(--lime-50); }
+  span { color: var(--secondary-text); }
+  b { color: var(--ink); font-size: 17px; }
+</style>

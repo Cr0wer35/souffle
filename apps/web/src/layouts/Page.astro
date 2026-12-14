@@ -1,0 +1,39 @@
+---
+// Every page of the site: the head, the fonts, the menu above, the footer below.
+import { Font } from "astro:assets";
+import Footer from "../components/Footer.astro";
+import Menu from "../components/Menu.astro";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <!-- Rien n'est public avant l'accord de Mathis (tasks/site/plan.md). -->
+    <meta name="robots" content="noindex" />
+    <Font cssVariable="--font-inter" preload />
+    <Font cssVariable="--font-bricolage" preload />
+  </head>
+  <body>
+    <div class="page">
+      <Menu />
+      <main><slot /></main>
+      <Footer />
+    </div>
+  </body>
+</html>
+
+<style>
+  .page { position: relative; max-width: 1440px; margin: 0 auto; }
+</style>

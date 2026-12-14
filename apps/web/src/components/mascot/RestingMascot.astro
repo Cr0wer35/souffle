@@ -1,0 +1,25 @@
+---
+// Eyes closed, breathing slowly.
+import Body from "./Body.astro";
+
+interface Props {
+  height: number;
+}
+
+const { height } = Astro.props;
+---
+
+<svg viewBox="-60 -20 120 180" height={height} aria-hidden="true">
+  <g class="rest">
+    <Body />
+    <path d="M-19 50q7 6 14 0M5 50q7 6 14 0"></path>
+    <path d="M-6 68q6 5 12 0"></path>
+  </g>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+  .rest { transform-box: fill-box; transform-origin: 50% 100%; animation: rest 5s ease-in-out infinite; }
+  @keyframes rest { 50% { transform: rotate(3deg) scale(1.05, 0.955); } }
+</style>

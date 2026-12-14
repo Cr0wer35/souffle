@@ -1,0 +1,17 @@
+---
+// The sign of a product: the same in the menu and on its own panel.
+interface Props {
+  sign: string;
+}
+
+const { sign } = Astro.props;
+---
+
+<span class="tile">
+  <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d={sign}></path></svg>
+</span>
+
+<style>
+  .tile { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: var(--tile, var(--lime-200)); }
+  svg { fill: none; stroke: var(--lime-950); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>

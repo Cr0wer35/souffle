@@ -1,0 +1,52 @@
+---
+// Questions and answers: the first one is open.
+interface Props {
+  title: string;
+  questions: { question: string; answer: string }[];
+  class?: string;
+}
+
+const { title, questions, class: className, ...rest } = Astro.props;
+---
+
+<section class:list={["questions", className]} {...rest}>
+  <h2>{title}</h2>
+  <div>
+    {
+      questions.map(({ question, answer }, i) => (
+        <details open={i === 0}>
+          <summary>
+            {question}
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 12h16" /><path class="upright" d="M12 4v16" /></svg>
+          </summary>
+          <p>{answer}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .questions { display: grid; grid-template-columns: 1fr 1.22fr; gap: 72px; }
+  h2 { font-size: 68px; }
+  details { border-top: 1.5px solid var(--border); }
+  details:last-child { border-bottom: 1.5px solid var(--border); }
+  summary {
+    display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 26px 0; cursor: pointer; list-style: none;
+    font-family: var(--display); font-weight: 650; font-size: 28px; letter-spacing: -0.02em;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline: 3px solid var(--lime-950); outline-offset: 3px; border-radius: 8px; }
+  p { margin: 0 0 30px; max-width: 600px; font-size: 20px; line-height: 1.55; color: var(--soft-text); }
+  path { fill: none; stroke: var(--lime-950); stroke-width: 2.6; stroke-linecap: round; }
+  .upright { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.3s var(--out); }
+  details[open] .upright { transform: scaleY(0); }
+
+  @media (max-width: 760px) {
+    .questions { grid-template-columns: 1fr; gap: 28px; }
+    h2 { font-size: 44px; }
+    summary { font-size: 21px; line-height: 1.2; padding: 21px 0; }
+    svg { flex: none; }
+    p { font-size: 17px; margin-bottom: 24px; }
+  }
+</style>

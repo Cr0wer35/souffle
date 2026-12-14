@@ -1,0 +1,158 @@
+/* What every page shares: the ground, the titles, the rhythm of the sections. The rest lives with each component. */
+@import "./tokens.css";
+@import "./site.css";
+
+:root {
+  --display: var(--font-bricolage);
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* A whole number that an animation can count. */
+@property --count {
+  syntax: "<integer>";
+  inherits: false;
+  initial-value: 0;
+}
+
+body {
+  margin: 0;
+  overflow-x: clip;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-inter);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+a:focus-visible,
+button:focus-visible {
+  outline: 3px solid var(--lime-950);
+  outline-offset: 3px;
+}
+
+img {
+  display: block;
+}
+
+::selection {
+  background: var(--lime-200);
+}
+
+h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 88px;
+  line-height: 1;
+  letter-spacing: -0.034em;
+  text-wrap: balance;
+}
+
+h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 750;
+  font-size: 60px;
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+}
+
+h4 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+/* One HTML for both sizes: a piece drawn twice shows only the version of its size. */
+.phone {
+  display: none;
+}
+
+/* The top of an inside page: room for the menu, the promise, one sentence. */
+.top {
+  position: relative;
+  padding-top: 84px;
+}
+
+.lead h1 {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 168px;
+  line-height: 0.94;
+  letter-spacing: -0.042em;
+}
+
+.lead p {
+  margin: 0 0 34px;
+  font-size: 25px;
+  line-height: 1.45;
+  letter-spacing: -0.016em;
+  text-wrap: balance;
+}
+
+/* A section of an inside page, bare or on a coloured panel. */
+.sec {
+  padding: 130px 72px 0;
+}
+
+.sec.panel {
+  position: relative;
+  margin: 130px 24px 0;
+  padding: 88px 64px;
+  border-radius: 56px;
+}
+
+@media (max-width: 760px) {
+  .wide {
+    display: none !important;
+  }
+
+  .phone {
+    display: block;
+  }
+
+  h2 {
+    font-size: 44px;
+    line-height: 1.02;
+  }
+
+  .top {
+    padding-top: 68px;
+  }
+
+  .lead h1 {
+    font-size: 52px;
+    line-height: 0.98;
+  }
+
+  .lead p {
+    font-size: 19px;
+    margin-bottom: 24px;
+  }
+
+  .sec {
+    padding: 84px 20px 0;
+  }
+
+  .sec.panel {
+    margin: 84px 10px 0;
+    padding: 44px 20px 46px;
+    border-radius: 36px;
+  }
+}
+
+/* Nothing moves for who asked for it: each piece is drawn so that, without its animation, it shows its final, readable state. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

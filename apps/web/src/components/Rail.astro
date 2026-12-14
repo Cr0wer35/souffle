@@ -1,0 +1,23 @@
+---
+// A ribbon that goes by without end, from one edge of the screen to the other: its content twice, moved by half.
+interface Props {
+  /** Seconds for one turn. */
+  turn: number;
+}
+
+const { turn } = Astro.props;
+---
+
+<div class="rail" data-slides>
+  <div class="track" style={`--turn:${turn}s`}><slot /><slot /></div>
+</div>
+
+<style>
+  .rail { margin: var(--rail-top, 44px) calc(50% - 50vw) 0; overflow: hidden; padding: 14px 0; }
+  .track { display: flex; width: max-content; animation: track var(--turn) linear infinite; }
+  @keyframes track { to { transform: translateX(-50%); } }
+
+  @media (max-width: 760px) {
+    .rail { margin: var(--rail-top, 28px) 0 0; padding: 8px 0; }
+  }
+</style>

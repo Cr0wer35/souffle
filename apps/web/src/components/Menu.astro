@@ -1,0 +1,65 @@
+---
+// The menu bar: the products open under the pointer or the keyboard on a computer, in one sheet on a phone.
+import Button from "./Button.astro";
+import Glyph from "./Glyph.astro";
+import Mascot from "./mascot/Mascot.astro";
+import ProductLinks from "./ProductLinks.astro";
+
+const PAGES = [
+  { name: "Tarifs", href: "/tarifs" },
+  { name: "Blog", href: "/blog" },
+];
+---
+
+<nav class="nav" aria-label="Menu principal">
+  <a class="home" href="/"><Mascot height={34} />souffle</a>
+  <div class="products wide">
+    <button type="button" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4"></path></svg></button>
+    <div class="drop"><ProductLinks /></div>
+  </div>
+  {PAGES.map(({ name, href }) => <a href={href} class="wide">{name}</a>)}
+  <Button href="#" class="get wide"><Glyph name="apple" size={18} />Télécharger</Button>
+  <details class="pocket phone">
+    <summary>Menu</summary>
+    <div>
+      <ProductLinks />
+      {PAGES.map(({ name, href }) => <a class="page" href={href}>{name}</a>)}
+    </div>
+  </details>
+</nav>
+
+<style>
+  .nav {
+    position: absolute; z-index: 9; left: 0; right: 0; top: 0; height: 84px; padding: 0 48px;
+    display: flex; align-items: center; gap: 36px; font-size: 16px; font-weight: 550;
+  }
+  .home { display: flex; align-items: center; gap: 10px; margin-right: auto; font-family: var(--display); font-weight: 700; font-size: 26px; letter-spacing: -0.02em; }
+  .nav .get { padding: 12px 20px; font-size: 16px; gap: 9px; }
+
+  .products { position: relative; }
+  button { display: inline-flex; align-items: center; gap: 7px; padding: 24px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  .arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s var(--out); }
+  .drop {
+    position: absolute; top: 64px; left: 50%; width: 430px; margin-left: -215px; padding: 10px; box-sizing: border-box;
+    border-radius: 26px; background: #fff; box-shadow: 0 24px 60px -12px rgb(var(--shade) / 0.28), 0 2px 6px rgb(var(--shade) / 0.08);
+    font-weight: 450; font-size: 14.5px; opacity: 0; visibility: hidden; transform: translateY(-10px) scale(0.97); transform-origin: 50% 0;
+    transition: opacity 0.18s, transform 0.3s var(--out), visibility 0.18s;
+  }
+  .products:hover .drop, .products:focus-within .drop { opacity: 1; visibility: visible; transform: none; }
+  .products:hover .arrow, .products:focus-within .arrow { transform: rotate(180deg); }
+
+  summary { padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff; font: 600 16px var(--font-inter); cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  summary:focus-visible { outline: 3px solid var(--lime-950); outline-offset: 3px; }
+  .pocket > div {
+    position: absolute; left: 10px; right: 10px; top: 66px; padding: 10px; border-radius: 30px; background: #fff;
+    box-shadow: 0 30px 70px -12px rgb(var(--shade) / 0.42), 0 2px 6px rgb(var(--shade) / 0.08);
+    font-weight: 450; font-size: 15px; line-height: 1.35;
+  }
+  .page { display: block; padding: 15px 18px; font-weight: 650; font-size: 19px; }
+
+  @media (max-width: 760px) {
+    .nav { height: 68px; padding: 0 20px; }
+    .home { font-size: 24px; padding: 5px 0; }
+  }
+</style>

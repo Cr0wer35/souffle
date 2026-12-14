@@ -1,0 +1,156 @@
+---
+// Souffle at work on a Mac, replayed: the key goes down, someone speaks, the key comes up, the text is there.
+import AppIcon from "./AppIcon.astro";
+import type { App } from "./apps";
+import Key from "./Key.astro";
+import { moves } from "./moves";
+import Pill from "./Pill.astro";
+
+interface Scene {
+  app: App;
+  who: string;
+  before: string;
+  said: string;
+  /** Ligne par ligne. */
+  written: string[];
+}
+
+const SCENES: Scene[] = [
+  {
+    app: "mail",
+    who: "L’école de Léo",
+    before: "Nouveau message",
+    said: "euh bonjour Léo sera pas là demain il a de la fièvre je vous redis pour jeudi",
+    written: ["Bonjour,", "Léo sera absent demain, il a de la fièvre.", "Je vous redis pour jeudi.", "Bonne journée !"],
+  },
+  {
+    app: "whatsapp",
+    who: "Les copains",
+    before: "Vous venez samedi ?",
+    said: "ouais carrément j’apporte le dessert par contre je serai là vers euh vingt heures",
+    written: ["ouais carrément, j’apporte le dessert ! par contre je serai là vers 20 h"],
+  },
+  {
+    app: "slack",
+    who: "Nadia",
+    before: "Alors, ce rendez-vous ?",
+    said: "du coup il est d’accord il veut juste voir la version bleue avant mardi non avant vendredi",
+    written: ["Il est d’accord ! Il veut juste voir la version bleue avant vendredi."],
+  },
+];
+
+const SCENE = 9; // seconds for one message, from the key going down to the text being read
+const TOTAL = SCENE * SCENES.length;
+
+const css = [
+  moves("turn", TOTAL, [
+    [0, "opacity:0;transform:translateY(26px);animation-timing-function:cubic-bezier(.16,1,.3,1)"],
+    [0.5, "opacity:1;transform:none"],
+    [8.6, "opacity:1;transform:none"],
+    [9, "opacity:0;transform:translateY(-14px)"],
+    [TOTAL, "opacity:0"],
+  ]),
+  moves("heard", TOTAL, [
+    [0, "clip-path:inset(0 100% 0 0)"],
+    [1, "clip-path:inset(0 100% 0 0);opacity:1"],
+    [4.7, "clip-path:inset(0 0 0 0);opacity:1"],
+    [5.3, "clip-path:inset(0 0 0 0);opacity:1"],
+    [5.7, "clip-path:inset(0 0 0 0);opacity:0"],
+    [TOTAL, "opacity:0"],
+  ]),
+  // Sur téléphone la phrase est plus large que l'écran : elle défile.
+  moves("heard-phone", TOTAL, [
+    [0, "transform:translateX(360px);opacity:1"],
+    [0.8, "transform:translateX(330px);opacity:1"],
+    [5.2, "transform:translateX(calc(-100% + 330px));opacity:1"],
+    [5.6, "transform:translateX(calc(-100% + 330px));opacity:0"],
+    [TOTAL, "transform:translateX(calc(-100% + 330px));opacity:0"],
+  ]),
+  moves("written", TOTAL, [
+    [0, "opacity:0;background:var(--lime-300)"],
+    [5.55, "opacity:0;background:var(--lime-300)"],
+    [5.6, "opacity:1;background:var(--lime-200)"],
+    [6.8, "opacity:1;background:transparent"],
+    [TOTAL, "opacity:1;background:transparent"],
+  ]),
+  moves("caret", TOTAL, [
+    [0, "opacity:1"],
+    [5.55, "opacity:1"],
+    [5.6, "opacity:0"],
+    [TOTAL, "opacity:0"],
+  ]),
+].join("");
+---
+
+<div class="desk" role="img" aria-label="Une personne parle, et son message s’écrit tout seul, sans fautes." style={`--total:${TOTAL}s`}>
+  {
+    SCENES.map(({ app, who, before, said, written }, i) => (
+      <div class="turn" style={`--late:${i * SCENE - TOTAL}s`}>
+        <div class="window">
+          <div class="bar"><i /><i /><i /><AppIcon app={app} size={40} class="icon" /><b>{who}</b></div>
+          <p class:list={["before", { received: app !== "mail" }]}>{before}</p>
+          <p class="entry">
+            <span class="caret" />
+            <span class="written">{written.map((line, n) => <>{n > 0 && <br />}{line}</>)}</span>
+          </p>
+        </div>
+        <p class="heard" data-slides><span>« {said} »</span></p>
+      </div>
+    ))
+  }
+  <div class="hold"><Key class="fn">fn</Key><Pill /></div>
+</div>
+<style is:inline set:html={css}></style>
+
+<style>
+  .desk { position: relative; height: 660px; border-radius: 40px; background: var(--lime-400); overflow: hidden; color: var(--ink); }
+  .turn { position: absolute; inset: 0; animation: turn var(--total) var(--late) infinite both; }
+  .window {
+    position: absolute; left: 50%; top: 52px; width: 820px; height: 364px; margin-left: -410px; border-radius: 26px;
+    background: #fff; box-shadow: 0 40px 80px -30px rgb(var(--shade) / 0.55); overflow: hidden;
+  }
+  .bar { display: flex; align-items: center; gap: 9px; padding: 16px 22px; border-bottom: 1.5px solid var(--window-edge); font-size: 18px; }
+  .bar i { width: 13px; height: 13px; border-radius: 7px; background: var(--window-button); }
+  .bar .icon { margin-left: 14px; }
+  .bar b { font-weight: 650; }
+  .before { margin: 24px 32px 0; width: max-content; font-size: 19px; color: var(--secondary-text); }
+  .received { background: var(--received); color: var(--ink); padding: 12px 20px; border-radius: 22px 22px 22px 7px; }
+  .entry { position: relative; margin: 20px 32px 0; font-size: 25px; line-height: 1.42; letter-spacing: -0.014em; }
+  .written { border-radius: 8px; -webkit-box-decoration-break: clone; box-decoration-break: clone; animation: written var(--total) var(--late) infinite both; }
+  .caret { position: absolute; left: 0; top: 4px; width: 3px; height: 30px; border-radius: 2px; background: var(--lime-600); opacity: 0; animation: caret var(--total) var(--late) infinite both; }
+  .heard {
+    position: absolute; left: 0; right: 0; top: 450px; margin: 0; text-align: center; white-space: nowrap;
+    font-family: var(--display); font-weight: 650; font-size: 29px; letter-spacing: -0.02em; color: var(--lime-950);
+  }
+  .heard span { display: inline-block; padding: 2px 6px; animation: heard var(--total) var(--late) linear infinite both; }
+  .hold { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; align-items: center; gap: 22px; height: 76px; }
+  .hold .fn { margin: 0; width: 76px; height: 70px; border-radius: 19px; font-size: 25px; background: #fff; box-shadow: 0 7px 0 var(--lime-600); animation: down 9s infinite; }
+  @keyframes down {
+    0%, 7%, 54%, 100% { transform: none; box-shadow: 0 7px 0 var(--lime-600); }
+    9%, 52% { transform: translateY(7px); box-shadow: 0 0 0 var(--lime-600); background: var(--lime-200); }
+  }
+
+  @media (max-width: 760px) {
+    .desk { height: 510px; border-radius: 30px; }
+    .window { left: 10px; right: 10px; top: 10px; width: auto; height: 318px; margin: 0; border-radius: 22px; }
+    .bar { padding: 11px 15px; gap: 7px; font-size: 16px; }
+    .bar i { width: 9px; height: 9px; }
+    .bar .icon { width: 32px; height: 32px; margin-left: 7px; }
+    .before { margin: 16px 16px 0; font-size: 16px; }
+    .received { padding: 9px 15px; border-radius: 18px 18px 18px 6px; }
+    .entry { margin: 13px 16px 0; font-size: 20px; line-height: 1.4; }
+    .caret { height: 25px; }
+    .heard {
+      top: 346px; font-size: 24px; text-align: left; overflow: hidden;
+      -webkit-mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+    }
+    .heard span { animation-name: heard-phone; }
+    .hold { bottom: 28px; gap: 14px; }
+    .hold .fn { width: 62px; height: 58px; font-size: 21px; }
+  }
+
+  /* Le premier message, écrit. */
+  @media (prefers-reduced-motion: reduce) {
+    .turn ~ .turn, .heard { display: none; }
+  }
+</style>

@@ -1,0 +1,30 @@
+---
+// Souffle only exists on the Mac: Windows says it is not there yet, and on a phone, where nothing can be installed,
+// the button sends the link to the Mac. Wired in phase 4 of tasks/site/plan.md.
+import Button from "./Button.astro";
+import Glyph from "./Glyph.astro";
+
+interface Props {
+  class?: string;
+}
+
+const { class: className, ...rest } = Astro.props;
+---
+
+<span class:list={["downloads", className]} {...rest}>
+  <Button href="#" class="wide"><Glyph name="apple" size={24} />Télécharger pour Mac</Button>
+  <Button href="#" class="wide" look="outlined" data-later><Glyph name="windows" size={20} />Windows, bientôt</Button>
+  <Button href="#" class="send">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 13v7h14v-7"></path></svg>Envoyer le lien sur mon Mac
+  </Button>
+</span>
+
+<style>
+  .downloads { display: inline-flex; gap: 12px; }
+  .downloads .send { display: none; }
+  svg { fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+  @media (max-width: 760px) {
+    .downloads .send { display: inline-flex; }
+  }
+</style>
