@@ -1,7 +1,7 @@
 // The only file that calls the API. The session is a cookie that no script can read.
 
 export type Kind = "bug" | "idea" | "love" | "dictation";
-export type Plan = "trial" | "free" | "expired" | "blocked";
+export type Plan = "trial" | "friend" | "expired" | "blocked";
 
 export interface Day {
   day: string;

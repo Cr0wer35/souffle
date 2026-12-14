@@ -69,11 +69,11 @@ const FAILURES: Record<string, string> = {
 
 export const failure = (code: string) => FAILURES[code] ?? code;
 
-export const PLAN_TONES: Record<Plan, "lime" | "sun" | "red" | ""> = { trial: "lime", free: "sun", blocked: "red", expired: "" };
+export const PLAN_TONES: Record<Plan, "lime" | "sun" | "red" | ""> = { trial: "lime", friend: "sun", blocked: "red", expired: "" };
 
 /** What the account is now. */
 export function account({ plan, trial_ends_at, free_until }: { plan: Plan; trial_ends_at: string; free_until?: string | null }, now = Date.now()): string {
-  if (plan === "free") return free_until ? `offert, jusqu’au ${shortDay.format(new Date(free_until))}` : "offert";
+  if (plan === "friend") return free_until ? `offert, jusqu’au ${shortDay.format(new Date(free_until))}` : "offert";
   if (plan === "blocked") return "bloqué";
   if (plan === "expired") return "essai fini";
   const days = Math.max(1, Math.ceil((Date.parse(trial_ends_at) - now) / DAY));

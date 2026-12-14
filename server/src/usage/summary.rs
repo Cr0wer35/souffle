@@ -38,7 +38,7 @@ impl Summary {
             // Un jour entamé compte : 14 jours et 1 heure, c'est 15 jours.
             Access::Trial { ends_at } => Some(((ends_at - now).whole_seconds().max(0) + 86_399) / 86_400),
             Access::Over => Some(0),
-            Access::Free | Access::Blocked => None,
+            Access::Friend | Access::Blocked => None,
         };
         let limits = access.limits(allowances).ok().map(|limits| LimitsShown {
             dictation_seconds: limits.dictation_seconds,

@@ -135,7 +135,7 @@ fn allowances() -> Result<Allowances, ConfigError> {
             meeting_tokens: parsed("SOUFFLE_DAILY_MEETING_TOKENS", "30")?,
             active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
         },
-        free: access::FREE,
+        friend: access::FRIEND,
         trials_daily_microdollars: trials_daily_dollars.saturating_mul(1_000_000),
         testers_daily_microdollars: testers_daily_dollars.saturating_mul(1_000_000),
     })

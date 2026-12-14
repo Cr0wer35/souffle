@@ -102,7 +102,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | `SOUFFLE_ADMIN_URL` (where the back office is, `https://…`) | none: nobody signs in to it |
 | `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
 
-The daily allowances are those of a trial; a free account has its own (`usage::access::FREE`). A restart applies a
+The daily allowances are those of a trial; a friend's account has its own (`usage::access::FRIEND`). A restart applies a
 change, `GET /v1/me` shows them to the app. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
 `ANTHROPIC_BASE_URL` default to the real APIs.

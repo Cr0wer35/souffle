@@ -3,7 +3,7 @@
 use time::OffsetDateTime;
 use time::macros::datetime;
 
-use crate::usage::access::{Allowances, FREE};
+use crate::usage::access::{Allowances, FRIEND};
 use crate::usage::quota::{self, Limits, Refusal, StreamUse, Today};
 use crate::usage::record::Stream;
 
@@ -25,7 +25,7 @@ fn limits() -> Limits {
 pub fn allowances() -> Allowances {
     Allowances {
         trial: limits(),
-        free: FREE,
+        friend: FRIEND,
         trials_daily_microdollars: 10_000_000,
         testers_daily_microdollars: 10_000_000,
     }

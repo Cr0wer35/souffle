@@ -44,7 +44,7 @@ async fn after_the_trial_nothing_reaches_the_providers(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_free_account_goes_past_a_trial_but_not_without_end(pool: PgPool) {
+async fn a_friend_goes_past_a_trial_but_not_without_end(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
     sql(
@@ -68,7 +68,7 @@ async fn a_free_account_goes_past_a_trial_but_not_without_end(pool: PgPool) {
     let past_four_hours = ask().await;
 
     assert_eq!(past_a_trial.body["max_seconds"], 600, "{}", past_a_trial.body);
-    assert_eq!(me.body["plan"], "free");
+    assert_eq!(me.body["plan"], "friend");
     assert_eq!(me.body["limits"]["dictation_seconds"], 4 * 3600);
     assert_eq!(me.body["trial_days_left"], Value::Null);
     assert_eq!(past_four_hours.body["code"], "daily_limit_reached");

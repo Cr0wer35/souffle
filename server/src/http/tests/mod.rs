@@ -296,7 +296,7 @@ fn test_allowances() -> Allowances {
             meeting_tokens: 30,
             active_meeting_tokens: 3,
         },
-        free: access::FREE,
+        friend: access::FRIEND,
         trials_daily_microdollars: 10_000_000,
         testers_daily_microdollars: 10_000_000,
     }

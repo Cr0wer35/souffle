@@ -4,7 +4,7 @@ use time::macros::datetime;
 use time::{Duration, OffsetDateTime};
 
 use super::quota::{allowances, nothing_used};
-use crate::usage::access::{Access, FREE, Rights};
+use crate::usage::access::{Access, FRIEND, Rights};
 use crate::usage::quota::{Refusal, StreamUse, Today};
 use crate::usage::summary::Summary;
 
@@ -34,17 +34,17 @@ fn a_block_wins_over_everything() {
 }
 
 #[test]
-fn a_free_account_has_wide_limits_until_its_date_then_what_is_left_of_its_trial() {
+fn a_friend_has_wide_limits_until_its_date_then_what_is_left_of_its_trial() {
     let until = NOW + Duration::days(30);
     let rights = Rights {
         free_until: Some(until),
         ..in_trial()
     };
 
-    assert_eq!(Access::of(&rights, NOW), Access::Free);
+    assert_eq!(Access::of(&rights, NOW), Access::Friend);
     let limits = allowances();
-    let limits = Access::Free.limits(&limits).unwrap();
-    assert_eq!(limits.dictation_seconds, FREE.dictation_seconds);
+    let limits = Access::Friend.limits(&limits).unwrap();
+    assert_eq!(limits.dictation_seconds, FRIEND.dictation_seconds);
     assert_eq!(Access::of(&rights, until), Access::Over);
     let trial_outlasts = Rights {
         free_until: Some(NOW),

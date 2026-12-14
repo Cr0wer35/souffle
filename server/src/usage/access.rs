@@ -19,7 +19,7 @@ pub enum Access {
     /// By us, with a reason (`deploy/support.sh block`).
     Blocked,
     /// A friend or a tester, until a date: wide limits, never unlimited.
-    Free,
+    Friend,
     Trial {
         ends_at: OffsetDateTime,
     },
@@ -34,7 +34,7 @@ impl Access {
             return Self::Blocked;
         }
         if rights.free_until.is_some_and(|until| now < until) {
-            return Self::Free;
+            return Self::Friend;
         }
         // Un abonnement en cours passe ici, avant l'essai (chantier `billing`).
         if now < rights.trial_ends_at {
@@ -49,7 +49,7 @@ impl Access {
     pub fn plan(self) -> &'static str {
         match self {
             Self::Blocked => "blocked",
-            Self::Free => "free",
+            Self::Friend => "friend",
             Self::Trial { .. } => "trial",
             Self::Over => "expired",
         }
@@ -59,7 +59,7 @@ impl Access {
     pub fn budget(self) -> Option<Budget> {
         match self {
             Self::Trial { .. } => Some(Budget::Trials),
-            Self::Free => Some(Budget::Testers),
+            Self::Friend => Some(Budget::Testers),
             Self::Blocked | Self::Over => None,
         }
     }
@@ -68,7 +68,7 @@ impl Access {
     pub fn limits(self, allowances: &Allowances) -> Result<&Limits, Refusal> {
         match self {
             Self::Blocked => Err(Refusal::Blocked),
-            Self::Free => Ok(&allowances.free),
+            Self::Friend => Ok(&allowances.friend),
             Self::Trial { .. } => Ok(&allowances.trial),
             Self::Over => Err(Refusal::TrialOver),
         }
@@ -76,7 +76,7 @@ impl Access {
 }
 
 /// Wide enough for a day of work, never endless: a stolen session costs no more than this.
-pub const FREE: Limits = Limits {
+pub const FRIEND: Limits = Limits {
     dictation_seconds: 4 * 3600,
     meeting_seconds: 8 * 3600,
     text_microdollars: 3_000_000,
@@ -89,7 +89,7 @@ pub const FREE: Limits = Limits {
 #[derive(Debug, Clone)]
 pub struct Allowances {
     pub trial: Limits,
-    pub free: Limits,
+    pub friend: Limits,
     pub trials_daily_microdollars: u64,
     pub testers_daily_microdollars: u64,
 }
