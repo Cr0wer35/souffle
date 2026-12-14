@@ -10,7 +10,8 @@ public enum CorrectionMode: String, CaseIterable, Sendable {
     /// `discreet`.
     case automatic
 
-    public static let `default`: CorrectionMode = .discreet
+    /// Mathis, 2026-12-14 : on voit tout de suite ce que Souffle propose.
+    public static let `default`: CorrectionMode = .suggestion
 
     /// Les modes proposés dans l'interface. « Automatique » n'y revient qu'après ses contrôles en direct (relecture
     /// du 2026-12-12) : son code et ses tests restent.

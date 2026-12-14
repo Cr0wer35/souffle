@@ -440,6 +440,8 @@ normal builds never had it, and test builds leave it out from now on.
 - [x] `CorrectionDemo` in the three cards; redrawn only when the picture changes.
 Verification: `--render-screens` (`correction-demo`, `settings-correction`); the live view filmed off screen.
 
+- [x] « Suggestion » becomes the default mode (Mathis, 2026-12-14: « par défaut, moi, je veux que tout soit en Suggestion »).
+
 ## Out of scope
 - Text drawn inside the other app's field (true inline ghost text): no cross-app API. The `discreet` underlines are
   drawn in Souffle's own transparent overlay above the field, never inside it.

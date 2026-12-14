@@ -92,7 +92,7 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "liveCorrectionEnabled") }
     }
 
-    /// Le mode des apps sans choix propre (« Discrète » par défaut).
+    /// Le mode des apps sans choix propre (« Suggestion » par défaut).
     static var liveCorrectionMode: CorrectionMode {
         get { CorrectionMode(storedValue: UserDefaults.standard.string(forKey: "liveCorrectionMode")) }
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "liveCorrectionMode") }

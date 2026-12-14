@@ -1,0 +1,69 @@
+---
+validated: no
+track: full
+branch: feature/souffle-complet
+services: macos
+---
+
+# Correction: your key, your rules, your selection
+
+## Context
+Mathis, 2026-12-14: change the shortcut that corrects; everything in « Suggestion » by default (done, live-correction
+phase 7); rules to customise (« qu'il fasse la ponctuation ou des trucs »); select a text and launch the correction on it.
+« À réfléchir »: nothing here is coded before his answer.
+
+What exists: the key is fixed (right ⌥, right ⌘ when dictation uses right ⌥), Tab can only be turned off from the menu bar;
+the correction never adds punctuation nor, in a chat, a capital, on purpose (`CorrectionRestraint`); it works on the line
+under the cursor, never on a selection. A selection can already be rewritten by voice (⌃ held with the dictation key).
+
+## Decisions
+- None yet. Recommended answers are under Open questions.
+
+## Phases
+
+### Phase 1: the corrected text is the one you selected
+Services: macos
+Sensitive: yes
+Select, press the correction key: the suggestion card shows the corrected text with its changes, the key applies it, ⌘Z gives
+it back. In every mode, « Sur demande » included. Several lines: each line is corrected and pasted on its own, since pasting
+over a line break changes the next line's style (Notes, 2026-12-13). Where the app does not let the text be replaced, the
+corrected text is copied and Souffle says so.
+Interfaces: to be written once validated.
+- [ ] Reading a selection: secure checks first, same budget, limit of 2 000 characters, said when passed.
+- [ ] The card for a long text; apply line by line, stopped by any key.
+Verification: `make test`; live in Notes, Mail, Safari, Chrome and Slack, one line and three.
+
+### Phase 2: what Souffle corrects is your choice
+Services: macos
+Sensitive: no
+Réglages › Correction, « Ce que Souffle corrige ». Mistakes are always corrected. Off by default: « Ponctuation et
+majuscules, même dans les messages », « Le « ne » oublié (j’ai pas → je n’ai pas) ». Each one opens its guard in
+`CorrectionRestraint` as well as the prompt: the prompt alone would be undone by the guard. « Vos consignes », a free text,
+applies to selections only: while typing, a free instruction would rewrite sentences nobody asked to change.
+- [ ] Rules stored, sent with the paragraph, tested against the guards.
+- [ ] The final stop waits for the end of the sentence, never while a word is being typed.
+Verification: `make test`; a bench of sentences with each rule on and off.
+
+### Phase 3: your key
+Services: macos
+Sensitive: yes
+« Touche de correction »: right ⌥, right ⌘, or a combination of your own, declared to macOS like the search shortcut
+(`GlobalHotKey`): nothing listens to the keyboard. Never the dictation key nor the search shortcut. « Tab accepte aussi »
+becomes a switch on the page. Menu, cards and demonstrations name the chosen key.
+- [ ] `GlobalHotKey` holds several shortcuts; a refused one is said.
+Verification: `make test`; live on AZERTY, with Tab on and off.
+
+## Hypotheses
+- A selection can be read and replaced through Accessibility in Notes, Mail, Safari and Chrome — to validate
+
+## Open questions
+- Is a selection corrected at once, or shown first? → shown first, one key applies: a long text deserves a look.
+- Free instructions while typing too? → no, on selections only.
+- An app where every suggestion is ignored for 10 minutes moves to « Sur demande » by itself. → Souffle proposes it instead
+  of doing it, since « Suggestion » is wanted everywhere.
+
+## Out of scope
+- A different set of rules per app: later, if asked.
+
+## Rollback
+Each phase is one commit; with no rule chosen and no selection, the correction is what it is today.

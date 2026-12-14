@@ -10,19 +10,19 @@ struct CorrectionModeTests {
     static let fixed = LiveCorrectionMachineTests.fixed
     static let block = TextBlock(text: typed, utf16Range: 1_008..<1_059)
 
-    @Test("« Discrète » by default; an unknown stored value falls back to it")
+    @Test("« Suggestion » by default; an unknown stored value falls back to it")
     func defaults() {
-        #expect(CorrectionMode.default == .discreet)
-        #expect(CorrectionMode(storedValue: nil) == .discreet)
-        #expect(CorrectionMode(storedValue: "loud") == .discreet)
+        #expect(CorrectionMode.default == .suggestion)
+        #expect(CorrectionMode(storedValue: nil) == .suggestion)
+        #expect(CorrectionMode(storedValue: "loud") == .suggestion)
         #expect(CorrectionMode(storedValue: "onDemand") == .onDemand)
     }
 
-    @Test("Automatique is not offered until its live checks pass: stored, it reads as Discrète, by default and per app")
+    @Test("Automatique is not offered until its live checks pass: stored, it reads as the default mode, by default and per app")
     func notOffered() {
         #expect(!CorrectionMode.offered.contains(.automatic))
-        #expect(CorrectionMode(storedValue: "automatic") == .discreet)
-        #expect(AppChoice(storedValue: "automatic") == .mode(.discreet))
+        #expect(CorrectionMode(storedValue: "automatic") == .suggestion)
+        #expect(AppChoice(storedValue: "automatic") == .mode(.suggestion))
         for mode in CorrectionMode.offered {
             #expect(CorrectionMode(storedValue: mode.rawValue) == mode)
             #expect(AppChoice(storedValue: mode.rawValue) == .mode(mode))

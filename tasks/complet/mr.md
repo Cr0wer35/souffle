@@ -8,7 +8,7 @@ to look like one app, so that one build is tested once and merged once.
 
 ### Changes
 - **macos, live correction**: what is typed in any app is read again after a pause and corrected with Tab. Three modes
-  (Sur demande, Discrète by default, Suggestion), a choice per app, words to leave alone. A chat line keeps its tone: no capital
+  (Sur demande, Discrète, Suggestion by default), a choice per app, words to leave alone. A chat line keeps its tone: no capital
   nor full stop added. Off by default.
 - **macos, meetings**: both sides of a call transcribed live, a French compte rendu at the end. The recording survives a
   network cut, a frozen connection, a pause offline, a crash and a quit: what is missing shows as a gap. Off by default,
