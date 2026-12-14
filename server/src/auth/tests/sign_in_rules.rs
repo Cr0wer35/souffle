@@ -1,12 +1,20 @@
 //! The sign-in rules, against a real Postgres (`#[sqlx::test]` gives each test its own database).
 
 use sqlx::PgPool;
+use uuid::Uuid;
 
+use crate::auth::address::Address;
 use crate::auth::error::AuthError;
-use crate::auth::magic_link::{self, IssuedLink, MAX_CODE_ATTEMPTS, Proof};
+use crate::auth::magic_link::{self, IssuedLink, MAX_WRONG_CODES, Proof};
 use crate::auth::secret;
 
-const EMAIL: &str = "camille@example.fr";
+fn camille() -> Address {
+    Address::parse("camille+souffle@example.fr").unwrap()
+}
+
+async fn issue(pool: &PgPool) -> IssuedLink {
+    magic_link::issue(pool, &camille()).await.unwrap()
+}
 
 fn link(issued: &IssuedLink) -> Proof {
     Proof::Link {
@@ -14,16 +22,19 @@ fn link(issued: &IssuedLink) -> Proof {
     }
 }
 
-fn code(code: &str) -> Proof {
+fn code(issued: &IssuedLink) -> Proof {
     Proof::Code {
-        email: EMAIL.to_owned(),
-        code: code.to_owned(),
+        request_id: issued.request_id,
+        code: issued.code.clone(),
     }
 }
 
-fn wrong_code(issued: &IssuedLink) -> String {
+fn wrong_code(issued: &IssuedLink) -> Proof {
     let wrong = (issued.code.parse::<u32>().unwrap() + 1) % 1_000_000;
-    format!("{wrong:06}")
+    Proof::Code {
+        request_id: issued.request_id,
+        code: format!("{wrong:06}"),
+    }
 }
 
 async fn expire_all(pool: &PgPool) {
@@ -35,9 +46,9 @@ async fn expire_all(pool: &PgPool) {
 
 #[sqlx::test]
 async fn a_link_signs_in_once(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
+    let issued = issue(&pool).await;
 
-    assert_eq!(magic_link::redeem(&pool, &link(&issued)).await.unwrap(), EMAIL);
+    assert_eq!(magic_link::redeem(&pool, &link(&issued)).await.unwrap(), camille());
     assert!(matches!(
         magic_link::redeem(&pool, &link(&issued)).await,
         Err(AuthError::InvalidLink)
@@ -46,49 +57,53 @@ async fn a_link_signs_in_once(pool: PgPool) {
 
 #[sqlx::test]
 async fn the_code_signs_in_once_and_burns_the_link(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
+    let issued = issue(&pool).await;
 
-    assert_eq!(magic_link::redeem(&pool, &code(&issued.code)).await.unwrap(), EMAIL);
-    assert!(matches!(
-        magic_link::redeem(&pool, &code(&issued.code)).await,
-        Err(AuthError::InvalidLink)
-    ));
-    assert!(matches!(
-        magic_link::redeem(&pool, &link(&issued)).await,
-        Err(AuthError::InvalidLink)
-    ));
+    assert_eq!(magic_link::redeem(&pool, &code(&issued)).await.unwrap(), camille());
+    for proof in [code(&issued), link(&issued)] {
+        assert!(matches!(
+            magic_link::redeem(&pool, &proof).await,
+            Err(AuthError::InvalidLink)
+        ));
+    }
 }
 
 #[sqlx::test]
-async fn an_unknown_link_is_refused(pool: PgPool) {
-    let forged = Proof::Link {
-        token: secret::random_token(),
-    };
+async fn an_unknown_link_or_request_is_refused(pool: PgPool) {
+    let forged = [
+        Proof::Link {
+            token: secret::random_token(),
+        },
+        Proof::Code {
+            request_id: Uuid::new_v4(),
+            code: "123456".to_owned(),
+        },
+    ];
 
-    assert!(matches!(
-        magic_link::redeem(&pool, &forged).await,
-        Err(AuthError::InvalidLink)
-    ));
+    for proof in forged {
+        assert!(matches!(
+            magic_link::redeem(&pool, &proof).await,
+            Err(AuthError::InvalidLink)
+        ));
+    }
 }
 
 #[sqlx::test]
 async fn an_expired_link_or_code_is_refused(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
+    let issued = issue(&pool).await;
     expire_all(&pool).await;
 
-    assert!(matches!(
-        magic_link::redeem(&pool, &link(&issued)).await,
-        Err(AuthError::ExpiredLink)
-    ));
-    assert!(matches!(
-        magic_link::redeem(&pool, &code(&issued.code)).await,
-        Err(AuthError::ExpiredLink)
-    ));
+    for proof in [link(&issued), code(&issued)] {
+        assert!(matches!(
+            magic_link::redeem(&pool, &proof).await,
+            Err(AuthError::ExpiredLink)
+        ));
+    }
 }
 
 #[sqlx::test]
 async fn a_link_lives_fifteen_minutes(pool: PgPool) {
-    magic_link::issue(&pool, EMAIL).await.unwrap();
+    issue(&pool).await;
 
     let lifetime: f64 =
         sqlx::query_scalar("SELECT EXTRACT(EPOCH FROM expires_at - created_at)::float8 FROM login_tokens")
@@ -100,52 +115,51 @@ async fn a_link_lives_fifteen_minutes(pool: PgPool) {
 
 #[sqlx::test]
 async fn a_wrong_code_is_refused_and_the_right_one_still_works(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
+    let issued = issue(&pool).await;
 
     assert!(matches!(
-        magic_link::redeem(&pool, &code(&wrong_code(&issued))).await,
+        magic_link::redeem(&pool, &wrong_code(&issued)).await,
         Err(AuthError::InvalidCode)
     ));
-    assert_eq!(magic_link::redeem(&pool, &code(&issued.code)).await.unwrap(), EMAIL);
+    assert_eq!(magic_link::redeem(&pool, &code(&issued)).await.unwrap(), camille());
 }
 
 #[sqlx::test]
-async fn five_wrong_codes_lock_the_token(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
-    let wrong = wrong_code(&issued);
+async fn five_wrong_codes_lock_the_code_and_never_the_link(pool: PgPool) {
+    let issued = issue(&pool).await;
 
-    for _ in 1..MAX_CODE_ATTEMPTS {
+    for _ in 1..MAX_WRONG_CODES {
         assert!(matches!(
-            magic_link::redeem(&pool, &code(&wrong)).await,
+            magic_link::redeem(&pool, &wrong_code(&issued)).await,
             Err(AuthError::InvalidCode)
         ));
     }
-    // La cinquième erreur verrouille : le lien et le bon code ne servent plus.
-    assert!(matches!(
-        magic_link::redeem(&pool, &code(&wrong)).await,
-        Err(AuthError::InvalidLink)
-    ));
-    assert!(matches!(
-        magic_link::redeem(&pool, &code(&issued.code)).await,
-        Err(AuthError::InvalidLink)
-    ));
-    assert!(matches!(
-        magic_link::redeem(&pool, &link(&issued)).await,
-        Err(AuthError::InvalidLink)
-    ));
+    for proof in [wrong_code(&issued), code(&issued)] {
+        assert!(matches!(
+            magic_link::redeem(&pool, &proof).await,
+            Err(AuthError::InvalidLink)
+        ));
+    }
+    assert_eq!(magic_link::redeem(&pool, &link(&issued)).await.unwrap(), camille());
 }
 
 #[sqlx::test]
-async fn a_code_for_an_address_without_request_is_refused(pool: PgPool) {
-    assert!(matches!(
-        magic_link::redeem(&pool, &code("123456")).await,
-        Err(AuthError::InvalidCode)
-    ));
+async fn a_code_works_only_with_its_own_request(pool: PgPool) {
+    let asked = issue(&pool).await;
+    let other = issue(&pool).await;
+    let mixed = Proof::Code {
+        request_id: other.request_id,
+        code: asked.code.clone(),
+    };
+
+    // Une chance sur un million que les deux codes soient les mêmes.
+    assert!(asked.code == other.code || magic_link::redeem(&pool, &mixed).await.is_err());
+    assert_eq!(magic_link::redeem(&pool, &code(&asked)).await.unwrap(), camille());
 }
 
 #[sqlx::test]
 async fn only_hashes_are_stored(pool: PgPool) {
-    let issued = magic_link::issue(&pool, EMAIL).await.unwrap();
+    let issued = issue(&pool).await;
 
     let (token_hash, code_hash): (Vec<u8>, Vec<u8>) = sqlx::query_as("SELECT token_hash, code_hash FROM login_tokens")
         .fetch_one(&pool)

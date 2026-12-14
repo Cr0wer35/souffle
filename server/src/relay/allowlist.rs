@@ -11,12 +11,13 @@ pub const MAX_BODY_BYTES: usize = 512 * 1024;
 pub const FALLBACK_BETA: &str = "server-side-fallback-2026-07-01";
 
 /// Allowed models and their `max_tokens` cap.
-pub const MODELS: [(&str, u64); 2] = [("claude-haiku-5-5", 8_000), ("claude-opus-5-5", 16_000)];
+pub const MODELS: [(&str, u64); 2] = [("claude-haiku-5-5", 8_000), ("claude-sonnet-5-5", 16_000)];
 
 /// A body ready to forward: only allowed fields, `metadata` rewritten.
 #[derive(Debug)]
 pub struct AllowedRequest {
     pub model: String,
+    pub max_tokens: u64,
     pub body: Value,
     pub with_fallback_beta: bool,
     /// The answer is wanted as it is written.
@@ -36,7 +37,7 @@ pub fn check(body: Value, beta_header: Option<&str>, user_id: &str) -> Result<Al
     if let Some(field) = fields.keys().find(|field| !ALLOWED_FIELDS.contains(&field.as_str())) {
         return Err(format!("field {field} is not allowed"));
     }
-    let model = check_model(&fields)?;
+    let (model, max_tokens) = check_model(&fields)?;
     check_text_messages(fields.get("messages"))?;
     if let Some(system) = fields.get("system") {
         check_text_content(system).map_err(|reason| format!("system: {reason}"))?;
@@ -57,6 +58,7 @@ pub fn check(body: Value, beta_header: Option<&str>, user_id: &str) -> Result<Al
     fields.insert("metadata".to_owned(), json!({ "user_id": user_id }));
     Ok(AllowedRequest {
         model,
+        max_tokens,
         body: Value::Object(fields),
         with_fallback_beta,
         streams,
@@ -75,7 +77,8 @@ const ALLOWED_FIELDS: [&str; 9] = [
     "stream",
 ];
 
-fn check_model(fields: &Map<String, Value>) -> Result<String, String> {
+/// The model, and the most it may write.
+fn check_model(fields: &Map<String, Value>) -> Result<(String, u64), String> {
     let model = fields.get("model").and_then(Value::as_str).ok_or("model is missing")?;
     let (_, cap) = MODELS
         .iter()
@@ -88,7 +91,7 @@ fn check_model(fields: &Map<String, Value>) -> Result<String, String> {
     if max_tokens == 0 || max_tokens > *cap {
         return Err(format!("max_tokens must be between 1 and {cap} for {model}"));
     }
-    Ok(model.to_owned())
+    Ok((model.to_owned(), max_tokens))
 }
 
 /// A non-empty list of `user` and `assistant` turns, text only.

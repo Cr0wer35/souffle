@@ -1,6 +1,7 @@
 use axum::extract::rejection::JsonRejection;
 use reqwest::StatusCode;
 
+use crate::auth::error::AuthError;
 use crate::usage::quota::Refusal;
 
 /// Why a provider call did not give an answer. Logged by kind and status only, never with a body.
@@ -10,6 +11,9 @@ pub enum UpstreamFailure {
     MissingKey(&'static str),
     #[error("{0}: unreachable or timed out")]
     Unreachable(&'static str),
+    /// Sent, then cut or silent for too long: the provider may bill what we never received.
+    #[error("{0}: its answer did not come to its end")]
+    Unfinished(&'static str),
     #[error("{0}: answered {1}")]
     Refused(&'static str, StatusCode),
 }
@@ -32,10 +36,15 @@ pub enum RelayError {
     InvalidRequest(String),
     #[error("provider unavailable: {0}")]
     UpstreamUnavailable(UpstreamFailure),
-    #[error("too many text calls running for this account")]
+    #[error("too many requests for this account")]
     TooManyCalls,
     #[error("refused by the plan or today's allowance: {0:?}")]
     Refused(Refusal),
+    /// The call ended without an answer: a bug of ours, never the provider's.
+    #[error("the call was interrupted")]
+    Interrupted,
+    #[error("{0}")]
+    Auth(#[from] AuthError),
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 }

@@ -1,15 +1,20 @@
 //! The API end to end through the router: a mailer that keeps what it would send, and a fake provider that
 //! records what the relay sends it.
 
+mod abuse;
 mod admin;
 mod auth;
+mod budget;
+mod deletion;
 mod logs;
+mod messages;
 mod quota;
-mod relay;
 mod stream;
+mod transcription;
 mod upstream;
 
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -26,12 +31,17 @@ use super::router;
 use super::version::AppVersion;
 use crate::admin::AdminState;
 use crate::admin::access::Admins;
+use crate::alert::Alerts;
 use crate::auth::AuthState;
-use crate::auth::rate_limit::SignInLimits;
+use crate::auth::limits::{SignInCaps, SignInLimits};
+use crate::auth::trial_history::HistoryKey;
 use crate::email::{Email, MailError, Mailer};
+use crate::rate_limit::RateLimiter;
 use crate::relay::RelayState;
-use crate::relay::anthropic::Anthropic;
+use crate::relay::anthropic::{Anthropic, Patience};
+use crate::relay::caller::CALLS_PER_MINUTE;
 use crate::relay::elevenlabs::ElevenLabs;
+use crate::usage::access::{self, Allowances};
 use crate::usage::quota::Limits;
 use upstream::FakeUpstream;
 
@@ -42,11 +52,18 @@ const ADMINS: &str = "Mathis@Example.FR, ";
 #[derive(Default)]
 struct RecordingMailer {
     sent: Mutex<Vec<Email>>,
+    down: AtomicBool,
+    /// Sent while down.
+    refused: AtomicUsize,
 }
 
 #[async_trait]
 impl Mailer for RecordingMailer {
     async fn send(&self, email: &Email) -> Result<(), MailError> {
+        if self.down.load(Ordering::Relaxed) {
+            self.refused.fetch_add(1, Ordering::Relaxed);
+            return Err(MailError::Unreachable);
+        }
         self.sent.lock().unwrap().push(email.clone());
         Ok(())
     }
@@ -57,10 +74,26 @@ fn token_request(purpose: &str) -> Value {
     json!({ "purpose": purpose, "token_id": uuid::Uuid::new_v4() })
 }
 
-/// Whether the server has its provider keys.
-enum ProviderKeys {
-    Present,
-    Missing,
+/// What a test may change; the rest is as in production, without the configured amounts.
+struct Setup {
+    caps: SignInCaps,
+    /// Whether the server has its provider keys.
+    provider_keys: bool,
+    admins: &'static str,
+    allowances: Allowances,
+    patience: Patience,
+}
+
+impl Default for Setup {
+    fn default() -> Self {
+        Self {
+            caps: test_caps(),
+            provider_keys: true,
+            admins: ADMINS,
+            allowances: test_allowances(),
+            patience: Patience::default(),
+        }
+    }
 }
 
 struct Api {
@@ -77,50 +110,40 @@ struct Answer {
 
 impl Api {
     async fn new(pool: PgPool) -> Self {
-        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Present, ADMINS).await
+        Self::with(pool, Setup::default()).await
     }
 
-    async fn with_admins(pool: PgPool, admins: &str) -> Self {
-        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Present, admins).await
-    }
-
-    async fn with_limits(pool: PgPool, limits: SignInLimits) -> Self {
-        Self::build(pool, limits, ProviderKeys::Present, ADMINS).await
-    }
-
-    async fn without_provider_keys(pool: PgPool) -> Self {
-        Self::build(pool, SignInLimits::new(5, 20), ProviderKeys::Missing, ADMINS).await
-    }
-
-    async fn build(pool: PgPool, limits: SignInLimits, keys: ProviderKeys, admins: &str) -> Self {
+    async fn with(pool: PgPool, setup: Setup) -> Self {
         let upstream = FakeUpstream::start().await;
-        let (elevenlabs_key, anthropic_key) = match keys {
-            ProviderKeys::Present => (
-                Some(upstream::ELEVENLABS_KEY.to_owned()),
-                Some(upstream::ANTHROPIC_KEY.to_owned()),
-            ),
-            ProviderKeys::Missing => (None, None),
-        };
-        let quotas = Arc::new(test_quotas());
+        let key = |key: &str| setup.provider_keys.then(|| key.to_owned());
+        let mailer = Arc::new(RecordingMailer::default());
+        let admins = Admins::parse(setup.admins).unwrap();
+        let alerts = Alerts::new(pool.clone(), mailer.clone(), admins.emails());
+        let allowances = Arc::new(setup.allowances);
+        let elevenlabs = ElevenLabs::new(upstream.base_url(), key(upstream::ELEVENLABS_KEY)).unwrap();
+        let anthropic = Anthropic::new(upstream.base_url(), key(upstream::ANTHROPIC_KEY), setup.patience).unwrap();
         let relay = RelayState {
             pool: pool.clone(),
-            quotas: quotas.clone(),
+            allowances: allowances.clone(),
+            alerts: alerts.clone(),
+            calls: Arc::new(RateLimiter::per_minute(CALLS_PER_MINUTE)),
             text_calls: Default::default(),
-            elevenlabs: Arc::new(ElevenLabs::new(upstream.base_url(), elevenlabs_key).unwrap()),
-            anthropic: Arc::new(Anthropic::new(upstream.base_url(), anthropic_key).unwrap()),
+            elevenlabs: Arc::new(elevenlabs),
+            anthropic: Arc::new(anthropic),
         };
         let admin = AdminState {
             pool: pool.clone(),
-            admins: Arc::new(Admins::parse(admins).unwrap()),
+            admins: Arc::new(admins),
             eur_per_usd: 0.5,
         };
-        let mailer = Arc::new(RecordingMailer::default());
         let auth = AuthState {
             pool,
             mailer: mailer.clone(),
+            alerts,
             public_url: "https://api.test".into(),
-            limits: Arc::new(limits),
-            quotas,
+            limits: Arc::new(SignInLimits::new(&setup.caps)),
+            history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
+            allowances,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
         let router =
@@ -183,6 +206,13 @@ impl Api {
         Answer { status, body, raw }
     }
 
+    /// For an answer that breaks on the way.
+    async fn call_ignoring_the_body(&self, method: Method, path: &str, session: &str, body: Value) {
+        let request = self.request(method, path, Some(session), Some(body));
+        let response = self.router.clone().oneshot(request).await.unwrap();
+        let _ = response.into_body().collect().await;
+    }
+
     async fn request_link(&self, email: &str) -> Answer {
         let body = json!({ "email": email, "device_name": "Mac de test" });
         self.call(Method::POST, "/v1/auth/link", None, Some(body)).await
@@ -210,14 +240,57 @@ impl Api {
     }
 }
 
-/// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day.
-fn test_quotas() -> Limits {
-    Limits {
-        dictation_seconds: 3600,
-        meeting_seconds: 3 * 3600,
-        text_microdollars: 500_000,
-        transcription_tokens: 300,
-        active_meeting_tokens: 3,
+async fn sql(pool: &PgPool, statement: &'static str) {
+    sqlx::query(statement).execute(pool).await.unwrap();
+}
+
+/// For what the server does after it answered.
+async fn until(what: &str, mut is_done: impl AsyncFnMut() -> bool) {
+    for _ in 0..500 {
+        if is_done().await {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("not in five seconds: {what}");
+}
+
+async fn usage_rows(pool: &PgPool) -> Vec<Value> {
+    sqlx::query_scalar("SELECT to_jsonb(u) FROM usage_events u ORDER BY at")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+async fn count(pool: &PgPool, query: &'static str) -> i64 {
+    sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
+}
+
+/// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day; 20 $ a day for all.
+fn test_allowances() -> Allowances {
+    Allowances {
+        trial: Limits {
+            dictation_seconds: 3600,
+            meeting_seconds: 3 * 3600,
+            text_microdollars: 500_000,
+            transcription_tokens: 300,
+            meeting_tokens: 30,
+            active_meeting_tokens: 3,
+        },
+        free: access::FREE,
+        unpaid_daily_microdollars: 20_000_000,
+    }
+}
+
+/// The production defaults.
+fn test_caps() -> SignInCaps {
+    SignInCaps {
+        links_per_email_per_hour: 5,
+        links_per_ip_per_hour: 20,
+        links_per_ip_per_day: 40,
+        mails_per_day: 280,
+        sign_ins_per_ip_per_hour: 60,
+        new_accounts_per_ip_per_day: 10,
     }
 }
 

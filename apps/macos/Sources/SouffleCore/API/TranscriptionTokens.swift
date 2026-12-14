@@ -8,7 +8,7 @@ public protocol TranscriptionTokenServer: Sendable {
 }
 
 /// Demande les jetons de transcription et déclare ce qui a été utilisé. Un jeton jamais déclaré compte en entier
-/// (10 minutes pour une dictée, des heures pour une réunion) : chacun est donc noté avant d'être demandé, sous un nom
+/// (10 minutes pour une dictée, 30 pour une réunion) : chacun est donc noté avant d'être demandé, sous un nom
 /// choisi ici, et la note ne part qu'une fois la déclaration reçue par le serveur. Ce qui reste est renvoyé avant le jeton suivant, et au
 /// lancement. Seuls des identifiants et des secondes sont gardés, jamais un jeton.
 public actor TranscriptionTokens {
@@ -74,7 +74,7 @@ public actor TranscriptionTokens {
     }
 
     /// « Limite du jour » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
-    /// refus : pour une réunion, un seul retient tout ce qui reste du jour, et le socket précédent du flux finit
+    /// refus : pour une réunion, un seul retient une demi-heure, et le socket précédent du flux finit
     /// peut-être ses derniers mots (casque branché, pause puis reprise). On attend qu'il soit rendu, puis on redemande.
     private func grantedToken(for purpose: ElevenLabsRequest.Purpose, session: String,
                               place: UUID? = nil) async throws(SouffleAPIError) -> TranscriptionToken {

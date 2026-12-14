@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO trial_history (mailbox_hash, account_id, trial_ends_at, blocked_at) VALUES ($1, $2, $3, $4)\n         ON CONFLICT (mailbox_hash) DO UPDATE SET account_id = EXCLUDED.account_id,\n             trial_ends_at = EXCLUDED.trial_ends_at, blocked_at = EXCLUDED.blocked_at, deleted_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66492799eb51105486b5e96da32f3930700fb4b368c02c7f04d1c0cd85d0a8da"
+}

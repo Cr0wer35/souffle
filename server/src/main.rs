@@ -1,11 +1,13 @@
 //! Souffle's API: wiring only.
 
 mod admin;
+mod alert;
 mod auth;
 mod config;
 mod db;
 mod email;
 mod http;
+mod rate_limit;
 mod relay;
 mod usage;
 
@@ -14,16 +16,20 @@ use std::sync::Arc;
 
 use admin::AdminState;
 use admin::access::Admins;
+use alert::Alerts;
 use auth::AuthState;
-use auth::rate_limit::SignInLimits;
+use auth::limits::SignInLimits;
 use config::{Config, MailerConfig};
 use email::Mailer;
 use email::brevo::BrevoMailer;
 use email::console::ConsoleMailer;
 use http::version::AppVersion;
+use rate_limit::RateLimiter;
 use relay::RelayState;
-use relay::anthropic::Anthropic;
+use relay::anthropic::{Anthropic, Patience};
+use relay::caller::CALLS_PER_MINUTE;
 use relay::elevenlabs::ElevenLabs;
+use relay::in_flight::InFlight;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -39,17 +45,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let admins = Admins::parse(&config.admin_emails)
         .map_err(|entry| format!("SOUFFLE_ADMIN_EMAILS: not an address: {entry}"))?;
+    let mailer = mailer(config.mailer)?;
+    let alerts = Alerts::new(pool.clone(), mailer.clone(), admins.emails());
     let admin = AdminState {
         pool: pool.clone(),
         admins: Arc::new(admins),
         eur_per_usd: config.eur_per_usd,
     };
-    tokio::spawn(purge_sign_in_tokens_daily(pool.clone()));
-    let quotas = Arc::new(config.quotas);
+    tokio::spawn(forget_daily(pool.clone()));
+    let allowances = Arc::new(config.allowances);
+    let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),
-        quotas: quotas.clone(),
-        text_calls: Default::default(),
+        allowances: allowances.clone(),
+        alerts: alerts.clone(),
+        calls: Arc::new(RateLimiter::per_minute(CALLS_PER_MINUTE)),
+        text_calls: text_calls.clone(),
         elevenlabs: Arc::new(ElevenLabs::new(
             config.elevenlabs.base_url,
             upstream_key("ElevenLabs", config.elevenlabs.api_key),
@@ -57,17 +68,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         anthropic: Arc::new(Anthropic::new(
             config.anthropic.base_url,
             upstream_key("Anthropic", config.anthropic.api_key),
+            Patience::default(),
         )?),
     };
     let auth = AuthState {
         pool,
-        mailer: mailer(config.mailer)?,
+        mailer,
+        alerts,
         public_url: config.public_url.into(),
-        quotas,
-        limits: Arc::new(SignInLimits::new(
-            config.links_per_email_per_hour,
-            config.links_per_ip_per_hour,
-        )),
+        limits: Arc::new(SignInLimits::new(&config.sign_in_caps)),
+        history_key: config.history_key,
+        allowances,
     };
     let app = http::router(auth, relay, admin, minimum_version, config.trust_forwarded_for);
 
@@ -76,6 +87,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    // Les appels dont l'app est partie n'ont plus de connexion, mais ils coûtent : on les compte avant de s'arrêter.
+    text_calls.finished().await;
     Ok(())
 }
 
@@ -101,14 +114,18 @@ fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
     key
 }
 
-/// Once at start, then every 24 hours; a failure is logged and retried the next day.
-async fn purge_sign_in_tokens_daily(pool: sqlx::PgPool) {
+/// What must not be kept: once at start, then every 24 hours. A failure is logged and retried the next day.
+async fn forget_daily(pool: sqlx::PgPool) {
     let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
     loop {
         every_day.tick().await;
         match auth::magic_link::purge_expired(&pool).await {
             Ok(purged) => tracing::info!(purged, "expired sign-in tokens purged"),
             Err(error) => tracing::error!(error = %error, "purge of expired sign-in tokens failed"),
+        }
+        match usage::record::forget_deleted_accounts(&pool).await {
+            Ok(forgotten) => tracing::info!(forgotten, "calls of deleted accounts made anonymous"),
+            Err(error) => tracing::error!(error = %error, "calls of deleted accounts still carry an id"),
         }
     }
 }

@@ -10,7 +10,9 @@ struct AccountSection: View {
             switch model.phase {
             case .signedOut, .sendingLink:
                 emailForm
-            case .linkSent(let email), .openingSession(let email?):
+            case .linkSent(let sent):
+                codeForm(sentTo: sent.email)
+            case .openingSession(let email?):
                 codeForm(sentTo: email)
             case .openingSession(nil), .restoring:
                 SettingRow(title: "Connexion à votre compte…") { EmptyView() }
@@ -29,7 +31,7 @@ struct AccountSection: View {
             Button("Supprimer mon compte", role: .destructive, action: model.deleteAccount)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Votre adresse, votre essai et vos sessions sont effacés de nos serveurs, sans retour possible. Vos dictées restent sur ce Mac.")
+            Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Vos dictées restent sur ce Mac.")
         }
     }
 
@@ -64,7 +66,7 @@ struct AccountSection: View {
             }
             RowDivider()
             SettingRow(title: "Supprimer mon compte",
-                       detail: "Votre compte est effacé de nos serveurs. Vos dictées, gardées sur ce Mac, ne sont pas touchées.") {
+                       detail: "Votre adresse et vos sessions sont effacées de nos serveurs. Vos dictées, gardées sur ce Mac, ne sont pas touchées.") {
                 Button("Supprimer…") { model.confirmsDeletion = true }
                     .buttonStyle(SecondaryButtonStyle(size: .row, destructive: true))
                     .disabled(leaving)

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE login_tokens SET wrong_codes = wrong_codes + 1\n         WHERE request_id = $1 AND used_at IS NULL AND wrong_codes < $2 AND expires_at > now()\n         RETURNING wrong_codes",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "wrong_codes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "login_tokens",
+            "name": "wrong_codes"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "cfdc6d8df40ec19b8d9fafb5051ab94d278fc9299235dbc23f06b761aebbaee8"
+}

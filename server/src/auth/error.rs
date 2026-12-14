@@ -7,7 +7,7 @@ use crate::email::MailError;
 pub enum AuthError {
     #[error("invalid request: {0}")]
     InvalidRequest(String),
-    /// Unknown, already used, or locked after too many wrong codes.
+    /// Unknown or already used; for a code, also locked after too many wrong ones.
     #[error("this sign-in link is not valid")]
     InvalidLink,
     #[error("this sign-in link has expired")]

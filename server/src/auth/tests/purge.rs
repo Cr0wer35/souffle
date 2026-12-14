@@ -2,6 +2,7 @@
 
 use sqlx::PgPool;
 
+use crate::auth::address::Address;
 use crate::auth::magic_link;
 
 async fn expire_by_email(pool: &PgPool, email: &str, ago: &str) {
@@ -23,7 +24,7 @@ async fn remaining(pool: &PgPool) -> Vec<String> {
 #[sqlx::test]
 async fn only_tokens_expired_for_more_than_a_day_are_purged(pool: PgPool) {
     for email in ["ancien@example.fr", "recent@example.fr", "vivant@example.fr"] {
-        magic_link::issue(&pool, email).await.unwrap();
+        magic_link::issue(&pool, &Address::parse(email).unwrap()).await.unwrap();
     }
     expire_by_email(&pool, "ancien@example.fr", "25 hours").await;
     expire_by_email(&pool, "recent@example.fr", "1 hour").await;

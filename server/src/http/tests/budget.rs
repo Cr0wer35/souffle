@@ -1,0 +1,131 @@
+//! The day's budget shared by the accounts that do not pay, and the one e-mail that says it is spent.
+
+use std::sync::atomic::Ordering;
+use std::time::Duration;
+
+use axum::http::{Method, StatusCode};
+use serde_json::json;
+use sqlx::PgPool;
+
+use super::{Api, Setup, count, sql, test_allowances, test_caps, token_request, until};
+use crate::auth::limits::SignInCaps;
+use crate::usage::access::Allowances;
+
+/// A third of a dollar: three meeting tokens.
+async fn with_a_small_budget(pool: &PgPool) -> Api {
+    let allowances = Allowances {
+        unpaid_daily_microdollars: 330_000,
+        ..test_allowances()
+    };
+    let setup = Setup {
+        allowances,
+        ..Setup::default()
+    };
+    Api::with(pool.clone(), setup).await
+}
+
+async fn ask(api: &Api, session: &str, purpose: &str) -> super::Answer {
+    let token = token_request(purpose);
+    let report = json!({ "token_id": token["token_id"], "seconds": 0 });
+    let answer = api
+        .call(Method::POST, "/v1/transcription/token", Some(session), Some(token))
+        .await;
+    if answer.status == StatusCode::OK {
+        api.call(Method::POST, "/v1/transcription/usage", Some(session), Some(report))
+            .await;
+    }
+    answer
+}
+
+fn alerts(api: &Api) -> Vec<String> {
+    let sent = api.mailer.sent.lock().unwrap();
+    let alerts = sent.iter().filter(|email| !email.text.contains("token="));
+    alerts.map(|email| format!("{} {}", email.to, email.subject)).collect()
+}
+
+/// The first alert, then the time for a second one to show up if there were one.
+async fn only_alert(api: &Api) -> String {
+    until("an alert", async || !alerts(api).is_empty()).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let alerts = alerts(api);
+    assert_eq!(alerts.len(), 1, "{alerts:?}");
+    alerts[0].clone()
+}
+
+#[sqlx::test]
+async fn accounts_that_lie_about_their_seconds_still_spend_it_together(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let camille = api.sign_in("camille@example.fr").await;
+    let dominique = api.sign_in("dominique@example.fr").await;
+    for session in [&camille, &dominique, &camille] {
+        assert_eq!(ask(&api, session, "meeting_mic").await.status, StatusCode::OK);
+    }
+
+    let token = ask(&api, &dominique, "dictation").await;
+    let text =
+        json!({ "model": "claude-haiku-5-5", "max_tokens": 10, "messages": [{ "role": "user", "content": "a" }] });
+    let text = api
+        .call(Method::POST, "/v1/messages", Some(&dominique), Some(text))
+        .await;
+
+    assert_eq!(token.status, StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(token.body["code"], "free_budget_reached");
+    assert!(token.body["resets_at"].is_string());
+    assert_eq!(text.body["code"], "free_budget_reached");
+    assert_eq!(api.upstream.received().len(), 3);
+    assert_eq!(
+        only_alert(&api).await,
+        "mathis@example.fr Souffle\u{a0}: budget gratuit du jour atteint"
+    );
+}
+
+#[sqlx::test]
+async fn what_was_spent_yesterday_is_forgotten(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    for _ in 0..3 {
+        ask(&api, &session, "meeting_mic").await;
+    }
+    sql(&pool, "UPDATE usage_events SET at = at - interval '1 day'").await;
+
+    assert_eq!(ask(&api, &session, "meeting_mic").await.status, StatusCode::OK);
+}
+
+#[sqlx::test]
+async fn an_alert_that_could_not_leave_goes_with_the_next_refusal(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    for _ in 0..3 {
+        ask(&api, &session, "meeting_mic").await;
+    }
+
+    api.mailer.down.store(true, Ordering::Relaxed);
+    ask(&api, &session, "dictation").await;
+    until("a refused alert, forgotten", async || {
+        api.mailer.refused.load(Ordering::Relaxed) == 1 && count(&pool, "SELECT count(*) FROM alerts").await == 0
+    })
+    .await;
+    api.mailer.down.store(false, Ordering::Relaxed);
+    ask(&api, &session, "dictation").await;
+    only_alert(&api).await;
+}
+
+#[sqlx::test]
+async fn the_admins_hear_that_no_sign_in_e_mail_is_left(pool: PgPool) {
+    let caps = SignInCaps {
+        mails_per_day: 1,
+        ..test_caps()
+    };
+    let setup = Setup {
+        caps,
+        ..Setup::default()
+    };
+    let api = Api::with(pool, setup).await;
+    api.request_link("camille@example.fr").await;
+
+    for address in ["dominique@example.fr", "claude@example.fr"] {
+        assert_eq!(api.request_link(address).await.body["code"], "rate_limited");
+    }
+
+    only_alert(&api).await;
+}

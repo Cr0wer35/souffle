@@ -58,11 +58,12 @@ struct AccountRequestTests {
         #expect(try json(SouffleAPIRequest.encode(request)) == ["token": "t", "device_name": "Mac", "app_version": "0.1.0"])
     }
 
-    @Test("A session from the code sends the e-mail and the code")
+    @Test("A session from the code sends the request it answers and the code")
     func sessionFromCode() throws {
-        let request = SessionRequest(proof: .code(email: "vous@exemple.fr ", code: "123456"), deviceName: "Mac", appVersion: "0.1.0")
-        #expect(try json(SouffleAPIRequest.encode(request))
-            == ["email": "vous@exemple.fr", "code": "123456", "device_name": "Mac", "app_version": "0.1.0"])
+        let request = UUID()
+        let body = SessionRequest(proof: .code(requestId: request, code: "123456"), deviceName: "Mac", appVersion: "0.1.0")
+        #expect(try json(SouffleAPIRequest.encode(body))
+            == ["request_id": request.uuidString, "code": "123456", "device_name": "Mac", "app_version": "0.1.0"])
     }
 
     @Test("The session answer of the server is read")
@@ -74,6 +75,13 @@ struct AccountRequestTests {
         #expect(response.session == "s3cr3t")
         #expect(response.account.email == "vous@exemple.fr")
         #expect(response.account.plan == "trial")
+    }
+
+    @Test("The answer to a link names the request its code belongs to")
+    func linkAnswer() throws {
+        let data = Data(#"{"request_id":"6f1c2a8e-0000-4000-8000-000000000001"}"#.utf8)
+        let answer = try SouffleAPIRequest.decode(SignInLinkResponse.self, from: data)
+        #expect(answer.requestId == UUID(uuidString: "6F1C2A8E-0000-4000-8000-000000000001"))
     }
 
     @Test("A plan this version does not know is kept as text")

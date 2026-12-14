@@ -12,7 +12,7 @@ final class AccountModel {
         /// « Recevoir le lien » envoyé, réponse attendue.
         case sendingLink(email: String)
         /// Le lien et le code sont partis vers cette adresse : le champ du code s'affiche.
-        case linkSent(email: String)
+        case linkSent(SentLink)
         /// Lien ou code en cours d'échange contre une session. `sentTo` : l'adresse saisie ici, s'il y en a une
         /// (un lien ouvert depuis un autre lancement n'en a pas).
         case openingSession(sentTo: String?)
@@ -23,6 +23,12 @@ final class AccountModel {
         case signedIn(Account)
         /// Déconnexion ou suppression en cours.
         case leaving(Account)
+    }
+
+    struct SentLink: Equatable {
+        let email: String
+        /// À rendre avec le code de cet e-mail.
+        let requestId: UUID
     }
 
     private(set) var phase: Phase = .signedOut
@@ -116,31 +122,31 @@ final class AccountModel {
 
     /// « Recevoir un nouveau lien » : un nouvel e-mail, dont seul le code sera valable.
     func resendLink() {
-        guard case .linkSent(let address) = phase else { return }
-        send(to: address, back: phase)
+        guard case .linkSent(let sent) = phase else { return }
+        send(to: sent.email, back: phase)
     }
 
     /// « Changer d'adresse » : retour à la saisie, l'adresse gardée pour la corriger.
     func changeEmail() {
-        guard case .linkSent(let address) = phase else { return }
-        email = address
+        guard case .linkSent(let sent) = phase else { return }
+        email = sent.email
         code = ""
         error = nil
         phase = .signedOut
     }
 
     func submitCode() {
-        guard canSubmitCode, case .linkSent(let address) = phase else { return }
-        open(.code(email: address, code: code), sentTo: address)
+        guard canSubmitCode, case .linkSent(let sent) = phase else { return }
+        open(.code(requestId: sent.requestId, code: code), after: sent)
     }
 
     /// `souffle://signin?token=…` ouvert depuis l'e-mail. Ignoré si un compte est déjà connecté ou en cours.
     func open(_ link: SignInLink) {
         switch phase {
         case .signedOut:
-            open(.link(token: link.token), sentTo: nil)
-        case .linkSent(let address):
-            open(.link(token: link.token), sentTo: address)
+            open(.link(token: link.token), after: nil)
+        case .linkSent(let sent):
+            open(.link(token: link.token), after: sent)
         case .sendingLink, .openingSession, .restoring, .unreachable, .signedIn, .leaving:
             Log.account.notice("Sign-in link ignored: an account is already signed in or busy")
         }
@@ -152,9 +158,9 @@ final class AccountModel {
         error = nil
         Task {
             do throws(SouffleAPIError) {
-                try await client.requestLink(email: address)
+                let answer = try await client.requestLink(email: address)
                 code = ""
-                phase = .linkSent(email: address)
+                phase = .linkSent(SentLink(email: address, requestId: answer.requestId))
             } catch {
                 email = address
                 fail(error, back: back, action: "Sign-in link request")
@@ -162,9 +168,10 @@ final class AccountModel {
         }
     }
 
-    private func open(_ proof: SignInProof, sentTo address: String?) {
-        let back: Phase = address.map { .linkSent(email: $0) } ?? .signedOut
-        phase = .openingSession(sentTo: address)
+    /// `sent` : l'envoi en cours ici, pour y revenir si l'échange échoue.
+    private func open(_ proof: SignInProof, after sent: SentLink?) {
+        let back: Phase = sent.map { .linkSent($0) } ?? .signedOut
+        phase = .openingSession(sentTo: sent?.email)
         error = nil
         Task {
             do throws(SouffleAPIError) {

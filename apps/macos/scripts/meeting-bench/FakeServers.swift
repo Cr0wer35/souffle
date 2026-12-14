@@ -3,16 +3,19 @@ import Network
 import SouffleCore
 import os
 
-/// La règle du serveur de Souffle pour les réunions : un jeton non déclaré compte en entier, et un seul peut retenir
-/// tout ce qui reste du jour (`server/src/usage/quota.rs`). Les réponses mettent le temps d'un vrai réseau.
+/// La règle du serveur de Souffle pour les réunions : un jeton dure une demi-heure au plus, compte en entier tant qu'il
+/// n'est pas déclaré, et chaque source en a un nombre par jour (`server/src/usage/quota.rs`). Les réponses mettent le
+/// temps d'un vrai réseau.
 final class FakeSouffle: TranscriptionTokenServer {
     private struct Row { let kind: String; let allowed: Int; var reported: Int? }
     private static let allowance = 3 * 3600
     /// Jetons par jour et par compte, dictée comprise, comme le serveur par défaut.
     private static let tokensPerDay = 300
+    /// Par source de réunion.
+    private static let meetingTokensPerDay = 30
     private let rows = OSAllocatedUnfairLock(initialState: [UUID: Row]())
     /// Ce qu'un jeton laisse à son socket, quand un scénario veut l'épuiser.
-    let cap = OSAllocatedUnfairLock(initialState: 4 * 3600)
+    let cap = OSAllocatedUnfairLock(initialState: 1800)
 
     var unreported: Int { rows.withLock { $0.values.filter { $0.reported == nil }.count } }
     var minted: Int { rows.withLock { $0.count } }
@@ -23,9 +26,10 @@ final class FakeSouffle: TranscriptionTokenServer {
         let kind = TranscriptionTokenRequest(purpose: purpose, tokenId: id).purpose
         let cap = cap.withLock { $0 }
         let seconds: Int? = rows.withLock { rows in
-            let used = rows.values.filter { $0.kind == kind }.reduce(0) { $0 + ($1.reported ?? $1.allowed) }
+            let same = rows.values.filter { $0.kind == kind }
+            let used = same.reduce(0) { $0 + ($1.reported ?? $1.allowed) }
             let left = min(Self.allowance - used, cap)
-            guard left > 0, rows.count < Self.tokensPerDay else { return nil }
+            guard left > 0, rows.count < Self.tokensPerDay, same.count < Self.meetingTokensPerDay else { return nil }
             rows[id] = Row(kind: kind, allowed: left)
             return left
         }
@@ -71,8 +75,8 @@ final class FakeScribe: @unchecked Sendable {
     var datedAfter = 0.5
     /// Secondes d'audio transcrites par seconde : 19 s renvoyées d'un coup ne reviennent pas d'un coup.
     var speed = Double.infinity
-    /// Nil : le socket vit tant que l'app le garde.
-    private var lifetime: Double?
+    /// ElevenLabs ferme le socket quand son jeton est épuisé.
+    private var lifetime = 1800.0
 
     var souffleIsDown: Bool { queue.sync { (refusing || frozen) && !souffleAnswers } }
 
@@ -129,7 +133,7 @@ final class FakeScribe: @unchecked Sendable {
             connection.send(["message_type": "session_started", "session_id": "bench"])
             connection.receive(on: queue)
             connection.closeWhenIdle(on: queue)
-            if let lifetime { queue.asyncAfter(deadline: .now() + lifetime) { link.forceCancel() } }
+            queue.asyncAfter(deadline: .now() + lifetime) { link.forceCancel() }
         }
         link.start(queue: queue)
     }

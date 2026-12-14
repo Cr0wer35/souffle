@@ -6,17 +6,20 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use uuid::Uuid;
 
-use super::account::{self, Account, normalize_email};
+use super::account::{self, AccountShown};
+use super::address::Address;
 use super::error::AuthError;
+use super::limits::{ClientIp, LinkRefusal};
 use super::magic_link::{self, Proof};
-use super::rate_limit::ClientIp;
 use super::session::{self, NewSession, SignedIn};
 use super::{AuthState, open_page, secret};
+use crate::alert::Alert;
 use crate::email::sign_in::sign_in_email;
-use crate::usage::quota::{self, Access, Summary};
+use crate::usage::summary::Summary;
 use crate::usage::today;
-use time::OffsetDateTime;
 
 pub fn api(state: AuthState) -> Router {
     Router::new()
@@ -37,22 +40,35 @@ struct LinkRequest {
     email: String,
 }
 
-/// Always 202 with an empty body, whether the address has an account or not.
+#[derive(Serialize)]
+struct LinkAnswer {
+    /// To send back with the code of this e-mail.
+    request_id: Uuid,
+}
+
+/// Always 202 with the same body, whether the address has an account or not.
 async fn request_link(
     State(state): State<AuthState>,
     Extension(ClientIp(ip)): Extension<ClientIp>,
     payload: Result<Json<LinkRequest>, JsonRejection>,
-) -> Result<StatusCode, AuthError> {
+) -> Result<(StatusCode, Json<LinkAnswer>), AuthError> {
     let Json(request) = payload?;
-    let email = normalize_email(&request.email)
+    let address = Address::parse(&request.email)
         .ok_or_else(|| AuthError::InvalidRequest("email is not an address".to_owned()))?;
-    if !state.limits.allow(&email, ip) {
+    if let Err(refusal) = state.limits.link(&address, ip) {
+        if refusal == LinkRefusal::NoMailLeft {
+            state.alerts.raise(Alert::NoMailLeft);
+        }
         return Err(AuthError::RateLimited);
     }
-    let issued = magic_link::issue(&state.pool, &email).await?;
+    let issued = magic_link::issue(&state.pool, &address).await?;
     let link = format!("{}/auth/open?token={}", state.public_url, issued.token);
-    state.mailer.send(&sign_in_email(&email, &link, &issued.code)).await?;
-    Ok(StatusCode::ACCEPTED)
+    let email = sign_in_email(&address.email, &link, &issued.code);
+    state.mailer.send(&email).await?;
+    let answer = LinkAnswer {
+        request_id: issued.request_id,
+    };
+    Ok((StatusCode::ACCEPTED, Json(answer)))
 }
 
 #[derive(Deserialize)]
@@ -67,7 +83,7 @@ struct SessionRequest {
 #[serde(untagged)]
 enum ProofBody {
     Link { token: String },
-    Code { email: String, code: String },
+    Code { request_id: Uuid, code: String },
 }
 
 impl ProofBody {
@@ -75,14 +91,12 @@ impl ProofBody {
         match self {
             Self::Link { token } if secret::is_token(&token) => Ok(Proof::Link { token }),
             Self::Link { .. } => Err(AuthError::InvalidLink),
-            Self::Code { email, code } => {
-                let email = normalize_email(&email)
-                    .ok_or_else(|| AuthError::InvalidRequest("email is not an address".to_owned()))?;
+            Self::Code { request_id, code } => {
                 let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
                 if code.len() != 6 || !code.bytes().all(|byte| byte.is_ascii_digit()) {
                     return Err(AuthError::InvalidRequest("code must be 6 digits".to_owned()));
                 }
-                Ok(Proof::Code { email, code })
+                Ok(Proof::Code { request_id, code })
             }
         }
     }
@@ -91,21 +105,29 @@ impl ProofBody {
 #[derive(Serialize)]
 struct SessionResponse {
     session: String,
-    account: Account,
+    account: AccountShown,
 }
 
 async fn open_session(
     State(state): State<AuthState>,
+    Extension(ClientIp(ip)): Extension<ClientIp>,
     payload: Result<Json<SessionRequest>, JsonRejection>,
 ) -> Result<Json<SessionResponse>, AuthError> {
     let Json(request) = payload?;
+    if !state.limits.sign_in(ip) {
+        return Err(AuthError::RateLimited);
+    }
     let proof = request.proof.into_proof()?;
     let device_name = bounded(&request.device_name, "device_name", 100)?;
     let app_version = bounded(&request.app_version, "app_version", 32)?;
     // Hors transaction : un code faux doit rester compté même si la suite échoue.
-    let email = magic_link::redeem(&state.pool, &proof).await?;
+    let address = magic_link::redeem(&state.pool, &proof).await?;
     let mut tx = state.pool.begin().await?;
-    let account = account::find_or_create(&mut tx, &email).await?;
+    let account = match account::find_by_mailbox(&mut *tx, &address.mailbox).await? {
+        Some(account) => account,
+        None if state.limits.new_account(ip) => account::create(&mut tx, &state.history_key, &address).await?,
+        None => return Err(AuthError::RateLimited),
+    };
     let new_session = NewSession {
         account_id: account.id,
         device_name,
@@ -113,6 +135,7 @@ async fn open_session(
     };
     let session = session::open(&mut tx, new_session).await?;
     tx.commit().await?;
+    let account = account.shown(OffsetDateTime::now_utc());
     Ok(Json(SessionResponse { session, account }))
 }
 
@@ -129,7 +152,7 @@ fn bounded<'a>(value: &'a str, field: &str, max_chars: usize) -> Result<&'a str,
 #[derive(Serialize)]
 struct Me {
     #[serde(flatten)]
-    account: Account,
+    account: AccountShown,
     #[serde(flatten)]
     usage: Summary,
 }
@@ -141,8 +164,8 @@ async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<
         .ok_or(AuthError::SignedOut)?;
     let now = OffsetDateTime::now_utc();
     let today = today::read(&mut *state.pool.acquire().await?, account.id, now).await?;
-    let access = Access::of(&account.plan, account.trial_ends_at);
-    let usage = quota::summary(access, &today, &state.quotas, now);
+    let usage = Summary::of(account.access(now), &today, &state.allowances, now);
+    let account = account.shown(now);
     Ok(Json(Me { account, usage }))
 }
 
@@ -152,6 +175,6 @@ async fn sign_out(State(state): State<AuthState>, signed_in: SignedIn) -> Result
 }
 
 async fn delete_me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {
-    account::delete(&state.pool, signed_in.account_id).await?;
+    account::delete(&state.pool, &state.history_key, signed_in.account_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }

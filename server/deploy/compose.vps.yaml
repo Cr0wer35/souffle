@@ -21,7 +21,9 @@ services:
       BREVO_API_KEY_FILE: /run/secrets/brevo.key
       ELEVENLABS_API_KEY_FILE: /run/secrets/elevenlabs.key
       ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic.key
-    secrets: [database.url, brevo.key, elevenlabs.key, anthropic.key]
+      SOUFFLE_TRIAL_HISTORY_KEY: !reset null
+      SOUFFLE_TRIAL_HISTORY_KEY_FILE: /run/secrets/trial-history.key
+    secrets: [database.url, brevo.key, elevenlabs.key, anthropic.key, trial-history.key]
     volumes: !reset []
     ports: !reset []
 
@@ -64,6 +66,8 @@ secrets:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/elevenlabs.key
   anthropic.key:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/anthropic.key
+  trial-history.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/trial-history.key
 
 volumes:
   caddy-data:

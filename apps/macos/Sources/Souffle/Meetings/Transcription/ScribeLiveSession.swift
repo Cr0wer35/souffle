@@ -121,13 +121,14 @@ struct ScribeLiveSession: MeetingTranscriber {
             if end == .unanswered { unanswered += 1 }
             // Deux fois tout l'audio reçu sans ses mots : une troisième n'y changerait rien.
             if unanswered == 2 { return }
-            if !isDown { output.yield(.connectionLost) }
-            isDown = true
+            // Une fois par demi-heure, sans rien perdre : ce n'est une coupure que si le socket suivant ne s'ouvre pas.
             if end == .tokenUsedUp {
                 Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) token used up, opening another")
                 outage = nil
                 continue
             }
+            if !isDown { output.yield(.connectionLost) }
+            isDown = true
             let held = openedAt.map { $0.duration(to: .now) } ?? .zero
             var current = outage ?? Outage()
             if held > Self.settledAfter, !feed.hasEnded {

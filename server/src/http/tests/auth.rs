@@ -5,8 +5,8 @@ use axum::http::{Method, Request, StatusCode};
 use serde_json::json;
 use sqlx::PgPool;
 
-use super::{Api, session_body};
-use crate::auth::rate_limit::SignInLimits;
+use super::{Api, Setup, session_body, test_caps};
+use crate::auth::limits::SignInCaps;
 
 #[sqlx::test]
 async fn the_link_answer_is_the_same_for_a_known_and_an_unknown_address(pool: PgPool) {
@@ -18,7 +18,10 @@ async fn the_link_answer_is_the_same_for_a_known_and_an_unknown_address(pool: Pg
 
     assert_eq!(known.status, StatusCode::ACCEPTED);
     assert_eq!(unknown.status, StatusCode::ACCEPTED);
-    assert_eq!(known.raw, unknown.raw);
+    for answer in [&known, &unknown] {
+        let fields: Vec<_> = answer.body.as_object().unwrap().keys().collect();
+        assert_eq!(fields, ["request_id"]);
+    }
     assert_eq!(api.mailer.sent.lock().unwrap().len(), 3, "both addresses get an e-mail");
 }
 
@@ -41,7 +44,18 @@ async fn the_sixth_link_in_an_hour_for_one_address_is_rate_limited(pool: PgPool)
 
 #[sqlx::test]
 async fn links_from_one_ip_are_rate_limited(pool: PgPool) {
-    let api = Api::with_limits(pool, SignInLimits::new(5, 2)).await;
+    let caps = SignInCaps {
+        links_per_ip_per_hour: 2,
+        ..test_caps()
+    };
+    let api = Api::with(
+        pool,
+        Setup {
+            caps,
+            ..Setup::default()
+        },
+    )
+    .await;
     api.request_link("a@example.fr").await;
     api.request_link("b@example.fr").await;
 
@@ -73,10 +87,10 @@ async fn a_link_opens_a_session_that_signing_out_ends(pool: PgPool) {
 #[sqlx::test]
 async fn the_code_opens_a_session(pool: PgPool) {
     let api = Api::new(pool).await;
-    api.request_link("camille@example.fr").await;
+    let request = api.request_link("camille@example.fr").await;
     let (_, code) = api.last_secrets();
 
-    let proof = json!({ "email": "camille@example.fr", "code": code });
+    let proof = json!({ "request_id": request.body["request_id"], "code": code });
     let answer = api
         .call(Method::POST, "/v1/auth/session", None, Some(session_body(proof)))
         .await;
@@ -195,12 +209,11 @@ async fn the_open_page_hands_the_token_to_the_app(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn health_answers_without_version_or_session(pool: PgPool) {
-    let api = Api::new(pool).await;
+async fn health_answers_without_version_or_session_and_tells_when_the_database_is_gone(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let health = || Request::builder().uri("/health").body(Body::empty()).unwrap();
 
-    let answer = api
-        .send(Request::builder().uri("/health").body(Body::empty()).unwrap())
-        .await;
-
-    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(api.send(health()).await.status, StatusCode::OK);
+    pool.close().await;
+    assert_eq!(api.send(health()).await.status, StatusCode::SERVICE_UNAVAILABLE);
 }

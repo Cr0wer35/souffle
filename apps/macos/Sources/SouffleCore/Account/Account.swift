@@ -14,7 +14,7 @@ public struct Account: Decodable, Equatable, Sendable {
     }
 }
 
-/// `POST /v1/auth/link` : envoie un lien et un code à cette adresse. Le serveur répond 202 dans tous les cas.
+/// `POST /v1/auth/link` : envoie un lien et un code à cette adresse. Le serveur répond la même chose, compte ou pas.
 public struct SignInLinkRequest: Encodable, Equatable, Sendable {
     public let email: String
     public let deviceName: String
@@ -25,13 +25,19 @@ public struct SignInLinkRequest: Encodable, Equatable, Sendable {
     }
 }
 
+/// Réponse de `POST /v1/auth/link` : le code de cet e-mail ne vaut qu'avec cet identifiant, que seule l'app qui a demandé
+/// connaît. Personne d'autre ne peut donc user les essais de quelqu'un.
+public struct SignInLinkResponse: Decodable, Equatable, Sendable {
+    public let requestId: UUID
+}
+
 /// Ce qui prouve que l'adresse est à vous : le lien ouvert sur ce Mac, ou le code lu sur un autre appareil.
 public enum SignInProof: Equatable, Sendable {
     case link(token: String)
-    case code(email: String, code: String)
+    case code(requestId: UUID, code: String)
 }
 
-/// `POST /v1/auth/session` : `{token}` ou `{email, code}`, avec l'appareil et la version de l'app.
+/// `POST /v1/auth/session` : `{token}` ou `{request_id, code}`, avec l'appareil et la version de l'app.
 public struct SessionRequest: Encodable, Equatable, Sendable {
     public let proof: SignInProof
     public let deviceName: String
@@ -44,7 +50,7 @@ public struct SessionRequest: Encodable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case token, email, code, deviceName, appVersion
+        case token, requestId, code, deviceName, appVersion
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -52,8 +58,8 @@ public struct SessionRequest: Encodable, Equatable, Sendable {
         switch proof {
         case .link(let token):
             try container.encode(token, forKey: .token)
-        case .code(let email, let code):
-            try container.encode(email.trimmingCharacters(in: .whitespacesAndNewlines), forKey: .email)
+        case .code(let requestId, let code):
+            try container.encode(requestId, forKey: .requestId)
             try container.encode(code, forKey: .code)
         }
         try container.encode(deviceName, forKey: .deviceName)

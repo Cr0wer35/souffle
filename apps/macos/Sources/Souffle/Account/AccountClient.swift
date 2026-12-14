@@ -10,9 +10,9 @@ struct AccountClient: Sendable {
     private var api: SouffleAPIRequest { server.api }
 
     /// `POST /v1/auth/link` : un lien et un code partent vers cette adresse.
-    func requestLink(email: String) async throws(SouffleAPIError) {
+    func requestLink(email: String) async throws(SouffleAPIError) -> SignInLinkResponse {
         let body = try server.encode(SignInLinkRequest(email: email, deviceName: deviceName))
-        try await server.send(api.urlRequest(.post, "v1/auth/link", body: body))
+        return try server.decode(SignInLinkResponse.self, from: await server.send(api.urlRequest(.post, "v1/auth/link", body: body)))
     }
 
     /// `POST /v1/auth/session` : échange le lien ou le code contre une session.
@@ -31,7 +31,7 @@ struct AccountClient: Sendable {
         try await server.send(api.urlRequest(.delete, "v1/session", session: session))
     }
 
-    /// `DELETE /v1/me` : le compte et toutes ses sessions sont effacés.
+    /// `DELETE /v1/me` : le compte et toutes ses sessions sont effacés ; le serveur garde une empreinte de l'adresse.
     func deleteAccount(session: String) async throws(SouffleAPIError) {
         try await server.send(api.urlRequest(.delete, "v1/me", session: session))
     }

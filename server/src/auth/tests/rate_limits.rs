@@ -1,39 +1,84 @@
-use std::net::{IpAddr, Ipv4Addr};
-use std::time::{Duration, Instant};
+use std::net::IpAddr;
 
-use crate::auth::rate_limit::{RateLimiter, SignInLimits};
+use crate::auth::address::Address;
+use crate::auth::limits::{LinkRefusal, SignInCaps, SignInLimits};
 
-const IP: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
-const OTHER_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 2));
+/// So high that only the cap a test lowers can refuse.
+const FAR: u32 = 1000;
 
-#[test]
-fn a_key_is_refused_past_its_limit_until_the_window_ends() {
-    let limiter = RateLimiter::per_hour(2);
-    let start = Instant::now();
+fn caps() -> SignInCaps {
+    SignInCaps {
+        links_per_email_per_hour: FAR,
+        links_per_ip_per_hour: FAR,
+        links_per_ip_per_day: FAR,
+        mails_per_day: FAR,
+        sign_ins_per_ip_per_hour: FAR,
+        new_accounts_per_ip_per_day: FAR,
+    }
+}
 
-    assert!(limiter.allow_at("a", start));
-    assert!(limiter.allow_at("a", start));
-    assert!(!limiter.allow_at("a", start + Duration::from_secs(10)));
-    assert!(limiter.allow_at("b", start), "another key has its own count");
-    assert!(limiter.allow_at("a", start + Duration::from_secs(3600)));
+fn link(limits: &SignInLimits, address: &str, ip: &str) -> Result<(), LinkRefusal> {
+    limits.link(&Address::parse(address).unwrap(), ip.parse().unwrap())
 }
 
 #[test]
-fn links_are_limited_per_email_whatever_the_ip() {
-    let limits = SignInLimits::new(2, 100);
+fn links_are_limited_per_mailbox_whatever_the_ip_and_the_alias() {
+    let limits = SignInLimits::new(&SignInCaps {
+        links_per_email_per_hour: 2,
+        ..caps()
+    });
 
-    assert!(limits.allow("camille@example.fr", IP));
-    assert!(limits.allow("camille@example.fr", OTHER_IP));
-    assert!(!limits.allow("camille@example.fr", IP));
-    assert!(limits.allow("dominique@example.fr", IP));
+    assert_eq!(link(&limits, "camille@example.fr", "192.0.2.1"), Ok(()));
+    assert_eq!(link(&limits, "camille+1@example.fr", "192.0.2.2"), Ok(()));
+    assert_eq!(
+        link(&limits, "camille+2@example.fr", "192.0.2.3"),
+        Err(LinkRefusal::TooOften)
+    );
+    assert_eq!(link(&limits, "dominique@example.fr", "192.0.2.1"), Ok(()));
 }
 
 #[test]
-fn links_are_limited_per_ip_whatever_the_email() {
-    let limits = SignInLimits::new(100, 2);
+fn links_are_limited_per_ip_and_per_day_whatever_the_address() {
+    let limits = SignInLimits::new(&SignInCaps {
+        links_per_ip_per_day: 2,
+        ..caps()
+    });
 
-    assert!(limits.allow("a@example.fr", IP));
-    assert!(limits.allow("b@example.fr", IP));
-    assert!(!limits.allow("c@example.fr", IP));
-    assert!(limits.allow("c@example.fr", OTHER_IP));
+    assert_eq!(link(&limits, "a@example.fr", "192.0.2.1"), Ok(()));
+    assert_eq!(link(&limits, "b@example.fr", "192.0.2.1"), Ok(()));
+    assert_eq!(link(&limits, "c@example.fr", "192.0.2.1"), Err(LinkRefusal::TooOften));
+    assert_eq!(link(&limits, "c@example.fr", "192.0.2.2"), Ok(()));
+}
+
+#[test]
+fn the_e_mails_of_the_day_run_out_for_everyone() {
+    let limits = SignInLimits::new(&SignInCaps {
+        mails_per_day: 2,
+        links_per_email_per_hour: 1,
+        ..caps()
+    });
+
+    assert_eq!(link(&limits, "a@example.fr", "192.0.2.1"), Ok(()));
+    assert_eq!(
+        link(&limits, "a@example.fr", "192.0.2.1"),
+        Err(LinkRefusal::TooOften),
+        "a refusal takes no e-mail"
+    );
+    assert_eq!(link(&limits, "b@example.fr", "192.0.2.2"), Ok(()));
+    assert_eq!(link(&limits, "c@example.fr", "192.0.2.3"), Err(LinkRefusal::NoMailLeft));
+}
+
+#[test]
+fn an_ipv6_subscriber_counts_as_one_address() {
+    let limits = SignInLimits::new(&SignInCaps {
+        new_accounts_per_ip_per_day: 1,
+        ..caps()
+    });
+    let allowed = |ip: &str| limits.new_account(ip.parse::<IpAddr>().unwrap());
+
+    assert!(allowed("2001:db8:1:2::1"));
+    assert!(!allowed("2001:db8:1:2:ffff::9"), "same /64");
+    assert!(allowed("2001:db8:1:3::1"), "next /64");
+    assert!(allowed("192.0.2.1"));
+    assert!(!allowed("::ffff:192.0.2.1"), "the same IPv4, mapped");
 }

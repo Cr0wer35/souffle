@@ -20,6 +20,8 @@ struct Verdict {
         /// Secondes entre l'arrêt et la réunion écrite.
         var closesWithin = 11.0
         var tokensAtMost = 40
+        /// Fois où l'app a dit « Reconnexion ».
+        var reconnectionsAtMost = Int.max
         /// Plusieurs réunions de suite : seules leurs notes sont vérifiées.
         var onlyNotes = false
     }

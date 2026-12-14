@@ -69,6 +69,8 @@ struct SouffleAPIErrorTests {
         ("signed_out", .signedOut), ("upgrade_required", .upgradeRequired),
         ("upstream_unavailable", .upstreamUnavailable), ("internal", .internal),
         ("trial_over", .trialOver), ("daily_limit_reached", .dailyLimitReached),
+        ("free_budget_reached", .freeBudgetReached), ("subscription_over", .subscriptionOver),
+        ("account_blocked", .accountBlocked),
     ])
     func codes(code: String, expected: SouffleAPIError) {
         #expect(error(418, #"{"code":"\#(code)","message":"detail"}"#) == expected)
@@ -103,11 +105,15 @@ struct SouffleAPIErrorTests {
         #expect(SouffleAPIError.invalidLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.expiredLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.invalidCode.message.contains("code du dernier e-mail"))
+        for error in [SouffleAPIError.trialOver, .subscriptionOver, .accountBlocked, .freeBudgetReached] {
+            #expect(error.message.contains("vos propres clés"), "\(error) says what still works")
+        }
         #expect(SouffleAPIError.offline.localizedDescription == SouffleAPIError.offline.message)
         for error in SouffleAPIError.allCases {
             for text in [error.message, error.pillMessage, error.pastedAsIsMessage] {
                 #expect(!text.contains("'"), "typographic apostrophe in \(error)")
                 #expect(!text.contains(" :"), "non-breaking space before a colon in \(error)")
+                #expect(!text.contains(" ;"), "non-breaking space before a semicolon in \(error)")
             }
         }
     }

@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH day AS (\n               SELECT date_trunc('day', $2::timestamptz, 'Europe/Paris') AS starts,\n                      (date_trunc('day', $2::timestamptz AT TIME ZONE 'Europe/Paris') + interval '1 day')\n                          AT TIME ZONE 'Europe/Paris' AS resets_at\n           ), used AS (\n               SELECT kind, cost_microdollars, COALESCE(seconds_reported, seconds_allowed) AS seconds,\n                      seconds_allowed IS NOT NULL AND status = 'ok' AS is_token\n               FROM usage_events, day\n               WHERE account_id = $1 AND at >= day.starts AND at < day.resets_at\n           )\n           SELECT (SELECT resets_at FROM day) AS \"resets_at!\",\n               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'dictation'), 0) AS \"dictation_seconds!\",\n               COUNT(*) FILTER (WHERE is_token AND kind = 'dictation') AS \"dictation_tokens!\",\n               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'meeting_mic'), 0) AS \"mic_seconds!\",\n               COUNT(*) FILTER (WHERE is_token AND kind = 'meeting_mic') AS \"mic_tokens!\",\n               COALESCE(SUM(seconds) FILTER (WHERE is_token AND kind = 'meeting_system'), 0) AS \"system_seconds!\",\n               COUNT(*) FILTER (WHERE is_token AND kind = 'meeting_system') AS \"system_tokens!\",\n               COALESCE(SUM(cost_microdollars) FILTER (WHERE kind = 'messages'), 0)::bigint AS \"text!\"\n           FROM used",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "resets_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "dictation_seconds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "dictation_tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "mic_seconds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "mic_tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "system_seconds!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "system_tokens!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "text!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "69498149d7ee0cd85c9e26c3d27f93b1218c3664bcda4584ed7816ac5c437b82"
+}

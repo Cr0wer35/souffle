@@ -4,11 +4,15 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 
 use crate::auth::account;
+use crate::auth::address::Address;
 use crate::auth::session::{self, NewSession};
+use crate::auth::trial_history::HistoryKey;
 
 async fn open_session(pool: &PgPool) -> String {
     let mut conn = pool.acquire().await.unwrap();
-    let account = account::find_or_create(&mut conn, "camille@example.fr").await.unwrap();
+    let key = HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap();
+    let address = Address::parse("camille@example.fr").unwrap();
+    let account = account::create(&mut conn, &key, &address).await.unwrap();
     let new = NewSession {
         account_id: account.id,
         device_name: "Mac de test",

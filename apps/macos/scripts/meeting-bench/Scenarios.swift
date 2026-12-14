@@ -20,6 +20,7 @@ final class Bench {
     private let drafts: UserNoteDrafts
     private let databaseURL: URL
     private var closingSeconds = 0.0
+    private var reconnections = 0
     private let began = ContinuousClock.now
 
     init(store: SQLiteMeetingStore, databaseURL: URL, access: ServiceAccess) {
@@ -37,8 +38,12 @@ final class Bench {
         Task {
             var last = recorder.status
             while true {
-                if recorder.status != last { last = recorder.status; say("\(last)") }
-                try await Task.sleep(for: .milliseconds(50))
+                if recorder.status != last {
+                    last = recorder.status
+                    if last == .reconnecting { reconnections += 1 }
+                    say("\(last)")
+                }
+                try await Task.sleep(for: .milliseconds(10))
             }
         }
     }
@@ -120,6 +125,7 @@ final class Bench {
         if left > 0 { verdict.problems.append("\(left) tokens never reported") }
         let minted = SouffleServer.fake.minted
         if minted > expected.tokensAtMost { verdict.problems.append("\(minted) tokens used, at most \(expected.tokensAtMost) expected") }
+        if reconnections > expected.reconnectionsAtMost { verdict.problems.append("« Reconnexion » shown \(reconnections) times") }
         if closingSeconds > expected.closesWithin { verdict.problems.append(String(format: "closed in %.1f s", closingSeconds)) }
         verdict.summary += "\(minted) tokens" + String(format: ", closed in %.1f s", closingSeconds)
         return verdict
@@ -209,7 +215,8 @@ struct Scenario {
             async let outage: Void = FakeScribe.shared.refuse(for: 5)
             await b.wait(3); b.recorder.pause(); await outage; await b.wait(2); b.recorder.resume(); await b.wait(8); await b.stop()
         },
-        Scenario(name: "token-used-up") { b in
+        // Un jeton épuisé n'est pas une panne : rien ne se perd, et l'app n'en dit rien.
+        Scenario(name: "token-used-up", expected: .init(lostAtMost: 0, reconnectionsAtMost: 0)) { b in
             FakeScribe.shared.limitSockets(to: 9)
             await b.start(); await b.wait(26); await b.stop()
         },
@@ -331,8 +338,11 @@ struct Scenario {
         }
     }
 
-    /// Les pannes qui durent.
+    /// Les pannes qui durent, et une réunion plus longue que deux jetons.
     static let long: [Scenario] = freezes + [
+        Scenario(name: "renewal", expected: .init(lostAtMost: 0, tokensAtMost: 6, reconnectionsAtMost: 0)) { b in
+            await b.start(); await b.wait(2 * 1800 + 60); await b.stop()
+        },
         // La plage d'avant la pause ne doit ni arrêter la réunion dix minutes plus tard, ni garder ses mots pour elle.
         Scenario(name: "pause-offline-10m") { b in
             await b.start(); await b.wait(8)

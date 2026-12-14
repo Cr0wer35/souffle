@@ -4,7 +4,7 @@ use axum::http::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
-use super::{Api, token_request};
+use super::{Api, sql, token_request};
 
 fn dictation() -> Option<Value> {
     Some(token_request("dictation"))
@@ -16,10 +16,6 @@ fn haiku() -> Option<Value> {
         "max_tokens": 256,
         "messages": [{ "role": "user", "content": "bonjour" }]
     }))
-}
-
-async fn sql(pool: &PgPool, statement: &'static str) {
-    sqlx::query(statement).execute(pool).await.unwrap();
 }
 
 async fn statuses(pool: &PgPool) -> Vec<String> {
@@ -48,20 +44,41 @@ async fn after_the_trial_nothing_reaches_the_providers(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn a_friend_is_never_limited(pool: PgPool) {
+async fn a_free_account_goes_past_a_trial_but_not_without_end(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
-    let session = api.sign_in("mathis@example.fr").await;
+    let session = api.sign_in("camille@example.fr").await;
     sql(
         &pool,
-        "UPDATE accounts SET plan = 'friend', trial_ends_at = now() - interval '1 year'",
+        "UPDATE accounts SET free_until = now() + interval '1 month', trial_ends_at = now() - interval '1 year'",
     )
     .await;
-    sql(
-        &pool,
-        "INSERT INTO usage_events (account_id, kind, seconds_allowed, seconds_reported, status)
-                SELECT id, 'dictation', 600, 600, 'ok' FROM accounts, generate_series(1, 400)",
-    )
-    .await;
+    let an_hour = "INSERT INTO usage_events (account_id, kind, seconds_allowed, seconds_reported, status)
+         SELECT id, 'dictation', 3600, 3600, 'ok' FROM accounts";
+    sql(&pool, an_hour).await;
+    let ask = async || {
+        api.call(Method::POST, "/v1/transcription/token", Some(&session), dictation())
+            .await
+    };
+
+    let past_a_trial = ask().await;
+    let me = api.call(Method::GET, "/v1/me", Some(&session), None).await;
+    for _ in 0..3 {
+        sql(&pool, an_hour).await;
+    }
+    let past_four_hours = ask().await;
+
+    assert_eq!(past_a_trial.body["max_seconds"], 600, "{}", past_a_trial.body);
+    assert_eq!(me.body["plan"], "free");
+    assert_eq!(me.body["limits"]["dictation_seconds"], 4 * 3600);
+    assert_eq!(me.body["trial_days_left"], Value::Null);
+    assert_eq!(past_four_hours.body["code"], "daily_limit_reached");
+}
+
+#[sqlx::test]
+async fn a_blocked_account_is_told_so_and_reaches_no_provider(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    sql(&pool, "UPDATE accounts SET blocked_at = now()").await;
 
     let token = api
         .call(Method::POST, "/v1/transcription/token", Some(&session), dictation())
@@ -69,10 +86,12 @@ async fn a_friend_is_never_limited(pool: PgPool) {
     let text = api.call(Method::POST, "/v1/messages", Some(&session), haiku()).await;
     let me = api.call(Method::GET, "/v1/me", Some(&session), None).await;
 
-    assert_eq!(token.body["max_seconds"], 600, "{}", token.body);
-    assert_eq!(text.status, StatusCode::OK);
+    assert_eq!(token.status, StatusCode::FORBIDDEN);
+    assert_eq!(token.body["code"], "account_blocked");
+    assert_eq!(text.body["code"], "account_blocked");
+    assert_eq!(me.body["plan"], "blocked");
     assert_eq!(me.body["limits"], Value::Null);
-    assert_eq!(me.body["trial_days_left"], Value::Null);
+    assert!(api.upstream.received().is_empty());
 }
 
 #[sqlx::test]

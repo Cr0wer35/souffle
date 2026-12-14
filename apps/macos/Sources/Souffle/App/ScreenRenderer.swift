@@ -124,8 +124,8 @@ enum ScreenRenderer {
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
-            ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(email: "claire@exemple.fr"), nil),
-            ("wrong-code", .linkSent(email: "claire@exemple.fr"), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
+            ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
+            ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
         ]
         for (name, phase, error) in states {
             account.showForRendering(phase, error: error?.message)
@@ -170,11 +170,6 @@ enum ScreenRenderer {
         own.offersAccount = false
         try renderSettingsPage(own, name: "settings-no-server", to: directory)
         try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-no-server", to: directory)
-    }
-
-    private static func sampleAccount(daysLeft: Int) -> Account {
-        // Une heure avant la fin du dernier jour compté, pour un nombre stable pendant le rendu.
-        Account(email: "claire@exemple.fr", trialEndsAt: Date().addingTimeInterval(Double(daysLeft) * 86_400 - 3_600), plan: "trial")
     }
 
     /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation, et l'avis « Copié ».
@@ -287,14 +282,14 @@ enum ScreenRenderer {
             ("signed-out", .signedOut, "", "", nil),
             ("signed-out-error", .signedOut, "claire@exemple.fr", "", .offline),
             ("sending", .sendingLink(email: "claire@exemple.fr"), "claire@exemple.fr", "", nil),
-            ("link-sent", .linkSent(email: "claire@exemple.fr"), "", "123", nil),
-            ("link-sent-wrong-code", .linkSent(email: "claire@exemple.fr"), "", "123456", .invalidCode),
-            ("link-sent-locked", .linkSent(email: "claire@exemple.fr"), "", "123456", .invalidLink),
+            ("link-sent", .linkSent(sampleLink), "", "123", nil),
+            ("link-sent-wrong-code", .linkSent(sampleLink), "", "123456", .invalidCode),
+            ("link-sent-locked", .linkSent(sampleLink), "", "123456", .invalidLink),
             ("checking-code", .openingSession(sentTo: "claire@exemple.fr"), "", "123456", nil),
             ("opening-link", .openingSession(sentTo: nil), "", "", nil),
             ("unreachable", .unreachable, "", "", .offline),
             ("signed-in", .signedIn(sample), "", "", nil),
-            ("signed-in-friend", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "friend")), "", "", nil),
+            ("signed-in-free", .signedIn(Account(email: sample.email, trialEndsAt: sample.trialEndsAt, plan: "free")), "", "", nil),
             ("leaving", .leaving(sample), "", "", nil),
             ("delete-failed", .signedIn(sample), "", "", .upstreamUnavailable),
         ]

@@ -35,6 +35,8 @@ services:
       dockerfile: deploy/Dockerfile
     image: souffle-api:${SOUFFLE_API_TAG:-local}
     logging: *rotated-logs
+    # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
+    stop_grace_period: 3m
     environment:
       DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
@@ -43,16 +45,29 @@ services:
       SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
       BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
       SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}
+      SOUFFLE_MAIL_FROM_NAME: ${SOUFFLE_MAIL_FROM_NAME:-Souffle}
+      # Not a secret here: the VPS reads its own from a file.
+      SOUFFLE_TRIAL_HISTORY_KEY: local-runs-only-never-on-a-server
       # Without a key the api starts and its relay routes answer upstream_unavailable.
       # Key files are read inside the container: /run/secrets/souffle/<name>, mounted from SOUFFLE_SECRETS_DIR.
       ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
       ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
-      # Daily allowances of a trial (`friend` has none): changed here, applied by restarting the api.
+      # Sign-in: links per address and per network, e-mails for everyone together (Brevo's free plan: 300 a day).
+      SOUFFLE_LINKS_PER_EMAIL_PER_HOUR: ${SOUFFLE_LINKS_PER_EMAIL_PER_HOUR:-5}
+      SOUFFLE_LINKS_PER_IP_PER_HOUR: ${SOUFFLE_LINKS_PER_IP_PER_HOUR:-20}
+      SOUFFLE_LINKS_PER_IP_PER_DAY: ${SOUFFLE_LINKS_PER_IP_PER_DAY:-40}
+      SOUFFLE_MAILS_PER_DAY: ${SOUFFLE_MAILS_PER_DAY:-280}
+      SOUFFLE_SIGN_INS_PER_IP_PER_HOUR: ${SOUFFLE_SIGN_INS_PER_IP_PER_HOUR:-60}
+      SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY: ${SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY:-10}
+      # Daily allowances of a trial, then the budget shared by all the accounts that do not pay: set in .env, applied by
+      # restarting the api.
       SOUFFLE_DAILY_DICTATION_MINUTES: ${SOUFFLE_DAILY_DICTATION_MINUTES:-60}
       SOUFFLE_DAILY_MEETING_MINUTES: ${SOUFFLE_DAILY_MEETING_MINUTES:-180}
       SOUFFLE_DAILY_TEXT_MICRODOLLARS: ${SOUFFLE_DAILY_TEXT_MICRODOLLARS:-500000}
       SOUFFLE_DAILY_TRANSCRIPTION_TOKENS: ${SOUFFLE_DAILY_TRANSCRIPTION_TOKENS:-300}
+      SOUFFLE_DAILY_MEETING_TOKENS: ${SOUFFLE_DAILY_MEETING_TOKENS:-30}
       SOUFFLE_ACTIVE_MEETING_TOKENS: ${SOUFFLE_ACTIVE_MEETING_TOKENS:-3}
+      SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS: ${SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS:-20}
       SOUFFLE_ADMIN_EMAILS: ${SOUFFLE_ADMIN_EMAILS:-}
       SOUFFLE_EUR_PER_USD: ${SOUFFLE_EUR_PER_USD:-0.86}
       RUST_LOG: ${RUST_LOG:-info}

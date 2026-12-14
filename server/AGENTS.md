@@ -10,16 +10,18 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/main.rs` | Wiring only: config, pool, migrations, mailer, router, serve |
 | `src/config.rs` | Environment; secrets from `NAME` or the file named by `NAME_FILE` |
 | `src/http/` | Router, `/health`, the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
-| `src/auth/` | `magic_link.rs` (sign-in rules), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `rate_limit.rs`, `routes.rs`, `open_page.rs` (`/auth/open`) |
-| `src/relay/` | `elevenlabs.rs` (single-use transcription tokens), `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `streaming.rs` (an answer passed on as it is written, read to its end even when the app leaves), `answer_usage.rs` (its tokens, the cache counted at its price), `routes.rs` |
-| `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `today.rs` (today's usage, Europe/Paris day), `quota.rs` (pure: trial and daily allowances) |
-| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail) |
+| `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
+| `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
+| `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: daily allowances), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `today.rs` (today's usage, Europe/Paris day), `summary.rs` (what `/v1/me` shows) |
+| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
+| `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone |
+| `src/rate_limit.rs` | The in-memory limiter behind every « so many per minute, hour or day » |
 | `src/db/` | Pool and migrator |
-| `migrations/` | sqlx migrations, append-only |
+| `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `restore-check.sh`, `restore.sh`, `test.sh`, `README.md` (runbook) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → db`, `relay → usage`, `auth → email` through the trait. Nothing points back
+Dependencies go `http → relay → auth → usage → db`, `relay` and `auth → alert → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)
@@ -33,8 +35,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Local stack: `docker compose -f deploy/compose.yaml up --build`, API on `http://localhost:8080`
   (`SOUFFLE_API_PORT` and `SOUFFLE_PUBLIC_URL` to move it). The console mailer prints the link and the code in the
   api logs.
-- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, retention, off-VPS copy,
-  restore, on a throwaway stack).
+- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, alert, retention, off-VPS
+  copy, restore, support, on a throwaway stack).
 
 ## Rules
 
@@ -44,7 +46,7 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Only SHA-256 hashes of tokens and codes are stored. Sign-in answers are the same whether the address has an account.
 - Migrations are additive and fixed forward: never edit a released one. The migrator ignores migrations it does not
   know, so the previous image starts on a newer schema (`db::tests`). A Rust type reading a column added later must
-  accept values it does not know (`plan` is text, not an enum).
+  accept values it does not know.
 - `/v1` stays readable by old builds: a new field is optional, a removed one keeps being sent until
   `SOUFFLE_MIN_APP_VERSION` moves past the builds that need it.
 - No secret in the repo: Brevo key, database URL and passwords come from the environment or `_FILE`.
@@ -52,10 +54,19 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
   local fake (`http::tests::upstream`) that checks what leaves.
-- Quotas count only `usage_events` rows with status `ok`; a token not reported yet counts in full. The day is the
-  Europe/Paris calendar day, computed by Postgres. Plans: `trial` (daily allowances until `trial_ends_at`), `paid` and
-  unknown plans (daily allowances), `expired` (`trial_over`), `friend` (no limit, set by hand:
-  `UPDATE accounts SET plan = 'friend' WHERE email = '…'`).
+- What an account may use is computed by `Access::of` from three dates, never stored, and the first rule wins: blocked,
+  free (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, over. Anything else is
+  refused. One `Limits` per kind of access.
+- The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budget counts a token
+  no lower than its floor (`usage::budget`). A token not reported yet counts in full.
+- The cost is kept on each `usage_events` row, at the prices of the day of the call. Text counts whatever its status: an
+  answer cut on the way may be billed, so it counts as long as it was allowed to be. The day is the Europe/Paris
+  calendar day, computed by Postgres.
+- One account per mailbox (`Address`): no `+tag`, no Gmail dots. Deleting an account removes everything that names the
+  person; its keyed hash stays with the end of the trial and the block, and the calls of the day keep its random id until
+  the nightly purge, so that coming back brings nothing new.
+- An account is extended, freed or blocked by `deploy/support.sh` alone, with a reason kept in `admin_actions`: no HTTP
+  route writes to someone else's account.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
   otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
@@ -64,17 +75,27 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 
 ## Configuration
 
-`DATABASE_URL`, `SOUFFLE_MAILER` (`console` or `brevo`) are required. `brevo` also needs `BREVO_API_KEY` (or
-`_FILE`) and `SOUFFLE_MAIL_FROM`; `SOUFFLE_MAIL_FROM_NAME` defaults to Souffle. Defaults: `SOUFFLE_BIND`
-`0.0.0.0:8080`, `SOUFFLE_PUBLIC_URL` `http://localhost:8080`, `SOUFFLE_MIN_APP_VERSION` `0.1.0`,
-`SOUFFLE_LINKS_PER_EMAIL_PER_HOUR` 5, `SOUFFLE_LINKS_PER_IP_PER_HOUR` 20. Providers: `ELEVENLABS_API_KEY` and
-`ANTHROPIC_API_KEY` (or `_FILE`), optional: without one the server starts and its relay routes answer
-`upstream_unavailable`; `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` default to the real APIs. Daily allowances (trial and `paid`):
-`SOUFFLE_DAILY_DICTATION_MINUTES` 60, `SOUFFLE_DAILY_MEETING_MINUTES` 180 (per meeting stream),
-`SOUFFLE_DAILY_TEXT_MICRODOLLARS` 500000 (text at Anthropic's price), `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` 300,
-`SOUFFLE_ACTIVE_MEETING_TOKENS` 3; a restart applies them, `GET /v1/me` shows them to the app. Admin:
-`SOUFFLE_ADMIN_EMAILS` (comma-separated; empty, nobody is an admin), `SOUFFLE_EUR_PER_USD` 0.86 for the estimated
-cost of `/v1/admin/stats`.
+Required: `DATABASE_URL`, `SOUFFLE_MAILER` (`console` or `brevo`), and `SOUFFLE_TRIAL_HISTORY_KEY` (at least 32
+characters; changed or lost, every deleted account gets a new trial). `brevo` also needs `BREVO_API_KEY` and
+`SOUFFLE_MAIL_FROM`; `SOUFFLE_MAIL_FROM_NAME` defaults to Souffle. Every secret can be a file: `<NAME>_FILE`.
+
+| Setting | Default |
+|---|---|
+| `SOUFFLE_BIND`, `SOUFFLE_PUBLIC_URL`, `SOUFFLE_MIN_APP_VERSION` | `0.0.0.0:8080`, `http://localhost:8080`, `0.1.0` |
+| `SOUFFLE_LINKS_PER_EMAIL_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_DAY` | 5, 20, 40 |
+| `SOUFFLE_MAILS_PER_DAY` (everyone together, under Brevo's own limit) | 280 |
+| `SOUFFLE_SIGN_INS_PER_IP_PER_HOUR`, `SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY` | 60, 10 |
+| `SOUFFLE_DAILY_DICTATION_MINUTES`, `SOUFFLE_DAILY_MEETING_MINUTES` (per meeting stream) | 60, 180 |
+| `SOUFFLE_DAILY_TEXT_MICRODOLLARS` | 500000 |
+| `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS`, `SOUFFLE_DAILY_MEETING_TOKENS` (per meeting stream), `SOUFFLE_ACTIVE_MEETING_TOKENS` | 300, 30, 3 |
+| `SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS` (all the accounts that do not pay) | 20 |
+| `SOUFFLE_ADMIN_EMAILS` (comma-separated: `/v1/admin/stats` and the alerts) | nobody |
+| `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
+
+The daily allowances are those of a trial; a free account has its own (`usage::access::FREE`). A restart applies a
+change, `GET /v1/me` shows them to the app. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
+one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
+`ANTHROPIC_BASE_URL` default to the real APIs.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 

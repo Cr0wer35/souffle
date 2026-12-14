@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind, seconds_allowed AS \"allowed!\", seconds_reported FROM usage_events\n           WHERE id = $1 AND account_id = $2 AND seconds_allowed IS NOT NULL AND status = 'ok' FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usage_events",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "allowed!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "usage_events",
+            "name": "seconds_allowed"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "seconds_reported",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "usage_events",
+            "name": "seconds_reported"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "77a4a328e4b360ac0241fb016b3425100407cd6e9b76255ca43b2beb430bdbc0"
+}

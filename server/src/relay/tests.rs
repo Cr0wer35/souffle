@@ -2,8 +2,10 @@
 
 use serde_json::{Value, json};
 
-use super::allowlist::{self, FALLBACK_BETA};
+use super::allowlist::{self, AllowedRequest, FALLBACK_BETA};
 use super::answer_usage::{AnswerUsage, StreamMeter};
+use super::in_flight::InFlight;
+use crate::usage::record::TextUsage;
 
 const USER: &str = "6f1c2a8e-0000-4000-8000-000000000001";
 
@@ -40,9 +42,9 @@ fn the_app_s_formatting_body_passes_with_metadata_rewritten() {
 }
 
 #[test]
-fn opus_with_fallback_structured_output_and_text_blocks_passes() {
+fn sonnet_with_fallback_structured_output_and_text_blocks_passes() {
     let body = json!({
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "max_tokens": 16000,
         "system": [{ "type": "text", "text": "Rédige les notes." }],
         "messages": [
@@ -61,7 +63,14 @@ fn opus_with_fallback_structured_output_and_text_blocks_passes() {
 
 #[test]
 fn only_our_two_models_pass() {
-    assert!(refused(with("model", json!("claude-fable-5-2"))));
+    for model in [
+        "claude-opus-5-5",
+        "claude-opus-4-8",
+        "claude-sonnet-5",
+        "claude-fable-5-2",
+    ] {
+        assert!(refused(with("model", json!(model))), "{model}");
+    }
     assert!(refused(with("model", json!(42))));
     let mut no_model = app_body();
     no_model.as_object_mut().unwrap().remove("model");
@@ -74,11 +83,11 @@ fn max_tokens_is_capped_per_model() {
     assert!(refused(with("max_tokens", json!(8001))));
     assert!(refused(with("max_tokens", json!(0))));
     assert!(refused(with("max_tokens", json!("1024"))));
-    let mut opus = with("model", json!("claude-opus-5-5"));
-    opus["max_tokens"] = json!(16000);
-    assert!(!refused(opus.clone()));
-    opus["max_tokens"] = json!(16001);
-    assert!(refused(opus));
+    let mut sonnet = with("model", json!("claude-sonnet-5-5"));
+    sonnet["max_tokens"] = json!(16000);
+    assert!(!refused(sonnet.clone()));
+    sonnet["max_tokens"] = json!(16001);
+    assert!(refused(sonnet));
 }
 
 #[test]
@@ -156,7 +165,7 @@ fn a_text_block_may_be_kept_five_minutes_by_the_provider_never_an_hour() {
 
 const STREAM: &str = concat!(
     "event: message_start\n",
-    r#"data: {"type":"message_start","message":{"model":"claude-opus-5-5","usage":{"input_tokens":100,"#,
+    r#"data: {"type":"message_start","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":100,"#,
     r#""cache_creation_input_tokens":400,"cache_read_input_tokens":2000,"output_tokens":1}}}"#,
     "\n\nevent: content_block_delta\n",
     r#"data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"\"message_delta\" é"}}"#,
@@ -165,31 +174,92 @@ const STREAM: &str = concat!(
     "\n\n",
 );
 
+fn metered(stream: &str) -> TextUsage {
+    let mut meter = StreamMeter::default();
+    meter.read(stream.as_bytes());
+    meter.usage().charge(&notes_request())
+}
+
+fn notes_request() -> AllowedRequest {
+    let mut body = with("model", json!("claude-sonnet-5-5"));
+    body["max_tokens"] = json!(16000);
+    allowlist::check(body, None, USER).unwrap()
+}
+
 #[test]
 fn the_tokens_of_a_streamed_answer_are_read_wherever_its_pieces_are_cut() {
     for size in [1, 7, 64, STREAM.len()] {
         let mut meter = StreamMeter::default();
         STREAM.as_bytes().chunks(size).for_each(|piece| meter.read(piece));
-        let usage = meter.usage();
-        assert_eq!(usage.model.as_deref(), Some("claude-opus-5-5"), "pieces of {size}");
-        assert_eq!(usage.usage.output_tokens, Some(34));
-        // 100 + 400 × 1,25 + 2000 ÷ 20.
-        assert_eq!(usage.billed_input(), Some(700));
+        let usage = meter.usage().charge(&notes_request());
+        assert_eq!(usage.model.as_deref(), Some("claude-sonnet-5-5"), "pieces of {size}");
+        assert_eq!(usage.output_tokens, Some(34));
+        assert_eq!(usage.input_tokens, Some(2500));
+        // (100 + 400 × 1,25 + 2000 ÷ 20) à 2 $ le million, 34 à 10 $.
+        assert_eq!(usage.cost_microdollars, 700 * 2 + 34 * 10);
     }
 }
 
 #[test]
-fn a_fallback_in_the_middle_of_an_answer_changes_the_model_recorded() {
-    let switch = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-opus-5-5"},"to":{"model":"claude-opus-5"}}}"#;
-    let mut meter = StreamMeter::default();
-    meter.read(STREAM.as_bytes());
-    meter.read(format!("{switch}\n\n").as_bytes());
-    assert_eq!(meter.usage().model.as_deref(), Some("claude-opus-5"));
+fn a_fallback_in_the_middle_of_an_answer_changes_the_model_and_its_price() {
+    let switch = r#"data: {"type":"content_block_start","index":1,"content_block":{"type":"fallback","from":{"model":"claude-sonnet-5-5"},"to":{"model":"claude-sonnet-5"}}}"#;
+
+    let usage = metered(&format!("{STREAM}{switch}\n\n"));
+
+    assert_eq!(usage.model.as_deref(), Some("claude-sonnet-5"));
+    assert_eq!(usage.cost_microdollars, (100 + 500 + 200) * 2 + 34 * 10);
 }
 
 #[test]
-fn an_answer_without_cache_is_billed_as_before() {
-    let answer = json!({ "model": "claude-haiku-5-5", "usage": { "input_tokens": 120, "output_tokens": 34 } });
-    assert_eq!(AnswerUsage::of(answer.to_string().as_bytes()).billed_input(), Some(120));
-    assert_eq!(AnswerUsage::default().billed_input(), None);
+fn a_stream_cut_before_its_count_is_charged_all_it_could_have_written() {
+    let cut = STREAM.split("event: message_delta").next().unwrap();
+
+    let usage = metered(cut);
+
+    assert_eq!(usage.input_tokens, Some(2500), "its prompt is known");
+    assert_eq!(usage.output_tokens, Some(16000));
+}
+
+#[test]
+fn an_answer_that_never_came_is_charged_an_estimate_of_its_prompt() {
+    let request = notes_request();
+
+    let usage = AnswerUsage::default().charge(&request);
+
+    let body = request.body.to_string().len() as u64;
+    assert_eq!(usage.input_tokens, Some(body.div_ceil(3)));
+    assert_eq!(usage.output_tokens, Some(16000));
+    assert_eq!(usage.model.as_deref(), Some("claude-sonnet-5-5"));
+}
+
+#[test]
+fn every_attempt_behind_an_answer_is_charged() {
+    let answer = json!({ "model": "claude-sonnet-5", "usage": {
+        "input_tokens": 1000, "output_tokens": 100, "iterations": [
+            { "type": "message", "model": "claude-sonnet-5-5", "input_tokens": 1000, "output_tokens": 50 },
+            { "type": "fallback_message", "input_tokens": 1000, "output_tokens": 100 }
+        ] } });
+
+    let usage = AnswerUsage::of(answer.to_string().as_bytes()).charge(&notes_request());
+
+    let refused_one = 1000 * 2 + 50 * 10;
+    let answering_one = 1000 * 2 + 100 * 10;
+    assert_eq!(usage.cost_microdollars, refused_one + answering_one);
+}
+
+#[tokio::test]
+async fn the_server_stops_only_after_its_last_text_call() {
+    let calls = std::sync::Arc::new(InFlight::default());
+    let slot = calls.take(uuid::Uuid::new_v4()).unwrap();
+    let stopping = tokio::spawn({
+        let calls = calls.clone();
+        async move { calls.finished().await }
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    assert!(!stopping.is_finished(), "a call is still running");
+    drop(slot);
+
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(1), stopping).await;
+    assert!(stopped.is_ok());
 }

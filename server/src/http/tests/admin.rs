@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use time::macros::format_description;
 
-use super::Api;
+use super::{Api, Setup};
 
 /// Listed in the test configuration with another case: `Mathis@Example.FR`.
 const ADMIN: &str = "mathis@example.fr";
@@ -45,7 +45,14 @@ async fn stats_refuse_an_account_that_is_not_an_admin(pool: PgPool) {
 
 #[sqlx::test]
 async fn nobody_is_an_admin_when_the_list_is_empty(pool: PgPool) {
-    let api = Api::with_admins(pool, "").await;
+    let api = Api::with(
+        pool,
+        Setup {
+            admins: "",
+            ..Setup::default()
+        },
+    )
+    .await;
     let session = api.sign_in(ADMIN).await;
 
     let answer = api.call(Method::GET, &stats_path(), Some(&session), None).await;
@@ -74,10 +81,11 @@ async fn an_inverted_or_too_long_range_is_refused(pool: PgPool) {
 async fn usage(pool: &PgPool, email: &str, row: serde_json::Value) {
     sqlx::query(
         "INSERT INTO usage_events (account_id, kind, model, seconds_allowed, seconds_reported, input_tokens,
-                                   output_tokens, status)
-         SELECT a.id, r.kind, r.model, r.seconds_allowed, r.seconds_reported, r.input_tokens, r.output_tokens, r.status
+                                   output_tokens, cost_microdollars, status)
+         SELECT a.id, r.kind, r.model, r.seconds_allowed, r.seconds_reported, r.input_tokens, r.output_tokens,
+             COALESCE(r.cost, 0), r.status
          FROM accounts a, jsonb_to_record($2) AS r(kind text, model text, seconds_allowed int, seconds_reported int,
-                                                     input_tokens int, output_tokens int, status text)
+                                                     input_tokens int, output_tokens int, cost bigint, status text)
          WHERE a.email = $1",
     )
     .bind(email)
@@ -96,16 +104,16 @@ async fn an_admin_gets_numbers_and_never_an_address(pool: PgPool) {
     usage(
         &pool,
         user,
-        json!({"kind": "dictation", "seconds_allowed": 900, "seconds_reported": 600, "status": "ok"}),
+        json!({"kind": "dictation", "seconds_allowed": 900, "seconds_reported": 600, "cost": 36_667, "status": "ok"}),
     )
     .await;
     usage(
         &pool,
         user,
-        json!({"kind": "meeting_mic", "seconds_allowed": 3600, "status": "ok"}),
+        json!({"kind": "meeting_mic", "seconds_allowed": 3600, "cost": 220_000, "status": "ok"}),
     )
     .await;
-    usage(&pool, user, json!({"kind": "messages", "model": "claude-haiku-5-5", "input_tokens": 1000, "output_tokens": 200, "status": "ok"})).await;
+    usage(&pool, user, json!({"kind": "messages", "model": "claude-haiku-5-5", "input_tokens": 1000, "output_tokens": 200, "cost": 200, "status": "ok"})).await;
     usage(
         &pool,
         user,
@@ -115,7 +123,7 @@ async fn an_admin_gets_numbers_and_never_an_address(pool: PgPool) {
     usage(
         &pool,
         user,
-        json!({"kind": "messages", "model": "claude-opus-5-5", "status": "upstream_unavailable"}),
+        json!({"kind": "messages", "model": "claude-sonnet-5-5", "cost": 1000, "status": "upstream_unavailable"}),
     )
     .await;
     sqlx::query("UPDATE accounts SET trial_ends_at = now() - interval '1 second' WHERE email = $1")
@@ -140,8 +148,8 @@ async fn an_admin_gets_numbers_and_never_an_address(pool: PgPool) {
         body["errors"],
         json!({"daily_limit_reached": 1, "upstream_unavailable": 1})
     );
-    // 4200 s d'audio à 0,22 $/h = 256 667 µ$ (arrondi au-dessus), plus 200 µ$ de Haiku ; 0,5 € le dollar en test.
-    assert_eq!(body["cost_microdollars"], 256_867);
+    // Le coût gardé sur chaque ligne, appel échoué compris ; 0,5 € le dollar en test.
+    assert_eq!(body["cost_microdollars"], 257_867);
     assert_eq!(body["estimated_cost_eur"], 0.13);
     let days = body["days"].as_array().unwrap();
     assert_eq!(days.len(), 3);
@@ -154,5 +162,5 @@ async fn an_admin_gets_numbers_and_never_an_address(pool: PgPool) {
     assert_eq!(today["transcription_tokens"], 2);
     assert_eq!(today["input_tokens"], 1000);
     assert_eq!(today["output_tokens"], 200);
-    assert_eq!(today["cost_microdollars"], 256_867);
+    assert_eq!(today["cost_microdollars"], 257_867);
 }
