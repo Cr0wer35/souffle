@@ -78,6 +78,13 @@ Paths are relative to `apps/macos/`.
 - `x-apple.systempreferences:com.apple.preference.security?Privacy_AudioCapture` opens the system-audio list in Réglages Système (anchor not documented by Apple; otherwise the Confidentialité et sécurité pane opens) — Phase 8, « Ouvrir Réglages Système » on the « Son du Mac bloqué ? » card — live check pending
 
 ## Tried and failed
+- **The tap's own format as the rate of the system sound** (until 2026-12-14). First real Meet, on the Mac's speakers: the
+  tap says 48 000 Hz, the aggregate device delivers at the output's 44 100 Hz. The others' voices were read 9 % too
+  fast, and 8.1 % of the time was missing, so `AudioTimeline` wrote a false 1 s hole every 12.3 s ("Capture system
+  restarted after 1001 ms", a dozen times in 3 min). Now the rate is the aggregate device's, read after its creation,
+  and a change of rate during the recording (AirPods whose microphone opens) remounts the capture. The bench cannot see
+  this: its system sound is fake. To confirm live: the log says "44100 Hz (tap says 48000)" and no "restarted" line.
+
 - 2026-12-13, first attempt: a session retried for 31 s, « sent » taken for « received » (before f0d7c89). Showed (bench): a
   silent network lost everything after it without a trace, and 31 s without network stopped the meeting. Retry only if: never.
 - 2026-12-13, second attempt: `TranscribedPosition`, one per connection, pings watched after a first pong, 10 minutes of

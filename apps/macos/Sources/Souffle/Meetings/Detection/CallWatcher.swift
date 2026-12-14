@@ -18,6 +18,9 @@ final class CallWatcher {
     private var loop: Task<Void, Never>?
     private var onAction: (CallOfferAction) -> Void = { _ in }
 
+    /// L'appel suivi en ce moment, proposé ou non.
+    var call: CallDetection? { policy.call }
+
     init(isRecording: @escaping () -> Bool) {
         self.isRecording = isRecording
     }

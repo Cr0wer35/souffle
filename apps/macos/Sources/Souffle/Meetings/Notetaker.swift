@@ -91,7 +91,8 @@ final class Notetaker {
     private func startRecording(platform: CallPlatform?) {
         guard !recorder.isRecording else { return }
         if Credentials.access.isReady {
-            recorder.start(platform: platform)
+            // Lancé à la main pendant un appel reconnu : la réunion porte quand même le nom du service.
+            recorder.start(platform: platform ?? watcher.call?.platform)
         } else {
             openSettings() // sans compte ni clés, rien ne serait transcrit
         }

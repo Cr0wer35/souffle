@@ -73,9 +73,10 @@ The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live check
 | # | Do | See | Result |
 |---|---|---|---|
 | 5.1 | Réglages › Réunions, switch it on | No macOS prompt; Réunions appears without a relaunch | |
-| 5.2 | Join a Meet in Chrome | The offer within 5 s, on the right edge | |
+| 5.2 | Join a Meet in Chrome | The offer within 5 s, on the right edge || to redo, 2026-12-14: started by hand; the log shows the offer 8 s before. A recording started by hand now takes the call's name |
 | 5.3 | « Enregistrer » | The macOS prompt for the system audio, now and not before | |
 | 5.4 | Talk 10 min, with a video or someone on the other side | The mascot takes notes, the timer runs | |
+| 5.4b | Nothing to do: Claude reads the log of the recording | "System audio: 44100 Hz (tap says 48000)" on the speakers, and no "Capture system restarted" | no, 2026-12-14: read at the wrong rate, a false gap every 12 s. Fixed, to try again |
 | 5.5 | « Pause » for 1 min, « Reprendre » | The timer stops, then goes on | |
 | 5.5b | Open Réunions, click the recording | The transcript grows while people talk; « Arrêter l’enregistrement » is there | |
 | 5.5c | Wi-Fi off for 20 s while people talk, back on | « Transcription interrompue, reprise… », then it goes on; what is missing shows as a gap, nothing is twice | |

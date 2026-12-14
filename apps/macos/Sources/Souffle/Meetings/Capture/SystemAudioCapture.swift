@@ -20,8 +20,9 @@ enum SystemAudioFailure: Error, Equatable, Sendable {
 ///
 /// Un tap de processus global (excluant Souffle) est lu à travers un appareil agrégé privé posé sur la sortie
 /// par défaut, par un IOProc, à l'écart d'AVAudioEngine. Tous les appels au HAL passent par une file dédiée,
-/// jamais le thread principal, dans un budget de 2 s (T11). Si la sortie par défaut change (AirPods), le tap et
-/// l'appareil sont remontés sur la nouvelle (T10). Les morceaux arrivent sur une file audio dédiée.
+/// jamais le thread principal, dans un budget de 2 s (T11). Si la sortie par défaut change (AirPods) ou change de
+/// fréquence (AirPods dont le micro s'ouvre), le tap et l'appareil sont remontés (T10). Les morceaux arrivent sur une
+/// file audio dédiée.
 final class SystemAudioCapture: @unchecked Sendable {
     private static let halBudget: DispatchTimeInterval = .seconds(2)
     /// Fréquence de lecture des processus qui jouent du son, pour le détecteur de capture muette.
@@ -106,6 +107,9 @@ final class SystemAudioCapture: @unchecked Sendable {
         case .success(let mounted) where inTime && stillWanted:
             device = mounted
             Log.audio.notice("System audio: capture running, Souffle excluded: \(mounted.excludesSouffle, privacy: .public)")
+            mounted.watchSampleRate(on: halQueue) { [weak self] in self?.remountIfRateChanged() }
+            // Un changement arrivé pendant le montage, avant l'écoute.
+            halQueue.async { [weak self] in self?.remountIfRateChanged() }
             return true
         case .success(let late):
             late.tearDown()
@@ -115,6 +119,13 @@ final class SystemAudioCapture: @unchecked Sendable {
             if inTime { fail(failure(error.status)) }
             return false
         }
+    }
+
+    /// La sortie ne tourne plus à la fréquence du montage : la conversion serait fausse.
+    private func remountIfRateChanged() {
+        guard callbacks.withLock({ $0 != nil }), device?.hasChangedRate == true else { return }
+        Log.audio.notice("System audio: sample rate changed, remounting")
+        _ = mount(failure: { _ in .deviceLost })
     }
 
     private func listenForOutputChanges() {
@@ -210,12 +221,44 @@ private final class TapDevice {
     private let tapID: AudioObjectID
     private let aggregateID: AudioObjectID
     private let ioProcID: AudioDeviceIOProcID
+    /// Fréquence du son lu, celle dont part la conversion.
+    private let sampleRate: Float64
+    private var rateListener: (queue: DispatchQueue, block: AudioObjectPropertyListenerBlock)?
 
-    private init(excludesSouffle: Bool, tapID: AudioObjectID, aggregateID: AudioObjectID, ioProcID: AudioDeviceIOProcID) {
+    private init(excludesSouffle: Bool, tapID: AudioObjectID, aggregateID: AudioObjectID, ioProcID: AudioDeviceIOProcID,
+                 sampleRate: Float64) {
         self.excludesSouffle = excludesSouffle
         self.tapID = tapID
         self.aggregateID = aggregateID
         self.ioProcID = ioProcID
+        self.sampleRate = sampleRate
+    }
+
+    var hasChangedRate: Bool {
+        guard let rate = try? Self.sampleRate(of: aggregateID) else { return false }
+        return rate != sampleRate
+    }
+
+    func watchSampleRate(on queue: DispatchQueue, onChange: @escaping () -> Void) {
+        let block: AudioObjectPropertyListenerBlock = { _, _ in onChange() }
+        var address = HALProperty.address(kAudioDevicePropertyNominalSampleRate)
+        let status = AudioObjectAddPropertyListenerBlock(aggregateID, &address, queue, block)
+        if status == noErr {
+            rateListener = (queue, block)
+        } else {
+            Log.audio.error("System audio: rate listener failed, status \(status, privacy: .public)")
+        }
+    }
+
+    private func stopWatchingSampleRate() {
+        guard let rateListener else { return }
+        var address = HALProperty.address(kAudioDevicePropertyNominalSampleRate)
+        AudioObjectRemovePropertyListenerBlock(aggregateID, &address, rateListener.queue, rateListener.block)
+        self.rateListener = nil
+    }
+
+    private static func sampleRate(of device: AudioObjectID) throws(HALError) -> Float64 {
+        try HALProperty.value(device, kAudioDevicePropertyNominalSampleRate, initial: Float64(0))
     }
 
     /// Chaque étape réussie est défaite si une suivante échoue.
@@ -239,12 +282,6 @@ private final class TapDevice {
         try check(AudioHardwareCreateProcessTap(description, &tapID))
 
         do throws(HALError) {
-            var streamDescription = try HALProperty.value(tapID, kAudioTapPropertyFormat, initial: AudioStreamBasicDescription())
-            guard let format = AVAudioFormat(streamDescription: &streamDescription),
-                  let downsampler = PCMDownsampler(inputFormat: format) else {
-                throw HALError(status: kAudioHardwareUnsupportedOperationError)
-            }
-
             let aggregate: [String: Any] = [
                 kAudioAggregateDeviceNameKey: "Souffle",
                 kAudioAggregateDeviceUIDKey: UUID().uuidString,
@@ -260,8 +297,19 @@ private final class TapDevice {
             try check(AudioHardwareCreateAggregateDevice(aggregate as CFDictionary, &aggregateID))
 
             do throws(HALError) {
+                var streamDescription = try HALProperty.value(tapID, kAudioTapPropertyFormat, initial: AudioStreamBasicDescription())
+                let tapRate = streamDescription.mSampleRate
+                // L'appareil agrégé livre le son à la fréquence de la sortie, quoi qu'annonce le tap : 48 kHz annoncés,
+                // 44,1 kHz reçus sur les haut-parleurs du Mac (2026-12-14), soit des voix accélérées de 9 % et un faux
+                // trou toutes les 12 s.
+                let sampleRate = try Self.sampleRate(of: aggregateID)
+                streamDescription.mSampleRate = sampleRate
+                guard let format = AVAudioFormat(streamDescription: &streamDescription),
+                      let downsampler = PCMDownsampler(inputFormat: format) else {
+                    throw HALError(status: kAudioHardwareUnsupportedOperationError)
+                }
                 // La file est série : le convertisseur n'est jamais utilisé par deux tampons à la fois.
-                Log.audio.notice("System audio: tap format \(format.sampleRate, privacy: .public) Hz, \(format.channelCount, privacy: .public) ch, interleaved \(format.isInterleaved, privacy: .public)")
+                Log.audio.notice("System audio: \(sampleRate, privacy: .public) Hz (tap says \(tapRate, privacy: .public)), \(format.channelCount, privacy: .public) ch, interleaved \(format.isInterleaved, privacy: .public)")
                 var layoutLogged = false
                 var procID: AudioDeviceIOProcID?
                 try check(AudioDeviceCreateIOProcIDWithBlock(&procID, aggregateID, queue) { _, input, _, _, _ in
@@ -282,7 +330,8 @@ private final class TapDevice {
                     AudioDeviceDestroyIOProcID(aggregateID, procID)
                     throw error
                 }
-                return TapDevice(excludesSouffle: souffle != nil, tapID: tapID, aggregateID: aggregateID, ioProcID: procID)
+                return TapDevice(excludesSouffle: souffle != nil, tapID: tapID, aggregateID: aggregateID, ioProcID: procID,
+                                 sampleRate: sampleRate)
             } catch {
                 AudioHardwareDestroyAggregateDevice(aggregateID)
                 throw error
@@ -294,6 +343,7 @@ private final class TapDevice {
     }
 
     func tearDown() {
+        stopWatchingSampleRate()
         AudioDeviceStop(aggregateID, ioProcID)
         AudioDeviceDestroyIOProcID(aggregateID, ioProcID)
         AudioHardwareDestroyAggregateDevice(aggregateID)
