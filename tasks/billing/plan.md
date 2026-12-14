@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14)
 branch: feature/billing
 services: server, macos
 track: full
@@ -40,6 +40,9 @@ for everyone who does not pay.
 - 8.99 € a month, 84.99 € a year (Mathis, 2026-12-14).
 - Launch offer: 199 € once, 100 places, the same limits of use as the subscription (Mathis, 2026-12-14).
 - The seller is Mathis's own business, under the French VAT exemption (Mathis, 2026-12-14).
+- The 30 free minutes of meetings a week stay, their cost known (Mathis, 2026-12-14).
+- Money back within 14 days, lifetime included; the 100 places gone, the offer closes for good (Mathis, 2026-12-14).
+- One's own keys leave the welcome page; they stay under Réglages › Avancé, free, without support (Mathis, 2026-12-14).
 - The server counts; the app only shows (AGENTS of `server`, 2026-12-12).
 
 Accepted, to confirm:
@@ -118,5 +121,4 @@ Verification: equal to Stripe's dashboard on the test data.
 Configuration off: everyone falls back on the free part; subscriptions are kept, then refunded by hand.
 
 ## Open questions
-1. Money back within 14 days, no question asked? Recommended: yes, lifetime included.
-2. When the 100 places are gone: closed for good? Recommended: yes, otherwise the promise was false.
+None.
