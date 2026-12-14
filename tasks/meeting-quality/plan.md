@@ -33,12 +33,12 @@ Sensitive: yes
 « Questions » becomes a place: beside the compte rendu on the page, a tab in the small window. The call's questions follow
 the meeting onto its page. Kept on the Mac with the meeting, deleted with it.
 Interfaces: `AnthropicClient` gains a streamed send; the relay passes a streamed body through and counts its tokens at the end.
-- [ ] Questions stored (database format 6), covered by deletion, retention and « Tout effacer »; Confidentialité says so.
-- [ ] Streaming, with a stop button; an answer cut by the network keeps what arrived and says so.
-- [ ] Server: `stream` allowed, tokens counted even when the app leaves before the end.
-- [ ] The transcript marked for the prompt cache: the next questions read it at a twentieth of the price.
-- [ ] Suggestions: two fixed, two written with the compte rendu (a field added to the same call: no extra request).
-- [ ] Icons on the tabs; mail shown as a mail; « Copier », « Plus court ».
+- [x] Questions stored (database format 6), covered by deletion, retention and « Tout effacer »; Confidentialité says so.
+- [x] Streaming, with a stop button; an answer cut by the network keeps what arrived and says so.
+- [x] Server: `stream` allowed, tokens counted even when the app leaves before the end.
+- [x] The transcript marked for the prompt cache: the next questions read it at a twentieth of the price.
+- [x] Suggestions: two fixed, two written with the compte rendu (a field added to the same call: no extra request).
+- [x] Icons on the tabs; mail shown as a mail; « Copier », « Plus court ».
 Verification: `make test`, `cargo test`; live: ask for the mail, leave the page, quit, reopen, it is there.
 
 ### Phase 2: the compte rendu follows your instructions
