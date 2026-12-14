@@ -43,7 +43,13 @@ struct MeetingDetailView: View {
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                         // Pendant l'appel, les questions se posent dans la petite fenêtre ; sans compte rendu, l'écrire passe d'abord.
-                        if let conversation = meetings.conversation, !recording, record.notes != nil, Self.canWriteNotes(record) {
+                        if meetings.capturedID == record.id, meetings.page != .userNotes {
+                            Button(action: meetings.openCallWindow) {
+                                Label("Poser une question sur l’appel", systemImage: "bubble.left.and.text.bubble.right")
+                            }
+                            .buttonStyle(SecondaryButtonStyle())
+                            .help("Ouvre la petite fenêtre de l’appel")
+                        } else if let conversation = meetings.conversation, !recording, record.notes != nil, Self.canWriteNotes(record) {
                             QuestionBar(conversation: conversation, placeholder: "Demandez quelque chose sur cette réunion…")
                         }
                     }
