@@ -1,0 +1,36 @@
+# On a VPS where Coolify already holds ports 80 and 443: its Traefik is the public entry, instead of our Caddy.
+# Read last: COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml. Nothing of Coolify is changed: the api joins
+# its `coolify` network and Traefik reads the labels below. See COOLIFY.md.
+
+services:
+  postgres:
+    networks:
+      default:
+        # Coolify's own database already answers to `postgres` on the shared network: database.url must name this one.
+        aliases: [souffle-postgres]
+
+  api:
+    networks:
+      default:
+      coolify:
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
+      traefik.http.middlewares.souffle-to-https.redirectscheme.scheme: https
+      traefik.http.routers.souffle-http.entryPoints: http
+      traefik.http.routers.souffle-http.rule: Host(`${SOUFFLE_DOMAIN:?set it in .env}`)
+      traefik.http.routers.souffle-http.middlewares: souffle-to-https
+      traefik.http.routers.souffle-http.service: souffle
+      traefik.http.routers.souffle-https.entryPoints: https
+      traefik.http.routers.souffle-https.rule: Host(`${SOUFFLE_DOMAIN}`)
+      traefik.http.routers.souffle-https.service: souffle
+      traefik.http.routers.souffle-https.tls: "true"
+      traefik.http.routers.souffle-https.tls.certresolver: letsencrypt
+      traefik.http.services.souffle.loadbalancer.server.port: "8080"
+
+  caddy: !reset null
+
+networks:
+  coolify:
+    name: ${SOUFFLE_PROXY_NETWORK:-coolify}
+    external: true
