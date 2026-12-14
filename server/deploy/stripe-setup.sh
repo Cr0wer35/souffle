@@ -51,7 +51,9 @@ if [[ "$(stripe "/v1/webhook_endpoints?limit=100")" == *"\"url\": \"$address\""*
   echo "webhook: check there that it receives: ${events[*]}"
   exit 0
 fi
-made="$(stripe /v1/webhook_endpoints --data-urlencode "url=$address" "${events[@]/#/--data=enabled_events[]=}")"
+asked=()
+for event in "${events[@]}"; do asked+=(--data "enabled_events[]=$event"); done
+made="$(stripe /v1/webhook_endpoints --data-urlencode "url=$address" "${asked[@]}")"
 umask 077
 sed -n 's/^ *"secret": "\(whsec_[^"]*\)".*/\1/p' <<<"$made" >"$2"
 [ -s "$2" ] || { echo "ERROR: no secret in Stripe's answer" >&2; exit 1; }
