@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14, « je valide les trois plans », asked about keeping the sound until the second reading, then erasing it, and measuring with ElevenLabs first)
 track: full
 branch: feature/souffle-complet
 services: macos, server
@@ -13,7 +13,8 @@ Mathis, 2026-12-14: two sentences nobody said in the last call. Measures and pri
 
 ## Decisions
 
-- None yet. Recommended answers are under Open questions.
+- The sound of a meeting is kept on the Mac until the second reading, then erased (Mathis, 2026-12-14).
+- The measure starts with ElevenLabs alone, live against after (Mathis, 2026-12-14). Gladia and Mistral need his accounts: later.
 
 ## Phases
 
