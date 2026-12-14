@@ -14,16 +14,20 @@ def mend(wrong: str, right: str) -> str:
 
 def typed() -> str:
     """Someone types, the mistakes get underlined, the real card of the app offers the fix, one key and it is done."""
-    lines = ["Bonjour, j’ai bien reçu les clés, merci !", f"Par contre, la porte de la cave ne {mend('fermes', 'ferme')} plus.", f"Je suis {mend('la', 'là')} tous les soirs si vous voulez {mend('passé', 'passer')}."]
-    css, at = "", .3
-    for i, length in enumerate((1.3, 1.6, 1.7)):
-        css += moves(f"type{i}", TURN, [(0, "clip-path:inset(-10% 100% -20% 0);opacity:1"), (at, "clip-path:inset(-10% 100% -20% 0);opacity:1"), (at + length, "clip-path:inset(-10% -2% -20% 0);opacity:1"), (11.4, "clip-path:inset(-10% -2% -20% 0);opacity:1"), (11.8, "clip-path:inset(-10% -2% -20% 0);opacity:0"), (TURN, "clip-path:inset(-10% 100% -20% 0);opacity:0")])
-        at += length
+    shut, there, come = mend("fermes", "ferme"), mend("la", "là"), mend("passé", "passer")
+    sizes = {"wide": [("Bonjour, j’ai bien reçu les clés, merci !", 1.3), (f"Par contre, la porte de la cave ne {shut} plus.", 1.6), (f"Je suis {there} tous les soirs si vous voulez {come}.", 1.7)],
+             "phone": [("Bonjour, j’ai bien reçu", .8), ("les clés, merci ! Par contre,", 1), (f"la porte de la cave ne {shut}", 1), (f"plus. Je suis {there} tous les soirs", 1), (f"si vous voulez {come}.", .8)]}
+    css = ""
+    for size, lines in sizes.items():
+        at = .3
+        for i, (_line, length) in enumerate(lines):
+            css += moves(f"{size}{i}", TURN, [(0, "clip-path:inset(-10% 100% -20% 0);opacity:1"), (at, "clip-path:inset(-10% 100% -20% 0);opacity:1"), (at + length, "clip-path:inset(-10% -2% -20% 0);opacity:1"), (11.4, "clip-path:inset(-10% -2% -20% 0);opacity:1"), (11.8, "clip-path:inset(-10% -2% -20% 0);opacity:0"), (TURN, "clip-path:inset(-10% 100% -20% 0);opacity:0")])
+            at += length
     css += (moves("bad", TURN, [(0, "opacity:1;max-width:5em;text-decoration-color:transparent"), (5.2, "opacity:1;max-width:5em;text-decoration-color:transparent"), (5.5, "opacity:1;max-width:5em;text-decoration-color:#E4483F"), (7.9, "opacity:1;max-width:5em;text-decoration-color:#E4483F"), (7.95, "opacity:0;max-width:0"), (11.9, "opacity:0;max-width:0"), (TURN, "opacity:1;max-width:5em;text-decoration-color:transparent")])
             + moves("good", TURN, [(0, "opacity:0;max-width:0;background:#D6FA9C"), (7.9, "opacity:0;max-width:0;background:#D6FA9C"), (7.95, "opacity:1;max-width:5em;background:#B9F363"), (9.6, "opacity:1;max-width:5em;background:transparent"), (11.9, "opacity:1;max-width:5em;background:transparent"), (TURN, "opacity:0;max-width:0;background:transparent")])
             + moves("offer", TURN, [(0, "opacity:0;transform:translateY(16px) scale(.95)"), (5.6, "opacity:0;transform:translateY(16px) scale(.95);animation-timing-function:cubic-bezier(.16,1,.3,1)"), (6.1, "opacity:1;transform:none"), (8.1, "opacity:1;transform:none"), (8.4, "opacity:0;transform:translateY(-8px)"), (TURN, "opacity:0;transform:none")])
             + moves("accept", TURN, [(0, "transform:none;box-shadow:0 5px 0 #64AB0C"), (7.6, "transform:none;box-shadow:0 5px 0 #64AB0C"), (7.8, "transform:translateY(5px);box-shadow:0 0 0 #64AB0C"), (8.1, "transform:none;box-shadow:0 5px 0 #64AB0C"), (TURN, "transform:none;box-shadow:0 5px 0 #64AB0C")]))
-    text = "".join(f'<p class="play" style="animation:type{i} {TURN}s linear infinite both">{line}</p>' for i, line in enumerate(lines))
+    text = "".join(f'<div class="typed-in {size}">' + "".join(f'<p class="play" style="animation:{size}{i} {TURN}s linear infinite both">{line}</p>' for i, (line, _length) in enumerate(lines)) + "</div>" for size, lines in sizes.items())
     return f"""<div class="letter" role="img" aria-label="Un mail tapé trop vite. Les fautes se soulignent, une touche, elles disparaissent."><div class="to">{icon("mail", 44)}<span><b>Porte de la cave</b>au propriétaire</span></div>{text}
 <div class="play offer"><span>ne <s>fermes</s> <u>ferme</u> plus</span><span>je suis <s>la</s> <u>là</u></span><span>si vous voulez <s>passé</s> <u>passer</u></span><b class="play">⇥ Tab</b></div><style>{css}</style></div>"""
 
@@ -63,7 +67,7 @@ CSS = styled(f"""
 .night:before{{content:"";position:absolute;left:24px;right:24px;top:96px;bottom:0;border-radius:56px;background:$green}}
 .night .lead{{position:relative;color:#fff;display:grid;grid-template-columns:1.5fr 1fr;gap:56px;align-items:end;padding:84px 88px 64px}}.night .lead p{{color:#DCEBC8}}.night h1{{font-size:128px;white-space:nowrap}}
 .night .downloads{{flex-direction:column;align-items:flex-start}}.night .get{{background:$lime;color:$green}}.night .get.later{{background:transparent;color:#fff;box-shadow:inset 0 0 0 2px #fff}}
-.letter{{position:relative;margin:0 88px;padding:34px 56px 250px;border-radius:40px 40px 0 0;background:#fff}}.letter>p{{margin:0;font-size:46px;line-height:1.56;letter-spacing:-.026em;white-space:nowrap}}.letter .to{{margin-bottom:28px}}
+.letter{{position:relative;margin:0 88px;padding:34px 56px 250px;border-radius:40px 40px 0 0;background:#fff}}.letter .typed-in p{{margin:0;font-size:46px;line-height:1.56;letter-spacing:-.026em;white-space:nowrap}}.letter .to{{margin-bottom:28px}}
 .mend{{display:inline-flex;align-items:baseline;white-space:pre}}.mend>span{{display:block;overflow:clip;overflow-clip-margin:.35em}}.bad{{text-decoration:underline wavy #E4483F 3px;text-underline-offset:9px;opacity:0;max-width:0;animation:bad {TURN}s linear infinite both}}.good{{border-radius:.16em;animation:good {TURN}s linear infinite both}}
 .offer{{position:absolute;left:56px;bottom:56px;display:flex;align-items:center;gap:30px;padding:22px 26px 24px 30px;border-radius:26px;background:#fff;border:1.5px solid #DDE8CB;box-shadow:0 30px 60px -22px rgba(25,46,5,.45);font-size:25px;white-space:nowrap;animation:offer {TURN}s infinite both}}
 .offer s{{background:#FBDEDC;color:#8E5B57;border-radius:5px;padding:1px 4px}}.offer u{{text-decoration:none;font-weight:700;background:{LIME};border-radius:5px;padding:1px 5px}}.offer b{{padding:13px 22px;border-radius:15px;background:$lime;color:$green;font-size:20px;box-shadow:0 5px 0 #64AB0C;animation:accept {TURN}s infinite}}

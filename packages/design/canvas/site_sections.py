@@ -17,24 +17,26 @@ def apps() -> str:
 MESSAGE = ["Bonjour à tous, merci pour la réunion de ce matin.", "On garde la date du 12, Karim prépare la liste", "des invités et je m’occupe de la salle. Si quelqu’un",
            "a une idée pour le traiteur, répondez ici avant", "mercredi. Bonne journée et à demain !"]
 PHONE_MESSAGE = ["Bonjour à tous, merci pour", "la réunion de ce matin. On garde", "la date du 12, Karim prépare", "la liste des invités et je", "m’occupe de la salle. Si", "quelqu’un a une idée pour", "le traiteur, répondez ici avant", "mercredi. Bonne journée", "et à demain !"]
+SIZES = {"wide": MESSAGE, "phone": PHONE_MESSAGE}
 # 45 mots : 40 par minute au clavier ; 14 s à voix haute, mesurées sur quatre voix françaises (13,6 à 16,3 s).
 TYPED, SPOKEN, LOOP = 68, 14, 14
 
 
 def race() -> str:
-    letters, speed, css = sum(map(len, MESSAGE)), 78 / TYPED, ""
+    speed, css = 78 / TYPED, ""
     lanes = {"typed": TYPED * speed, "spoken": SPOKEN * speed}
     for lane, length in lanes.items():
-        done = 0
-        for i, line in enumerate(MESSAGE):
-            start, done = 4 + done / letters * length, done + len(line)
-            end = 4 + done / letters * length
-            css += (f".{lane} p:nth-child({i + 1}){{animation:{lane}{i} {LOOP}s linear infinite both}}"
-                    f"@keyframes {lane}{i}{{0%,{start:.2f}%{{clip-path:inset(-5% 100% -5% 0)}}{end:.2f}%,94%{{clip-path:inset(-5% -2% -5% 0);opacity:1}}98%,100%{{clip-path:inset(-5% -2% -5% 0);opacity:0}}}}")
+        for size, lines in SIZES.items():
+            done, letters = 0, sum(map(len, lines))
+            for i, line in enumerate(lines):
+                start, done = 4 + done / letters * length, done + len(line)
+                end = 4 + done / letters * length
+                css += (f".{lane} .{size} p:nth-child({i + 1}){{animation:{lane}-{size}{i} {LOOP}s linear infinite both}}"
+                        f"@keyframes {lane}-{size}{i}{{0%,{start:.2f}%{{clip-path:inset(-5% 100% -5% 0)}}{end:.2f}%,94%{{clip-path:inset(-5% -2% -5% 0);opacity:1}}98%,100%{{clip-path:inset(-5% -2% -5% 0);opacity:0}}}}")
         css += f"@keyframes clock-{lane}{{0%,4%{{--s:0}}{4 + length:.2f}%,100%{{--s:{TYPED if lane == 'typed' else SPOKEN}}}}}.{lane}+footer .clock{{animation:clock-{lane} {LOOP}s linear infinite both}}"
     keys = "".join(f'<i class="play" style="animation-delay:-{(i * 29) % 70 / 100:.2f}s"></i>' for i in range(24))
     wave = "".join(f'<i class="play" style="height:{14 + (i * 23) % 44}px;animation-delay:-{(i * 37) % 90 / 100:.2f}s"></i>' for i in range(28))
-    text = "".join(f'<p class="play">{line}</p>' for line in MESSAGE)
+    text = "".join(f'<div class="{size}">' + "".join(f'<p class="play">{line}</p>' for line in lines) + "</div>" for size, lines in SIZES.items())
     return f"""<section class="race"><h2>Le même message.<br>Presque une minute de moins.</h2>
 <div class="lanes"><article><div class="typed">{text}</div><footer><span class="keys">{keys}</span><b class="play clock"></b><span>au clavier</span></footer></article>
 <article class="fast"><div class="spoken">{text}</div><footer><span class="voice">{wave}</span><b class="play clock"></b><span>avec Souffle</span></footer></article></div>
@@ -58,7 +60,7 @@ def sailor(height: int) -> str:
 
 def french() -> str:
     sentence = " ".join([swap("euh ", "", 0) + swap("tu", "Tu", 1) + " peux dire", swap("a", "à", 2), swap("Elodie", "Élodie", 3), swap("\"a", "« à", 4) + " demain",
-                         swap("a", "à", 5), swap("14h\"?", "14 h » ?", 6) + "<br>" + swap("ca", "Ça", 8) + " fait", swap("1500 euros pour les deux", "1 500 € pour les deux", 9) + swap("", ".", 10)])
+                         swap("a", "à", 5), swap("14h\"?", "14 h » ?", 6) + "<br>" + swap("ca", "Ça", 8) + " fait", swap("1500 euros", "1 500 €", 9) + " pour les deux" + swap("", ".", 10)])
     facts = [("« »", "Les vrais guillemets, et les espaces là où l’imprimeur les mettrait."), ("É", "Les accents, même sur les majuscules."),
              ("Maëlle", "Les prénoms et les mots de votre métier, appris une fois pour toutes."), ("euh", "Les hésitations disparaissent. « Mardi, non, jeudi » devient jeudi.")]
     rows = "".join(f'<li><b{" class=struck" if mark == "euh" else ""}>{mark}</b><span>{text}</span></li>' for mark, text in facts)

@@ -75,7 +75,7 @@ def menu(ground: str = "transparent", mark: str = LIME) -> str:
             f'<div class="products wide"><a href="#" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="{INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4l4 4 4-4"/></svg></a><div class="drop">{rows}</div></div>'
             f'<a href="Site-Tarifs.dc.html" class="wide">Tarifs</a><a href="Site-Blog.dc.html" class="wide">Blog</a>'
             f'<a href="#" class="get wide" style="padding:12px 20px;font-size:16px;gap:9px">{glyph(APPLE, 18)}Télécharger</a>'
-            f'<details class="sheet phone"><summary>Menu</summary><div>{rows}<a class="tariffs" href="Site-Tarifs.dc.html">Tarifs</a><a class="tariffs" href="Site-Blog.dc.html">Blog</a></div></details></nav>')
+            f'<details class="pocket phone"><summary>Menu</summary><div>{rows}<a class="tariffs" href="Site-Tarifs.dc.html">Tarifs</a><a class="tariffs" href="Site-Blog.dc.html">Blog</a></div></details></nav>')
 
 
 SHARED_CSS = f"""

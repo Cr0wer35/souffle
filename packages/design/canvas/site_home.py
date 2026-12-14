@@ -10,6 +10,7 @@ from site_page_meetings import meetings_page
 from site_page_prices import prices_page
 from site_page_why import why_page
 from site_people import PEOPLE_CSS, audience, habit, trust
+from site_phone import on_phone, responsive
 from site_pieces import page
 from site_products import PRODUCTS_CSS, correction, dictation, meetings, promise
 from site_sections import SECTIONS_CSS, apps, french, race
@@ -24,4 +25,5 @@ def home() -> Board:
 
 
 def boards() -> list[list[Board]]:
-    return [[home(), dictation_page(), correction_page(), meetings_page(), prices_page(), blog_page(), article_page(), why_page()]]
+    pages = [home(), dictation_page(), correction_page(), meetings_page(), prices_page(), blog_page(), article_page(), why_page()]
+    return [[responsive(page) for page in pages], [on_phone(page, pages) for page in pages]]

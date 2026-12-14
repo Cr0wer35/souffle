@@ -7,12 +7,13 @@ from site_sections import swap
 
 
 def letter() -> str:
-    """Only what Mathis said of himself (14/12/2026); anything added to it waits for his answer."""
+    """Mathis's own answers (14/12/2026), tidied up. Nothing about him is added that he did not say."""
     return f"""<header class="top why-top">{menu()}<h1>Je suis dyslexique.<br>J’écris toute la journée.</h1></header>
-<section class="letter"><div class="writer">{mascot(400)}</div><div><p class="big">Des fautes d’orthographe, j’en fais beaucoup. Et mon métier me demande d’écrire et de parler du matin au soir.</p>
-<p>Parler ne m’a jamais posé de problème. C’est entre la tête et le clavier que ça coince : on cherche un mot, on doute d’un accord, on relit, on efface. Et à la fin, on écrit moins bien que ce qu’on pense.</p>
-<p>Alors j’ai fabriqué l’outil qui me manquait. Je parle, il écrit, et les fautes ne sont plus mon affaire.</p>
-<p>Je l’ai fait pour moi. Mais il n’y a pas besoin d’être dyslexique pour en avoir assez de se battre avec un clavier.</p><p class="signed">Mathis</p></div></section>"""
+<section class="letter"><div class="writer">{mascot(400)}</div><div><p class="big">À l’école, je faisais beaucoup de fautes et je n’aimais pas du tout écrire. Des fautes, j’en fais encore aujourd’hui.</p>
+<p>Ce que je pense, je sais le dire. Le plus long, c’est de le faire comprendre au clavier : je ne trouve pas les bons mots.</p>
+<p>J’ai essayé ce qui existait. Je pouvais dicter, mais dès que je reprenais le clavier, plus personne ne corrigeait mes fautes. Et les correcteurs du Mac ne me suffisaient pas.</p>
+<p>J’en avais marre. Je me répétais qu’il fallait que je construise cet outil, alors je l’ai construit. Avant tout pour moi. Aujourd’hui, je gagne un temps fou.</p>
+<p>Et je me suis dit que je n’étais sûrement pas le seul. Il y a les dyslexiques, ceux qui n’aiment pas le clavier, ceux qui veulent gagner du temps, ceux qui veulent corriger leurs fautes. Un peu tout le monde, en fait.</p><p class="signed">Mathis</p></div></section>"""
 
 
 def meanings() -> str:
@@ -23,9 +24,9 @@ def meanings() -> str:
 <article><div class="scene-of">{resting_mascot(250)}</div><h3>Faire une pause.</h3><p>Le temps que vous ne passez plus à taper et à relire. Il est à vous.</p></article></div></section>"""
 
 
-VOWS = [("Rester simple.", "Une touche, on parle, c’est écrit. Si un jour il faut un mode d’emploi, c’est que je me suis trompé."),
-        ("Penser en français.", "Nos accents, nos guillemets, nos tournures. Pas une traduction d’un outil fait pour l’anglais."),
-        ("Ne rien cacher.", "Le code est ouvert à tous. Pas de publicité, et vos données ne sont pas à vendre.")]
+VOWS = [("Qu’il ne fasse jamais de fautes.", "C’est ma mission. Il en reste encore, alors je l’améliore sans arrêt."),
+        ("Qu’il pense en français.", "Notre grammaire, nos accents, nos pièges. Je veux en faire l’outil le plus complet pour notre langue."),
+        ("Qu’il soit ouvert à tous.", "Le code est public. Si vous voulez l’utiliser ou l’améliorer de votre côté, vous pouvez.")]
 
 
 def vows() -> str:
@@ -34,7 +35,7 @@ def vows() -> str:
 
 
 def why_page() -> Board:
-    return product_page("Site-Pourquoi.dc.html", "Pourquoi Souffle ?", [letter(), meanings(), vows()], "À vous de souffler.", CSS, height=4263)
+    return product_page("Site-Pourquoi.dc.html", "Pourquoi Souffle ?", [letter(), meanings(), vows()], "À vous de souffler.", CSS, height=4444)
 
 
 CSS = styled("""
@@ -47,5 +48,5 @@ CSS = styled("""
 .breath{position:absolute;left:36px;top:150px;$display;font-weight:650;font-size:52px;letter-spacing:-.02em;color:$green;animation:breath 5s infinite both}.breath+.breath{animation-delay:-2.5s}
 @keyframes breath{0%{opacity:0;transform:translate(-30px,30px) scale(.4);animation-timing-function:ease-out}25%{opacity:1}100%{opacity:0;transform:translate(190px,-90px) scale(1.5) rotate(-8deg)}}
 .hint-of{$display;font-weight:750;font-size:84px;letter-spacing:-.035em}
-.vows h2{margin-bottom:56px}.vows ul{list-style:none;margin:0;padding:0}.vows li{display:grid;grid-template-columns:1fr 1.2fr;gap:56px;align-items:baseline;padding:38px 0;border-top:1.5px solid #E2E5DD}.vows h3{margin:0;font-size:52px}.vows p{margin:0;font-size:23px;line-height:1.5}
+.vows h2{margin-bottom:56px}.vows ul{list-style:none;margin:0;padding:0}.vows li{display:grid;grid-template-columns:1.2fr 1fr;gap:56px;align-items:baseline;padding:38px 0;border-top:1.5px solid #E2E5DD}.vows h3{margin:0;font-size:52px}.vows p{margin:0;font-size:23px;line-height:1.5}
 """)

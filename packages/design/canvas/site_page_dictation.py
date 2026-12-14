@@ -12,7 +12,7 @@ def sorted_out() -> str:
              "mon rendez-vous " + swap("à mardi non ", "", 3) + "à jeudi",
              "si c’est possible pour vous" + swap("", ".", 5)]
     return f"""<section class="sec">{said("Hésitez. Il trie.", "Les « euh » s’en vont, les virgules arrivent. Vous changez d’avis au milieu de la phrase ? C’est la dernière version qui compte.")}
-<p class="mess">{"<br>".join(lines)}</p></section>"""
+<p class="mess">{" <br>".join(lines)}</p></section>"""
 
 
 TONES = [("mail", "À la mairie", "Bonjour,<br>Je souhaite inscrire ma fille à la cantine à partir de lundi. Comment dois-je procéder ?"),
