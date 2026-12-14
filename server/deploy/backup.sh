@@ -2,10 +2,23 @@
 # Dump of Souffle's database (`pg_dump -Fc`), kept SOUFFLE_BACKUP_KEEP_DAYS days here and, when
 # SOUFFLE_BACKUP_REMOTE names an rclone target, off the VPS too. The 14 newest dumps stay whatever their age, on
 # each side: a rebuilt, empty server has two weeks of nights before it pushes the last real dump out.
-# Settings come from the environment or .env. Nightly cron on the VPS, see README.md.
+# A failure is e-mailed to the admins (alert.sh).
+# Settings come from the environment or .env. Nightly cron on the VPS, see README.md and RUNNING.md.
 set -euo pipefail
 umask 077 # le dump contient les e-mails des comptes
 cd "$(dirname "$0")" # compose y lit .env, donc COMPOSE_FILE
+
+partial=""
+finish() {
+  local status=$?
+  [ -z "$partial" ] || rm -f "$partial"
+  [ "$status" = 0 ] && return
+  echo "ERROR: backup failed (exit $status)" >&2
+  ./alert.sh "Souffle : la sauvegarde a échoué" \
+    "La sauvegarde a échoué sur le VPS. Pourquoi : journalctl -t souffle-backup --since yesterday" ||
+    echo "ERROR: and nobody could be told" >&2
+}
+trap finish EXIT
 
 settings="$(docker compose config --environment)"
 setting() { sed -n "s/^$1=//p" <<<"$settings"; }
@@ -28,12 +41,6 @@ expired() {
 mkdir -p "$backup_dir"
 target="$backup_dir/souffle-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
 partial="$target.partial"
-finish() {
-  local status=$?
-  rm -f "$partial"
-  [ "$status" = 0 ] || echo "ERROR: backup failed (exit $status)" >&2
-}
-trap finish EXIT
 
 docker compose exec -T postgres pg_dump -U souffle -d souffle -Fc >"$partial"
 # Un dump illisible ne remplace rien : relu en entier, sans base (un dump tronqué échoue ici).

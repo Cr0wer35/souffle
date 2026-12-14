@@ -4,6 +4,10 @@ Three containers run from `server/deploy/` with Docker Compose: `postgres`, `api
 and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run; on the VPS `.env` adds
 `compose.vps.yaml` to it, so every command below is a plain `docker compose …` from that folder.
 
+**`<domain>` is the product's domain**, everywhere below: the API answers on `api.<domain>` and the e-mails come from
+`<domain>`. This file installs the server and says what it can cost; [RUNNING.md](RUNNING.md) is for afterwards: update,
+rollback, support, backups, restore.
+
 | What | Where on the VPS |
 |---|---|
 | The clone | `/opt/souffle`; commands run in `/opt/souffle/server/deploy`, as root |
@@ -15,51 +19,54 @@ and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run;
 # First install
 
 In this order: the DNS and Brevo take time to spread, the rest is about an hour. Each step says how to check it and
-how to go back. Steps 1 to 3 happen in consoles, 4 to 10 on the VPS.
+how to go back. Steps 1 to 3 happen in consoles, 4 to 10 on the VPS. Before anything: `server/` must be on `main`, since
+the VPS runs `main`.
 
 ## 1. DNS of the API
 
-In the zone of `mathis-fumel.fr`:
+In the DNS zone of `<domain>` (the names below are relative to it):
 
 | Name | Type | Value |
 |---|---|---|
-| `api.souffle` | A | the VPS's IPv4 |
+| `api` | A | the VPS's IPv4 |
 
 No AAAA to start: Docker hands IPv6 visitors to Caddy under one internal address, so they would all share one per-IP
 sign-in limit (20 links an hour), and a wrong AAAA makes the certificate fail. IPv6-only networks reach an IPv4 server
 through their operator. To add it later: `enable_ipv6: true` on the compose network, then the AAAA (not tested).
 
-- **Check**: `dig +short A api.souffle.mathis-fumel.fr` gives the VPS's address, and the AAAA query gives nothing.
+- **Check**: `dig +short A api.<domain>` gives the VPS's address, and the AAAA query gives nothing.
 - **Back**: delete the record.
 
 ## 2. Brevo: sending domain, then its key
 
-In Brevo, add `souffle.mathis-fumel.fr` as a sender domain: it shows the records to create. **Brevo's console is right
+In Brevo, add `<domain>` as a sender domain: it shows the records to create. **Brevo's console is right
 where it differs from this table.** In the same DNS zone:
 
 | Name | Type | Value | Why |
 |---|---|---|---|
-| `souffle` | TXT | the `brevo-code:…` Brevo gives | proves the domain to Brevo |
-| DKIM name(s) given by Brevo, under `souffle` | TXT or CNAME | the value Brevo gives | DKIM: the e-mails are signed |
-| `souffle` | TXT | `v=spf1 include:<Brevo's SPF domain> ~all` | SPF: Brevo may send for this name; the root domain's record does not cover it. One `v=spf1` record per name |
-| `_dmarc.souffle` | TXT | `v=DMARC1; p=none; rua=mailto:<address>` | DMARC: reports first, `p=quarantine` once they are clean. The address is on `mathis-fumel.fr`, or the one Brevo asks for: another domain must authorise the reports |
+| `@` | TXT | the `brevo-code:…` Brevo gives | proves the domain to Brevo |
+| DKIM name(s) given by Brevo | TXT or CNAME | the value Brevo gives | DKIM: the e-mails are signed |
+| `@` | TXT | `v=spf1 include:<Brevo's SPF domain> ~all` | SPF: Brevo may send for this name. One `v=spf1` record per name: complete the one that exists |
+| `_dmarc` | TXT | `v=DMARC1; p=none; rua=mailto:<address>` | DMARC: reports first, `p=quarantine` once they are clean. The address is on `<domain>`, or the one Brevo asks for: another domain must authorise the reports |
 
-Then create a sender on that domain (`bonjour@souffle.mathis-fumel.fr` for instance) and an API key. If Brevo
-restricts its API to known IP addresses, allow the VPS's.
+Then create a sender on that domain (`bonjour@<domain>` for instance) and an API key. If Brevo
+restricts its API to known IP addresses, allow the VPS's. The free plan sends 300 e-mails a day; the server stops at 280 and tells the admins. On another plan,
+raise `SOUFFLE_MAILS_PER_DAY` (step 7).
 
-- **Check**: `dig +short TXT souffle.mathis-fumel.fr`, `dig +short TXT _dmarc.souffle.mathis-fumel.fr`; Brevo shows the
-  domain as authenticated.
+- **Check**: `dig +short TXT <domain>`, `dig +short TXT _dmarc.<domain>`; Brevo shows the domain as authenticated.
 - **Back**: delete the key in Brevo, then the records.
 
 ## 3. ElevenLabs and Anthropic: a key each, and its cap
 
-Create one key per provider, used by this server only, and set the limits **before** the key is on the VPS: see « Spend
-limits at the providers » below, and fill its table.
+Create one key per provider, used by this server only, and set the limits **before** the key is on the VPS: see « What it can
+cost » below, and fill its table.
 
 - **Check**: the limit shows in each console.
 - **Back**: delete the key; dictations then answer `upstream_unavailable`, and own keys still work in the app.
 
 ## 4. The VPS itself
+
+Everything from here on runs as root, in one shell: `sudo -i` first.
 
 ```sh
 . /etc/os-release; echo "$PRETTY_NAME"; free -h; df -h /; ss -ltnp | grep -E ':(80|443) '
@@ -81,30 +88,40 @@ curl -fsSL https://get.docker.com | sh
 systemctl enable --now docker cron
 ```
 
+Security updates install themselves every night, and restart the VPS at 4:30 when one needs it (the containers come back
+alone; the backup runs at 3:15):
+
+```sh
+apt-get install -y unattended-upgrades
+cat > /etc/apt/apt.conf.d/52souffle <<'EOF'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "04:30";
+EOF
+```
+
+They cover the system, neither Docker nor the images: see « Update » in RUNNING.md.
+
 Ports: 80 and 443 in TCP, 443 in UDP (HTTP/3) and SSH, in OVH's network firewall if it is on. Docker opens its published
 ports past `ufw`; only Caddy publishes any.
 
-- **Check**: `docker compose version` answers 2.24 or later (`compose.vps.yaml` needs `!reset`).
-- **Back**: `apt-get purge docker-ce docker-ce-cli containerd.io docker-compose-plugin`.
+- **Check**: `docker compose version` answers 2.24 or later (`compose.vps.yaml` needs `!reset`);
+  `unattended-upgrade --dry-run` ends without an error, and `apt-config dump | grep Automatic-Reboot` shows the two lines.
+- **Back**: `rm /etc/apt/apt.conf.d/52souffle`; `apt-get purge docker-ce docker-ce-cli containerd.io docker-compose-plugin`.
 
 ## 5. The code
 
-The repo is private: the VPS gets its own read-only key.
+The repository is public: the VPS reads it without a key.
 
 ```sh
-ssh-keygen -t ed25519 -N '' -f /root/.ssh/souffle_deploy -C souffle-vps
-cat /root/.ssh/souffle_deploy.pub
-```
-
-Add the line it prints on GitHub (repo › Settings › Deploy keys, **without** write access). Only then:
-
-```sh
-git clone -c core.sshCommand='ssh -i /root/.ssh/souffle_deploy' git@github.com:Cr0wer35/souffle.git /opt/souffle
+git clone https://github.com/Cr0wer35/souffle.git /opt/souffle
 cd /opt/souffle/server/deploy
 ```
 
-- **Check**: `git -C /opt/souffle log -1` shows the last commit of `main`.
-- **Back**: delete the deploy key on GitHub and `/opt/souffle`.
+- **Check**: the `cd` works (otherwise `server/` is not on `main` yet), and `git -C /opt/souffle log -1` shows the last
+  commit of `main`.
+- **Back**: delete `/opt/souffle`.
 
 ## 6. The secrets
 
@@ -118,7 +135,11 @@ password="$(openssl rand -hex 32)"
 printf %s "$password" | secret postgres.password 999
 printf 'postgres://souffle:%s@postgres:5432/souffle' "$password" | secret database.url 10001
 unset password
+openssl rand -hex 32 | tr -d '\n' | secret trial-history.key 10001
 ```
+
+**Copy `trial-history.key` to a password manager now** (`cat` it once): it turns the address of a deleted account into the
+fingerprint that stops a second trial. Lost, nobody is locked out, but every deleted account may start a new trial.
 
 Then the three keys, typed one by one, not shown, out of the shell history. Paste this block **alone** and wait for its
 first question: anything pasted after it would be read as a key.
@@ -130,9 +151,9 @@ for name in brevo elevenlabs anthropic; do
 done; unset key
 ```
 
-- **Check**: `ls -ln /etc/souffle/secrets` lists five files in `-r--------`, `postgres.password` owned by 999, the others
+- **Check**: `ls -ln /etc/souffle/secrets` lists six files in `-r--------`, `postgres.password` owned by 999, the others
   by 10001, none empty. Each key is in its own file:
-  `for f in /etc/souffle/secrets/*.key; do echo "$f: $(head -c 8 "$f")…"; done` shows the first characters each console
+  `for f in /etc/souffle/secrets/{brevo,elevenlabs,anthropic}.key; do echo "$f: $(head -c 8 "$f")…"; done` shows the first characters each console
   shows for its key.
 - **Back**: to change one provider's key later:
 
@@ -148,18 +169,18 @@ done; unset key
 cat > .env <<EOF
 COMPOSE_FILE=compose.yaml:compose.vps.yaml
 SOUFFLE_API_TAG=$(git rev-parse --short HEAD)
-SOUFFLE_DOMAIN=api.souffle.mathis-fumel.fr
-SOUFFLE_PUBLIC_URL=https://api.souffle.mathis-fumel.fr
+SOUFFLE_DOMAIN=api.<domain>
+SOUFFLE_PUBLIC_URL=https://api.<domain>
 SOUFFLE_MAIL_FROM=<the sender created in step 2>
-SOUFFLE_ADMIN_EMAILS=<your address>
+SOUFFLE_ADMIN_EMAILS=<the addresses that read the statistics and get the alerts, separated by commas>
 SOUFFLE_EUR_PER_USD=<today's rate>
 EOF
 chmod 600 .env
 ```
 
-Optional, with their defaults: `SOUFFLE_DAILY_DICTATION_MINUTES=60`, `SOUFFLE_DAILY_MEETING_MINUTES=180`,
-`SOUFFLE_DAILY_TEXT_MICRODOLLARS=500000`, `SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and
-`SOUFFLE_BACKUP_REMOTE` (step 10). After a change: `docker compose up -d --wait`.
+Optional: the allowances, the limits and the shared budget of `server/AGENTS.md` (« Configuration »), with their defaults,
+`SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and `SOUFFLE_BACKUP_REMOTE` (step 10). After a
+change: `docker compose up -d --wait`.
 
 - **Check**: `grep '<' .env; docker compose config --quiet` prints nothing. Otherwise the first shows a `<…>` left to
   fill, the second names a missing setting.
@@ -176,25 +197,25 @@ Compiling takes several minutes the first time. Caddy then asks for its certific
 
 - **Check**:
   - `docker compose ps`: three services `healthy`; only caddy publishes ports, 80 and 443.
-  - `curl -i https://api.souffle.mathis-fumel.fr/health`: `200` and `ok`, without a certificate warning.
+  - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning. It reads the database: `503`
+    means the api is up and Postgres is not.
   - From the Mac, `nc -vz -w 3 <VPS address> 5432` and the same on 8080 fail.
 - **If not**: `docker compose logs --tail 50 api` (a setting or a file it cannot read is named there), or
   `docker compose logs caddy` (a certificate refused: DNS or port 80).
 - **Back**: `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes the
   database: only before the first real account.
 
-## 9. First sign-in, then your account without limits
+## 9. First sign-in, then your account with wide limits
 
-Follow « Numbers for us » below up to the statistics: the e-mail arriving proves Brevo, the statistics prove the admin
-list. In the received message, the headers show `spf=pass`, `dkim=pass` and `dmarc=pass`. Then:
+Follow « Numbers for us » in RUNNING.md up to the statistics: the e-mail arriving proves Brevo, the statistics prove the
+admin list. In the received message, the headers show `spf=pass`, `dkim=pass` and `dmarc=pass`. Then:
 
 ```sh
-docker compose exec postgres psql -U souffle -d souffle \
-  -c "UPDATE accounts SET plan = 'friend' WHERE email = '<your address>'"
+./support.sh free <your address> 3650 "founder"
 ```
 
-- **Check**: it answers `UPDATE 1`.
-- **Back**: the same with `plan = 'trial'`.
+- **Check**: it answers `free for 3650 days: <your address> | …`.
+- **Back**: the same with `0` days.
 
 ## 10. The nightly backup, here and off the VPS
 
@@ -203,9 +224,11 @@ cat > /etc/cron.d/souffle-backup <<'EOF'
 15 3 * * * root systemd-cat -t souffle-backup /opt/souffle/server/deploy/backup.sh
 EOF
 ./backup.sh && ./restore-check.sh "$(ls -t /var/backups/souffle/*.dump | head -1)"
+./alert.sh "Souffle : essai" "Cette alerte est un essai."
 ```
 
-- **Check**: `backup written: …`, then `accounts: restored N, live N` with the same number twice. The next morning,
+- **Check**: `backup written: …`, then `accounts: restored N, live N` with the same number twice, and the
+  alert in the admins' mailbox: that is what a failed backup sends. The next morning,
   `journalctl -t souffle-backup --since yesterday` shows the night's dump.
 - **Back**: `rm /etc/cron.d/souffle-backup`.
 
@@ -215,7 +238,7 @@ provider or at least another site. The dumps hold the accounts' e-mails: put an 
 and keep its passwords and the storage's access somewhere else than on the VPS (a password manager), or the copies
 cannot be read the day it is lost.
 
-On a server rebuilt after a loss, set this only once the accounts are restored (« Restore », « On a new VPS »).
+On a server rebuilt after a loss, set this only once the accounts are restored (« On a new VPS » in RUNNING.md).
 
 ```sh
 apt-get install -y rclone
@@ -224,204 +247,56 @@ echo 'SOUFFLE_BACKUP_REMOTE=souffle-backups:' >> .env
 ./backup.sh && rclone ls souffle-backups:
 ```
 
-- **Check**: `copied off the VPS: …`, and the dump is listed.
+Then restore it once **from there**, the only proof that the copies can be read:
+
+```sh
+file="$(rclone lsf --files-only souffle-backups: | sort | tail -1)"
+rclone copy "souffle-backups:$file" /root/restore-test && ./restore-check.sh "/root/restore-test/$file"
+rm -r /root/restore-test
+```
+
+- **Check**: `copied off the VPS: …`, the dump is listed, then `accounts: restored N, live N`. Do it right after the
+  backup: a new row in between makes it fail.
 - **Back**: remove the line from `.env`.
 
 Only then does the app's `SouffleAPIRequest.releaseBaseURL` move to this server.
 
-# Running it
+# What it can cost
 
-## Update
+At the providers' prices (ElevenLabs 0.22 $ an hour; Anthropic per token, `usage/price.rs`) and the default settings.
+Three bounds, from the nearest to the last resort: the day of each account, the day of all the accounts that do not pay,
+the limits set at the providers.
 
-```sh
-cd /opt/souffle/server/deploy
-./backup.sh &&
-  git checkout HEAD -- Caddyfile &&
-  git pull --ff-only &&
-  sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$(git rev-parse --short HEAD)/" .env &&
-  docker compose up -d --build --wait &&
-  docker compose up -d --force-recreate --no-deps --wait caddy &&
-  curl -i https://api.souffle.mathis-fumel.fr/health
-```
+**One account, per day.** The app says how long each socket lasted, and nothing can check it. So the worst case counts
+every socket it may open at its full length: 30 minutes for a meeting, 10 for a dictation.
 
-It stops at the first command that fails: without the pull, the rest would deploy the old code again. The `checkout`
-drops a `Caddyfile` put back by hand during a rollback, which would block the pull.
+| | Everything used, honestly | Worst case, the app lying | Of which the shared budget sees |
+|---|---|---|---|
+| Trial: meetings, 2 × 30 tokens | 1.32 $ | 6.60 $ | 6.60 $ |
+| Trial: dictations, the other 240 tokens | 0.22 $ | 8.80 $ | 1.76 $ |
+| Trial: text | 0.50 $ | 0.50 $ + 2 calls, about 1.70 $ | all |
+| **Trial, total** | **2.04 $** | **about 17.60 $** | about 10.60 $ |
+| Free (`support.sh free`), total | 7.40 $ | about 34 $ | about 19 $ |
 
-The second `up` applies the `Caddyfile`: Compose does not see that a mounted file changed, and Caddy would keep the old
-one. `docker compose exec caddy cat /etc/caddy/Caddyfile` shows the one in use.
+The two calls are those running at once when the day's 0.50 $ runs out: text is checked before a call, not reserved. At
+1.70 $ they carry the longest French text the server accepts. Text made up to cost one token per byte brings them to
+about 5.90 $, and to about 13.20 $ if Opus 4.8 also has to answer in place of Opus 5.5 both times: **29 $ a day at the
+very most for a trial**, 45 $ for a free account. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the worst case most:
+3.67 $ for each hundred.
 
-Each update builds an image tagged with its commit, so the previous one stays available for a rollback; the api is away
-for a few seconds. Once a month, `docker compose pull postgres caddy && docker compose up -d --wait` takes their
-security fixes, and `docker image rm souffle-api:<old hash>` then `docker builder prune` free the disk.
+**All the accounts that do not pay, per day**: `SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS`, 20 $. Past it they are refused until
+midnight in Paris (`free_budget_reached`) and the admins get one e-mail. A lying app cannot bring it to zero: a meeting
+token always counts for its full half hour, a dictation token for two minutes at least. So the most that can be hidden is
+a dictation socket kept open ten minutes and counted two: about **100 $ a day at ElevenLabs**, if every account lied and
+only dictated, which takes ten of them or more. Text is counted at its price; only the calls running at the moment the
+budget runs out go past it, two per account. An honest day fits easily: 20 $ is 90 hours of meeting audio, or 2,700
+dictations.
 
-## Rollback: fix forward
+**At the providers**, the last resort, for what nobody foresaw. To set by hand in each console (where exactly is to verify
+there) **before** the keys are on the VPS. 30 days at the shared budget are 600 $: start far below, and raise it when the
+number of accounts asks for it. Write here what was set:
 
-Migrations are never reverted: a bad migration is corrected by a new one. The previous image starts on the newer
-schema (unknown migrations are ignored), so rolling back the code is:
-
-```sh
-docker image ls souffle-api            # the tags still on the VPS
-sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<previous hash>/" .env
-docker compose up -d --no-build --wait api
-```
-
-`--no-build` matters: without it a missing tag would be rebuilt from the current code. If the `Caddyfile` is what
-broke: `git checkout <previous hash> -- Caddyfile`, then the second `up` of « Update ». Then fix on a branch and deploy
-the fix. A dump restore is never a rollback: it loses everything since the night before.
-
-## Backups
-
-`backup.sh` writes `pg_dump -Fc` (files `chmod 600`), reads it back in full, copies it to `SOUFFLE_BACKUP_REMOTE`, then
-removes the old dumps on both sides. A failed backup or a failed copy removes nothing, logs `ERROR: backup failed`, and
-a failed copy keeps the new local dump. Nobody is alerted: look at `journalctl -t souffle-backup` from time to time.
-
-A dump is removed when it is both older than `SOUFFLE_BACKUP_KEEP_DAYS` days and not among the 14 newest: two weeks
-without backups, or a rebuilt and still empty server, do not cost the last real dumps at the first good night. Each
-run counts, so an empty server left running pushes them out after 14 backups: restore before step 10. Only files named
-`souffle-<date>.dump` at the top of the folder or of the remote are removed; to keep a dump for good, put it in a
-subfolder or rename it.
-
-`restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
-`usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
-
-`test.sh` proves the three scripts and the Caddy setup on a throwaway copy of this configuration, on any machine with
-Docker.
-
-## Restore
-
-Disaster only (the database is lost or corrupt): everything since the dump is lost, and the accounts created since must
-sign in again.
-
-```sh
-./restore.sh /var/backups/souffle/<file>.dump
-```
-
-The dump is first restored beside the live database, then swapped with it while the api is stopped: a dump that does
-not restore changes nothing. The script prints `restored: N accounts` and the name of the previous database as soon as
-they are swapped: from that line on the dump is live, even if the api then fails to start (it says so, and exits with an
-error). The previous database stays. Check the service, then
-drop it with the command it prints: it holds personal data.
-
-To go back to the previous database instead:
-
-```sh
-docker compose stop api
-docker compose exec postgres psql -U souffle -d postgres --single-transaction \
-  -c 'ALTER DATABASE souffle RENAME TO souffle_restored' -c 'ALTER DATABASE <previous> RENAME TO souffle'
-docker compose up -d --no-build --wait api
-```
-
-### If Postgres itself no longer starts
-
-Once only, set its volume aside, as a copy:
-
-```sh
-aside="souffle_postgres-aside-$(date -u +%Y%m%d%H%M%S)"
-docker compose down
-docker run --rm -v souffle_postgres-data:/from:ro -v "$aside:/to" postgres:17 cp -a /from/. /to/ &&
-  docker volume rm souffle_postgres-data && echo "set aside as $aside"
-```
-
-The volume is removed only if the copy succeeded; a full disk stops there. The name is dated: run again by mistake, it
-never writes over the first copy. Then restore into a new volume, as many times as it takes (wrong file name, bad dump);
-the server opens only after a restore that worked:
-
-```sh
-./restore.sh /var/backups/souffle/<file>.dump && docker compose up -d --wait
-```
-
-Once the service is checked, `docker volume ls -q -f name=souffle_postgres-aside` gives the copies to remove with
-`docker volume rm`: they hold personal data.
-
-### On a new VPS
-
-The accounts come back **before** anyone can reach the server and **before** any backup runs: an empty database must
-never be served, nor copied over the real dumps. You need the storage's access and the `crypt` passwords kept off the
-VPS.
-
-1. Steps 4 to 7 of the first install, with new secrets. In step 7, leave `SOUFFLE_BACKUP_REMOTE` out. If Brevo restricts
-   its API to known addresses, allow the new one. Neither step 8 nor the DNS yet.
-2. rclone, with the same storage and the same `crypt` passwords, to read only for now:
-
-   ```sh
-   apt-get install -y rclone
-   rclone config                          # same remotes as step 10
-   rclone lsl souffle-backups:            # the sizes tell a real dump from an empty one (about 10 KB)
-   ```
-
-3. The newest real dump, then the database from it. The api needs its image first:
-
-   ```sh
-   install -d -m 700 /var/backups/souffle
-   rclone copy souffle-backups:<file>.dump /var/backups/souffle/
-   docker compose build api
-   ./restore.sh /var/backups/souffle/<file>.dump
-   ```
-
-   **Check**: `restored: N accounts`, with the N you expect.
-4. Open the server: `docker compose up -d --wait`, then the A record of step 1 to the new address, then the checks of
-   step 8. Caddy asks for its certificate again until the DNS has spread.
-5. Backups again: the whole of step 10, rclone being configured already. **Check**: `copied off the VPS: …`, and the
-   old dumps still listed by `rclone lsl souffle-backups:`.
-6. At Brevo, ElevenLabs and Anthropic, delete the keys of the lost server, and its deploy key on GitHub.
-
-## Spend limits at the providers
-
-The quotas bound one account; the provider limits bound the bill if something goes wrong. Worst case of one trial
-at the default allowances: about 30 $ (15 days × (0.22 $ of dictation + 2 × 0.66 $ of meetings + 0.50 $ of text)),
-of which 23.10 $ at ElevenLabs and 7.50 $ at Anthropic. On top of the text budget, an account can push at most 2
-calls past it per day; with the 512 KB body limit, about 1.70 $ a day (4.85 $ at most for text crafted to cost one
-token per byte).
-
-- **Anthropic**: a monthly spend limit on the workspace whose key the server uses (Console, workspace limits; the
-  exact menu is to verify in the console). Suggested: 7.50 $ × the trials expected in the month, plus a margin. The
-  margin is what the 2 calls past the budget allow: about 25 $ per trial (15 × 1.70 $), at most 73 $, for an
-  account that sends maximal requests on purpose every day; nothing for normal use.
-- **ElevenLabs**: a usage alert on the account (the setting's place is to verify in the console). Suggested:
-  23.10 $ × the trials expected in the month.
-
-Write the values chosen here, with the date:
-
-| Provider | Limit or alert | Set on |
-|---|---|---|
-| Anthropic | | |
-| ElevenLabs | | |
-
-## Numbers for us
-
-`GET /v1/admin/stats?from=YYYY-MM-DD&to=YYYY-MM-DD` (Europe/Paris days, both included, at most 366) answers an
-account listed in `SOUFFLE_ADMIN_EMAILS`. A session from the command line:
-
-```sh
-api=https://api.souffle.mathis-fumel.fr; v='x-souffle-version: 0.2.0'
-curl -s -X POST $api/v1/auth/link -H "$v" -H 'content-type: application/json' -d '{"email":"<admin address>"}'
-# the e-mail gives a 6-digit code
-curl -s -X POST $api/v1/auth/session -H "$v" -H 'content-type: application/json' \
-  -d '{"email":"<admin address>","code":"<code>","device_name":"terminal","app_version":"0.2.0"}'
-# → {"session":"…"}; then:
-curl -s "$api/v1/admin/stats?from=2026-12-01&to=2026-12-31" -H "$v" -H 'authorization: Bearer <session>'
-```
-
-`x-souffle-version` must be at least `SOUFFLE_MIN_APP_VERSION`. Sign the terminal out after:
-`curl -X DELETE $api/v1/session -H "$v" -H 'authorization: Bearer <session>'`.
-
-## Changing domain later
-
-The app calls one base URL, `SouffleAPIRequest.releaseBaseURL` in the app: keep it the only place the address is
-written. To move to a dedicated domain:
-
-1. DNS of the new domain as above (API name, then SPF, DKIM, DMARC for the sending name, authenticated at Brevo).
-2. Serve both names: `SOUFFLE_DOMAIN=api.<new>, api.souffle.mathis-fumel.fr` in `.env` (Caddy takes a list and gets
-   a certificate for each, checked with `caddy adapt` on 2026-12-12), then `docker compose up -d --wait caddy`.
-3. Point the server at the new name: `SOUFFLE_PUBLIC_URL` (links in the e-mails) and `SOUFFLE_MAIL_FROM`, then
-   `docker compose up -d --wait api`.
-4. Release an app whose `releaseBaseURL` is the new name.
-5. Keep the old name in `SOUFFLE_DOMAIN` as long as app versions call it: raise `SOUFFLE_MIN_APP_VERSION` to the
-   first version on the new name, wait until the old versions have updated, then remove the old name and its
-   records.
-
-## Logs
-
-`docker compose logs -f api`: one line per request (method, route, status, duration, account id), never an
-address, a token or a text. Caddy keeps no access log on purpose (sign-in links carry their token). It still logs the
-requests it could not pass to the api, with their path but neither query nor headers, and everything about certificates.
+| Provider | What | Suggested to start | Chosen | Set on |
+|---|---|---|---|---|
+| Anthropic | Monthly spend limit of the workspace whose key the server uses | 100 $ | | |
+| ElevenLabs | Monthly limit if the plan has one, otherwise a usage alert | 100 $ | | |

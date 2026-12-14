@@ -35,6 +35,6 @@ echo "previous database kept as $previous; once the service is checked, drop it:
 echo "  docker compose exec postgres dropdb -U souffle $previous"
 start_api || {
   echo "ERROR: the database WAS replaced, but the api does not start: docker compose logs --tail 50 api" >&2
-  echo "The previous database is $previous; README.md, « Restore », says how to go back to it." >&2
+  echo "The previous database is $previous; RUNNING.md, « Restore », says how to go back to it." >&2
   exit 1
 }

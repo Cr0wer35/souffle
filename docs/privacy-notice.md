@@ -1,0 +1,32 @@
+# Privacy notice: draft
+
+The French text for the site and the app, to be read by a lawyer before the first real account. What is between
+brackets is to be decided or filled. Each sentence describes what the code does: change one with the other.
+
+---
+
+**Qui est responsable.** [Nom, adresse et contact de l’éditeur.]
+
+**Ce que garde notre serveur.** Votre adresse e-mail, le nom de votre Mac, la version de l’app, la date de fin de votre
+essai et, pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes et
+leur coût. Jamais ce que vous dictez, ni l’audio, ni vos textes, ni vos réunions.
+
+**Ce qui passe sans être gardé.** L’audio va directement de votre Mac à ElevenLabs, qui le transcrit. Les textes à mettre
+en forme passent par notre serveur vers Anthropic, sans y être enregistrés. Brevo envoie nos e-mails de connexion. Votre
+adresse IP sert à limiter les abus : elle n’est gardée qu’en mémoire, jusqu’au prochain redémarrage au plus
+tard, et n’apparaît dans un journal technique que si notre serveur ne répond pas.
+
+**Quand vous supprimez votre compte.** Votre adresse, vos sessions et les notes de notre support sont effacées tout de
+suite. Nous gardons :
+
+- une empreinte de votre adresse, calculée avec une clé secrète et qui ne permet pas de la relire, avec la date de fin de
+  votre essai et, si le compte a été bloqué, la date du blocage. Sans elle, supprimer son compte suffirait pour
+  recommencer un essai ou lever un blocage. Elle est gardée [durée à fixer ; aujourd’hui, sans limite] ;
+- un numéro tiré au hasard sur les usages des dernières heures, effacé dans les deux jours. Les nombres restent ensuite
+  sans aucun lien avec vous ;
+- les sauvegardes faites avant la suppression, effacées au bout de 14 jours [à vérifier si les sauvegardes s’arrêtent].
+
+**Base légale.** [À confirmer : le contrat pour le compte et les usages, l’intérêt légitime contre la fraude pour
+l’empreinte.]
+
+**Vos droits.** Accès, rectification, effacement, opposition : [contact]. Vous pouvez aussi saisir la CNIL.

@@ -19,7 +19,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `restore-check.sh`, `restore.sh`, `test.sh`, `README.md` (runbook) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
 Dependencies go `http → relay → auth → usage → db`, `relay` and `auth → alert → email` through the trait. Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::error` maps them to a code.
@@ -35,8 +35,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Local stack: `docker compose -f deploy/compose.yaml up --build`, API on `http://localhost:8080`
   (`SOUFFLE_API_PORT` and `SOUFFLE_PUBLIC_URL` to move it). The console mailer prints the link and the code in the
   api logs.
-- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, retention, off-VPS copy,
-  restore, on a throwaway stack).
+- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, alert, retention, off-VPS
+  copy, restore, support, on a throwaway stack).
 
 ## Rules
 
@@ -65,6 +65,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - One account per mailbox (`Address`): no `+tag`, no Gmail dots. Deleting an account removes everything that names the
   person; its keyed hash stays with the end of the trial and the block, and the calls of the day keep its random id until
   the nightly purge, so that coming back brings nothing new.
+- An account is extended, freed or blocked by `deploy/support.sh` alone, with a reason kept in `admin_actions`: no HTTP
+  route writes to someone else's account.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
   otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
