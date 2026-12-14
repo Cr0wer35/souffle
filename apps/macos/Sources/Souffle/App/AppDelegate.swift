@@ -150,6 +150,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// jamais journalisée (elle porte le jeton).
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
+            if let link = BillingLink(url: url) {
+                NSApp.activate()
+                homeWindow.cameBackFromStripe(link)
+                continue
+            }
             guard let link = SignInLink(url: url) else {
                 Log.account.notice("Ignored an address Souffle does not handle")
                 continue

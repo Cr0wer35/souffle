@@ -28,7 +28,9 @@ struct HomeSidebar: View {
             }
             Spacer(minLength: 0)
             if !collapsed, let week = model.freeWeek {
-                FreeWeekCard(week: week).transition(.opacity)
+                FreeWeekCard(week: week, seeOffers: model.billing.isOpen ? { model.offers.open(.asked) } : nil).transition(.opacity)
+            } else if !collapsed, model.isCardRefused {
+                CardRefusedCard(billing: model.billing).transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 2) {
                 row("Votre avis", selected: false, collapsed: collapsed, action: model.feedback.open) {

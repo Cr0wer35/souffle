@@ -45,14 +45,23 @@ struct HomeView: View {
         }
         .animation(Motion.reveal, value: model.celebration)
         .overlay {
-            if let reason = model.offers.reason, let week = model.freeWeek {
-                OffersSheet(reason: reason, week: week, insights: model.insights, close: model.offers.close)
+            switch model.offers.sheet {
+            case .offers(let reason):
+                OffersSheet(reason: reason, model: model.offers, billing: model.billing, week: model.freeWeek, insights: model.insights)
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            case .thanks(let offer):
+                ThanksSheet(offer: offer, close: model.offers.close).transition(.opacity.combined(with: .scale(scale: 0.96)))
+            case nil:
+                EmptyView()
             }
         }
-        .animation(Motion.reveal, value: model.offers.reason)
+        .animation(Motion.reveal, value: model.offers.sheet)
         .onChange(of: model.plan, initial: true) { _, plan in
-            if model.animatesReveal { model.offers.announceTrialEnd(plan) }
+            if model.animatesReveal { Task { await model.offers.announceTrialEnd(plan) } }
+        }
+        // De retour du navigateur, un paiement est peut-être passé.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.billing.checkIfAwaited()
         }
         .overlay {
             if model.feedback.isShown {

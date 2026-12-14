@@ -189,8 +189,10 @@ class App:
         state = lambda file, title, name: self.plain(f"12-{file}.dc.html", title, f"account-{name}")
         return [[self.window("12-Essai.dc.html", "Essai, 12 jours", "home-trial-12-days"), self.window("12-Dernier-jour.dc.html", "Essai, dernier jour", "home-trial-last-day"),
                  self.window("12-Feuille.dc.html", "Fin de l’essai", "home-offers-trial-ended")],
-                [self.window("12-Gratuit.dc.html", "Formule gratuite", "home-free"), self.window("12-Gratuit-bientot.dc.html", "Formule gratuite, bientôt utilisée", "home-free-low"),
+                [self.window("12-Gratuit.dc.html", "Formule gratuite", "home-free-offers"), self.window("12-Gratuit-bientot.dc.html", "Formule gratuite, bientôt utilisée", "home-free-low"),
                  self.window("12-Gratuit-fini.dc.html", "Semaine utilisée", "home-free-used-up"), self.window("12-Semaine.dc.html", "Semaine utilisée, la feuille", "home-offers-week-used-up")],
+                [self.window("12-Offres.dc.html", "Les offres, demandées", "home-offers-asked"), self.window("12-Merci.dc.html", "Paiement confirmé", "home-offers-thanks"),
+                 self.window("12-Carte-refusee.dc.html", "Carte refusée", "home-card-refused"), self.window("12-Abonne.dc.html", "Abonné", "settings-account-active")],
                 [state("Deconnecte", "Déconnecté", "signed-out"), state("Lien", "Lien envoyé", "link-sent"), state("Code-faux", "Code faux", "link-sent-wrong-code"), state("Hors-ligne", "Hors ligne", "unreachable")],
                 [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Gratuit", "Formule gratuite", "free")]]
 

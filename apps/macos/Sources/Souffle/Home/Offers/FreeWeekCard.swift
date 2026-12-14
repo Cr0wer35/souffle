@@ -4,18 +4,29 @@ import SwiftUI
 /// En bas de la barre latérale, après l'essai : où en est la semaine gratuite.
 struct FreeWeekCard: View {
     let week: FreeWeek
+    /// nil tant que rien n'est à vendre.
+    let seeOffers: (() -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Formule gratuite").font(AppFont.font(14, .semibold))
             WeekBar(share: Double(week.wordsUsed) / Double(FreeWeek.words)).padding(.top, 10).padding(.bottom, 7)
             Text(week.caption(now: Date())).font(AppFont.font(12)).fixedSize(horizontal: false, vertical: true)
+            if let seeOffers {
+                Button(action: seeOffers) {
+                    Text("Parler sans compter").font(AppFont.font(13, .semibold)).foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity).frame(height: 34)
+                        .background(RoundedRectangle(cornerRadius: 10).fill(Theme.lime950))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).padding(.top, 14)
+            }
         }
         .foregroundStyle(Theme.lime950)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 18).fill(Theme.lime200))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

@@ -62,9 +62,17 @@ final class HomeWindowController {
     func showWeekUsedUp() {
         Task {
             await model.account.refresh()?.value
+            await model.billing.refresh()
             show(.home)
             model.offers.open(.weekUsedUp)
         }
+    }
+
+    /// De retour de Stripe, par la page qui rouvre Souffle.
+    func cameBackFromStripe(_ link: BillingLink) {
+        if model.billing.cameBack(link) { return show(model.tab) }
+        model.settingsSection = .account
+        show(.settings)
     }
 
     /// « Votre avis », depuis la barre des menus.

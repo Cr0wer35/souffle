@@ -147,12 +147,20 @@ final class HomeModel {
     var privacyPrompt: PrivacyPrompt?
 
     /// Fin de l'essai ou de la semaine gratuite, par-dessus la fenêtre.
-    let offers = OffersModel()
+    let offers: OffersModel
+    let billing: BillingModel
 
     /// Avec ses propres clés, l'utilisateur ne dépend d'aucune offre : rien n'est dit.
-    var plan: AccountPlan {
-        guard !keys.areInUse, case .signedIn(let account) = account.phase else { return .other }
+    var plan: AccountPlan { keys.areInUse ? .other : accountPlan }
+
+    /// Ce que le compte permet, que ses propres clés servent ou non.
+    var accountPlan: AccountPlan {
+        guard case .signedIn(let account) = account.phase else { return .other }
         return AccountPlan(account, now: Date())
+    }
+
+    var isCardRefused: Bool {
+        plan == .subscriber && billing.billing?.subscription?.isCardRefused == true
     }
 
     var freeWeek: FreeWeek? {
@@ -181,6 +189,9 @@ final class HomeModel {
         self.keys = keys
         self.account = account
         feedback = FeedbackModel(account: account)
+        let billing = BillingModel(account: account)
+        self.billing = billing
+        offers = OffersModel(billing: billing)
         self.meetings = meetings
         self.storedMeetings = storedMeetings
     }
@@ -288,7 +299,11 @@ final class HomeModel {
     /// À l'ouverture de la fenêtre : ce qui a pu changer ailleurs (menu, serveur) est relu.
     func reload() {
         keys.reload()
-        account.refresh()
+        let read = account.refresh()
+        Task {
+            await read?.value
+            await billing.refresh()
+        }
         reloadCorrection()
     }
 

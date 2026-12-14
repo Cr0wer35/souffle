@@ -34,7 +34,11 @@ struct SettingsContent: View {
             case .dictation: DictationSettings(model: model)
             case .correction: CorrectionSettings(model: model)
             case .meetings: MeetingsSettings(model: model)
-            case .account: AccountSection(model: model.account)
+            case .account:
+                VStack(alignment: .leading, spacing: 16) {
+                    PlanSection(model: model)
+                    AccountSection(model: model.account)
+                }
             case .advanced: AdvancedSettings(model: model, keys: model.keys)
             }
         }

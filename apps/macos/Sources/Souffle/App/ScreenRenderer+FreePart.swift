@@ -18,11 +18,57 @@ extension ScreenRenderer {
                       name: "account-\(name)", to: directory)
         }
         home.offers.open(.weekUsedUp)
+        try render("home-offers-closed")
+        home.offers.close()
+        try renderOffers(home, render)
+        try renderSubscription(home, render, to: directory)
+        home.billing.showForRendering(nil)
+    }
+
+    /// Les trois offres, dans les trois moments où elles se montrent, puis le merci.
+    private static func renderOffers(_ home: HomeModel, _ render: (String) throws -> Void) throws {
+        let billing = Billing(isOpen: true, lifetimeLeft: 63)
+        home.billing.showForRendering(billing)
+        home.offers.open(.weekUsedUp)
         try render("home-offers-week-used-up")
-        home.account.showForRendering(.signedIn(sampleFreeAccount(wordsLeft: 1_000)))
+        home.offers.close()
+        home.account.showForRendering(.signedIn(sampleFreeAccount(wordsLeft: 380)))
+        try render("home-free-offers")
         home.offers.open(.trialEnded)
         try render("home-offers-trial-ended")
+        home.offers.open(.asked)
+        home.offers.chosen = .lifetime
+        home.billing.showForRendering(billing, note: .notConfirmed)
+        try render("home-offers-asked")
+        home.offers.thankForRendering(.year)
+        try render("home-offers-thanks")
         home.offers.close()
+    }
+
+    /// Qui paie : Réglages › Compte selon l'état de l'abonnement, et la carte refusée dans la barre latérale.
+    private static func renderSubscription(_ home: HomeModel, _ render: (String) throws -> Void, to directory: URL) throws {
+        func account(_ plan: String) {
+            home.account.showForRendering(.signedIn(Account(email: "claire@exemple.fr", trialEndsAt: .distantPast, plan: plan)))
+        }
+        account("subscriber")
+        for state in ["active", "ending", "card_refused"] {
+            let end = Date().addingTimeInterval(state == "active" ? 300 * 86_400 : 5 * 86_400)
+            let subscription = Billing.Subscription(offer: "year", state: state, endsAt: end)
+            home.billing.showForRendering(Billing(isOpen: true, lifetimeLeft: state == "active" ? 63 : 0, subscription: subscription))
+            home.settingsSection = .account
+            home.tab = .settings
+            home.revealedTab = .settings
+            try render("settings-account-\(state.replacing("_", with: "-"))")
+        }
+        home.tab = .home
+        home.revealedTab = .home
+        try render("home-card-refused")
+        account("lifetime")
+        home.tab = .settings
+        home.revealedTab = .settings
+        try render("settings-account-lifetime")
+        home.tab = .home
+        home.revealedTab = .home
     }
 
     private static func sampleFreeAccount(wordsLeft: Int) -> Account {

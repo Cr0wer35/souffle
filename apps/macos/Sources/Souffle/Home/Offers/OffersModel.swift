@@ -1,30 +1,55 @@
 import Observation
 import SouffleCore
 
-/// La feuille de fin d'essai et de semaine utilisée. Jamais pendant une dictée.
+/// La feuille des offres, puis celle qui remercie. Jamais pendant une dictée.
 @MainActor
 @Observable
 final class OffersModel {
     enum Reason: Equatable {
         case trialEnded
         case weekUsedUp
+        /// « Parler sans compter », « Voir les offres ».
+        case asked
     }
 
-    /// Pourquoi la feuille est ouverte ; nil quand elle ne l'est pas.
-    private(set) var reason: Reason?
+    enum Sheet: Equatable {
+        case offers(Reason)
+        case thanks(Offer)
+    }
+
+    /// nil quand rien n'est ouvert.
+    private(set) var sheet: Sheet?
+    var chosen: Offer = .year
+
+    @ObservationIgnored private let billing: BillingModel
+
+    init(billing: BillingModel) {
+        self.billing = billing
+        billing.onPaid = { [weak self] in self?.sheet = .thanks($0) }
+    }
 
     func open(_ reason: Reason) {
-        self.reason = reason
+        chosen = .year
+        billing.clearNote()
+        sheet = .offers(reason)
     }
 
     func close() {
-        reason = nil
+        sheet = nil
     }
 
     /// Une seule fois par Mac, à la première ouverture de la fenêtre après l'essai.
-    func announceTrialEnd(_ plan: AccountPlan) {
-        guard reason == nil, case .free = plan, !Preferences.trialEndAnnounced else { return }
+    func announceTrialEnd(_ plan: AccountPlan) async {
+        guard case .free = plan, !Preferences.trialEndAnnounced else { return }
+        // Les offres d'abord : la feuille ne doit pas changer de taille sous les yeux.
+        if billing.billing == nil { await billing.refresh() }
+        guard sheet == nil, !Preferences.trialEndAnnounced else { return }
         Preferences.trialEndAnnounced = true
-        reason = .trialEnded
+        open(.trialEnded)
+    }
+
+    /// Outil de développement (`--render-screens`).
+    func thankForRendering(_ offer: Offer) {
+        sheet = .thanks(offer)
     }
 }

@@ -35,10 +35,11 @@ struct AccountPlanTests {
         #expect(plan("free", week: week, before: 0) == .free(.untouched))
     }
 
-    @Test("Other plans say nothing, including one this version does not know", arguments: ["subscriber", "friend", "team"])
+    @Test("Other plans say nothing, including one this version does not know", arguments: ["friend", "team"])
     func otherPlans(name: String) {
         #expect(plan(name, before: -86_400) == .other)
         #expect(AccountPlan.other.trialTitle == nil)
+        #expect(AccountPlan.subscriber.trialTitle == nil)
     }
 
     @Test("What is written of the trial, in good French")
@@ -46,6 +47,20 @@ struct AccountPlanTests {
         #expect(AccountPlan.trial(daysLeft: 12).trialTitle == "Il vous reste 12\u{00A0}jours d’essai")
         #expect(AccountPlan.trial(daysLeft: 1).trialTitle == "Il vous reste 1\u{00A0}jour d’essai")
         #expect(AccountPlan.free(.untouched).trialTitle == nil)
+    }
+
+    @Test("Who pays is known by name, even past the end of the trial")
+    func paid() {
+        #expect(plan("subscriber", before: -86_400) == .subscriber)
+        #expect(plan("lifetime", before: -86_400) == .lifetime)
+    }
+
+    @Test("A payment is confirmed by the plan it gives, not by another one")
+    func confirmed() {
+        #expect(AccountPlan.subscriber.includes(.year) && AccountPlan.subscriber.includes(.month))
+        #expect(!AccountPlan.subscriber.includes(.lifetime), "a subscriber who has just taken the lifetime offer still waits")
+        #expect(AccountPlan.lifetime.includes(.lifetime))
+        #expect(!AccountPlan.free(.untouched).includes(.month) && !AccountPlan.trial(daysLeft: 3).includes(.year))
     }
 }
 

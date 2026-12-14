@@ -89,13 +89,14 @@ payment is found again by who comes back; a live key is refused at start
 - [x] Signature checked on the raw body before anything is read
 - [x] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
       same, and no table of events is needed
-- [ ] The sheet « trial over » (canvas, section 16): the time saved on this Mac, the three offers, the yearly one chosen, then Stripe.
+- [x] The sheet « trial over » (canvas, section 16): the time saved on this Mac, the three offers, the yearly one chosen, then Stripe.
       Under 10 minutes saved, it says « Votre essai est fini. » instead. Shown once when the trial ends, then each time the
       weekly part is used up; never during a dictation
-- [ ] On the free part, a card stays in the side bar: what is left this week, and the way to the offers
-- [ ] Staying free is always one visible click: friction, never a trap
+- [x] On the free part, a card stays in the side bar: what is left this week, and the way to the offers
+- [x] Staying free is always one visible click: friction, never a trap
 - [x] Access never comes from the app nor from the return page
-- [ ] Back in the app, the account is read again; « Merci » once the server says so
+- [x] Back in the app, the account is read again; « Merci » once the server says so
+Checked so far against a stand-in for Stripe only (`server/src/http/tests/`); the line below waits for Mathis's test keys.
 Verification: Stripe test mode, a test card → the next dictation has no limit; the same event twice, a late one and a forged one
 change nothing.
 
@@ -104,10 +105,11 @@ Services: server, macos
 Sensitive: yes
 Interfaces: none beyond phase 2
 Done on the server with phase 2, in the same files; what is left is in the app
-- [ ] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
-- [ ] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
-- [ ] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled
-- [ ] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
+- [x] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
+- [x] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
+- [x] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled
+- [x] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
+Checked so far against the same stand-in; the line below waits for Mathis's test keys.
 Verification: Stripe test clocks play a year: renewal, refused card, recovery, cancellation, deletion; two people paying the
 100th place at the same time → one place, one refund.
 

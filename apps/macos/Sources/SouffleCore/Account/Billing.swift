@@ -1,0 +1,126 @@
+import Foundation
+
+/// Ce qui s'achète. Les montants sont ceux des prix créés chez Stripe (`server/deploy/stripe-setup.sh`) : les changer aux
+/// deux endroits.
+public enum Offer: String, CaseIterable, Codable, Sendable {
+    case year, month, lifetime
+
+    public var name: String {
+        switch self {
+        case .year: "Par an"
+        case .month: "Par mois"
+        case .lifetime: "À vie"
+        }
+    }
+
+    public var price: String {
+        switch self {
+        case .year: "84,99\u{00A0}€"
+        case .month: "8,99\u{00A0}€"
+        case .lifetime: "199\u{00A0}€"
+        }
+    }
+
+    public var detail: String {
+        switch self {
+        case .year: "7,08\u{00A0}€ par mois, 22\u{00A0}€\u{00A0}de\u{00A0}moins"
+        case .month: "Arrêt en deux clics"
+        case .lifetime: "Une seule fois, pour toujours"
+        }
+    }
+}
+
+/// `GET /v1/billing` : ce que ce compte peut acheter, et l'abonnement en cours.
+public struct Billing: Decodable, Equatable, Sendable {
+    public static let lifetimePlaces = 100
+
+    /// Faux tant que le serveur n'a rien à vendre : aucune offre n'est montrée.
+    public let isOpen: Bool
+    public let lifetimeLeft: Int
+    public let subscription: Subscription?
+
+    public init(isOpen: Bool, lifetimeLeft: Int, subscription: Subscription? = nil) {
+        self.isOpen = isOpen
+        self.lifetimeLeft = lifetimeLeft
+        self.subscription = subscription
+    }
+
+    /// L'offre à vie disparaît avec sa dernière place.
+    public var offers: [Offer] {
+        guard isOpen else { return [] }
+        return Offer.allCases.filter { $0 != .lifetime || lifetimeLeft > 0 }
+    }
+
+    /// Le vrai nombre, jamais arrondi ni inventé.
+    public var placesLeft: String {
+        switch lifetimeLeft {
+        case Self.lifetimePlaces...: "\(lifetimeLeft)\u{00A0}places"
+        case 1: "Dernière place"
+        default: "Plus que \(lifetimeLeft)\u{00A0}places"
+        }
+    }
+
+    public struct Subscription: Decodable, Equatable, Sendable {
+        /// En texte, comme `Account.plan` : une valeur ajoutée plus tard ne doit pas empêcher de lire le reste.
+        public let offer: String
+        public let state: String
+        public let endsAt: Date
+
+        public init(offer: String, state: String, endsAt: Date) {
+            self.offer = offer
+            self.state = state
+            self.endsAt = endsAt
+        }
+
+        public var isCardRefused: Bool { state == "card_refused" }
+
+        public var title: String {
+            switch Offer(rawValue: offer) {
+            case .year: "Abonnement par an, \(Offer.year.price)"
+            case .month: "Abonnement par mois, \(Offer.month.price)"
+            case .lifetime, nil: "Abonnement"
+            }
+        }
+
+        public func detail(calendar: Calendar = .current) -> String? {
+            let style = Date.FormatStyle(locale: Locale(identifier: "fr_FR"), calendar: calendar, timeZone: calendar.timeZone)
+            let day = endsAt.formatted(style.day().month(.wide).year())
+            return switch state {
+            case "active": "Prochain paiement le \(day)."
+            case "ending": "Arrêté. Vous parlez sans compter jusqu’au \(day)."
+            case "card_refused": "Votre carte a été refusée. Changez-la avant le \(day)."
+            default: nil
+            }
+        }
+    }
+}
+
+/// `POST /v1/billing/checkout`.
+public struct CheckoutRequest: Encodable, Equatable, Sendable {
+    public let offer: Offer
+
+    public init(offer: Offer) {
+        self.offer = offer
+    }
+}
+
+/// Une page de Stripe, à ouvrir dans le navigateur.
+public struct StripePage: Decodable, Equatable, Sendable {
+    public let url: URL
+
+    /// Le navigateur ouvre tout ce qu'on lui donne : seule une page web chiffrée y va.
+    public var safeURL: URL? {
+        url.scheme?.lowercased() == "https" && url.host() != nil ? url : nil
+    }
+}
+
+/// `souffle://billing` : la page où Stripe renvoie rouvre Souffle. N'accorde rien : le compte est relu.
+public enum BillingLink: Equatable, Sendable {
+    case done
+    case cancelled
+
+    public init?(url: URL) {
+        guard url.scheme?.lowercased() == SignInLink.scheme, url.host()?.lowercased() == "billing" else { return nil }
+        self = url.path() == "/cancelled" ? .cancelled : .done
+    }
+}

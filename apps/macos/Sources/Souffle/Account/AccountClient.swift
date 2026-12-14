@@ -26,6 +26,24 @@ struct AccountClient: Sendable {
         try server.decode(Account.self, from: await server.send(api.urlRequest(.get, "v1/me", session: session)))
     }
 
+    /// `GET /v1/billing`.
+    func billing(session: String) async throws(SouffleAPIError) -> Billing {
+        try server.decode(Billing.self, from: await server.send(api.urlRequest(.get, "v1/billing", session: session)))
+    }
+
+    /// `POST /v1/billing/checkout` : la page de paiement. Plusieurs appels à Stripe derrière : le délai est plus long.
+    func checkout(_ offer: Offer, session: String) async throws(SouffleAPIError) -> StripePage {
+        let body = try server.encode(CheckoutRequest(offer: offer))
+        let request = api.urlRequest(.post, "v1/billing/checkout", session: session, body: body, timeout: 45)
+        return try server.decode(StripePage.self, from: await server.send(request))
+    }
+
+    /// `POST /v1/billing/portal` : la carte, les factures et l'arrêt, chez Stripe.
+    func portal(session: String) async throws(SouffleAPIError) -> StripePage {
+        let request = api.urlRequest(.post, "v1/billing/portal", session: session, timeout: 30)
+        return try server.decode(StripePage.self, from: await server.send(request))
+    }
+
     /// `DELETE /v1/session` : cette session ne vaut plus rien côté serveur.
     func signOut(session: String) async throws(SouffleAPIError) {
         try await server.send(api.urlRequest(.delete, "v1/session", session: session))
@@ -33,6 +51,7 @@ struct AccountClient: Sendable {
 
     /// `DELETE /v1/me` : le compte et toutes ses sessions sont effacés ; le serveur garde une empreinte de l'adresse.
     func deleteAccount(session: String) async throws(SouffleAPIError) {
-        try await server.send(api.urlRequest(.delete, "v1/me", session: session))
+        // Un abonnement est arrêté chez Stripe avant.
+        try await server.send(api.urlRequest(.delete, "v1/me", session: session, timeout: 45))
     }
 }

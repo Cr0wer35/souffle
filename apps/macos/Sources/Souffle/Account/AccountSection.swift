@@ -31,7 +31,7 @@ struct AccountSection: View {
             Button("Supprimer mon compte", role: .destructive, action: model.deleteAccount)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Vos dictées restent sur ce Mac.")
+            Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Un abonnement en cours est arrêté, et une offre à vie se retrouve en revenant avec la même adresse. Vos dictées restent sur ce Mac.")
         }
     }
 
@@ -93,7 +93,7 @@ struct AccountSection: View {
             return plan.trialTitle.map { "\($0), jusqu’au \(end)." }
         case .free(let week):
             return week.detail(now: now)
-        case .other:
+        case .subscriber, .lifetime, .other:
             return nil
         }
     }

@@ -249,6 +249,7 @@ final class AccountModel {
                 fail(.signedOut, back: .signedOut, action: "Account deletion")
             } catch {
                 fail(error, back: .signedIn(account), action: "Account deletion")
+                self.error = "Rien n’a été supprimé. \(error.message)"
             }
         }
     }
