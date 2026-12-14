@@ -257,3 +257,50 @@ the cost kept on each `usage_events` row; `subscription_over` and `account_block
 
 VERDICT: not deployable for open sign-up
 Ship allowed: no
+
+## Fixes of 2026-12-14
+
+Nothing was deployed, so the first two migrations were edited in place; they are append-only from the first deployment on.
+Findings 1 to 10 came out as one commit (a9218c0) and not one each: they rewrite the same tables and the same relay.
+« Seen red »: the test failed before the fix, or fails again when the rule is taken out.
+
+| # | Fixed how | Test | Commit |
+|---|---|---|---|
+| 1 | Meeting tokens of 30 min; 30 a day per stream, not the 24 asked: a nine-minute ElevenLabs outage alone uses 26 (`elevenlabs-down-9m`). In the app, a renewal no longer says « Reconnexion » | `abuse::an_app_that_reports_nothing_still_runs_out_of_meeting_tokens`, `quota::a_meeting_stream_that_reports_no_second…`; bench `token-used-up` (seen red) | a9218c0, a12e972 |
+| 2 | Every text call runs in its own task to its end, holding its slot (`relay/text_call.rs`) | `abuse::an_app_that_hangs_up_before_the_answer_is_still_counted` (seen red) | a9218c0 |
+| 3 | `trial_history`: HMAC of the mailbox, end of trial, block, random id. Coming back finds the same trial, the same block and the same day | `deletion::*` (5; no new trial and no new allowance seen red) | a9218c0 |
+| 4 | One account per mailbox (no `+tag`, no Gmail dots); 10 new accounts per IP and day (an IPv6 /64 is one IP); shared daily budget of 20 $ for all the accounts that do not pay, one e-mail a day to the admins | `abuse::the_aliases_of_a_mailbox_share_one_account`, `abuse::one_network_opens_ten_accounts_a_day…`, `budget::*`, `price::saying_a_socket_was_not_used…` (seen red) | a9218c0 |
+| 5 | Streams are cut after 60 s of silence, no longer for their length; the 150 s hold for a whole answer or the first byte. Cut or late: `max_tokens` out, the prompt seen or estimated | `stream::an_answer_that_keeps_coming…`, `stream::a_stream_gone_silent…`, `stream::a_whole_answer_that_comes_too_late…`, `abuse::an_answer_cut_on_the_way…` (seen red) | a9218c0 |
+| 6 | A code belongs to a `request_id` that only the app that asked knows; five errors lock that code, never the link; 60 sign-ins per IP and hour. App changed with it | `abuse::wrong_codes_for_someone_s_address…` (seen red), `sign_in_rules::five_wrong_codes_lock_the_code_and_never_the_link`, `abuse::one_network_tries_so_many_sign_ins_an_hour` | a9218c0, b81e869 |
+| 7 | Second price, chosen on the whole prompt, cache included and unweighted | `price::a_long_prompt_moves…`, `price::the_second_price_looks_at_all_the_prompt…` (seen red) | a9218c0 |
+| 8 | 120 relay calls a minute per account, in memory, before anything is written | `abuse::refused_calls_stop_writing_rows_past_120_a_minute` (seen red) | a9218c0 |
+| 9 | 40 links per IP and day, 280 e-mails a day for everyone, then one e-mail to the admins | `rate_limits::the_e_mails_of_the_day_run_out_for_everyone`, `budget::the_admins_hear_that_no_sign_in_e_mail_is_left` (seen red) | a9218c0 |
+| 10 | Every model that may answer has its price, an unknown one counts at the dearest Anthropic sells (Fable 5), `usage.iterations` added up. Since 58037d0 the reports are by Sonnet 5.5 and Opus is refused. Not checked: the shape of `iterations`, and that `fallbacks: "default"` picks Sonnet 5 | `relay::every_attempt_behind_an_answer_is_charged`, `price::each_model_has_its_price…`, `relay::only_our_two_models_pass` (the last two seen red with the change of model) | a9218c0, 58037d0 |
+| 11 | Every setting passed; `test.sh` compares what the server reads with what compose passes | `test.sh`: « compose passes every setting the api reads » | d0ec5e2 |
+| 12 | `stop_grace_period: 3m`, and the server counts its last text calls before it exits; `/health` reads the database, 503 without it | `relay::the_server_stops_only_after_its_last_text_call`, `auth::health_answers…`, `test.sh`: « the api says it lost its database » | d0ec5e2 |
+
+| Deployment | State |
+|---|---|
+| `main` must hold `server/` first | Said at the top of the runbook, checked at step 5; the merge is Mathis's |
+| https clone, no deploy key; `sudo -i`; security updates | Done (c4a7f70) |
+| Spend limits | Values suggested (100 $ a month each to start), to be set by hand in the consoles |
+| Restore once from the remote copy | Commands written in step 10, to be run on the VPS |
+| Told when a backup fails | `alert.sh`, proved by `test.sh` with a fake Brevo. A backup that never starts still says nothing |
+
+| Before the first real account | State |
+|---|---|
+| Access by one pure function, unknown refused | `usage/access.rs`, `accounts.plan` is gone; `usage::tests::access` |
+| Limits per kind of access | `Allowances`: trial (settings), free (constants) |
+| Cost on each row | `cost_microdollars`, and `unpaid_microdollars` for the shared budget |
+| `subscription_over`, `account_blocked` in the app | Done, plus `free_budget_reached` (b81e869) |
+| Support | `support.sh` with `admin_actions`, proved by `test.sh` |
+
+Worst case of one lying trial account: about 16.75 $ a day, 22 $ with text made up for it; a free account 33 $ and 38 $.
+All the accounts that do not pay together: 20 $ a day as counted, about 100 $ at most in reality
+(`server/deploy/README.md`, « What it can cost »).
+
+Left, and why: the privacy notice (`docs/privacy-notice.md`) is a first draft, without a duration for the fingerprint; a
+stalled app that keeps its connection open without reading holds its two slots, and its calls are counted only once it
+leaves; `plan.md` still says `friend`, 4 h and 30 $, this section replaces it on those points.
+
+These fixes have not been reviewed by fresh eyes: the verdict above stands until they are.
