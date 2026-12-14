@@ -9,7 +9,7 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 - Launch from the session (stops by itself after 15 min, the keyboard comes back whatever happens):
   `! pkill -f "sleep 900"; pkill -9 -x Souffle; sleep 1; ( sleep 900; pkill -9 -x Souffle ) & disown; open /Users/mfumel/perso/souffle/.worktrees/complet/apps/macos/dist/Souffle.app`
 - **Once, before the first launch of a build with « Mes notes »**: quit Souffle, then run
-  `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 5; an older app no longer opens it. The copy
+  `apps/macos/scripts/backup-database.sh`. The meetings file moves to format 6; an older app no longer opens it. The copy
   keeps the meetings deleted since: throw it away at the end of the tests.
 - AZERTY keyboard, live correction on, mode « Suggestion » (the default).
 - Keep music at hand, and the AirPods in their case.
@@ -72,6 +72,12 @@ Type, stop, wait for the dotted line or the card.
 | 4.3e | Move the pointer over Historique and Réunions; press « Effacer… » in Confidentialité, then Annuler | The row lights up, its grey label stays readable; the button answers | |
 | 4.4 | Click the menu bar icon, light then dark Mac | Seven lines at most: Ouvrir Souffle, Enregistrer une réunion, Correction en direct ▸, Réglages…, Quitter | |
 
+| 4.5 | Réglages: open each dropdown (Langue, Modèle, Garder les réunions, a mode in Correction). A click beside it, Échap, the arrows then ↩ | It opens under its button, goes away each time, the arrows choose; never behind the window, never cut at the edge of the screen | |
+| 4.5b | The same with VoiceOver on (⌘F5), one dropdown | The choices and the chosen one are read | |
+| 4.6 | Plume › Mots: paste `Kubernetes, Maison Verdier`, « Ajouter », remove one with its cross, relaunch | Two chips, then one, still there after the relaunch; **your own words are all there** | |
+| 4.6b | Plume › Raccourcis, with none: « + Mon e-mail », fill in, « Ajouter », dictate « mon e-mail » | The field is filled in for you; the address is pasted | |
+| 4.7 | The first-run window, each step | One e-mail field on the first page; a step already done shows its check, also when you come back to it | |
+
 ## 5. Notetaker (25 min, plus a real call)
 The full list, with its commands, is in `tasks/notetaker/plan.md`, « Live checks for Mathis ». The path that matters:
 
@@ -121,6 +127,17 @@ Needs a real call in Meet, then in full screen. What only a real Mac can tell is
 | 5.32 | On the page, change « Mes notes », then ⌘Q within a second; launch again | Your last words are there | |
 | 5.33 | « Écrire le mail de suivi », « Copier », paste in Mail | A mail you would send after a quick look; nobody is called « Voix 2 » | |
 | 5.34 | Wi-Fi off, ask a question | One sentence says why, and your question is still in the field | |
+
+### The compte rendu in your style, and the questions kept (10 min, on a recorded meeting)
+| # | Do | See | Result |
+|---|---|---|---|
+| 5.40 | « … » on a meeting | The menu opens under the button, whole; a click beside it or Échap closes it; arrows and ↩ work, the four pictures included | |
+| 5.41 | « Court », then « Standard » again | The short one is written in about 5 s; the first one comes back at once, nothing is written twice | |
+| 5.42 | « À ma façon » with no instruction | Réglages › Réunions opens on the field. Write « Commence par les décisions, ajoute les risques », go back, choose it: that order, and « Risques » only if some were said | |
+| 5.43 | « Garder ce style pour les suivantes », record 2 min | The next compte rendu has that style | |
+| 5.44 | « Écrire le mail de suivi »; leave the page, quit Souffle, launch it, come back | The mail is still under « Questions » | |
+| 5.45 | Ask a long question, then stop it while it is written | The words arrive as they are written; « Arrêter » keeps what is there | |
+| 5.46 | During a call | The recording tab and its cards are white, like the rest | |
 
 ## 6. Account and dictation without keys
 With Claude beside you: needs a local server with the two provider keys, then

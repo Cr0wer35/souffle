@@ -69,7 +69,7 @@ struct PersonalDictionaryTests {
 
     @Test("Commas and lines separate words, duplicates ignored case-insensitively")
     func parse() {
-        #expect(PersonalDictionary.parse(" Souffle, Maison Verdier\nsouffle,, Mathis ") == ["Souffle", "Maison Verdier", "Mathis"])
+        #expect(PersonalDictionary.parse(" Souffle, Maison Verdier\nsouffle,, Claire ") == ["Souffle", "Maison Verdier", "Claire"])
     }
 
     @Test("Keyterms respect ElevenLabs limits")

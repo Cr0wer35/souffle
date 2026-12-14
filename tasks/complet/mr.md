@@ -17,20 +17,24 @@ to look like one app, so that one build is tested once and merged once.
   hidden if preferred; a problem always shows. A click opens a small window over the call: « Mes notes », the text as it
   arrives, and questions (« Qu’est-ce que j’ai raté ? »).
 - **macos, meetings, after it**: the compte rendu starts from the user's own notes and shows what came from them. The page
-  has three tabs, « Copier » and « … »; « Envoyer par mail » is gone, « Écrire le mail de suivi » writes the mail itself.
+  keeps it on the left and the questions on the right; « Envoyer par mail » is gone, « Écrire le mail de suivi » writes the
+  mail itself. Questions and answers are kept with their meeting and arrive word by word.
+- **macos, meetings, your style**: Standard, Court, Détaillé, or your own instructions, for every meeting or a single one. Every
+  version is kept: coming back to a style costs nothing.
 - **macos, meetings, sound**: the Mac's sound is read at the rate of the device (44.1 kHz speakers gave slowed voices), and
   what the microphone hears of the speakers is no longer repeated under « Moi ».
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
 - **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé.
 - **macos, interface**: the same cards, lists, labels, buttons and spacing on every page (`tasks/complet/ui-review.md`); each
   correction mode plays what it does instead of describing it; Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
-  typography held by a test.
+  typography held by a test. 50 icons drawn for Souffle, no macOS symbol left; dropdowns of its own; the first-run page is one
+  e-mail field.
 - **server** (new, Rust and PostgreSQL): accounts, single-use tokens for the transcription, relay to Anthropic, daily limits,
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 746 tests; `swift build --build-system native -c release` → 0;
-  `cargo test` → 0, 90 tests against PostgreSQL.
+- Run: `apps/macos/scripts/test.sh` → 0, 769 tests; `swift build --build-system native -c release` → 0;
+  `cargo test` → 0, 100 tests against PostgreSQL.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on 6d2bb4d, strict verdict, Mac awake throughout → pass: 53 s lost per side
@@ -40,25 +44,26 @@ to look like one app, so that one build is tested once and merged once.
   is kept awake changed (71fde85).
 - Run: `apps/macos/scripts/meeting-claude/run.sh`, a made-up meeting with traps, read by a person: the compte rendu keeps
   every note, corrects a wrong figure from what was said and ignores an order given by a participant. Questions go to
-  Opus: Haiku mixed up who does what.
+  Opus: Haiku mixed up who does what. The four styles, three runs each (`docs/research/meeting-models.md`): nothing invented;
+  « Court » can leave out a small promise when many notes were taken.
 - Run: 10 minutes of a real Meet (2026-12-14): 44 100 Hz, no gap.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,
   1/162 after.
 - Reviews in a fresh context: `tasks/complet/review.md`, `tasks/notetaker/review.md`, `tasks/meeting-window/review.md`, `tasks/server/review.md`,
   `tasks/server/review-deploy.md`.
 - Not reviewed: the fixes made after the last review of the meeting window, and the style pass (tests, bench and the 108
-  rendered screens only).
-- Not run: a call to its end on this build, the new window over a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
+  rendered screens only), the styles of the compte rendu and the new dropdowns (tests, bench and renders only).
+- Not run: the new dropdowns with a real mouse and VoiceOver, an answer streamed by the real Anthropic API, a call to its end on this build, the new window over a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
   round.
 
 ### Rollout
 Nothing special on the Mac: live correction and meetings stay off until they are turned on, and the account only shows
-when a server address is set. The migrations of `souffle.db` only add tables and columns (format 5); an older app refuses the newer file, so copy it
+when a server address is set. The migrations of `souffle.db` only add tables and columns (format 6); an older app refuses the newer file, so copy it
 first with `apps/macos/scripts/backup-database.sh`. The server follows its own guide.
 
 ### Rollback
 Turn the feature off in Réglages, or revert the merge. Going back to an older app needs the copy of
-`souffle.db`: it does not open format 5.
+`souffle.db`: it does not open format 6.
 
 ### Related merge requests
 #30, #32 and #33, closed when this one is merged. `web-fields` (correction in Slack and other web apps), billing,
