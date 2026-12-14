@@ -1,10 +1,11 @@
-## Souffle, all together: live correction, meeting notes, accounts without API keys, sound cut while dictating, one interface
+## Souffle, all together: live correction, meeting notes, accounts, payments, public site, back office, one interface
 
 **Draft until the live round is finished** (`tasks/complet/tests.md`); 5.6 decides for the meetings.
 
 ### Context
 Four workstreams lived on four branches that touched the same files. They are brought together here, reviewed, and made
-to look like one app, so that one build is tested once and merged once.
+to look like one app, so that one build is tested once and merged once. The site, the payments, the free part, what people
+write to us and the back office were added on top, at Mathis's request: one merge.
 
 ### Changes
 - **macos, live correction**: what is typed in any app is read again after a pause and corrected with Tab. Three modes
@@ -31,6 +32,12 @@ to look like one app, so that one build is tested once and merged once.
   what the microphone hears of the speakers is no longer repeated under « Moi ».
 - **macos, rewriting by voice**: several paragraphs selected in a web page are read as they are. The last welcome page shows the
   gesture (ctrl + the dictation key).
+- **macos, a selected text**: select it, dictate « améliore ce texte » with the usual key: it is rewritten in place. Anything that
+  is not an order replaces the selection, as before. Never tried live yet.
+- **macos, after the trial**: a window says what is left and offers the subscription or the lifetime access; the free part goes on (8
+  minutes of dictation and 30 of meeting a week). A dictation under way is never cut.
+- **macos, « Votre avis »**: a word to us, or « cette dictée est fausse », whose texts are shown before they leave.
+- **macos, opening with the Mac**: a setting, offered on the last welcome page.
 - **macos, search**: ⌘K opens it inside Souffle only; other apps keep their own.
 - **macos, models**: meeting reports, answers and « Soignée » use Sonnet 5.5 instead of Opus 5.5, as right on our three recordings for half the price.
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
@@ -42,10 +49,21 @@ to look like one app, so that one build is tested once and merged once.
   e-mail field.
 - **server** (new, Rust and PostgreSQL): accounts, single-use tokens for the transcription, relay to Anthropic, daily limits,
   statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
+- **server, payments**: 8,99 € a month, 84,99 € a year, 199 € for life (100 places), on Stripe's pages, test mode only: a live key is
+  refused. A refund or a lost dispute takes the access back.
+- **server, what people write**: kept 12 months, 30 days at most for a dictation; a daily budget for the free part.
+- **admin** (new, Astro): four pages over `/v1/admin`: today, what people wrote, people, speed and cost. Opened by a code sent to our addresses.
+- **web** (new, Astro): the public site: home, three products, prices, « Pourquoi Souffle ? », a blog, the download page, the
+  legal pages. Two short scripts, no cookie, no counter. Hidden from search engines until Mathis says yes.
+- **design**: one canvas drawn from the real app, site and back office (`make canvas`).
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 822 tests; `swift build --build-system native -c release` → 0;
-  `cargo test` → 0, 100 tests against PostgreSQL.
+- Run: `apps/macos/scripts/test.sh` → 0, 882 tests; `swift build --build-system native -c release` → 0;
+  `cargo test` → 0, 218 tests against PostgreSQL; `server/deploy/test.sh` → 76 checks; `server/deploy/test-coolify.sh`
+  behind a real Traefik → all pass.
+- Run: `npm test` in `apps/web` and `apps/admin`; `apps/web/scripts/compare.sh`, 13 pages at 8 widths → nothing leaves the screen, no block
+  changes height; `apps/web/deploy/test.sh` behind a real Traefik → all pass.
+- Not run: anything against the real Stripe, only a fake one; the site on a real iPhone.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on 6d2bb4d, strict verdict, Mac awake throughout → pass: 53 s lost per side
@@ -70,12 +88,14 @@ to look like one app, so that one build is tested once and merged once.
 
 ### Rollout
 Nothing special on the Mac: live correction and meetings stay off until they are turned on, and the account only shows
-when a server address is set. The migrations of `souffle.db` only add tables and columns (format 6); an older app refuses the newer file, so copy it
-first with `apps/macos/scripts/backup-database.sh`. The server follows its own guide.
+when a server address is set. The migrations of `souffle.db` only add tables and columns (format 7); an older app refuses the newer file, so copy it
+first with `apps/macos/scripts/backup-database.sh`. The server and the site follow their own guides
+(`server/deploy/COOLIFY.md`, `apps/web/deploy/README.md`).
 
 ### Rollback
 Turn the feature off in Réglages, or revert the merge. Going back to an older app needs the copy of
-`souffle.db`: it does not open format 6.
+`souffle.db`: it does not open format 7.
 
 ### Next
-Billing, a French transcription engine and Windows are plans, not code.
+Before the first sale: the passages marked in the three legal pages, and « Résilier votre contrat » and « Renoncer au contrat ici » on the site.
+A French transcription engine and Windows are plans, not code.
