@@ -1,7 +1,8 @@
 # Souffle public site
 
 Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Two short scripts and
-no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`). Node 22.23 or later. Not published yet: every page says `noindex` (`src/layouts/Page.astro`).
+no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`). Node
+22.23 or later. Not published yet, and hidden from search engines when it is (`deploy/Caddyfile`).
 
 ## Commands
 
@@ -14,6 +15,7 @@ no other: send the link to the Mac (`components/SendLink.astro`), start the down
   and 390 px, to see all that a change of style moved; then two checks at eight
   widths, from 360 to 1440 px: no block changes height while it plays, nothing leaves the screen. `BOARDS=<folder>` says where the boards are;
   the pictures go to `compare/`. Run it after any change to a style, and look at the pictures.
+- `deploy/test.sh`: the site as the VPS serves it, on this Mac. Putting it online: [deploy/README.md](deploy/README.md).
 
 ## Where things go
 
@@ -39,8 +41,8 @@ Pages → sections → components, never back, and no section reads another page
 
 ## The installer
 
-`SOUFFLE_INSTALLER_VERSION=0.1.0 npm run build` makes `/telecharger` give `/installation/Souffle-0.1.0.dmg`, which whoever puts
-the site online puts beside the pages. Without it, the page says the app is coming. `IS_NOTARISED` (`components/installer.ts`)
+`SOUFFLE_INSTALLER_VERSION=0.1.0 npm run build` makes `/telecharger` give `/installation/Souffle-0.1.0.dmg`, which `deploy/ship.sh`
+puts beside the pages. Without it, the page says the app is coming. `IS_NOTARISED` (`components/installer.ts`)
 removes the « Autorisez » step the day Apple checks the app.
 
 ## Rules
@@ -57,4 +59,5 @@ removes the « Autorisez » step the day Apple checks the app.
 - The non-breaking spaces of French (inside « », before ? ! ; : €) are real U+00A0 characters in the sources; editors show them.
 - A space at the end of a line between two pieces of a sentence is lost: write `{" "}`.
 - Nothing is loaded from another host: fonts are in `packages/design/fonts/`, pictures in `src/assets/`. No cookie, no counter.
+- No script written in a page (`is:inline`): the server refuses it (`deploy/Caddyfile`). Data for search engines is not a script.
 - Words: `tasks/site/plan.md`, « Decisions ». « Pourquoi Souffle ? » and « Confidentialité » only in the footer.

@@ -20,6 +20,8 @@ export default defineConfig({
   trailingSlash: "never",
   build: { format: "file" },
   devToolbar: { enabled: false },
+  // Aucun script écrit dans une page : le serveur n'accepte que des fichiers (deploy/Caddyfile).
+  vite: { build: { assetsInlineLimit: 0 } },
   fonts: [
     font("Inter", "--font-inter", "inter.woff2", "100 900"),
     font("Bricolage Grotesque", "--font-bricolage", "bricolage-grotesque.woff2", "200 800"),

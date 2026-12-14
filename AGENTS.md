@@ -9,7 +9,7 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 |---|---|---|
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
 | `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme` and the `tokens.css` of both web apps), the web fonts (`fonts/`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
-| `apps/web/` | Public site (Astro, static pages, no script) | Live on this Mac only, not published |
+| `apps/web/` | Public site (Astro, static pages); `deploy/` to put it online | Live on this Mac only, not published |
 | `apps/admin/` | Back office (Astro, static pages over `/v1/admin`): what people wrote, the day's numbers | Live on this Mac only, not published |
 | `server/` | Souffle's API in Rust (axum, sqlx, PostgreSQL): accounts, sign-in by e-mail link; `deploy/` for Docker Compose | Live |
 | `apps/windows/` | Windows app | Reserved, not created |

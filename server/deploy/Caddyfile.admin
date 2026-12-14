@@ -16,7 +16,8 @@
 		X-Content-Type-Options nosniff
 		X-Robots-Tag "noindex, nofollow"
 		Referrer-Policy no-referrer
-		Cache-Control no-cache
+		# « ? »: unless the line below already said otherwise.
+		?Cache-Control no-cache
 		-Server
 	}
 	@named_by_content path /_astro/*

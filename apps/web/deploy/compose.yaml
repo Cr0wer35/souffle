@@ -1,0 +1,39 @@
+# The public site on a VPS where Coolify holds ports 80 and 443. Alone in its project: the API starts and stops without it.
+# The `.env` beside it, written by ship.sh, holds the address and the tag.
+name: souffle-web
+
+services:
+  web:
+    image: souffle-web:${SOUFFLE_WEB_TAG:?set it in .env}
+    networks: [coolify]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
+      traefik.http.middlewares.souffle-web-to-https.redirectscheme.scheme: https
+      traefik.http.routers.souffle-web-http.entryPoints: http
+      traefik.http.routers.souffle-web-http.rule: Host(`${SOUFFLE_WEB_DOMAIN:?set it in .env}`)
+      traefik.http.routers.souffle-web-http.middlewares: souffle-web-to-https
+      traefik.http.routers.souffle-web-http.service: souffle-web
+      traefik.http.routers.souffle-web.entryPoints: https
+      traefik.http.routers.souffle-web.rule: Host(`${SOUFFLE_WEB_DOMAIN}`)
+      traefik.http.routers.souffle-web.service: souffle-web
+      traefik.http.routers.souffle-web.tls: "true"
+      traefik.http.routers.souffle-web.tls.certresolver: letsencrypt
+      traefik.http.services.souffle-web.loadbalancer.server.port: "8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 2s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    restart: unless-stopped
+
+networks:
+  coolify:
+    name: ${SOUFFLE_PROXY_NETWORK:-coolify}
+    external: true

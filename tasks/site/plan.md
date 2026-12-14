@@ -95,8 +95,9 @@ Services: web
 Sensitive: yes
 Structure: `apps/web/deploy/`: image with the static files, compose file for Coolify's network, same `ship.sh` as the server
 Interfaces: `souffle.<beta domain>` → the site; `api.souffle.<beta domain>` unchanged
-- [ ] Image, compose, deployment notes; strict content policy, cache, compression
-- [ ] `noindex` by a header, removed by one setting on the day Mathis says yes
+- [x] Image, compose, deployment notes; strict content policy, cache, compression
+- [x] `noindex` by a header, removed by one setting on the day Mathis says yes
+- [ ] Online on the VPS: waits for Mathis's yes
 Verification: the address answers 200 with a valid certificate and `X-Robots-Tag: noindex`; the API and the other sites of
   the VPS answer as before
 

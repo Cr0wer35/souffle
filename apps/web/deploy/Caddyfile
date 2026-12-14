@@ -1,0 +1,43 @@
+# The pages of the public site, behind Coolify's Traefik, which holds the certificate. No access log: the site counts nobody.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+(said_of_every_answer) {
+	header {
+		# Hides every page and file from search engines. Delete this line the day Mathis opens the site.
+		X-Robots-Tag "noindex, nofollow"
+		# Scripts are files of ours only; styles are also written in the pages, where the animations set their delays.
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		# « ? »: unless a line below says otherwise.
+		?Cache-Control no-cache
+		-Server
+	}
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	import said_of_every_answer
+	@named_by_content path /_astro/*
+	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
+	@installer path /installation/*
+	header @installer Content-Type application/x-apple-diskimage
+
+	# One address per page: /dictee, never /dictee/ nor /dictee.html.
+	@written_otherwise path_regexp page ^/(.+?)(/|\.html)$
+	redir @written_otherwise /{re.page.1} permanent
+	try_files {path} {path}.html
+	file_server
+
+	handle_errors {
+		import said_of_every_answer
+		rewrite * /404.html
+		file_server
+	}
+}

@@ -19,6 +19,8 @@ async function fileOf(path) {
 const broken = [];
 let checked = 0;
 const toFill = [];
+/** Open to search engines: no passage may stay to be filled in any more. */
+const isOpen = !(await readFile(new URL("../deploy/Caddyfile", import.meta.url), "utf8")).includes("X-Robots-Tag");
 for await (const page of glob("**/*.html", { cwd: DIST.pathname })) {
   const html = await readFile(new URL(page, DIST), "utf8");
   const passages = html.match(/<mark>/g)?.length ?? 0;
@@ -36,6 +38,7 @@ for await (const page of glob("**/*.html", { cwd: DIST.pathname })) {
 
 console.log(`${checked} addresses, ${broken.length} broken`);
 if (toFill.length > 0) console.log(`Passages still to fill in: ${toFill.join(", ")}`);
+if (isOpen && toFill.length > 0) broken.push("the site is open to search engines with passages still to fill in");
 if (broken.length > 0) {
   console.error([...new Set(broken)].join("\n"));
   process.exit(1);
