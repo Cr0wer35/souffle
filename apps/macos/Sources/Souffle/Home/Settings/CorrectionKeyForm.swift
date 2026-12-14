@@ -13,7 +13,7 @@ final class CorrectionKeyForm {
     @ObservationIgnored private var monitor: Any?
     @ObservationIgnored private var onChosen: (KeyCombination) -> Void = { _ in }
 
-    /// `taken` : les raccourcis déjà pris par Souffle.
+    /// `taken` : les raccourcis déjà pris par Souffle et par macOS.
     func record(taken: [KeyCombination], onChosen: @escaping (KeyCombination) -> Void) {
         stop()
         self.onChosen = onChosen

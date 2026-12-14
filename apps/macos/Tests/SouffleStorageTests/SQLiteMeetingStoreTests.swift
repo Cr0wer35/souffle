@@ -49,7 +49,7 @@ struct SQLiteMeetingStoreTests {
         #expect(try await store.search("resume").map(\.id) == [record.id])
     }
 
-    @Test func listsNewestFirstWithTheCoreWordCount() async throws {
+    @Test func listsNewestFirst() async throws {
         let database = try TemporaryDatabase()
         let store = try SQLiteMeetingStore(fileURL: database.fileURL)
         let old = Meetings.record("Ancienne", hoursAgo: 48, text: " un\n deux  trois\t", notes: MeetingNotes(title: "N", summary: "S"))
@@ -58,7 +58,6 @@ struct SQLiteMeetingStoreTests {
         try await store.save(recent)
         let list = try await store.list()
         #expect(list == [MeetingSummary(recent), MeetingSummary(old)])
-        #expect(list.last?.wordCount == 3)
         #expect(list.last?.hasNotes == true)
     }
 

@@ -675,3 +675,19 @@ fed during a dictation. To cut: `MeetingsModel`, `AppDelegate`, `LiveCorrectionC
 
 VERDICT: one freeze and one lost tick to fix first
 Ship allowed: no
+
+## Fixes of 2026-12-14 (810 tests pass)
+
+| # | Done |
+|---|---|
+| 1 | Lines are stepped with `getLineStart`'s end; every line ending becomes `\n` on the way in. Tests with `\r`, `\r\n`, U+2028, U+2029, U+0085 |
+| 2 | `MeetingStore.setDone`: one action, read again inside the transaction; a failure message stays |
+| 3 | The word count is gone; a change reads one meeting again, not all of them |
+| 4 | `MeetingsList` searches the FTS index after 120 ms without a key; whole words or their beginnings, in any order (« cret » no longer finds « secret ») |
+| 5 | Notes to notes keep their Markdown through a pasteboard type of our own; from elsewhere, backslashes and `2*3*4` stay. Not done: old notes saved before the editor with `2*3*4` show an italic 3, nothing tells them apart |
+| 6 | Sections are taken one by one, same title or not |
+| 7 | Waits for Mathis |
+| 8 | `GlobalHotKey.usedByMacOS` |
+| 9, 10 | « Réécrire » passes the style shown. Not done: after a restart, « Réessayer » takes the style shown or the usual one, the one asked is not stored |
+| 11 to 14 | No added backslash for other apps; ⌃K and ⌥⌦ at the end of a line take the next marker away; a pending accent is not saved; « [ ] » typed after a bullet stays text |
+| 15 to 17 | ⌘↩ ticks the box; VoiceOver hears the number; the menus say the choice pointed at. Written, not heard with VoiceOver on |

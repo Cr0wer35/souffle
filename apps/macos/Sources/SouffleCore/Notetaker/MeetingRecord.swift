@@ -54,10 +54,6 @@ public struct MeetingRecord: Equatable, Sendable, Identifiable {
         platform.map { "Appel \($0.displayName)" } ?? "Réunion"
     }
 
-    public var wordCount: Int {
-        segments.reduce(0) { $0 + $1.wordCount }
-    }
-
     /// Ce qui se lit, se copie et se résume : les prises de parole, sans l'écho des haut-parleurs dans le micro.
     public var turns: [SpeakerTurn] {
         SpeakerTurn.withoutEcho(segments)
@@ -72,24 +68,22 @@ public struct MeetingSummary: Equatable, Sendable, Identifiable {
     public var platform: CallPlatform?
     public var title: String
     public var status: MeetingStatus
-    public var wordCount: Int
     public var hasNotes: Bool
 
     /// Pour un stockage qui lit la ligne sans charger la transcription.
     public init(id: UUID, startedAt: Date, endedAt: Date?, platform: CallPlatform?, title: String,
-                status: MeetingStatus, wordCount: Int, hasNotes: Bool) {
+                status: MeetingStatus, hasNotes: Bool) {
         self.id = id
         self.startedAt = startedAt
         self.endedAt = endedAt
         self.platform = platform
         self.title = title
         self.status = status
-        self.wordCount = wordCount
         self.hasNotes = hasNotes
     }
 
     public init(_ record: MeetingRecord) {
         self.init(id: record.id, startedAt: record.startedAt, endedAt: record.endedAt, platform: record.platform,
-                  title: record.title, status: record.status, wordCount: record.wordCount, hasNotes: record.notes != nil)
+                  title: record.title, status: record.status, hasNotes: record.notes != nil)
     }
 }

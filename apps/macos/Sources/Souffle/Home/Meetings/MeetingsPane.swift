@@ -5,7 +5,7 @@ import SwiftUI
 /// d'une réunion à la place de la liste quand on l'ouvre.
 struct MeetingsPane: View {
     let model: HomeModel
-    @Bindable var meetings: MeetingsModel
+    let meetings: MeetingsModel
 
     var body: some View {
         Group {
@@ -20,13 +20,14 @@ struct MeetingsPane: View {
 
     private var list: some View {
         let shown = model.revealedTab == .meetings
-        let days = meetings.days
+        @Bindable var search = meetings.list
+        let days = search.days(of: meetings.records)
         return VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             HStack(alignment: .bottom, spacing: 12) {
                 PaneHeader(title: "Réunions", subtitle: "Vos appels, gardés sur ce Mac.")
                 Spacer(minLength: 0)
-                SearchField(placeholder: "Rechercher une réunion", text: $meetings.query,
-                            resultCount: meetings.query.isEmpty ? nil : meetings.shownCount)
+                SearchField(placeholder: "Rechercher une réunion", text: $search.query,
+                            resultCount: search.query.isEmpty ? nil : days.reduce(0) { $0 + $1.meetings.count })
                     .frame(minWidth: 180, maxWidth: 320)
                 RecordingButton(meetings: meetings, height: 38)
             }
@@ -76,18 +77,18 @@ struct MeetingsPane: View {
     }
 
     private var nothingFound: String {
-        meetings.query.isEmpty
+        meetings.list.query.isEmpty
             ? "Aucune réunion pour ce filtre."
-            : "Aucune réunion ne correspond à «\u{00A0}\(meetings.query)\u{00A0}»."
+            : "Aucune réunion ne correspond à «\u{00A0}\(meetings.list.query)\u{00A0}»."
     }
 
-    private func daySection(_ day: MeetingsModel.Day) -> some View {
+    private func daySection(_ day: MeetingsList.Day) -> some View {
         TitledSection(HistoryPane.title(of: day.day)) {
             RowGroup {
                 ForEach(day.meetings) { record in
-                    MeetingRow(record: record, hovered: meetings.hovered == record.id,
+                    MeetingRow(record: record, hovered: meetings.list.hovered == record.id,
                                writingNotes: meetings.notesInProgress.contains(record.id),
-                               onHover: { inside in meetings.hovered = inside ? record.id : nil },
+                               onHover: { inside in meetings.list.hovered = inside ? record.id : nil },
                                onOpen: { meetings.open(record.id) })
                     if record.id != day.meetings.last?.id { RowDivider() }
                 }
@@ -102,22 +103,22 @@ struct MeetingsPane: View {
 
 /// Filtres en pastilles claires : toutes, avec actions, puis un par service présent.
 private struct MeetingFilters: View {
-    @Bindable var meetings: MeetingsModel
+    let meetings: MeetingsModel
 
     var body: some View {
         HStack(spacing: 6) {
             chip("Toutes", .all)
             chip("Avec actions", .withActions)
-            ForEach(meetings.platforms, id: \.self) { platform in
+            ForEach(meetings.list.platforms(in: meetings.records), id: \.self) { platform in
                 chip(platform.displayName, .platform(platform))
             }
         }
-        .animation(.easeOut(duration: 0.15), value: meetings.filter)
+        .animation(.easeOut(duration: 0.15), value: meetings.list.filter)
     }
 
-    private func chip(_ title: String, _ filter: MeetingsModel.Filter) -> some View {
-        let selected = meetings.filter == filter
-        return Button { meetings.filter = filter } label: {
+    private func chip(_ title: String, _ filter: MeetingsList.Filter) -> some View {
+        let selected = meetings.list.filter == filter
+        return Button { meetings.list.filter = filter } label: {
             Text(title).font(AppFont.font(13, selected ? .semibold : .medium))
                 .foregroundStyle(selected ? Theme.lime950 : Theme.secondaryText)
                 .padding(.horizontal, 12).frame(height: 30)

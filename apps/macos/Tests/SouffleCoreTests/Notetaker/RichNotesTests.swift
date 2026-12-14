@@ -41,6 +41,7 @@ struct RichNotesTests {
         RichNotes(text: "•\t- tiret\n№\t\n☑\t*\n\t\t☐\t2 * 3 * 4", bold: [2..<3]),
         RichNotes(text: "👍🏽 ok 👍🏽", bold: [0..<4], italic: [8..<12]),
         RichNotes(text: "•\tgras\n•\tgras aussi", bold: [2..<6, 9..<19]),
+        RichNotes(text: "•\t[ ] pas une case\n•\t[x] non plus\n•\t[lien]"), RichNotes(text: "C:\\.config \\d+ \\\\*"),
     ])
     func theEditorFindsItsTextBack(_ notes: RichNotes) {
         #expect(RichNotes(markdown: notes.markdown) == notes, "\(notes.markdown)")
@@ -61,6 +62,25 @@ struct RichNotesTests {
 
     @Test func pastedInTheMiddleOfALineTheFirstPieceIsNotANewLine() {
         #expect(RichNotes(markdown: "- un\n- **deux**", startsInLine: true) == RichNotes(text: "- un\n•\tdeux", bold: [7..<11]))
+    }
+
+    /// Un fichier de Windows, un vieux Mac, une page web : une seule sorte de fin de ligne entre dans l'éditeur.
+    @Test(arguments: ["\r\n", "\r", "\u{2028}", "\u{2029}", "\u{85}", "\n"])
+    func everyLineEndingBecomesTheSame(_ ending: String) {
+        #expect(RichNotes(markdown: "- un\(ending)- deux\(ending)", from: .elsewhere).text == "•\tun\n•\tdeux\n")
+    }
+
+    @Test(arguments: ["C:\\.config", "\\d+\\.\\d*", "2*3*4", "a*b*c", "\\*"])
+    func textFromElsewhereKeepsItsBackslashesAndStars(_ pasted: String) {
+        let notes = RichNotes(markdown: pasted, from: .elsewhere)
+        #expect(notes == RichNotes(text: pasted))
+        #expect(RichNotes(markdown: notes.markdown) == notes)
+        #expect(notes.sharedText == pasted)
+    }
+
+    @Test func stylesFromElsewhereAreRead() {
+        #expect(RichNotes(markdown: "- **devis** et *(délai)*", from: .elsewhere)
+            == RichNotes(text: "•\tdevis et (délai)", bold: [2..<7], italic: [11..<18]))
     }
 
     @Test func theSearchSeesNoMarks() {
@@ -135,6 +155,25 @@ struct NoteEditingTests {
         #expect(after("|") { $0.toggle(.bullet, $1) } == "•\t|")
         #expect(after("•\tu|n\n☐\tdeux| ") { $0.toggle(.bullet, $1) } == "•\tu|n\n•\tdeux| ")
         #expect(after("☑\tu|n\n☐\tdeux| ") { $0.toggle(.task(done: false), $1) } == "u|n\ndeux| ")
+    }
+
+    /// Un « \r » resté dans le texte ne fait jamais tourner en rond.
+    @Test(arguments: ["un\r\ndeux\r\n", "un\rdeux\r", "un\r\n", "\r\n\r\n", "\u{2029}un"])
+    func anyLineEndingIsSteppedOver(_ text: String) {
+        let editing = NoteEditing(text)
+        let all = NSRange(location: 0, length: text.utf16.count)
+        _ = editing.toggle(.bullet, all)
+        _ = editing.indent(by: 1, all)
+        for location in 0...text.utf16.count { _ = editing.deleteForward(NSRange(location: location, length: 0)) }
+    }
+
+    @Test func voiceOverHearsTheNumbersAndNothingMoves() {
+        let text = "№\tun\n\t№\tsous\n№\tdeux\n☐\tfaire"
+        let spoken = NoteLine.spoken(text)
+        #expect(spoken == "1\tun\n\t1\tsous\n2\tdeux\n☐\tfaire")
+        let long = Array(repeating: "№\ta", count: 60).joined(separator: "\n")
+        #expect(NoteLine.spoken(long).utf16.count == long.utf16.count)
+        #expect(NoteLine.spoken("le № 5") == "le № 5")
     }
 
     @Test func aBoxIsTickedWithoutMovingTheCursor() {

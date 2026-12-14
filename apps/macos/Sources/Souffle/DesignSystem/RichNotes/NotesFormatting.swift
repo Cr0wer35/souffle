@@ -15,6 +15,8 @@ final class NotesFormatting {
     private(set) var isBold = false
     private(set) var isItalic = false
     private(set) var kind = NoteLine.Kind.plain
+    /// Un accent attend sa lettre.
+    var isComposing = false
     @ObservationIgnored weak var editor: RichNotesTextView?
 
     func toggle(_ style: Style) {

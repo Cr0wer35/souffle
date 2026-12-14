@@ -36,9 +36,12 @@ public protocol MeetingStore: Sendable {
     func nameSpeaker(_ speakerIndex: Int, of id: UUID, as name: String) async throws
     /// Les notes de l'utilisateur, en entier. Jamais une création (`notFound`) ; rien n'est écrit si rien n'a changé.
     func saveUserNotes(_ text: String, for id: UUID) async throws
-    /// Notes écrites (ou modifiées : une action cochée) : ce sont celles qu'on montre, et la réunion passe en « compte
+    /// Notes écrites : ce sont celles qu'on montre, et la réunion passe en « compte
     /// rendu prêt », sans échec. Celles d'une autre recette restent dans `reports(of:)`.
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws
+    /// Coche ou décoche une seule action du compte rendu gardé, relu au moment d'écrire : celui qu'on montre a pu vieillir.
+    /// `index` est sa place à l'écran ; rien ne change si l'action n'y est plus.
+    func setDone(_ done: Bool, action text: String, at index: Int, of id: UUID) async throws
     /// Les notes n'ont pas pu être écrites : la raison et l'état que décide `NotesUpdate` ; les notes d'avant restent.
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws
 
@@ -146,6 +149,13 @@ public actor InMemoryMeetingStore: MeetingStore {
             $0.status = .notesReady
             $0.notesFailure = nil
         }
+        keep(notes, of: id)
+    }
+
+    public func setDone(_ done: Bool, action text: String, at index: Int, of id: UUID) throws {
+        guard let record = records[id] else { throw MeetingStoreError.notFound(id) }
+        guard var notes = record.notes, notes.setDone(done, action: text, at: index) else { return }
+        try update(id) { $0.notes = notes }
         keep(notes, of: id)
     }
 

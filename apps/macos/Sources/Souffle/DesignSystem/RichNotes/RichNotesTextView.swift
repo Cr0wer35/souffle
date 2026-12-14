@@ -87,7 +87,8 @@ final class RichNotesTextView: NSTextView {
             return apply(editing.newline(selection))
         case #selector(deleteBackward(_:)), #selector(deleteWordBackward(_:)), #selector(deleteToBeginningOfLine(_:)):
             return apply(editing.backspace(selection))
-        case #selector(deleteForward(_:)):
+        case #selector(deleteForward(_:)), #selector(deleteWordForward(_:)), #selector(deleteToEndOfLine(_:)),
+             #selector(deleteToEndOfParagraph(_:)):
             return apply(editing.deleteForward(selection))
         case #selector(insertTab(_:)):
             return apply(editing.indent(by: 1, selection)) || editing.line(at: selection.location).kind != .plain
@@ -110,6 +111,7 @@ final class RichNotesTextView: NSTextView {
             switch event.charactersIgnoringModifiers?.lowercased() {
             case "b": toggle(.bold); return true
             case "i": toggle(.italic); return true
+            case "\r": return apply(editing.tickLine(at: selectedRange()))
             default: break
             }
         }
@@ -178,33 +180,54 @@ final class RichNotesTextView: NSTextView {
 
     // MARK: - Copier, coller
 
-    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
-    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [.string] }
+    /// Des notes à des notes, tout revient à l'identique ; les autres apps lisent `.string`.
+    private static let ownType = NSPasteboard.PasteboardType("com.cr0wer35.souffle.notes")
+
+    override var writablePasteboardTypes: [NSPasteboard.PasteboardType] { [Self.ownType, .string] }
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] { [Self.ownType, .string] }
 
     override func writeSelection(to pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string, let piece = textStorage?.attributedSubstring(from: selectedRange()) else { return false }
-        return pasteboard.setString(RichNotesStyle.notes(in: piece).markdown, forType: .string)
+        guard let piece = textStorage?.attributedSubstring(from: selectedRange()) else { return false }
+        let notes = RichNotesStyle.notes(in: piece)
+        switch type {
+        case Self.ownType: return pasteboard.setString(notes.markdown, forType: type)
+        case .string: return pasteboard.setString(notes.sharedText, forType: type)
+        default: return false
+        }
     }
 
     /// Coller et déposer. Une dictée arrive aussi par là.
     override func readSelection(from pasteboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
-        guard type == .string, let markdown = pasteboard.string(forType: .string) else { return false }
-        insert(markdown)
+        guard type == Self.ownType || type == .string, let text = pasteboard.string(forType: type) else { return false }
+        insert(text, from: type == Self.ownType ? .souffle : .elsewhere)
         return true
     }
 
-    private func insert(_ markdown: String) {
+    private func insert(_ markdown: String, from origin: RichNotes.Origin) {
         var range = selectedRange()
         let here = NoteEditing(string).line(at: range.location)
         let lineStart = (string as NSString).paragraphRange(for: NSRange(location: range.location, length: 0)).location
-        var notes = RichNotes(markdown: markdown)
+        var notes = RichNotes(markdown: markdown, from: origin)
         if here.kind != .plain, range.location == lineStart + here.prefixLength, NoteLine(reading: notes.text).kind != .plain {
             // Une liste collée dans une ligne de liste vide la remplace.
             range = NSRange(location: lineStart, length: range.upperBound - lineStart)
         } else if range.location > lineStart {
-            notes = RichNotes(markdown: markdown, startsInLine: true)
+            notes = RichNotes(markdown: markdown, startsInLine: true, from: origin)
         }
         replace(range, with: style.attributed(notes))
+    }
+
+    // MARK: - VoiceOver
+
+    override func accessibilityValue() -> String? { NoteLine.spoken(string) }
+
+    override func accessibilityString(for range: NSRange) -> String? {
+        let spoken = NoteLine.spoken(string) as NSString
+        return range.upperBound <= spoken.length ? spoken.substring(with: range) : nil
+    }
+
+    override func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        accessibilityString(for: range).map(NSAttributedString.init(string:))
     }
 
     // MARK: - Signes de liste

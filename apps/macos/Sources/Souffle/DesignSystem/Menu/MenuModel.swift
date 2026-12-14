@@ -88,8 +88,10 @@ final class MenuModel {
         self.pointed = next
     }
 
+    var pointedChoice: MenuChoice? { pointed.map(choice) }
+
     func runPointed() {
-        if let pointed { run(choice(at: pointed)) }
+        if let pointedChoice { run(pointedChoice) }
     }
 
     /// Le menu se ferme d'abord : ce que le choix ouvre (un champ, une autre page) reçoit le clavier.

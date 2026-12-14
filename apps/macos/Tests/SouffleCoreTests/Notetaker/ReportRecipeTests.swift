@@ -26,6 +26,18 @@ struct ReportRecipeTests {
         }
     }
 
+    /// Deux parties du même nom, ou une partie nommée comme une des quatre habituelles : chacune se montre.
+    @Test func sectionsWithTheSameTitleAreAllShown() {
+        let sections = [("Budget", "a"), ("Budget", "b"), ("actions", "c")].map { NoteSection(title: $0.0, points: [NotePoint(text: $0.1)]) }
+        var notes = MeetingNotes(title: "T", summary: "S", actions: [ActionItem(text: "agir")], sections: sections)
+        #expect(notes.parts == [.summary("S"), .actions(notes.actions)] + sections.map(MeetingNotes.Part.section))
+        notes.order = ["Budget", "actions", "actions", "Budget"]
+        #expect(notes.parts == [.section(sections[0]), .actions(notes.actions), .section(sections[2]), .section(sections[1]), .summary("S")])
+        notes.actions = []
+        notes.order = ["actions"]
+        #expect(notes.parts.first == .section(sections[2]))
+    }
+
     @Test func partsFollowTheOrderAskedForAndNothingWrittenIsLost() throws {
         let notes = try MeetingNotesParser.parse(#"""
         {"title":"Point","summary":"","decisions":[{"text":"Lancer le 22","at":"01:35","from_note":""}],

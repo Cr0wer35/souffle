@@ -41,6 +41,9 @@ actor RefusingStore: MeetingStore {
     }
     func saveUserNotes(_ text: String, for id: UUID) async throws { try await inner.saveUserNotes(text, for: id) }
     func saveNotes(_ notes: MeetingNotes, for id: UUID) async throws { try await inner.saveNotes(notes, for: id) }
+    func setDone(_ done: Bool, action text: String, at index: Int, of id: UUID) async throws {
+        try await inner.setDone(done, action: text, at: index, of: id)
+    }
     func saveNotesFailure(_ reason: String, status: MeetingStatus, for id: UUID) async throws {
         try await inner.saveNotesFailure(reason, status: status, for: id)
     }

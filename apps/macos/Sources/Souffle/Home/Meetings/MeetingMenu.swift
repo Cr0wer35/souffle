@@ -33,7 +33,7 @@ enum MeetingMenu {
         }
         if record.notes != nil {
             lines.append(.row(MenuChoice(title: "Réécrire le compte rendu", icon: .retry, isEnabled: free) {
-                Task { await meetings.writeNotes(for: record.id) }
+                Task { await meetings.writeNotes(for: record.id, recipe: shown.map(meetings.reportChoice.recipe)) }
             }))
         }
         lines.append(.row(MenuChoice(title: "Personnaliser dans les réglages", icon: .sliders, opens: true) { meetings.openReportSettings() }))

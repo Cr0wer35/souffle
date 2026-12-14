@@ -1,8 +1,8 @@
 import Foundation
 
 /// Les notes de l'utilisateur dans l'éditeur : le texte, avec les signes de liste de `NoteLine`, et ses morceaux en gras et
-/// en italique. Elles se gardent en Markdown : d'anciennes notes sans mise en forme se lisent telles quelles, et « Copier »
-/// donne un texte que Notion, Slack ou un mail comprennent.
+/// en italique. Elles se gardent en Markdown (`markdown`), relu à l'identique ; « Copier » donne `sharedText`, que Notion,
+/// Slack ou un mail comprennent.
 public struct RichNotes: Equatable, Sendable {
     public var text: String
     /// En UTF-16, sans chevauchement, dans l'ordre.
@@ -15,16 +15,24 @@ public struct RichNotes: Equatable, Sendable {
 
     // MARK: - Lire
 
+    public enum Origin: Sendable {
+        /// Écrit par `markdown` : une barre inverse protège le signe qui la suit.
+        case souffle
+        /// Un texte d'ailleurs : ses barres inverses sont à lui (« C:\\.config »), et une étoile entre deux lettres ou deux
+        /// chiffres est une étoile (« 2*3*4 »).
+        case elsewhere
+    }
+
     /// `startsInLine` : collé au milieu d'une ligne, le premier morceau n'est pas une nouvelle ligne de liste.
-    public init(markdown: String, startsInLine: Bool = false) {
+    public init(markdown: String, startsInLine: Bool = false, from origin: Origin = .souffle) {
         self.init(text: "")
         var lines: [NoteLine] = []
-        let source = markdown.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\u{2028}", with: "\n")
-        for (index, line) in source.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+        // Toutes les fins de ligne (« \r » seul compris) : le texte de l'éditeur ne connaît que « \n ».
+        for (index, line) in markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).enumerated() {
             let (read, rest) = index == 0 && startsInLine ? (NoteLine(kind: .plain), line) : Self.start(of: line, after: lines)
             lines.append(read)
             text += (index == 0 ? "" : "\n") + read.prefix
-            append(inline: rest)
+            append(inline: rest, from: origin)
         }
     }
 
@@ -55,8 +63,8 @@ public struct RichNotes: Equatable, Sendable {
         case stars(Int, opens: Bool, closes: Bool)
     }
 
-    private mutating func append(inline line: Substring) {
-        var pieces = Self.pieces(of: line)
+    private mutating func append(inline line: Substring, from origin: Origin) {
+        var pieces = Self.pieces(of: line, from: origin)
         let bold = Self.pairs(of: 2, in: &pieces), italic = Self.pairs(of: 1, in: &pieces)
         var starts = (bold: 0, italic: 0)
         for (index, piece) in pieces.enumerated() {
@@ -74,20 +82,21 @@ public struct RichNotes: Equatable, Sendable {
         }
     }
 
-    private static func pieces(of line: Substring) -> [Piece] {
+    private static func pieces(of line: Substring, from origin: Origin) -> [Piece] {
         var pieces: [Piece] = []
         var words = ""
         var previous: Character = " "
         var rest = line
         while let first = rest.first {
-            if first == "\\", let escaped = rest.dropFirst().first, escapable.contains(escaped) {
+            if origin == .souffle, first == "\\", let escaped = rest.dropFirst().first, escapable.contains(escaped) {
                 words.append(escaped)
                 previous = escaped
                 rest = rest.dropFirst(2)
             } else if first == "*" {
                 let count = rest.prefix { $0 == "*" }.count
                 rest = rest.dropFirst(count)
-                if count <= 3 {
+                let isInWord = origin == .elsewhere && (previous.isLetter || previous.isNumber) && rest.first.map { $0.isLetter || $0.isNumber } == true
+                if count <= 3, !isInWord {
                     pieces += [.text(words), .stars(count, opens: rest.first.map { !$0.isWhitespace } ?? false, closes: !previous.isWhitespace)]
                     words = ""
                 } else {
@@ -127,9 +136,14 @@ public struct RichNotes: Equatable, Sendable {
 
     // MARK: - Écrire
 
-    private static let escapable: Set<Character> = ["\\", "*", "-", "+", "•", ".", ")"]
+    private static let escapable: Set<Character> = ["\\", "*", "-", "+", "•", ".", ")", "["]
 
-    public var markdown: String {
+    public var markdown: String { written(escaped: true) }
+
+    /// Pour une autre app : le même Markdown, sans barre inverse ajoutée devant ce que la personne a tapé.
+    public var sharedText: String { written(escaped: false) }
+
+    private func written(escaped: Bool) -> String {
         render { line, number in
             let margin = String(repeating: "  ", count: line.level)
             return switch line.kind {
@@ -139,7 +153,9 @@ public struct RichNotes: Equatable, Sendable {
             case .task(let done): margin + (done ? "- [x] " : "- [ ] ")
             }
         } content: { content, start, kind in
-            let words = marked(content, from: start)
+            let words = marked(content, from: start, escaped: escaped)
+            guard escaped else { return words }
+            if kind == .bullet, words.hasPrefix("[") { return "\\" + words } // sinon, relue, une case à cocher
             return kind == .plain ? Self.escapingStart(of: words) : words
         }
     }
@@ -165,7 +181,7 @@ public struct RichNotes: Equatable, Sendable {
     }
 
     /// Le texte d'une ligne avec ses étoiles. Un style ne commence ni ne finit sur une espace : relu, il serait perdu.
-    private func marked(_ content: String, from start: Int) -> String {
+    private func marked(_ content: String, from start: Int, escaped: Bool) -> String {
         let characters = Array(content)
         let offsets = characters.reduce(into: [start]) { $0.append($0[$0.count - 1] + String($1).utf16.count) }
         func styled(_ ranges: [Range<Int>]) -> [Bool] {
@@ -184,7 +200,7 @@ public struct RichNotes: Equatable, Sendable {
             }
             markdown += String(repeating: "*", count: (changes(bold) ? 2 : 0) + (changes(italic) ? 1 : 0))
             guard index < characters.count else { break }
-            if characters[index] == "*" || characters[index] == "\\" { markdown += "\\" }
+            if escaped, characters[index] == "*" || characters[index] == "\\" { markdown += "\\" }
             markdown.append(characters[index])
         }
         return markdown

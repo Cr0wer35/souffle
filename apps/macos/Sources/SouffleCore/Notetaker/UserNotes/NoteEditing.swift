@@ -42,21 +42,23 @@ public struct NoteEditing {
     private struct Placed {
         let line: NoteLine
         let range: NSRange
+        /// Là où commence la ligne suivante.
+        let next: Int
         var contentStart: Int { range.location + line.prefixLength }
         var isEmpty: Bool { contentStart >= range.upperBound }
         var prefixRange: NSRange { NSRange(location: range.location, length: line.prefixLength) }
     }
 
     private func placed(at location: Int) -> Placed {
-        var (start, contentsEnd) = (0, 0)
-        text.getLineStart(&start, end: nil, contentsEnd: &contentsEnd, for: NSRange(location: min(location, text.length), length: 0))
+        var (start, end, contentsEnd) = (0, 0, 0)
+        text.getLineStart(&start, end: &end, contentsEnd: &contentsEnd, for: NSRange(location: min(location, text.length), length: 0))
         let range = NSRange(location: start, length: contentsEnd - start)
-        return Placed(line: NoteLine(reading: text.substring(with: range)), range: range)
+        return Placed(line: NoteLine(reading: text.substring(with: range)), range: range, next: end)
     }
 
     private func lines(in selection: NSRange) -> [Placed] {
         var found = [placed(at: selection.location)]
-        while let last = found.last, last.range.upperBound < selection.upperBound { found.append(placed(at: last.range.upperBound + 1)) }
+        while let last = found.last, last.range.upperBound < selection.upperBound, last.next > last.range.upperBound { found.append(placed(at: last.next)) }
         return found
     }
 
@@ -85,7 +87,7 @@ public struct NoteEditing {
     public func deleteForward(_ selection: NSRange) -> NoteChange? {
         let here = placed(at: selection.location)
         guard selection.length == 0, selection.location == here.range.upperBound, here.range.upperBound < text.length else { return nil }
-        let next = placed(at: here.range.upperBound + 1)
+        let next = placed(at: here.next)
         guard next.line.kind != .plain else { return nil }
         return NoteChange([.init(range: NSRange(location: selection.location, length: next.contentStart - selection.location), replacement: "")],
                           selection: selection)
@@ -132,6 +134,11 @@ public struct NoteEditing {
         let chosen = all.count == 1 ? all : all.filter { !$0.isEmpty }
         let isOn = chosen.allSatisfy { $0.line.kind == kind || ($0.line.kind.isTask && kind.isTask) }
         return NoteChange(chosen.compactMap { replacing($0, with: NoteLine(kind: isOn ? .plain : kind, level: $0.line.level)) }, keeping: selection)
+    }
+
+    /// ⌘↩ : coche la case de la ligne où est le curseur.
+    public func tickLine(at selection: NSRange) -> NoteChange? {
+        tick(at: placed(at: selection.location).range.location, keeping: selection)
     }
 
     /// Coche ou décoche la case de la ligne.

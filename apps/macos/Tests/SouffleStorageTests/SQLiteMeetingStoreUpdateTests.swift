@@ -26,6 +26,27 @@ struct SQLiteMeetingStoreUpdateTests {
         #expect(try await store.search("reunion").isEmpty)
     }
 
+    /// Deux cases cochées coup sur coup : la seconde ne défait pas la première, et l'échec d'une réécriture reste dit.
+    @Test func tickingAnActionChangesThatActionOnly() async throws {
+        let notes = MeetingNotes(title: "N", summary: "S", actions: ["a", "b", "a"].map { ActionItem(text: $0) })
+        let record = Meetings.record("Point", text: "bonjour", notes: notes)
+        let database = try TemporaryDatabase()
+        let memory = InMemoryMeetingStore([record])
+        for store in [try await stored(record, in: database), memory] as [any MeetingStore] {
+            try await store.saveNotesFailure("Hors ligne", status: .notesReady, for: record.id)
+            try await store.setDone(true, action: "a", at: 2, of: record.id)
+            try await store.setDone(true, action: "b", at: 1, of: record.id)
+            let loaded = try #require(try await store.load(record.id))
+            #expect(loaded.notes?.actions.map(\.done) == [false, true, true])
+            #expect(loaded.notesFailure == "Hors ligne")
+            #expect(try await store.reports(of: record.id).map(\.actions) == [loaded.notes?.actions])
+            // Le compte rendu a changé entre-temps : l'action se retrouve par son texte, ou rien ne change.
+            try await store.setDone(false, action: "b", at: 0, of: record.id)
+            try await store.setDone(true, action: "partie", at: 0, of: record.id)
+            #expect(try await store.load(record.id)?.notes?.actions.map(\.done) == [false, false, true])
+        }
+    }
+
     @Test func aNamedVoiceIsKeptAcrossSavesSearchedAndUnnamedByAnEmptyName() async throws {
         let record = Meetings.record("Point", text: "bonjour")
         let database = try TemporaryDatabase()

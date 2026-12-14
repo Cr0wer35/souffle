@@ -73,22 +73,28 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     /// Ce qu'il y a à lire, dans l'ordre demandé. Une partie écrite que `order` a oubliée vient à la fin : rien ne se perd.
     /// Sans rien de décidé ni à faire (un podcast, un cours), les questions ouvertes passent après les sujets.
     public var parts: [Part] {
-        let subjects = sections.map(\.title)
-        let known: [String] = decisions.isEmpty && actions.isEmpty
-            ? [PartKey.summary.rawValue] + subjects + [PartKey.openQuestions.rawValue]
-            : PartKey.allCases.map(\.rawValue) + subjects
-        var keys: [String] = []
-        for key in order.filter(known.contains) + known where !keys.contains(key) { keys.append(key) }
-        return keys.compactMap(part)
+        let subjects = sections.filter { !$0.points.isEmpty }.map { (key: $0.title, part: Part.section($0)) }
+        // Deux parties peuvent porter le même nom : chaque nom de `order` en prend une, la première qui reste.
+        var left = decisions.isEmpty && actions.isEmpty
+            ? usual([.summary]) + subjects + usual([.openQuestions])
+            : usual(PartKey.allCases) + subjects
+        var ordered: [Part] = []
+        for key in order {
+            if let index = left.firstIndex(where: { $0.key == key }) { ordered.append(left.remove(at: index).part) }
+        }
+        return ordered + left.map(\.part)
     }
 
-    private func part(_ key: String) -> Part? {
-        switch PartKey(rawValue: key) {
+    private func usual(_ keys: [PartKey]) -> [(key: String, part: Part)] {
+        keys.compactMap { key in part(key).map { (key.rawValue, $0) } }
+    }
+
+    private func part(_ key: PartKey) -> Part? {
+        switch key {
         case .summary: summary.isEmpty ? nil : .summary(summary)
         case .decisions: decisions.isEmpty ? nil : .decisions(decisions)
         case .actions: actions.isEmpty ? nil : .actions(actions)
         case .openQuestions: openQuestions.isEmpty ? nil : .openQuestions(openQuestions)
-        case nil: sections.first { $0.title == key && !$0.points.isEmpty }.map(Part.section)
         }
     }
 
@@ -96,6 +102,14 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     public var isBlank: Bool {
         let lines = [summary] + (decisions + openQuestions + sections.flatMap(\.points)).map(\.text) + actions.map(\.text)
         return !lines.contains { $0.split(whereSeparator: \.isWhitespace).count > 1 }
+    }
+
+    /// Coche ou décoche une action, à sa place ou retrouvée par son texte si le compte rendu a changé. Faux : elle n'y est plus.
+    public mutating func setDone(_ done: Bool, action text: String, at index: Int) -> Bool {
+        let isInPlace = actions.indices.contains(index) && actions[index].text == text
+        guard let found = isInPlace ? index : actions.firstIndex(where: { $0.text == text }) else { return false }
+        actions[found].done = done
+        return true
     }
 
     /// Les mêmes notes, avec les cases de `previous` pour les actions dont le texte n'a pas changé : réécrire le compte

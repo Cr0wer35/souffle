@@ -19,7 +19,7 @@ struct RichNotesEditor: View {
         VStack(alignment: .leading, spacing: 10) {
             NotesToolbar(formatting: formatting)
             ZStack(alignment: .topLeading) {
-                if text.isEmpty {
+                if text.isEmpty, !formatting.isComposing {
                     Text(placeholder).font(AppFont.font(Self.size)).lineSpacing(5).foregroundStyle(Theme.secondaryText)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
@@ -80,6 +80,9 @@ struct RichNotesEditor: View {
 
             func textDidChange(_ notification: Notification) {
                 guard let view = notification.object as? RichNotesTextView else { return }
+                // « ^ » attend sa lettre : il n'est pas encore écrit, et ne se garde pas.
+                field.formatting.isComposing = view.hasMarkedText()
+                guard !view.hasMarkedText() else { return }
                 shown = view.notes.markdown
                 field.text = shown
             }
@@ -116,7 +119,7 @@ private struct NotesToolbar: View {
             Capsule().fill(Theme.border).frame(width: 1, height: 16).padding(.horizontal, 5)
             button("Puces", .bullets, isOn: formatting.kind == .bullet) { formatting.toggle(.bullet) }
             button("Numéros", .numbers, isOn: formatting.kind == .number) { formatting.toggle(.number) }
-            button("Cases à cocher", .checklist, isOn: formatting.kind.isTask) { formatting.toggle(.task(done: false)) }
+            button("Cases à cocher (⌘↩ coche)", .checklist, isOn: formatting.kind.isTask) { formatting.toggle(.task(done: false)) }
         }
         .padding(.leading, -6)
     }

@@ -59,6 +59,30 @@ public struct NoteLine: Equatable, Sendable {
         NoteLine(kind: kind.isTask ? .task(done: false) : kind, level: level)
     }
 
+    /// Le texte de l'éditeur tel que VoiceOver le lit : « № » y devient son nombre, en un seul caractère pour que les
+    /// positions restent justes (« 7 », « ⑫ »), ou une puce après cinquante.
+    public static func spoken(_ text: String) -> String {
+        let source = text.components(separatedBy: "\n")
+        let lines = source.map { NoteLine(reading: $0) }
+        return source.indices.map { index in
+            guard lines[index].kind == .number else { return source[index] }
+            let sign = sign(of: number(ofLine: index, in: lines))
+            return source[index].replacingOccurrences(of: "№\t", with: sign + "\t", options: .anchored,
+                                                      range: source[index].range(of: "№\t"))
+        }.joined(separator: "\n")
+    }
+
+    private static func sign(of number: Int) -> String {
+        let code: UInt32 = switch number {
+        case 0...9: 0x30 + UInt32(number)
+        case 10...20: 0x2460 + UInt32(number - 1)
+        case 21...35: 0x3251 + UInt32(number - 21)
+        case 36...50: 0x32B1 + UInt32(number - 36)
+        default: 0x2022
+        }
+        return Unicode.Scalar(code).map(String.init) ?? "•"
+    }
+
     /// Le nombre d'une ligne numérotée : la suite des lignes numérotées du même niveau, les niveaux plus profonds à part.
     public static func number(ofLine index: Int, in lines: [NoteLine]) -> Int {
         var number = 1

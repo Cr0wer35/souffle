@@ -24,6 +24,11 @@ public struct KeyCombination: Codable, Hashable, Sendable {
             (.shift, "⇧", 0x0002_0000, 0x0200), (.command, "⌘", 0x0010_0000, 0x0100),
         ]
 
+        /// Les bits de `RegisterEventHotKey` ; ceux qui disent « touche de fonction » ou « pavé » ne comptent pas.
+        public init(carbon: UInt32) {
+            self = Self.all.reduce(into: []) { if carbon & $1.carbon != 0 { $0.insert($1.modifier) } }
+        }
+
         /// Les drapeaux d'un événement ; côté, fn et Verr. Maj ne comptent pas.
         init(flags: UInt) {
             self = Self.all.reduce(into: []) { if flags & $1.flag != 0 { $0.insert($1.modifier) } }
@@ -43,7 +48,7 @@ public struct KeyCombination: Codable, Hashable, Sendable {
     }
 
     /// Ce que la personne vient de taper, si Souffle peut le prendre. `character` : celui de la touche seule, sans
-    /// modificateur. `taken` : les autres raccourcis de Souffle.
+    /// modificateur. `taken` : les autres raccourcis de Souffle, et ceux de macOS.
     public static func typed(keyCode: UInt16, character: String?, flags: UInt,
                              taken: [KeyCombination] = []) -> Result<KeyCombination, Refusal> {
         guard let key = name(of: character) else { return .failure(.unusableKey) }

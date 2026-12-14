@@ -94,6 +94,16 @@ final class MenuPanelController: NSObject, NSWindowDelegate {
         case 53, 48: close()
         default: return false
         }
+        sayPointed(after: event)
         return true
+    }
+
+    /// Les flèches déplacent un choix dessiné, pas le curseur de VoiceOver : il faut le lui dire.
+    private func sayPointed(after event: NSEvent) {
+        guard (123...126).contains(event.keyCode), let panel, let choice = model?.pointedChoice else { return }
+        NSAccessibility.post(element: panel, notification: .announcementRequested, userInfo: [
+            .announcement: choice.isSelected ? "\(choice.title), choisi" : choice.title,
+            .priority: NSAccessibilityPriorityLevel.high.rawValue,
+        ])
     }
 }

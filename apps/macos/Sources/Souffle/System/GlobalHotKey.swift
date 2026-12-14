@@ -41,6 +41,17 @@ final class GlobalHotKey {
         return true
     }
 
+    /// Les raccourcis de macOS allumés sur ce Mac (captures d'écran, Spotlight, bureaux…) : macOS les laisserait prendre.
+    static var usedByMacOS: [KeyCombination] {
+        var list: Unmanaged<CFArray>?
+        guard CopySymbolicHotKeys(&list) == noErr, let entries = list?.takeRetainedValue() as? [[String: Any]] else { return [] }
+        return entries.compactMap { entry in
+            guard entry[kHISymbolicHotKeyEnabled] as? Bool == true, let code = entry[kHISymbolicHotKeyCode] as? Int,
+                  let modifiers = entry[kHISymbolicHotKeyModifiers] as? Int, let keyCode = UInt16(exactly: code) else { return nil }
+            return KeyCombination(keyCode: keyCode, modifiers: .init(carbon: UInt32(truncatingIfNeeded: modifiers)), key: "")
+        }
+    }
+
     func unregister() {
         if let hotKey { UnregisterEventHotKey(hotKey) }
         hotKey = nil

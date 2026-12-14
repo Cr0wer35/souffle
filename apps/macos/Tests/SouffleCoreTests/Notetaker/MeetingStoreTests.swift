@@ -17,7 +17,6 @@ struct MeetingStoreTests {
         let store = InMemoryMeetingStore([old, recent])
         let list = try await store.list()
         #expect(list.map(\.title) == ["Récente", "Ancienne"])
-        #expect(list.last?.wordCount == 3)
         #expect(list.last?.hasNotes == false)
     }
 

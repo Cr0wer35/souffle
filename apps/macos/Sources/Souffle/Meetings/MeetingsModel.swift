@@ -4,8 +4,8 @@ import Observation
 import SouffleCore
 import os
 
-/// État de l'onglet Réunions : les réunions lues dans le stockage, la recherche, le filtre, et le compte rendu
-/// ouvert (pas de @State sans Xcode : l'état vit ici).
+/// État de l'onglet Réunions : les réunions lues dans le stockage et le compte rendu ouvert ; la recherche et les filtres
+/// sont dans `MeetingsList` (pas de @State sans Xcode : l'état vit ici).
 @MainActor
 @Observable
 final class MeetingsModel {
@@ -15,12 +15,6 @@ final class MeetingsModel {
         case failed
         /// Les plus récentes d'abord.
         case loaded([MeetingRecord])
-    }
-
-    enum Filter: Hashable {
-        case all
-        case withActions
-        case platform(CallPlatform)
     }
 
     /// Ce que la page d'une réunion montre. Assez large, les questions et la transcription se partagent le côté droit.
@@ -33,17 +27,8 @@ final class MeetingsModel {
         var isBeside: Bool { self == .questions || self == .transcript }
     }
 
-    /// Les réunions d'un jour, la plus récente d'abord.
-    struct Day: Identifiable {
-        let day: DayKey
-        let meetings: [MeetingRecord]
-        var id: DayKey { day }
-    }
-
     private(set) var content: Content = .loading
-    var query = ""
-    var filter: Filter = .all
-    var hovered: UUID?
+    let list: MeetingsList
     /// Compte rendu ouvert ; nil : la liste.
     var openedID: UUID?
     /// Ce que montre une page étroite ; large, les deux derniers choix sont côte à côte.
@@ -80,6 +65,7 @@ final class MeetingsModel {
     @ObservationIgnored private var reloadsStarted = 0
     @ObservationIgnored private var reloadsEnded = 0
     @ObservationIgnored private var shownReload = 0
+    @ObservationIgnored private var singleReloads = 0
     /// Les gestes du Notetaker, posés par lui.
     @ObservationIgnored var startRecording: () -> Void = {}
     @ObservationIgnored var stopRecording: () -> Void = {}
@@ -112,6 +98,11 @@ final class MeetingsModel {
         self.openStore = openStore
         conversations = MeetingConversations(openStore: openStore, answer: answer)
         notesWriter = writeNotes
+        // Les notes tapées à l'instant se cherchent aussi.
+        list = MeetingsList { query in
+            await userNotes.flush()
+            return Set(try await openStore().search(query).map(\.id))
+        }
         self.userNotes = userNotes
     }
 
@@ -140,6 +131,7 @@ final class MeetingsModel {
         shownReload = reload
         content = read
         if case .loaded(let records) = read {
+            list.recordsChanged()
             conversations.keep(only: Set(records.map(\.id)).union(recordingIDs).union(inProgress))
         }
     }
@@ -181,50 +173,28 @@ final class MeetingsModel {
 
     /// La transcription de la réunion ouverte, pendant qu'elle s'écrit.
     func refreshOpened() async {
-        guard let openedID, let record = try? await openStore().load(openedID),
-              let index = records.firstIndex(where: { $0.id == openedID }) else { return }
+        if let openedID { await reload(only: openedID) }
+    }
+
+    /// Relit une seule réunion. Si la liste se relit en même temps, elle a pu lire avant ce changement : tout est relu.
+    private func reload(only id: UUID) async {
+        guard reloadsStarted == reloadsEnded else { return await reload() }
+        let before = reloadsStarted
+        singleReloads += 1
+        let mine = singleReloads
+        guard let record = try? await openStore().load(id), let index = records.firstIndex(where: { $0.id == id }) else { return await reload() }
+        // Une lecture partie après celle-ci en sait plus.
+        guard before == reloadsStarted, mine == singleReloads else { return }
         var updated = records
         updated[index] = record
         content = .loaded(updated)
+        list.recordsChanged()
     }
 
     // MARK: - Liste
 
     var records: [MeetingRecord] {
         if case .loaded(let records) = content { records } else { [] }
-    }
-
-    /// Les services présents, pour les filtres : on ne propose pas un filtre qui ne trouverait rien.
-    var platforms: [CallPlatform] {
-        CallPlatform.allCases.filter { platform in records.contains { $0.platform == platform } }
-    }
-
-    /// Réunions retenues par la recherche (titre, transcription, notes ; sans casse ni accents) et le filtre.
-    var days: [Day] {
-        let needle = MeetingSearch.normalized(query)
-        let kept = records.filter { matches(filter, $0) && (needle.isEmpty || contains(needle, $0)) }
-        let calendar = Calendar.current
-        let byDay = Dictionary(grouping: kept) { DayKey($0.startedAt, calendar: calendar) }
-        return byDay.keys.sorted(by: >).map { Day(day: $0, meetings: byDay[$0, default: []].sorted { $0.startedAt > $1.startedAt }) }
-    }
-
-    var shownCount: Int {
-        days.reduce(0) { $0 + $1.meetings.count }
-    }
-
-    /// Les notes de l'utilisateur telles qu'il les voit : modifiées sur la page, la liste n'est pas encore relue.
-    private func contains(_ needle: String, _ record: MeetingRecord) -> Bool {
-        var shown = record
-        shown.userNotes = userNotes.text(of: record)
-        return MeetingSearch.texts(of: shown).contains { MeetingSearch.normalized($0).contains(needle) }
-    }
-
-    private func matches(_ filter: Filter, _ record: MeetingRecord) -> Bool {
-        switch filter {
-        case .all: true
-        case .withActions: !(record.notes?.actions.isEmpty ?? true)
-        case .platform(let platform): record.platform == platform
-        }
     }
 
     // MARK: - Compte rendu
@@ -316,7 +286,7 @@ final class MeetingsModel {
         guard let draft = titleDraft?.trimmingCharacters(in: .whitespacesAndNewlines), let record = opened else { return }
         titleDraft = nil
         guard !draft.isEmpty, draft != record.title else { return }
-        await write { try await $0.rename(record.id, to: draft) }
+        await write(to: record.id) { try await $0.rename(record.id, to: draft) }
     }
 
     func startNaming(_ speakerIndex: Int, in record: MeetingRecord) {
@@ -329,13 +299,13 @@ final class MeetingsModel {
         guard let speakerIndex = namingVoice, let record = opened else { return }
         namingVoice = nil
         let name = voiceDraft
-        await write { try await $0.nameSpeaker(speakerIndex, of: record.id, as: name) }
+        await write(to: record.id) { try await $0.nameSpeaker(speakerIndex, of: record.id, as: name) }
     }
 
     func toggleAction(at index: Int, of record: MeetingRecord) async {
-        guard var notes = record.notes, notes.actions.indices.contains(index) else { return }
-        notes.actions[index].done.toggle()
-        await write { try await $0.saveNotes(notes, for: record.id) }
+        guard let actions = record.notes?.actions, actions.indices.contains(index) else { return }
+        let action = actions[index]
+        await write(to: record.id) { try await $0.setDone(!action.done, action: action.text, at: index, of: record.id) }
     }
 
     /// Écrit (ou réécrit) le compte rendu ; une seule demande à la fois par réunion. Le résultat, notes ou raison de
@@ -362,7 +332,7 @@ final class MeetingsModel {
         guard recipe != record.notes?.recipe || record.notes?.isBlank == true else { return }
         let written = (try? await openStore().reports(of: record.id))?.first { $0.recipe == recipe && !$0.isBlank }
         guard let written else { return await writeNotes(for: record.id, recipe: recipe) }
-        await write { try await $0.saveNotes(written.keepingDone(from: record.notes), for: record.id) }
+        await write(to: record.id) { try await $0.saveNotes(written.keepingDone(from: record.notes), for: record.id) }
     }
 
     func confirmDeletion() async {
@@ -375,8 +345,8 @@ final class MeetingsModel {
         }
     }
 
-    /// Écrit, puis relit tout : la liste montre toujours ce que le stockage contient.
-    private func write(_ operation: (any MeetingStore) async throws -> Void) async {
+    /// Écrit, puis relit la réunion changée (nil : toutes) : la page montre toujours ce que le stockage contient.
+    private func write(to id: UUID? = nil, _ operation: (any MeetingStore) async throws -> Void) async {
         do {
             try await operation(try openStore())
             writeError = nil
@@ -384,6 +354,6 @@ final class MeetingsModel {
             Log.meetings.error("Meeting write refused: \(error.localizedDescription, privacy: .public)")
             writeError = "La modification n’a pas pu être enregistrée. Rien n’a été effacé."
         }
-        await reload()
+        if let id { await reload(only: id) } else { await reload() }
     }
 }

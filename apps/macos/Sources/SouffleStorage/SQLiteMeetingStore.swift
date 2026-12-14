@@ -31,14 +31,12 @@ public actor SQLiteMeetingStore: MeetingStore {
     }
 
     public func list() throws -> [MeetingSummary] {
-        let words = try wordCounts()
         // Les notes ne sont pas lues : une seule mal formée ne doit pas rendre toute la liste illisible.
         let sql = "SELECT \(Self.meetingColumns), notes_json IS NOT NULL FROM meetings ORDER BY started_at_ms DESC"
         return try connection.rows(sql) { row in
             let record = try Self.meeting(row)
             return MeetingSummary(id: record.id, startedAt: record.startedAt, endedAt: record.endedAt, platform: record.platform,
-                                  title: record.title, status: record.status, wordCount: words[record.id] ?? 0,
-                                  hasNotes: row.int(6) == 1)
+                                  title: record.title, status: record.status, hasNotes: row.int(6) == 1)
         }
     }
 
@@ -191,6 +189,21 @@ public actor SQLiteMeetingStore: MeetingStore {
         }
     }
 
+    public func setDone(_ done: Bool, action text: String, at index: Int, of id: UUID) throws {
+        let key = StorageFormat.key(id)
+        try connection.transaction {
+            guard let stored = try connection.rows("SELECT notes_json FROM meetings WHERE id = ?", [key], { $0.optionalText(0) }).first
+            else { throw MeetingStoreError.notFound(id) }
+            guard var notes = try stored.map({ try JSONDecoder().decode(MeetingNotes.self, from: Data($0.utf8)) }),
+                  notes.setDone(done, action: text, at: index) else { return }
+            let json = try Self.json(notes)
+            // Les mots ne changent pas : l'index de recherche non plus.
+            try connection.run("UPDATE meetings SET notes_json = ?, notes_version = ?, updated_at_ms = ? WHERE id = ?",
+                               [json, MeetingNotes.formatVersion, StorageFormat.milliseconds(Date()), key])
+            try keep(notes, json: json, of: key)
+        }
+    }
+
     public func reports(of id: UUID) throws -> [MeetingNotes] {
         try connection.rows("SELECT notes_json FROM meeting_reports WHERE meeting_id = ? ORDER BY updated_at_ms, rowid",
                             [StorageFormat.key(id)]) { try JSONDecoder().decode(MeetingNotes.self, from: Data($0.text(0).utf8)) }
@@ -331,17 +344,6 @@ public actor SQLiteMeetingStore: MeetingStore {
 
     private static let meetingColumns = "id, started_at_ms, ended_at_ms, platform, title, status"
     private static let segmentColumns = "source, speaker_index, start_ms, end_ms, text"
-
-    /// Mots par réunion, comptés avec la règle du cœur pour que la liste dise la même chose que la réunion chargée.
-    private func wordCounts() throws -> [UUID: Int] {
-        let counted = try connection.rows("SELECT \(Self.segmentColumns), meeting_id FROM segments") { row in
-            (UUID(uuidString: row.text(5)), try Self.segment(row).wordCount)
-        }
-        return counted.reduce(into: [:]) { counts, entry in
-            guard let id = entry.0 else { return }
-            counts[id, default: 0] += entry.1
-        }
-    }
 
     /// Réunion sans transcription ni notes. Une plateforme inconnue de cette version se lit comme « aucune ».
     private static func meeting(_ row: SQLiteRow) throws -> MeetingRecord {
