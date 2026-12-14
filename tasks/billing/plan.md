@@ -5,82 +5,118 @@ services: server, macos
 track: full
 ---
 
-# billing: after the trial, one click and Souffle keeps working
+# billing: free to keep, paid to use without counting
 
 ## Context
-The `server` chantier ends on « Essai terminé » with two exits: being told when the subscription exists, or using one's own
-keys. This one sells the subscription. Draft prepared while Mathis was away (2026-12-13); prices and fees read that day.
+After the trial, `server` offers two exits: waiting, or one's own keys. This chantier adds the two that make Souffle live:
+a free part that stays useful, and a subscription. Prices of others read 2026-12-14.
 
-What it costs us, per person and month: about 1 $ in normal use, 3 $ in heavy use, 5 $ more with 10 h of meetings
-(`tasks/server/plan.md`). What others charge:
+| | Monthly | Yearly | Once | Free part |
+|---|---|---|---|---|
+| **Souffle** | **8.99 €** | **84.99 €** | **199 €, 100 places** | 1,000 words and 30 min of meetings a week |
+| Wispr Flow Pro | 15 $ | 144 $ | no | limited words a week |
+| Superwhisper | 8.49 $ | 84.99 $ | 249.99 $ | limited |
+| Aqua Voice Pro | 12 $ | 120 $ | no | 2,000 words |
+| VoiceInk (open source) | no | no | 25 to 49 $ | build it yourself |
 
-| Product | Billed monthly | Billed yearly | Free part |
+What people pay for, the code being open: no key to open and no bill to watch, the same account on every device, updates
+signed and installed, support. Whoever wants the code and their own keys has everything, free.
+
+### What one person costs us, per month (estimates from list prices, to replace by `usage_events`)
+
+| | Voice | Text | Total |
 |---|---|---|---|
-| [Wispr Flow Pro](https://wisprflow.ai/pricing) | 15 $ | 12 $ | Limited words per week |
-| [Aqua Voice Pro](https://aquavoice.com/pricing) | 12 $ | 10 $ | 2,000 words |
-| [Granola Business](https://www.granola.ai/pricing) (meetings) | 14 $ | not stated | 30 days of history |
+| Free, dictation only (1,000 words a week) | 0.11 $ | under 0.20 $ | **about 0.30 $** |
+| Free, the 30 min of meetings used every week | 0.95 $ | 0.25 $ | **1.20 $ more**, 2.10 $ with the second reading |
+| Subscriber, normal / heavy | | | 1 $ / 3 $ |
+| Subscriber, 10 h of meetings | | | about 8 $ |
 
-## Two ways to be paid
-
-| | Stripe as the seller ([Managed Payments](https://docs.stripe.com/payments/managed-payments)) | Us as the seller (Checkout + [Stripe Tax](https://stripe.com/en-fr/tax/pricing)) |
-|---|---|---|
-| VAT in each country, returns, invoices | Stripe, in 80+ countries | Us: rates computed by Stripe, returns are ours |
-| Fee on a 9.90 € month, EEA card | 1.5 % + 0.25 € + 3.5 % + 0.7 % ≈ **0.81 €** | 1.5 % + 0.25 € + 0.5 % + 0.7 % ≈ **0.52 €** |
-| What the customer sees | « Sold through Link », `LINK.COM*` on the statement | Souffle |
-| Open to us | France and desktop software listed, after Stripe's review | Yes |
-
-Recommended: **Managed Payments**. 0.30 € per customer and month buys every VAT return, invoice and dispute, for a
-product run by one person. Moving to the other way later changes the Checkout call, not the app.
+Free meetings cost four times free dictation. At a 3 % conversion, 100 free people using all of them cost about 120 $ and
+bring three subscribers, about 25 €. Hence the two safeguards below: no second reading on the free part, and a daily budget
+for everyone who does not pay.
 
 ## Decisions
-- Trial of 15 days without a card, then subscription or own keys (Mathis, 2026-12-12).
+- 15 days with everything, no card, then the free part: 1,000 words and 30 min of meetings **a week** (Mathis, 2026-12-14).
+- 8.99 € a month, 84.99 € a year (Mathis, 2026-12-14).
+- Launch offer: 199 € once, 100 places, the same limits of use as the subscription (Mathis, 2026-12-14).
+- The seller is Mathis's own business, under the French VAT exemption (Mathis, 2026-12-14).
+- The server counts; the app only shows (AGENTS of `server`, 2026-12-12).
+
+Accepted, to confirm:
+- **Sold directly with Stripe Checkout**, not through Managed Payments: under the exemption there is no VAT to declare, so its
+  3.5 % buys little today. Reconsidered before either threshold (VAT exemption; 10,000 € a year of sales to consumers in other
+  EU countries). An accountant confirms both, and the wording of the invoices.
+- **Words are counted as seconds of speech**: the server never sees the dictated text. 1,000 words = 8 min. The app says
+  « environ 1 000 mots ».
+- **The week is the seven days that follow the first use**, so nobody waits for a Monday.
+- Free meetings have no second reading.
+- A lifetime place is taken when the payment succeeds, not when the page opens; the 101st payment is refunded at once.
 
 ## Phases
 
-### Phase 1: at the end of the trial, « S’abonner » opens a payment page and the app works again by itself
+### Phase 1: after the trial, Souffle keeps working, a little
 Services: server, macos
 Sensitive: yes
-Structure: `server/src/billing/` (`stripe.rs` calls and signature check, `events.rs` what each event changes, `routes.rs`);
-migration `subscriptions` (account, Stripe customer and subscription ids, status, period end) and `stripe_events` (id, unique)
-Interfaces: `POST /v1/billing/checkout {period}` → `{url}`; `POST /v1/billing/portal` → `{url}`; `POST /stripe/webhook`;
-`GET /v1/me` gains `subscription: {status, renews_at, cancels_at}`
-- [ ] Signature checked on the raw body before anything is read; each event applied once, in any order (tests first)
-- [ ] Access is decided from our table, never from what the app or the return page says
-- [ ] The app asks for the account again when it comes back to the front, and shows « Merci » once the server says so
-Verification: in Stripe's test mode, a test card → the next dictation works; the same event sent twice, a late one and a
-forged one change nothing.
+Structure: `server/src/access/` (one pure function: account, subscription and use → what is allowed now, and why), used by every
+route that costs money; nothing else decides
+Interfaces: `GET /v1/me` gains `access: {kind: trial|free|subscriber|lifetime|friend, resets_at, words_left, meeting_seconds_left}`
+- [ ] The access function and its table of cases, before any route uses it
+- [ ] Weekly window for dictation and for meetings; a dictation started under the limit ends normally
+- [ ] Daily budget for everyone who does not pay; reached: « Revenez demain », never for subscribers
+- [ ] The app: what is left this week in Réglages › Compte, one quiet line at 80 %, the end-of-trial screen rewritten
+Verification: `cargo test` covers the table; an account whose trial ended yesterday dictates 8 min, is refused with the day it
+comes back, then dictates again the day after `resets_at`.
 
-### Phase 2: cancelling, a refused card and the yearly price work without writing to us
+### Phase 2: « S’abonner » opens a payment page and the limit disappears by itself
 Services: server, macos
 Sensitive: yes
-Interfaces: none beyond phase 1
-- [ ] Réglages › Compte: « Gérer mon abonnement » (Stripe's portal), next payment date, yearly offer
-- [ ] Refused card: 7 days of grace, one quiet line in the window, then « Essai terminé »'s screen with its own words
-- [ ] Cancelled: access until the end of the paid period; deleting the account cancels the subscription first
-Verification: Stripe test clocks play one year: renewal, refused card, recovery, cancellation, account deletion.
+Structure: `server/src/billing/` (`stripe.rs`: calls and signature; `sync.rs`: reads the subscription at Stripe and writes
+ours; `routes.rs`); migration `subscriptions` (account nullable and `ON DELETE SET NULL`, customer and subscription ids, kind,
+status, period end)
+Interfaces: `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`; `POST /v1/billing/portal` → `{url}`;
+`POST /stripe/webhook`, outside `/v1`
+- [ ] Signature checked on the raw body before anything is read
+- [ ] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
+      same, and no table of events is needed
+- [ ] Access never comes from the app nor from the return page
+- [ ] Back in the app, the account is read again; « Merci » once the server says so
+Verification: Stripe test mode, a test card → the next dictation has no limit; the same event twice, a late one and a forged one
+change nothing.
 
-### Phase 3: subscribers and income show in the numbers for us
+### Phase 3: cancelling, a refused card, the launch offer and leaving work without writing to us
+Services: server, macos
+Sensitive: yes
+Interfaces: none beyond phase 2; `GET /v1/offers` → `{lifetime_left}`
+- [ ] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
+- [ ] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
+- [ ] Lifetime: places left shown as they are; a subscriber who takes it has the subscription cancelled
+- [ ] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
+Verification: Stripe test clocks play a year: renewal, refused card, recovery, cancellation, deletion; two people paying the
+100th place at the same time → one place, one refund.
+
+### Phase 4: we see what comes in and what it costs
 Services: server
 Sensitive: yes
-Interfaces: `GET /v1/admin/stats` gains subscribers, income and margin per day
-- [ ] Counts only, next to the costs already there
-Verification: figures equal to Stripe's dashboard on the test data.
+Interfaces: `GET /v1/admin/stats` gains subscribers, income and cost per kind of access
+- [ ] Counts only, no name, no address
+Verification: equal to Stripe's dashboard on the test data.
+
+## Before the first real payment (not code)
+- The server is live, its review says `ship: yes`, and providers have their own hard caps.
+- Terms of sale, privacy notice and legal notice written, then read by a professional. Consumers have 14 days to withdraw.
+- Stripe account opened by Mathis, the only one to see its live keys.
 
 ## Hypotheses
-- Managed Payments accepts Souffle (Stripe reviews each account) — to validate (apply, it is free)
-- A trial without a card stays ours: Stripe is called only to subscribe, so its own trial feature is not needed — to validate
-- Stripe's 0.7 % for subscriptions comes on top of Managed Payments (the page says Billing is « separate ») — to validate
+- 140 words a minute is a fair rate for dictated French — to validate (Mathis's own history, counts only)
+- The exemption thresholds and the rule on sales to other EU countries are as described — to validate (accountant)
+- Stripe Checkout, portal and test clocks cover phases 2 and 3 without a page of ours — to validate (phase 2)
 
 ## Out of scope
-- Teams, promo codes, App Store.
+- Teams, promo codes, App Store, back office screen (support goes through `server/deploy/support.sh`).
 
 ## Rollback
-Switch the configuration off: « Essai terminé » shows its two current exits again; subscriptions are kept and refunded by hand.
+Configuration off: everyone falls back on the free part; subscriptions are kept, then refunded by hand.
 
 ## Open questions
-1. Who sells: which company or status signs with Stripe? Nothing can be opened without it.
-2. Price? Recommended: **9.90 € a month or 89 € a year, VAT included**: under Wispr Flow and Aqua, about 4.50 to 6.50 €
-   left per month without meetings, close to zero for someone who records 10 h of meetings a month.
-3. Meetings in the same price? Recommended: yes, with the limit of 3 h a day already in place, measured for two months.
-4. A free part after the trial? Recommended: no, own keys already play that role.
-5. Refund: 14 days, no question asked? Recommended: yes. Terms of sale and privacy notice have to be read by a lawyer.
+1. Money back within 14 days, no question asked? Recommended: yes, lifetime included.
+2. When the 100 places are gone: closed for good? Recommended: yes, otherwise the promise was false.
