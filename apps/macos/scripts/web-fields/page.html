@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>essai</title>
+<style>body{font:16px sans-serif}#e,#t{width:460px;outline:1px solid #ccc;white-space:pre-wrap}#t{height:90px}</style>
+<div id="e" contenteditable></div><textarea id="t"></textarea>
+<script>
+// Each case holds « renvoi », and the caret goes right after « ici ».
+const cases = {
+  'one line': '<div>je te renvoi sa ici</div>',
+  'mail': '<div>Bonjour Claire,</div><div><br></div><div>je te renvoi sa ici</div><div><br></div><div>Cordialement</div>',
+  'paragraphs': '<p>Bonjour Claire,</p><p>oui</p><p>je te renvoi sa ici</p><p>merci</p>',
+  'line breaks': 'Bonjour<br><br>je te renvoi sa ici<br>merci',
+  'bold and link': '<p>Bonjour,</p><p>je te renvoi <b>le devis</b> de <a href="#">Claire</a> ici</p>',
+  'bullets': '<p>Liste</p><ul><li>un</li><li>je te renvoi sa ici</li></ul>',
+  'numbers': '<p>Liste</p><ol><li>un</li><li>je te renvoi sa ici</li></ol>',
+  'mention and emoji': '<p>Salut 👍🏽</p><p><span contenteditable="false">@Claire</span> je te renvoi sa ici 👍🏽</p>',
+  'image': '<p>voila</p><p><img alt="" width="16" height="16" src="data:image/gif;base64,R0lGODlhAQABAAAAACw="> je te renvoi sa ici</p>',
+  'one piece with line breaks': 'Bonjour\n\nje te renvoi sa ici\nmerci',
+  'same word twice': '<p>je te renvoi ça</p><p>je te renvoi sa ici</p>',
+  'form field': null,
+};
+let names = Object.keys(cases), index = -1;
+function put(node, offset) { getSelection().collapse(node, offset); }
+function next() {
+  const name = names[++index];
+  if (name === undefined) { document.title = 'end'; return; }
+  if (cases[name] === null) {
+    e.innerHTML = ''; t.value = 'Bonjour\n\nje te renvoi sa ici\nmerci'; t.focus();
+    const end = t.value.indexOf('ici') + 3; t.setSelectionRange(end, end);
+  } else {
+    t.value = ''; e.innerHTML = cases[name]; e.focus();
+    const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walk.nextNode());) { const at = node.data.indexOf('ici'); if (at >= 0) put(node, at + 3); }
+  }
+  document.title = 'case ' + name;
+}
+// What ⌘V would do, as soon as the word is selected.
+document.addEventListener('selectionchange', () => setTimeout(() => {
+  const field = document.activeElement;
+  const chosen = field === t ? t.value.slice(t.selectionStart, t.selectionEnd) : getSelection().toString();
+  if (chosen === 'renvoi') document.execCommand('insertText', false, 'renvoie');
+}, 120));
+setTimeout(next, 1500); setInterval(next, 2500);
+</script>

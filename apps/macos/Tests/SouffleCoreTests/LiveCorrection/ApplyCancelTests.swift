@@ -117,22 +117,19 @@ struct ApplyCancelTests {
     }
 
     /// Sélectionner pour voir n'est pas possible : la touche suivante effacerait les mauvais mots (relecture du 2026-12-13).
-    @Test("In a web page, only the first line is aimed at; no answer is never taken for a native field")
+    @Test("Without proof, a web page is aimed at on its first line only; no answer is never taken for a native field")
     func canAim() {
-        func canAim(after before: String, line: String = "je pense que les envoi sont parti", isWeb: Bool?) -> Bool {
-            let value = before + line
+        func canAim(after before: String, line: String = "je pense que les envoi sont parti", _ positions: ApplyCancelRule.Positions) -> Bool {
             let start = before.utf16.count
-            let field = FieldSnapshot(bundleID: nil, fieldID: 1, value: value, cursorUTF16: value.utf16.count, window: 2_000)
-            return ApplyCancelRule.canAim(in: TextBlock(text: line, utf16Range: start..<value.utf16.count), of: field, isWeb: isWeb)
+            return ApplyCancelRule.canAim(in: TextBlock(text: line, utf16Range: start..<(start + line.utf16.count)), positions: positions)
         }
-        #expect(canAim(after: "", isWeb: true))
-        #expect(!canAim(after: "Bonjour,\n", isWeb: true))
-        #expect(!canAim(after: "Bonjour,\r\n", isWeb: true))
-        #expect(!canAim(after: String(repeating: "b", count: 3_000) + "\n", isWeb: true))
-        #expect(canAim(after: "Bonjour,\n", isWeb: false))
-        #expect(!canAim(after: "", isWeb: nil))
+        #expect(canAim(after: "", .firstLineOnly))
+        #expect(!canAim(after: "Bonjour,\n", .firstLineOnly))
+        #expect(!canAim(after: String(repeating: "b", count: 3_000) + "\n", .firstLineOnly))
+        #expect(canAim(after: "Bonjour,\n", .exact))
+        #expect(!canAim(after: "", .unknown))
         // Une image dans la ligne décale elle aussi les positions.
-        #expect(!canAim(after: "", line: "voici \u{FFFC} les envoi", isWeb: true))
+        #expect(!canAim(after: "", line: "voici \u{FFFC} les envoi", .firstLineOnly))
     }
 
     @Test("One timestamp for the last key: typing waits on it, and the pause is measured from it")

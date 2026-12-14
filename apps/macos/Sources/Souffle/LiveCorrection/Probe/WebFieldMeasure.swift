@@ -58,9 +58,8 @@ enum WebFieldMeasure {
         let took = start.duration(to: .now).milliseconds
         let length = value.utf16.count
         let caret = field.selectedRange.map { $0.lowerBound } ?? 0
-        let names = field.attributeNames
         log("""
-        field role=\(field.role ?? "none") subrole=\(field.subrole ?? "none") web=\(names.contains("AXDOMClassList")) \
+        field role=\(field.role ?? "none") subrole=\(field.subrole ?? "none") web=\(field.isInWebPage == true) \
         length=\(length) lines=\(value.split(separator: "\n", omittingEmptySubsequences: false).count) caret=\(caret) readMs=\(took) \
         caretRect=\(field.bounds(max(caret - 1, 0)..<max(caret, 1)) != nil) setText=\(field.canSet(kAXSelectedTextAttribute)) \
         setRange=\(field.canSet(kAXSelectedTextRangeAttribute)) setMarker=\(field.canSet(AXNode.selectedMarkers))
@@ -124,13 +123,14 @@ enum WebFieldMeasure {
     /// Pour chaque morceau : a-t-il une place, son dernier mot aussi, et une sélection posée dessus est-elle la bonne ?
     private static func measurePieces(_ field: AXNode) -> [CGRect] {
         let start = ContinuousClock.now
-        let pieces = field.texts(maxVisited: maxVisited)
+        let pieces = field.pieces(maxVisited: maxVisited) ?? []
         let took = start.duration(to: .now).milliseconds
-        let joined = pieces.compactMap(\.value).joined().filter { !$0.isWhitespace }
+        let joined = pieces.map(\.text).joined().filter { !$0.isWhitespace }
         let whole = (field.value ?? "").filter { !$0.isWhitespace }
         log("pieces count=\(pieces.count) walkMs=\(took) sameText=\(joined == whole) pieceLetters=\(joined.count) fieldLetters=\(whole.count)")
-        return pieces.prefix(maxPieces).enumerated().compactMap { index, piece in
-            guard !IsSecureEventInputEnabled(), let value = piece.value, let word = lastWord(of: value) else { return nil }
+        return pieces.prefix(maxPieces).enumerated().compactMap { index, read in
+            let (piece, value) = (read.node, read.text)
+            guard !IsSecureEventInputEnabled(), let word = lastWord(of: value) else { return nil }
             let rect = piece.bounds(word)
             let wanted = (value as NSString).substring(with: NSRange(word))
             let byRange = reach(wanted, in: field) { piece.select(word) }

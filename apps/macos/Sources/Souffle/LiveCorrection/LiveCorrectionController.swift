@@ -126,6 +126,7 @@ final class LiveCorrectionController {
     private let habits = CorrectionHabits()
     private let panel = SuggestionPanel()
     private let overlay = UnderlineOverlay()
+    private let electron = ElectronAccessibility()
     private lazy var hover = UnderlineHover(
         onHover: { [weak self] index in self?.hovered(index) },
         onScroll: { [weak self] in self?.focusMoved() },
@@ -171,6 +172,11 @@ final class LiveCorrectionController {
                 MainActor.assumeIsolated { self?.appActivated(app) }
             },
         ]
+        workspaceObservers.append(center.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) {
+            [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            MainActor.assumeIsolated { if let app { self?.electron.forget(app.processIdentifier) } }
+        })
         // Un autre bureau (au trackpad), la veille : sans touche ni clic, les soulignements resteraient par-dessus.
         let departures = [NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.screensDidSleepNotification]
         workspaceObservers += departures.map { name in
@@ -252,6 +258,7 @@ final class LiveCorrectionController {
 
     /// Dans une app « Jamais », le mode importe peu : rien n'y est lu (règles vérifiées avant chaque lecture).
     private func updateMode() {
+        if let app = NSWorkspace.shared.frontmostApplication, rules.isEnabled(bundleID: app.bundleIdentifier) { electron.ask(app) }
         execute(machine.setMode(currentMode ?? rules.defaultMode))
     }
 

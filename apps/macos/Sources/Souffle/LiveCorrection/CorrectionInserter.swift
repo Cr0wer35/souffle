@@ -27,11 +27,11 @@ enum CorrectionInserter {
         // Modificateurs relâchés et presse-papier prêt avant de sélectionner : entre la sélection et Cmd+V, une
         // touche tapée remplacerait la plage, cette fenêtre doit être la plus courte possible.
         await PasteInserter.waitForModifiersReleased()
-        let isWeb = await offMain { field.isWebContent() }
+        let positions = await offMain { field.read.positions(in: expected) }
         if isCancelled() { return .cancelled }
-        guard let isWeb, ApplyCancelRule.canAim(in: expected, of: field.snapshot, isWeb: isWeb) else { return .refused }
+        guard ApplyCancelRule.canAim(in: expected, positions: positions) else { return .refused }
         let paste = PasteInserter.prepare(edit.replacement, keepingInClipboard: false)
-        switch await select(edit.utf16Range, holding: original, isWeb: isWeb, in: field, isCancelled: isCancelled) {
+        switch await select(edit.utf16Range, holding: original, in: field, isCancelled: isCancelled) {
         case .focusMoved:
             PasteInserter.discard(paste)
             Log.liveCorrection.notice("correction not applied: focus moved")
@@ -108,9 +108,9 @@ enum CorrectionInserter {
         for _ in 0..<pastePolls {
             let step = await offMain { () -> ApplyCancelRule.RestoreStep in
                 // L'app ne répond pas : on attend le relevé suivant.
-                guard let value = field.value() else { return .wait }
-                let step = rule(value, field.selection(), field.focus())
-                if case .put(let caret) = step { field.select(caret..<caret) }
+                guard let now = field.readAgain() else { return .wait }
+                let step = rule(now.text, now.selection, field.focus())
+                if case .put(let caret) = step { now.select(caret..<caret) }
                 return step
             }
             guard step == .wait else { return step }
@@ -129,11 +129,10 @@ enum CorrectionInserter {
         case .onReadField: break
         }
         return await offMain {
-            guard let selection = field.selection() else { return .cancelledWithoutTab }
-            let lengthNow = field.value().map { ($0 as NSString).length } ?? field.length
+            guard let now = field.readAgain(), let selection = now.selection else { return .cancelledWithoutTab }
             guard let caret = edit.caretAfterCancel(selectionNow: selection, cursorBefore: field.snapshot.cursorUTF16,
-                                                    lengthBefore: field.length, lengthNow: lengthNow) else { return .cancelled }
-            return field.select(caret..<caret) ? .cancelled : .cancelledWithoutTab
+                                                    lengthBefore: field.length, lengthNow: now.text.utf16.count) else { return .cancelled }
+            return now.select(caret..<caret) ? .cancelled : .cancelledWithoutTab
         }
     }
 
@@ -153,19 +152,20 @@ enum CorrectionInserter {
 
     /// Sélectionne les mots à remplacer, eux seuls, si le focus est encore sur le champ lu, et attend de les voir en
     /// place. Une touche tapée n'interrompt pas l'attente : posée après elle, dans le budget, la sélection est défaite.
-    private static func select(_ range: Range<Int>, holding original: String, isWeb: Bool, in field: EditableField,
+    private static func select(_ range: Range<Int>, holding original: String, in field: EditableField,
                                isCancelled: @escaping @Sendable () -> Bool) async -> Selection {
         let asked = await offMain { () -> Selection in
             guard !field.focusMovedAway() else { return .focusMoved }
             guard !isCancelled() else { return .cancelled }
-            return field.select(range) ? .selected : .refused
+            return field.read.select(range) ? .selected : .refused
         }
         guard asked == .selected else { return asked }
         let deadline = ContinuousClock.now + selectionBudget
         repeat {
             let isPlaced = await offMain {
-                ApplyCancelRule.selectionIsPlaced(wanted: range, original: original, selection: field.selection(),
-                                                  selectedText: field.selectedText(), isWeb: isWeb)
+                guard let now = field.readAgain() else { return false }
+                return ApplyCancelRule.selectionIsPlaced(wanted: range, original: original, selection: now.selection,
+                                                         selectedText: now.selectedText, isWeb: now.isWeb)
             }
             if isPlaced { return .selected }
             try? await Task.sleep(for: selectionPollInterval)
@@ -177,7 +177,7 @@ enum CorrectionInserter {
     private static func putBackCursor(in field: EditableField, isCancelled: @escaping @Sendable () -> Bool) async {
         await offMain {
             guard !field.focusMovedAway(), !isCancelled() else { return }
-            field.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16)
+            field.read.select(field.snapshot.cursorUTF16..<field.snapshot.cursorUTF16)
         }
     }
 

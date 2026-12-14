@@ -110,12 +110,24 @@ public enum ApplyCancelRule {
         return .leave(.edited)
     }
 
-    /// Une page web peut compter ses positions sans les sauts de ligne de son texte : après une première ligne, elles
-    /// peuvent désigner d'autres mots, que la touche suivante effacerait. On ne sélectionne donc que sur la première
-    /// ligne, sans image (U+FFFC). `isWeb` nil : l'app n'a pas répondu, on ne sélectionne rien.
-    public static func canAim(in line: TextBlock, of field: FieldSnapshot, isWeb: Bool?) -> Bool {
-        guard let isWeb else { return false }
-        return !isWeb || (line.utf16Range.lowerBound == 0 && !line.text.contains("\u{FFFC}"))
+    /// Ce que valent les positions d'un champ.
+    public enum Positions: Equatable, Sendable {
+        /// Celles de son texte : une app native, ou une page web qui l'a prouvé.
+        case exact
+        /// Une page web peut compter ses positions sans tous les sauts de ligne de son texte : après une première ligne,
+        /// elles peuvent désigner d'autres mots, que la touche suivante effacerait.
+        case firstLineOnly
+        /// L'app n'a pas répondu.
+        case unknown
+    }
+
+    /// Peut-on sélectionner dans cette ligne ? Sans preuve, seulement dans la première, et sans image (U+FFFC).
+    public static func canAim(in line: TextBlock, positions: Positions) -> Bool {
+        switch positions {
+        case .exact: true
+        case .firstLineOnly: line.utf16Range.lowerBound == 0 && !line.text.contains("\u{FFFC}")
+        case .unknown: false
+        }
     }
 
     /// La sélection demandée est-elle en place ? Sinon on attend encore : un navigateur la pose en retard, et son texte

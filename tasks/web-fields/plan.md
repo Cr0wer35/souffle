@@ -52,20 +52,20 @@ Sensitive: yes
 Structure: `Dictation/Context/ElectronAccessibility.swift` (asks an app once for its fields, only if live correction is on
 for it); dictation gains the context of these apps too
 Interfaces: `ElectronAccessibility.enable(pid:)`
-- [ ] Asked once per launch of the app, when it comes to the front, never for blocked apps
-- [ ] The single-line case goes through the rules of #30
+- [x] Asked once per launch of the app, when it comes to the front, never for blocked apps
+- [x] The single-line case goes through the rules of #30 (through the pieces, as everywhere in Chromium)
 - [ ] Confidentialité says that Souffle reads these apps, if its wording does not already
 Verification: `make test`; live in Slack and Notion: « je te renvoi sa demain matin » → corrected with Tab; Slack stays fluid.
 
 ### Phase 3: on any line of a mail or a message, Tab corrects in place
 Services: macos
 Sensitive: yes
-Structure: `Dictation/Context/WebTextRuns.swift` (reads the pieces), `SouffleCore/LiveCorrection/TextRunMap.swift` (pure,
-tested: from a place in the line to a place in a piece, and back)
+Structure: `Dictation/Context/FieldReading.swift` (reads a field once, whatever it is; dictation uses it too),
+`SouffleCore/LiveCorrection/TextRunMap.swift` (pure, tested: from a place in the line to a place in a piece, and back)
 Interfaces: `EditableField` selects through the pieces when the field is a web page
-- [ ] `TextRunMap` with tests first: line breaks, emoji, bold words, links, a correction across two pieces
-- [ ] The words are read at their place before anything is selected; no match → copied
-- [ ] The cursor after a fast key: measured in phase 1, letters typed right after Tab stay together
+- [x] `TextRunMap` with tests first: line breaks, emoji, bold words, links, a correction across two pieces
+- [x] The words are read at their place before anything is selected; no match → copied
+- [ ] The cursor after a fast key: to do with the keyboard, letters typed right after Tab stay together
 Verification: `make test`; live in Gmail: a mistake after « Bonjour, » → corrected in place, ⌘Z gives it back, « ok »
 typed right after Tab loses nothing and lands at the end.
 
@@ -74,7 +74,7 @@ Services: macos
 Sensitive: no
 Structure: `underlineRects` uses the pieces of text in web pages
 Interfaces: none
-- [ ] Underlines placed from the pieces, followed while the page scrolls, gone when they cannot be placed
+- [x] Underlines placed from the pieces, followed while the page scrolls, gone when they cannot be placed
 States: cannot be placed → the card, as today.
 Verification: live in Gmail, Slack and Notion: underlines under the right words, also after scrolling and at 125 % zoom.
 
@@ -93,7 +93,17 @@ app. In Notion the rules of one line are enough. Third hypothesis: true in Chrom
 Not measured: how long an Electron app takes to wake and what it costs, because the tool that drove Notion had already woken
 it; to do in a Slack just started. Any reader that walks the tree wakes the app for everyone.
 
+Measured again in the evening, without a keyboard (`apps/macos/scripts/web-fields/run.sh`, a local page in a separate Chrome):
+- Each piece knows its own caret; the field's own count is wrong as soon as a break comes from two blocks (`<p>`), right after
+  a `<br>`. All pieces say 0 when the caret opens a piece or sits in an empty line: nothing is corrected there, and dictation
+  takes the nearest start of line for its context.
+- Read, aimed, replaced, caret put back: 12 layouts of 12 (one line, mail, paragraphs, line breaks, bold and link, bullets,
+  numbers, mention and emoji, image, one piece with line breaks, the same word twice, form field), 0 to 5 ms a read.
+- A change across two styles is copied, as before. Left to see live: Gmail, Notion, Slack, with a real Tab and ⌘Z.
+
 ## Out of scope
+- Terminals that draw their own text (Orca, xterm.js): the focused field is empty (10 reads of 10 on 2026-12-14), nothing to
+  read nor to replace. Dictation works there.
 - Google Docs (it draws its own text) and code editors.
 - The quality of the corrections: next chantier.
 
