@@ -12,6 +12,7 @@ nobody's account (`server/deploy/support.sh` does, and keeps a reason). Node 22.
   the code. `scripts/demo.sql` fills an empty local database with invented people.
 - `server/deploy/test-coolify.sh`: the built pages and the API behind a real Traefik, as on the VPS. Run it after a change to
   the policy of the pages, `Caddyfile.admin` or `compose.coolify.yaml`.
+- `scripts/photograph.mjs`: the pictures of the design canvas (`packages/design/canvas/office/`). Run it after a change of look.
 - `server/deploy/ship-admin.sh <host>`: puts it online.
 
 ## Where things go

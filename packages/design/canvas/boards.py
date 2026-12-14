@@ -1,6 +1,6 @@
 """The HTML of one board of the design canvas: a real screen, or a sheet of labelled pieces.
 
-Every picture comes from the Mac app (`apps/macos/scripts/render-design.sh`), drawn at 2 pixels per point.
+Every picture comes from the Mac app (`apps/macos/scripts/render-design.sh`) or from the back office, at 2 pixels per point.
 """
 import html
 import struct
@@ -10,6 +10,10 @@ from pathlib import Path
 INK, SECONDARY, MUTED, BORDER, SURFACE = "#141414", "#5C5F58", "#A3A69E", "#E2E5DD", "#F4F5F1"
 # The background that the app's renderer puts behind the recording tab: its pieces stick to the right edge, as on a screen.
 SCREEN_EDGE = "#DBDBDB"
+
+
+# The back office, photographed by apps/admin/scripts/photograph.mjs.
+OFFICE = Path(__file__).parent / "office"
 
 
 @dataclass
@@ -26,7 +30,8 @@ class Pictures:
     """The rendered images, by name, with their size in points."""
 
     def __init__(self, render_dir: Path, sprites: dict):
-        self.paths = {p.stem: p for d in ("screens", "pieces") for p in (render_dir / d).glob("*.png")}
+        folders = [render_dir / "screens", render_dir / "pieces", OFFICE]
+        self.paths = {p.stem: p for folder in folders for p in folder.glob("*.png")}
         self.sprites = sprites
 
     def size(self, name: str) -> tuple[int, int]:

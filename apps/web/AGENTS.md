@@ -10,7 +10,8 @@ Astro, static pages in French, no script sent to the visitor: animations are CSS
 - `npm run typography`: puts the non-breaking spaces in the articles; write them with ordinary ones.
 - `scripts/sharing.sh`: the pictures shown when a page is shared, drawn from the covers. Run it after a new article or a new
   cover, and commit `public/partage/`; `npm test` refuses an article without its picture.
-- `scripts/compare.sh [page…]`: each page beside its board of the design canvas at 1440 and 390 px, then two checks at eight
+- `scripts/compare.sh [page…]`: each page beside the last drawn design canvas (`make canvas`, made from these same pages) at 1440
+  and 390 px, to see all that a change of style moved; then two checks at eight
   widths, from 360 to 1440 px: no block changes height while it plays, nothing leaves the screen. `BOARDS=<folder>` says where the boards are;
   the pictures go to `compare/`. Run it after any change to a style, and look at the pictures.
 

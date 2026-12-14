@@ -17,7 +17,7 @@ help:
 	@echo "make admin  Back office on this Mac, against the API of this Mac ($(ADMIN))"
 	@echo "make tokens Regenerate each app's theme from packages/design/tokens.json"
 	@echo "make animations  Regenerate the Lottie animations and icons into the Mac app"
-	@echo "make canvas LIVE=<canvas.json>  Redraw the design canvas from the real app, into $(CANVAS)/project"
+	@echo "make canvas LIVE=<canvas.json>  Redraw the design canvas from the real app and site, into $(CANVAS)/project"
 
 test:
 	cd $(MACOS) && ./scripts/test.sh
@@ -58,7 +58,9 @@ animations:
 CANVAS := packages/design/canvas/out
 
 # LIVE: the canvas.json being shown online (packages/design/AGENTS.md says how to get it and how to publish).
-canvas:
+canvas: $(WEB)/node_modules
 	@test -n "$(LIVE)" || { echo "usage: make canvas LIVE=<path of the live canvas.json>"; exit 1; }
 	$(MACOS)/scripts/render-design.sh $(CANVAS)/render
+	cd $(WEB) && npm run build --silent -- --silent
+	cd $(WEB) && node scripts/heights.mjs > $(abspath $(CANVAS))/render/site-heights.json
 	python3 packages/design/canvas/build.py $(CANVAS)/render "$(LIVE)" $(CANVAS)

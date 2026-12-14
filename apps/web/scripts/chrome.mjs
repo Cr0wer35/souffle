@@ -59,12 +59,12 @@ function caller(socket) {
   return call;
 }
 
-async function openPage(call, url, width, { reducedMotion = false } = {}) {
+async function openPage(call, url, width, { reducedMotion = false, scale = 1 } = {}) {
   const { targetId } = await call("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params) => call(method, params, sessionId);
   await send("Page.enable");
-  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  await send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: scale, mobile: false });
   const features = [{ name: "prefers-reduced-motion", value: reducedMotion ? "reduce" : "no-preference" }];
   await send("Emulation.setEmulatedMedia", { features });
   const loaded = call.once("Page.loadEventFired", sessionId);

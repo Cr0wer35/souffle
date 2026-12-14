@@ -43,7 +43,7 @@ def typography() -> Board:
     titles = [(44, "664 mots", "Grand chiffre"), (34, "Votre e-mail, et c’est parti", "Première ouverture"), (30, "Réunions", "Titre de page"),
               (28, "Point produit de la semaine", "Titre de réunion"), (21, "souffle", "Nom, barre latérale"), (17, "Décisions", "Partie du compte rendu")]
     texts = [(15, 600, "Aujourd’hui", "Titre de partie"), (14, 500, "Couper le son pendant la dictée", "Ligne, bouton"),
-             (14, 400, "Je te renvoie le devis signé demain matin.", "Texte"), (13, 400, "Vos appels, gardés sur ce Mac.", "Explication"),
+             (14, 400, "Je te renvoie les photos demain matin.", "Texte"), (13, 400, "Vos appels, gardés sur ce Mac.", "Explication"),
              (12, 400, "24 dictées", "Légende"), (11, 600, "Google Meet", "Étiquette")]
     body = "".join(line(s, t, u, TITLE, "Bricolage Grotesque") for s, t, u in titles)
     body += "".join(line(s, t, u, f"font-weight:{w}", "Inter") for s, w, t, u in texts)

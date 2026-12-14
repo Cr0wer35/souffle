@@ -310,10 +310,10 @@ enum ScreenRenderer {
         try write(frame(palette), name: "palette-empty", to: directory)
         let hits = history.records.suffix(3).reversed().map { record in
             SearchHit(target: .dictation(record.id), excerpt: SearchExcerpt(parts: [
-                .init("Je te renvoie le "), .init("devis", isHighlighted: true), .init(" signé demain matin."),
+                .init("Je te renvoie les "), .init("photos", isHighlighted: true), .init(" demain matin."),
             ]))
         }
-        palette.freeze(query: "devis", sections: palette.resultSections(SearchResults(dictations: Array(hits)), query: "devis"))
+        palette.freeze(query: "photos", sections: palette.resultSections(SearchResults(dictations: Array(hits)), query: "photos"))
         try write(frame(palette), name: "palette-results", to: directory)
         palette.freeze(query: "facture janvier", sections: [])
         try write(frame(palette), name: "palette-nothing", to: directory)
@@ -329,7 +329,7 @@ enum ScreenRenderer {
                 words: [12, 48, 7, 31, 22, 64, 15][index % 7],
                 latencyMs: [620, 840, 710, 1_050, 560][index % 5],
                 speakingMs: [5_000, 19_000, 3_500, 12_000, 9_000, 25_000, 6_000][index % 7],
-                text: ["Je te renvoie le devis signé demain matin.", "On décale le point à jeudi 14 h ?",
+                text: ["Je te renvoie les photos demain matin.", "On décale le point à jeudi 14 h ?",
                        "Penser à relancer Claire pour la maquette.", "Merci, c’est parfait de mon côté."][index % 4]
             )
         }

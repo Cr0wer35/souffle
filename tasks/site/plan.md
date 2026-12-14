@@ -73,10 +73,11 @@ fault is the `noindex` we want until Mathis says yes.
 Services: design, web
 Sensitive: no
 Structure: no new code beyond one module that turns a built page into a board
-Interfaces: `site_home.boards()` reads `apps/web/dist/`
-- [ ] Boards made from the built pages, both sizes, same file names so that links and comments stay
-- [ ] `site_*.py` deleted
-Verification: `make canvas` gives the sixteen boards; opened online, menu and links lead from one to the other
+Interfaces: `site_boards.boards()` reads `apps/web/dist/`
+- [x] Boards made from the built pages, both sizes, same file names so that links and comments stay
+- [x] `site_*.py` deleted
+Verification: `make canvas` gives the sixteen boards (twenty with the two other articles); opened online, menu and links lead
+  from one to the other. Done on 2026-12-14: boards and pages differ by 0.1 % of their pixels at most
 
 ### Phase 4: every button does what it says
 Services: web

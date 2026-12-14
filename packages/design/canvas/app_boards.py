@@ -1,4 +1,4 @@
-"""Sections 02 to 14 of the canvas: pictures, components and real screens of the Mac app."""
+"""Sections 02 to 14, 16 and 17 of the canvas: pictures, components and real screens of the Mac app and of the back office."""
 import html
 
 from boards import INK, SCREEN_EDGE, SECONDARY, SURFACE, Board, Pictures, animation, cell, document, picture, screen, sheet
@@ -14,6 +14,9 @@ SETTINGS = {"11-Dictee.dc.html": (287, 134, 98, 36), "11-Correction.dc.html": (3
 PLUME = {"07-Mots.dc.html": (287, 134, 92, 36), "07-Raccourcis.dc.html": (381, 134, 134, 36), "07-Ton.dc.html": (517, 134, 76, 36)}
 MEETING = {"10-Liste.dc.html": (280, 46, 90, 20), "10-Compte-rendu.dc.html": (287, 149, 133, 32), "10-Mes-notes.dc.html": (422, 149, 116, 32),
            "10-Questions.dc.html": (540, 149, 111, 32), "10-Transcription.dc.html": (653, 149, 130, 32)}
+
+
+OFFICE = {"17-Aujourd-hui.dc.html": (16, 92, 200, 42), "17-Retours.dc.html": (16, 134, 200, 42), "17-Personnes.dc.html": (16, 176, 200, 42), "17-Performance.dc.html": (16, 218, 200, 42)}
 
 
 class App:
@@ -194,11 +197,24 @@ class App:
                 [self.window("12-Offres.dc.html", "Les offres, demandées", "home-offers-asked"), self.window("12-Merci.dc.html", "Paiement confirmé", "home-offers-thanks"),
                  self.window("12-Carte-refusee.dc.html", "Carte refusée", "home-card-refused"), self.window("12-Abonne.dc.html", "Abonné", "settings-account-active")],
                 [state("Deconnecte", "Déconnecté", "signed-out"), state("Lien", "Lien envoyé", "link-sent"), state("Code-faux", "Code faux", "link-sent-wrong-code"), state("Hors-ligne", "Hors ligne", "unreachable")],
-                [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Gratuit", "Formule gratuite", "free")]]
+                [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Compte-gratuit", "Formule gratuite", "free")]]
 
     def privacy(self) -> list[list[Board]]:
         return [[self.window("13-Confidentialite.dc.html", "Confidentialité", "home-privacy"),
                  self.plain("13-Entiere.dc.html", "Page entière, réunions comprises", "home-privacy-content-meetings")]]
+
+    # 16 and 17
+
+    def opinion(self) -> list[list[Board]]:
+        sheet = lambda file, title, name: self.window(f"16-{file}.dc.html", title, f"feedback-{name}")
+        return [[sheet("Avis", "Votre avis", "written"), sheet("Merci", "C’est envoyé", "sent"), sheet("Dictee-fausse", "Signaler une dictée, depuis l’historique", "dictation")],
+                [sheet("Echec", "Envoi raté, rien n’est perdu", "failed"), sheet("Sans-compte", "Sans compte, par e-mail", "by-mail")]]
+
+    def office(self) -> list[list[Board]]:
+        pages = [("Aujourd-hui", "Aujourd’hui"), ("Retours", "Retours"), ("Personnes", "Personnes"), ("Performance", "Performance")]
+        computer = [screen(self.p, f"17-{file}.dc.html", title, f"office-{file.lower()}", OFFICE) for file, title in pages]
+        phone = [self.plain(f"17-{file}-Telephone.dc.html", f"{title}, sur téléphone", f"office-{file.lower()}-telephone") for file, title in pages]
+        return [computer[:2], computer[2:], [self.plain("17-Connexion.dc.html", "Connexion", "office-connexion")], phone]
 
     def menu(self) -> list[list[Board]]:
         """Drawn here: macOS draws the real menu. Labels from AppDelegate, LiveCorrectionMenu and RecordingMenu."""

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Is the built site still the one that was drawn? Each page beside its board of the design canvas, at 1440 and 390 px,
+# What did a change of style move? Each page beside its board of the last drawn design canvas, at 1440 and 390 px,
 # then two checks on the page alone, from a small phone to a laptop: nothing changes height while it plays, nothing leaves the screen.
 #
 #   scripts/compare.sh [page…]        e.g. scripts/compare.sh accueil dictee ; every page without argument

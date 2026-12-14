@@ -11,13 +11,15 @@ The brand, shared by every app. `tokens.json` (W3C DTCG format) is the source of
 
 ## The design canvas: « Souffle, le design »
 
-One page, « Souffle », in 14 numbered sections (foundations, icons, components, then each part of the app), and a second one,
-« Archives », for replaced mock-ups. Everything is drawn by the app itself, so it cannot drift from it.
+One page, « Souffle », in 17 numbered sections (foundations, icons, components, each part of the app, the public site, the back
+office), and a second one, « Archives », for replaced mock-ups. Everything comes from the real app, site and back office, so it
+cannot drift from them.
 
-- After a change of interface: read `project/canvas.json` of the live artifact, save it, `make canvas LIVE=<that file>`, look at
+- After a change of interface, in the app or on the site: read `project/canvas.json` of the live artifact, save it, `make canvas LIVE=<that file>`, look at
   the boards, then publish the changed files of `packages/design/canvas/out/project` to the same artifact.
 - `canvas/build.py` lays out, `boards.py` writes one board, `app_boards.py` and `foundations.py` hold the content. A new screen:
-  one line in `app_boards.py`. Boards named `NN-…` and `Main` belong to the script; every other board is left as it is.
+  one line in `app_boards.py`. `site_boards.py` turns the built pages of `apps/web` into boards, computer and phone: a new page
+  is one line there. The back office is photographed by `apps/admin/scripts/photograph.mjs` into `canvas/office/`. Boards named `NN-…`, `Site-…` and `Main` belong to the script, unless they are in « Archives »; every other board is left as it is.
 - A mock-up of something not built yet goes in a last section « À construire », added to `sections()` for the time it takes.
   Once built, the real screen joins its section and the mock-up moves to « Archives ».
 - The fonts travel inside each board (a linked font file does not load online), cut to the characters used: the script needs

@@ -43,7 +43,7 @@ extension DesignSheetRenderer {
             ChoiceCard(title: "Soigné", detail: "Pour un mail ou un document.", selected: false) {}
         }.frame(width: 440), "choice-card", to: directory)
         try write(SearchField(placeholder: "Rechercher une réunion", text: .constant("")).frame(width: 300), "search-field", to: directory)
-        try write(SearchField(placeholder: "", text: .constant("devis"), resultCount: 3).frame(width: 300), "search-field-filled", to: directory)
+        try write(SearchField(placeholder: "", text: .constant("photos"), resultCount: 3).frame(width: 300), "search-field-filled", to: directory)
     }
 
     private static func renderRows(to directory: URL) throws {

@@ -2,7 +2,7 @@
 
     python3 build.py <render dir> <current canvas.json> <out dir>
 
-`render dir` comes from `apps/macos/scripts/render-design.sh`. `current canvas.json` is the live one: boards that this script
+`render dir` is filled by `make canvas`: the app's pictures and the heights of the site's pages. `current canvas.json` is the live one: boards that this script
 does not make (interactive mock-ups, archives, anything added by hand) keep their place. `out dir`/project is then published.
 """
 import base64
@@ -12,9 +12,8 @@ import shutil
 import sys
 from pathlib import Path
 
-import feedback_boards
 import foundations
-import site_home
+import site_boards
 from app_boards import App
 from boards import Board, Pictures
 from fonts import Fonts
@@ -23,12 +22,12 @@ ROOT = Path(__file__).resolve().parents[3]
 PAGE = "souffle"
 GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
 COLUMNS = 3  # for the app; the site, whose pages are very tall, has the next one
-SITE = "15 · À construire : le site"
+SITE = "15 · Le site public"
 TALLEST = 8000  # the editor cuts a taller board when it saves; a site page scrolls in full once it fills the window
 MADE_HERE = re.compile(r"^(Main|Site-.*|\d\d-.*)\.dc\.html$")
 
 
-def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
+def sections(app: App, render: Path) -> list[tuple[str, list[list[Board]]]]:
     tokens = ROOT / "packages/design/tokens.json"
     return [
         ("01 · Fondations", [[foundations.colours(tokens), foundations.typography(), foundations.shapes(), foundations.rules()]]),
@@ -45,8 +44,9 @@ def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
-        ("16 · À construire : démarrage, abonnement, avis, back-office", feedback_boards.boards(app.p)),
-        (SITE, site_home.boards()),
+        ("16 · Votre avis", app.opinion()),
+        ("17 · Back-office (chiffres inventés)", app.office()),
+        (SITE, site_boards.boards(render)),
     ]
 
 
@@ -70,6 +70,9 @@ def tallest(row: list[Board]) -> int:
 def place(plan) -> tuple[dict, dict]:
     """Sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
     boards, notes = {}, {}
+    files = [b.file for _, rows in plan for row in rows for b in row]
+    if twice := {f for f in files if files.count(f) > 1}:
+        raise SystemExit(f"two boards with the same name: {sorted(twice)}")
     wide = {name: max(sum(b.width for b in row) + GAP * (len(row) - 1) for row in rows) + 2 * MARGIN for name, rows in plan}
     width = max(w for name, w in wide.items() if name != SITE)
     heights = [TITLE_ROOM + sum(tallest(row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
@@ -92,7 +95,7 @@ def place(plan) -> tuple[dict, dict]:
 
 
 def merge(canvas: dict, boards: dict, notes: dict) -> dict:
-    kept = {f: b for f, b in canvas["boards"].items() if f in boards or not MADE_HERE.match(f)}
+    kept = {f: b for f, b in canvas["boards"].items() if f in boards or b["page"] != PAGE or not MADE_HERE.match(f)}
     merged = {f: kept.get(f, {}) | boards.get(f, {}) for f in [*boards, *(f for f in kept if f not in boards)]}
     other_notes = {k: n for k, n in canvas["notes"].items() if not k.startswith("section-")}
     pages = [{"id": PAGE, "name": "Souffle"}] + [p for p in canvas["pages"] if p["id"] != PAGE]
@@ -121,7 +124,7 @@ def main(render: Path, current: Path, out: Path) -> None:
     canvas = json.loads(current.read_text())
     sprites = {s["name"]: s for s in json.loads((render / "pieces/sprites.json").read_text())}
     pictures = Pictures(render, sprites)
-    plan = sections(App(pictures))
+    plan = sections(App(pictures), render)
     merged = merge(canvas, *place(plan))
     check(merged)
 
@@ -133,7 +136,7 @@ def main(render: Path, current: Path, out: Path) -> None:
     for board in made:
         (project / board.file).write_text(fonts.inside(board, with_pictures(board, pictures)))
     (project / "canvas.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
-    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"#]+)"', b.markup)}
+    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"#:]+)"', b.markup)}
     missing = links - set(merged["boards"])
     if missing:
         raise SystemExit(f"links to boards that do not exist: {sorted(missing)}")
