@@ -25,9 +25,9 @@ to look like one app, so that one build is tested once and merged once.
   `cargo test` → 0, 90 tests against PostgreSQL.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 28 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
-- Run: one hour with random cuts, strict verdict → pass, 18.5 and 21 s lost out of 59 minutes, all of it recorded as gaps. That
-  was before the last corrections. On the final code the hour is not proven yet: two runs were void (the Mac fell asleep),
-  a third is running, and the bench now refuses a run during which the Mac slept.
+- Run: one hour with random cuts (62 of them) on the final code, strict verdict, Mac awake throughout → pass: 53 s lost per side
+  out of 59 minutes, all of it recorded as gaps, nothing doubled. The sound sent again covers 20 s, so a network cut costs
+  something only past about 17 s; changing headphones costs the 2 s without sound. The bench refuses a run during which the Mac slept (two earlier ones were void).
 - Run: the outages that last (`run.sh long`, 13 scenarios, up to 10 minutes) on the final code → all pass.
 - Run: the live correction bench (synthetic lines, Haiku): right lines 35/54 before, 154/162 after; damaged lines 15/54 before,
   1/162 after.
