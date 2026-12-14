@@ -22,6 +22,8 @@ person. Meetings cannot be called sovereign with that speaker separation.
 
 ## Decisions
 - The European path is wanted: « conçu en France » and simplicity are what sets Souffle apart (Mathis, 2026-12-14).
+- Providers are not named on everyday screens, only where a contract asks for it (Mathis, 2026-12-14;
+  `docs/research/transcription-settings.md`).
 - European or French hosting is never claimed before it is true for every step (AGENTS.md).
 
 ## Phases

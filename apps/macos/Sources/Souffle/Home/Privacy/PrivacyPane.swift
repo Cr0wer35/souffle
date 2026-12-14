@@ -26,21 +26,23 @@ struct PrivacyContent: View {
                        subtitle: "Ce que Souffle envoie, ce qu’il garde sur ce Mac, et la main sur vos données.")
             TitledSection("Ce qui part en ligne") {
                 RowGroup {
-                    infoRow(.voice, "Votre voix, vers ElevenLabs",
-                            "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
+                    infoRow(.voice, "Votre voix, pour la transcrire",
+                            "Pendant que vous dictez, avec les mots de votre dictionnaire.")
                     RowDivider()
-                    infoRow(.text, "Le texte dicté, vers Anthropic",
-                            "Pour la mise en forme, avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
+                    infoRow(.text, "Le texte dicté, pour le mettre en forme",
+                            "Avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
                     RowDivider()
-                    infoRow(.cursor, "Le texte tapé, vers Anthropic",
+                    infoRow(.cursor, "Le texte tapé, pour le corriger",
                             "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause ou quand vous le demandez.\nS’il contient une dictée et que vous y tapez ensuite, il part en entier.")
                     RowDivider()
                     if model.notetakerEnabled {
-                        infoRow(.people, "Réunions, vers ElevenLabs puis Anthropic",
-                                "Pendant un enregistrement, vers ElevenLabs\u{00A0}: votre micro et tout le son du Mac, sauf Souffle. Rien ne démarre sans votre clic.\nÀ la fin, vers Anthropic, qui écrit le compte rendu\u{00A0}: la transcription, vos notes et vos consignes.\nÀ chaque question, vers Anthropic\u{00A0}: elle, la transcription et vos notes. La réponse reste sur ce Mac.\nCe que vous dictez avec Souffle pendant l’enregistrement n’en fait pas partie.")
+                        infoRow(.people, "Vos réunions, pour la transcription et le compte rendu",
+                                "Pendant un enregistrement\u{00A0}: votre micro et tout le son du Mac, sauf Souffle. Rien ne démarre sans votre clic.\nÀ la fin, pour le compte rendu\u{00A0}: la transcription, vos notes et vos consignes.\nÀ chaque question\u{00A0}: elle, la transcription et vos notes. La réponse reste sur ce Mac.\nCe que vous dictez avec Souffle pendant l’enregistrement n’en fait pas partie.")
                         RowDivider()
                     }
                     serverRows
+                    RowDivider()
+                    providersRow
                 }
             }
             TitledSection("Vos données sur ce Mac") {
@@ -95,16 +97,23 @@ struct PrivacyContent: View {
         let usesOwnKeys = model.keys.areInUse || !model.offersAccount
         if usesOwnKeys {
             infoRow(.key, "Avec vos propres clés",
-                    "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez ElevenLabs et Anthropic.")
+                    "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez les prestataires ci-dessous.")
         } else {
             infoRow(.server, "Vos textes, par le serveur de Souffle",
-                    "Ils le traversent pour aller chez Anthropic, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
+                    "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
         }
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
             RowDivider()
             infoRow(.person, "Votre compte, chez Souffle",
                     "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
         }
+    }
+
+    /// Le seul endroit, hors clés personnelles, qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
+    /// 3.2) demandent de dire que le son et le texte passent par elle, ses filiales et ses prestataires.
+    private var providersRow: some View {
+        infoRow(.map, "Qui les traite",
+                "Deux sociétés américaines\u{00A0}: vos données peuvent quitter l’Union européenne.\nLa voix et sa transcription\u{00A0}: ElevenLabs, ses filiales et ses prestataires. Les textes\u{00A0}: un service d’intelligence artificielle.")
     }
 
     private var historyRow: some View {

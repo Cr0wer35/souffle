@@ -46,7 +46,7 @@ struct SignInStep: View {
                 Button("J’ai déjà mes clés", action: model.openOwnKeys)
                     .buttonStyle(.plain)
                     .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
-                    .help("Vos propres clés ElevenLabs et Anthropic")
+                    .help("Vos propres clés API")
             }
         }
     }

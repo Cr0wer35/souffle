@@ -32,7 +32,7 @@ struct TrialOverView: View {
             VStack(spacing: 14) {
                 AnimationView(animation: .mascotSleepy).frame(width: 130, height: 130)
                 Text("Essai terminé").headline(28)
-                Text("Vos 15\u{00A0}jours d’essai sont passés. Avec vos propres clés ElevenLabs et Anthropic, Souffle continue comme avant. Votre historique et votre progression restent sur ce Mac.")
+                Text("Vos 15\u{00A0}jours d’essai sont passés. Avec vos propres clés API, Souffle continue comme avant. Votre historique et votre progression restent sur ce Mac.")
                     .font(AppFont.font(15)).foregroundStyle(Theme.secondaryText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)

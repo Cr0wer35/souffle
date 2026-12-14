@@ -15,6 +15,15 @@ struct DoneStep: View {
             }
             .frame(maxWidth: 640)
             RowGroup {
+                SettingRow(title: "Faites réécrire un texte",
+                           detail: "Sélectionnez-le, maintenez les deux touches et dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
+                    HStack(spacing: 6) {
+                        Keycap(label: "ctrl")
+                        Text("+").font(AppFont.font(13, .semibold)).foregroundStyle(Theme.muted)
+                        Keycap(label: model.dictationKey.label)
+                    }
+                }
+                RowDivider()
                 SettingRow(title: "Retrouvez tout",
                            detail: "Vos dictées et les pages de Souffle, dans la fenêtre de Souffle.") {
                     Keycap(label: "⌘K")
@@ -28,11 +37,6 @@ struct DoneStep: View {
                 SettingRow(title: "Correction en direct",
                            detail: "Souffle relit aussi ce que vous tapez. À allumer dans les Réglages.") {
                     icon(.iconCorrection)
-                }
-                RowDivider()
-                SettingRow(title: "\(DailyGoal.defaultTarget)\u{00A0}mots par jour",
-                           detail: "Votre objectif du jour. Atteignez-le plusieurs jours de suite pour garder votre série.") {
-                    icon(.goalCheck)
                 }
             }
             .frame(maxWidth: 640)
