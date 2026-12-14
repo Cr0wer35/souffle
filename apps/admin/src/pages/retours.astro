@@ -14,6 +14,14 @@ const SHOWN = [{ value: "waiting", label: "À lire" }, { value: "settled", label
     <section data-reader hidden>
       <span class="tag" data-put="kind"></span>
       <p class="said" data-put="message"></p>
+      <div class="dictation" data-dictation hidden>
+        <dl>
+          <div><dt>La personne a dit</dt><dd data-put="heard"></dd></div>
+          <div><dt>Souffle a écrit</dt><dd data-put="written"></dd></div>
+          <div><dt>Il fallait écrire</dt><dd data-put="expected"></dd></div>
+        </dl>
+        <p class="quiet">Ces textes s’effacent dès que c’est réglé, au plus tard 30 jours après l’envoi.</p>
+      </div>
       <dl>
         <div><dt>De</dt><dd data-put="email"></dd></div>
         <div><dt>Reçu</dt><dd data-put="when"></dd></div>
@@ -52,6 +60,9 @@ const SHOWN = [{ value: "waiting", label: "À lire" }, { value: "settled", label
   section { padding: 34px 0 34px 44px; }
   .said { max-width: 34em; margin: 18px 0 26px; font: 600 25px / 1.35 var(--display); letter-spacing: -0.015em; white-space: pre-wrap; overflow-wrap: anywhere; }
   dl { display: flex; flex-wrap: wrap; gap: 18px 34px; margin: 24px 0 30px; font-size: 13px; }
+  .dictation { max-width: 34em; margin: 20px 0 28px; }
+  .dictation dl { display: grid; gap: 18px; margin: 0 0 18px; }
+  .dictation dd { font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
   dt { margin-bottom: 3px; color: var(--secondary-text); }
   dd { margin: 0; }
   .acts { display: flex; flex-wrap: wrap; gap: 10px; }

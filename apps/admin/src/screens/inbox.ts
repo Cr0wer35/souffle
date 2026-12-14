@@ -2,6 +2,8 @@ import { readInbox, settle, type Feedback } from "../lib/api";
 import { copy, find, put, screen, showWaiting } from "../lib/dom";
 import { account, KINDS, when } from "../lib/words";
 
+const ERASED = "Textes effacés.";
+
 type Shown = "waiting" | "settled" | "all";
 
 const reader = find("[data-reader]");
@@ -25,7 +27,7 @@ function showList(): void {
 
 function row(one: Feedback): HTMLElement {
   const item = copy("#row");
-  put(item, { kind: KINDS[one.kind].label, when: when(one.created_at), message: one.message });
+  put(item, { kind: KINDS[one.kind].label, when: when(one.created_at), message: one.kind === "dictation" ? (one.written ?? ERASED) : one.message });
   find("[data-put=kind]", item).dataset["tone"] = KINDS[one.kind].tone;
   item.ariaCurrent = String(one === open);
   item.addEventListener("click", () => {
@@ -41,18 +43,22 @@ function row(one: Feedback): HTMLElement {
 function showOpen(): void {
   reader.hidden = !open;
   if (!open) return;
-  const { kind, message, email, app_version, os_version, created_at, settled_at } = open;
-  put(reader, { kind: KINDS[kind].label, message, email, app: app_version, os: os_version, account: account(open), when: when(created_at) });
+  const { kind, message, heard, written, email, app_version, os_version, created_at, settled_at } = open;
+  const isDictation = kind === "dictation";
+  put(reader, { kind: KINDS[kind].label, message: isDictation ? ERASED : message, email, app: app_version, os: os_version, account: account(open), when: when(created_at) });
   find("[data-put=kind]", reader).dataset["tone"] = KINDS[kind].tone;
+  find("[data-put=message]", reader).hidden = isDictation && written !== null;
+  find("[data-dictation]").hidden = written === null;
+  put(reader, { heard: heard ?? "Plus gardé sur son Mac.", written: written ?? "", expected: message || "Rien de précisé." });
   settleButton.textContent = settled_at ? "Réglé" : "C’est réglé";
   settleButton.disabled = settled_at !== null;
   find("[data-problem]").hidden = true;
-  find<HTMLAnchorElement>("[data-answer]").href = answer(email, message);
+  find<HTMLAnchorElement>("[data-answer]").href = answer(email, isDictation ? "" : message);
 }
 
-/** Mathis's own mail app, with the message quoted. */
+/** Our own mail app, with the message quoted; what people dictate stays here. */
 function answer(email: string, message: string): string {
-  const quoted = message.split("\n").map((line) => `> ${line}`).join("\n");
+  const quoted = message && message.split("\n").map((line) => `> ${line}`).join("\n");
   return `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent("Votre avis sur Souffle")}&body=${encodeURIComponent(`Bonjour,\n\n\n\n${quoted}\n`)}`;
 }
 
@@ -63,6 +69,7 @@ settleButton.addEventListener("click", async () => {
   try {
     await settle(one.id);
     one.settled_at = new Date().toISOString();
+    one.heard = one.written = null;
     waiting -= 1;
     showList();
   } catch {

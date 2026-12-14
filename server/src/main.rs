@@ -149,6 +149,10 @@ async fn forget_daily(pool: sqlx::PgPool) {
             Ok(deleted) => tracing::info!(deleted, "ended back office sessions deleted"),
             Err(error) => tracing::error!(error = %error, "ended back office sessions not deleted"),
         }
+        match feedback::record::forget_dictations(&pool).await {
+            Ok(erased) => tracing::info!(erased, "texts of reported dictations erased"),
+            Err(error) => tracing::error!(error = %error, "texts of reported dictations not erased"),
+        }
         match feedback::record::forget_old(&pool).await {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),
             Err(error) => tracing::error!(error = %error, "old feedback not deleted"),

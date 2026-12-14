@@ -16,6 +16,7 @@ mod quota;
 mod stream;
 mod transcription;
 mod upstream;
+mod wrong_dictation;
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};

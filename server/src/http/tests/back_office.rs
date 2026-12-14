@@ -12,7 +12,7 @@ use super::{ADMIN_URL, Api, Setup, count, sql, until};
 use crate::admin::web_session;
 
 const ADMIN: &str = "mathis@example.fr";
-const FEEDBACK: &str = "/v1/admin/feedback";
+pub const FEEDBACK: &str = "/v1/admin/feedback";
 
 /// As the browser sends it: no version, no `Authorization`.
 async fn browse(
@@ -89,6 +89,10 @@ pub async fn read(api: &Api, path: &str, cookie: &str) -> Value {
     let answer = browse(api, Method::GET, path, &[("cookie", cookie)], None).await;
     assert_eq!(answer.status(), StatusCode::OK, "{path}");
     json_of(answer).await
+}
+
+pub async fn post(api: &Api, path: &str, cookie: &str) -> StatusCode {
+    status(api, Method::POST, path, &[FROM_US, ("cookie", cookie)]).await
 }
 
 async fn status(api: &Api, method: Method, path: &str, headers: &[(&str, &str)]) -> StatusCode {

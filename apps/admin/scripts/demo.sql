@@ -43,3 +43,8 @@ FROM (VALUES
     ('ines', 'idea', 'Un raccourci pour ma signature selon l’app.', interval '4 days', false),
     ('paul', 'bug', 'La pastille reste à l’écran après la mise en veille.', interval '12 days', true)
 ) AS f (who, kind, message, ago, settled) JOIN accounts a ON a.mailbox = f.who || '@exemple.fr';
+
+INSERT INTO feedback (account_id, kind, message, heard, written, app_version, os_version, created_at)
+SELECT id, 'dictation', 'On se voit chez Maëlle à 14 h.', 'on se voit chez Maëlle à quatorze heures', 'On se voit chez ma elle à 14 h.',
+       '1.0.2', '27.0', now() - interval '5 minutes'
+FROM accounts WHERE mailbox = 'lina@exemple.fr';

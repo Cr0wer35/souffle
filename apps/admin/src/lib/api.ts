@@ -1,6 +1,6 @@
 // The only file that calls the API. The session is a cookie that no script can read.
 
-export type Kind = "bug" | "idea" | "love";
+export type Kind = "bug" | "idea" | "love" | "dictation";
 export type Plan = "trial" | "free" | "expired" | "blocked";
 
 export interface Day {
@@ -19,7 +19,11 @@ export interface Stats {
 export interface Feedback {
   id: string;
   kind: Kind;
+  /** Of a dictation, what should have been written; may be empty. */
   message: string;
+  /** Of a dictation, until it is settled. */
+  heard: string | null;
+  written: string | null;
   app_version: string;
   os_version: string;
   email: string;

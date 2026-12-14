@@ -133,7 +133,7 @@ async fn settle(
     id: Result<Path<Uuid>, PathRejection>,
 ) -> Result<StatusCode, AdminError> {
     let Path(id) = id.map_err(|rejection| AdminError::InvalidRequest(rejection.body_text()))?;
-    if feedback::settle(&state.pool, id).await? {
+    if crate::feedback::record::settle(&state.pool, id).await? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(AdminError::NotFound)

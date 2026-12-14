@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE feedback SET settled_at = COALESCE(settled_at, now()), heard = NULL, written = NULL,\n             message = CASE WHEN kind = 'dictation' THEN '' ELSE message END\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "71ebf790fc541e4103cf973fa1555aabb3573a175dbfff4b555d46de72df38da"
+}

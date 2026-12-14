@@ -23,6 +23,9 @@ pub struct Received {
     pub kind: String,
     /// As written: the page shows it as text.
     pub message: String,
+    /// Of a reported dictation (`message` is then what should have been written), until it is settled.
+    pub heard: Option<String>,
+    pub written: Option<String>,
     pub app_version: String,
     pub os_version: String,
     pub email: String,
@@ -41,7 +44,7 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
         .fetch_one(pool)
         .await?;
     let rows = sqlx::query!(
-        "SELECT f.id, f.kind, f.message, f.app_version, f.os_version, f.created_at, f.settled_at,
+        "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,
                 a.email, a.trial_ends_at, a.free_until, a.blocked_at
          FROM feedback f JOIN accounts a ON a.id = f.account_id
          ORDER BY f.created_at DESC LIMIT $1",
@@ -59,6 +62,8 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
             id: row.id,
             kind: row.kind,
             message: row.message,
+            heard: row.heard,
+            written: row.written,
             app_version: row.app_version,
             os_version: row.os_version,
             email: row.email,
@@ -72,15 +77,4 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
         waiting,
         feedback: feedback.collect(),
     })
-}
-
-/// False when there is no such feedback. Settled twice, the first time stays.
-pub async fn settle(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
-    let found = sqlx::query!(
-        "UPDATE feedback SET settled_at = COALESCE(settled_at, now()) WHERE id = $1",
-        id
-    )
-    .execute(pool)
-    .await?;
-    Ok(found.rows_affected() == 1)
 }

@@ -46,6 +46,7 @@ export const KINDS: Record<Kind, { label: string; tone: "red" | "sun" | "lime" }
   bug: { label: "Ne marche pas", tone: "red" },
   idea: { label: "Idée", tone: "sun" },
   love: { label: "Aime bien", tone: "lime" },
+  dictation: { label: "Dictée fausse", tone: "red" },
 };
 
 /** « 0,58 », « 1,4 »: seconds, two digits that count. */
