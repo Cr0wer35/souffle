@@ -12,8 +12,8 @@ SIDEBAR = {"Main.dc.html": (16, 99, 208, 40), "06-Historique.dc.html": (16, 141,
 SETTINGS = {"11-Dictee.dc.html": (287, 134, 98, 36), "11-Correction.dc.html": (387, 134, 126, 36), "11-Reunions.dc.html": (515, 134, 117, 36),
             "11-Compte.dc.html": (634, 134, 108, 36), "11-Avance.dc.html": (743, 134, 105, 36)}
 PLUME = {"07-Mots.dc.html": (287, 134, 92, 36), "07-Raccourcis.dc.html": (381, 134, 134, 36), "07-Ton.dc.html": (517, 134, 76, 36)}
-MEETING = {"10-Liste.dc.html": (280, 46, 90, 20), "10-Compte-rendu.dc.html": (287, 144, 114, 34), "10-Mes-notes.dc.html": (403, 144, 97, 34),
-           "10-Transcription.dc.html": (502, 144, 108, 34)}
+MEETING = {"10-Liste.dc.html": (280, 46, 90, 20), "10-Compte-rendu.dc.html": (287, 149, 133, 32), "10-Mes-notes.dc.html": (422, 149, 116, 32),
+           "10-Questions.dc.html": (540, 149, 111, 32), "10-Transcription.dc.html": (653, 149, 130, 32)}
 
 
 class App:
@@ -47,9 +47,9 @@ class App:
 
     def identity(self) -> list[list[Board]]:
         icon = lambda name, label: (f"animation-icon-{name}", label, "", "#fff")
-        symbols = sorted(n for n in self.p.paths if n.startswith("symbol-"))
+        drawn = sorted(n for n in self.p.paths if n.startswith("line-icon-"))
         names = "".join(f'<div style="display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0">{picture(self.p, n)}'
-                        f'<span style="font-size:11px;line-height:1.25;color:{SECONDARY};text-align:center;overflow-wrap:anywhere">{n[7:]}</span></div>' for n in symbols)
+                        f'<span style="font-size:11px;line-height:1.25;color:{SECONDARY};text-align:center;overflow-wrap:anywhere">{n[10:]}</span></div>' for n in drawn)
         body = f'<div style="height:100%;box-sizing:border-box;padding:60px 36px 36px;display:grid;grid-template-columns:repeat(9,minmax(0,1fr));grid-auto-rows:1fr;gap:22px 14px">{names}</div>'
         return [[
             self.pieces("02-Logo.dc.html", "Logo", "repeat(3,minmax(0,1fr))", [
@@ -61,14 +61,14 @@ class App:
                 ("animation-confetti", "Niveau gagné", "Une fois, après la dictée", "#fff")], size=(1000, 380)),
             *self.apart("02-Mascotte", [
             ("animation-mascot-idle", "Au repos", "Accueil", "#fff"), ("animation-mascot-happy", "Contente", "Objectif atteint", "#fff"),
-            ("animation-mascot-sleepy", "Endormie", "Rien dicté aujourd’hui", "#fff"), ("animation-mascot-writing", "Prend des notes", "Réunion en cours", "#1B1D1A"),
+            ("animation-mascot-sleepy", "Endormie", "Rien dicté aujourd’hui", "#fff"), ("animation-mascot-writing", "Prend des notes", "Réunion en cours", "#fff"),
             ], (460, 380)),
         ], [
             self.pieces("02-Icones.dc.html", "Icônes animées", "repeat(5,minmax(0,1fr))", [
                 icon("home", "Accueil"), icon("history", "Historique"), icon("meetings", "Réunions"), icon("insights", "Progression"), icon("style", "Plume, Ton"),
                 icon("settings", "Réglages"), icon("privacy", "Confidentialité"), icon("dictation", "Dictée"), icon("correction", "Correction"), icon("account", "Compte"),
                 icon("key", "Avancé"), icon("dictionary", "Mots"), icon("snippets", "Raccourcis")]),
-            Board("02-Symboles.dc.html", "Symboles de macOS", 1000, 660, document(1000, 660, body), set(symbols)),
+            Board("02-Traits.dc.html", "Icônes au trait, dessinées pour Souffle", 1000, 660, document(1000, 660, body), set(drawn)),
         ]]
 
     # 03
@@ -153,11 +153,14 @@ class App:
                      tab(["lost-pill", "lost"], "Réseau coupé", "Elle le dit seule"), tab(["saving"], "Fin de la réunion"),
                      tab(["notes-ready"], "Compte rendu prêt"), tab(["not-saved"], "Non enregistrée")], size=(1480, 860)),
                  window("Notes", "Petite fenêtre · Mes notes", "notes"), window("Direct", "En direct", "live"),
-                 window("Question", "Une question", "question"), window("Pause", "En pause, vide", "paused-empty")],
+                 window("Questions", "Questions", "questions"), window("Question", "Une réponse", "question"), window("Pause", "En pause, vide", "paused-empty")],
                 [self.window("10-Liste.dc.html", "Liste", "home-meetings", {"10-Compte-rendu.dc.html": (284, 291, 672, 75)}),
                  self.window("10-Compte-rendu.dc.html", "Compte rendu", "home-meeting-detail", MEETING),
                  self.window("10-Mes-notes.dc.html", "Mes notes", "home-meeting-detail-notes", MEETING),
+                 self.window("10-Questions.dc.html", "Questions", "home-meeting-detail-questions", MEETING),
                  self.window("10-Transcription.dc.html", "Transcription", "home-meeting-detail-transcript", MEETING)],
+                [self.plain("10-Questions-grand.dc.html", "Grande fenêtre, les questions à côté", "home-meeting-detail-question-large"),
+                 self.window("10-Reponse.dc.html", "Une réponse", "home-meeting-detail-question", MEETING)],
                 [self.window("10-Vide.dc.html", "Pas encore de réunion", "home-meetings-empty"), self.window("10-En-cours.dc.html", "En cours", "home-meeting-recording"),
                  self.window("10-Ecriture.dc.html", "Compte rendu en écriture", "home-meeting-notes-writing"), self.window("10-Echec.dc.html", "Compte rendu en échec", "home-meeting-notes-failed")]]
 

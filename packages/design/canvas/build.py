@@ -46,7 +46,7 @@ def sections(app: App, canvas: dict) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
-        ("15 · À construire : le chat et le compte rendu", [existing(canvas, "Chat.dc.html", "Chat-Appel.dc.html", "Chat-Menu.dc.html", "Chat-Reglages.dc.html")]),
+        ("15 · À construire : le compte rendu à votre façon", [existing(canvas, "Chat-Menu.dc.html", "Chat-Reglages.dc.html")]),
     ]
 
 

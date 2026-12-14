@@ -17,10 +17,14 @@ One page, « Souffle », in 15 numbered sections (foundations, icons, components
   one line in `app_boards.py`. Boards named `NN-…` and `Main` belong to the script; every other board is left as it is.
 - A mock-up of something not built yet is a board in section 15. Once built, the real screen joins its section and the mock-up
   moves to « Archives ».
+- The fonts travel inside each board (a linked font file does not load online), cut to the characters used: the script needs
+  `python3 -m pip install fonttools brotli`.
 - A board over 2 MB stays blank on the canvas: the script refuses it. Split it, one state per board.
 
 ## Rules for every screen
 
+- No macOS symbol (`Image(systemName:)`): every icon is one of `LineIcon`, drawn for Souffle (Mathis, 2026-12-14). A missing
+  one is added in `LineIcon+Drawing.swift`, on its 24-point grid.
 - No accent bar on the edge of a card, a row or a bubble (Mathis, 2026-12-12: « je veux pas le truc border, il fait
   trop IA slop »). A chosen row shows a fill; a card stands out by its fill, its shadow or its content, never by a
   coloured stripe on one side.
