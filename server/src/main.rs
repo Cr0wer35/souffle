@@ -29,6 +29,7 @@ use relay::RelayState;
 use relay::anthropic::{Anthropic, Patience};
 use relay::caller::CALLS_PER_MINUTE;
 use relay::elevenlabs::ElevenLabs;
+use relay::in_flight::InFlight;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -53,12 +54,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     tokio::spawn(forget_daily(pool.clone()));
     let allowances = Arc::new(config.allowances);
+    let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),
         allowances: allowances.clone(),
         alerts: alerts.clone(),
         calls: Arc::new(RateLimiter::per_minute(CALLS_PER_MINUTE)),
-        text_calls: Default::default(),
+        text_calls: text_calls.clone(),
         elevenlabs: Arc::new(ElevenLabs::new(
             config.elevenlabs.base_url,
             upstream_key("ElevenLabs", config.elevenlabs.api_key),
@@ -85,6 +87,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
         .with_graceful_shutdown(shutdown_signal())
         .await?;
+    // Les appels dont l'app est partie n'ont plus de connexion, mais ils coûtent : on les compte avant de s'arrêter.
+    text_calls.finished().await;
     Ok(())
 }
 

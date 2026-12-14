@@ -4,6 +4,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use uuid::Uuid;
 
@@ -33,6 +34,13 @@ impl InFlight {
             calls: self.calls.clone(),
             account_id,
         })
+    }
+
+    /// Returns once no call is running: the server stops after the last one is counted.
+    pub async fn finished(&self) {
+        while !self.calls.lock().unwrap_or_else(PoisonError::into_inner).is_empty() {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
     }
 }
 

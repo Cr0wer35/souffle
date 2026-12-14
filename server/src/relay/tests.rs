@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use super::allowlist::{self, AllowedRequest, FALLBACK_BETA};
 use super::answer_usage::{AnswerUsage, StreamMeter};
+use super::in_flight::InFlight;
 use crate::usage::record::TextUsage;
 
 const USER: &str = "6f1c2a8e-0000-4000-8000-000000000001";
@@ -237,4 +238,21 @@ fn every_attempt_behind_an_answer_is_charged() {
     let refused_one = 1000 * 4 + 50 * 20;
     let answering_one = 1000 * 5 + 100 * 25;
     assert_eq!(usage.cost_microdollars, refused_one + answering_one);
+}
+
+#[tokio::test]
+async fn the_server_stops_only_after_its_last_text_call() {
+    let calls = std::sync::Arc::new(InFlight::default());
+    let slot = calls.take(uuid::Uuid::new_v4()).unwrap();
+    let stopping = tokio::spawn({
+        let calls = calls.clone();
+        async move { calls.finished().await }
+    });
+
+    tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+    assert!(!stopping.is_finished(), "a call is still running");
+    drop(slot);
+
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(1), stopping).await;
+    assert!(stopped.is_ok());
 }

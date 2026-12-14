@@ -209,9 +209,11 @@ async fn the_open_page_hands_the_token_to_the_app(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn health_answers_without_version_or_session(pool: PgPool) {
-    let api = Api::new(pool).await;
+async fn health_answers_without_version_or_session_and_tells_when_the_database_is_gone(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
     let health = || Request::builder().uri("/health").body(Body::empty()).unwrap();
 
     assert_eq!(api.send(health()).await.status, StatusCode::OK);
+    pool.close().await;
+    assert_eq!(api.send(health()).await.status, StatusCode::SERVICE_UNAVAILABLE);
 }

@@ -2,6 +2,7 @@
 
 pub mod client_ip;
 pub mod error;
+mod health;
 pub mod request_log;
 pub mod version;
 
@@ -30,6 +31,9 @@ pub fn router(
     minimum_version: AppVersion,
     trust_forwarded_for: bool,
 ) -> Router {
+    let health = Router::new()
+        .route("/health", get(health::check))
+        .with_state(auth.pool.clone());
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
         .merge(admin_routes::api(admin))
@@ -43,7 +47,7 @@ pub fn router(
     Router::new()
         .nest("/v1", v1)
         .merge(auth_routes::pages())
-        .route("/health", get(|| async { "ok" }))
+        .merge(health)
         .layer(from_fn_with_state(trust_forwarded_for, client_ip::attach))
         .layer(trace)
 }
