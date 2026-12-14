@@ -105,7 +105,8 @@ ran before, for the rollback of RUNNING.md, which is the same here. When Coolify
 `docker compose pull postgres && docker compose up -d --no-build --wait`, then `docker image rm souffle-api:<old tag>`.
 
 Support, backups, restore and statistics: RUNNING.md as it is, from `/opt/souffle/deploy`, without its lines about Caddy.
-On a new VPS, this file replaces README.md: `database.url` names `souffle-postgres`. In Coolify, « Delete unused volumes »
+On a new VPS, this file replaces README.md: `database.url` names `souffle-postgres`, and `ship.sh` brings the image, so
+« docker compose build api » of RUNNING.md is skipped. In Coolify, « Delete unused volumes »
 stays off (Server › Docker Cleanup): it would remove a database that happens to be stopped.
 
 ## Moving to the final domain

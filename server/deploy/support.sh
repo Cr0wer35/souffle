@@ -65,12 +65,16 @@ SQL
 }
 
 # block_deleted <id> <blocked_at>: someone who deleted the account to escape a block finds it waiting when they return.
-# No row in admin_actions: it names an account, and this one is gone.
+# They may be back already, with the same id: their account changes too. No row in admin_actions: it names an account.
 block_deleted() {
   local changed
   changed="$(run_sql -At -v id="$1" <<SQL
+WITH back AS (
+  UPDATE accounts SET blocked_at = $2 WHERE id::text = :'id' RETURNING email
+)
 UPDATE trial_history SET blocked_at = $2 WHERE account_id::text = :'id'
-RETURNING account_id || CASE WHEN blocked_at IS NULL THEN ' | not blocked' ELSE ' | BLOCKED if they return' END;
+RETURNING account_id || COALESCE(' | already back as ' || (SELECT email FROM back), ' | not back yet')
+  || CASE WHEN blocked_at IS NULL THEN ' | not blocked' ELSE ' | BLOCKED' END;
 SQL
   )"
   [ -n "$changed" ] || { echo "ERROR: no deleted account $1" >&2; exit 1; }
@@ -88,7 +92,7 @@ SELECT COALESCE(a.email, 'deleted ' || u.account_id, '(forgotten)') AS account,
   count(*) FILTER (WHERE status = 'ok' AND kind = 'dictation') AS dictations,
   count(*) FILTER (WHERE status = 'ok' AND kind LIKE 'meeting%') AS meeting_tokens,
   count(*) FILTER (WHERE status = 'ok' AND kind = 'messages') AS texts,
-  count(*) FILTER (WHERE status <> 'ok') AS refused
+  count(*) FILTER (WHERE status NOT IN ('ok', 'running')) AS refused
 FROM usage_events u CROSS JOIN day LEFT JOIN accounts a ON a.id = u.account_id
 WHERE u.at >= starts AT TIME ZONE 'Europe/Paris' AND u.at < (starts + interval '1 day') AT TIME ZONE 'Europe/Paris'
 GROUP BY u.account_id, a.email

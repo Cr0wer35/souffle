@@ -191,6 +191,11 @@ sql "INSERT INTO usage_events (account_id, kind, status) VALUES ('$gone', 'dicta
 check "costs names a deleted account by its id" yes "$(./support.sh costs >"$work/out" 2>&1; says "deleted $gone")"
 check "which can be blocked" 0 "$(exit_code ./support.sh block "$gone")"
 check "for when they return" t "$(sql "SELECT blocked_at IS NOT NULL FROM trial_history WHERE account_id = '$gone'")"
+sql "INSERT INTO accounts (id, email, mailbox, trial_ends_at) VALUES ('$gone', 'back@example.fr', 'back@example.fr', now())" >/dev/null
+check "someone already back is blocked too" 0 "$(exit_code ./support.sh block "$gone")"
+check "and named" yes "$(says 'already back as back@example.fr | BLOCKED')"
+check "at their next call" t "$(sql "SELECT blocked_at IS NOT NULL FROM accounts WHERE id = '$gone'")"
+sql "DELETE FROM accounts WHERE id = '$gone'" >/dev/null
 check "an unknown id is an error" 1 "$(exit_code ./support.sh block 00000000-0000-4000-8000-000000000002)"
 cost camille 10000
 cost dominique 2000000

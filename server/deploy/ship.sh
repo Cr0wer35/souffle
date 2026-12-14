@@ -27,10 +27,12 @@ if [ ! -f .env ]; then
   echo "first install: souffle-api:$2 and the files are on the VPS, go on with COOLIFY.md"
   exit 0
 fi
-# Une migration ne se défait pas : la base est copiée avant.
-[ -z "$(docker compose ps -q postgres </dev/null)" ] || ./backup.sh </dev/null
+# Une migration ne se défait pas : la base est copiée avant, quitte à la démarrer.
+docker compose up -d --wait postgres </dev/null
+./backup.sh </dev/null
 previous="$(sed -n 's/^SOUFFLE_API_TAG=//p' .env)"
 sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$2/" .env
 docker compose up -d --no-build --wait </dev/null
+docker compose exec -T api curl -fsS http://127.0.0.1:8080/health </dev/null >/dev/null # avec la base
 echo "running souffle-api:$2, before it: ${previous:-none}"
 REMOTE

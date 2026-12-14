@@ -172,7 +172,7 @@ fn refusal_code(refusal: &Refusal) -> ErrorCode {
         Refusal::Blocked => ErrorCode::AccountBlocked,
         Refusal::TrialOver => ErrorCode::TrialOver,
         Refusal::DailyLimitReached { resets_at } => ErrorCode::DailyLimitReached { resets_at },
-        Refusal::TooManyActiveMeetings => ErrorCode::RateLimited,
+        Refusal::TooManyActiveMeetings | Refusal::BudgetHeld => ErrorCode::RateLimited,
         Refusal::FreeBudgetReached { resets_at, .. } => ErrorCode::FreeBudgetReached { resets_at },
     }
 }

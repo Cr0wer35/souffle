@@ -175,6 +175,8 @@ pub struct TextUsage {
     pub input_tokens: Option<u64>,
     pub output_tokens: Option<u64>,
     pub cost_microdollars: u64,
+    /// The provider never said how long the prompt was: the cost is a guess, and may be too low.
+    pub is_a_guess: bool,
 }
 
 /// Written before the provider is called, at the most the call can take from its budget (`TextCall` ends it). A server
@@ -200,18 +202,20 @@ pub async fn text_started(
     .await
 }
 
-/// Its true cost replaces the estimate.
+/// Its true cost replaces the most it could cost. A guess does not: the shared budget keeps that most, while the
+/// account's own day takes the guess, so that a provider's outage does not use it up.
 pub async fn text_ended(pool: &PgPool, id: Uuid, usage: &TextUsage, status: Status) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE usage_events SET model = $2, input_tokens = $3, output_tokens = $4, cost_microdollars = $5,
-             unpaid_microdollars = $5, status = $6
+             unpaid_microdollars = CASE WHEN $7 THEN GREATEST(unpaid_microdollars, $5) ELSE $5 END, status = $6
          WHERE id = $1",
         id,
         usage.model,
         usage.input_tokens.map(as_i32),
         usage.output_tokens.map(as_i32),
         as_i64(usage.cost_microdollars),
-        status.as_str()
+        status.as_str(),
+        usage.is_a_guess
     )
     .execute(pool)
     .await?;

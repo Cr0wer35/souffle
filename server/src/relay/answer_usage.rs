@@ -56,6 +56,7 @@ impl AnswerUsage {
             output_tokens: Some(tokens.output),
             cost_microdollars: cost,
             model: Some(model),
+            is_a_guess: usage.input_tokens.is_none(),
         }
     }
 }

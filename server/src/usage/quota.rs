@@ -60,6 +60,8 @@ pub enum Refusal {
         resets_at: OffsetDateTime,
     },
     TooManyActiveMeetings,
+    /// The rest of the shared budget is held by calls that are about to end: worth another try.
+    BudgetHeld,
     /// Not this account's doing: all those that share its budget have used the day's (`usage::budget`).
     FreeBudgetReached {
         budget: Budget,

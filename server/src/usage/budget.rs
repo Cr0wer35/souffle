@@ -55,15 +55,28 @@ pub async fn one_decision_at_a_time(conn: &mut PgConnection) -> Result<(), sqlx:
     Ok(())
 }
 
-/// Spent today, calls still running included: each counts for the most it can cost until it ends.
-pub async fn spent_today(conn: &mut PgConnection, budget: Budget, now: OffsetDateTime) -> Result<u64, sqlx::Error> {
-    let spent = sqlx::query_scalar!(
-        r#"SELECT COALESCE(SUM(unpaid_microdollars), 0)::bigint AS "spent!" FROM usage_events
+/// Today's share of a budget.
+#[derive(Debug, Clone, Copy)]
+pub struct Spent {
+    /// By the calls that ended, and the sockets handed out.
+    pub for_good: u64,
+    /// Held by the text calls still running, each for the most it can cost: most of it comes back when they end.
+    pub held: u64,
+}
+
+pub async fn spent_today(conn: &mut PgConnection, budget: Budget, now: OffsetDateTime) -> Result<Spent, sqlx::Error> {
+    let spent = sqlx::query!(
+        r#"SELECT COALESCE(SUM(unpaid_microdollars) FILTER (WHERE status <> 'running'), 0)::bigint AS "for_good!",
+                  COALESCE(SUM(unpaid_microdollars) FILTER (WHERE status = 'running'), 0)::bigint AS "held!"
+           FROM usage_events
            WHERE unpaid_microdollars > 0 AND budget = $1 AND at >= date_trunc('day', $2::timestamptz, 'Europe/Paris')"#,
         budget.as_str(),
         now
     )
     .fetch_one(conn)
     .await?;
-    Ok(u64::try_from(spent).unwrap_or(0))
+    Ok(Spent {
+        for_good: u64::try_from(spent.for_good).unwrap_or(0),
+        held: u64::try_from(spent.held).unwrap_or(0),
+    })
 }

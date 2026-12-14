@@ -302,7 +302,8 @@ Only an answer that takes two attempts (`fallbacks`) can cost more than was writ
 
 A lying app cannot bring its sockets to zero: a meeting token always counts for its full half hour, a dictation token for
 two minutes at least. So the most that can be hidden is a dictation socket kept open ten minutes and counted two: about
-**50 $ a day at ElevenLabs for each budget**, if every account lied and only dictated, which takes five of them or more. An
+**50 $ a day at ElevenLabs for each budget**, if every account lied and only dictated: four trials are enough, or two free
+accounts. An
 honest day of 10 $ is 37 hours of meeting audio, or 1,100 dictations: raise the testers' budget past five heavy testers.
 
 **At the providers**, the last resort, for what nobody foresaw. To set by hand in each console (where exactly is to verify

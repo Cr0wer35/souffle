@@ -10,6 +10,8 @@ use sqlx::PgPool;
 use super::{Api, Setup, count, sql, test_allowances, test_caps, token_request, until};
 use crate::auth::limits::SignInCaps;
 use crate::usage::access::Allowances;
+use crate::usage::budget::Budget;
+use crate::usage::record::{self, Status, TextUsage};
 
 /// Three meeting tokens, for the trials; as much for the testers.
 async fn with_a_small_budget(pool: &PgPool) -> Api {
@@ -104,6 +106,9 @@ async fn text_calls_still_running_already_take_their_part(pool: PgPool) {
     let passed = statuses.iter().filter(|status| **status == StatusCode::OK).count();
     assert_eq!(passed, 2, "40 cents hold two calls of 16: {statuses:?}");
     assert_eq!(api.upstream.received().len(), 2);
+    let told = count(&pool, "SELECT count(*) FROM usage_events WHERE status = 'rate_limited'").await;
+    assert_eq!(told, 4, "to try again: the room comes back");
+    assert!(alerts(&api).is_empty());
 }
 
 #[sqlx::test]
@@ -117,6 +122,28 @@ async fn a_call_that_ended_takes_only_what_it_cost(pool: PgPool) {
             .await;
         assert_eq!(answer.status, StatusCode::OK, "call {call}: {}", answer.body);
     }
+}
+
+#[sqlx::test]
+async fn a_call_whose_cost_is_a_guess_keeps_its_whole_part(pool: PgPool) {
+    let account: uuid::Uuid = uuid::Uuid::new_v4();
+    let mut conn = pool.acquire().await.unwrap();
+    for is_a_guess in [true, false] {
+        let id = record::text_started(&mut conn, account, Some(Budget::Trials), "claude-sonnet-5-5", 1000);
+        let usage = TextUsage {
+            cost_microdollars: 300,
+            is_a_guess,
+            ..TextUsage::default()
+        };
+        record::text_ended(&pool, id.await.unwrap(), &usage, Status::Ok)
+            .await
+            .unwrap();
+    }
+
+    let kept = "SELECT sum(unpaid_microdollars)::bigint FROM usage_events";
+    assert_eq!(count(&pool, kept).await, 1000 + 300);
+    let own = "SELECT sum(cost_microdollars)::bigint FROM usage_events";
+    assert_eq!(count(&pool, own).await, 600);
 }
 
 #[sqlx::test]

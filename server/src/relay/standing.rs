@@ -10,7 +10,7 @@ use super::error::RelayError;
 use crate::alert::Alert;
 use crate::auth::account::{self, Account};
 use crate::usage::access::{Access, Allowances};
-use crate::usage::budget::{self, Budget};
+use crate::usage::budget::{self, Budget, Spent};
 use crate::usage::quota::{Limits, Refusal, Today};
 use crate::usage::record::Status;
 use crate::usage::today;
@@ -19,7 +19,7 @@ pub struct Standing {
     access: Access,
     today: Today,
     /// `None` for an account that may spend nothing.
-    shared: Option<(Budget, u64)>,
+    shared: Option<(Budget, Spent)>,
 }
 
 impl Standing {
@@ -51,15 +51,21 @@ impl Standing {
         takes: impl FnOnce(&T) -> u64,
     ) -> Result<T, Refusal> {
         let allowed = decide(self.access.limits(allowances)?, &self.today)?;
-        match self.shared {
-            Some((budget, spent)) if spent.saturating_add(takes(&allowed)) > allowances.daily_microdollars(budget) => {
-                Err(Refusal::FreeBudgetReached {
-                    budget,
-                    resets_at: self.today.resets_at,
-                })
-            }
-            _ => Ok(allowed),
+        let Some((budget, spent)) = self.shared else {
+            return Ok(allowed);
+        };
+        let cap = allowances.daily_microdollars(budget);
+        let after = spent.for_good.saturating_add(takes(&allowed));
+        if after > cap {
+            return Err(Refusal::FreeBudgetReached {
+                budget,
+                resets_at: self.today.resets_at,
+            });
         }
+        if after.saturating_add(spent.held) > cap {
+            return Err(Refusal::BudgetHeld);
+        }
+        Ok(allowed)
     }
 }
 
@@ -76,7 +82,7 @@ pub fn status(refusal: &Refusal) -> Status {
         Refusal::Blocked => Status::AccountBlocked,
         Refusal::TrialOver => Status::TrialOver,
         Refusal::DailyLimitReached { .. } => Status::DailyLimitReached,
-        Refusal::TooManyActiveMeetings => Status::RateLimited,
+        Refusal::TooManyActiveMeetings | Refusal::BudgetHeld => Status::RateLimited,
         Refusal::FreeBudgetReached { .. } => Status::FreeBudgetReached,
     }
 }
