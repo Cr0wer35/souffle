@@ -79,6 +79,7 @@ final class HomeModel {
     @ObservationIgnored var onRecordingTabSize: (RecordingTabSize) -> Void = { _ in }
     let keys: APIKeysForm
     let account: AccountModel
+    let launchAtLogin = LaunchAtLogin()
     /// Faux tant que Souffle n'a pas de serveur : rien ne parle de compte. Le rendu des écrans pose les deux cas.
     @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.

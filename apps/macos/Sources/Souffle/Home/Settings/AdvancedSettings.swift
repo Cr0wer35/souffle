@@ -2,17 +2,40 @@ import Foundation
 import SouffleCore
 import SwiftUI
 
-/// Réglages › Avancé : les permissions, ses propres clés, et la version.
+/// Réglages › Avancé : l'ouverture avec le Mac, les permissions, ses propres clés, et la version.
 struct AdvancedSettings: View {
     @Bindable var model: HomeModel
     @Bindable var keys: APIKeysForm
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
-            RowGroup { permissions }
+            RowGroup {
+                openAtLogin
+                RowDivider()
+                permissions
+            }
             TitledSection("Vos propres clés") { ownKeys }
             about
         }
+    }
+
+    @ViewBuilder
+    private var openAtLogin: some View {
+        let launch = model.launchAtLogin
+        let title = "Ouvrir Souffle au démarrage du Mac"
+        Group {
+            if launch.status == .needsApproval {
+                SettingRow(title: title, detail: "macOS attend votre accord.") {
+                    Button("Ouvrir Réglages Système…", action: LaunchAtLogin.openSystemSettings)
+                        .buttonStyle(SecondaryButtonStyle(size: .row))
+                }
+            } else {
+                SettingToggle(title: title, isOn: Binding(get: { launch.status == .on }, set: launch.set))
+            }
+        }
+        // Changé dans Réglages Système : relu au retour dans Souffle.
+        .onAppear(perform: launch.refresh)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in launch.refresh() }
     }
 
     private var permissions: some View {

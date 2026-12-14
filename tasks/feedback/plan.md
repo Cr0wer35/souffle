@@ -52,12 +52,13 @@ Sensitive: no
 Structure: `Sources/Souffle/System/LaunchAtLogin.swift`, the only file that talks to `SMAppService.mainApp`
 Interfaces: `LaunchAtLogin.status` (`on`, `off`, `needsApproval`), `.set(_: Bool) throws`, `.openSystemSettings()`. The state is
 read from macOS each time, never kept in our preferences: the user can change it in System Settings
-- [ ] The last step of the setup: a toggle next to « Commencer », on; registered on the press, not before
-- [ ] Réglages › Avancé: the same toggle, found by ⌘K with « démarrage »
-- [ ] Opened by the Mac, Souffle shows no window, unless the setup is not finished
+- [x] The last step of the setup: a toggle next to « Commencer », on; registered on the press, not before
+- [x] Réglages › Avancé: the same toggle, found by ⌘K with « démarrage »
+- [x] Opened by the Mac, Souffle shows no window, unless the setup is not finished
 States: waiting for approval → « macOS attend votre accord » and a button to the right page; refused → the toggle goes back
 Verification: signed build in `/Applications`: « Commencer » → « Souffle » is in System Settings › General › Login Items; log out
 and in → the menu bar icon is there, no window, the first dictation works; turned off in System Settings → the toggle is off.
+Code done on 2026-12-14, screens rendered and looked at; the live part waits for Mathis (log out and in).
 
 ### Phase 2: « Votre avis » in the app, and Mathis gets it
 Services: server, macos

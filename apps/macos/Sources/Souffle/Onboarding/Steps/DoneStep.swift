@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Tout est prêt : ce que Souffle sait faire d'autre, en trois lignes.
 struct DoneStep: View {
-    let model: OnboardingModel
+    @Bindable var model: OnboardingModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
@@ -36,7 +36,13 @@ struct DoneStep: View {
                 }
             }
             .frame(maxWidth: 640)
-            Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle())
+            HStack(spacing: 24) {
+                Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle())
+                HStack(spacing: 12) {
+                    Toggle("Ouvrir Souffle au démarrage du Mac", isOn: $model.opensAtLogin).toggleStyle(.souffle)
+                    Text("Ouvrir Souffle au démarrage du Mac").font(AppFont.font(14, .medium)).accessibilityHidden(true)
+                }
+            }
         }
     }
 
