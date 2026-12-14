@@ -1,11 +1,11 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14, on the mock-ups: « A. Le chat à côté du compte rendu très bien comme cela […] C'est très bien. J'aimerais bien que tu fasses une passe globale sur tous les trucs dans le même style »)
 track: full
 branch: feature/souffle-complet
 services: macos, server
 ---
 
-# meeting-quality: the chat stays and writes live, the compte rendu is yours, the transcript is right
+# meeting-quality: the chat stays and writes live, the compte rendu is yours, one style everywhere
 
 ## Context
 
@@ -17,7 +17,13 @@ https://claude.ai/artifact/GxxCwS7W39WuRg2SqgBuAf
 
 ## Decisions
 
-- None yet. Recommended answers are under Open questions.
+- The chat sits beside the compte rendu (mock-up A); a « Questions » tab when the window is narrow (Mathis, 2026-12-14).
+- The same style over the whole app (Mathis, 2026-12-14).
+
+Accepted, to confirm (Claude's choices):
+- Questions and answers are kept on the Mac with their meeting, in a new table, and deleted with it. He asked to find them
+  again; the place is mine.
+- The transcript's own plan is apart, `tasks/meeting-transcript/plan.md`: it keeps sound on the Mac, which he has not decided.
 
 ## Phases
 
@@ -45,40 +51,24 @@ Interfaces: `MeetingNotesPrompt.make` takes a style and instructions; the notes 
 - [ ] Instructions are the user's, yet never allow inventing: the rules on facts stay above them. Tested on the bench.
 Verification: the report bench on each style, the same 13 facts where the style keeps them; renders reviewed.
 
-### Phase 3: we know which transcription is right on French meetings
+### Phase 3: the rest of the app, in the same style
 Services: macos
 Sensitive: no
-- [ ] A script Mathis runs with his own keys: the same recordings to each provider, live and after; errors, names, speakers.
-- [ ] Two sets: real French meetings transcribed by hand (SUMM-RE, test split, CC BY-SA 4.0), and the same played with echo.
-- [ ] The table goes in the research file, with a yes or no per provider.
-Verification: the table exists, each figure can be run again.
-
-### Phase 4: the transcript is read again after the call
-Services: macos, server
-Sensitive: yes
-Both tracks are kept in a private file during the call, sent once at the end with the dictionary, then erased. The live
-text stays until the better one arrives, and stays for good if it fails. Echo is settled there, with both tracks in hand.
-- [ ] The file: erased after success, after the last retry, and at launch if a crash left one. Never in a backup.
-- [ ] « Moi » compared with the others' track (words, time, loudness) before keeping a line.
-- [ ] Names given to voices and notes survive the new text; the compte rendu is written from it.
-- [ ] Confidentialité, onboarding: the sound is kept on the Mac until the transcript is ready, then erased.
-Verification: meeting bench with a crash, no network and a refusal at each step; live: the last call's kind of echo, under
-5 % of « Moi » words belonging to others.
+What he liked in the mock-ups, everywhere: an icon before each tab's name, choices shown as small drawings, menus redrawn
+with icons and groups, an example beside a setting, the mascot when Souffle works or a page is empty, few words.
+Interfaces: none
+- [ ] Every page rendered, compared with the mock-ups, and the differences listed in `ui-review.md` before any change.
+- [ ] Shared pieces changed once in `DesignSystem/`, then each page.
+Verification: before and after renders of every page sent to Mathis; `make test`.
 
 ## Hypotheses
-- Scribe v3 after the call makes clearly fewer French mistakes than Scribe v3 live — to validate (phase 3)
-- Comparing the two tracks removes the echo leftovers without removing true words — to validate (phase 4)
-- One hour is transcribed again in under two minutes — to validate (phase 3)
+- None.
 
 ## Open questions
-1. Chat beside the compte rendu (A) or a « Questions » tab (B)? → A when the window is wide; B by itself when it is narrow.
-2. Keep the sound on the Mac until the second reading, then erase it? → yes. Today the app keeps none.
-   Cost: about +0.40 $ per hour of meeting, for two tracks, over 0.44 $ today.
-3. Download a part of SUMM-RE for the measure, and open accounts at Gladia and Mistral? → start with ElevenLabs live
-   against after, whose key exists; the others next.
+- None.
 
 ## Out of scope
 - Chat over several meetings; sharing a compte rendu by link.
 
 ## Rollback
-Phase 1 raises the database format: the copy made by `backup-database.sh` is the way back. Phases 2 and 4 are settings.
+Phase 1 raises the database format: the copy made by `backup-database.sh` is the way back. Phase 2 is a setting.
