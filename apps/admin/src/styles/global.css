@@ -47,6 +47,14 @@ button { border: 0; background: none; color: inherit; font: inherit; cursor: poi
 .tag[data-tone="lime"] { background: var(--lime-100); color: var(--lime-800); }
 .tag[data-tone="sun"] { background: var(--sun-ground); color: var(--sun-text); }
 
+/* A chart, and what stands beside it. The chart takes the height of its neighbour. */
+.two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
+.grows { display: flex; flex-direction: column; }
+@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
+
+/* Numbers in a column line up. */
+.figures { text-align: right; font-variant-numeric: tabular-nums; }
+
 /* A screen waits with its cards in place, empty; a failure replaces them. */
 .screen[data-state="loading"] .loaded { opacity: 0.35; }
 .screen[data-state="failed"] .loaded { display: none; }

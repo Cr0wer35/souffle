@@ -4,6 +4,8 @@
 pub mod access;
 pub mod error;
 mod feedback;
+mod people;
+mod performance;
 pub mod routes;
 mod sign_in;
 pub mod stats;

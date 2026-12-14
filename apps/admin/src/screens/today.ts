@@ -1,9 +1,7 @@
 import { readInbox, readStats, type Feedback, type Inbox, type Stats } from "../lib/api";
-import { copy, find, put, screen, showWaiting } from "../lib/dom";
+import { copy, find, onPeriod, put, screen, showWaiting } from "../lib/dom";
 import { count, KINDS, lastDays, length, money, people, when } from "../lib/words";
 import { drawColumns } from "./columns";
-
-const page = document;
 
 async function read(): Promise<{ days: number; stats: Stats; inbox: Inbox }> {
   const days = Number(find<HTMLInputElement>("[name=period]:checked").value);
@@ -17,7 +15,7 @@ function show({ days, stats, inbox }: Awaited<ReturnType<typeof read>>): void {
   const [today, yesterday] = [stats.days.at(-1)!, stats.days.at(-2)!];
   const [time, unit] = length(stats.days.reduce((sum, day) => sum + day.dictation_seconds, 0));
   const each = stats.estimated_cost_eur / Math.max(1, stats.active_accounts);
-  put(page, {
+  put(document, {
     today: count(today.active_accounts),
     "today-note": `hier : ${count(yesterday.active_accounts)}`,
     accounts: count(stats.accounts_created),
@@ -39,7 +37,7 @@ function show({ days, stats, inbox }: Awaited<ReturnType<typeof read>>): void {
 function showBudget({ spent_microdollars, limit_microdollars }: Stats["budget_today"]): void {
   const [spent, limit] = [spent_microdollars / 1e6, limit_microdollars / 1e6];
   find("[data-meter]").style.setProperty("--used", `${Math.min(100, (spent / Math.max(limit, 0.01)) * 100)}%`);
-  put(page, { budget: `${money(spent)} $ sur ${count(limit)} $.` });
+  put(document, { budget: `${money(spent)} $ sur ${count(limit)} $.` });
 }
 
 function showFeedback(waiting: Feedback[]): void {
@@ -54,5 +52,4 @@ function showFeedback(waiting: Feedback[]): void {
   find("[data-lines]").replaceChildren(...lines);
 }
 
-const again = screen(read, show);
-for (const choice of page.querySelectorAll("[name=period]")) choice.addEventListener("change", () => void again());
+onPeriod(screen(read, show));

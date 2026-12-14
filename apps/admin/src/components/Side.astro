@@ -6,6 +6,8 @@ import Mascot from "./Mascot.astro";
 const SCREENS = [
   { key: "today", label: "Aujourd’hui", path: "/", icon: "grid" },
   { key: "feedback", label: "Retours", path: "/retours", icon: "bubble" },
+  { key: "people", label: "Personnes", path: "/personnes", icon: "people" },
+  { key: "performance", label: "Performance", path: "/performance", icon: "clock" },
 ] as const satisfies readonly { key: string; label: string; path: string; icon: IconName }[];
 
 export type Screen = (typeof SCREENS)[number]["key"];
@@ -17,7 +19,7 @@ interface Props {
 const { here } = Astro.props;
 ---
 
-<nav>
+<nav data-counts={here === "people" || here === "performance" ? "alone" : undefined}>
   <p class="logo"><Mascot height={34} />souffle</p>
   {
     SCREENS.map(({ key, label, path, icon }) => (
@@ -30,10 +32,13 @@ const { here } = Astro.props;
 </nav>
 
 <script>
-  import { leave } from "../lib/api";
-  import { find } from "../lib/dom";
+  import { leave, readInbox } from "../lib/api";
+  import { find, showWaiting } from "../lib/dom";
 
   find("[data-leave]").addEventListener("click", () => void leave());
+
+  // Les écrans qui lisent déjà les retours écrivent ce nombre eux-mêmes.
+  if (find("nav").dataset["counts"] === "alone") readInbox().then(({ waiting }) => showWaiting(waiting), () => undefined);
 </script>
 
 <style>
@@ -48,7 +53,7 @@ const { here } = Astro.props;
     nav { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; }
     .logo { width: 100%; margin: 0 0 8px 4px; }
     a :global(svg) { display: none; }
-    a { gap: 8px; }
+    a { gap: 8px; padding: 0 10px; }
     button { margin: 0 0 0 auto; }
   }
 </style>

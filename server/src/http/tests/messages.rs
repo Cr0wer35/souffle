@@ -10,7 +10,7 @@ use super::{Api, Setup, token_request, usage_rows};
 /// Words that must never reach a log or a usage row.
 const DICTATED: &str = "rendez-vous chez le docteur Lemoine mardi";
 
-fn haiku_body() -> Value {
+pub fn haiku_body() -> Value {
     json!({
         "model": "claude-haiku-5-5",
         "max_tokens": 1024,

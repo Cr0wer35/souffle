@@ -85,6 +85,12 @@ pub async fn cookie(api: &Api) -> String {
     set.split(';').next().unwrap().to_owned()
 }
 
+pub async fn read(api: &Api, path: &str, cookie: &str) -> Value {
+    let answer = browse(api, Method::GET, path, &[("cookie", cookie)], None).await;
+    assert_eq!(answer.status(), StatusCode::OK, "{path}");
+    json_of(answer).await
+}
+
 async fn status(api: &Api, method: Method, path: &str, headers: &[(&str, &str)]) -> StatusCode {
     browse(api, method, path, headers, None).await.status()
 }
@@ -181,12 +187,11 @@ async fn nothing_is_read_without_a_live_cookie(pool: PgPool) {
         // What people write is read in the back office only, not with the session of a Mac.
         &[("authorization", &bearer)],
     ];
-    for headers in refused {
-        assert_eq!(
-            status(&api, Method::GET, FEEDBACK, headers).await,
-            StatusCode::UNAUTHORIZED,
-            "{headers:?}"
-        );
+    for path in [FEEDBACK, "/v1/admin/people", "/v1/admin/performance"] {
+        for headers in refused {
+            let answer = status(&api, Method::GET, path, headers).await;
+            assert_eq!(answer, StatusCode::UNAUTHORIZED, "{path} {headers:?}");
+        }
     }
 
     sql(&pool, "UPDATE admin_sessions SET expires_at = now()").await;

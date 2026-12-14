@@ -1,0 +1,48 @@
+---
+// « Performance »: how long people wait, what fails, which versions are out there.
+import Line from "../components/Line.astro";
+import Period from "../components/Period.astro";
+import Tile from "../components/Tile.astro";
+import Office from "../layouts/Office.astro";
+---
+
+<Office title="Performance" here="performance">
+  <Period slot="beside" />
+  <div class="tiles">
+    <Tile name="median" label="Mise au propre" main />
+    <Tile name="slowest" label="Les plus lentes" />
+    <Tile name="failed" label="Échecs" />
+  </div>
+  <div class="two">
+    <section class="card grows">
+      <header><h2>Temps de mise au propre, par jour</h2><span class="quiet" data-put="now"></span></header>
+      <Line />
+    </section>
+    <section class="card">
+      <h2>Ce qui a échoué</h2>
+      <div class="failures" data-failures></div>
+      <p class="quiet none" data-none hidden>Rien n’a échoué.</p>
+      <h2>Versions utilisées, en Mac</h2>
+      <div class="versions" data-versions></div>
+    </section>
+  </div>
+  <template id="failure"><p class="failure"><span data-put="reason"></span><b data-put="count"></b></p></template>
+  <template id="version"><p class="version"><span data-put="version"></span><i></i><b data-put="macs"></b></p></template>
+</Office>
+
+<script>
+  import "../screens/performance";
+</script>
+
+<style>
+  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .failures { margin: 10px 0 22px; }
+  .failure { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); }
+  .failure:first-child { border-top: 0; }
+  .none { margin: -22px 0 26px; }
+  .versions { margin-top: 8px; }
+  .version { display: grid; grid-template-columns: 104px 1fr 34px; align-items: center; gap: 12px; height: 34px; }
+  .version i { width: var(--long); height: 12px; border-radius: 0 4px 4px 0; background: var(--lime-600); }
+  b { font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) { .tiles { grid-template-columns: minmax(0, 1fr); } }
+</style>

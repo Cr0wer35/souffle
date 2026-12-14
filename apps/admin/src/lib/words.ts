@@ -1,5 +1,5 @@
 // Numbers, dates and names as they are said in French. The days are those of Paris, like the server's.
-import type { Feedback, Kind } from "./api";
+import type { Kind, Plan } from "./api";
 
 const ZONE = "Europe/Paris";
 const DAY = 86_400_000;
@@ -48,9 +48,31 @@ export const KINDS: Record<Kind, { label: string; tone: "red" | "sun" | "lime" }
   love: { label: "Aime bien", tone: "lime" },
 };
 
-/** What the account is today, not when the person wrote. */
-export function account({ plan, trial_ends_at }: Pick<Feedback, "plan" | "trial_ends_at">, now = Date.now()): string {
-  if (plan === "free") return "offert";
+/** « 0,58 », « 1,4 »: seconds, two digits that count. */
+export function seconds(milliseconds: number): string {
+  const value = milliseconds / 1000;
+  return value.toLocaleString("fr-FR", { maximumFractionDigits: value < 1 ? 2 : 1 });
+}
+
+export function percent(part: number, all: number): string {
+  return ((part / Math.max(all, 1)) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+}
+
+const FAILURES: Record<string, string> = {
+  upstream_unavailable: "Service indisponible",
+  daily_limit_reached: "Limite du jour atteinte",
+  free_budget_reached: "Budget du jour épuisé",
+  rate_limited: "Trop de demandes à la fois",
+  invalid_request: "Demande refusée",
+};
+
+export const failure = (code: string) => FAILURES[code] ?? code;
+
+export const PLAN_TONES: Record<Plan, "lime" | "sun" | "red" | ""> = { trial: "lime", free: "sun", blocked: "red", expired: "" };
+
+/** What the account is now. */
+export function account({ plan, trial_ends_at, free_until }: { plan: Plan; trial_ends_at: string; free_until?: string | null }, now = Date.now()): string {
+  if (plan === "free") return free_until ? `offert, jusqu’au ${shortDay.format(new Date(free_until))}` : "offert";
   if (plan === "blocked") return "bloqué";
   if (plan === "expired") return "essai fini";
   const days = Math.max(1, Math.ceil((Date.parse(trial_ends_at) - now) / DAY));

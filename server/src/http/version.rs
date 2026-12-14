@@ -8,8 +8,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
 use super::error::{ApiError, ErrorCode};
-
-pub const HEADER: &str = "x-souffle-version";
+use crate::auth::session::VERSION_HEADER;
 
 /// `major.minor.patch`, compared number by number (`0.10.0` is newer than `0.9.0`).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -26,7 +25,7 @@ impl AppVersion {
 pub async fn require_minimum(State(minimum): State<Arc<AppVersion>>, request: Request, next: Next) -> Response {
     let version = request
         .headers()
-        .get(HEADER)
+        .get(VERSION_HEADER)
         .and_then(|value| value.to_str().ok())
         .and_then(AppVersion::parse);
     match version {

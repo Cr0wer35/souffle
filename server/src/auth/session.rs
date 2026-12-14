@@ -38,25 +38,36 @@ pub async fn close(pool: &PgPool, token: &str) -> Result<(), sqlx::Error> {
     Ok(())
 }
 
+/// The app's version, on every `/v1` request (`http::version` refuses those too old).
+pub const VERSION_HEADER: &str = "x-souffle-version";
+/// As at sign-in (`routes`).
+const MAX_VERSION_LENGTH: usize = 32;
+
 /// A session ends after 90 days without use; each use pushes the end back.
 pub const IDLE_LIFETIME_DAYS: i32 = 90;
 
 /// The account of a live session, or `None` (unknown, signed out, or unused for 90 days).
-/// `last_seen_at` is written at most once an hour: most requests only read.
-pub async fn account_for(pool: &PgPool, token: &str) -> Result<Option<Uuid>, sqlx::Error> {
+/// `last_seen_at` is written at most once an hour, the version when it changes: most requests only read.
+pub async fn account_for(pool: &PgPool, token: &str, version: Option<&str>) -> Result<Option<Uuid>, sqlx::Error> {
     let live = sqlx::query!(
-        r#"SELECT id, account_id, last_seen_at < now() - interval '1 hour' AS "stale!"
+        r#"SELECT id, account_id, last_seen_at < now() - interval '1 hour' AS "stale!",
+                  app_version <> COALESCE($3, app_version) AS "updated!"
            FROM sessions WHERE token_hash = $1 AND last_seen_at > now() - make_interval(days => $2)"#,
         secret::digest(token),
-        IDLE_LIFETIME_DAYS
+        IDLE_LIFETIME_DAYS,
+        version
     )
     .fetch_optional(pool)
     .await?;
     let Some(live) = live else { return Ok(None) };
-    if live.stale {
-        sqlx::query!("UPDATE sessions SET last_seen_at = now() WHERE id = $1", live.id)
-            .execute(pool)
-            .await?;
+    if live.stale || live.updated {
+        sqlx::query!(
+            "UPDATE sessions SET last_seen_at = now(), app_version = COALESCE($2, app_version) WHERE id = $1",
+            live.id,
+            version
+        )
+        .execute(pool)
+        .await?;
     }
     Ok(Some(live.account_id))
 }
@@ -83,7 +94,9 @@ where
             .filter(|token| secret::is_token(token))
             .ok_or(AuthError::SignedOut)?
             .to_owned();
-        let account_id = account_for(&PgPool::from_ref(state), &token)
+        let version = parts.headers.get(VERSION_HEADER).and_then(|value| value.to_str().ok());
+        let version = version.filter(|version| version.len() <= MAX_VERSION_LENGTH);
+        let account_id = account_for(&PgPool::from_ref(state), &token, version)
             .await?
             .ok_or(AuthError::SignedOut)?;
         // Le journal de la requête porte l'id du compte, jamais l'e-mail.

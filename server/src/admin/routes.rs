@@ -17,6 +17,8 @@ use super::AdminState;
 use super::access::Admin;
 use super::error::AdminError;
 use super::feedback::{self, Inbox};
+use super::people::{self, People};
+use super::performance::{self, Performance};
 use super::sign_in;
 use super::stats::{self, Period, Stats};
 use super::web_session::{self, WebAdmin};
@@ -30,6 +32,8 @@ pub fn api(state: AdminState) -> Router {
         .route("/admin/link", post(send_code))
         .route("/admin/session", post(open).delete(close))
         .route("/admin/stats", get(stats))
+        .route("/admin/people", get(people))
+        .route("/admin/performance", get(performance))
         .route("/admin/feedback", get(inbox))
         .route("/admin/feedback/{id}/settle", post(settle))
         .layer(from_fn_with_state(state.clone(), web_session::guard))
@@ -88,7 +92,7 @@ async fn close(State(state): State<AdminState>, admin: WebAdmin) -> Result<impl 
 }
 
 #[derive(Deserialize)]
-struct StatsQuery {
+struct PeriodQuery {
     from: String,
     to: String,
 }
@@ -96,11 +100,27 @@ struct StatsQuery {
 async fn stats(
     _: Admin,
     State(state): State<AdminState>,
-    query: Result<Query<StatsQuery>, QueryRejection>,
+    query: Result<Query<PeriodQuery>, QueryRejection>,
 ) -> Result<Json<Stats>, AdminError> {
-    let Query(query) = query.map_err(|rejection| AdminError::InvalidRequest(rejection.body_text()))?;
-    let period = Period::parse(&query.from, &query.to).map_err(AdminError::InvalidRequest)?;
+    let period = period(query)?;
     Ok(Json(stats::read(&state, &period, OffsetDateTime::now_utc()).await?))
+}
+
+fn period(query: Result<Query<PeriodQuery>, QueryRejection>) -> Result<Period, AdminError> {
+    let Query(query) = query.map_err(|rejection| AdminError::InvalidRequest(rejection.body_text()))?;
+    Period::parse(&query.from, &query.to).map_err(AdminError::InvalidRequest)
+}
+
+async fn people(_: WebAdmin, State(state): State<AdminState>) -> Result<Json<People>, AdminError> {
+    Ok(Json(people::read(&state, OffsetDateTime::now_utc()).await?))
+}
+
+async fn performance(
+    _: WebAdmin,
+    State(state): State<AdminState>,
+    query: Result<Query<PeriodQuery>, QueryRejection>,
+) -> Result<Json<Performance>, AdminError> {
+    Ok(Json(performance::read(&state.pool, &period(query)?).await?))
 }
 
 async fn inbox(_: WebAdmin, State(state): State<AdminState>) -> Result<Json<Inbox>, AdminError> {

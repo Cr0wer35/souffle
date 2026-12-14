@@ -10,6 +10,8 @@ mod deletion;
 mod feedback;
 mod logs;
 mod messages;
+mod people;
+mod performance;
 mod quota;
 mod stream;
 mod transcription;

@@ -34,6 +34,11 @@ export function screen<T>(read: () => Promise<T>, show: (data: T) => void): () =
   return run;
 }
 
+/** Runs at each new choice of the days. */
+export function onPeriod(run: () => Promise<void>): void {
+  for (const choice of document.querySelectorAll("[name=period]")) choice.addEventListener("change", () => void run());
+}
+
 export function showWaiting(count: number): void {
   const badge = find("[data-waiting]");
   badge.textContent = String(count);

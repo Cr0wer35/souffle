@@ -207,7 +207,8 @@ pub async fn text_started(
 pub async fn text_ended(pool: &PgPool, id: Uuid, usage: &TextUsage, status: Status) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE usage_events SET model = $2, input_tokens = $3, output_tokens = $4, cost_microdollars = $5,
-             unpaid_microdollars = CASE WHEN $7 THEN GREATEST(unpaid_microdollars, $5) ELSE $5 END, status = $6
+             unpaid_microdollars = CASE WHEN $7 THEN GREATEST(unpaid_microdollars, $5) ELSE $5 END, status = $6,
+             duration_ms = EXTRACT(EPOCH FROM now() - at) * 1000
          WHERE id = $1",
         id,
         usage.model,

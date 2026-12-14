@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, account_id, last_seen_at < now() - interval '1 hour' AS \"stale!\"\n           FROM sessions WHERE token_hash = $1 AND last_seen_at > now() - make_interval(days => $2)",
+  "query": "SELECT id, account_id, last_seen_at < now() - interval '1 hour' AS \"stale!\",\n                  app_version <> COALESCE($3, app_version) AS \"updated!\"\n           FROM sessions WHERE token_hash = $1 AND last_seen_at > now() - make_interval(days => $2)",
   "describe": {
     "columns": [
       {
@@ -30,19 +30,27 @@
         "name": "stale!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "updated!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
         "Bytea",
-        "Int4"
+        "Int4",
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
+      null,
       null
     ]
   },
-  "hash": "fda6e0fceecba7991ca9ee509f9253076491c23ce0f3de59fc1ebb6d50441672"
+  "hash": "665ff1839419a48c1c5f4dd669ff3e5c1a7620008f178c6bc5c798db81a89985"
 }

@@ -19,8 +19,8 @@ const MAX_DAYS: i64 = 366;
 
 /// Europe/Paris days, both included.
 pub struct Period {
-    from: Date,
-    to: Date,
+    pub(super) from: Date,
+    pub(super) to: Date,
 }
 
 impl Period {
@@ -199,10 +199,10 @@ async fn errors(pool: &PgPool, period: &Period) -> Result<BTreeMap<String, i64>,
 }
 
 /// Rounded to the cent.
-fn euros(microdollars: u64, eur_per_usd: f64) -> f64 {
+pub(super) fn euros(microdollars: u64, eur_per_usd: f64) -> f64 {
     (microdollars as f64 / 1_000_000.0 * eur_per_usd * 100.0).round() / 100.0
 }
 
-fn format_day(day: Date) -> String {
+pub(super) fn format_day(day: Date) -> String {
     day.format(DAY_FORMAT).unwrap_or_default()
 }

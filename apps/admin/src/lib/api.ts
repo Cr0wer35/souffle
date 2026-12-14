@@ -29,6 +29,31 @@ export interface Feedback {
   settled_at: string | null;
 }
 
+export interface People {
+  total: number;
+  people: Person[];
+}
+
+export interface Person {
+  email: string;
+  plan: Plan;
+  trial_ends_at: string;
+  free_until: string | null;
+  last_used_at: string | null;
+  dictations: number;
+  estimated_cost_eur: number;
+}
+
+export interface Performance {
+  median_ms: number | null;
+  slowest_ms: number | null;
+  calls: number;
+  failed: number;
+  failures: { code: string; count: number }[];
+  days: { day: string; median_ms: number | null }[];
+  versions: { version: string; macs: number }[];
+}
+
 export interface Inbox {
   waiting: number;
   feedback: Feedback[];
@@ -78,6 +103,14 @@ export async function leave(): Promise<void> {
 
 export async function readStats(from: string, to: string): Promise<Stats> {
   return (await inside("GET", `stats?${new URLSearchParams({ from, to })}`)).json() as Promise<Stats>;
+}
+
+export async function readPeople(): Promise<People> {
+  return (await inside("GET", "people")).json() as Promise<People>;
+}
+
+export async function readPerformance(from: string, to: string): Promise<Performance> {
+  return (await inside("GET", `performance?${new URLSearchParams({ from, to })}`)).json() as Promise<Performance>;
 }
 
 export async function readInbox(): Promise<Inbox> {
