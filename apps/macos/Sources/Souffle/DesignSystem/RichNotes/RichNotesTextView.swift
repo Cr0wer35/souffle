@@ -61,6 +61,7 @@ final class RichNotesTextView: NSTextView {
         for edit in change.edits.reversed() { textStorage.replaceCharacters(in: edit.range, with: edit.replacement) }
         textStorage.endEditing()
         didChangeText()
+        breakUndoCoalescing()
         setSelectedRange(change.selection)
         scrollRangeToVisible(change.selection)
         selectionMoved()
@@ -82,6 +83,7 @@ final class RichNotesTextView: NSTextView {
         let selection = selectedRange()
         switch selector {
         case #selector(insertNewline(_:)), #selector(insertLineBreak(_:)), #selector(insertNewlineIgnoringFieldEditor(_:)):
+            breakUndoCoalescing() // ⌘Z ne défait jamais plus d'une ligne tapée
             return apply(editing.newline(selection))
         case #selector(deleteBackward(_:)), #selector(deleteWordBackward(_:)), #selector(deleteToBeginningOfLine(_:)):
             return apply(editing.backspace(selection))
@@ -285,6 +287,9 @@ final class RichNotesTextView: NSTextView {
             $0.line.kind.isTask && abs(point.x - $0.center.x) <= 12 && abs(point.y - $0.center.y) <= 12
         }
     }
+
+    /// La petite fenêtre n'a pas le clavier pendant l'appel : un premier clic coche déjà, ou pose le curseur.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         guard let box = box(at: event) else { return super.mouseDown(with: event) }

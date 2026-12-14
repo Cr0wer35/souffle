@@ -109,7 +109,8 @@ public enum MeetingQuestion: Hashable, Sendable {
     that could not be identified; a name was given by the person: use it.
     - Answer in the language of the question. Go straight to the answer, in as few words as it takes: no greeting, no \
     restating of the question, no offer to help further.
-    - Plain text only. A list is written with lines starting with "- "; no other formatting, no title, no bold.
+    - Plain text only. A list is written with lines starting with "- "; no other formatting, no title, no bold. \
+    The notes may hold Markdown marks ("- [x]" is already done): never copy them.
     - Answer only with what the transcript and the notes say. When they do not say it, write so in one sentence; never \
     guess or fill in with general knowledge about the subject. When a meeting in progress may still settle the point, \
     say it has not been said yet.

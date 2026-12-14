@@ -288,7 +288,7 @@ final class MeetingsModel {
 
     func isEmpty(_ page: Page, of record: MeetingRecord) -> Bool {
         switch page {
-        case .report, .questions: record.notes == nil
+        case .report, .questions: record.notes?.isBlank ?? true
         case .userNotes: userNotes.text(of: record).isEmpty
         case .transcript: record.segments.isEmpty
         }
