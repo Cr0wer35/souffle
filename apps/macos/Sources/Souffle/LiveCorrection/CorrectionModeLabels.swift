@@ -11,12 +11,13 @@ extension CorrectionMode {
         }
     }
 
-    /// Ce que vous voyez, et ce que vous faites.
-    func detail(gesture: CorrectionGesture) -> String {
-        switch self {
+    /// Ce que vous voyez, et ce que vous faites. `acceptsTab` : Tab éteinte, seule la touche de correction accepte.
+    func detail(gesture: CorrectionGesture, acceptsTab: Bool) -> String {
+        let key = acceptsTab ? "Tab" : gesture.label
+        return switch self {
         case .onDemand: "Rien ne s’affiche. \(gesture.label) corrige le paragraphe."
-        case .discreet: "Les fautes sont soulignées. Tab les corrige."
-        case .suggestion: "Le paragraphe corrigé s’affiche à côté. Tab l’accepte."
+        case .discreet: "Les fautes sont soulignées. \(key) les corrige."
+        case .suggestion: "Le paragraphe corrigé s’affiche à côté. \(key) l’accepte."
         case .automatic: "Fautes sûres corrigées seules, ⌘Z rend votre texte."
         }
     }

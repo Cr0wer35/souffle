@@ -8,8 +8,8 @@ import Observation
 @Observable
 public final class UserNoteDrafts {
     private var texts: [UUID: String] = [:]
-    /// La dernière écriture a été refusée ; elle est refaite à la prochaine frappe ou au prochain `flush()`.
-    public private(set) var failed = false
+    /// Les réunions dont la dernière écriture a été refusée ; elle est refaite à la prochaine frappe ou au prochain `flush()`.
+    private var refused: Set<UUID> = []
     @ObservationIgnored private var unsaved: Set<UUID> = []
     @ObservationIgnored private var scheduled = false
     /// Une écriture à la fois, dans l'ordre : un ancien texte n'arrive jamais après le nouveau.
@@ -41,7 +41,10 @@ public final class UserNoteDrafts {
     public func forget(_ id: UUID) {
         texts[id] = nil
         unsaved.remove(id)
+        refused.remove(id)
     }
+
+    public func isRefused(_ id: UUID) -> Bool { refused.contains(id) }
 
     public func flush() async {
         let previous = writing
@@ -58,11 +61,11 @@ public final class UserNoteDrafts {
         do {
             try await save(text, id)
             if texts[id] == text { unsaved.remove(id) }
-            failed = false
+            refused.remove(id)
         } catch MeetingStoreError.notFound {
             forget(id)
         } catch {
-            failed = true
+            refused.insert(id)
         }
     }
 }

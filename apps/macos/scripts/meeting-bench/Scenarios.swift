@@ -11,9 +11,11 @@ final class Bench {
     private(set) var startUptime = 0.0
     /// Ce que les pannes jouées au hasard peuvent coûter au plus (`soak`).
     var mayLose = 0.0
-    /// Les notes que chaque réunion doit avoir sur disque au moment où son compte rendu est demandé.
+    /// Les notes que le compte rendu de chaque réunion doit lire au moment où il est demandé.
     private var typedNotes: [UUID: String] = [:]
     private var notesWhenAsked: [UUID: String] = [:]
+    /// Les notes relues du disque, une fois qu'il les a acceptées.
+    private var notesKept: [UUID: String] = [:]
     /// Ce que l'app fait des notes que l'enregistreur n'a pas pu écrire.
     private let drafts: UserNoteDrafts
     private let databaseURL: URL
@@ -28,8 +30,9 @@ final class Bench {
         recorder = MeetingRecorder(makeStore: { store }, makeTranscriber: {
             ScribeLiveSession(connector: ScribeConnector(access: access), languageCode: "fr", keyterms: [])
         }, keepNotes: { [drafts] in drafts.type($0, for: $1) }, requestNotes: { asked($0) }, closed: {})
-        asked = { [weak self] id in
-            Task { self?.notesWhenAsked[id] = try? await store.load(id)?.userNotes }
+        asked = { [weak self, drafts] id in
+            // Comme `MeetingNotesWriter` : les notes montrées, même refusées par le disque.
+            Task { self?.notesWhenAsked[id] = (try? await store.load(id)).map(drafts.text(of:)) }
         }
         Task {
             var last = recorder.status
@@ -68,10 +71,10 @@ final class Bench {
         sqlite3_close(database)
     }
 
-    /// Le disque accepte de nouveau : les notes gardées sont écrites, et relues.
+    /// Le disque accepte de nouveau : les notes gardées sont écrites.
     func writeKeptNotes() async {
         await drafts.flush()
-        for id in typedNotes.keys { notesWhenAsked[id] = try? await store.load(id)?.userNotes }
+        for id in typedNotes.keys { notesKept[id] = try? await store.load(id)?.userNotes }
     }
 
     private var notesProblems: [String] {
@@ -79,8 +82,10 @@ final class Bench {
             switch notesWhenAsked[id] {
             case typed: nil
             case nil: "the notes of a meeting were never asked for"
-            case let found?: "notes: \(found.count) characters on disk when asked, \(typed.count) typed"
+            case let found?: "notes: \(found.count) characters for the report, \(typed.count) typed"
             }
+        } + notesKept.compactMap { id, kept in
+            kept == typedNotes[id] ? nil : "notes: \(kept.count) characters kept on disk, \(typedNotes[id]?.count ?? 0) typed"
         }
     }
 

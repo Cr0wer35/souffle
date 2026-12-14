@@ -19,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notetaker: Notetaker? {
         didSet { homeWindow.notetaker(meetings: notetaker?.meetings) }
     }
+    /// Les notes tapées sur une réunion, jusqu'à ce que le disque les prenne : Notetaker éteint, elles sont encore là.
+    private lazy var userNotes = makeUserNotes()
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow: HomeWindowController = {
@@ -120,13 +122,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Quitter attend, au plus 3 s, les écritures de l'historique en cours (un effacement confirmé juste avant ⌘Q ne
-    /// doit pas revenir au lancement suivant) et la fin d'une réunion enregistrée, gardée entière.
+    /// doit pas revenir au lancement suivant), les notes tapées et la fin d'une réunion enregistrée, gardée entière.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         let reply = TerminateReply()
-        Task { [history, notetaker] in
+        Task { [history, notetaker, userNotes] in
+            async let typed: Void = userNotes.flush()
             async let meetingClosed: Void? = notetaker?.closeForQuit()
             await history.flush()
+            await typed
             await meetingClosed
+            await userNotes.flush() // celles que l'enregistrement n'a pas pu écrire
             reply.send()
         }
         Task {
@@ -198,11 +203,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Réunions (drapeau `notetakerEnabled`)
 
+    private func makeUserNotes() -> UserNoteDrafts {
+        UserNoteDrafts { [unowned self] text, id in try await self.openMeetingStore().saveUserNotes(text, for: id) }
+    }
+
     /// Allume ou éteint le Notetaker (Réglages) sans relance : l'onglet Réunions, la détection et le menu suivent.
     private func setNotetaker(enabled: Bool) {
         if enabled, notetaker == nil {
-            notetaker = Notetaker(openStore: { [unowned self] in try self.openMeetingStore() }, statusItem: statusItem,
-                                  openSettings: { [weak self] in self?.openSettings() },
+            notetaker = Notetaker(openStore: { [unowned self] in try self.openMeetingStore() }, userNotes: userNotes,
+                                  statusItem: statusItem, openSettings: { [weak self] in self?.openSettings() },
                                   openMeeting: { [weak self] id in self?.homeWindow.openMeeting(id) },
                                   recordingClosed: { [weak self] in Task { await self?.storedMeetings.refresh() } })
             storedMeetings.keepPurging()

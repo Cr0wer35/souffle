@@ -11,12 +11,16 @@ final class MeetingNotesWriter {
     private static let timeout: Duration = .seconds(120)
 
     private let openStore: () throws -> any MeetingStore
+    /// Les notes de l'utilisateur telles qu'il les voit : le disque a pu refuser les dernières.
+    private let userNotes: (MeetingRecord) -> String
     private let access: () -> ServiceAccess
     private let languageCode: () -> String?
 
-    init(openStore: @escaping () throws -> any MeetingStore, access: @escaping () -> ServiceAccess,
+    init(openStore: @escaping () throws -> any MeetingStore, userNotes: @escaping (MeetingRecord) -> String,
+         access: @escaping () -> ServiceAccess,
          languageCode: @escaping () -> String?) {
         self.openStore = openStore
+        self.userNotes = userNotes
         self.access = access
         self.languageCode = languageCode
     }
@@ -26,7 +30,8 @@ final class MeetingNotesWriter {
         let started = ProcessInfo.processInfo.systemUptime
         do {
             let store = try openStore()
-            guard let record = try await store.load(id) else { return }
+            guard var record = try await store.load(id) else { return }
+            record.userNotes = userNotes(record)
             let result = await notes(for: record)
             // Relue : un titre choisi ou une case cochée pendant la rédaction ne doivent pas être défaits.
             guard let current = try await store.load(id) else { return }

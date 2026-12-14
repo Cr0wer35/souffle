@@ -11,10 +11,14 @@ struct EchoFilterTests {
         TranscriptSegment(source: .system, speakerIndex: 0, startMs: startMs, endMs: endMs, text: text)
     }
 
-    /// Une réunion sur haut-parleurs : assez d'écho pour que le filtre agisse.
+    /// Une réunion sur haut-parleurs : assez d'écho, deux minutes avant comme après, pour que le filtre agisse.
     private var onSpeakers: [TranscriptSegment] {
         [other("Bonjour à tous, on va parler du budget et du calendrier de la semaine prochaine.", 0, 5_000),
          me("Bonjour à tous, on va parler du budget et du calendrier de la semaine prochaine.", 100, 5_100)]
+            + [other("Le fournisseur a répondu hier soir, il garde le même prix pour toute l'année prochaine et la suivante.", 100_000, 105_000),
+               me("Le fournisseur a répondu hier soir, il garde le même prix pour toute l'année prochaine et la suivante.", 100_100, 105_100),
+               other("Il reste à choisir la couleur des portes et la taille des fenêtres du salon.", 106_000, 111_000),
+               me("Il reste à choisir la couleur des portes et la taille des fenêtres du salon.", 106_100, 111_100)]
     }
 
     private func mine(_ segments: [TranscriptSegment]) -> [String] {
@@ -24,7 +28,7 @@ struct EchoFilterTests {
     @Test("The others' words heard by the microphone go; theirs stay")
     func wholeEcho() {
         let filtered = EchoFilter.withoutEcho(onSpeakers)
-        #expect(filtered == [onSpeakers[0]])
+        #expect(filtered == onSpeakers.filter { $0.source == .system })
     }
 
     @Test("What I say before, after or between two echoes stays")
@@ -115,6 +119,34 @@ struct EchoFilterTests {
     func shortSentence() {
         let segments = onSpeakers + [other("On attend Karim", 10_000, 11_000), me("On attend Karim.", 10_300, 11_300)]
         #expect(mine(segments).isEmpty)
+    }
+
+    /// Au casque, les autres parlent peu : dire la même chose qu'eux au même moment ne prouve rien à soi seul.
+    @Test("With headphones and few words from the others, what I say with them stays", arguments: [
+        ("Bonjour à tous", 0), ("On fait comme ça.", 600), ("C'est pas possible ?", 900), ("Bonne journée à tous et à bientôt", 300),
+    ])
+    func saidTogether(words: String, lateMs: Int) {
+        let quiet = [me("Je vous présente le projet, il commence en janvier et il dure six mois.", 2_000, 8_000), other("D'accord", 9_000, 9_500)]
+        let together = [other(words, 20_000, 21_000), me(words, 20_000 + lateMs, 21_000 + lateMs)]
+        #expect(EchoFilter.withoutEcho(quiet + together) == quiet + together)
+        // Deux fois dans la même réunion, pas davantage.
+        let again = [other("Au revoir à tous", 400_000, 401_000), me("Au revoir à tous", 400_200, 401_200)]
+        #expect(EchoFilter.withoutEcho(quiet + together + again) == quiet + together + again)
+    }
+
+    @Test("On speakers, a moment when the others say little is judged on the whole meeting")
+    func quietMoment() {
+        let segments = onSpeakers + [other("On attend Karim", 900_000, 901_000), me("On attend Karim.", 900_300, 901_300)]
+        #expect(mine(segments).isEmpty)
+    }
+
+    /// L'heure d'un mot est déduite du début et de la fin du passage : dans un long passage, elle glisse.
+    @Test("A certain echo is followed to its end, even when the time of its words drifts")
+    func driftingEcho() {
+        let talk = "On a reçu les trois devis hier soir et je propose de prendre le deuxième parce que le délai est plus court et le prix reste correct"
+        let segments = onSpeakers + [other(talk, 200_000, 210_000),
+                                     me(talk + " moi ça me va très bien on peut signer dès demain matin si tout le monde est d'accord avec ce choix", 200_100, 245_000)]
+        #expect(mine(segments) == ["moi ça me va très bien on peut signer dès demain matin si tout le monde est d'accord avec ce choix"])
     }
 
     /// Les haut-parleurs d'abord, le casque ensuite : chaque moment est jugé sur ce qui l'entoure.

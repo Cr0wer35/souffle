@@ -20,8 +20,9 @@ final class Notetaker {
     private var running = true
 
     /// `openStore` : toujours après `HistoryStore`, qui crée et migre `souffle.db` au lancement.
+    /// `userNotes` : les notes tapées survivent au Notetaker, tant que le disque ne les a pas prises.
     /// `recordingClosed` : une réunion enregistrée vient d'être fermée (les réunions gardées ont changé).
-    init(openStore: @escaping () throws -> any MeetingStore, statusItem: NSStatusItem?,
+    init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, statusItem: NSStatusItem?,
          openSettings: @escaping () -> Void, openMeeting: @escaping (UUID) -> Void,
          recordingClosed: @escaping () -> Void) {
         self.openStore = openStore
@@ -29,17 +30,17 @@ final class Notetaker {
         self.openMeeting = openMeeting
         statusButton = statusItem?.button
 
-        let writer = MeetingNotesWriter(openStore: openStore, access: { Credentials.access },
+        let writer = MeetingNotesWriter(openStore: openStore, userNotes: userNotes.text(of:), access: { Credentials.access },
                                         languageCode: { Preferences.languageCode.isEmpty ? nil : Preferences.languageCode })
         let answerer = MeetingAnswerer { Credentials.access }
-        meetings = MeetingsModel(openStore: openStore, writeNotes: { await writer.write(for: $0) },
+        meetings = MeetingsModel(openStore: openStore, userNotes: userNotes, writeNotes: { await writer.write(for: $0) },
                                  answer: answerer.answer)
         var requestNotes: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: openStore, makeTranscriber: {
             ScribeLiveSession(connector: ScribeConnector(access: Credentials.access),
                               languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
                               keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary))
-        }, keepNotes: { [meetings] in meetings.userNotes.type($0, for: $1) },
+        }, keepNotes: { userNotes.type($0, for: $1) },
            requestNotes: { requestNotes($0) }, closed: recordingClosed)
         callWindow = CallWindow(tab: panel.model, answer: answerer.answer)
         watcher = CallWatcher { [recorder] in recorder.isRecording }
@@ -75,13 +76,9 @@ final class Notetaker {
         statusButton?.image = LogoImage.menuBarTemplate()
     }
 
-    /// Souffle quitte : les notes tapées sur la page sont écrites, voir `MeetingRecorder.closeForQuit`, puis un dernier
-    /// essai pour celles que l'enregistrement n'a pas pu écrire.
+    /// Souffle quitte : voir `MeetingRecorder.closeForQuit`.
     func closeForQuit() async {
-        async let typed: Void = meetings.userNotes.flush()
         await recorder.closeForQuit()
-        await typed
-        await meetings.userNotes.flush()
     }
 
     /// Relu à chaque ouverture du menu.

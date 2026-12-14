@@ -88,18 +88,19 @@ final class MeetingsModel {
     private let notesWriter: (UUID) async -> Void
     private let answer: MeetingConversation.Answer
 
-    init(openStore: @escaping () throws -> any MeetingStore, writeNotes: @escaping (UUID) async -> Void,
+    init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, writeNotes: @escaping (UUID) async -> Void,
          answer: @escaping MeetingConversation.Answer) {
         self.openStore = openStore
         self.answer = answer
         notesWriter = writeNotes
-        userNotes = UserNoteDrafts { try await openStore().saveUserNotes($0, for: $1) }
+        self.userNotes = userNotes
     }
 
     /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours comprises.
     static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
-        let model = MeetingsModel(openStore: { store }, writeNotes: { _ in }, answer: { _ in .success(MeetingSamples.mail) })
+        let model = MeetingsModel(openStore: { store }, userNotes: UserNoteDrafts { try await store.saveUserNotes($0, for: $1) },
+                                  writeNotes: { _ in }, answer: { _ in .success(MeetingSamples.mail) })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         model.notesInProgress = writing
         return model

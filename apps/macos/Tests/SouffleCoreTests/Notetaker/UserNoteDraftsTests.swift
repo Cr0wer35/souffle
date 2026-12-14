@@ -63,11 +63,11 @@ struct UserNoteDraftsTests {
         store.error = CocoaError(.fileWriteOutOfSpace)
         drafts.type("a", for: record.id)
         await drafts.flush()
-        #expect(drafts.failed)
+        #expect(drafts.isRefused(record.id))
         #expect(drafts.text(of: record) == "a")
         store.error = nil
         await drafts.flush()
-        #expect(store.written == ["a"] && !drafts.failed)
+        #expect(store.written == ["a"] && !drafts.isRefused(record.id))
     }
 
     @Test func aDeletedMeetingIsForgotten() async {
@@ -75,7 +75,21 @@ struct UserNoteDraftsTests {
         store.error = MeetingStoreError.notFound(record.id)
         drafts.type("a", for: record.id)
         await drafts.flush()
-        #expect(!drafts.failed)
+        #expect(!drafts.isRefused(record.id))
         #expect(drafts.text(of: record) == "avant")
+    }
+
+    /// Une autre réunion bien écrite ne fait pas croire que celle-ci l'est.
+    @Test func eachMeetingSaysItsOwnRefusal() async {
+        let other = UUID()
+        let drafts = UserNoteDrafts(delay: .seconds(60)) { [record] _, id in
+            if id == record.id { throw CocoaError(.fileWriteOutOfSpace) }
+        }
+        drafts.type("a", for: record.id)
+        drafts.type("b", for: other)
+        await drafts.flush()
+        #expect(drafts.isRefused(record.id) && !drafts.isRefused(other))
+        drafts.forget(record.id)
+        #expect(!drafts.isRefused(record.id))
     }
 }

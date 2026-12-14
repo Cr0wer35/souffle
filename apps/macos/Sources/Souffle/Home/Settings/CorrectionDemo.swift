@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Réglages › Correction : ce que fait un mode, joué en boucle. Les trois cartes tapent la même phrase au même moment :
 /// seule la suite change. Le pointillé, la suggestion et le fond citron sont ceux de la vraie correction.
-/// Avec « Réduire les animations », l'instant qui les distingue le mieux, immobile.
+/// Avec « Réduire les animations », ou fenêtre fermée ou en arrière-plan, l'instant qui les distingue le mieux, immobile.
 struct CorrectionDemo: View {
     let mode: CorrectionMode
     let gesture: CorrectionGesture
@@ -13,9 +13,10 @@ struct CorrectionDemo: View {
     let fieldColor: Color
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.rendersStillAnimations) private var rendersStill
+    @Environment(\.controlActiveState) private var windowState
 
     var body: some View {
-        if reduceMotion || rendersStill {
+        if reduceMotion || rendersStill || windowState == .inactive {
             scene(at: CorrectionDemoMoment.telling)
         } else {
             TimelineView(CorrectionDemoSchedule()) { context in
@@ -73,11 +74,11 @@ struct CorrectionDemoMoment: Equatable {
         date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: length)
     }
 
-    /// Le prochain changement après cette date.
+    /// Juste après le prochain changement : pile dessus, l'arrondi des dates montrerait parfois encore l'image d'avant.
     static func next(after date: Date) -> Date {
         let now = time(in: date)
-        let next = changes.first { $0 > now + 0.001 } ?? length
-        return date.addingTimeInterval(next - now)
+        let next = changes.first { $0 > now } ?? length
+        return date.addingTimeInterval(next - now + 0.001)
     }
 }
 
