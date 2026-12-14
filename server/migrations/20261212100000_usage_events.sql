@@ -15,15 +15,19 @@ CREATE TABLE usage_events (
     -- Provider price in millionths of a dollar, at the prices of the day of the call. A transcription token counts in
     -- full until its seconds are reported.
     cost_microdollars bigint NOT NULL DEFAULT 0,
-    -- What the call takes from the daily budget of the accounts that do not pay (`usage::budget`).
+    -- What the call takes from the daily budget of the accounts that do not pay (`usage::budget`). Written before the
+    -- call, at the most it can cost, then corrected once it ends: calls running together cannot pass the budget.
     unpaid_microdollars bigint NOT NULL DEFAULT 0,
+    -- Which of these budgets: 'trials' or 'testers'. NULL when the call was refused.
+    budget text,
     status text NOT NULL,
     at timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE INDEX usage_events_account_id_at ON usage_events (account_id, at);
 -- The budget adds up the whole day before each call: refusals, which cost nothing, stay out of its way.
-CREATE INDEX usage_events_unpaid_at ON usage_events (at) INCLUDE (unpaid_microdollars) WHERE unpaid_microdollars > 0;
+CREATE INDEX usage_events_unpaid_at ON usage_events (budget, at) INCLUDE (unpaid_microdollars)
+    WHERE unpaid_microdollars > 0;
 
 -- The e-mails sent to the admins, one a day at most for each kind.
 CREATE TABLE alerts (

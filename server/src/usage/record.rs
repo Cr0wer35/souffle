@@ -4,7 +4,8 @@ use serde::Deserialize;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
-use super::{budget, price};
+use super::budget::{self, Budget};
+use super::price;
 
 /// A transcription socket, as the app asks for it. Each one has its own daily allowance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -41,6 +42,8 @@ const MESSAGES_KIND: &str = "messages";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Status {
     Ok,
+    /// A text call whose answer has not ended.
+    Running,
     InvalidRequest,
     UpstreamUnavailable,
     AccountBlocked,
@@ -54,6 +57,7 @@ impl Status {
     fn as_str(self) -> &'static str {
         match self {
             Self::Ok => "ok",
+            Self::Running => "running",
             Self::InvalidRequest => "invalid_request",
             Self::UpstreamUnavailable => "upstream_unavailable",
             Self::AccountBlocked => "account_blocked",
@@ -67,7 +71,7 @@ impl Status {
 
 /// A transcription token handed out, or refused with why.
 pub enum TokenDecision {
-    Granted { seconds: u32 },
+    Granted { seconds: u32, budget: Option<Budget> },
     Refused(Status),
 }
 
@@ -80,15 +84,16 @@ pub async fn transcription_token(
     stream: Stream,
     decision: TokenDecision,
 ) -> Result<bool, sqlx::Error> {
-    let (seconds, status) = match decision {
-        TokenDecision::Granted { seconds } => (Some(seconds), Status::Ok),
-        TokenDecision::Refused(status) => (None, status),
+    let (seconds, budget, status) = match decision {
+        TokenDecision::Granted { seconds, budget } => (Some(seconds), budget, Status::Ok),
+        TokenDecision::Refused(status) => (None, None, status),
     };
     let cost = seconds.map_or(0, price::audio_microdollars);
     let unpaid = seconds.map_or(0, |seconds| budget::token_microdollars(stream, seconds, None));
     let inserted = sqlx::query!(
-        "INSERT INTO usage_events (id, account_id, kind, seconds_allowed, cost_microdollars, unpaid_microdollars, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO usage_events
+             (id, account_id, kind, seconds_allowed, cost_microdollars, unpaid_microdollars, budget, status)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
          ON CONFLICT (id) DO NOTHING",
         id,
         account_id,
@@ -96,6 +101,7 @@ pub async fn transcription_token(
         seconds.map(as_i32),
         as_i64(cost),
         as_i64(unpaid),
+        budget.map(Budget::as_str),
         status.as_str()
     )
     .execute(conn)
@@ -171,21 +177,62 @@ pub struct TextUsage {
     pub cost_microdollars: u64,
 }
 
-pub async fn messages(pool: &PgPool, account_id: Uuid, usage: &TextUsage, status: Status) -> Result<(), sqlx::Error> {
-    let cost = as_i64(usage.cost_microdollars);
-    sqlx::query!(
-        "INSERT INTO usage_events
-             (account_id, kind, model, input_tokens, output_tokens, cost_microdollars, unpaid_microdollars, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $6, $7)",
+/// Written before the provider is called, at the most the call can take from its budget (`TextCall` ends it). A server
+/// killed on the way leaves the row as it is: the budget keeps counting what may have been billed.
+pub async fn text_started(
+    conn: &mut PgConnection,
+    account_id: Uuid,
+    budget: Option<Budget>,
+    model: &str,
+    at_most_microdollars: u64,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar!(
+        "INSERT INTO usage_events (account_id, kind, model, unpaid_microdollars, budget, status)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
         account_id,
         MESSAGES_KIND,
+        model,
+        as_i64(at_most_microdollars),
+        budget.map(Budget::as_str),
+        Status::Running.as_str()
+    )
+    .fetch_one(conn)
+    .await
+}
+
+/// Its true cost replaces the estimate.
+pub async fn text_ended(pool: &PgPool, id: Uuid, usage: &TextUsage, status: Status) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE usage_events SET model = $2, input_tokens = $3, output_tokens = $4, cost_microdollars = $5,
+             unpaid_microdollars = $5, status = $6
+         WHERE id = $1",
+        id,
         usage.model,
         usage.input_tokens.map(as_i32),
         usage.output_tokens.map(as_i32),
-        cost,
+        as_i64(usage.cost_microdollars),
         status.as_str()
     )
     .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// A call that never left, and why.
+pub async fn text_refused(
+    conn: &mut PgConnection,
+    account_id: Uuid,
+    model: Option<&str>,
+    status: Status,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "INSERT INTO usage_events (account_id, kind, model, status) VALUES ($1, $2, $3, $4)",
+        account_id,
+        MESSAGES_KIND,
+        model,
+        status.as_str()
+    )
+    .execute(conn)
     .await?;
     Ok(())
 }

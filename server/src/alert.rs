@@ -6,11 +6,12 @@ use sqlx::PgPool;
 
 use crate::email::alert::alert_email;
 use crate::email::{MailError, Mailer};
+use crate::usage::budget::Budget;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Alert {
-    /// The accounts that do not pay have used the day's budget (`usage::budget`).
-    FreeBudgetReached,
+    /// The accounts that share it have used the day's budget (`usage::budget`).
+    BudgetReached(Budget),
     /// Every sign-in e-mail of the day has been sent.
     NoMailLeft,
 }
@@ -18,24 +19,31 @@ pub enum Alert {
 impl Alert {
     fn kind(self) -> &'static str {
         match self {
-            Self::FreeBudgetReached => "free_budget_reached",
+            Self::BudgetReached(Budget::Trials) => "trials_budget_reached",
+            Self::BudgetReached(Budget::Testers) => "testers_budget_reached",
             Self::NoMailLeft => "no_mail_left",
         }
     }
 
     fn subject(self) -> &'static str {
         match self {
-            Self::FreeBudgetReached => "Souffle\u{a0}: budget gratuit du jour atteint",
+            Self::BudgetReached(Budget::Trials) => "Souffle\u{a0}: budget des essais atteint aujourd’hui",
+            Self::BudgetReached(Budget::Testers) => "Souffle\u{a0}: budget des testeurs atteint aujourd’hui",
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
         }
     }
 
     fn text(self) -> &'static str {
         match self {
-            Self::FreeBudgetReached => {
-                "Les comptes qui ne paient pas ont consommé le budget du jour. Ils sont refusés jusqu’à minuit, heure de \
-                 Paris. Les comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. Le budget\u{a0}: \
-                 SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS."
+            Self::BudgetReached(Budget::Trials) => {
+                "Les comptes en essai ont consommé leur budget du jour. Ils sont refusés jusqu’à minuit, heure de Paris\u{a0}; \
+                 les testeurs ne sont pas touchés. Les comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. \
+                 Le budget\u{a0}: SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS."
+            }
+            Self::BudgetReached(Budget::Testers) => {
+                "Les comptes gratuits ont consommé leur budget du jour. Ils sont refusés jusqu’à minuit, heure de Paris. Les \
+                 comptes les plus chers\u{a0}: «\u{a0}support.sh costs\u{a0}» sur le VPS. Le budget\u{a0}: \
+                 SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS."
             }
             Self::NoMailLeft => {
                 "Tous les e-mails de connexion prévus pour 24 heures sont partis. Plus personne ne peut se connecter à un \

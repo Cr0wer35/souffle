@@ -13,8 +13,8 @@ use super::caller::Caller;
 use super::elevenlabs::TOKEN_LIFETIME;
 use super::error::RelayError;
 use super::standing::{self, Standing};
-use crate::usage::quota;
 use crate::usage::record::{self, Report, Stream, TokenDecision};
+use crate::usage::{budget, quota};
 
 /// How long one socket may last: it bounds what an app that lies about its seconds can take with one token. A dictation
 /// is short; a meeting goes on over the next socket, without losing a word (`ScribeLiveSession` in the app).
@@ -74,11 +74,16 @@ async fn reserve(
     let mut tx = state.pool.begin().await?;
     let account = standing::locked_account(&mut tx, account_id).await?;
     let standing = Standing::read(&mut tx, &account, now).await?;
-    let decision = standing.decide(&state.allowances, |limits, today| {
-        quota::transcription_seconds(limits, today, stream, socket_cap(stream))
-    });
+    let decision = standing.decide(
+        &state.allowances,
+        |limits, today| quota::transcription_seconds(limits, today, stream, socket_cap(stream)),
+        |seconds| budget::token_microdollars(stream, *seconds, None),
+    );
     let recorded = match &decision {
-        Ok(seconds) => TokenDecision::Granted { seconds: *seconds },
+        Ok(seconds) => TokenDecision::Granted {
+            seconds: *seconds,
+            budget: standing.budget(),
+        },
         Err(refusal) => TokenDecision::Refused(standing::status(refusal)),
     };
     if !record::transcription_token(&mut tx, request.token_id, account_id, stream, recorded).await? {

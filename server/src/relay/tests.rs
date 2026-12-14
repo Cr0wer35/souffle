@@ -247,10 +247,20 @@ fn every_attempt_behind_an_answer_is_charged() {
     assert_eq!(usage.cost_microdollars, refused_one + answering_one);
 }
 
+#[test]
+fn meeting_notes_being_written_never_hold_back_a_dictation() {
+    let calls = InFlight::default();
+    let account = uuid::Uuid::new_v4();
+    let _notes = [(); 2].map(|()| calls.take(account, "claude-sonnet-5-5").unwrap());
+
+    assert!(calls.take(account, "claude-sonnet-5-5").is_none());
+    assert!(calls.take(account, "claude-haiku-5-5").is_some());
+}
+
 #[tokio::test]
 async fn the_server_stops_only_after_its_last_text_call() {
     let calls = std::sync::Arc::new(InFlight::default());
-    let slot = calls.take(uuid::Uuid::new_v4()).unwrap();
+    let slot = calls.take(uuid::Uuid::new_v4(), "claude-haiku-5-5").unwrap();
     let stopping = tokio::spawn({
         let calls = calls.clone();
         async move { calls.finished().await }

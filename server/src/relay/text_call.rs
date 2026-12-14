@@ -2,6 +2,7 @@
 //! the app has left: the provider bills it either way, and its slot must stay taken until then.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, Bytes};
 use axum::http::header;
@@ -21,11 +22,14 @@ use crate::usage::record::{self, Status, TextUsage};
 
 /// Pieces waiting for a slow app before the provider is made to wait too.
 const PIECES_AHEAD: usize = 32;
+/// A Mac asleep in the middle of an answer reads nothing more and closes nothing either.
+const APP_PATIENCE: Duration = Duration::from_secs(60);
 
 pub struct TextCall {
+    /// Its usage row, already written at the most it can cost.
+    pub id: Uuid,
     pub pool: PgPool,
     pub anthropic: Arc<Anthropic>,
-    pub account_id: Uuid,
     pub request: AllowedRequest,
     /// Given back when the call is over and counted.
     pub slot: Slot,
@@ -103,28 +107,35 @@ impl TextCall {
         self.write(&usage.charge(&self.request), status).await;
     }
 
-    /// An answer already paid for goes out even if its usage row cannot be written.
+    /// An answer already paid for goes out even if its row cannot be corrected.
     async fn write(&self, usage: &TextUsage, status: Status) {
-        if let Err(error) = record::messages(&self.pool, self.account_id, usage, status).await {
-            tracing::error!(error = %error, "usage row lost for a text call");
+        if let Err(error) = record::text_ended(&self.pool, self.id, usage, status).await {
+            tracing::error!(error = %error, "a text call keeps its estimated cost");
         }
     }
 }
 
 /// Passes the answer on as it arrives, and reads it to its end even when nobody listens any more: its tokens come last.
 async fn copy(mut upstream: StreamedAnswer, pieces: mpsc::Sender<Result<Bytes, UpstreamFailure>>) -> AnswerUsage {
+    // Plus personne n'écoute, ou l'app dort : on continue seulement pour compter.
+    let mut listener = Some(pieces);
     let mut meter = StreamMeter::default();
     loop {
         match upstream.piece().await {
             Ok(Some(piece)) => {
                 meter.read(&piece);
-                // Plus personne n'écoute : on continue seulement pour compter.
-                let _ = pieces.send(Ok(piece)).await;
+                if let Some(pieces) = &listener
+                    && pieces.send_timeout(Ok(piece), APP_PATIENCE).await.is_err()
+                {
+                    listener = None;
+                }
             }
             Ok(None) => break,
             // La connexion de l'app casse aussi : une réponse coupée ne doit pas passer pour finie.
             Err(failure) => {
-                let _ = pieces.send(Err(failure)).await;
+                if let Some(pieces) = &listener {
+                    let _ = pieces.send_timeout(Err(failure), APP_PATIENCE).await;
+                }
                 break;
             }
         }

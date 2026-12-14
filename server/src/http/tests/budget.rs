@@ -11,10 +11,11 @@ use super::{Api, Setup, count, sql, test_allowances, test_caps, token_request, u
 use crate::auth::limits::SignInCaps;
 use crate::usage::access::Allowances;
 
-/// A third of a dollar: three meeting tokens.
+/// Three meeting tokens, for the trials; as much for the testers.
 async fn with_a_small_budget(pool: &PgPool) -> Api {
     let allowances = Allowances {
-        unpaid_daily_microdollars: 330_000,
+        trials_daily_microdollars: 405_000,
+        testers_daily_microdollars: 405_000,
         ..test_allowances()
     };
     let setup = Setup {
@@ -75,8 +76,68 @@ async fn accounts_that_lie_about_their_seconds_still_spend_it_together(pool: PgP
     assert_eq!(api.upstream.received().len(), 3);
     assert_eq!(
         only_alert(&api).await,
-        "mathis@example.fr Souffle\u{a0}: budget gratuit du jour atteint"
+        "mathis@example.fr Souffle\u{a0}: budget des essais atteint aujourd’hui"
     );
+}
+
+/// Sonnet, allowed to write 16 000 tokens: 16 cents at most, known before the call.
+fn long_text() -> serde_json::Value {
+    json!({ "model": "claude-sonnet-5-5", "max_tokens": 16_000, "messages": [{ "role": "user", "content": "a" }] })
+}
+
+#[sqlx::test]
+async fn text_calls_still_running_already_take_their_part(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let mut sessions = Vec::new();
+    for person in ["camille", "dominique", "claude", "sacha", "alix", "charlie"] {
+        sessions.push(api.sign_in(&format!("{person}@example.fr")).await);
+    }
+    api.upstream.answer_after(Duration::from_millis(500));
+
+    let mut calls = tokio::task::JoinSet::new();
+    for session in &sessions {
+        let request = api.request(Method::POST, "/v1/messages", Some(session), Some(long_text()));
+        calls.spawn(api.send_owned(request));
+    }
+    let statuses = calls.join_all().await;
+
+    let passed = statuses.iter().filter(|status| **status == StatusCode::OK).count();
+    assert_eq!(passed, 2, "40 cents hold two calls of 16: {statuses:?}");
+    assert_eq!(api.upstream.received().len(), 2);
+}
+
+#[sqlx::test]
+async fn a_call_that_ended_takes_only_what_it_cost(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+
+    for call in 0..4 {
+        let answer = api
+            .call(Method::POST, "/v1/messages", Some(&session), Some(long_text()))
+            .await;
+        assert_eq!(answer.status, StatusCode::OK, "call {call}: {}", answer.body);
+    }
+}
+
+#[sqlx::test]
+async fn trials_never_shut_the_testers_out(pool: PgPool) {
+    let api = with_a_small_budget(&pool).await;
+    let trial = api.sign_in("camille@example.fr").await;
+    let tester = api.sign_in("dominique@example.fr").await;
+    sql(
+        &pool,
+        "UPDATE accounts SET free_until = now() + interval '30 days' WHERE email = 'dominique@example.fr'",
+    )
+    .await;
+    for _ in 0..3 {
+        ask(&api, &trial, "meeting_mic").await;
+    }
+
+    let refused = ask(&api, &trial, "meeting_mic").await;
+    let allowed = ask(&api, &tester, "meeting_mic").await;
+
+    assert_eq!(refused.body["code"], "free_budget_reached");
+    assert_eq!(allowed.status, StatusCode::OK, "{}", allowed.body);
 }
 
 #[sqlx::test]

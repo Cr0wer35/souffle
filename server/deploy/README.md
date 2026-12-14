@@ -181,7 +181,7 @@ EOF
 chmod 600 .env
 ```
 
-Optional: the allowances, the limits and the shared budget of `server/AGENTS.md` (« Configuration »), with their defaults,
+Optional: the allowances, the limits and the shared budgets of `server/AGENTS.md` (« Configuration »), with their defaults,
 `SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and `SOUFFLE_BACKUP_REMOTE` (step 10). After a
 change: `docker compose up -d --wait`.
 
@@ -266,45 +266,47 @@ Only then does the app's `SouffleAPIRequest.releaseBaseURL` move to this server.
 
 # What it can cost
 
-At the providers' prices (ElevenLabs 0.22 $ an hour; Anthropic per token, `usage/price.rs`) and the default settings.
-Three bounds, from the nearest to the last resort: the day of each account, the day of all the accounts that do not pay,
-the limits set at the providers.
+At the providers' prices (ElevenLabs 0.27 $ an hour, the personal dictionary's words included; Anthropic per token,
+`usage/price.rs`) and the default settings. Three bounds, from the nearest to the last resort: the day of each account,
+the day of all the accounts of its kind, the limits set at the providers.
 
 **One account, per day.** The app says how long each socket lasted, and nothing can check it. So the worst case counts
 every socket it may open at its full length: 30 minutes for a meeting, 10 for a dictation.
 
 | | Everything used, honestly | Worst case, the app lying | Of which the shared budget sees |
 |---|---|---|---|
-| Trial: meetings, 2 × 30 tokens | 1.32 $ | 6.60 $ | 6.60 $ |
-| Trial: dictations, the other 240 tokens | 0.22 $ | 8.80 $ | 1.76 $ |
-| Trial: text | 0.50 $ | 0.50 $ + 2 calls, about 0.85 $ | all |
-| **Trial, total** | **2.04 $** | **about 16.75 $** | about 9.70 $ |
-| Free (`support.sh free`), total | 7.40 $ | about 33 $ | about 18 $ |
+| Trial: meetings, 2 × 30 tokens | 1.62 $ | 8.10 $ | 8.10 $ |
+| Trial: dictations, the other 240 tokens | 0.27 $ | 10.80 $ | 2.16 $ |
+| Trial: text | 0.50 $ | 0.50 $ + 4 calls, about 1 $ | all |
+| **Trial, total** | **2.39 $** | **about 20.40 $** | about 11.80 $, stopped at 10 $ |
+| Free (`support.sh free`), total | 8.40 $ | about 40 $ | about 21 $, stopped at 10 $ |
 
-The two calls are those running at once when the day's 0.50 $ runs out: text is checked before a call, not reserved. The
-largest ones, two meeting reports by Sonnet 5.5 (2 $ the million tokens in, 10 $ out) with a full body of 512 KB and the
-16,000 tokens an answer may have:
+The four calls are those running at once when the account's own day runs out, two per model: that limit is checked before
+a call, not reserved. The largest ones have a full body of 512 KB and the longest answer allowed (16,000 tokens for
+Sonnet 5.5 at 2 $ the million tokens in and 10 $ out, 8,000 for Haiku 5.5 at 0.50 $ and 2.50 $ past 100,000 tokens):
 
-| Two calls at once | Calculation | Cost | Trial, per day | Free, per day |
-|---|---|---|---|---|
-| Longest French text, 4 bytes a token (an estimate) | 2 × (131,072 × 2 $ + 16,000 × 10 $) / 1 M | 0.84 $ | 16.75 $ | 33 $ |
-| Text made up to cost a token per byte, written to the cache (2.50 $) | 2 × (524,288 × 2.50 $ + 16,000 × 10 $) / 1 M | 2.94 $ | 18.85 $ | 35 $ |
-| The same, and Sonnet 5, at the same prices, answers again both times | twice the line above | 5.88 $ | **22 $** | **38 $** |
+| Four calls at once | Sonnet, two | Haiku, two |
+|---|---|---|
+| Longest French text, 4 bytes a token (an estimate) | 0.84 $ | 0.17 $ |
+| Text made up to cost a token per byte, written to the cache (a quarter more) | 2.94 $ | 0.70 $ |
 
-Sonnet 5 as the second model is what we expect of `fallbacks: "default"`, not something the price page says; a model the
-server does not know is counted at the dearest price, Fable 5's. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the
-worst case most: 3.67 $ for each hundred.
+Sonnet 5 is what we expect behind `fallbacks: "default"`, not something the price page says; a model the server does not
+know is counted at the dearest price, Fable 5's. Fewer `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS` lowers the worst case most:
+4.50 $ for each hundred.
 
-**All the accounts that do not pay, per day**: `SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS`, 20 $. Past it they are refused until
-midnight in Paris (`free_budget_reached`) and the admins get one e-mail. A lying app cannot bring it to zero: a meeting
-token always counts for its full half hour, a dictation token for two minutes at least. So the most that can be hidden is
-a dictation socket kept open ten minutes and counted two: about **100 $ a day at ElevenLabs**, if every account lied and
-only dictated, which takes ten of them or more. Text is counted at its price; only the calls running at the moment the
-budget runs out go past it, two per account. An honest day fits easily: 20 $ is 90 hours of meeting audio, or 2,700
-dictations.
+**All the accounts of a kind, per day**: `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` for the trials, which anybody can open, and
+`SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` for the accounts freed by `support.sh free`, 10 $ each. Past its own, a kind is
+refused until midnight in Paris (`free_budget_reached`) and the admins get one e-mail; the other goes on. Every call is
+written before it leaves, at the most it can cost, one decision at a time: calls sent together cannot pass the budget.
+Only an answer that takes two attempts (`fallbacks`) can cost more than was written, and it is corrected when it ends.
+
+A lying app cannot bring its sockets to zero: a meeting token always counts for its full half hour, a dictation token for
+two minutes at least. So the most that can be hidden is a dictation socket kept open ten minutes and counted two: about
+**50 $ a day at ElevenLabs for each budget**, if every account lied and only dictated, which takes five of them or more. An
+honest day of 10 $ is 37 hours of meeting audio, or 1,100 dictations: raise the testers' budget past five heavy testers.
 
 **At the providers**, the last resort, for what nobody foresaw. To set by hand in each console (where exactly is to verify
-there) **before** the keys are on the VPS. 30 days at the shared budget are 600 $: start far below, and raise it when the
+there) **before** the keys are on the VPS. 30 days at both budgets are 600 $: start far below, and raise it when the
 number of accounts asks for it. Write here what was set:
 
 | Provider | What | Suggested to start | Chosen | Set on |

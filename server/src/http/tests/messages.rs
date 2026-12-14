@@ -203,10 +203,12 @@ async fn without_provider_keys_the_relay_answers_upstream_unavailable(pool: PgPo
 async fn an_answer_already_paid_for_is_returned_even_if_its_usage_row_fails(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
-    sqlx::query("ALTER TABLE usage_events ADD CONSTRAINT refuse_messages CHECK (kind <> 'messages')")
-        .execute(&pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "ALTER TABLE usage_events ADD CONSTRAINT refuse_messages CHECK (kind <> 'messages' OR status = 'running')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
 
     let answer = api
         .call(Method::POST, "/v1/messages", Some(&session), Some(haiku_body()))

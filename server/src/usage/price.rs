@@ -99,8 +99,9 @@ pub fn text_microdollars(model: &str, tokens: &Tokens) -> u64 {
         .div_ceil(CENTS_PER_MICRODOLLAR_TOKEN)
 }
 
-/// ElevenLabs realtime transcription: 0.22 $ per hour, billed per second.
-const AUDIO_MICRODOLLARS_PER_HOUR: u64 = 220_000;
+/// ElevenLabs realtime transcription, billed per second: 0.22 $ per hour, and 0.05 $ for the words of the personal
+/// dictionary (`keyterms`), which the app sends itself: every hour is counted as if it had them.
+const AUDIO_MICRODOLLARS_PER_HOUR: u64 = 270_000;
 
 /// Rounded up.
 pub fn audio_microdollars(seconds: u32) -> u64 {

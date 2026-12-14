@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usage_events SET model = $2, input_tokens = $3, output_tokens = $4, cost_microdollars = $5,\n             unpaid_microdollars = $5, status = $6\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1628d28a8b7af732053d6e2a73511b15acd8ae7b31b5fc343a2eb4f3ee9045ea"
+}

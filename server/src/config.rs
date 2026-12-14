@@ -121,7 +121,8 @@ fn history_key() -> Result<HistoryKey, ConfigError> {
 fn allowances() -> Result<Allowances, ConfigError> {
     let dictation_minutes: u32 = parsed("SOUFFLE_DAILY_DICTATION_MINUTES", "60")?;
     let meeting_minutes: u32 = parsed("SOUFFLE_DAILY_MEETING_MINUTES", "180")?;
-    let unpaid_daily_dollars: u64 = parsed("SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS", "20")?;
+    let trials_daily_dollars: u64 = parsed("SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS", "10")?;
+    let testers_daily_dollars: u64 = parsed("SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS", "10")?;
     Ok(Allowances {
         trial: Limits {
             dictation_seconds: dictation_minutes.saturating_mul(60),
@@ -132,7 +133,8 @@ fn allowances() -> Result<Allowances, ConfigError> {
             active_meeting_tokens: parsed("SOUFFLE_ACTIVE_MEETING_TOKENS", "3")?,
         },
         free: access::FREE,
-        unpaid_daily_microdollars: unpaid_daily_dollars.saturating_mul(1_000_000),
+        trials_daily_microdollars: trials_daily_dollars.saturating_mul(1_000_000),
+        testers_daily_microdollars: testers_daily_dollars.saturating_mul(1_000_000),
     })
 }
 

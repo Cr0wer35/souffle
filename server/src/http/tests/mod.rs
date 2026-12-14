@@ -266,7 +266,8 @@ async fn count(pool: &PgPool, query: &'static str) -> i64 {
     sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
 }
 
-/// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day; 20 $ a day for all.
+/// The production defaults: 60 min of dictation, 3 h per meeting stream, 0.50 $ of text a day; 10 $ a day for all
+/// the trials, as much for the testers.
 fn test_allowances() -> Allowances {
     Allowances {
         trial: Limits {
@@ -278,7 +279,8 @@ fn test_allowances() -> Allowances {
             active_meeting_tokens: 3,
         },
         free: access::FREE,
-        unpaid_daily_microdollars: 20_000_000,
+        trials_daily_microdollars: 10_000_000,
+        testers_daily_microdollars: 10_000_000,
     }
 }
 

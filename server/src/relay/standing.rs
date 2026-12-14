@@ -1,5 +1,5 @@
-//! Whether one account may make one more call: its access, its day, then the budget shared by the accounts that do not
-//! pay. Read before any provider call.
+//! Whether one account may make one more call: its access, its day, then the budget it shares (`usage::budget`). Read
+//! before any provider call.
 
 use sqlx::PgConnection;
 use time::OffsetDateTime;
@@ -10,7 +10,7 @@ use super::error::RelayError;
 use crate::alert::Alert;
 use crate::auth::account::{self, Account};
 use crate::usage::access::{Access, Allowances};
-use crate::usage::budget;
+use crate::usage::budget::{self, Budget};
 use crate::usage::quota::{Limits, Refusal, Today};
 use crate::usage::record::Status;
 use crate::usage::today;
@@ -18,32 +18,48 @@ use crate::usage::today;
 pub struct Standing {
     access: Access,
     today: Today,
-    unpaid_today: u64,
+    /// `None` for an account that may spend nothing.
+    shared: Option<(Budget, u64)>,
 }
 
 impl Standing {
+    /// In the transaction that writes what the call takes: the next decision waits for it.
     pub async fn read(conn: &mut PgConnection, account: &Account, now: OffsetDateTime) -> Result<Self, sqlx::Error> {
+        budget::one_decision_at_a_time(conn).await?;
+        let access = account.access(now);
+        let shared = match access.budget() {
+            Some(budget) => Some((budget, budget::spent_today(conn, budget, now).await?)),
+            None => None,
+        };
         Ok(Self {
-            access: account.access(now),
+            access,
             today: today::read(conn, account.id, now).await?,
-            unpaid_today: budget::spent_today(conn, now).await?,
+            shared,
         })
     }
 
-    /// `decide` applies the account's own limits. The shared budget comes last: an account that has used its day is
-    /// told so, not that Souffle is full.
+    pub fn budget(&self) -> Option<Budget> {
+        self.shared.map(|(budget, _)| budget)
+    }
+
+    /// `decide` applies the account's own limits, `takes` says what the call it allows can cost at most. The shared budget
+    /// comes last: an account that has used its day is told so, not that Souffle is full.
     pub fn decide<T>(
         &self,
         allowances: &Allowances,
         decide: impl FnOnce(&Limits, &Today) -> Result<T, Refusal>,
+        takes: impl FnOnce(&T) -> u64,
     ) -> Result<T, Refusal> {
         let allowed = decide(self.access.limits(allowances)?, &self.today)?;
-        if self.unpaid_today >= allowances.unpaid_daily_microdollars {
-            return Err(Refusal::FreeBudgetReached {
-                resets_at: self.today.resets_at,
-            });
+        match self.shared {
+            Some((budget, spent)) if spent.saturating_add(takes(&allowed)) > allowances.daily_microdollars(budget) => {
+                Err(Refusal::FreeBudgetReached {
+                    budget,
+                    resets_at: self.today.resets_at,
+                })
+            }
+            _ => Ok(allowed),
         }
-        Ok(allowed)
     }
 }
 
@@ -68,8 +84,8 @@ pub fn status(refusal: &Refusal) -> Status {
 impl RelayState {
     /// What the app is told; the admins hear of the shared budget too.
     pub(super) fn refuse(&self, refusal: Refusal) -> RelayError {
-        if matches!(refusal, Refusal::FreeBudgetReached { .. }) {
-            self.alerts.raise(Alert::FreeBudgetReached);
+        if let Refusal::FreeBudgetReached { budget, .. } = refusal {
+            self.alerts.raise(Alert::BudgetReached(budget));
         }
         RelayError::Refused(refusal)
     }

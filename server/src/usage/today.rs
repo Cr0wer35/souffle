@@ -59,8 +59,8 @@ async fn active_meeting_tokens(
     let count = sqlx::query_scalar!(
         r#"SELECT COUNT(*) AS "count!" FROM usage_events
            WHERE account_id = $1 AND status = 'ok' AND kind IN ('meeting_mic', 'meeting_system')
-             AND seconds_reported IS NULL AND at <= $2
-             AND at > $2 - interval '15 minutes' - make_interval(secs => seconds_allowed)"#,
+             AND seconds_reported IS NULL
+             AND at > $2::timestamptz - interval '15 minutes' - make_interval(secs => seconds_allowed)"#,
         account_id,
         now
     )

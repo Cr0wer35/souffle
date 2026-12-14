@@ -2,6 +2,7 @@
 
 use time::OffsetDateTime;
 
+use super::budget::Budget;
 use super::record::Stream;
 
 /// Daily limits of one kind of access (`usage::access`).
@@ -59,8 +60,9 @@ pub enum Refusal {
         resets_at: OffsetDateTime,
     },
     TooManyActiveMeetings,
-    /// Not this account's doing: all the accounts that do not pay have used the day's budget (`usage::budget`).
+    /// Not this account's doing: all those that share its budget have used the day's (`usage::budget`).
     FreeBudgetReached {
+        budget: Budget,
         resets_at: OffsetDateTime,
     },
 }
@@ -90,7 +92,7 @@ pub fn transcription_seconds(limits: &Limits, today: &Today, stream: Stream, soc
 }
 
 /// Checked before each call, not reserved: calls running at the same time all pass while the day's cost is under
-/// the limit, so the overshoot is their number times the cost of one call.
+/// the limit, so the overshoot is their number (`relay::in_flight`) times the cost of one call.
 pub fn messages(limits: &Limits, today: &Today) -> Result<(), Refusal> {
     if today.text_microdollars >= limits.text_microdollars {
         return Err(today.spent());

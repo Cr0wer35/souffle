@@ -31,10 +31,10 @@ async fn ask(api: &Api, session: &str) -> Response {
     api.router.clone().oneshot(request).await.unwrap()
 }
 
-/// The row is written once the provider is done, which may be after the app's last byte.
+/// The row gets its true cost once the provider is done, which may be after the app's last byte.
 async fn recorded(pool: &PgPool) -> Value {
     for _ in 0..100 {
-        let row: Option<Value> = sqlx::query_scalar("SELECT to_jsonb(u) FROM usage_events u")
+        let row: Option<Value> = sqlx::query_scalar("SELECT to_jsonb(u) FROM usage_events u WHERE status <> 'running'")
             .fetch_optional(pool)
             .await
             .unwrap();
@@ -43,7 +43,7 @@ async fn recorded(pool: &PgPool) -> Value {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    panic!("no usage row");
+    panic!("no ended call");
 }
 
 #[sqlx::test]
@@ -100,7 +100,7 @@ async fn an_app_that_leaves_midway_is_still_counted_and_keeps_its_slot_until_the
     let third = ask(&api, &session).await;
 
     assert_eq!(third.status(), StatusCode::TOO_MANY_REQUESTS);
-    sqlx::query("DELETE FROM usage_events WHERE status <> 'ok'")
+    sqlx::query("DELETE FROM usage_events WHERE status = 'rate_limited'")
         .execute(&pool)
         .await
         .unwrap();

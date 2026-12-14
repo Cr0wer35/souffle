@@ -1,4 +1,5 @@
-//! `GET /health`: up, and able to reach the database. Read by Docker, Caddy and the uptime probe.
+//! `GET /health`: up, and able to reach the database. Read by the uptime probe and after each update.
+//! `GET /live`: up. Read by Docker: a proxy drops an unhealthy container and would answer its own 404 instead of our 503.
 
 use std::time::Duration;
 
@@ -14,4 +15,8 @@ pub async fn check(State(pool): State<PgPool>) -> (StatusCode, &'static str) {
         Ok(Ok(_)) => (StatusCode::OK, "ok"),
         Ok(Err(_)) | Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "database unavailable"),
     }
+}
+
+pub async fn live() -> &'static str {
+    "ok"
 }

@@ -26,7 +26,8 @@ pub fn allowances() -> Allowances {
     Allowances {
         trial: limits(),
         free: FREE,
-        unpaid_daily_microdollars: 20_000_000,
+        trials_daily_microdollars: 10_000_000,
+        testers_daily_microdollars: 10_000_000,
     }
 }
 

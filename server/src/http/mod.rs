@@ -33,6 +33,7 @@ pub fn router(
 ) -> Router {
     let health = Router::new()
         .route("/health", get(health::check))
+        .route("/live", get(health::live))
         .with_state(auth.pool.clone());
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
@@ -43,7 +44,7 @@ pub fn router(
         .on_request(())
         .on_response(request_log::response)
         .on_failure(());
-    // `/health` and `/auth/open` sit outside `/v1`: no version, no session.
+    // `/health`, `/live` and `/auth/open` sit outside `/v1`: no version, no session.
     Router::new()
         .nest("/v1", v1)
         .merge(auth_routes::pages())

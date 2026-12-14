@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COALESCE(SUM(unpaid_microdollars), 0)::bigint AS \"spent!\" FROM usage_events\n           WHERE unpaid_microdollars > 0 AND budget = $1 AND at >= date_trunc('day', $2::timestamptz, 'Europe/Paris')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "spent!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9f42aa5bea7d3f650dc1ba067b32ca3f487f26b028a95ba3bcf548dda8fa9f80"
+}

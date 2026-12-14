@@ -304,3 +304,20 @@ stalled app that keeps its connection open without reading holds its two slots, 
 leaves; `plan.md` still says `friend`, 4 h and 30 $, this section replaces it on those points.
 
 These fixes have not been reviewed by fresh eyes: the verdict above stands until they are.
+
+## Review of 2026-12-14, the cost fixes (`88bb794..3a6cc72`) and the Coolify setup
+
+One critical, four major, each fixed the same day with a test that failed first or a replay:
+
+| Finding | Fix |
+|---|---|
+| critical: text calls still running were invisible to the shared budget | Each call is written before it leaves at the most it can cost, one decision at a time (`relay::messages::reserve`) |
+| major: audio counted at 0.22 $ an hour, 0.27 $ with the personal dictionary | Counted at 0.27 $ |
+| major: a few throwaway trials shut every tester out | Two budgets: trials, testers |
+| major: `postgres` is also Coolify's database on the shared network; commands that assume Caddy | `COOLIFY.md`, `ship.sh`, replayed against a decoy database |
+| major if Coolify's traffic analytics is on: sign-in links in the proxy's log | Off on the VPS (read on 2026-12-14); checked by step 2 of `COOLIFY.md` |
+| minor: slots, sleeping app, simultaneous meeting tokens, health check, deleted accounts, removed image | Fixed |
+
+Left as is: 30 meeting tokens a day per stream can run out after two long provider outages in one day.
+
+MAX SEVERITY after the fixes: minor

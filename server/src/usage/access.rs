@@ -3,6 +3,7 @@
 
 use time::OffsetDateTime;
 
+use super::budget::Budget;
 use super::quota::{Limits, Refusal};
 
 /// What the database knows of an account's rights.
@@ -54,6 +55,15 @@ impl Access {
         }
     }
 
+    /// The shared budget its calls are taken from. `None`: nothing is left to spend.
+    pub fn budget(self) -> Option<Budget> {
+        match self {
+            Self::Trial { .. } => Some(Budget::Trials),
+            Self::Free => Some(Budget::Testers),
+            Self::Blocked | Self::Over => None,
+        }
+    }
+
     /// The daily limits of this kind of access, or why there are none.
     pub fn limits(self, allowances: &Allowances) -> Result<&Limits, Refusal> {
         match self {
@@ -75,11 +85,20 @@ pub const FREE: Limits = Limits {
     active_meeting_tokens: 6,
 };
 
-/// The limits of each kind of access, and what all the accounts that do not pay may cost together.
+/// The limits of each kind of access, and what all its accounts may cost together in a day.
 #[derive(Debug, Clone)]
 pub struct Allowances {
     pub trial: Limits,
     pub free: Limits,
-    /// Every kind of access above is unpaid.
-    pub unpaid_daily_microdollars: u64,
+    pub trials_daily_microdollars: u64,
+    pub testers_daily_microdollars: u64,
+}
+
+impl Allowances {
+    pub fn daily_microdollars(&self, budget: Budget) -> u64 {
+        match budget {
+            Budget::Trials => self.trials_daily_microdollars,
+            Budget::Testers => self.testers_daily_microdollars,
+        }
+    }
 }

@@ -153,7 +153,7 @@ async fn errors(pool: &PgPool, period: &Period) -> Result<BTreeMap<String, i64>,
     let rows = sqlx::query!(
         r#"SELECT status AS "status!", COUNT(*) AS "count!"
            FROM usage_events
-           WHERE status <> 'ok'
+           WHERE status NOT IN ('ok', 'running')
                AND at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'
                AND at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris'
            GROUP BY status"#,

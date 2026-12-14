@@ -92,8 +92,8 @@ async fn an_answer_cut_on_the_way_counts_all_it_could_have_written(pool: PgPool)
 
     api.call_ignoring_the_body(Method::POST, "/v1/messages", &session, notes(true))
         .await;
-    until("a row", async || {
-        count(&pool, "SELECT count(*) FROM usage_events").await == 1
+    until("the end of the call", async || {
+        count(&pool, "SELECT count(*) FROM usage_events WHERE status <> 'running'").await == 1
     })
     .await;
 

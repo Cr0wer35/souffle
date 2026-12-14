@@ -60,6 +60,17 @@ impl AnswerUsage {
     }
 }
 
+/// The most a call can cost, known before it leaves: a token is never shorter than a byte, and all the prompt could go
+/// to the cache, which costs the most.
+pub fn at_most_microdollars(request: &AllowedRequest) -> u64 {
+    let tokens = Tokens {
+        cache_written: request.body.to_string().len() as u64,
+        output: request.max_tokens,
+        ..Tokens::default()
+    };
+    price::text_microdollars(&request.model, &tokens)
+}
+
 /// Three bytes of JSON a token: French is nearer four, so this is above the truth.
 fn estimated_prompt(request: &AllowedRequest) -> u64 {
     (request.body.to_string().len() as u64).div_ceil(3)

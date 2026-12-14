@@ -9,7 +9,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 |---|---|
 | `src/main.rs` | Wiring only: config, pool, migrations, mailer, router, serve |
 | `src/config.rs` | Environment; secrets from `NAME` or the file named by `NAME_FILE` |
-| `src/http/` | Router, `/health`, the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
+| `src/http/` | Router, `/health` (with the database), `/live` (without, for Docker), the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: daily allowances), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `today.rs` (today's usage, Europe/Paris day), `summary.rs` (what `/v1/me` shows) |
@@ -57,8 +57,10 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - What an account may use is computed by `Access::of` from three dates, never stored, and the first rule wins: blocked,
   free (`free_until`: friends and testers, wide limits, never unlimited), subscribed (to come), trial, over. Anything else is
   refused. One `Limits` per kind of access.
-- The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budget counts a token
+- The app's word is not proof: the number of meeting tokens is capped per stream, and the shared budgets count a token
   no lower than its floor (`usage::budget`). A token not reported yet counts in full.
+- Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
+  a cap shared by many accounts is proved with many of them calling at once on a slow provider.
 - The cost is kept on each `usage_events` row, at the prices of the day of the call. Text counts whatever its status: an
   answer cut on the way may be billed, so it counts as long as it was allowed to be. The day is the Europe/Paris
   calendar day, computed by Postgres.
@@ -70,7 +72,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`; `http::e
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `GET /v1/admin/stats?from&to` answers a signed-in account listed in `SOUFFLE_ADMIN_EMAILS` (`forbidden`
   otherwise): numbers only, never an e-mail. Expired sign-in tokens are purged daily, a day after they expire.
-- `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind Caddy, which sets `X-Forwarded-For` to the real client IP and drops a
+- `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind a proxy of ours (Caddy, or Coolify's Traefik once `deploy/COOLIFY.md`
+  step 2 has passed), which sets `X-Forwarded-For` to the real client IP and drops a
   forged one.
 
 ## Configuration
@@ -88,7 +91,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | `SOUFFLE_DAILY_DICTATION_MINUTES`, `SOUFFLE_DAILY_MEETING_MINUTES` (per meeting stream) | 60, 180 |
 | `SOUFFLE_DAILY_TEXT_MICRODOLLARS` | 500000 |
 | `SOUFFLE_DAILY_TRANSCRIPTION_TOKENS`, `SOUFFLE_DAILY_MEETING_TOKENS` (per meeting stream), `SOUFFLE_ACTIVE_MEETING_TOKENS` | 300, 30, 3 |
-| `SOUFFLE_UNPAID_DAILY_BUDGET_DOLLARS` (all the accounts that do not pay) | 20 |
+| `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` (all the trials), `SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` (all the free accounts) | 10, 10 |
 | `SOUFFLE_ADMIN_EMAILS` (comma-separated: `/v1/admin/stats` and the alerts) | nobody |
 | `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
 

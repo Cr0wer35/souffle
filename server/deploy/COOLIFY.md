@@ -36,6 +36,9 @@ docker run -d --rm --name souffle-whoami --network coolify --label traefik.enabl
 - **Check**, from the Mac: `curl -s -H 'X-Forwarded-For: 1.2.3.4' https://api.<domain>/ | grep -i forwarded-for` ends
   with the Mac's public address, neither `1.2.3.4` nor an internal one (`10.…`, `172.…`). The certificate is valid: it
   will serve the API.
+- **Check**, on the VPS: `docker inspect coolify-proxy --format '{{range .Config.Cmd}}{{println .}}{{end}}' | grep -i accesslog`
+  prints nothing. An access log would keep the sign-in links, which work for 15 minutes: leave Coolify's « traffic
+  analytics » off (checked on 2026-12-14: off).
 - **If not**: stop there. With one address for everybody, the whole beta would share one limit of sign-in links.
 - **Back**: `docker stop souffle-whoami`, in every case.
 
@@ -96,10 +99,14 @@ Then steps 9 and 10 of README.md from `/opt/souffle/deploy`, with `/opt/souffle/
 ## Update
 
 From the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that
-ran before, for the rollback of RUNNING.md, which is the same here. Once a month, as root on the VPS:
+ran before, for the rollback of RUNNING.md, which is the same here. When Coolify's nightly cleanup has removed that image
+(`docker image ls souffle-api` no longer shows it), send it again from the Mac: `git switch --detach <old tag>`, then
+`./ship.sh <host>`. Once a month, as root on the VPS:
 `docker compose pull postgres && docker compose up -d --no-build --wait`, then `docker image rm souffle-api:<old tag>`.
 
 Support, backups, restore and statistics: RUNNING.md as it is, from `/opt/souffle/deploy`, without its lines about Caddy.
+On a new VPS, this file replaces README.md: `database.url` names `souffle-postgres`. In Coolify, « Delete unused volumes »
+stays off (Server › Docker Cleanup): it would remove a database that happens to be stopped.
 
 ## Moving to the final domain
 

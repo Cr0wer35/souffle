@@ -109,7 +109,7 @@ async fn reported_seconds_are_capped_and_counted_once(pool: PgPool) {
     assert_eq!(second.status, StatusCode::NO_CONTENT);
     let row = &usage_rows(&pool).await[0];
     assert_eq!(row["seconds_reported"], 600);
-    assert_eq!(row["cost_microdollars"], 36_667);
+    assert_eq!(row["cost_microdollars"], 45_000);
 }
 
 #[sqlx::test]
@@ -128,9 +128,9 @@ async fn a_report_brings_the_cost_down_and_the_shared_budget_only_to_its_floor(p
     let rows = usage_rows(&pool).await;
 
     assert_eq!(rows[0]["cost_microdollars"], 0);
-    assert_eq!(rows[0]["unpaid_microdollars"], 7334, "two minutes of dictation");
+    assert_eq!(rows[0]["unpaid_microdollars"], 9000, "two minutes of dictation");
     assert_eq!(rows[1]["cost_microdollars"], 0);
-    assert_eq!(rows[1]["unpaid_microdollars"], 110_000, "all of a meeting token");
+    assert_eq!(rows[1]["unpaid_microdollars"], 135_000, "all of a meeting token");
 }
 
 #[sqlx::test]
@@ -237,4 +237,20 @@ async fn a_token_refused_by_elevenlabs_is_our_problem_not_the_app_s(pool: PgPool
     let row = &usage_rows(&pool).await[0];
     assert_eq!(row["cost_microdollars"], 0, "no token, no cost");
     assert_eq!(row["unpaid_microdollars"], 0);
+}
+
+#[sqlx::test]
+async fn meeting_tokens_asked_at_once_stay_under_their_cap(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+
+    let mut calls = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let body = Some(token_request("meeting_mic"));
+        calls.spawn(api.send_owned(api.request(Method::POST, "/v1/transcription/token", Some(&session), body)));
+    }
+    let statuses = calls.join_all().await;
+
+    let passed = statuses.iter().filter(|status| **status == StatusCode::OK).count();
+    assert_eq!(passed, 3, "{statuses:?}");
 }

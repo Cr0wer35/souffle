@@ -69,8 +69,8 @@ fn the_cache_costs_a_quarter_more_to_write_and_a_fraction_to_read() {
 
 #[test]
 fn audio_is_billed_by_the_second() {
-    assert_eq!(audio_microdollars(3600), 220_000);
-    assert_eq!(audio_microdollars(1), 62);
+    assert_eq!(audio_microdollars(3600), 270_000);
+    assert_eq!(audio_microdollars(1), 75);
     assert_eq!(audio_microdollars(0), 0);
 }
 
