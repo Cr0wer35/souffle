@@ -1,6 +1,6 @@
 ---
-validated: no
-branch: feature/web-fields
+validated: yes (Mathis, 2026-12-14, « pour le plan 13 et 14 aussi, fais-moi un petit récap, mais j'suis OK »)
+branch: feature/souffle-complet
 services: macos
 track: full
 ---
@@ -14,7 +14,8 @@ card shows instead, and later lines are copied to the clipboard. In the Slack ap
 product is worth something if this is fluid, simple and adjustable to each person.
 
 ## Decisions
-- Branch stacked on `feature/live-correction-modes` (#30); its PR targets `main` once #30 is merged (Claude, 2026-12-13).
+- Built in `feature/souffle-complet`, the single merge request (Mathis, 2026-12-13), which holds #30.
+- On by default in Slack and Notion, as recommended below. Accepted, to confirm (Claude, 2026-12-14).
 - Nothing is ever selected to find out where the words are: #30 failed three times that way (its "Tried and failed").
 - What cannot be corrected in place safely is still copied, never guessed.
 

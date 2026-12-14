@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-14, « pour le plan 13 et 14 aussi, fais-moi un petit récap, mais j'suis OK »)
 track: full
 branch: feature/souffle-complet
 services: macos
@@ -17,7 +17,7 @@ the correction never adds punctuation nor, in a chat, a capital, on purpose (`Co
 under the cursor, never on a selection. A selection can already be rewritten by voice (⌃ held with the dictation key).
 
 ## Decisions
-- None yet. Recommended answers are under Open questions.
+- The recommended answers under Open questions are followed. Accepted, to confirm (Claude, 2026-12-14): he agreed to the plan, not to each answer.
 
 ## Phases
 
