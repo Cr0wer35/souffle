@@ -253,27 +253,6 @@ enum ScreenRenderer {
         }
     }
 
-    /// Le bord droit d'une réunion : la carte du début d'un appel, puis la languette dans ses états, sur un
-    /// fond d'écran neutre, collée à droite.
-    private static func renderRecordingTab(to directory: URL) throws {
-        let states: [(name: String, phase: RecordingTabModel.Phase, hovered: Bool)] = [
-            ("offer", .offer(.meet), false), ("rest", .recording, false), ("hover", .recording, true),
-            ("paused", .paused, false), ("saving", .saving, false), ("not-saved", .notSaved, false),
-            ("notes-ready", .notesReady(detail: "42 min · 3 actions"), false),
-        ]
-        for state in states {
-            let model = RecordingTabModel()
-            model.phase = state.phase
-            model.isHovered = state.hovered
-            model.recordedSeconds = 724
-            let view = RecordingTabView(model: model)
-                .padding(.vertical, 40)
-                .padding(.leading, 40)
-                .background(Color(white: 0.86))
-            try write(view, name: "recording-tab-\(state.name)", to: directory)
-        }
-    }
-
     /// Réglages › Compte dans chacun de ses états. Les champs de saisie sont des vues AppKit : ImageRenderer les
     /// laisse vides.
     private static func renderAccount(_ account: AccountModel, to directory: URL) throws {

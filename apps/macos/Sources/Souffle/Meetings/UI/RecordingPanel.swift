@@ -33,8 +33,8 @@ final class RecordingPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
 
         hosting = FirstClickHostingView(rootView: RecordingTabView(model: model))
-        // Taille calculée ici, à chaque changement d'état : la fenêtre suit la languette.
-        hosting.sizingOptions = []
+        // La taille du contenu est lue ici, à chaque changement d'état (`contentSize`) : la fenêtre suit la languette.
+        hosting.sizingOptions = [.intrinsicContentSize]
         let container = HoverTrackingView { [model] inside in model.isHovered = inside }
         hosting.autoresizingMask = [.width, .height]
         container.addSubview(hosting)
@@ -173,9 +173,18 @@ final class RecordingPanel {
         }
     }
 
+    /// La taille de ce que le panneau montre. Sans mise en page d'abord, c'est encore celle de l'état d'avant ; sans
+    /// `sizingOptions`, zéro : la carte et la languette étaient ouvertes mais invisibles (2026-12-14).
+    var contentSize: CGSize {
+        hosting.needsLayout = true
+        hosting.layoutSubtreeIfNeeded()
+        return hosting.fittingSize
+    }
+
     private func layout() {
         guard let visible = screen?.visibleFrame else { return }
-        let size = hosting.fittingSize
+        let size = contentSize
+        if size.width < 1 || size.height < 1 { Log.ui.error("Recording tab has no size: nothing shows") }
         let fraction = UserDefaults.standard.object(forKey: Self.positionKey) as? Double ?? 0.5
         let centreY = visible.minY + visible.height * fraction
         let origin = NSPoint(x: visible.maxX - size.width, y: clampedOriginY(centreY - size.height / 2, height: size.height))
