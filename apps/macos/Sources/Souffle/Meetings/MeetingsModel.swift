@@ -64,6 +64,8 @@ final class MeetingsModel {
     var voiceDraft = ""
     /// Réunions dont les notes s'écrivent en ce moment.
     private(set) var notesInProgress: Set<UUID> = []
+    /// Ce qui est déjà écrit de chacune, montré à mesure.
+    private(set) var drafts: [UUID: MeetingNotes] = [:]
     /// Réunions enregistrées ou en train de se fermer (`MeetingRecorder.meetingsInProgress`) : jusqu'à leur écriture
     /// finale, ni leur corbeille, ni « Supprimer toutes les réunions », ni l'interrupteur du Notetaker.
     private(set) var recordingIDs: Set<UUID> = []
@@ -95,13 +97,15 @@ final class MeetingsModel {
     /// Ouvre le stockage, ou rend celui déjà ouvert ; un échec laisse l'onglet en « illisible », réessayé à chaque
     /// lecture.
     private let openStore: () throws -> any MeetingStore
-    private let notesWriter: (UUID, ReportRecipe) async -> Void
+    private let notesWriter: WriteNotes
+    /// Le dernier paramètre reçoit ce qui est déjà écrit ; nil quand Claude recommence.
+    typealias WriteNotes = (UUID, ReportRecipe, @escaping @MainActor (MeetingNotes?) -> Void) async -> Void
     private let conversations: MeetingConversations
     /// L'appel en cours : ses questions se répondent avec ce qui vient d'être dit, pas avec ce que le disque a reçu.
     @ObservationIgnored var liveCall: () -> LiveCall? = { nil }
 
     init(openStore: @escaping () throws -> any MeetingStore, userNotes: UserNoteDrafts, reportChoice: ReportChoice = .stored(),
-         writeNotes: @escaping (UUID, ReportRecipe) async -> Void, answer: @escaping MeetingConversation.Answer) {
+         writeNotes: @escaping WriteNotes, answer: @escaping MeetingConversation.Answer) {
         self.reportChoice = reportChoice
         self.openStore = openStore
         conversations = MeetingConversations(openStore: openStore, answer: answer)
@@ -110,16 +114,17 @@ final class MeetingsModel {
     }
 
     /// Rempli tout de suite, sans attendre le stockage : pour le rendu des écrans en image, notes en cours comprises.
-    static func preview(_ records: [MeetingRecord], writing: Set<UUID> = []) -> MeetingsModel {
+    static func preview(_ records: [MeetingRecord], writing: Set<UUID> = [], drafts: [UUID: MeetingNotes] = [:]) -> MeetingsModel {
         let store = InMemoryMeetingStore(records)
         let model = MeetingsModel(openStore: { store }, userNotes: UserNoteDrafts { try await store.saveUserNotes($0, for: $1) },
                                   reportChoice: ReportChoice(style: .standard, instructions: ReportExample.instructions),
-                                  writeNotes: { _, _ in }, answer: { _, write in
+                                  writeNotes: { _, _, _ in }, answer: { _, write in
             write(MeetingSamples.mail)
             return .whole
         })
         model.content = .loaded(records.sorted { $0.startedAt > $1.startedAt })
         model.notesInProgress = writing
+        model.drafts = drafts
         return model
     }
 
@@ -341,9 +346,10 @@ final class MeetingsModel {
         let recipe = recipe ?? failed ?? shown?.notes.map { reportChoice.recipe(for: $0.recipe.style) } ?? reportChoice.recipe
         requested[id] = recipe
         await userNotes.flush()
-        await notesWriter(id, recipe)
+        await notesWriter(id, recipe) { [weak self] in self?.drafts[id] = $0 }
+        await reload() // avant de retirer le brouillon : le compte rendu prend sa place sans rien effacer
         notesInProgress.remove(id)
-        await reload()
+        drafts[id] = nil
     }
 
     /// Montre la réunion dans un autre style : déjà écrit, il revient tout de suite, avec les cases cochées depuis ; sinon il
@@ -351,8 +357,8 @@ final class MeetingsModel {
     func show(_ style: ReportStyle, of record: MeetingRecord) async {
         let recipe = reportChoice.recipe(for: style)
         if style == .custom, recipe.style != .custom { return openReportSettings() }
-        guard recipe != record.notes?.recipe else { return }
-        let written = (try? await openStore().reports(of: record.id))?.first { $0.recipe == recipe }
+        guard recipe != record.notes?.recipe || record.notes?.isBlank == true else { return }
+        let written = (try? await openStore().reports(of: record.id))?.first { $0.recipe == recipe && !$0.isBlank }
         guard let written else { return await writeNotes(for: record.id, recipe: recipe) }
         await write { try await $0.saveNotes(written.keepingDone(from: record.notes), for: record.id) }
     }

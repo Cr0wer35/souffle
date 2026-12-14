@@ -13,7 +13,7 @@ struct WordsSection: View {
             if !model.dictionaryWords.isEmpty { words(shown) }
             HeardThenWritten(heard: "On passe à cube ernétesse avec maison verre dié",
                              written: "On passe à *Kubernetes* avec *Maison Verdier*").reveal(shown, order: 2)
-            Text("La liste reste sur ce Mac. À chaque dictée, Claude la reçoit, et ElevenLabs les \(PersonalDictionary.maxKeyterms) premiers mots\(model.keys.areInUse ? ", facturés en plus sur votre clé" : "").")
+            Text("La liste reste sur ce Mac. Elle part avec chaque dictée pour bien écrire vos mots\u{00A0}; les \(PersonalDictionary.maxKeyterms) premiers aident aussi à les reconnaître à l’oreille\(model.keys.areInUse ? ", facturés en plus sur votre clé" : "").")
                 .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -38,7 +38,7 @@ struct WordsSection: View {
             ForEach(Array(model.dictionaryWords.enumerated()), id: \.element) { index, word in
                 let long = word.count > PersonalDictionary.maxKeytermLength
                 RemovableChip(text: word, removal: "Retirer ce mot", style: long ? .neutral : .lime) { model.removeWord(word) }
-                    .help(long ? "Plus de \(PersonalDictionary.maxKeytermLength) caractères\u{00A0}: envoyé à Claude seulement" : word)
+                    .help(long ? "Plus de \(PersonalDictionary.maxKeytermLength) caractères\u{00A0}: bien écrit, mais pas mieux reconnu à l’oreille" : word)
                     .reveal(shown, order: 2 + min(index, 12))
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }

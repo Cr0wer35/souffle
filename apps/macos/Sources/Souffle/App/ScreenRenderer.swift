@@ -253,6 +253,18 @@ enum ScreenRenderer {
             let writing = MeetingsModel.preview(records, writing: [pending])
             writing.open(pending)
             try render(writing, "home-meeting-notes-writing")
+            let podcast = MeetingSamples.podcastNotes
+            let draft = MeetingNotes(title: podcast.title, summary: podcast.summary, openQuestions: podcast.openQuestions,
+                                     sections: [podcast.sections[0]])
+            let drafting = MeetingsModel.preview(records, writing: [pending], drafts: [pending: draft])
+            drafting.open(pending)
+            try render(drafting, "home-meeting-notes-drafting")
+            (records[index].title, records[index].notes) = (podcast.title, podcast)
+            let listened = MeetingsModel.preview(records)
+            listened.open(pending)
+            try render(listened, "home-meeting-detail-podcast")
+            try render(listened, "home-meeting-detail-podcast-large", size: largeSize)
+            records[index].notes = nil
             records[index].status = .notesFailed
             records[index].notesFailure = "Crédit Anthropic épuisé"
             let failed = MeetingsModel.preview(records)

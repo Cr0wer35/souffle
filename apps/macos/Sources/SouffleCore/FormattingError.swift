@@ -9,12 +9,12 @@ public enum FormattingError: LocalizedError {
         switch self {
         case .anthropic(.keyRejected): "Clé Anthropic refusée"
         case .anthropic(.noCredit): "Crédit Anthropic épuisé"
-        case .anthropic(.overloaded): "Claude surchargé, réessayez"
+        case .anthropic(.overloaded): "Trop de demandes, réessayez"
         // Le message du système, comme avant que la requête passe par AnthropicClient.
         case .anthropic(.offline(let error)), .anthropic(.timeout(let error)): error.localizedDescription
         case .anthropic(.server), .anthropic(.invalidRequest): "Erreur de mise en forme"
         case .anthropic(.souffle(let error)): error.pillMessage
-        case .declined: "Claude n’a pas suivi cette consigne"
+        case .declined: "Consigne non suivie, réessayez"
         }
     }
 }

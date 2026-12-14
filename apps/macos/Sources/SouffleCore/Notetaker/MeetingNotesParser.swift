@@ -4,7 +4,7 @@ import Foundation
 public enum MeetingNotesParser {
     public enum ParseError: Error, Equatable {
         case notJSON
-        /// Rien à lire : ni résumé, ni aucune liste.
+        /// Rien à lire : ni résumé, ni aucune liste, ou des mots vides (`MeetingNotes.isBlank`).
         case empty
     }
 
@@ -16,20 +16,33 @@ public enum MeetingNotesParser {
     /// sont écartés, les clés inconnues ignorées. `userNotes` : les notes envoyées avec la demande ; sans elles, aucune
     /// ligne ne peut en venir.
     public static func parse(_ text: String, userNotes: String = "", recipe: ReportRecipe = .standard) throws -> MeetingNotes {
-        guard let object = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] else {
-            throw ParseError.notJSON
-        }
+        guard let object = object(text) else { throw ParseError.notJSON }
+        let notes = read(object, userNotes: userNotes, recipe: recipe)
+        guard !notes.parts.isEmpty, !notes.isBlank else { throw ParseError.empty }
+        return notes
+    }
+
+    /// Ce qu'il y a déjà à lire d'une réponse qui s'écrit encore ; nil tant qu'il n'y a rien.
+    public static func draft(_ text: String, userNotes: String = "", recipe: ReportRecipe = .standard) -> MeetingNotes? {
+        guard let object = PartialJSON.closings(of: text).lazy.compactMap(object).first else { return nil }
+        let notes = read(object, userNotes: userNotes, recipe: recipe)
+        return notes.parts.isEmpty ? nil : notes
+    }
+
+    private static func object(_ text: String) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any]
+    }
+
+    private static func read(_ object: [String: Any], userNotes: String, recipe: ReportRecipe) -> MeetingNotes {
         let hasNotes = cleaned(userNotes) != nil
         let decisions = (object["decisions"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
         let actions = (object["actions"] as? [Any] ?? []).compactMap { action($0, hasNotes: hasNotes) }
         let openQuestions = (object["open_questions"] as? [Any] ?? []).compactMap { point($0, hasNotes: hasNotes) }
-        let notes = MeetingNotes(title: cleaned(object["title"]) ?? "", summary: cleaned(object["summary"]) ?? "",
+        return MeetingNotes(title: cleaned(object["title"]) ?? "", summary: cleaned(object["summary"]) ?? "",
                                  decisions: decisions, actions: actions, openQuestions: openQuestions,
                                  suggestions: suggestions(object["suggestions"]), recipe: recipe,
                                  sections: sections(object["sections"], hasNotes: hasNotes),
                                  order: (object["order"] as? [Any] ?? []).compactMap(cleaned))
-        guard !notes.parts.isEmpty else { throw ParseError.empty }
-        return notes
     }
 
     /// Une partie sans titre ou sans ligne n'en est pas une.

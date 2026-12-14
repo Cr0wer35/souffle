@@ -126,7 +126,7 @@ final class MeetingConversation {
             switch ending {
             case nil: break
             case .failed(let reason): failure = reason + "."
-            default: failure = "Claude n’a pas répondu à cette question."
+            default: failure = "Souffle n’a pas pu répondre à cette question."
             }
             return
         }

@@ -19,8 +19,8 @@ struct FormattingErrorTests {
 
     @Test("429 and 529: overloaded")
     func overloaded() throws {
-        #expect(try pill(status: 429, message: "rate limited") == "Claude surchargé, réessayez")
-        #expect(try pill(status: 529, message: "Overloaded") == "Claude surchargé, réessayez")
+        #expect(try pill(status: 429, message: "rate limited") == "Trop de demandes, réessayez")
+        #expect(try pill(status: 529, message: "Overloaded") == "Trop de demandes, réessayez")
     }
 
     @Test("Credit and server errors keep their messages")
@@ -29,11 +29,11 @@ struct FormattingErrorTests {
         #expect(try pill(status: 500, message: "") == "Erreur de mise en forme")
     }
 
-    @Test("A refusal gives no text; in command mode it says Claude did not follow the instruction")
+    @Test("A refusal gives no text; in command mode it says the instruction was not followed")
     func refusal() throws {
         let body = try JSONSerialization.data(withJSONObject: ["stop_reason": "refusal", "content": []])
         #expect(AnthropicResponse(status: 200, data: body) == .refused)
-        #expect(FormattingError.declined.errorDescription == "Claude n’a pas suivi cette consigne")
+        #expect(FormattingError.declined.errorDescription == "Consigne non suivie, réessayez")
     }
 
     @Test("Offline and timeout show the system's own message, as when URLError reached the pill directly")

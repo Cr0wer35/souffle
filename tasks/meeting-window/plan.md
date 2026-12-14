@@ -113,6 +113,34 @@ Interfaces: `MeetingQuestion.request(turns:names:userNotes:earlier:isLive:)`
 - [x] Haiku and Opus compared on the made-up meeting, result written here
 Verification: prompt suite; the comparison below; images; live list.
 
+### Phase 5: after Mathis's first real meetings (2026-12-14), a compte rendu that reads at a glance, and notes with lists
+Services: macos
+Sensitive: yes
+Asked by Mathis after recording a video: « j'ai pas un éditeur comme un peu Notion […] des trucs de cases à cocher, faire des
+listes, mettre en gras ou en italique »; « voir en direct […] tout est serré, tout est collé »; « dès que je suis dans mon compte
+rendu, le truc me met un X »; « Il faudrait ne pas afficher « Claude » »; « pour retourner sur le listing […] c'est compliqué »;
+« quand je renomme le nom d'une réunion, le curseur ne se met pas dedans »; « ça fait juste une sorte de bloc de texte »;
+« dès que j'active la dictée la vidéo se coupe ».
+Structure: `SouffleCore/PartialJSON.swift`, `Home/Meetings/ReportView.swift`, `Meetings/UI/TurnPieces.swift`,
+`DesignSystem/FocusedOnAppear.swift`; the notes editor in `SouffleCore/Notetaker/` (text rules) and `DesignSystem/RichNotes/`
+Interfaces: `MeetingNotes.isBlank`; `MeetingNotesParser.draft`; `WriteNotes` gains `show`; `MeetingsModel.drafts`;
+`Notetaker.setDictating`; `SpeakerTurn.paragraphs`, `.badge`; `HomeModel.open(_:)`
+- [x] The « x »: the model answered in the right form with one letter. An empty compte rendu is refused, asked again once, never
+      kept; one already stored offers « Réessayer »
+- [x] Short summary, decisions and actions in cards, then the meeting by subjects; with nothing decided, subjects come first
+- [x] It is written under the eyes, line by line; « Claude » no longer shown (Anthropic stays named in Confidentialité and keys)
+- [x] « En direct » and Transcription: a badge per voice, air between turns, long turns in paragraphs, « Moi » on the right
+- [x] « Réunions » in the sidebar always opens the list; « Toutes les réunions » is a real button (⌘[)
+- [x] Renaming puts the cursor in the title, its text selected; a click elsewhere keeps the name
+- [x] Dictating during a recording no longer cuts the sound, and what is dictated stays out of the transcript
+- [ ] Notes: bold, italic, bullets, numbers, tick boxes, in the window and on the page
+Verification: core suites; `./scripts/meeting-bench/run.sh`; images read; then Mathis, on the next test build.
+Measured on `scripts/meeting-claude` (made-up podcast and made-up client meeting): before, 9 comptes rendus of the podcast, all
+one block of text; after, 9 comptes rendus in three styles and « À ma façon », all with subjects, 6 to 18 s each. The « x »
+never came back on the bench (0 of 9), so its refusal is proved by tests only.
+What the best tools share (Granola, Fathom, Fireflies, Circleback, Jamie, tl;dv; read 2026-12-14): a short summary first, the body
+by subject taken from the talk, actions apart with their owner, short points, each tied to its moment, no empty part.
+
 ## Live checks for Mathis (go to `tasks/complet/tests.md`)
 - Click the pill, type, click back in Meet: the keyboard is there at once. Dictate with fn into « Mes notes ».
 - Share the whole screen in a Meet: does the other side see the window? macOS may ignore the request.

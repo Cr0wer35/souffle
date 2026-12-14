@@ -168,6 +168,12 @@ final class HomeModel {
         openSettings(.advanced)
     }
 
+    /// Un clic sur « Réunions » mène toujours à la liste, même depuis une réunion ouverte plus tôt.
+    func open(_ tab: Tab) {
+        if tab == .meetings { meetings?.backToList() }
+        self.tab = tab
+    }
+
     func openSettings(_ section: SettingsSection) {
         settingsSection = section
         tab = .settings

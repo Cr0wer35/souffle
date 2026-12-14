@@ -57,6 +57,27 @@ public struct SpeakerTurn: Equatable, Sendable {
         return name
     }
 
+    /// Ce que montre sa pastille : l'initiale du nom donné, sinon le numéro de la voix.
+    public func badge(names: [Int: String] = [:]) -> String {
+        let name = label(names: names)
+        let isNumbered = name == label && source == .system
+        return isNumbered ? name.split(whereSeparator: \.isWhitespace).last.map(String.init) ?? "?" : name.prefix(1).uppercased()
+    }
+
+    /// Les mots à partir desquels une phrase finie ferme un paragraphe.
+    private static let paragraphWords = 40
+
+    /// Le texte en paragraphes, coupé aux fins de phrase. Un paragraphe fermé ne bouge plus quand la suite arrive.
+    public var paragraphs: [String] {
+        var paragraphs: [[Substring]] = [[]]
+        for word in text.split(separator: " ") {
+            paragraphs[paragraphs.count - 1].append(word)
+            let ends = word.last { !"»”\")\u{00A0}\u{202F}".contains($0) }.map(".?!…".contains) == true
+            if ends, paragraphs[paragraphs.count - 1].count >= Self.paragraphWords { paragraphs.append([]) }
+        }
+        return paragraphs.filter { !$0.isEmpty }.map { $0.joined(separator: " ") }
+    }
+
     /// Les prises de parole, sans l'écho des haut-parleurs dans le micro.
     public static func withoutEcho(_ segments: [TranscriptSegment]) -> [SpeakerTurn] {
         turns(from: EchoFilter.withoutEcho(segments))

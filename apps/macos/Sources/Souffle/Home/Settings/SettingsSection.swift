@@ -30,7 +30,7 @@ enum SettingsSection: CaseIterable, PageSection {
     /// Ce que la recherche (⌘K) trouve aussi dans cet onglet.
     var keywords: [String] {
         switch self {
-        case .dictation: ["touche", "fn", "langue", "son", "muet", "musique", "presse-papier", "mise en forme", "modèle", "Claude"]
+        case .dictation: ["touche", "fn", "langue", "son", "muet", "musique", "presse-papier", "mise en forme", "écriture", "rapide", "soignée"]
         case .correction: ["correction en direct", "orthographe", "fautes", "souligné"]
         case .meetings: ["notes", "compte rendu", "Meet", "Zoom", "Teams", "son du Mac"]
         case .account: ["e-mail", "connexion", "essai", "abonnement"]

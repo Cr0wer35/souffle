@@ -45,7 +45,7 @@ struct HomeSidebar: View {
         let selected = model.tab == tab
         let bubble = collapsed && model.hoveredTab == tab
         return Button {
-            model.tab = tab
+            model.open(tab)
         } label: {
             HStack(spacing: 10) {
                 // L'icône rebondit et se remplit de citron quand on choisit l'onglet.

@@ -35,6 +35,10 @@ final class DictationController {
     var onActiveChanged: ((Bool) -> Void)?
     /// Le serveur de Souffle a refusé la dictée, après que la pastille l'a dit.
     var onRefused: ((SouffleAPIError) -> Void)?
+    /// Le micro écoute une dictée, de l'appui jusqu'à la fin de la parole : plus court que `onActiveChanged`.
+    var onListeningChanged: ((Bool) -> Void)?
+    /// Pendant l'enregistrement d'une réunion, le son reste : on entend les autres en dictant une note.
+    var isMeetingRecording: () -> Bool = { false }
 
     init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
         pipeline = DictationPipeline(history: history, progress: progress)
@@ -100,6 +104,7 @@ final class DictationController {
             session = started
             pill.model.resetLevels()
             Log.dictation.info("Dictation prepared")
+            onListeningChanged?(true)
             publishActivity()
         case .failure(let reason):
             refusal = reason
@@ -115,7 +120,7 @@ final class DictationController {
         // ctrl tenu avec la touche de dictée, à l'appui ou au moment où le maintien est confirmé : mode commande.
         if Self.controlIsDown { self.session?.isCommand = true }
         guard let session else { return }
-        if Preferences.mutesWhileDictating { outputMuter.mute() }
+        if Preferences.mutesWhileDictating, !isMeetingRecording() { outputMuter.mute() }
         pill.show(.listening(handsFree: false, command: session.isCommand))
         Log.dictation.info("Dictation started\(session.isCommand ? " (command)" : "", privacy: .public)")
         watchForSilentMicrophone(sessionID: session.id)
@@ -213,7 +218,7 @@ final class DictationController {
         guard let session else { return }
         self.session = nil
         session.discard()
-        outputMuter.restore()
+        stoppedListening()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
         publishActivity()
@@ -240,7 +245,7 @@ final class DictationController {
             try? await Task.sleep(for: DictationSession.releaseTail)
             session.stopMicrophone()
             // Une autre dictée a pu commencer entre-temps : c'est elle qui rendra le son.
-            if self.session == nil { outputMuter.restore() }
+            if self.session == nil { stoppedListening() }
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
             guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()
@@ -250,6 +255,11 @@ final class DictationController {
             session.sendRemainingAudio()
             show(await pipeline.process(session))
         }
+    }
+
+    private func stoppedListening() {
+        outputMuter.restore()
+        onListeningChanged?(false)
     }
 
     private func publishActivity() {

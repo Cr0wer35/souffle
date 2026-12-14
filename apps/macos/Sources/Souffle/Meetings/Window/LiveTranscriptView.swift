@@ -10,6 +10,7 @@ struct LiveTranscriptView: View {
 
     /// Un appel d'une heure compte des centaines de prises de parole : les premières se lisent dans l'onglet Réunions.
     private static let longest = 80
+    private static let badgeSpacing: CGFloat = 10
 
     var body: some View {
         let turns = call.turns
@@ -47,38 +48,67 @@ struct LiveTranscriptView: View {
         let shown = model.shown(of: turns.count, atMost: Self.longest)
         let partial = call.partials.current
         let continues = partial != nil && partial?.source == turns.last?.source
-        return VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 20) {
             if shown.lowerBound > 0 {
                 Text("Le début se lit dans l’onglet Réunions.").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
             }
             ForEach(shown, id: \.self) { index in
                 row(turns[index], saying: continues && index == turns.count - 1 ? partial?.text : nil)
             }
-            if let partial, !continues {
-                VStack(alignment: .leading, spacing: 2) {
-                    if partial.source == .microphone { name("Moi", source: .microphone, speakerIndex: nil) }
-                    Text(partial.text).font(AppFont.font(14)).lineSpacing(3).foregroundStyle(Theme.secondaryText)
-                }
-            }
+            if let partial, !continues { starting(partial) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.bottom, 6)
     }
 
-    private func row(_ turn: SpeakerTurn, saying partial: String?) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 5) {
-                name(turn.label, source: turn.source, speakerIndex: turn.speakerIndex)
-                Text(MeetingClock.label(turn.startMs)).font(AppFont.font(12)).monospacedDigit().foregroundStyle(Theme.secondaryText)
-            }
-            (Text(turn.text).foregroundStyle(Theme.ink)
-                + Text(partial.map { " " + $0 } ?? "").foregroundStyle(Theme.secondaryText))
-                .font(AppFont.font(14)).lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
+    /// Une phrase qui commence : on ne sait pas encore quelle voix parle, sauf si c'est la sienne.
+    @ViewBuilder
+    private func starting(_ partial: LivePartials.Words) -> some View {
+        let text = Text(partial.text).font(AppFont.font(14)).lineSpacing(4).foregroundStyle(Theme.secondaryText)
+            .fixedSize(horizontal: false, vertical: true)
+        if partial.source == .microphone {
+            mine(text)
+        } else {
+            text.padding(.leading, VoiceBadge.side + Self.badgeSpacing)
         }
     }
 
-    private func name(_ label: String, source: TranscriptSource, speakerIndex: Int?) -> some View {
-        Text(label).font(AppFont.font(12, .semibold))
-            .foregroundStyle(MeetingColors.voice(source: source, speakerIndex: speakerIndex))
+    /// Comme dans « Questions » : ce que vous dites à droite, en citron ; les autres à gauche, chacun avec sa pastille.
+    @ViewBuilder
+    private func row(_ turn: SpeakerTurn, saying partial: String?) -> some View {
+        if turn.source == .microphone {
+            VStack(alignment: .trailing, spacing: 5) {
+                time(turn)
+                mine(TurnText(turn: turn, saying: partial, color: Theme.lime950))
+            }
+        } else {
+            HStack(alignment: .top, spacing: Self.badgeSpacing) {
+                VoiceBadge(turn: turn)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        Text(turn.label).font(AppFont.font(13, .semibold))
+                            .foregroundStyle(MeetingColors.voice(source: turn.source, speakerIndex: turn.speakerIndex))
+                        time(turn)
+                    }
+                    TurnText(turn: turn, saying: partial)
+                }
+                .padding(.top, 5)
+            }
+            .padding(.trailing, 12)
+        }
+    }
+
+    private func mine(_ text: some View) -> some View {
+        text.padding(.horizontal, 13).padding(.vertical, 9)
+            .background(UnevenRoundedRectangle(topLeadingRadius: 16, bottomLeadingRadius: 16, bottomTrailingRadius: 4,
+                                               topTrailingRadius: 16).fill(Theme.lime100))
+            .padding(.leading, 44)
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .accessibilityLabel("Moi")
+            .accessibilityElement(children: .contain)
+    }
+
+    private func time(_ turn: SpeakerTurn) -> some View {
+        Text(MeetingClock.label(turn.startMs)).font(AppFont.font(12)).monospacedDigit().foregroundStyle(Theme.secondaryText)
     }
 }

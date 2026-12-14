@@ -76,10 +76,42 @@ enum MeetingSamples {
                 ],
                 openQuestions: [NotePoint(text: "Faut-il prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000,
                                           fromNote: "prévenir les clients actuels")],
-                suggestions: ["Pourquoi décaler au 22\u{00A0}?", "Qu’est-ce qui bloque les tests\u{00A0}?"]),
+                suggestions: ["Pourquoi décaler au 22\u{00A0}?", "Qu’est-ce qui bloque les tests\u{00A0}?"],
+                sections: subjects),
             speakerNames: [0: "Claire"],
             userNotes: "lancement 22 janv\nclaire -> annonce jeudi\nprévenir clients actuels\u{00A0}?")
     }
+
+    private static let subjects = [
+        NoteSection(title: "La date du lancement", points: [
+            NotePoint(text: "Le 15 janvier paraissait trop serré\u{00A0}: les tests sur les vieux Mac demandent une semaine de plus.", atMs: 31_000),
+            NotePoint(text: "La bêta privée, elle, peut partir le 8 sans attendre ces tests.", atMs: 95_000),
+        ]),
+        NoteSection(title: "L’état des écrans", points: [
+            NotePoint(text: "Tous les écrans sont dessinés, sauf la page des réglages.", atMs: 12_000),
+            NotePoint(text: "L’annonce sera relue jeudi, avant d’être envoyée aux bêta-testeurs.", atMs: 326_000),
+        ]),
+    ]
+
+    /// Un podcast écouté : rien n'est décidé, tout est dans les sujets.
+    static let podcastNotes = MeetingNotes(
+        title: "L’avenir du métier de boulanger",
+        summary: "Une discussion sur la survie du métier de boulanger face aux fournils centraux et aux machines. À retenir\u{00A0}: le pain artisanal garde sa place, à condition de maîtriser d’abord la pâte.",
+        openQuestions: [NotePoint(text: "Le référent levain dans chaque boutique est-il un vrai métier ou une mode\u{00A0}?", atMs: 72_000)],
+        sections: [
+            NoteSection(title: "Pain industriel et pain artisanal", points: [
+                NotePoint(text: "Le pain de tous les jours serait déjà industriel à 60\u{00A0}%, tandis que le pain qu’on va chercher exprès n’a jamais aussi bien marché.", atMs: 31_000),
+                NotePoint(text: "Certains quartiers n’ont plus un seul artisan, alors que trente personnes font la queue devant ceux qui restent.", atMs: 3_000),
+            ]),
+            NoteSection(title: "La place de la machine", points: [
+                NotePoint(text: "Trois boulangers sont partis faire du maraîchage, par peur que la machine prenne leur place.", atMs: 214_000),
+                NotePoint(text: "Pour Bastien, le boulanger garde les mains dans la pâte et la machine se charge du pétrissage de nuit.", atMs: 224_000),
+            ]),
+            NoteSection(title: "Conseils pour débuter", points: [
+                NotePoint(text: "La pâte demande deux ans, la machine s’apprend en deux semaines.", atMs: 268_000),
+                NotePoint(text: "Au recrutement, les mains comptent plus que le diplôme.", atMs: 268_000),
+            ]),
+        ])
 
     static let missed = """
         Les trois dernières minutes\u{00A0}:
@@ -108,16 +140,17 @@ enum MeetingSamples {
     static func call() -> LiveCall {
         let call = LiveCall(id: UUID()) {
             [
-                segment(.system, 1, 655, "Alors, pour le site, vous avez reçu notre proposition\u{00A0}?"),
-                segment(.microphone, nil, 668, "Oui, on l’a relue hier avec toute l’équipe, il reste un point sur les délais."),
-                segment(.system, 0, 702, "Pour nous le devis à 4\u{00A0}800 euros, c’est bon."),
-                segment(.microphone, nil, 709, "Parfait, je vous envoie la version signée ce soir."),
-                segment(.system, 1, 716, "Il faudrait que le site soit en ligne avant fin janvier."),
-                segment(.system, 0, 722, "Oui, et il reste la question de"),
+                segment(.microphone, nil, 588, "Alors, pour le site, vous avez reçu notre proposition\u{00A0}?"),
+                segment(.system, 1, 601, "Oui, on l’a relue hier avec toute l’équipe. Dans l’ensemble ça nous va très bien, la page d’accueil avec la vidéo de l’atelier, on la garde, on l’adore. Par contre le panier actuel perd des clients. On a regardé, un client sur trois abandonne au moment de choisir la livraison."),
+                segment(.system, 1, 634, "Les frais apparaissent à la fin, et il faut créer un compte pour commander. C’est trop long, surtout sur téléphone, et on le sait depuis un moment."),
+                segment(.system, 2, 652, "Attention, il faudra garder les comptes existants, on en a à peu près douze mille."),
+                segment(.microphone, nil, 660, "On les reprend tous. Il nous faudra juste un export de la base, et on affiche les frais dès le panier."),
+                segment(.system, 2, 671, "Je vous prépare l’export, mais pas avant mercredi, je suis en inventaire."),
+                segment(.system, 1, 684, "Et pour le prix, on était sur quatre mille huit cents euros, c’est ça\u{00A0}? Pour nous c’est bon."),
             ]
         }
         call.notes = "devis 4800\nmise en ligne avant fin janvier\nqui relance l’hébergeur\u{00A0}?"
-        call.heard(.event(.partial(text: "l’hébergeur…"), sessionOffsetMs: 0, receivedAtMs: 0), from: .system, wrote: false)
+        call.heard(.event(.partial(text: "Il reste la question de l’hébergeur…"), sessionOffsetMs: 0, receivedAtMs: 0), from: .system, wrote: false)
         return call
     }
 

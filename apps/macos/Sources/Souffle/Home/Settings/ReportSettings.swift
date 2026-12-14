@@ -4,6 +4,8 @@ import SwiftUI
 /// Réglages › Réunions › Compte rendu : le style des prochaines réunions, les consignes d'« À ma façon », et un exemple
 /// qui change avec eux.
 struct ReportSettings: View {
+    private static let exampleHeight: CGFloat = 460
+
     @Bindable var choice: ReportChoice
 
     var body: some View {
@@ -66,8 +68,14 @@ struct ReportSettings: View {
                 .allowsHitTesting(false)
         }
         .padding(18)
-        .frame(maxWidth: .infinity, minHeight: 380, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 14).fill(Theme.surface))
+        .fixedSize(horizontal: false, vertical: true)
+        // Le haut d'un compte rendu suffit à le reconnaître : la suite s'efface.
+        .frame(maxWidth: .infinity, alignment: .topLeading).frame(height: Self.exampleHeight, alignment: .top)
+        .overlay(alignment: .bottom) {
+            LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .bottom).frame(height: 56)
+        }
+        .background(Theme.surface)
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .accessibilityElement(children: .combine)
     }
 }

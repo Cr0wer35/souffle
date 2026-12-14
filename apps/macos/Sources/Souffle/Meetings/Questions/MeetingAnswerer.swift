@@ -34,10 +34,10 @@ extension AnthropicError {
     var meetingReason: String {
         switch self {
         case .keyRejected, .noCredit, .overloaded, .souffle:
-            FormattingError.anthropic(self).errorDescription ?? "Claude n’a pas pu répondre"
+            FormattingError.anthropic(self).errorDescription ?? "Souffle n’a pas pu répondre"
         case .offline: "Connexion impossible"
-        case .timeout: "Claude n’a pas répondu à temps"
-        case .server, .invalidRequest: "Claude n’a pas pu répondre"
+        case .timeout: "La réponse n’est pas arrivée à temps"
+        case .server, .invalidRequest: "Souffle n’a pas pu répondre"
         }
     }
 }

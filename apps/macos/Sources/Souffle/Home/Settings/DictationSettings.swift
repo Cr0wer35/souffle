@@ -39,7 +39,8 @@ struct DictationSettings: View {
             }
             RowDivider()
             SettingToggle(title: "Couper le son pendant la dictée",
-                          detail: "La musique et les vidéos se taisent quand vous parlez, puis reprennent.",
+                          detail: "La musique et les vidéos se taisent quand vous parlez, puis reprennent."
+                              + (model.notetakerEnabled ? " Pas pendant l’enregistrement d’une réunion." : ""),
                           isOn: $model.mutesWhileDictating)
             RowDivider()
             SettingToggle(title: "Garder la dictée dans le presse-papier",
@@ -50,14 +51,14 @@ struct DictationSettings: View {
 
     private var formatting: some View {
         RowGroup {
-            SettingToggle(title: "Mettre en forme avec Claude",
+            SettingToggle(title: "Mettre le texte en forme",
                           detail: model.formatsWithClaude
                               ? "Ponctuation, hésitations retirées, ton adapté à l’app\u{00A0}: direct dans Slack, soigné dans Mail, fidèle dans le terminal."
-                              : "Le texte est collé tel que transcrit, sans passer par Claude\u{00A0}: plus rapide, moins soigné.",
+                              : "Le texte est collé tel que transcrit\u{00A0}: plus rapide, moins soigné.",
                           isOn: $model.formatsWithClaude)
             RowDivider()
-            SettingRow(title: "Modèle", detail: "Haiku répond en quelques centaines de millisecondes\u{00A0}; Opus soigne davantage les textes longs.") {
-                SelectMenu(name: "Modèle", choices: FormattingModel.allCases.map { ($0, $0.label) },
+            SettingRow(title: "Écriture", detail: "Rapide répond presque aussitôt\u{00A0}; Soignée prend plus de temps sur les textes longs.") {
+                SelectMenu(name: "Écriture", choices: FormattingModel.allCases.map { ($0, $0.label) },
                            selection: model.formattingModel) { model.formattingModel = $0 }
                 .disabled(!model.formatsWithClaude)
             }

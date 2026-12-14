@@ -33,7 +33,7 @@ struct MeetingNotesTests {
 
     @Test func schemaIsValidJSONRequiringEveryField() throws {
         let schema = try #require(try JSONSerialization.jsonObject(with: Data(MeetingNotesPrompt.schemaJSON(for: .standard).utf8)) as? [String: Any])
-        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions", "suggestions"])
+        #expect(schema["required"] as? [String] == ["title", "summary", "decisions", "actions", "open_questions", "sections", "suggestions"])
         let properties = try #require(schema["properties"] as? [String: [String: Any]])
         for list in ["decisions", "actions", "open_questions"] {
             let items = try #require(properties[list]?["items"] as? [String: Any])
@@ -56,9 +56,9 @@ struct MeetingNotesTests {
 
     @Test func suggestionsAreTwoAtMostAndFitAButton() throws {
         let long = String(repeating: "a", count: 60)
-        let notes = try MeetingNotesParser.parse(#"{"summary":"S","suggestions":["\#(long)","Pourquoi le 22 ?","","Qui relit ?","Et le prix ?"]}"#)
+        let notes = try MeetingNotesParser.parse(#"{"summary":"On décale.","suggestions":["\#(long)","Pourquoi le 22 ?","","Qui relit ?","Et le prix ?"]}"#)
         #expect(notes.suggestions == ["Pourquoi le 22\u{00A0}?", "Qui relit\u{00A0}?"])
-        #expect(try MeetingNotesParser.parse(#"{"summary":"S"}"#).suggestions.isEmpty)
+        #expect(try MeetingNotesParser.parse(#"{"summary":"On décale."}"#).suggestions.isEmpty)
     }
 
     private let answerWithNotes = #"""
@@ -146,6 +146,12 @@ struct MeetingNotesTests {
         #expect(throws: MeetingNotesParser.ParseError.empty) {
             try MeetingNotesParser.parse(#"{"title":"x","summary":"","sections":[{"title":"Risques","points":[]}],"order":["Risques"]}"#)
         }
+        // Arrivé le 14/12 : une réponse au bon format qui ne dit rien.
+        for blank in [#"{"title":"L'IA","summary":"x"}"#, #"{"title":"L'IA","summary":"...","decisions":[{"text":"x","at":""}]}"#] {
+            #expect(throws: MeetingNotesParser.ParseError.empty) { try MeetingNotesParser.parse(blank) }
+        }
+        #expect(MeetingNotes(title: "Un vrai titre", summary: "x").isBlank)
+        #expect(!MeetingNotes(title: "", summary: "", actions: ["Relancer Karim"].map { ActionItem(text: $0) }).isBlank)
         #expect(throws: MeetingNotesParser.ParseError.notJSON) { try MeetingNotesParser.parse("Voici les notes : …") }
         #expect(throws: MeetingNotesParser.ParseError.notJSON) { try MeetingNotesParser.parse("[1, 2]") }
     }
@@ -182,7 +188,7 @@ struct MeetingNotesSchemaTests {
             for (key, value) in node { visit(value, path: "\(path).\(key)") }
         }
         visit(schema, path: "$")
-        // La racine, une décision, une action, un point ouvert ; à la façon de l'utilisateur, une partie et sa ligne.
-        #expect(objects == (style == .custom ? 6 : 4))
+        // La racine, une décision, une action, un point ouvert ; sauf en court, un sujet et sa ligne.
+        #expect(objects == (style == .short ? 4 : 6))
     }
 }

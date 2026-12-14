@@ -23,11 +23,11 @@ struct MeetingTranscriptView: View {
             } else {
                 ScrollViewReader { proxy in
                     ScrollIfLive {
-                        LazyVStack(alignment: .leading, spacing: 10) {
+                        LazyVStack(alignment: .leading, spacing: 8) {
                             ForEach(entries) { entry in
                                 row(entry)
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(RoundedRectangle(cornerRadius: 10)
+                                    .padding(.horizontal, 10).padding(.vertical, 8)
+                                    .background(RoundedRectangle(cornerRadius: 14)
                                         .fill(entry.id == highlighted ? Theme.lime100 : Color.clear))
                                     .id(entry.id)
                             }
@@ -47,15 +47,18 @@ struct MeetingTranscriptView: View {
     private func row(_ entry: Entry) -> some View {
         switch entry.kind {
         case .turn(let turn):
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(MeetingClock.label(turn.startMs)).font(AppFont.font(11, .medium)).monospacedDigit()
-                    .foregroundStyle(Theme.secondaryText).frame(width: 40, alignment: .leading)
-                VStack(alignment: .leading, spacing: 3) {
-                    voice(turn)
-                    Text(turn.text).font(AppFont.font(14)).lineSpacing(3).foregroundStyle(Theme.ink)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 10) {
+                VoiceBadge(turn: turn, names: record.speakerNames)
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        voice(turn)
+                        Text(MeetingClock.label(turn.startMs)).font(AppFont.font(12)).monospacedDigit()
+                            .foregroundStyle(Theme.secondaryText)
+                    }
+                    TurnText(turn: turn).textSelection(.enabled)
                 }
+                .padding(.top, 5)
+                .frame(maxWidth: ReportView.readingWidth, alignment: .leading)
             }
         case .gap(let kind, let lengthMs):
             HStack {
@@ -72,13 +75,17 @@ struct MeetingTranscriptView: View {
     @ViewBuilder
     private func voice(_ turn: SpeakerTurn) -> some View {
         let color = MeetingColors.voice(source: turn.source, speakerIndex: turn.speakerIndex)
-        let label = Text(turn.label(names: record.speakerNames)).font(AppFont.font(12, .semibold)).foregroundStyle(color)
+        let label = Text(turn.label(names: record.speakerNames)).font(AppFont.font(13, .semibold)).foregroundStyle(color)
         if turn.source == .system, let speakerIndex = turn.speakerIndex {
             if meetings.namingVoice == speakerIndex {
                 TextField("Nom de \(turn.label)", text: $meetings.voiceDraft)
                     .textFieldStyle(.plain)
-                    .font(AppFont.font(12, .semibold)).foregroundStyle(color)
+                    .font(AppFont.font(13, .semibold)).foregroundStyle(color)
                     .frame(maxWidth: 200)
+                    .focusedOnAppear {
+                        // Une autre voix est peut-être déjà en train d'être nommée.
+                        if meetings.namingVoice == speakerIndex { Task { await meetings.commitVoiceName() } }
+                    }
                     .onSubmit { Task { await meetings.commitVoiceName() } }
                     .onExitCommand { meetings.namingVoice = nil }
             } else {

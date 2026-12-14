@@ -7,21 +7,25 @@ struct MeetingHeader: View {
     let record: MeetingRecord
     /// Ce que la page montre : c'est ce que « Copier » copie.
     let page: MeetingsModel.Page
-    @FocusState private var editsTitle: Bool
 
     private var recording: Bool { meetings.recordingIDs.contains(record.id) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button { meetings.backToList() } label: {
-                HStack(spacing: 4) {
-                    LineIconView(icon: .back, size: 13, weight: 2.4)
-                    Text("Réunions")
+                HStack(spacing: 6) {
+                    LineIconView(icon: .back, size: 14, weight: 2.6)
+                    Text("Toutes les réunions")
                 }
-                .font(AppFont.font(13, .medium)).foregroundStyle(Theme.secondaryText)
-                .contentShape(Rectangle())
+                .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.ink)
+                .padding(.leading, 10).padding(.trailing, 14).frame(height: 34)
+                .background(Capsule().fill(Theme.surface))
+                .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .keyboardShortcut("[", modifiers: .command)
+            .help("Revenir à la liste (⌘[)")
+            .padding(.bottom, 8)
             HStack(alignment: .top, spacing: 12) {
                 title.frame(maxWidth: .infinity, alignment: .leading)
                 if recording { RecordingButton(meetings: meetings, height: 36, isClosing: meetings.capturedID != record.id) }
@@ -47,19 +51,22 @@ struct MeetingHeader: View {
          MeetingLabels.voices(of: record)].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// Modifié en place : Entrée enregistre, Échap annule.
+    /// Un clic le modifie en place : Entrée ou un clic ailleurs enregistre, Échap annule.
     @ViewBuilder
     private var title: some View {
         if meetings.titleDraft != nil {
             TextField("Titre de la réunion", text: Binding(get: { meetings.titleDraft ?? "" }, set: { meetings.titleDraft = $0 }))
                 .textFieldStyle(.plain)
-                .font(AppFont.font(28, .semibold))
-                .focused($editsTitle)
-                .onAppear { editsTitle = true }
+                .headline(28)
+                .focusedOnAppear { Task { await meetings.commitTitle() } }
                 .onSubmit { Task { await meetings.commitTitle() } }
                 .onExitCommand { meetings.titleDraft = nil }
         } else {
-            Text(record.title).headline(28).lineLimit(2)
+            Button { meetings.titleDraft = record.title } label: {
+                Text(record.title).headline(28).lineLimit(2).multilineTextAlignment(.leading).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Renommer")
         }
     }
 

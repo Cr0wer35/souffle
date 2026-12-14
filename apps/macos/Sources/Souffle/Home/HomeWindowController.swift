@@ -82,6 +82,7 @@ final class HomeWindowController {
             model.historyBrowser.reveal(id)
             show(.history)
         case .page(let tab):
+            model.open(tab)
             show(tab)
         case .plume(let section):
             model.plumeSection = section

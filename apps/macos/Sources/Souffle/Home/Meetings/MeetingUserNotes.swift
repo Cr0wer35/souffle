@@ -28,7 +28,7 @@ struct MeetingUserNotes: View {
                     Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie à la prochaine frappe.")
                         .font(AppFont.font(12)).foregroundStyle(StatusColors.amberText)
                 } else {
-                    Text("Gardées sur ce Mac. Claude les lit quand il écrit le compte rendu et quand vous lui posez une question.")
+                    Text("Gardées sur ce Mac. Souffle s’en sert pour écrire le compte rendu et répondre à vos questions.")
                         .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
                 }
             }

@@ -25,4 +25,4 @@ if ! swift build --build-system native --package-path "$work" > "$work/build.log
   grep error "$work/build.log" | sort -u >&2; exit 1
 fi
 cd "$work/empty"
-exec "$work/.build/debug/MeetingClaude" "$here/meeting.txt" "$@"
+exec "$work/.build/debug/MeetingClaude" "$here/${MEETING:-meeting}.txt" "$@"

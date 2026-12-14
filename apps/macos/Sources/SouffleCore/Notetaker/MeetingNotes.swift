@@ -71,8 +71,12 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
     }
 
     /// Ce qu'il y a à lire, dans l'ordre demandé. Une partie écrite que `order` a oubliée vient à la fin : rien ne se perd.
+    /// Sans rien de décidé ni à faire (un podcast, un cours), les questions ouvertes passent après les sujets.
     public var parts: [Part] {
-        let known = PartKey.allCases.map(\.rawValue) + sections.map(\.title)
+        let subjects = sections.map(\.title)
+        let known: [String] = decisions.isEmpty && actions.isEmpty
+            ? [PartKey.summary.rawValue] + subjects + [PartKey.openQuestions.rawValue]
+            : PartKey.allCases.map(\.rawValue) + subjects
         var keys: [String] = []
         for key in order.filter(known.contains) + known where !keys.contains(key) { keys.append(key) }
         return keys.compactMap(part)
@@ -86,6 +90,12 @@ public struct MeetingNotes: Codable, Equatable, Sendable {
         case .openQuestions: openQuestions.isEmpty ? nil : .openQuestions(openQuestions)
         case nil: sections.first { $0.title == key && !$0.points.isEmpty }.map(Part.section)
         }
+    }
+
+    /// Rien n'est dit : aucune ligne n'a deux mots. Claude répond parfois au bon format avec « x » pour tout texte.
+    public var isBlank: Bool {
+        let lines = [summary] + (decisions + openQuestions + sections.flatMap(\.points)).map(\.text) + actions.map(\.text)
+        return !lines.contains { $0.split(whereSeparator: \.isWhitespace).count > 1 }
     }
 
     /// Les mêmes notes, avec les cases de `previous` pour les actions dont le texte n'a pas changé : réécrire le compte

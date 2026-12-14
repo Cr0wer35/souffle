@@ -12,12 +12,13 @@ func load(_ path: String) throws -> (turns: [SpeakerTurn], notes: String) {
     return (turns, parts[1])
 }
 
-func ask(system: String, user: String, model: FormattingModel, effort: String) -> (text: String, seconds: Double) {
+func ask(system: String, user: String, model: FormattingModel, effort: String, schema: String? = nil) -> (text: String, seconds: Double) {
     let process = Process()
     process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
     process.arguments = ["claude", "-p", "--safe-mode", "--setting-sources", "", "--permission-mode", "default",
                          "--model", model.rawValue, "--effort", effort, "--tools", "", "--strict-mcp-config",
-                         "--no-session-persistence", "--disable-slash-commands", "--system-prompt", system, user]
+                         "--no-session-persistence", "--disable-slash-commands", "--system-prompt", system]
+        + (schema.map { ["--output-format", "json", "--json-schema", $0] } ?? []) + [user]
     let own = ProcessInfo.processInfo.environment
     process.environment = ["HOME": own["HOME"]!, "PATH": own["PATH"]!, "USER": own["USER"] ?? ""]
     if model.allowsDisablingThinking { process.environment?["MAX_THINKING_TOKENS"] = "0" }
@@ -28,6 +29,10 @@ func ask(system: String, user: String, model: FormattingModel, effort: String) -
     try! process.run()
     let data = output.fileHandleForReading.readDataToEndOfFile()
     process.waitUntilExit()
+    if schema != nil, let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let structured = reply["structured_output"],
+       let json = try? JSONSerialization.data(withJSONObject: structured) {
+        return (String(decoding: json, as: UTF8.self), Date().timeIntervalSince(started))
+    }
     return (String(decoding: data, as: UTF8.self), Date().timeIntervalSince(started))
 }
 
@@ -38,9 +43,8 @@ let typed = style == nil ? arguments.map { MeetingQuestion.typed($0) } : []
 
 func report(_ recipe: ReportRecipe) throws {
     let request = MeetingNotesPrompt.make(turns: turns, userNotes: notes, platform: .meet, startedAt: Date(), languageCode: "fr", recipe: recipe)
-    // L'app impose le schéma par l'API ; ici il est demandé dans la consigne.
-    let reply = ask(system: request.system + "\nAnswer with one JSON object only, no code fence, matching: " + request.schemaJSON,
-                    user: request.user, model: .careful, effort: "low")
+    // L'app impose le schéma par l'API ; la ligne de commande aussi, à sa façon.
+    let reply = ask(system: request.system, user: request.user, model: .careful, effort: "low", schema: request.schemaJSON)
     let json = reply.text.drop { $0 != "{" }.reversed().drop { $0 != "}" }.reversed()
     let written = try MeetingNotesParser.parse(String(json), userNotes: notes, recipe: recipe)
     func line(_ text: String, _ fromNote: String?, _ atMs: Int?) {

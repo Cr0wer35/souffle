@@ -40,6 +40,14 @@ struct ReportRecipeTests {
         #expect(kept == notes)
     }
 
+    @Test func withNothingDecidedTheSubjectsComeBeforeTheOpenQuestions() {
+        var notes = MeetingNotes(title: "", summary: "S", openQuestions: ["Une mode ?"],
+                                 sections: [NoteSection(title: "Le pain", points: ["Il se vend."])])
+        #expect(notes.parts == [.summary("S"), .section(notes.sections[0]), .openQuestions(notes.openQuestions)])
+        notes.actions = [ActionItem(text: "Inviter Alain")]
+        #expect(notes.parts == [.summary("S"), .actions(notes.actions), .openQuestions(notes.openQuestions), .section(notes.sections[0])])
+    }
+
     /// Un compte rendu d'avant les styles, ou d'un style que cette version ne connaît pas, se lit toujours.
     @Test func earlierAndUnknownRecipesReadAsStandard() throws {
         for json in [#"{"title":"P","summary":"S","decisions":[],"actions":[]}"#,

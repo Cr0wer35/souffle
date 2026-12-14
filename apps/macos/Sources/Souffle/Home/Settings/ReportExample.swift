@@ -38,19 +38,26 @@ enum ReportExample {
                     NotePoint(text: "Bêta privée maintenue au 8 janvier.", atMs: 95_000)],
         actions: [ActionItem(text: "Finir la page des réglages", owner: "Claire", due: "vendredi", atMs: 80_000, done: true),
                   ActionItem(text: "Préparer l’annonce", owner: "Claire", due: "jeudi", atMs: 318_000)],
-        openQuestions: [NotePoint(text: "Prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000)])
+        openQuestions: [NotePoint(text: "Prévenir les clients actuels avant la bêta\u{00A0}?", atMs: 61_000)],
+        sections: [NoteSection(title: "La date du lancement", points: [
+            NotePoint(text: "Le 15 janvier était trop serré pour tester sur les anciens Mac.", atMs: 31_000),
+        ])])
 
     private static func detailed(_ recipe: ReportRecipe) -> MeetingNotes {
         var notes = standard
         notes.recipe = recipe
-        notes.summary = """
-            Les écrans sont prêts, sauf les réglages, que Claire finit vendredi.
-
-            Karim trouve le 15 janvier trop serré\u{00A0}: les tests sur les anciens Mac demandent une semaine de plus. La bêta privée, elle, peut partir le 8.
-            """
         notes.decisions = [NotePoint(text: "Lancement décalé au 22 janvier, pour tester sur les anciens Mac.", atMs: 95_000,
                                      fromNote: "Lancement décalé au 22 janvier"),
-                           NotePoint(text: "Bêta privée maintenue au 8 janvier.", atMs: 95_000)]
+                           NotePoint(text: "Bêta privée maintenue au 8 janvier, sans attendre ces tests.", atMs: 95_000)]
+        notes.sections = [
+            NoteSection(title: "La date du lancement", points: [
+                NotePoint(text: "Karim trouve le 15 janvier trop serré\u{00A0}: il reste à tester sur les anciens Mac.", atMs: 31_000),
+                NotePoint(text: "Ces tests demandent une semaine de plus.", atMs: 61_000),
+            ]),
+            NoteSection(title: "L’état des écrans", points: [
+                NotePoint(text: "Tous les écrans sont dessinés, sauf la page des réglages.", atMs: 12_000),
+            ]),
+        ]
         return notes
     }
 
@@ -64,7 +71,7 @@ enum ReportExample {
                                NotePoint(text: "Bêta privée maintenue au 8 janvier, demandée par vous.", atMs: 95_000)]
         }
         if asks(risks) {
-            notes.sections = [NoteSection(title: "Risques", points: [NotePoint(text: "Les anciens Mac ne sont pas encore testés.", atMs: 61_000)])]
+            notes.sections += [NoteSection(title: "Risques", points: [NotePoint(text: "Les anciens Mac ne sont pas encore testés.", atMs: 61_000)])]
         }
         if asks(noSummary) { notes.summary = "" }
         let usual = MeetingNotes.PartKey.allCases.map(\.rawValue)

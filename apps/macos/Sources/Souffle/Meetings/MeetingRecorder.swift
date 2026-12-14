@@ -53,6 +53,8 @@ final class MeetingRecorder {
     private var ticker: Task<Void, Never>?
     /// Souffle quitte : les notes, qui prennent plus de temps, se demandent ensuite depuis la réunion.
     private var quitting = false
+    /// Lu sur le thread audio : pendant une dictée, le micro de la réunion ne donne que du silence.
+    private let dictating = OSAllocatedUnfairLock(initialState: false)
 
     /// `makeStore` n'est appelé qu'au premier enregistrement : rien n'est créé sur disque avant. `keepNotes` : les notes
     /// de l'utilisateur que le disque a refusées jusqu'au bout, à garder et à réécrire ailleurs. `requestNotes` :
@@ -108,6 +110,8 @@ final class MeetingRecorder {
         }
         starting = MeetingTask(meeting: meeting, task: task)
     }
+
+    func setDictating(_ value: Bool) { dictating.withLock { $0 = value } }
 
     func stop() { perform(machine.handle(.stop(at: Self.now))) }
     func pause() { perform(machine.handle(.pause(at: Self.now))) }
@@ -256,13 +260,15 @@ final class MeetingRecorder {
             span.read(transcriber.outputs(audio: session.audio, source: source), source: source) { [weak self] outputs in
                 await self?.read(outputs, of: session, from: source, in: span.index, for: meeting, fallbackAnchorMs: startMs)
             }
-            onChunk[source] = { [weak self] chunk in
+            onChunk[source] = { [weak self, dictating] chunk in
                 if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
                    systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
                     Task { @MainActor in Self.note(.soundCaptured) }
                 }
                 let arrivedAtMs = Int(((RecordingClock.now - startUptime) * 1000).rounded())
-                guard let restart = route.deliver(chunk.pcm, arrivedAtMs: arrivedAtMs) else { return }
+                // Du silence de la même durée, pas un trou : la session de transcription continue.
+                let pcm = source == .microphone && dictating.withLock { $0 } ? Data(count: chunk.pcm.count) : chunk.pcm
+                guard let restart = route.deliver(pcm, arrivedAtMs: arrivedAtMs) else { return }
                 Task { @MainActor in
                     self?.reopen(source, after: restart, of: meeting, in: span, with: transcriber)
                 }

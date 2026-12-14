@@ -7,7 +7,8 @@ struct MeetingNotesColumn: View {
     let record: MeetingRecord
 
     private enum NotesState {
-        case writing
+        /// Ce qui est déjà écrit ; nil : Souffle lit encore.
+        case writing(MeetingNotes?)
         /// `failure` : la dernière demande a échoué, les notes d'avant restent.
         case ready(MeetingNotes, failure: String?)
         /// `failed` : une demande a déjà échoué, le bouton dit « Réessayer ».
@@ -15,15 +16,17 @@ struct MeetingNotesColumn: View {
     }
 
     private var state: NotesState {
-        if meetings.notesInProgress.contains(record.id) { return .writing }
+        if meetings.notesInProgress.contains(record.id) { return .writing(meetings.drafts[record.id]) }
         let failure = record.notesFailure.map { "Le compte rendu n’a pas pu être écrit. \($0)." }
-        if let notes = record.notes { return .ready(notes, failure: failure) }
+        if let notes = record.notes, !notes.isBlank { return .ready(notes, failure: failure) }
         if let failure { return .unavailable(failure, failed: true) }
         return switch record.status {
         case .recording: .unavailable("Enregistrement en cours. Le compte rendu sera écrit à la fin de l’appel.", failed: false)
         // Sans raison gardée : un échec rapporté avant que la raison ne soit écrite.
         case .notesFailed: .unavailable("Le compte rendu n’a pas pu être écrit.", failed: true)
-        case .transcribed, .notesReady: .unavailable("Le compte rendu n’a pas encore été écrit.", failed: false)
+        case .transcribed: .unavailable("Le compte rendu n’a pas encore été écrit.", failed: false)
+        // Écrit, mais vide (`MeetingNotes.isBlank`) : d'avant que Souffle ne le refuse.
+        case .notesReady: .unavailable("Ce compte rendu est arrivé vide.", failed: true)
         case .interrupted: .unavailable("L’enregistrement a été interrompu. La transcription est gardée.", failed: false)
         }
     }
@@ -31,8 +34,10 @@ struct MeetingNotesColumn: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             switch state {
-            case .writing:
-                writing
+            case .writing(nil):
+                reading
+            case .writing(let draft?):
+                ReportView(notes: draft, isWriting: true)
             case .ready(let notes, let failure):
                 if let failure { notice(failure, retry: true) }
                 ReportView(notes: notes, toggleAction: { index in Task { await meetings.toggleAction(at: index, of: record) } },
@@ -43,9 +48,9 @@ struct MeetingNotesColumn: View {
         }
     }
 
-    private var writing: some View {
-        MascotNotice(animation: .mascotWriting, title: "Compte rendu en cours d’écriture…",
-                     detail: "Claude lit la transcription et vos notes. Comptez jusqu’à une minute pour une heure de réunion.") { EmptyView() }
+    private var reading: some View {
+        MascotNotice(animation: .mascotWriting, title: "Souffle relit la réunion…",
+                     detail: "Le compte rendu va s’écrire ici, ligne après ligne.") { EmptyView() }
     }
 
     /// Une phrase, et le bouton qui écrit le compte rendu quand il y a une transcription à lire.

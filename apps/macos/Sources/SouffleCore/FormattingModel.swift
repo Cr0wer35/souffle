@@ -34,8 +34,8 @@ public enum FormattingModel: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .fast: "Rapide (Haiku)"
-        case .careful: "Soigné (Opus)"
+        case .fast: "Rapide"
+        case .careful: "Soignée"
         }
     }
 }
