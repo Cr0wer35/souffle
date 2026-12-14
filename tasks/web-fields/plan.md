@@ -40,7 +40,7 @@ Interfaces: none
 - [x] For Electron apps: sets `AXManualAccessibility`, measures the time until the field is readable, and Slack's CPU and
       memory before and after
 - [x] For each text piece: whether its place on screen, its offsets and a selection on it are right
-- [ ] The four results written here (`log show --predicate 'category == "live-correction"'`, lines `web-field`)
+- [ ] The results written here: Gmail, Notion, Safari and bold text in Chrome done (« Measured », below); Slack left
 Also measured: the text selected before the click, for `correction-custom` phase 1 (read, the right one, selectable again).
 Verification: Mathis runs it in Gmail (three lines), Slack, Notion and Safari on a made-up text; the four results are
 written here, and each hypothesis is marked true or false. Phase 2 does not start otherwise.
@@ -77,6 +77,21 @@ Interfaces: none
 - [ ] Underlines placed from the pieces, followed while the page scrolls, gone when they cannot be placed
 States: cannot be placed → the card, as today.
 Verification: live in Gmail, Slack and Notion: underlines under the right words, also after scrolling and at 125 % zoom.
+
+## Measured (2026-12-14, `Souffle --measure-field`, made-up text, three lines)
+
+| Field | Read | Word placed | Word selected in a piece | Offsets of the field |
+|---|---|---|---|---|
+| Gmail draft, Chrome 3 lines | 3 pieces, 1 ms | 3 of 3 | 3 of 3, 6 ms | **wrong after the first line**: the caret does not count the line breaks that the value holds |
+| Page with a bold word, Chrome | 5 pieces: one per style | 5 of 5 | 5 of 5, 6 to 12 ms | same |
+| Notion app | each paragraph is its own field of one line | 1 of 1 | 1 of 1, 19 ms | right |
+| Same page, Safari | 3 pieces, the bold word inside its line | 2 of 3: the line with the bold word gives a 2 px wide word | never (`AXSelectedTextRange` not settable on a piece); by markers 3 of 3, 2 ms | **right**, line breaks counted |
+| Slack app | not measured: a call was on | | | |
+
+So phase 3 has two ways: in Chromium, through the pieces (`TextRunMap`); in Safari, through the field itself, as in a native
+app. In Notion the rules of one line are enough. Third hypothesis: true in Chromium, false in Safari, where it is not needed.
+Not measured: how long an Electron app takes to wake and what it costs, because the tool that drove Notion had already woken
+it; to do in a Slack just started. Any reader that walks the tree wakes the app for everyone.
 
 ## Out of scope
 - Google Docs (it draws its own text) and code editors.
