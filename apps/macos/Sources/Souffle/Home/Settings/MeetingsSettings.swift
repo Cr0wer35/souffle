@@ -14,7 +14,7 @@ struct MeetingsSettings: View {
                     .disabled(isRecording)
                 if model.notetakerEnabled {
                     RowDivider()
-                    SettingRow(title: "Languette pendant l’enregistrement",
+                    SettingRow(title: "Languette de réunion",
                                detail: "Glissez-la sur le bord gauche ou droit. Masquée, il reste le point rouge de la barre des menus.") {
                         TabSizeChoice(selection: model.recordingTabSize) { model.setRecordingTabSize($0) }
                     }

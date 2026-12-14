@@ -121,7 +121,7 @@ struct PrivacyContent: View {
         )
         return SettingRow(title: "Garder l’historique des dictées",
                           detail: "Date, app, nombre de mots et délai. \(PrivacyPrompt.dictations(history.records.count)) gardées\(RecentSearches.all.isEmpty ? "" : ", avec vos dernières recherches \(model.searchShortcut.label)").") {
-            Toggle("Garder l’historique des dictées", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
+            Toggle("Garder l’historique des dictées", isOn: binding).toggleStyle(.souffle)
         }
     }
 
@@ -168,7 +168,7 @@ struct PrivacyContent: View {
         )
         return SettingRow(title: "Garder aussi le texte",
                           detail: "Pour relire et recopier vos dictées dans l’Historique.") {
-            Toggle("Garder aussi le texte", isOn: binding).labelsHidden().toggleStyle(.switch).tint(Theme.lime600)
+            Toggle("Garder aussi le texte", isOn: binding).toggleStyle(.souffle)
                 .disabled(!history.isEnabled)
         }
     }

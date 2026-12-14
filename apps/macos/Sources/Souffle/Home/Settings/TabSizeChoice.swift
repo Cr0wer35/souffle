@@ -17,7 +17,9 @@ struct TabSizeChoice: View {
                                 .strokeBorder(selected ? Theme.lime600 : Theme.border, lineWidth: selected ? 2 : 1))
                         Text(Self.label(size)).font(AppFont.font(12.5, selected ? .semibold : .medium))
                             .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
+                            .lineLimit(1)
                     }
+                    .fixedSize()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

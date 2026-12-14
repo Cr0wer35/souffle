@@ -9,9 +9,7 @@ struct SettingToggle: View {
     var body: some View {
         SettingRow(title: title, detail: detail) {
             Toggle(title, isOn: $isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .tint(Theme.lime600)
+                .toggleStyle(.souffle)
         }
     }
 }

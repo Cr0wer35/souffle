@@ -25,7 +25,7 @@ struct MeetingsPane: View {
             HStack(alignment: .bottom, spacing: 12) {
                 PaneHeader(title: "Réunions", subtitle: "Vos appels, gardés sur ce Mac.")
                 Spacer(minLength: 0)
-                SearchField(placeholder: "Rechercher des mots, des personnes, des décisions", text: $meetings.query,
+                SearchField(placeholder: "Rechercher une réunion", text: $meetings.query,
                             resultCount: meetings.query.isEmpty ? nil : meetings.shownCount)
                     .frame(minWidth: 180, maxWidth: 320)
                 RecordingButton(meetings: meetings, height: 38)

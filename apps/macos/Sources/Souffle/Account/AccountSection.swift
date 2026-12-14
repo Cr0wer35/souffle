@@ -43,7 +43,8 @@ struct AccountSection: View {
             SettingRow(title: "Votre compte Souffle",
                        detail: "Recevez un lien de connexion par e-mail\u{00A0}: pas de mot de passe à retenir.") { EmptyView() }
             HStack(spacing: 12) {
-                TextField("vous@exemple.fr", text: $model.email)
+                // `verbatim` : sinon SwiftUI en fait un lien bleu souligné.
+                TextField(text: $model.email, prompt: Text(verbatim: "vous@exemple.fr")) { Text("Adresse e-mail") }
                     .onSubmit(model.sendLink)
                     .disabled(sending)
                     .modifier(AccountField())
