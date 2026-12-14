@@ -14,22 +14,22 @@ struct DoneStep: View {
                 AnimationView(animation: .mascotHappy, playback: .once).frame(width: 110, height: 110)
             }
             .frame(maxWidth: 640)
-            SettingGroup {
+            RowGroup {
                 SettingRow(title: "Retrouvez tout",
                            detail: "Vos dictées et les pages de Souffle, depuis n’importe quelle app.") {
                     Keycap(label: SearchShortcut.stored.label)
                 }
-                SettingDivider()
+                RowDivider()
                 SettingRow(title: "Plume",
                            detail: "Vos mots, vos raccourcis et votre ton.") {
                     icon(.iconStyle)
                 }
-                SettingDivider()
+                RowDivider()
                 SettingRow(title: "Correction en direct",
                            detail: "Souffle relit aussi ce que vous tapez. À allumer dans les Réglages.") {
                     icon(.iconCorrection)
                 }
-                SettingDivider()
+                RowDivider()
                 SettingRow(title: "\(DailyGoal.defaultTarget)\u{00A0}mots par jour",
                            detail: "Votre objectif du jour. Atteignez-le plusieurs jours de suite pour garder votre série.") {
                     icon(.goalCheck)

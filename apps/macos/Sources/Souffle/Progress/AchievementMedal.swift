@@ -49,7 +49,7 @@ struct AchievementsRow: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 20)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 }
 

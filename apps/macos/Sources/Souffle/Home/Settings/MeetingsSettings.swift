@@ -8,17 +8,17 @@ struct MeetingsSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingGroup {
+            RowGroup {
                 SettingToggle(title: "Prendre des notes des réunions (expérimental)", detail: toggleDetail,
                               isOn: Binding(get: { model.notetakerEnabled }, set: { model.setNotetaker($0) }))
                     .disabled(isRecording)
                 if model.notetakerEnabled {
-                    SettingDivider()
+                    RowDivider()
                     SettingRow(title: "Languette pendant l’enregistrement",
                                detail: "Glissez-la sur le bord gauche ou droit. Masquée, il reste le point rouge de la barre des menus.") {
                         TabSizeChoice(selection: model.recordingTabSize) { model.setRecordingTabSize($0) }
                     }
-                    SettingDivider()
+                    RowDivider()
                     SettingRow(title: "Garder les réunions",
                                detail: "Transcription et notes, sur ce Mac. Aucun enregistrement audio n’est gardé.") {
                         Picker("Garder les réunions", selection: Binding(get: { model.meetingRetention },

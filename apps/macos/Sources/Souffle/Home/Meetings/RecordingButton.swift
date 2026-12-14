@@ -13,7 +13,6 @@ struct RecordingButton: View {
         }
         .buttonStyle(PrimaryButtonStyle(height: height))
         .disabled(isClosing)
-        .opacity(isClosing ? 0.5 : 1)
     }
 
     private var isStop: Bool { isClosing || meetings.capturedID != nil }

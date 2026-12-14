@@ -1,55 +1,8 @@
 import SouffleCore
 import SwiftUI
 
-/// Étiquette d'une réunion : fond clair, texte appuyé, comme l'app d'une dictée dans l'Historique.
-struct MeetingChip: View {
-    let text: String
-    var style: Style = .neutral
-    var icon: String?
-
-    enum Style {
-        case neutral, lime, red, amber
-
-        var fill: Color {
-            switch self {
-            case .neutral: Theme.surface
-            case .lime: Theme.lime100
-            case .red: MeetingColors.redSoft
-            case .amber: MeetingColors.amberSoft
-            }
-        }
-
-        var ink: Color {
-            switch self {
-            case .neutral: Theme.secondaryText
-            case .lime: Theme.lime950
-            case .red: MeetingColors.red
-            case .amber: MeetingColors.amberText
-            }
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 5) {
-            if let icon { Image(systemName: icon).font(.system(size: 9, weight: .bold)) }
-            Text(text).lineLimit(1)
-        }
-        .font(AppFont.font(11, .semibold)).foregroundStyle(style.ink)
-        .padding(.horizontal, 8).padding(.vertical, 3)
-        .background(Capsule().fill(style.fill))
-        .fixedSize()
-    }
-}
-
-/// Couleurs propres aux réunions, hors de la marque : l'enregistrement (rouge), l'interruption et la pause (ambre),
-/// et une couleur par voix dans la transcription.
+/// Une couleur par voix dans la transcription, hors de la marque.
 enum MeetingColors {
-    static let red = Color(hex: 0xD92D20)
-    static let redSoft = Color(hex: 0xFDE7E5)
-    static let amber = Color(hex: 0xFFB454)
-    static let amberSoft = Color(hex: 0xFFF1DC)
-    static let amberText = Color(hex: 0x8A4B00)
-
     /// « Moi » en vert de la marque ; les autres voix tournent sur cette palette.
     private static let voices: [Color] = [
         Color(hex: 0x2F6FDE), Color(hex: 0xB4471F), Color(hex: 0x7B3FBF), Color(hex: 0x0E8A7A), Color(hex: 0xC2185B),
@@ -65,7 +18,7 @@ enum MeetingColors {
 /// Ce qu'on dit d'une réunion dans la liste et dans l'en-tête du compte rendu.
 enum MeetingLabels {
     /// `writingNotes` : une demande de notes est en cours pour cette réunion.
-    static func status(_ status: MeetingStatus, writingNotes: Bool) -> (text: String, style: MeetingChip.Style) {
+    static func status(_ status: MeetingStatus, writingNotes: Bool) -> (text: String, style: Tag.Style) {
         if writingNotes { return ("Rédaction…", .neutral) }
         return switch status {
         case .recording: ("En cours", .red)

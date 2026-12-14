@@ -11,7 +11,7 @@ struct QuestionBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let failure = conversation.failure {
-                Text(failure).font(AppFont.font(13)).foregroundStyle(MeetingColors.amberText)
+                Text(failure).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !conversation.isShown {

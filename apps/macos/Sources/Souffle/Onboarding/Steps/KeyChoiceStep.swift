@@ -9,7 +9,7 @@ struct KeyChoiceStep: View {
         VStack(alignment: .leading, spacing: 24) {
             StepHeader(step: .dictationKey, title: "Choisissez votre touche",
                        text: "Celle que vous maintiendrez pour parler, dans n’importe quelle app. Vous pourrez en changer dans les Réglages.")
-            SettingGroup {
+            RowGroup {
                 SettingRow(title: "Touche de dictée",
                            detail: "fn est en bas à gauche du clavier. ⌥\u{00A0}droite est à droite de la barre d’espace\u{00A0}; celle de gauche garde son rôle.") {
                     HStack(spacing: 8) {

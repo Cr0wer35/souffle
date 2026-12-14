@@ -26,7 +26,7 @@ struct MeetingDetailView: View {
             VStack(alignment: .leading, spacing: 18) {
                 MeetingHeader(meetings: meetings, record: record, page: page).reveal(shown)
                 if let writeError = meetings.writeError {
-                    Text(writeError).font(AppFont.font(13)).foregroundStyle(MeetingColors.amberText)
+                    Text(writeError).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
                 }
                 HStack(alignment: .top, spacing: 28) {
                     VStack(alignment: .leading, spacing: 18) {
@@ -86,7 +86,7 @@ struct MeetingDetailView: View {
         }
         .padding(18)
         .frame(maxHeight: .infinity, alignment: .top)
-        .surfaceCard(cornerRadius: 18)
+        .surfaceCard()
     }
 
     private var deletionShown: Binding<Bool> {

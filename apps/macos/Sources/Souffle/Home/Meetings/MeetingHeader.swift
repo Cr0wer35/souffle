@@ -36,7 +36,7 @@ struct MeetingHeader: View {
                 // Prête, ou sans compte rendu : la page le dit déjà.
                 if record.status == .recording || record.status == .interrupted {
                     let status = MeetingLabels.status(record.status, writingNotes: false)
-                    MeetingChip(text: status.text, style: status.style, icon: record.status == .recording ? "circle.fill" : nil)
+                    Tag(text: status.text, style: status.style, icon: record.status == .recording ? "circle.fill" : nil)
                 }
             }
         }

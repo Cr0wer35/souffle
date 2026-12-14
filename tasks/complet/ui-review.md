@@ -54,3 +54,23 @@ Quitter Souffle                     ⌘Q
 
 The hint (« Maintenez fn… ») leaves the menu: it is already at the bottom of the window. An error of the correction (no
 credit, refused key) takes the place of its title, instead of adding a line.
+
+## Style pass, 2026-12-14
+
+Asked by Mathis (« Tu veux refaire un passe de stule dans le design »). Judged on all 108 rendered screens with the real
+fonts. No redesign: the same things now look the same on every page, and each shape is written once.
+
+| Before | Now |
+|---|---|
+| Cards with corners of 16, 18, 20 or 22 pt | `CardCorner`: 16 for lists, settings and choices, 20 for figures |
+| Grey and pink system buttons in Confidentialité, Avancé, Compte | `SecondaryButtonStyle(size: .row)`, red text when it erases |
+| Green app labels in Accueil and Historique, grey in Réunions | `Tag`: grey says where, colour is kept for a state |
+| « AUJOURD’HUI » in spaced capitals, other titles in lower case | « Aujourd’hui », as every part title (to confirm by Mathis) |
+| Three kinds of lines between rows; « Récemment » without a card | `RowGroup` and `RowDivider` for every list |
+| Two tab switchers with their own corners and shadow | One shape, `SwitcherStyle` |
+| Réglages 760 pt wide, Confidentialité 640, Plume without limit | `PaneLayout.formWidth`, 760 |
+| Icons where the switches are in Confidentialité | Before the text, only for what goes online |
+| Pale grey for text meant to be read (times, search hints) | The secondary text colour |
+
+Left as they were, approved earlier: meeting tab, call window, meeting report, correction cards. Not seen in the running
+app: hover colours, pressed and disabled buttons.

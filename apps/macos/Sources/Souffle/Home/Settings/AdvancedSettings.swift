@@ -8,10 +8,10 @@ struct AdvancedSettings: View {
     @Bindable var keys: APIKeysForm
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            SettingGroup {
+        VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
+            RowGroup {
                 search
-                SettingDivider()
+                RowDivider()
                 permissions
             }
             TitledSection("Vos propres clés") { ownKeys }
@@ -38,9 +38,10 @@ struct AdvancedSettings: View {
         return SettingRow(title: granted ? "Micro et Accessibilité réglés" : "Accessibilité requise",
                           detail: granted ? nil : "Souffle en a besoin pour écrire dans vos apps.") {
             HStack(spacing: 12) {
-                Circle().fill(granted ? Theme.lime600 : .orange).frame(width: 8, height: 8)
+                Circle().fill(granted ? Theme.lime600 : StatusColors.amber).frame(width: 8, height: 8)
                 if !granted {
                     Button("Terminer la configuration…", action: model.openOnboarding)
+                        .buttonStyle(SecondaryButtonStyle(size: .row))
                 }
             }
         }
@@ -49,10 +50,11 @@ struct AdvancedSettings: View {
     /// ElevenLabs et Anthropic en direct, à la place du compte Souffle.
     private var ownKeys: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SettingGroup {
+            RowGroup {
                 SettingRow(title: "Utiliser mes propres clés", detail: ownKeysDetail) {
                     if keys.areInUse {
                         Button("Retirer mes clés…") { keys.confirmsRemoval = true }
+                            .buttonStyle(SecondaryButtonStyle(size: .row))
                     }
                 }
             }

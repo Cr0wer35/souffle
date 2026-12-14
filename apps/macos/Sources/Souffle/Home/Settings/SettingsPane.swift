@@ -6,14 +6,13 @@ struct SettingsPane: View {
 
     var body: some View {
         let shown = model.revealedTab == .settings
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             PaneHeader(title: "Réglages", subtitle: "Souffle, à votre façon.").reveal(shown)
             SectionSwitcher(sections: SettingsSection.available(account: model.offersAccount),
                             selection: $model.settingsSection)
                 .reveal(shown, order: 1)
             ScrollIfLive {
-                // 1 point : le défilement couperait le filet des cartes.
-                SettingsContent(model: model).padding(1).padding(.bottom, 8)
+                SettingsContent(model: model).padding(.bottom, 8)
             }
             .id(model.settingsSection)
             .transition(.opacity.combined(with: .offset(y: 6)))
@@ -39,7 +38,7 @@ struct SettingsContent: View {
             case .advanced: AdvancedSettings(model: model, keys: model.keys)
             }
         }
-        .frame(maxWidth: 760, alignment: .leading)
+        .frame(maxWidth: PaneLayout.formWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

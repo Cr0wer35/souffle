@@ -29,7 +29,7 @@ struct PaletteView: View {
             if rendersStill {
                 // ImageRenderer ne dessine pas un champ AppKit : le texte seul, comme à l'écran.
                 Text(model.query.isEmpty ? "Rechercher dans Souffle" : model.query)
-                    .font(AppFont.font(18)).foregroundStyle(model.query.isEmpty ? Theme.muted : Theme.ink)
+                    .font(AppFont.font(18)).foregroundStyle(model.query.isEmpty ? Theme.secondaryText : Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("Rechercher dans Souffle", text: $model.query)
@@ -62,8 +62,7 @@ struct PaletteView: View {
 
     private func sectionView(_ section: PaletteSection) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(section.title.uppercased())
-                .font(AppFont.font(10.5, .bold)).tracking(0.8).foregroundStyle(Theme.muted)
+            Text(section.title).font(AppFont.font(12, .semibold)).foregroundStyle(Theme.secondaryText)
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
             ForEach(section.items) { item in
                 PaletteRow(item: item, selected: model.selectedItem == item)
@@ -126,7 +125,7 @@ private struct PaletteRow: View {
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !item.meta.isEmpty {
-                Text(item.meta).font(AppFont.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(item.meta).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
         }
         .padding(.horizontal, 10).frame(height: 40)

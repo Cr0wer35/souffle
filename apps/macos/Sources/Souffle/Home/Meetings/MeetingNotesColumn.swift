@@ -56,7 +56,7 @@ struct MeetingNotesColumn: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 18).fill(Theme.lime50))
+        .background(RoundedRectangle(cornerRadius: CardCorner.standard).fill(Theme.lime50))
     }
 
     /// Une phrase, et le bouton qui écrit le compte rendu quand il y a une transcription à lire.
@@ -73,7 +73,7 @@ struct MeetingNotesColumn: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 18)
+        .surfaceCard()
     }
 
     // MARK: - Compte rendu

@@ -17,7 +17,7 @@ struct NotesEditor: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if text.isEmpty {
-                Text(placeholder).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.muted)
+                Text(placeholder).font(AppFont.font(15)).lineSpacing(Self.lineSpacing).foregroundStyle(Theme.secondaryText)
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
             if rendersStill {

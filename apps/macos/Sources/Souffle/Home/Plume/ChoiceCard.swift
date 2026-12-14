@@ -19,8 +19,8 @@ struct ChoiceCard<Example: View>: View {
             .padding(14)
             .frame(maxWidth: .infinity, minHeight: 78, alignment: .topLeading)
             .fixedSize(horizontal: false, vertical: true)
-            .background(RoundedRectangle(cornerRadius: 16).fill(selected ? Theme.lime50 : .white))
-            .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.lime400 : Theme.border, lineWidth: selected ? 1.5 : 1))
+            .background(RoundedRectangle(cornerRadius: CardCorner.standard).fill(selected ? Theme.lime50 : .white))
+            .overlay(RoundedRectangle(cornerRadius: CardCorner.standard).strokeBorder(selected ? Theme.lime400 : Theme.border, lineWidth: selected ? 1.5 : 1))
             .overlay(alignment: .topTrailing) {
                 if selected {
                     Image(systemName: "checkmark.circle.fill")

@@ -34,7 +34,7 @@ struct UsageCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .surfaceCard(cornerRadius: 20)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 }
 

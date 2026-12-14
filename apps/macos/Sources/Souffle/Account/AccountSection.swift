@@ -6,7 +6,7 @@ struct AccountSection: View {
     @Bindable var model: AccountModel
 
     var body: some View {
-        SettingGroup {
+        RowGroup {
             switch model.phase {
             case .signedOut, .sendingLink:
                 emailForm
@@ -50,7 +50,6 @@ struct AccountSection: View {
                 Button(sending ? "Envoi…" : "Recevoir le lien", action: model.sendLink)
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSendLink)
-                    .opacity(model.canSendLink ? 1 : 0.45)
             }
             .padding(.horizontal, 18).padding(.bottom, 16)
         }
@@ -72,7 +71,6 @@ struct AccountSection: View {
                 Button(checking ? "Vérification…" : "Valider", action: model.submitCode)
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!model.canSubmitCode)
-                    .opacity(model.canSubmitCode ? 1 : 0.45)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 18)
@@ -93,13 +91,14 @@ struct AccountSection: View {
         VStack(spacing: 0) {
             SettingRow(title: account.email, detail: Self.planText(account)) {
                 Button(leaving ? "Déconnexion…" : "Se déconnecter", action: model.signOut)
+                    .buttonStyle(SecondaryButtonStyle(size: .row))
                     .disabled(leaving)
             }
-            SettingDivider()
+            RowDivider()
             SettingRow(title: "Supprimer mon compte",
                        detail: "Votre compte est effacé de nos serveurs. Vos dictées, gardées sur ce Mac, ne sont pas touchées.") {
                 Button("Supprimer…") { model.confirmsDeletion = true }
-                    .foregroundStyle(.red)
+                    .buttonStyle(SecondaryButtonStyle(size: .row, destructive: true))
                     .disabled(leaving)
             }
         }
@@ -111,6 +110,7 @@ struct AccountSection: View {
                 Button("Réessayer", action: model.retry)
                 Button("Se déconnecter", action: model.signOut)
             }
+            .buttonStyle(SecondaryButtonStyle(size: .row))
         }
     }
 
@@ -139,6 +139,6 @@ private struct AccountField: ViewModifier {
             .font(monospaced ? .system(size: 16, weight: .medium, design: .monospaced) : AppFont.font(14))
             .padding(.horizontal, 12)
             .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
     }
 }

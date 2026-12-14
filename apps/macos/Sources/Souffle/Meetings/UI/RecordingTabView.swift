@@ -59,11 +59,11 @@ struct RecordingTabView: View {
             if isPaused {
                 Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold))
             } else {
-                Circle().fill(model.phase == .reconnecting ? MeetingColors.amber : Self.red).frame(width: 8, height: 8)
+                Circle().fill(model.phase == .reconnecting ? StatusColors.amber : Self.red).frame(width: 8, height: 8)
             }
             Text(clock).font(AppFont.font(13, .semibold)).monospacedDigit().lineLimit(1)
         }
-        .foregroundStyle(isPaused ? MeetingColors.amberText : Self.light)
+        .foregroundStyle(isPaused ? StatusColors.amberText : Self.light)
         .padding(.horizontal, 9)
         .frame(minWidth: 68)
         .frame(height: 28)
@@ -104,26 +104,26 @@ struct RecordingTabView: View {
         case .reconnecting:
             VStack(spacing: 2) {
                 HStack(spacing: 6) {
-                    Circle().fill(MeetingColors.amber).frame(width: 8, height: 8)
+                    Circle().fill(StatusColors.amber).frame(width: 8, height: 8)
                     Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
                 }
                 Text("Transcription interrompue, reprise…").multilineTextAlignment(.center).font(AppFont.font(11))
-                    .foregroundStyle(MeetingColors.amber)
+                    .foregroundStyle(StatusColors.amber)
             }
         case .paused:
             Text("En pause · \(clock)").font(AppFont.font(12, .semibold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.8)
-                .foregroundStyle(MeetingColors.amberText)
+                .foregroundStyle(StatusColors.amberText)
         case .saving:
             Text("Fin de la réunion…").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
         case .saved:
             Text("Réunion enregistrée").multilineTextAlignment(.center).font(AppFont.font(12, .semibold))
         case .notSaved:
             Text("La réunion n’a pas pu être enregistrée").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
-                .foregroundStyle(MeetingColors.amber)
+                .foregroundStyle(StatusColors.amber)
         case .stopped(let reason):
             Text("Enregistrement arrêté\u{00A0}: \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
-                .foregroundStyle(MeetingColors.amber)
+                .foregroundStyle(StatusColors.amber)
         case .offer, .notesReady:
             EmptyView() // une carte, montrée à la place de la languette
         }
@@ -147,7 +147,7 @@ struct RecordingTabView: View {
         let shape = model.edge.shape(radius: radius)
         return shape
             .fill(isPaused ? Color.white : Theme.ink)
-            .overlay(shape.strokeBorder(isPaused ? MeetingColors.amber : Color.clear, lineWidth: 2))
+            .overlay(shape.strokeBorder(isPaused ? StatusColors.amber : Color.clear, lineWidth: 2))
             .edgeShadow(model.edge)
     }
 

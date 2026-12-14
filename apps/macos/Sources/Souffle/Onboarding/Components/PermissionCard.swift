@@ -25,7 +25,7 @@ struct PermissionCard<Action: View>: View {
             action()
         }
         .padding(22)
-        .surfaceCard(cornerRadius: 20, highlighted: granted)
+        .surfaceCard( highlighted: granted)
         .animation(.spring(duration: 0.4), value: granted)
     }
 }

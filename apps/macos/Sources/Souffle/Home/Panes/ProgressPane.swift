@@ -22,9 +22,10 @@ struct ProgressContent: View {
         let insights = model.insights
         let progress = model.progress
         let shown = model.revealedTab == .progress
-        VStack(alignment: .leading, spacing: 18) {
-            PaneHeader(title: "Progression", subtitle: "Chaque mot dicté vous fait avancer.").reveal(shown)
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: PaneLayout.cardSpacing) {
+            PaneHeader(title: "Progression", subtitle: "Chaque mot dicté vous fait avancer.")
+                .padding(.bottom, PaneLayout.headerSpacing - PaneLayout.cardSpacing).reveal(shown)
+            HStack(spacing: PaneLayout.cardSpacing) {
                 LevelCard(level: progress.level, shown: shown).reveal(shown, order: 1)
                 StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
@@ -32,15 +33,15 @@ struct ProgressContent: View {
             ActivityCalendarCard(calendar: progress.activity(weeks: 53), goal: progress.goal().target,
                                  hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
                 .reveal(shown, order: 3)
-            HStack(spacing: 14) {
+            HStack(spacing: PaneLayout.cardSpacing) {
                 UsageCard(usage: progress.usage, shown: shown)
-                VStack(spacing: 14) {
-                    HStack(spacing: 14) {
+                VStack(spacing: PaneLayout.cardSpacing) {
+                    HStack(spacing: PaneLayout.cardSpacing) {
                         StatCard(label: "Temps gagné", number: insights.minutesSaved, format: ProgressPane.duration,
                                  caption: "par rapport à la frappe", shown: shown)
                         StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
                     }
-                    HStack(spacing: 14) {
+                    HStack(spacing: PaneLayout.cardSpacing) {
                         StatCard(label: "Mots dictés", number: progress.snapshot.words,
                                  caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
                         StatCard(label: "Apps", number: progress.snapshot.apps.count,
@@ -85,7 +86,7 @@ private struct LevelCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Theme.lime200))
+        .background(RoundedRectangle(cornerRadius: CardCorner.figure).fill(Theme.lime200))
     }
 
     private var caption: String {
@@ -116,6 +117,6 @@ private struct StreakCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .surfaceCard(cornerRadius: 22)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 }

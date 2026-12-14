@@ -37,7 +37,7 @@ struct ActivityCalendarCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 20)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 
     private func grid(_ weeks: ArraySlice<[ActivityCalendar.Cell]>) -> some View {
@@ -149,7 +149,7 @@ private struct DayBubble: View {
     private var date: String {
         let text = cell.day.noon(calendar: .current)
             .formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))
-        return text.prefix(1).uppercased() + text.dropFirst()
+        return text.capitalizedFirst
     }
 
     private var summary: String {

@@ -22,7 +22,7 @@ struct KeyRow: View {
                 .font(AppFont.font(14))
                 .padding(.horizontal, 12)
                 .frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
 
             if valid {
                 Image(systemName: "checkmark.circle.fill")

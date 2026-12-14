@@ -26,7 +26,7 @@ struct MeetingUserNotes: View {
                             placeholder: "Pas de note pour cette réunion. Vous pouvez en écrire ici.")
                 if meetings.userNotes.failed {
                     Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie à la prochaine frappe.")
-                        .font(AppFont.font(12)).foregroundStyle(MeetingColors.amberText)
+                        .font(AppFont.font(12)).foregroundStyle(StatusColors.amberText)
                 } else {
                     Text("Gardées sur ce Mac. Claude les lit quand il écrit le compte rendu et quand vous lui posez une question.")
                         .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)

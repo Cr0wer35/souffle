@@ -21,24 +21,24 @@ struct PrivacyContent: View {
     @Bindable var model: HomeModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
             PaneHeader(title: "Confidentialité",
                        subtitle: "Ce que Souffle envoie, ce qu’il garde sur ce Mac, et la main sur vos données.")
             TitledSection("Ce qui part en ligne") {
-                SettingGroup {
+                RowGroup {
                     infoRow("waveform", "Votre voix, vers ElevenLabs",
                             "Pendant que vous dictez, pour la transcription. Avec les mots de votre dictionnaire.")
-                    SettingDivider()
+                    RowDivider()
                     infoRow("text.quote", "Le texte dicté, vers Anthropic",
                             "Pour la mise en forme, avec au plus 500 caractères autour du curseur\u{00A0}; en mode commande, le texte sélectionné.")
-                    SettingDivider()
+                    RowDivider()
                     infoRow("character.cursor.ibeam", "Le texte tapé, vers Anthropic",
                             "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause de frappe ou quand vous le demandez. S’il contient une dictée et que vous y tapez ensuite, il part en entier.")
-                    SettingDivider()
+                    RowDivider()
                     if model.notetakerEnabled {
                         infoRow("person.2.wave.2", "Réunions, vers ElevenLabs puis Anthropic",
                                 "Pendant un enregistrement que vous avez lancé, votre micro et tout le son du Mac (sauf Souffle) partent vers ElevenLabs pour la transcription\u{00A0}; à la fin, la transcription et vos notes partent vers Anthropic, qui écrit le compte rendu. Une question posée sur une réunion part avec elles, et n’est pas gardée. Ce que vous dictez pendant un enregistrement fait aussi partie de la réunion, même si le curseur est dans un champ mot de passe.")
-                        SettingDivider()
+                        RowDivider()
                     }
                     serverRows
                 }
@@ -50,32 +50,34 @@ struct PrivacyContent: View {
                 if let failure = model.storedMeetings.failure {
                     SettingWarning(message: failure.message)
                 }
-                SettingGroup {
+                RowGroup {
                     historyRow
-                    SettingDivider()
+                    RowDivider()
                     textRow
-                    SettingDivider()
+                    RowDivider()
                     SettingRow(title: "Effacer l’historique",
                                detail: "Supprime les dictées gardées. Votre progression et vos badges restent.") {
                         Button("Effacer…") { model.privacyPrompt = .clearHistory(count: model.history.records.count) }
-                            .foregroundStyle(.red)
+                            .buttonStyle(SecondaryButtonStyle(size: .row, destructive: true))
                             .disabled(model.history.records.isEmpty)
                     }
-                    SettingDivider()
+                    RowDivider()
                     SettingRow(title: "Progression",
                                detail: "Mots, jours, apps et badges, sans aucun texte.") {
                         Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
+                            .buttonStyle(SecondaryButtonStyle(size: .row))
                             .disabled(model.progress.snapshot.dictations == 0)
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
-                    SettingDivider()
-                    infoRow("lock", model.offersAccount ? "Votre connexion et vos clés" : "Vos clés", "Dans le Trousseau de macOS, jamais dans un fichier.")
+                    RowDivider()
+                    SettingRow(title: model.offersAccount ? "Votre connexion et vos clés" : "Vos clés",
+                               detail: "Dans le Trousseau de macOS, jamais dans un fichier.") { EmptyView() }
                 }
             }
             Text("\(model.notetakerEnabled ? "Hors enregistrement d’une réunion, rien" : "Rien") n’est dicté dans un champ mot de passe\u{00A0}: ni audio envoyé, ni texte collé.")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         }
-        .frame(maxWidth: 640, alignment: .leading)
+        .frame(maxWidth: PaneLayout.formWidth, alignment: .leading)
         .padding(.bottom, 24)
         .confirmationDialog(model.privacyPrompt?.title ?? "", isPresented: promptShown, presenting: model.privacyPrompt) { prompt in
             actions(for: prompt)
@@ -99,7 +101,7 @@ struct PrivacyContent: View {
                     "Ils le traversent pour aller chez Anthropic, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
         }
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
-            SettingDivider()
+            RowDivider()
             infoRow("person.crop.circle", "Votre compte, chez Souffle",
                     "Votre e-mail, le nom de ce Mac, la version de Souffle et un relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes. Le compte est relu au lancement et à l’ouverture de la fenêtre.")
         }
@@ -131,10 +133,10 @@ struct PrivacyContent: View {
         let kept = model.meetingRetention.days == nil
             ? "jusqu’à ce que vous les supprimiez"
             : "pendant \(MeetingsSettings.label(model.meetingRetention))"
-        SettingDivider()
-        infoRow("doc.text", "Vos réunions",
-                "Transcription et notes, \(kept). Aucun enregistrement audio n’est gardé.")
-        SettingDivider()
+        RowDivider()
+        SettingRow(title: "Vos réunions",
+                   detail: "Transcription et notes, \(kept). Aucun enregistrement audio n’est gardé.") { EmptyView() }
+        RowDivider()
         SettingRow(title: "Supprimer toutes les réunions",
                    detail: model.meetings?.isRecording == true
                        ? "Possible une fois l’enregistrement en cours arrêté."
@@ -147,7 +149,7 @@ struct PrivacyContent: View {
                     if !ids.isEmpty { model.privacyPrompt = .deleteMeetings(ids: ids) }
                 }
             }
-                .foregroundStyle(.red)
+                .buttonStyle(SecondaryButtonStyle(size: .row, destructive: true))
                 .disabled(count == 0 || model.meetings?.isRecording == true)
         }
     }
@@ -172,10 +174,7 @@ struct PrivacyContent: View {
     }
 
     private func infoRow(_ symbol: String, _ title: String, _ detail: String) -> some View {
-        SettingRow(title: title, detail: detail) {
-            Image(systemName: symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(Theme.lime700)
-                .frame(width: 24)
-        }
+        SettingRow(title: title, detail: detail, symbol: symbol) { EmptyView() }
     }
 
     /// Les recherches récentes peuvent contenir des mots dictés, et les mots appris par la correction sont des mots

@@ -21,7 +21,7 @@ struct MeetingsPane: View {
     private var list: some View {
         let shown = model.revealedTab == .meetings
         let days = meetings.days
-        return VStack(alignment: .leading, spacing: 20) {
+        return VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             HStack(alignment: .bottom, spacing: 12) {
                 PaneHeader(title: "Réunions", subtitle: "Vos appels, gardés sur ce Mac.")
                 Spacer(minLength: 0)
@@ -35,12 +35,12 @@ struct MeetingsPane: View {
                 MeetingFilters(meetings: meetings).reveal(shown, order: 1)
             }
             if let writeError = meetings.writeError {
-                Text(writeError).font(AppFont.font(13)).foregroundStyle(MeetingColors.amberText)
+                Text(writeError).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
             }
             Group {
                 switch meetings.content {
                 case .loading:
-                    rows { ForEach(0..<3, id: \.self) { _ in MeetingPlaceholderRow() } }
+                    RowGroup { ForEach(0..<3, id: \.self) { _ in MeetingPlaceholderRow() } }
                 case .failed:
                     message("Réunions illisibles. Rien n’a été effacé.")
                 case .loaded:
@@ -50,7 +50,7 @@ struct MeetingsPane: View {
                         message(nothingFound)
                     } else {
                         ScrollIfLive {
-                            LazyVStack(alignment: .leading, spacing: 24) {
+                            LazyVStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
                                 ForEach(days) { day in daySection(day) }
                             }
                             .padding(.bottom, 24)
@@ -82,25 +82,17 @@ struct MeetingsPane: View {
     }
 
     private func daySection(_ day: MeetingsModel.Day) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(HistoryPane.title(of: day.day)).font(AppFont.font(12, .semibold)).tracking(1.2)
-                .foregroundStyle(Theme.secondaryText)
-            rows {
+        TitledSection(HistoryPane.title(of: day.day)) {
+            RowGroup {
                 ForEach(day.meetings) { record in
                     MeetingRow(record: record, hovered: meetings.hovered == record.id,
                                writingNotes: meetings.notesInProgress.contains(record.id),
                                onHover: { inside in meetings.hovered = inside ? record.id : nil },
                                onOpen: { meetings.open(record.id) })
-                    if record.id != day.meetings.last?.id { Rectangle().fill(Theme.border).frame(height: 1) }
+                    if record.id != day.meetings.last?.id { RowDivider() }
                 }
             }
         }
-    }
-
-    private func rows(@ViewBuilder _ content: () -> some View) -> some View {
-        VStack(spacing: 0, content: content)
-            .clipShape(RoundedRectangle(cornerRadius: 18))
-            .surfaceCard(cornerRadius: 18)
     }
 
     private func message(_ text: String) -> some View {

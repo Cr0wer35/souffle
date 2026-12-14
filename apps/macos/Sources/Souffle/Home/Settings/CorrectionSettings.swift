@@ -7,8 +7,8 @@ struct CorrectionSettings: View {
     @Bindable var model: HomeModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
-            SettingGroup {
+        VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
+            RowGroup {
                 SettingToggle(title: "Correction en direct",
                               detail: model.liveCorrectionEnabled
                                   ? "Pendant que vous tapez, Souffle relit le paragraphe en cours et propose ses corrections, dans le mode choisi pour chaque app."
@@ -49,9 +49,9 @@ struct CorrectionSettings: View {
             Text("Les apps où vous tapez apparaîtront ici, pour leur choisir un mode.")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
         } else {
-            SettingGroup {
+            RowGroup {
                 ForEach(Array(model.correctionApps.enumerated()), id: \.element.id) { index, app in
-                    if index > 0 { SettingDivider() }
+                    if index > 0 { RowDivider() }
                     AppModeRow(app: app, choice: model.correctionRules.choice(for: app.bundleID)) { choice in
                         model.setCorrection(choice, for: app)
                     }

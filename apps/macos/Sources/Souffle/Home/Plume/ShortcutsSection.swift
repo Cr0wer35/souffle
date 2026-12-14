@@ -11,13 +11,12 @@ struct ShortcutsSection: View {
             PlumeSection.shortcuts.description.reveal(shown)
             newSnippet.reveal(shown, order: 1)
             ScrollView {
-                VStack(spacing: 0) {
+                RowGroup {
                     ForEach(model.snippets) { snippet in
                         SnippetRow(snippet: snippet) { model.removeSnippet(snippet) }
-                        if snippet.id != model.snippets.last?.id { SettingDivider() }
+                        if snippet.id != model.snippets.last?.id { RowDivider() }
                     }
                 }
-                .surfaceCard()
                 .opacity(model.snippets.isEmpty ? 0 : 1)
                 .animation(Motion.reveal, value: model.snippets)
                 .reveal(shown, order: 2)
@@ -39,7 +38,6 @@ struct ShortcutsSection: View {
             Button("Ajouter", action: model.addSnippet)
                 .buttonStyle(PrimaryButtonStyle())
                 .disabled(!model.canAddSnippet)
-                .opacity(model.canAddSnippet ? 1 : 0.45)
         }
         .padding(14)
         .surfaceCard()
@@ -62,6 +60,6 @@ private struct SnippetRow: View {
             .buttonStyle(.plain)
             .help("Supprimer")
         }
-        .padding(.horizontal, 18).padding(.vertical, 14)
+        .padding(.horizontal, RowDivider.inset).padding(.vertical, 14)
     }
 }

@@ -49,7 +49,7 @@ struct MeetingTranscriptView: View {
         case .turn(let turn):
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 Text(MeetingClock.label(turn.startMs)).font(AppFont.font(11, .medium)).monospacedDigit()
-                    .foregroundStyle(Theme.muted).frame(width: 40, alignment: .leading)
+                    .foregroundStyle(Theme.secondaryText).frame(width: 40, alignment: .leading)
                 VStack(alignment: .leading, spacing: 3) {
                     voice(turn)
                     Text(turn.text).font(AppFont.font(14)).lineSpacing(3).foregroundStyle(Theme.ink)
@@ -60,7 +60,7 @@ struct MeetingTranscriptView: View {
         case .gap(let kind, let lengthMs):
             HStack {
                 Spacer()
-                MeetingChip(text: "\(kind == .pause ? "pause" : "coupure") · \(Self.length(lengthMs))",
+                Tag(text: "\(kind == .pause ? "pause" : "coupure") · \(Self.length(lengthMs))",
                             style: kind == .pause ? .amber : .neutral,
                             icon: kind == .pause ? "pause.fill" : "wifi.slash")
                 Spacer()

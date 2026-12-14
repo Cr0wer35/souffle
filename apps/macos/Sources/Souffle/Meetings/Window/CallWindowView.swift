@@ -20,7 +20,7 @@ struct CallWindowView: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             if call.notesRefused {
                 Text("Vos notes n’ont pas pu être enregistrées. Souffle réessaie.")
-                    .font(AppFont.font(12)).foregroundStyle(MeetingColors.amberText)
+                    .font(AppFont.font(12)).foregroundStyle(StatusColors.amberText)
             }
             if let conversation = model.conversation {
                 QuestionBar(conversation: conversation, placeholder: "Demandez à Souffle…")
@@ -60,13 +60,13 @@ struct CallWindowView: View {
         HStack(spacing: 2) {
             HStack(spacing: 7) {
                 if isPaused {
-                    Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(MeetingColors.amberText)
+                    Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold)).foregroundStyle(StatusColors.amberText)
                 } else {
-                    Circle().fill(isReconnecting ? MeetingColors.amber : Color(hex: 0xFF3B30)).frame(width: 8, height: 8)
+                    Circle().fill(isReconnecting ? StatusColors.amber : Color(hex: 0xFF3B30)).frame(width: 8, height: 8)
                 }
                 Text(clock).font(AppFont.font(14, .semibold)).monospacedDigit()
                 if let note = isPaused ? "En pause" : isReconnecting ? "Reprise…" : nil {
-                    Text(note).font(AppFont.font(13)).foregroundStyle(MeetingColors.amberText)
+                    Text(note).font(AppFont.font(13)).foregroundStyle(StatusColors.amberText)
                 }
             }
             .foregroundStyle(Theme.ink)

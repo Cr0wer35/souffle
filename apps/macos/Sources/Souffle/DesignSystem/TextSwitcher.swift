@@ -14,17 +14,13 @@ struct TextSwitcher<Value: Hashable>: View {
                 let selected = choice.value == selection
                 Button { select(choice.value) } label: {
                     Text(choice.title).font(AppFont.font(13, .semibold)).lineLimit(1).fixedSize()
-                        .foregroundStyle(selected ? Theme.ink : Theme.secondaryText)
-                        .padding(.horizontal, 13).frame(height: 30)
-                        .background(RoundedRectangle(cornerRadius: 9).fill(selected ? Color.white : Color.clear))
-                        .contentShape(Rectangle())
+                        .switcherChoice(selected: selected, height: 30)
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(3)
-        .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+        .switcherRail()
         .animation(.easeOut(duration: 0.15), value: selection)
     }
 }

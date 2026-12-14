@@ -6,7 +6,7 @@ struct PlumePane: View {
 
     var body: some View {
         let shown = model.revealedTab == .plume
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             PaneHeader(title: "Plume", subtitle: "Comment Souffle écrit pour vous.").reveal(shown)
             SectionSwitcher(sections: PlumeSection.allCases, selection: $model.plumeSection).reveal(shown, order: 1)
             Group {
@@ -16,6 +16,7 @@ struct PlumePane: View {
                 case .tone: ToneSection(model: model)
                 }
             }
+            .frame(maxWidth: PaneLayout.formWidth, alignment: .leading)
             .id(model.plumeSection)
             .transition(.opacity.combined(with: .offset(y: 6)))
         }

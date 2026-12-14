@@ -23,7 +23,6 @@ struct OwnKeysForm: View {
                 Button("Enregistrer") { keys.save() }
                     .buttonStyle(PrimaryButtonStyle())
                     .disabled(!keys.isComplete)
-                    .opacity(keys.isComplete ? 1 : 0.45)
                 if let feedback = keys.feedback {
                     Text(feedback).font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 }

@@ -7,11 +7,10 @@ struct ToneSection: View {
 
     var body: some View {
         let shown = model.revealedTab == .plume
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             PlumeSection.tone.description.reveal(shown)
             ForEach(Array(AppStyle.tonable.enumerated()), id: \.element) { index, style in
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(style.title).font(AppFont.font(15, .semibold))
+                TitledSection(style.title) {
                     HStack(spacing: 10) {
                         ForEach(Tone.allCases, id: \.self) { tone in
                             ChoiceCard(title: tone.label, detail: tone.example, selected: model.tones[style] == tone) {
