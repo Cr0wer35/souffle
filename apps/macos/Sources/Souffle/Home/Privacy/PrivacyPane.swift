@@ -105,7 +105,7 @@ struct PrivacyContent: View {
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
             RowDivider()
             infoRow(.person, "Votre compte, chez Souffle",
-                    "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
+                    "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
         }
     }
 

@@ -88,6 +88,7 @@ pub async fn cookie(api: &Api) -> String {
 pub async fn read(api: &Api, path: &str, cookie: &str) -> Value {
     let answer = browse(api, Method::GET, path, &[("cookie", cookie)], None).await;
     assert_eq!(answer.status(), StatusCode::OK, "{path}");
+    assert_eq!(answer.headers()["cache-control"], "no-store", "{path}");
     json_of(answer).await
 }
 

@@ -29,4 +29,5 @@ dates and names in French). Colours and fonts come from `packages/design`.
 - The session is a cookie no script can read, refused elsewhere than here; `signed_out` or `forbidden` leads to `/connexion`.
 - Every screen says where it stands: cards in place while it waits, « Impossible de lire les chiffres. » with « Réessayer » when
   it fails, its own words when there is nothing.
-- Never what people dictate: when, how many, how much.
+- Never what people dictate: when, how many, how much. One exception, a dictation the person reported as wrong, whose texts
+  they saw before sending: shown in « Retours » alone, never quoted in an answer, erased when settled, after 30 days at most.
