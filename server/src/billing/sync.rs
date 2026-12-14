@@ -3,11 +3,14 @@
 
 use std::time::Duration;
 
+use time::OffsetDateTime;
+
 use super::BillingState;
 use super::customer::{self, Written};
 use super::error::{BillingError, StripeFailure};
 use super::paid::{Paid, Running};
-use super::stripe::Subscription;
+use super::stripe::{Money, Subscription};
+use crate::alert::Alert;
 
 /// What a customer has after a reading.
 #[derive(Debug, Default)]
@@ -25,7 +28,7 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
             return Ok(None);
         };
         let (subscriptions, pages) = tokio::try_join!(
-            state.stripe.subscriptions(stripe_id),
+            state.stripe.subscriptions_and_money(stripe_id),
             state.stripe.completed_pages(stripe_id)
         )?;
         let paid = Paid::of(&subscriptions, &pages);
@@ -46,8 +49,8 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
     }
 }
 
-/// Leaves one subscription at most: none beside a lifetime place, none without an account. The money goes back, except to
-/// who moved from a subscription to the lifetime offer: the app said so before they paid.
+/// Leaves one subscription at most: none beside a lifetime place, none without an account, none that was given back by
+/// hand, which would take money again next month.
 async fn stop_extra(
     state: &BillingState,
     paid: &Paid,
@@ -56,19 +59,40 @@ async fn stop_extra(
     has_account: bool,
 ) -> Result<(), BillingError> {
     let kept = paid.kept.as_deref().filter(|_| has_account && !place);
-    if has_account && !place && kept.is_none() {
-        return Ok(());
-    }
-    let extra = |subscription: &&Subscription| !subscription.is_over() && Some(subscription.id.as_str()) != kept;
+    let one_is_enough = !has_account || place || kept.is_some();
+    let extra = |subscription: &&Subscription| {
+        !subscription.is_over()
+            && Some(subscription.id.as_str()) != kept
+            && (one_is_enough || subscription.money == Money::GivenBack)
+    };
+    let life_begins = paid
+        .for_life
+        .first()
+        .filter(|_| place && has_account)
+        .map(|bought| bought.at);
     for subscription in subscriptions.iter().filter(extra) {
         // Rendu d'abord : une fois arrêté, plus rien ne dirait qu'il reste à rendre.
-        if let Some(payment) = subscription.last_payment().filter(|_| !has_account || !place) {
+        if let Some(payment) = paid_for_nothing(subscription, life_begins) {
             give_back(state, payment).await?;
         }
         state.stripe.cancel(&subscription.id).await?;
-        tracing::warn!("a subscription was stopped: a second one, beside the lifetime offer, or without an account");
+        tracing::warn!(
+            "a subscription was stopped: a second one, beside the lifetime offer, given back, or without an account"
+        );
     }
     Ok(())
+}
+
+/// The payment to give back when a subscription is stopped. None for who stopped it before: its days were used. None
+/// either for who moved to the lifetime offer, as the app said before they paid, unless the payment came after.
+fn paid_for_nothing(subscription: &Subscription, life_begins: Option<OffsetDateTime>) -> Option<&str> {
+    if subscription.money != Money::Kept || subscription.cancel_at.is_some() {
+        return None;
+    }
+    let came_after = |begins: OffsetDateTime| subscription.last_invoiced_at() > Some(begins.unix_timestamp());
+    subscription
+        .last_payment()
+        .filter(|_| life_begins.is_none_or(came_after))
 }
 
 /// A refund that Stripe refuses for good must not hold the rest: it is left to us, in the dashboard.
@@ -100,6 +124,9 @@ pub async fn everybody(state: &BillingState) {
         }
         // Loin de ce que Stripe accepte par seconde, pour ne pas gêner qui paie à ce moment.
         tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    if failed > 0 {
+        state.alerts.raise(Alert::PaymentsNotRead);
     }
     tracing::info!(customers = customers.len(), failed, "customers read again at Stripe");
 }

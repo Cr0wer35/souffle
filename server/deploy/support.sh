@@ -54,7 +54,7 @@ SQL
 
 find_accounts() {
   run_sql -v part="$1" <<'SQL'
-SELECT email, created_at::date AS created, trial_ends_at::date AS trial_until, free_until::date AS free_until,
+SELECT id, email, created_at::date AS created, trial_ends_at::date AS trial_until, free_until::date AS free_until,
   blocked_at::date AS blocked, (SELECT max(last_seen_at)::date FROM sessions s WHERE s.account_id = a.id) AS last_seen,
   (SELECT string_agg(at::date || ' ' || action || ' by ' || done_by || ': ' || reason, E'\n' ORDER BY at)
    FROM admin_actions l WHERE l.account_id = a.id) AS done

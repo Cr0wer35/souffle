@@ -32,3 +32,27 @@ Unverified: everything against the real Stripe test mode.
 
 VERDICT: ship: no
 Ship allowed: no
+
+## After the fixes (2026-12-14)
+
+C1, M1 to M6 and m1 to m11 fixed in `add0192`. Second review, Opus, fresh context, on `5924524..add0192`: **ship: yes in test
+mode**, four majors to close before any live key. State of its findings:
+
+| # | Severity | Finding | State |
+|---|---|---|---|
+| 1 | major | A subscription given back by hand or taken back by the bank kept its access and was charged again | Fixed: the last payment is read too; given back → access and subscription end; dispute open or lost → access ends, won → back |
+| 2 | major | « Back » let Stripe go on taking money | Guide: pause or cancel first |
+| 3 | major | Linking a customer by hand after a restore could stop and refund a paying account | Guide: links an existing account only, says what each answer means; `support.sh find` shows the id |
+| 4 | major | Changing Stripe account (test to live) blocked whoever opened a payment page before | Guide: empty `customers` at that moment, never otherwise |
+| 5 | minor | A cancellation refused by Stripe counted as done | Fixed: only « not found » does |
+| 6 | minor | Refunds given to who used their days; none for a payment after the lifetime offer | Fixed |
+| 7 | minor | A failed nightly reading was only a log | Fixed: one e-mail a day |
+| 8 | minor | « Rien n’a été supprimé » after the grace days | Fixed |
+| 9 | minor | « Votre essai est fini » to a former subscriber on a new Mac | Accepted: it is true, and rare |
+| 10 | minor | Gaps in the guide and in `stripe-setup.sh` | Fixed |
+
+Tests: each fix in the server has one that failed before. The stand-in now answers an id where an object was not asked for, so a
+missing `expand` fails too.
+
+Still to prove against the real Stripe test mode: that a new card takes the unpaid invoice at once, and what Stripe answers when
+a subscription already cancelled is cancelled again (404 expected; anything else is asked again, never lost).

@@ -90,6 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         pool: pool.clone(),
         stripe: Arc::new(Stripe::new(config.stripe.base_url, stripe_key)?),
         webhook_secret,
+        alerts: alerts.clone(),
         history_key: config.history_key.clone(),
         public_url: config.public_url.as_str().into(),
         pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),

@@ -47,7 +47,7 @@ fn alerts(api: &Api) -> Vec<String> {
 }
 
 /// The first alert, then the time for a second one to show up if there were one.
-async fn only_alert(api: &Api) -> String {
+pub async fn only_alert(api: &Api) -> String {
     until("an alert", async || !alerts(api).is_empty()).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
     let alerts = alerts(api);

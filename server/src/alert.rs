@@ -1,4 +1,4 @@
-//! Tells the admins by e-mail that something stopped for everyone, or that someone wrote: at most one message a day for
+//! Tells the admins by e-mail that something stopped for everyone, that payments were not read, or that someone wrote: at most one message a day for
 //! each reason.
 
 use std::sync::Arc;
@@ -17,6 +17,8 @@ pub enum Alert {
     NoMailLeft,
     /// The first feedback of the day. What it says stays in the database.
     FeedbackArrived,
+    /// Customers of Stripe whose nightly reading failed (`billing::sync`).
+    PaymentsNotRead,
 }
 
 impl Alert {
@@ -27,6 +29,7 @@ impl Alert {
             Self::BudgetReached(Budget::Free) => "free_budget_reached",
             Self::NoMailLeft => "no_mail_left",
             Self::FeedbackArrived => "feedback_arrived",
+            Self::PaymentsNotRead => "payments_not_read",
         }
     }
 
@@ -37,6 +40,7 @@ impl Alert {
             Self::BudgetReached(Budget::Free) => "Souffle\u{a0}: budget de la part gratuite atteint aujourd’hui",
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
             Self::FeedbackArrived => "Souffle\u{a0}: un avis vous attend",
+            Self::PaymentsNotRead => "Souffle\u{a0}: des paiements n’ont pas été relus",
         }
     }
 
@@ -65,6 +69,11 @@ impl Alert {
             Self::FeedbackArrived => {
                 "Quelqu’un vient d’écrire depuis Souffle. Pour le lire\u{a0}: le back-office, page «\u{a0}Retours\u{a0}». D’autres \
                  avis peuvent suivre aujourd’hui\u{a0}: un seul e-mail part par jour."
+            }
+            Self::PaymentsNotRead => {
+                "La relecture de la nuit chez Stripe a échoué pour au moins un client\u{a0}: son accès peut s’arrêter alors qu’il \
+                 paie. Lesquels\u{a0}: «\u{a0}customer not read again\u{a0}» dans les journaux de l’api. Redémarrer l’api relit \
+                 tout le monde."
             }
         }
     }
@@ -118,6 +127,7 @@ impl Alerts {
         }
         match alert {
             Alert::FeedbackArrived => tracing::info!("feedback arrived"),
+            Alert::PaymentsNotRead => tracing::error!("payments not read again"),
             _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
         }
         self.send_to_all(alert).await

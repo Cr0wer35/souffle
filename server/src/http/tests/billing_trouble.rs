@@ -8,6 +8,7 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
 use super::billing::{after_the_trial, checkout, plan, send_event, tell};
+use super::budget::only_alert;
 use super::stripe::{disputed, lifetime, subscription};
 use super::{Api, Setup, count, sql, token_request};
 
@@ -180,6 +181,74 @@ async fn a_payment_the_bank_takes_back_gives_nothing_unless_we_win(pool: PgPool)
     assert_eq!(refunds(&api), Vec::<String>::new(), "the bank already took it");
 }
 
+/// Remboursé à la main : l'accès s'arrête, et le prochain mois n'est pas prélevé.
+#[sqlx::test]
+async fn a_subscription_given_back_by_hand_ends(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    tell(&api, "cus_1").await;
+    assert_eq!(plan(&api, &session).await, "subscriber");
+
+    api.stripe.was_refunded("pi_month");
+    assert_eq!(tell(&api, "cus_1").await, StatusCode::OK);
+
+    assert_eq!(plan(&api, &session).await, "free");
+    assert_eq!(cancelled(&api, "sub_month"), 1);
+    assert_eq!(refunds(&api), Vec::<String>::new(), "already given back");
+}
+
+/// Stripe l'arrête à la fin de la période (réglage) : gagné, les jours payés reviennent.
+#[sqlx::test]
+async fn a_subscription_the_bank_takes_back_gives_nothing_unless_we_win(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    for (status, then) in [("needs_response", "free"), ("won", "subscriber"), ("lost", "free")] {
+        api.stripe.has_dispute("pi_month", status);
+        tell(&api, "cus_1").await;
+        assert_eq!(plan(&api, &session).await, then, "{status}");
+    }
+    assert_eq!(cancelled(&api, "sub_month"), 0);
+    assert_eq!(refunds(&api), Vec::<String>::new(), "the bank already took it");
+}
+
+/// Arrêté puis repris autrement : ses jours ont servi, il n'y a rien à rendre.
+#[sqlx::test]
+async fn a_subscription_that_was_ending_is_not_given_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut ending = subscription("cus_1", "active", "month");
+    ending["cancel_at"] = json!((OffsetDateTime::now_utc() + Duration::days(2)).unix_timestamp());
+    api.stripe
+        .has_subscriptions(vec![ending, subscription("cus_1", "active", "year")]);
+
+    tell(&api, "cus_1").await;
+
+    assert_eq!((cancelled(&api, "sub_month"), cancelled(&api, "sub_year")), (1, 0));
+    assert_eq!(refunds(&api), Vec::<String>::new());
+}
+
+/// Payé après l'offre à vie, sur une page restée ouverte ou au renouvellement : pour rien.
+#[sqlx::test]
+async fn a_subscription_paid_after_the_lifetime_offer_is_given_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    let mut bought = lifetime("cus_1", "paid", false);
+    bought["created"] = json!((OffsetDateTime::now_utc() - Duration::days(30)).unix_timestamp());
+    api.stripe.has_pages(vec![bought]);
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+
+    tell(&api, "cus_1").await;
+
+    assert_eq!(plan(&api, &session).await, "lifetime");
+    assert_eq!(cancelled(&api, "sub_month"), 1);
+    assert_eq!(refunds(&api), ["pi_month"]);
+}
+
 #[sqlx::test]
 async fn a_refund_refused_for_good_does_not_leave_a_subscription_running(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
@@ -253,10 +322,20 @@ async fn without_a_stripe_key_only_a_running_subscription_holds_an_account(pool:
 async fn every_night_everybody_is_read_again(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = after_the_trial(&pool, &api).await;
+    sql(
+        &pool,
+        "INSERT INTO customers (stripe_id, created_at) VALUES ('cus_before', now() - interval '1 day')",
+    )
+    .await;
+    api.stripe.has_trouble_with("cus_before");
     api.stripe
         .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
 
     crate::billing::sync::everybody(&api.billing).await;
 
     assert_eq!(plan(&api, &session).await, "subscriber");
+    assert_eq!(
+        only_alert(&api).await,
+        "mathis@example.fr Souffle\u{a0}: des paiements n’ont pas été relus"
+    );
 }

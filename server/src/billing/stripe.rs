@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -65,6 +66,30 @@ impl Stripe {
         Ok(list.data)
     }
 
+    /// The same, with what became of their last payment: Stripe leaves a subscription active when it is given back.
+    pub async fn subscriptions_and_money(&self, customer: &str) -> Result<Vec<Subscription>, StripeFailure> {
+        let mut subscriptions = self.subscriptions(customer).await?;
+        for subscription in &mut subscriptions {
+            if subscription.is_over() {
+                continue;
+            }
+            if let Some(payment) = subscription.last_payment() {
+                subscription.money = self.money(payment).await?;
+            }
+        }
+        Ok(subscriptions)
+    }
+
+    async fn money(&self, payment: &str) -> Result<Money, StripeFailure> {
+        let path = format!("/v1/payment_intents/{payment}");
+        let payment: PaymentIntent = self.get(&path, &[("expand[0]", "latest_charge")]).await?;
+        Ok(match payment.latest_charge {
+            Some(charge) if charge.refunded => Money::GivenBack,
+            Some(charge) if charge.disputed && self.bank_took_back(&payment.id).await? => Money::TakenBack,
+            _ => Money::Kept,
+        })
+    }
+
     /// The payment pages that went to their end, with what became of the money.
     pub async fn completed_pages(&self, customer: &str) -> Result<Vec<CompletedPage>, StripeFailure> {
         let query = [
@@ -104,13 +129,20 @@ impl Stripe {
 
     /// Nobody can pay it any more. Stripe refuses to close one that was just paid: closed all the same.
     pub async fn close_page(&self, page: &str) -> Result<(), StripeFailure> {
-        done(self.post(&format!("/v1/checkout/sessions/{page}/expire"), &[]).await)
+        let answer: Result<Object, _> = self.post(&format!("/v1/checkout/sessions/{page}/expire"), &[]).await;
+        match answer {
+            Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => Ok(()),
+            answer => answer.map(|_| ()),
+        }
     }
 
-    /// At once. What is already paid is not given back by itself. One that is already over is refused: done.
+    /// At once. What is already paid is not given back by itself. One that is already over is not found: done.
     pub async fn cancel(&self, subscription: &str) -> Result<(), StripeFailure> {
         let url = format!("{}/v1/subscriptions/{subscription}", self.base_url);
-        done(self.answer(self.client.delete(url)).await)
+        match self.answer::<Object>(self.client.delete(url)).await {
+            Err(StripeFailure::Refused(StatusCode::NOT_FOUND)) => Ok(()),
+            answer => answer.map(|_| ()),
+        }
     }
 
     /// The whole payment, once however many times it is asked.
@@ -176,14 +208,6 @@ impl Stripe {
     }
 }
 
-/// Refused for good means that there was nothing left to do.
-fn done(answer: Result<Object, StripeFailure>) -> Result<(), StripeFailure> {
-    match answer {
-        Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => Ok(()),
-        answer => answer.map(|_| ()),
-    }
-}
-
 #[derive(Debug, Clone, Deserialize)]
 struct List<T> {
     data: Vec<T>,
@@ -218,6 +242,20 @@ pub struct Subscription {
     pub cancel_at: Option<i64>,
     items: List<Item>,
     latest_invoice: Option<Invoice>,
+    /// Known after `Stripe::subscriptions_and_money`.
+    #[serde(skip)]
+    pub money: Money,
+}
+
+/// Where the last payment of a subscription is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Money {
+    #[default]
+    Kept,
+    /// All of it, by hand or by us.
+    GivenBack,
+    /// By the bank, after a dispute.
+    TakenBack,
 }
 
 impl Subscription {
@@ -238,6 +276,11 @@ impl Subscription {
         paid.payment.payment_intent.as_deref()
     }
 
+    /// When its last invoice was made: before the first one is paid, or at each renewal.
+    pub fn last_invoiced_at(&self) -> Option<i64> {
+        Some(self.latest_invoice.as_ref()?.created)
+    }
+
     #[cfg(test)]
     pub fn with(status: &str, cancel_at: Option<i64>, item: Item) -> Self {
         Self {
@@ -246,12 +289,14 @@ impl Subscription {
             cancel_at,
             items: List { data: vec![item] },
             latest_invoice: None,
+            money: Money::Kept,
         }
     }
 }
 
 #[derive(Debug, Clone, Deserialize)]
 struct Invoice {
+    created: i64,
     payments: Option<List<InvoicePayment>>,
 }
 

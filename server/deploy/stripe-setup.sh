@@ -43,19 +43,15 @@ price souffle_lifetime 19900
 
 [ $# -eq 2 ] || exit 0
 address="${1%/}/stripe/webhook"
+events=(checkout.session.completed checkout.session.async_payment_succeeded
+  customer.subscription.created customer.subscription.updated customer.subscription.deleted
+  charge.refunded charge.dispute.created charge.dispute.closed)
 if [[ "$(stripe "/v1/webhook_endpoints?limit=100")" == *"\"url\": \"$address\""* ]]; then
   echo "webhook: already there, its secret is only shown once: see the Stripe dashboard"
+  echo "webhook: check there that it receives: ${events[*]}"
   exit 0
 fi
-made="$(stripe /v1/webhook_endpoints --data-urlencode "url=$address" \
-  --data "enabled_events[]=checkout.session.completed" \
-  --data "enabled_events[]=checkout.session.async_payment_succeeded" \
-  --data "enabled_events[]=customer.subscription.created" \
-  --data "enabled_events[]=customer.subscription.updated" \
-  --data "enabled_events[]=customer.subscription.deleted" \
-  --data "enabled_events[]=charge.refunded" \
-  --data "enabled_events[]=charge.dispute.created" \
-  --data "enabled_events[]=charge.dispute.closed")"
+made="$(stripe /v1/webhook_endpoints --data-urlencode "url=$address" "${events[@]/#/--data=enabled_events[]=}")"
 umask 077
 sed -n 's/^ *"secret": "\(whsec_[^"]*\)".*/\1/p' <<<"$made" >"$2"
 [ -s "$2" ] || { echo "ERROR: no secret in Stripe's answer" >&2; exit 1; }

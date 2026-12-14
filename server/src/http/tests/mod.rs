@@ -176,6 +176,7 @@ impl Api {
             stripe: Arc::new(Stripe::new(stripe.base_url(), key).unwrap()),
             webhook_secret: Some(WebhookSecret::new(stripe::WEBHOOK_SECRET)),
             history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
+            alerts: alerts.clone(),
             public_url: "https://api.test".into(),
             pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
             turns: Default::default(),

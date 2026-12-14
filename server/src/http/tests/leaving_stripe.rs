@@ -33,12 +33,18 @@ async fn deleting_the_account_stops_the_subscription_first(pool: PgPool) {
     assert_eq!(plan(&api, &session).await, "free", "still signed in");
 
     api.stripe.goes_down(false);
+    api.stripe.refuses_to_cancel(true);
+    assert_ne!(delete(&api, &session).await, StatusCode::NO_CONTENT);
+    assert_eq!(count(&pool, ACCOUNTS).await, 1, "it was not stopped: it would go on");
+
+    api.stripe.refuses_to_cancel(false);
     assert_eq!(delete(&api, &session).await, StatusCode::NO_CONTENT);
 
     assert_eq!(count(&pool, ACCOUNTS).await, 0);
     assert_eq!(
         api.stripe.received(Method::DELETE, "/v1/subscriptions/sub_month").len(),
-        1
+        2,
+        "refused, then done"
     );
     assert_eq!(
         api.stripe.received(Method::DELETE, "/v1/subscriptions/sub_year").len(),

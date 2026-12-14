@@ -23,6 +23,7 @@ use axum::extract::FromRef;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::alert::Alerts;
 use crate::auth::trial_history::HistoryKey;
 use crate::rate_limit::RateLimiter;
 use signature::WebhookSecret;
@@ -38,6 +39,8 @@ pub struct BillingState {
     pub stripe: Arc<Stripe>,
     /// Without it, no event is believed.
     pub webhook_secret: Option<WebhookSecret>,
+    /// For the nightly reading.
+    pub alerts: Alerts,
     /// Where Stripe sends people back.
     pub public_url: Arc<str>,
     /// For `leaving`.

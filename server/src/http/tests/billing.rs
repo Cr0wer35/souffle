@@ -181,6 +181,8 @@ async fn a_late_or_doubled_event_changes_nothing(pool: PgPool) {
 async fn a_slow_reading_does_not_undo_a_newer_one(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = after_the_trial(&pool, &api).await;
+    let readings = || api.stripe.received(Method::GET, "/v1/subscriptions").len();
+    let already = readings();
     api.stripe.next_reading_takes(Wait::from_millis(400));
     let before = tell(&api, "cus_1");
     let after = async {
@@ -194,6 +196,11 @@ async fn a_slow_reading_does_not_undo_a_newer_one(pool: PgPool) {
 
     assert_eq!((before, after), (StatusCode::OK, StatusCode::OK));
     assert_eq!(plan(&api, &session).await, "subscriber");
+    assert_eq!(
+        readings() - already,
+        3,
+        "the late one reads again: the newer one may have stopped on its way"
+    );
 }
 
 #[sqlx::test]

@@ -4,7 +4,7 @@ use serde::Serialize;
 use time::{Duration, OffsetDateTime};
 
 use super::offer::Offer;
-use super::stripe::{CompletedPage, Subscription};
+use super::stripe::{CompletedPage, Money, Subscription};
 
 /// The renewal may reach us late: nobody who pays is cut for that.
 const SLACK: Duration = Duration::days(3);
@@ -72,8 +72,11 @@ impl Paid {
     }
 }
 
-/// `None` for those that give nothing: cancelled, never paid, or in a state we do not know.
+/// `None` for those that give nothing: cancelled, never paid, given back, or in a state we do not know.
 fn running(subscription: &Subscription) -> Option<Running> {
+    if subscription.money != Money::Kept {
+        return None;
+    }
     let item = subscription.item()?;
     let offer = match item.price.recurring.as_ref()?.interval.as_str() {
         "month" => Offer::Month,

@@ -113,7 +113,7 @@ Done on the server with phase 2, in the same files; what is left is in the app
 - [x] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled
 - [x] Refused for more than 7 days: back on the free part, the app still says « Changer de carte », and the lifetime offer stays open
 - [x] A bank dispute takes the access back while it is open or once lost; won, or a mere question of the bank, it stays (default, to
-      confirm). A lifetime place given back is never sold again
+      confirm). A whole refund made by hand ends the access and stops the subscription. A lifetime place given back is never sold again
 - [x] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
 Checked so far against the same stand-in; the line below waits for Mathis's test keys.
 Verification: Stripe test clocks play a year: renewal, refused card, recovery, cancellation, deletion; two people paying the

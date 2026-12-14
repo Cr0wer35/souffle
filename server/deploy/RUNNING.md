@@ -1,7 +1,7 @@
 # Running Souffle's API
 
 After the [first install](README.md), which also says where everything is and what `<domain>` means. As root (`sudo -i`),
-from `/opt/souffle/server/deploy`.
+from `/opt/souffle/server/deploy`, unless a step says otherwise.
 
 ## Update
 
@@ -88,7 +88,7 @@ In Stripe's **test environment** only: the server refuses to start with a live k
 
 Once, in this order:
 
-1. The key of the test environment (Developers › API keys) in a file on the Mac, then the product, the prices and the webhook:
+1. **On the Mac**, from `server/deploy`: the key of the test environment (Developers › API keys) in a file, then the product, the prices and the webhook:
 
    ```sh
    (umask 077; mkdir -p ~/.config/souffle; pbpaste > ~/.config/souffle/stripe.key)   # the key just copied from Stripe
@@ -96,14 +96,33 @@ Once, in this order:
    ```
 
 2. The settings below, in Stripe's dashboard.
-3. Both files in `/etc/souffle/secrets`, as `stripe.key` and `stripe-webhook.secret`, with the `secret` function of
-   README.md (step 6) and the owner 10001.
+3. Both files on the VPS, through the connection itself, so that no copy stays in a home folder:
+
+   ```sh
+   # on the Mac, once for each file
+   for name in stripe.key stripe-webhook.secret; do
+     ssh <vps> "sudo install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/$name" < ~/.config/souffle/$name
+   done
+   ```
+
 4. `compose.payments.yaml` in `COMPOSE_FILE`, right after `compose.vps.yaml`, then `docker compose up -d --no-build --wait`.
 
 - **Check**: `curl -si -d '{}' https://api.<domain>/stripe/webhook | head -1` answers `400` (an event nobody signed), not `503`;
   the app shows the offers.
-- **Back**: take the file out of `COMPOSE_FILE` and start again. Nothing is for sale, who paid keeps what is paid, and an account
-  whose subscription still renews cannot be deleted until the key is back.
+- **Back**: without the key, the server hears nothing from Stripe any more, but **Stripe goes on taking money**. So first, in
+  Stripe's dashboard, pause the collection of each running subscription, or cancel it. Only then take the file out of
+  `COMPOSE_FILE` and start again. A payment page opened just before can still be paid for 24 hours: the next day, look at
+  Stripe's payments and give back what came in. Nothing is for sale any more, who paid keeps the days already paid, and an
+  account whose subscription still renews cannot be deleted until the key is back.
+- **Another Stripe account** (from test to live above all): the customers of one do not exist in the other, and each account that
+  once opened a payment page would be stuck. With the api stopped, after a backup, empty the table, then change the two files:
+
+  ```sh
+  docker compose stop api && ./backup.sh
+  docker compose exec postgres psql -U souffle -d souffle -c 'DELETE FROM customers'
+  ```
+
+  Never on the same Stripe account: it would forget who paid.
 
 ### What Stripe must be set to
 
@@ -123,7 +142,10 @@ Payment pages only take cards, with Apple Pay and Google Pay: that one is in the
 ### Disputes and refunds
 
 A payment taken back by the bank ends its access at the next event: a dispute opened or lost. Won, the access is back by itself.
-A refund made by hand in the dashboard has the same effect. A lifetime place given back is not for sale again.
+
+A whole refund made by hand in the dashboard ends the access too, and **stops the subscription**: otherwise its next month would be
+taken. To offer a month and keep the subscription, give a credit or a discount on it, or refund a part only. A lifetime place given
+back is not for sale again.
 
 Stripe writes an invoice for each payment of a subscription, **none for the lifetime offer**: only a receipt. Invoices for single
 payments cost extra at Stripe; the accountant says whether one is needed.
@@ -137,11 +159,15 @@ each one carries its account in the metadata `account`. If that account exists (
 
 ```sh
 docker compose exec postgres psql -U souffle -d souffle \
-  -c "INSERT INTO customers (stripe_id, account_id) VALUES ('cus_…', '<account id>') ON CONFLICT DO NOTHING"
+  -c "INSERT INTO customers (stripe_id, account_id) SELECT 'cus_…', id FROM accounts WHERE id = '<account id>'"
 docker compose restart api
 ```
 
-If the person signed in again since, their account has another id: take it from `./support.sh find <address>`.
+- `INSERT 0 1`: linked.
+- `INSERT 0 0`: no such account. The person signed in again since, with another id: `./support.sh find <address>` shows it. Never
+  link a customer to an account that does not exist: its subscription would be stopped and given back.
+- An error on `account_id`: this account has another customer, opened since the dump. Link nothing: in Stripe, refund and cancel
+  whichever of the two was paid twice, or write to the person.
 
 ## Backups
 
@@ -215,7 +241,8 @@ never be served, nor copied over the real dumps. You need the storage's access a
 VPS.
 
 1. Steps 4 to 7 of the [first install](README.md), with new secrets, except one: `trial-history.key` comes back from the
-   password manager, or every deleted account may start a new trial. In step 7, leave `SOUFFLE_BACKUP_REMOTE` out. If Brevo restricts
+   password manager, or every deleted account may start a new trial. If payments were open, the two Stripe files and
+   `compose.payments.yaml` too (« Payments », steps 3 and 4). In step 7, leave `SOUFFLE_BACKUP_REMOTE` out. If Brevo restricts
    its API to known addresses, allow the new one. Neither step 8 nor the DNS yet.
 2. rclone, with the same storage and the same `crypt` passwords, to read only for now:
 

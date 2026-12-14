@@ -249,9 +249,11 @@ final class AccountModel {
                 fail(.signedOut, back: .signedOut, action: "Account deletion")
             } catch {
                 fail(error, back: .signedIn(account), action: "Account deletion")
-                // Le serveur arrête l'abonnement chez Stripe avant d'effacer le compte.
-                let pays = AccountPlan(account, now: Date()) == .subscriber
-                let kept = pays ? "Votre compte n’est pas supprimé, mais votre abonnement a pu être arrêté." : "Rien n’a été supprimé."
+                // Le serveur arrête l'abonnement chez Stripe avant d'effacer le compte. Une carte refusée laisse un abonnement
+                // à qui est revenu au gratuit.
+                let neverPaid = if case .trial = AccountPlan(account, now: Date()) { true } else { false }
+                let kept = neverPaid ? "Rien n’a été supprimé."
+                    : "Votre compte n’est pas supprimé. Si vous aviez un abonnement, il a pu être arrêté."
                 self.error = "\(kept) \(error.message)"
             }
         }

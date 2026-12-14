@@ -41,8 +41,14 @@ struct Shelf {
     /// Bank disputes, by payment.
     disputes: Vec<Value>,
     is_down: bool,
+    /// Payments of subscriptions given back, all of them.
+    refunded: Vec<String>,
     /// Payments Stripe will not give back.
     refuses_refunds: bool,
+    /// Subscriptions Stripe will not stop.
+    refuses_to_cancel: bool,
+    /// A customer whose subscriptions cannot be read.
+    trouble_with: Option<String>,
     /// How long opening a customer takes.
     slow_customer: Option<std::time::Duration>,
     /// How long the next reading of the subscriptions waits, once it has read them.
@@ -96,6 +102,19 @@ impl FakeStripe {
             vec![json!({ "id": "du_1", "payment_intent": payment, "status": status })];
     }
 
+    /// Given back by hand, in the dashboard.
+    pub fn was_refunded(&self, payment: &str) {
+        self.shelf.lock().unwrap().refunded.push(payment.to_owned());
+    }
+
+    pub fn has_trouble_with(&self, customer: &str) {
+        self.shelf.lock().unwrap().trouble_with = Some(customer.to_owned());
+    }
+
+    pub fn refuses_to_cancel(&self, refuses: bool) {
+        self.shelf.lock().unwrap().refuses_to_cancel = refuses;
+    }
+
     pub fn refuses_refunds(&self) {
         self.shelf.lock().unwrap().refuses_refunds = true;
     }
@@ -119,7 +138,7 @@ pub fn subscription(customer: &str, status: &str, interval: &str) -> Value {
     json!({
         "id": format!("sub_{interval}"), "object": "subscription", "customer": customer, "status": status,
         "cancel_at": null, "created": begun.unix_timestamp(),
-        "latest_invoice": { "id": format!("in_{interval}"), "payments": { "object": "list", "data": [{
+        "latest_invoice": { "id": format!("in_{interval}"), "created": begun.unix_timestamp(), "payments": { "object": "list", "data": [{
             "status": if status == "active" { "paid" } else { "open" },
             "payment": { "type": "payment_intent", "payment_intent": format!("pi_{interval}") }
         }] } },
@@ -170,8 +189,12 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
     let (reply, delay) = {
         let mut shelf = fake.shelf.lock().unwrap();
         shelf.received.push(request.clone());
-        if shelf.is_down {
+        let troubled = shelf.trouble_with.as_deref();
+        if shelf.is_down || troubled.is_some_and(|customer| request.field("customer") == Some(customer)) {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        if shelf.refuses_to_cancel && method == Method::DELETE {
+            return StatusCode::BAD_REQUEST.into_response();
         }
         let delay = match request.path.as_str() {
             "/v1/subscriptions" => shelf.slow_reading.take(),
@@ -187,6 +210,8 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
     }
     match reply {
         Some(reply) => axum::Json(reply).into_response(),
+        // One that does not exist, or is already over.
+        None if method == Method::DELETE => StatusCode::NOT_FOUND.into_response(),
         None => StatusCode::BAD_REQUEST.into_response(),
     }
 }
@@ -199,13 +224,27 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
             |object: &&Value| object["customer"].as_str() == customer && status.is_none_or(|s| object["status"] == s);
         json!({ "object": "list", "has_more": false, "data": objects.iter().filter(same).collect::<Vec<_>>() })
     };
+    // Stripe gives an id where an object was not asked for.
+    let expands = |path: &str| request.field("expand[0]") == Some(path);
     match (&request.method, request.path.as_str()) {
         (&Method::POST, "/v1/customers") => {
             shelf.customers += 1;
             Some(json!({ "id": format!("cus_{}", shelf.customers), "object": "customer" }))
         }
-        (&Method::GET, "/v1/subscriptions") => Some(of_customer(&shelf.subscriptions)),
-        (&Method::GET, "/v1/checkout/sessions") => Some(of_customer(&shelf.pages)),
+        (&Method::GET, "/v1/subscriptions") => {
+            let mut list = of_customer(&shelf.subscriptions);
+            if !expands("data.latest_invoice.payments") {
+                each(&mut list, |subscription| subscription["latest_invoice"] = json!("in_1"));
+            }
+            Some(list)
+        }
+        (&Method::GET, "/v1/checkout/sessions") => {
+            let mut list = of_customer(&shelf.pages);
+            if !expands("data.payment_intent.latest_charge") {
+                each(&mut list, |page| page["payment_intent"] = json!("pi_1"));
+            }
+            Some(list)
+        }
         (&Method::GET, "/v1/prices") => {
             let key = request.field("lookup_keys[0]")?;
             Some(json!({ "object": "list", "data": [{ "id": format!("price_of_{key}") }] }))
@@ -225,6 +264,18 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         }
         (&Method::GET, path) => {
             let payment = path.strip_prefix("/v1/payment_intents/")?;
+            if let Some(subscription) = shelf.subscriptions.iter().find(|s| of_payment(s, payment)) {
+                let charge = json!({
+                    "refunded": shelf.refunded.iter().any(|refunded| refunded == payment),
+                    "disputed": shelf.disputes.iter().any(|dispute| dispute["payment_intent"] == payment),
+                });
+                let charge = if expands("latest_charge") {
+                    charge
+                } else {
+                    json!("ch_1")
+                };
+                return Some(json!({ "id": payment, "customer": subscription["customer"], "latest_charge": charge }));
+            }
             let page = shelf
                 .pages
                 .iter()
@@ -241,6 +292,7 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
                 .iter()
                 .any(|subscription| of_payment(subscription, payment))
             {
+                shelf.refunded.push(payment.to_owned());
                 return Some(json!({ "id": "re_1" }));
             }
             let page = shelf
@@ -268,6 +320,10 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         }
         _ => None,
     }
+}
+
+fn each(list: &mut Value, change: impl Fn(&mut Value)) {
+    list["data"].as_array_mut().unwrap().iter_mut().for_each(change);
 }
 
 fn of_payment(subscription: &Value, payment: &str) -> bool {
