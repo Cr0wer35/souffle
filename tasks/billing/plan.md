@@ -43,6 +43,7 @@ for everyone who does not pay.
 - The 30 free minutes of meetings a week stay, their cost known (Mathis, 2026-12-14).
 - Money back within 14 days, lifetime included; the 100 places gone, the offer closes for good (Mathis, 2026-12-14).
 - One's own keys leave the welcome page; they stay under Réglages › Avancé, free, without support (Mathis, 2026-12-14).
+- After the trial, some friction and a direct way to pay: subscription or lifetime, from inside the app (Mathis, 2026-12-14).
 - The server counts; the app only shows (AGENTS of `server`, 2026-12-12).
 
 Accepted, to confirm:
@@ -81,6 +82,11 @@ Interfaces: `POST /v1/billing/checkout {offer: month|year|lifetime}` → `{url}`
 - [ ] Signature checked on the raw body before anything is read
 - [ ] A webhook says « something changed »: the truth is read again at Stripe. Late, doubled or out of order, the result is the
       same, and no table of events is needed
+- [ ] The sheet « trial over » (canvas, section 16): the time saved on this Mac, the three offers, the yearly one chosen, then Stripe.
+      Under 10 minutes saved, it says « Votre essai est fini. » instead. Shown once when the trial ends, then each time the
+      weekly part is used up; never during a dictation
+- [ ] On the free part, a card stays in the side bar: what is left this week, and the way to the offers
+- [ ] Staying free is always one visible click: friction, never a trap
 - [ ] Access never comes from the app nor from the return page
 - [ ] Back in the app, the account is read again; « Merci » once the server says so
 Verification: Stripe test mode, a test card → the next dictation has no limit; the same event twice, a late one and a forged one
@@ -92,7 +98,7 @@ Sensitive: yes
 Interfaces: none beyond phase 2; `GET /v1/offers` → `{lifetime_left}`
 - [ ] « Gérer mon abonnement » (Stripe's portal): card, invoices, month to year, cancel
 - [ ] Refused card: 7 days of grace, one quiet line, then the free part. Cancelled: access until the paid date
-- [ ] Lifetime: places left shown as they are; a subscriber who takes it has the subscription cancelled
+- [ ] Lifetime: places left shown as they are, the offer hidden once they are gone; a subscriber who takes it has the subscription cancelled
 - [ ] Deleting the account cancels at Stripe first; if Stripe does not answer, nothing is deleted and the app says so
 Verification: Stripe test clocks play a year: renewal, refused card, recovery, cancellation, deletion; two people paying the
 100th place at the same time → one place, one refund.
@@ -115,7 +121,7 @@ Verification: equal to Stripe's dashboard on the test data.
 - Stripe Checkout, portal and test clocks cover phases 2 and 3 without a page of ours — to validate (phase 2)
 
 ## Out of scope
-- Teams, promo codes, App Store, back office screen (support goes through `server/deploy/support.sh`).
+- Teams, promo codes, App Store, back office screens (`tasks/feedback/plan.md`).
 
 ## Rollback
 Configuration off: everyone falls back on the free part; subscriptions are kept, then refunded by hand.

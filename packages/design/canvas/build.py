@@ -12,6 +12,7 @@ import shutil
 import sys
 from pathlib import Path
 
+import feedback_boards
 import foundations
 import site_home
 from app_boards import App
@@ -44,6 +45,7 @@ def sections(app: App) -> list[tuple[str, list[list[Board]]]]:
         ("12 · Compte et essai", app.account()),
         ("13 · Confidentialité", app.privacy()),
         ("14 · Menu de la barre", app.menu()),
+        ("16 · À construire : démarrage, abonnement, avis, back-office", feedback_boards.boards(app.pictures)),
         (SITE, site_home.boards()),
     ]
 
