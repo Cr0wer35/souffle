@@ -152,13 +152,13 @@ Needs a real call in Meet, then in full screen. What only a real Mac can tell is
 ### After the first real meetings (10 min, build `essai-3`)
 | # | Do | See | Result |
 |---|---|---|---|
-| 5.50 | Réunions, the meeting whose compte rendu was « x »: « Réessayer » | Souffle reads, then the compte rendu writes itself, line by line; no « Claude » anywhere | |
-| 5.51 | Record a video, dictate with `fn` in Notes meanwhile | The video keeps its sound; the dictated words are not in the transcript | |
-| 5.52 | In the small window: `- `, `[] `, Return, Tab, ⌘B, a click on a box, ⌘Z | Lists, boxes and bold as in Notion; the cursor never stuck | |
-| 5.53 | Dictate with `fn` into « Mes notes », in an empty list line | The text lands after the mark, with its capital | |
-| 5.54 | « En direct » with two or three voices | Each voice has its badge, room between the turns | |
-| 5.55 | Inside a meeting: « Réunions » in the sidebar; then Réglages and back | The list each time; « Toutes les réunions » and ⌘[ too | |
-| 5.56 | « … » › Renommer, then a click on the title | The cursor is in it, the text selected | |
+| 5.50 | Réunions, the meeting whose compte rendu was « x »: « Réessayer » | Souffle reads, then the compte rendu writes itself, line by line; no « Claude » anywhere | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.51 | Record a video, dictate with `fn` in Notes meanwhile | The video keeps its sound; the dictated words are not in the transcript | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.52 | In the small window: `- `, `[] `, Return, Tab, ⌘B, a click on a box, ⌘Z | Lists, boxes and bold as in Notion; the cursor never stuck | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.53 | Dictate with `fn` into « Mes notes », in an empty list line | The text lands after the mark, with its capital | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.54 | « En direct » with two or three voices | Each voice has its badge, room between the turns | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.55 | Inside a meeting: « Réunions » in the sidebar; then Réglages and back | The list each time; « Toutes les réunions » and ⌘[ too | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
+| 5.56 | « … » › Renommer, then a click on the title | The cursor is in it, the text selected | ok, 2026-12-14 (Mathis: « plus ou moins tout testé », not row by row) |
 
 ## 6. Account and dictation without keys
 With Claude beside you: needs a local server with the two provider keys, then

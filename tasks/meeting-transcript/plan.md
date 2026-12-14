@@ -21,7 +21,10 @@ Mathis, 2026-12-14: two sentences nobody said in the last call. Measures and pri
 ### Phase 1: we know which transcription is right on French meetings
 Services: macos
 Sensitive: no
-- [ ] A script Mathis runs with his own keys: the same recordings to each provider, live and after; errors, names, speakers.
+- [x] A script Mathis runs with his own keys: the same recordings to each provider, live and after; errors, names, speakers.
+      `apps/macos/scripts/transcript-bench/run.sh`: the public five-minute extract of SUMM-RE (four people, 1 046 words), with
+      headphones and with loudspeakers; about 0.11 $ and six minutes. ElevenLabs only. One small meeting: a gap of a few points
+      between the two is not a verdict, the larger test split is next if they are close.
 - [ ] Two sets: real French meetings transcribed by hand (SUMM-RE, test split, CC BY-SA 4.0), and the same played with echo.
 - [ ] The table goes in the research file, with a yes or no per provider.
 Verification: the table exists, each figure can be run again.
