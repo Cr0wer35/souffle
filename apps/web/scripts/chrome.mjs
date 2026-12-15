@@ -84,6 +84,8 @@ async function openPage(call, url, width, { reducedMotion = false, scale = 1 } =
   });
   return {
     run,
+    // Une fenêtre aussi haute que la page : ce qui tient à l'écran (une barre latérale fixe) court alors jusqu'en bas.
+    stretch: (height) => send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false }),
     async picture(height) {
       const clip = { x: 0, y: 0, width, height, scale: 1 };
       const { data } = await send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true, clip });

@@ -34,15 +34,23 @@ async function until(page, condition, what) {
 
 const chrome = await openChrome();
 const open = (path, width) => chrome.open(OFFICE + path, width, { scale: 2, reducedMotion: true });
-const keep = async (page, name) => writeFile(new URL(`office-${name}.png`, OUT), await page.picture(await page.run(height)));
+const keep = async (page, name) => {
+  const tall = await page.run(height);
+  await page.stretch(tall);
+  await wait(300);
+  await writeFile(new URL(`office-${name}.png`, OUT), await page.picture(await page.run(height)));
+};
 
 try {
   await mkdir(OUT, { recursive: true });
   const door = await open("/connexion", COMPUTER);
+  // L'écran est une île React : ses champs n'existent qu'une fois elle montée.
+  await until(door, () => !!document.querySelector("#email"), "the sign-in form");
   await keep(door, "connexion");
   await door.run(send, "#email", email);
   await wait(1500);
   const code = (await readFile(output, "utf8")).match(/^\s*(\d{6})\s*$/gm).at(-1).trim();
+  await until(door, () => !!document.querySelector("#code"), "the code field");
   await door.run(send, "#code", code);
   await until(door, isReady, "the first page");
   await door.close();

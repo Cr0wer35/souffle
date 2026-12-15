@@ -27,7 +27,7 @@ export default function People() {
             <TableHeader className="[&_tr]:border-b">
               <TableRow className="hover:bg-transparent">
                 <TableHead className="h-12 w-auto pl-6 font-medium text-muted-foreground">Adresse</TableHead>
-                <TableHead className="hidden h-12 w-[136px] font-medium text-muted-foreground @min-[600px]/inset:table-cell">Compte</TableHead>
+                <TableHead className="hidden h-12 w-[200px] font-medium text-muted-foreground @min-[600px]/inset:table-cell">Compte</TableHead>
                 <TableHead className="hidden @min-[880px]/inset:table-cell h-12 w-[136px] font-medium text-muted-foreground">Dernière fois</TableHead>
                 <TableHead className="hidden @min-[600px]/inset:table-cell h-12 w-[150px] text-right font-medium text-muted-foreground">Dictées, 30&nbsp;jours</TableHead>
                 <TableHead className="h-12 w-[124px] pr-6 text-right font-medium text-muted-foreground">Coût, 30&nbsp;jours</TableHead>
