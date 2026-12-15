@@ -191,7 +191,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let setup = menu.addItem(withTitle: "Terminer la configuration…", action: #selector(openOnboarding), keyEquivalent: "")
         setup.target = self
         setupItem = setup
-        menu.addItem(withTitle: "Votre avis…", action: #selector(openFeedback), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         connectLiveCorrectionMenu()
@@ -243,10 +242,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openHome() {
         homeWindow.show(.home)
-    }
-
-    @objc private func openFeedback() {
-        homeWindow.showFeedback()
     }
 
     @objc func toggleSearch() {
