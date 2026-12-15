@@ -162,6 +162,32 @@ Verification: `cargo test` (form, refusals, honeypot, repeated address, links va
 limits, logs), `cargo clippy`, `cargo sqlx prepare --check`; `bun --bun run test` in `apps/web` and `apps/admin`;
 `apps/web/deploy/test.sh`; the form posted, confirmed and left in Chrome against the local API at 1728 and 390 px.
 
+### Phase 7: leaving a subscription, and changing one's mind within 14 days
+Asked by Mathis, 2026-12-15 (« Okay je valide tout », on the seven sketches of the canvas, « 18 · À construire », with the
+automatic refund and the offer of two months at 4,49 €; « Renoncer au contrat ici » is too visible: a small link, not a row).
+Services: server, macos, web, admin
+Sensitive: yes (money: refunds and coupons; `server/migrations/**`; a page reached by an e-mail link)
+Structure: `server/src/billing/` (`stopping.rs`: stop and resume; `withdrawal.rs`: the 14 days and the refund; `reason.rs`;
+`stripe.rs` gains the calls), `server/src/email/` (acknowledgements, reminder), `apps/macos/Sources/Souffle/Home/Offers/`,
+`apps/web/src/pages/resilier.astro`
+Interfaces: `GET /v1/me` billing gains `withdraw_until` (null past the 14 days) and `can_take_offer`;
+`POST /v1/billing/stop {reason?}`, `POST /v1/billing/resume`, `POST /v1/billing/stay` (the half-price offer),
+`POST /v1/billing/withdraw {reason?}`; from the site, a form posts an e-mail address, the link received opens a page of the
+api with the same choices; `GET /v1/admin/stats` gains the reasons, counted
+- [ ] Stop at the end of what is paid, resume until then, both at Stripe first; acknowledgement by e-mail with date and time
+- [ ] Withdraw within 14 days of the purchase (not of a renewal), month, year or lifetime: the whole amount back through
+      Stripe, the subscription ended at once, once only even if asked twice at the same time; acknowledgement by e-mail
+- [ ] Monthly subscribers are offered two months at 4,49 € once, on the sheet that confirms, never as a step of its own
+- [ ] The reason is optional, one of five, never a free text
+- [ ] The yearly renewal is announced by e-mail between one and three months before
+- [ ] The app: « Carte et factures », « Résilier votre contrat », the small link « Renoncer au contrat ici », the two sheets
+- [ ] The site: `/resilier`, « Résilier votre contrat » in the footer, the terms say where both are, no `<mark>` left but
+      the mediator's
+- [ ] The boards leave « À construire » for « 12 · Compte et essai »
+Verification: `cargo test` against the fake Stripe (refund once, refused after 14 days, a renewal opens no new 14 days,
+Stripe away changes nothing, offer once); `./scripts/test.sh`; `bun --bun run test`; then one purchase, one stop, one
+withdrawal in Stripe's test mode.
+
 ## Hypotheses
 - None beyond those of the plans above.
 

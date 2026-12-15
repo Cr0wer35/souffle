@@ -47,6 +47,7 @@ h2{{font:700 20px/1.2 'Bricolage Grotesque',Inter,sans-serif;margin:0 0 6px}}
 .chips{{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 16px}}
 .chips span{{border:1px solid {LINE};border-radius:20px;padding:3px 10px;font-size:12px;color:{MUTED}}}
 .end{{display:flex;justify-content:flex-end;gap:10px;align-items:center}}
+.later{{margin:-4px 0 12px 16px;color:{MUTED};font-size:12px}}
 .mascot{{width:34px;height:46px;border-radius:17px;background:{LIME};margin:0 0 12px}}
 .mail{{position:absolute;inset:24px 24px 40px;border:1px solid {LINE};border-radius:14px;background:#fff;padding:26px 34px;box-sizing:border-box}}
 .mail .head{{color:{MUTED};font-size:12px;border-bottom:1px solid {LINE};padding:0 0 10px;margin:0 0 18px}}
@@ -78,9 +79,9 @@ def sheet(inner: str) -> str:
 
 SUBSCRIBED = """<div class="card">
 <div class="row"><div><b>Abonnement par mois, 8,99 €</b><small>Prochain paiement le 12 janvier 2027.</small></div><span class="btn">Carte et factures</span></div>
-<div class="row"><div><b>Renoncer au contrat ici</b><small>Vous avez 14 jours pour changer d’avis : 8,99 € remboursés, jusqu’au 29 décembre.</small></div><span class="btn">Renoncer…</span></div>
 <div class="row"><div><b>Résilier votre contrat</b><small>Souffle reste à vous jusqu’au 12 janvier, puis la formule gratuite.</small></div><span class="btn">Résilier…</span></div>
-</div>"""
+</div>
+<p class="later">Acheté il y a moins de 14 jours ? <u>Renoncer au contrat ici</u></p>"""
 
 LATER = """<div class="card">
 <div class="row"><div><b>Abonnement par an, 84,99 €</b><small>Prochain paiement le 11 octobre 2027.</small></div><span class="btn">Carte et factures</span></div>
@@ -129,7 +130,7 @@ def boards() -> list[list[Board]]:
                 "Compte-14-jours",
                 "1 · Compte, dans les 14 jours",
                 settings(SUBSCRIBED),
-                "Trois lignes, une action chacune. « Renoncer » ne paraît que pendant les 14 jours qui suivent un paiement, sans couleur : la loi l’exige, on ne le met pas en avant.",
+                "« Renoncer » est un petit lien sous la carte, seulement pendant les 14 jours qui suivent l’achat : la loi le veut accessible, pas mis en avant.",
             ),
             board(
                 "Compte-apres",
