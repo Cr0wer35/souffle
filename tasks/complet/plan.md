@@ -74,6 +74,26 @@ Interfaces: none
 - [x] One test build holding everything: `dist/essai-13`
 Verification: Mathis goes through `tests.md`; the results are written in it.
 
+### Phase 4: where people came from, and whether they started
+Asked by Mathis, 2026-12-15 (`docs/growth.md` §4.1 and §6 item 4): measured by our own server, no site analytics.
+Services: macos, server, admin, web (the privacy notice only)
+Sensitive: yes (`server/src/auth/**`, `server/src/admin/**`, `server/migrations/**`)
+Structure: `server/src/auth/source.rs`, `server/src/admin/newcomers.rs`, `SouffleCore/Account/HeardFrom.swift`,
+`Onboarding/Steps/DoneStep.swift`, `apps/admin/src/screens/Today.tsx`
+Interfaces: `PUT /v1/me/source {source, detail?}` → 204 (400 for an unknown code, words with another code than `other`, or
+more than 80 characters; 401 without a session); `GET /v1/admin/stats` gains `activation {activated, eligible}` and
+`sources {code: count, unsaid: count}`
+- [x] « Comment avez-vous connu Souffle ? » on « C’est prêt », with a Souffle account only: six chips, « Autre » opens one line
+      of 80 characters; sent once per answer, a failure is silent and not retried
+- [x] The answer kept on the account (code + the words of « Autre », trimmed), replaced when given again, never logged,
+      deleted with the account
+- [x] Activation: dictated on 3 distinct Europe/Paris days within the first 7 (day 1 is the day of creation), counted among
+      the accounts created in the period whose 7 days are over
+- [x] « Aujourd’hui »: a tile « Activés » (x sur y, %) and a card « D’où ils viennent » (accounts created in the period)
+- [x] One sentence in the privacy notice
+Verification: `cargo test` (route, activation days and boundaries, logs), `./scripts/test.sh`, `bun --bun run test`;
+`--render-screens` `onboarding-6-source*.png` looked at; « Aujourd’hui » seen at 1728, 1024 and 390 px against the local stack.
+
 ## Hypotheses
 - None beyond those of the plans above.
 

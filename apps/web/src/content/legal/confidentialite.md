@@ -30,6 +30,8 @@ Les e-mails de connexion, et nos réponses à vos avis, qui citent votre message
 
 Votre adresse e-mail, le nom de votre Mac, la version de l’app et la date de fin de votre essai. Pour chaque usage, des nombres : la date, son genre (dictée, micro ou son d’une réunion, texte), s’il a abouti ou été refusé, les secondes de transcription, le modèle, la longueur des textes, le temps de réponse et le coût. Donc quand et combien, jamais quoi.
 
+Votre réponse à « Comment avez-vous connu Souffle ? », si vous en donnez une : elle est facultative, gardée avec votre compte et effacée avec lui.
+
 Si nous devons intervenir sur votre compte (le bloquer, rendre un essai), nous notons ce que nous avons fait, quand, et pourquoi en quelques mots. Ces notes partent avec votre compte.
 
 Chaque appel à notre serveur laisse une ligne dans son journal technique : l’heure, l’adresse appelée, la réponse, sa durée et le numéro tiré au hasard de votre compte. Jamais un texte. Ce journal s’efface de lui-même, par le plus ancien, une fois 50 Mo atteints.
