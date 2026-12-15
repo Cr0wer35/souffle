@@ -14,6 +14,7 @@ mod deletion;
 mod feedback;
 mod free_part;
 mod income;
+mod leaving_site;
 mod leaving_stripe;
 mod logs;
 mod messages;
@@ -204,6 +205,7 @@ impl Api {
             mailer: mailer.clone(),
             limits: limits.clone(),
             pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+            leaving_form: Default::default(),
             turns: Default::default(),
         };
         let windows = WindowsState::new(

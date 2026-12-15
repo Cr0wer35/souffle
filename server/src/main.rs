@@ -108,6 +108,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         mailer: mailer.clone(),
         limits: limits.clone(),
         pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
+        leaving_form: Default::default(),
         turns: Default::default(),
     };
     tokio::spawn(every_day(pool.clone(), billing.clone()));

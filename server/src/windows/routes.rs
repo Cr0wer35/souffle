@@ -6,7 +6,7 @@
 use axum::extract::rejection::{FormRejection, QueryRejection};
 use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Redirect, Response};
+use axum::response::Response;
 use axum::routing::{get, post};
 use axum::{Extension, Form, Router};
 use serde::Deserialize;
@@ -15,13 +15,11 @@ use super::{WindowsState, phone, waitlist};
 use crate::alert::Alert;
 use crate::auth::address::Address;
 use crate::auth::error::AuthError;
-use crate::auth::limits::{ClientIp, network};
+use crate::auth::limits::ClientIp;
 use crate::auth::open_page::page;
-use crate::auth::secret;
+use crate::auth::site_form::{BODY_MAX, TokenField, is_robot, land, not_a_form};
 use crate::email::windows::confirm_email;
 
-/// Three short fields: anything bigger is not the site's form.
-const BODY_MAX: usize = 4096;
 const BUTTON: &str = include_str!("templates/button.html");
 
 /// The pages of the site a visitor lands on. The form shows the message its fragment names (`:target`, no script).
@@ -46,7 +44,7 @@ pub fn api(state: WindowsState) -> Router {
 
 impl WindowsState {
     fn land(&self, path: &str) -> Response {
-        Redirect::to(&format!("{}{path}", self.site_url)).into_response()
+        land(&self.site_url, path)
     }
 }
 
@@ -54,7 +52,6 @@ impl WindowsState {
 struct JoinForm {
     email: Option<String>,
     phone: Option<String>,
-    /// Hidden from people, filled by robots.
     website: Option<String>,
 }
 
@@ -67,7 +64,7 @@ async fn join(
         Ok(Form(form)) => form,
         Err(rejection) => return Ok(not_a_form(&rejection)),
     };
-    if form.website.is_some_and(|website| !website.trim().is_empty()) {
+    if is_robot(form.website.as_deref()) {
         return Ok(state.land(landing::THANKS));
     }
     let Some(address) = form.email.as_deref().and_then(Address::parse) else {
@@ -76,11 +73,11 @@ async fn join(
     let Ok(phone) = phone::parse(form.phone.as_deref().unwrap_or_default()) else {
         return Ok(state.land(landing::WRONG_PHONE));
     };
-    if !state.networks.allow(network(ip)) {
+    if !state.form.post(ip) {
         return Ok(state.land(landing::LATER));
     }
     // Trop d'e-mails pour cette boîte : la même réponse, sans rien envoyer.
-    if !state.mailboxes.allow(address.mailbox.clone()) {
+    if !state.form.mail_to(&address) {
         return Ok(state.land(landing::THANKS));
     }
     if state.limits.mail().is_err() {
@@ -101,26 +98,6 @@ async fn join(
         return Ok(state.land(landing::LATER));
     }
     Ok(state.land(landing::THANKS))
-}
-
-/// The API's own answer: this was no browser filling the site's form.
-fn not_a_form(rejection: &FormRejection) -> Response {
-    if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-    }
-    // Pas le texte de serde : il pourrait citer ce qui a été envoyé.
-    AuthError::InvalidRequest("expected the form of the site".to_owned()).into_response()
-}
-
-#[derive(Deserialize)]
-struct TokenField {
-    token: Option<String>,
-}
-
-impl TokenField {
-    fn valid(self) -> Option<String> {
-        self.token.filter(|token| secret::is_token(token))
-    }
 }
 
 /// What the page of each link says, and its button.

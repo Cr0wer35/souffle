@@ -7,15 +7,15 @@ use axum::http::StatusCode;
 use axum::routing::{delete, get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
-use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::BillingState;
-use super::customer::{self, SubscriptionShown};
+use super::customer;
 use super::error::BillingError;
 use super::offer::Offer;
 use super::reason::Reason;
 use super::request::{self, Done, Request};
+use super::shown::Billing;
 use super::{checkout, leaving, return_page, webhook};
 use crate::auth::session::SignedIn;
 
@@ -43,36 +43,6 @@ pub fn pages(state: BillingState) -> Router {
             post(webhook::receive).layer(DefaultBodyLimit::max(webhook::MOST_BYTES)),
         )
         .with_state(state)
-}
-
-#[derive(Serialize)]
-struct Billing {
-    /// Whether something can be bought here: without a Stripe key, the app shows no offer.
-    is_open: bool,
-    lifetime_left: i64,
-    /// `None` without one: never subscribed, over, or bought for life.
-    subscription: Option<SubscriptionShown>,
-    /// The last second to change one's mind about a purchase (`deadline`): its day is the last day. `None` without one.
-    #[serde(with = "time::serde::rfc3339::option")]
-    withdraw_until: Option<OffsetDateTime>,
-    /// What goes back to the card then, in cents. `None` with the one above.
-    refund_cents: Option<i64>,
-    /// Two months at half price, to stay.
-    can_take_offer: bool,
-}
-
-impl Billing {
-    async fn of(state: &BillingState, account_id: Uuid) -> Result<Self, BillingError> {
-        let withdrawable = customer::withdrawable(&state.pool, account_id).await?;
-        Ok(Self {
-            is_open: state.stripe.is_open(),
-            lifetime_left: customer::lifetime_places_left(&state.pool).await?,
-            subscription: customer::subscription(&state.pool, account_id).await?,
-            withdraw_until: withdrawable.as_ref().map(|open| open.closes_at - Duration::SECOND),
-            refund_cents: withdrawable.map(|open| open.cents),
-            can_take_offer: customer::can_take_offer(&state.pool, account_id).await?,
-        })
-    }
 }
 
 async fn show(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {

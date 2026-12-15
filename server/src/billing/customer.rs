@@ -20,6 +20,13 @@ pub struct SubscriptionShown {
     pub ends_at: OffsetDateTime,
 }
 
+impl SubscriptionShown {
+    /// Stripe would take money again.
+    pub fn can_stop(&self) -> bool {
+        matches!(self.state.as_str(), "active" | "card_refused")
+    }
+}
+
 pub async fn find(executor: impl PgExecutor<'_>, account_id: Uuid) -> Result<Option<String>, sqlx::Error> {
     sqlx::query_scalar!("SELECT stripe_id FROM customers WHERE account_id = $1", account_id)
         .fetch_optional(executor)

@@ -5,12 +5,13 @@ use axum::http::{Method, Request, StatusCode};
 use sqlx::PgPool;
 
 use super::{Answer, Api, SITE_URL, Setup, count, sql, test_caps};
+use crate::auth::site_form::{MAILS_PER_MAILBOX_PER_DAY, POSTS_PER_NETWORK_PER_HOUR};
 use crate::windows::waitlist;
 
-const FORM: &str = "application/x-www-form-urlencoded";
+pub const FORM: &str = "application/x-www-form-urlencoded";
 
 /// `application/x-www-form-urlencoded`, as a browser writes it.
-fn form(fields: &[(&str, &str)]) -> String {
+pub fn form(fields: &[(&str, &str)]) -> String {
     let encode = |value: &str| {
         value
             .bytes()
@@ -30,7 +31,7 @@ fn form(fields: &[(&str, &str)]) -> String {
 
 impl Api {
     /// A browser's post: no `X-Souffle-Version`, no session.
-    async fn post_raw(&self, path: &str, content_type: Option<&str>, body: String) -> Answer {
+    pub async fn post_raw(&self, path: &str, content_type: Option<&str>, body: String) -> Answer {
         let mut request = Request::builder().method(Method::POST).uri(path);
         if let Some(content_type) = content_type {
             request = request.header("content-type", content_type);
@@ -43,7 +44,7 @@ impl Api {
         self.post_raw("/v1/windows", Some(FORM), body).await
     }
 
-    async fn open(&self, path: &str) -> Answer {
+    pub async fn open(&self, path: &str) -> Answer {
         self.send(Request::builder().uri(path).body(Body::empty()).unwrap())
             .await
     }
@@ -73,7 +74,7 @@ impl Api {
     }
 }
 
-fn landed(answer: &Answer) -> String {
+pub fn landed(answer: &Answer) -> String {
     assert_eq!(
         answer.status,
         StatusCode::SEE_OTHER,
@@ -410,15 +411,15 @@ async fn one_network_and_one_mailbox_are_limited(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
 
     // One mailbox: the e-mails stop, the answer does not change.
-    for _ in 0..crate::windows::MAILS_PER_MAILBOX_PER_DAY + 2 {
+    for _ in 0..MAILS_PER_MAILBOX_PER_DAY + 2 {
         assert_eq!(landed(&api.join("camille@example.fr", "").await), "/windows/merci");
     }
-    assert_eq!(api.mails_sent(), crate::windows::MAILS_PER_MAILBOX_PER_DAY as usize);
+    assert_eq!(api.mails_sent(), MAILS_PER_MAILBOX_PER_DAY as usize);
 
     // One network: after its posts of the hour, the form says to come back later.
-    let already = crate::windows::MAILS_PER_MAILBOX_PER_DAY + 2;
+    let already = MAILS_PER_MAILBOX_PER_DAY + 2;
     let mut answers = Vec::new();
-    for index in 0..crate::windows::POSTS_PER_NETWORK_PER_HOUR {
+    for index in 0..POSTS_PER_NETWORK_PER_HOUR {
         answers.push(landed(&api.join(&format!("personne{index}@example.fr"), "").await));
     }
     let later = answers

@@ -20,8 +20,8 @@ use crate::admin::AdminState;
 use crate::admin::routes as admin_routes;
 use crate::auth::AuthState;
 use crate::auth::routes as auth_routes;
-use crate::billing::BillingState;
 use crate::billing::routes as billing_routes;
+use crate::billing::{BillingState, leaving_site};
 use crate::feedback::FeedbackState;
 use crate::feedback::routes as feedback_routes;
 use crate::relay::RelayState;
@@ -62,7 +62,8 @@ pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<Pro
         .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum))
         // Après la version : une page web n'est pas une version de l'app.
         .merge(admin_routes::api(admin))
-        .merge(windows_routes::api(windows));
+        .merge(windows_routes::api(windows))
+        .merge(leaving_site::api(billing.clone()));
     let trace = TraceLayer::new_for_http()
         .make_span_with(request_log::span)
         .on_request(())

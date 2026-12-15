@@ -10,6 +10,9 @@ mod deadline;
 mod departure;
 pub mod error;
 pub mod leaving;
+mod leaving_link;
+mod leaving_page;
+pub mod leaving_site;
 mod night;
 pub mod offer;
 pub mod paid;
@@ -18,6 +21,7 @@ mod renewal;
 mod request;
 pub mod return_page;
 pub mod routes;
+mod shown;
 pub mod signature;
 mod staying;
 mod stopping;
@@ -37,6 +41,7 @@ use uuid::Uuid;
 
 use crate::alert::Alerts;
 use crate::auth::limits::SignInLimits;
+use crate::auth::site_form::FormLimits;
 use crate::auth::trial_history::HistoryKey;
 use crate::email::Mailer;
 use crate::rate_limit::RateLimiter;
@@ -66,6 +71,8 @@ pub struct BillingState {
     pub history_key: HistoryKey,
     /// `PAGES_PER_HOUR` for each account.
     pub pages: Arc<RateLimiter<Uuid>>,
+    /// The site's form to leave without the app.
+    pub leaving_form: FormLimits,
     /// Paying and leaving, one at a time for an account.
     pub turns: Arc<Turns>,
 }

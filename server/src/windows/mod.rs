@@ -6,20 +6,14 @@ pub mod phone;
 pub mod routes;
 pub mod waitlist;
 
-use std::net::IpAddr;
 use std::sync::Arc;
 
 use sqlx::PgPool;
 
 use crate::alert::Alerts;
 use crate::auth::limits::SignInLimits;
+use crate::auth::site_form::FormLimits;
 use crate::email::Mailer;
-use crate::rate_limit::RateLimiter;
-
-/// From one network: enough for a household that mistypes, too few to fill the table.
-pub const POSTS_PER_NETWORK_PER_HOUR: u32 = 10;
-/// Confirmation e-mails to one mailbox: nobody's inbox is filled through this form.
-pub const MAILS_PER_MAILBOX_PER_DAY: u32 = 3;
 
 #[derive(Clone)]
 pub struct WindowsState {
@@ -32,8 +26,7 @@ pub struct WindowsState {
     pub public_url: Arc<str>,
     /// Where the visitor is sent back (the public site), without a trailing slash.
     pub site_url: Arc<str>,
-    networks: Arc<RateLimiter<IpAddr>>,
-    mailboxes: Arc<RateLimiter<String>>,
+    form: FormLimits,
 }
 
 impl WindowsState {
@@ -52,8 +45,7 @@ impl WindowsState {
             limits,
             public_url,
             site_url,
-            networks: Arc::new(RateLimiter::per_hour(POSTS_PER_NETWORK_PER_HOUR)),
-            mailboxes: Arc::new(RateLimiter::per_day(MAILS_PER_MAILBOX_PER_DAY)),
+            form: FormLimits::default(),
         }
     }
 }
