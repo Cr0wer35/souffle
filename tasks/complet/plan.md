@@ -188,6 +188,33 @@ Verification: `cargo test` against the fake Stripe (refund once, refused after 1
 Stripe away changes nothing, offer once); `./scripts/test.sh`; `bun --bun run test`; then one purchase, one stop, one
 withdrawal in Stripe's test mode.
 
+Server part written and committed (f6d0c91 to 72bb92a); no server code in progress. Missing: the app, the site, the back
+office's screen, the boards, and the run in Stripe's test mode.
+
+API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
+account, payment pages included.
+
+- `GET /v1/billing` → `{ is_open: bool, lifetime_left: int, subscription: null | { offer: "month"|"year", state:
+  "active"|"ending"|"card_refused", ends_at: RFC 3339 }, withdraw_until: null | RFC 3339, refund_cents: null | int,
+  can_take_offer: bool }`. `withdraw_until` is the last second included: its day in Paris is the last day. `refund_cents` is
+  null with it. Not in `GET /v1/me`.
+- `POST /v1/billing/stop`, body none or `{ "reason": null | "too_expensive" | "little_use" | "missing_feature" |
+  "works_badly" | "other" }` → 200, the object above, `state: "ending"`; `subscription: null` when the card was refused (it
+  ends at once). Asked again: 200, nothing more is done. 409 `no_subscription`.
+- `POST /v1/billing/resume`, no body → 200, the object above, `state: "active"`. 409 `no_subscription`, `card_refused`.
+- `POST /v1/billing/stay`, no body → 200, the object above, `can_take_offer: false`. 409 `offer_unavailable`.
+- `POST /v1/billing/withdraw`, body as `stop` → 200, the object above and `refunded_cents: int` beside its fields (flat).
+  Asked again within a day: the same answer. 409 `withdraw_closed`.
+- For all: 400 `invalid_request` (unknown reason), 401 `signed_out`, 429 `rate_limited`, 503 `upstream_unavailable`
+  (Stripe: not done, or not all of it; ask again, nothing goes back twice).
+- Site, no version, `application/x-www-form-urlencoded`: `POST /v1/leaving` with `email` and `website` (hidden, left empty) →
+  303 to `/resilier#envoye`, `#adresse` (not an address) or `#plus-tard` (too many from this network). The e-mail's link,
+  one hour, opens `GET /v1/leaving/open?token=…`, a page of the api; its buttons post to `/v1/leaving/stop`, `/withdraw`,
+  `/stay` → 303 to `/resilier#resilie`, `#renonce`, `#reste`, `#echec` (Stripe away, try again with the same link),
+  `#plus-rien` (nothing left to do) or `#lien` (expired, or used). The site shows one message per fragment, all nine.
+- `GET /v1/admin/stats` gains `leaving: { stop: { <reason>: int }, withdraw: { <reason>: int } }`, with `unsaid` when no
+  reason was given; a reason nobody gave is absent.
+
 ## Hypotheses
 - None beyond those of the plans above.
 
