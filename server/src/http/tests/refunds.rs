@@ -282,3 +282,75 @@ async fn each_refund_refused_reaches_us(pool: PgPool) {
 
     sent(&api, OWED, 2).await;
 }
+
+/// La nuit ne peut pas finir une demande : nous le savons dès cette nuit-là, sans attendre la suivante.
+#[sqlx::test]
+async fn a_withdrawal_the_night_cannot_finish_is_told_to_us(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.goes_down(true);
+    assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
+
+    every_night(&api.billing).await;
+
+    let told = &sent(&api, OWED, 1).await[0];
+    let id: String = sqlx::query_scalar("SELECT id::text FROM departures")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(told.text.contains(&id), "{}", told.text);
+}
+
+/// La banque reprend le paiement entre la demande et la nuit : rien n'est rendu deux fois, et l'e-mail le dit.
+#[sqlx::test]
+async fn a_payment_the_bank_took_back_meanwhile_is_not_said_given_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe.refuses_refunds(false);
+    api.stripe.has_dispute("pi_month", "lost");
+
+    every_night(&api.billing).await;
+
+    assert!(api.stripe.refunds_of("pi_month").is_empty());
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(!written.text.contains("remboursés"), "{}", written.text);
+    assert!(written.text.contains("repris par elle"), "{}", written.text);
+}
+
+/// Arrêté entre-temps chez Stripe : il n'est pas arrêté une seconde fois, ce que Stripe refuserait, et la demande finit.
+#[sqlx::test]
+async fn a_subscription_over_meanwhile_is_not_cancelled_again(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe.refuses_refunds(false);
+    api.stripe
+        .has_subscriptions(vec![super::stripe::subscription("cus_1", "canceled", "month")]);
+
+    every_night(&api.billing).await;
+
+    assert!(
+        api.stripe
+            .received(Method::DELETE, "/v1/subscriptions/sub_month")
+            .is_empty()
+    );
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    sent(&api, DONE, 1).await;
+}
+
+/// Le motif est compté au premier jour du mois, et ne reste pas à côté de la demande une fois compté.
+#[sqlx::test]
+async fn a_reason_is_counted_by_month_and_not_kept_with_the_request(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", Some(json!({ "reason": "too_expensive" }))).await;
+
+    let by_month = "SELECT count(*) FROM leaving_reasons
+                    WHERE day = date_trunc('month', now() AT TIME ZONE 'Europe/Paris')::date";
+    assert_eq!(count(&pool, by_month).await, 1);
+    let kept = "SELECT count(*) FROM departures WHERE reason IS NOT NULL";
+    assert_eq!(count(&pool, kept).await, 0);
+}

@@ -360,7 +360,7 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         headers,
         fields: decoded(&sent),
     };
-    let (reply, delay) = {
+    let (reply, delay, is_known) = {
         let mut shelf = fake.shelf.lock().unwrap();
         shelf.received.push(request.clone());
         let troubled = shelf.trouble_with.as_deref();
@@ -403,14 +403,17 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         if status == StatusCode::SERVICE_UNAVAILABLE {
             return kept_answer(status, None);
         }
-        (reply, delay)
+        let id = request.path.strip_prefix("/v1/subscriptions/").unwrap_or_default();
+        let is_known = shelf.subscriptions.iter().any(|subscription| subscription["id"] == id);
+        (reply, delay, is_known)
     };
     if let Some(delay) = delay {
         tokio::time::sleep(delay).await;
     }
     match reply {
         Some(reply) => axum::Json(reply).into_response(),
-        // One that does not exist, or is already over.
+        // Peut-être 400 chez Stripe pour ce qui est déjà fini (non confirmé) : le serveur ne le redemande pas.
+        None if method == Method::DELETE && is_known => StatusCode::BAD_REQUEST.into_response(),
         None if method == Method::DELETE => StatusCode::NOT_FOUND.into_response(),
         None if method == Method::GET && request.path.starts_with("/v1/coupons/") => {
             StatusCode::NOT_FOUND.into_response()

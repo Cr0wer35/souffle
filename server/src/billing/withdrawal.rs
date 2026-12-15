@@ -5,7 +5,7 @@
 //! A request made in time is written first, and kept until its money arrives: the next request, Stripe's events and the
 //! night take it further, alone; we are told when it stalls.
 
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 
 use super::BillingState;
 use super::customer;
@@ -17,9 +17,6 @@ use super::reason::{self, Departure, Reason};
 use super::refund;
 use super::stripe::{Bill, CompletedPage, Money, Payment, Subscription};
 use super::sync;
-
-/// A night without its end: from then on, we are told each night it stalls.
-const STALLED_AFTER: Duration = Duration::hours(20);
 
 /// Something bought whose days run, or ran lately, with money to give back.
 #[derive(Debug, Clone)]
@@ -192,7 +189,7 @@ async fn finish(state: &BillingState, stripe_id: &str, withdrawal: &Withdrawal) 
 }
 
 /// Every night for everybody (`None`), and for one customer after Stripe's word on a refund: what is under way goes to its
-/// end. One that stalls past a night is told to us, each time, until it is settled.
+/// end. What the night cannot finish is told to us, each night, until it is settled: by then it failed twice at least.
 pub async fn finish_all(state: &BillingState, only: Option<&str>) {
     let unfinished = match departure::all_unfinished(&state.pool).await {
         Ok(unfinished) => unfinished,
@@ -205,7 +202,7 @@ pub async fn finish_all(state: &BillingState, only: Option<&str>) {
         drop(turn);
         if let Err(error) = finished {
             tracing::error!(customer = pending.stripe_id, departure = %pending.id, %error, "a withdrawal is still not finished");
-            if pending.asked_at < OffsetDateTime::now_utc() - STALLED_AFTER {
+            if only.is_none() {
                 state.alerts.refund_owed(&pending.id.to_string());
             }
         }
@@ -217,5 +214,29 @@ async fn finish_one(state: &BillingState, stripe_id: &str) -> Result<(), Billing
     match departure::unfinished(&state.pool, stripe_id).await? {
         Some(withdrawal) => finish(state, stripe_id, &withdrawal).await,
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use time::Duration;
+    use time::macros::datetime;
+
+    use super::{Offer, Purchase};
+
+    /// Demandé à 23 h 59 min 58 s le dernier soir, son tour venu passé minuit : jugé à l'heure de la demande, que `withdraw`
+    /// passe, et non à celle de la lecture de Stripe.
+    #[test]
+    fn a_purchase_is_judged_at_the_time_it_was_asked() {
+        let closes_at = datetime!(2026-12-29 23:00 UTC);
+        let purchase = Purchase {
+            id: "pi_1".to_owned(),
+            subscription: None,
+            offer: Offer::Month,
+            cents: 899,
+            closes_at,
+        };
+        assert!(purchase.is_open_at(closes_at - Duration::seconds(2)));
+        assert!(!purchase.is_open_at(closes_at + Duration::seconds(1)));
     }
 }
