@@ -1,0 +1,32 @@
+---
+// A mistake, and its correction under it: the wrong words struck, the right ones lit.
+interface Props {
+  wrong: string;
+  right: string;
+}
+
+const { wrong, right } = Astro.props;
+---
+
+<div class="fix" role="img" aria-label={`Pas « ${wrong} » mais « ${right} »`}>
+  <s>{wrong}</s>
+  <span class:list={["right", right.length > 12 && "long"]}>{right}</span>
+</div>
+
+<style>
+  .fix { display: grid; justify-items: center; gap: 16px; font-family: var(--display); font-weight: 750; letter-spacing: -0.03em; text-align: center; }
+  s { font-size: 30px; color: var(--secondary-text); text-decoration-thickness: 3px; text-decoration-color: var(--ink); }
+  .right { padding: 10px 22px; border-radius: 18px; background: var(--lime-400); font-size: 40px; white-space: nowrap; color: var(--lime-950); animation: souffle-fix-in 4s infinite both; }
+  .right.long { font-size: 30px; }
+  @keyframes souffle-fix-in {
+    0%, 18% { opacity: 0; transform: translateY(14px) scale(0.92); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    30%, 88% { opacity: 1; transform: none; }
+    100% { opacity: 0; }
+  }
+
+  @media (max-width: 1000px) {
+    s { font-size: 24px; }
+    .right { font-size: 30px; }
+    .right.long { font-size: 24px; }
+  }
+</style>
