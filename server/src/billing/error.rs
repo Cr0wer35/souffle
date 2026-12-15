@@ -16,6 +16,11 @@ pub enum StripeFailure {
     Unreadable,
     #[error("Stripe: no active price under {0}")]
     MissingPrice(&'static str),
+    #[error("Stripe: the refund did not go through")]
+    RefundFailed,
+    /// Made by hand under our name, or archived.
+    #[error("Stripe: the half-price coupon is not the one we announce")]
+    WrongCoupon,
 }
 
 impl StripeFailure {

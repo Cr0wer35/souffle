@@ -78,11 +78,7 @@ fn running(subscription: &Subscription) -> Option<Running> {
         return None;
     }
     let item = subscription.item()?;
-    let offer = match item.price.recurring.as_ref()?.interval.as_str() {
-        "month" => Offer::Month,
-        "year" => Offer::Year,
-        _ => return None,
-    };
+    let offer = subscription.offer()?;
     let (state, ends_at, paid_until) = match (subscription.status.as_str(), subscription.cancel_at) {
         ("active" | "trialing", Some(end)) => (State::Ending, at(end)?, at(end)?),
         ("active" | "trialing", None) => {

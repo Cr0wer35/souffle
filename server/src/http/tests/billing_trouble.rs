@@ -258,7 +258,7 @@ async fn a_refund_refused_for_good_does_not_leave_a_subscription_running(pool: P
     api.stripe.has_pages(vec![lifetime("cus_1", "paid", false), second]);
     api.stripe
         .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
-    api.stripe.refuses_refunds();
+    api.stripe.refuses_refunds(true);
 
     assert_eq!(
         tell(&api, "cus_1").await,

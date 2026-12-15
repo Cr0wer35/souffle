@@ -102,6 +102,9 @@ async fn give_back(state: &BillingState, payment: &str) -> Result<(), BillingErr
         Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => {
             tracing::error!(payment, %status, "Stripe refuses to give a payment back: look at it in the dashboard");
         }
+        Err(StripeFailure::RefundFailed) => {
+            tracing::error!(payment, "a refund did not go through: look at it in the dashboard");
+        }
         Err(failure) => return Err(failure.into()),
     }
     Ok(())

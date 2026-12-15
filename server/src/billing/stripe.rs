@@ -5,11 +5,13 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use serde::Deserialize;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny};
 
 use super::error::StripeFailure;
-use super::offer::Offer;
+use super::offer::{HalfPrice, Offer};
 
+/// On a subscription, in its metadata: the offer to stay was taken there.
+const STAY: &str = "souffle_stay";
 /// The shape of the answers stays the one read here until this line changes.
 const API_VERSION: &str = "2026-11-18.endive";
 /// More than one customer will ever have: a second page of a list is never read.
@@ -74,20 +76,40 @@ impl Stripe {
                 continue;
             }
             if let Some(payment) = subscription.last_payment() {
-                subscription.money = self.money(payment).await?;
+                subscription.money = self
+                    .payment(payment)
+                    .await?
+                    .map_or(Money::Kept, |payment| payment.money);
             }
         }
         Ok(subscriptions)
     }
 
-    async fn money(&self, payment: &str) -> Result<Money, StripeFailure> {
+    /// Everything paid for a subscription, renewals included. Asked for recent ones only (`withdrawal`).
+    pub async fn payments_of(&self, subscription: &str) -> Result<Vec<Payment>, StripeFailure> {
+        let query = [
+            ("subscription", subscription),
+            ("status", "paid"),
+            ("limit", MOST),
+            ("expand[0]", "data.payments"),
+        ];
+        let invoices: List<Invoice> = self.get("/v1/invoices", &query).await?;
+        let mut payments = Vec::new();
+        for paid in invoices.data.iter().filter_map(Invoice::payment) {
+            payments.extend(self.payment(paid).await?);
+        }
+        Ok(payments)
+    }
+
+    /// `None` for one that took no money.
+    pub async fn payment(&self, payment: &str) -> Result<Option<Payment>, StripeFailure> {
         let path = format!("/v1/payment_intents/{payment}");
         let payment: PaymentIntent = self.get(&path, &[("expand[0]", "latest_charge")]).await?;
-        Ok(match payment.latest_charge {
-            Some(charge) if charge.refunded => Money::GivenBack,
-            Some(charge) if charge.disputed && self.bank_took_back(&payment.id).await? => Money::TakenBack,
-            _ => Money::Kept,
-        })
+        let Some(charge) = &payment.latest_charge else {
+            return Ok(None);
+        };
+        let taken_back = charge.disputed && !charge.refunded && self.bank_took_back(&payment.id).await?;
+        Ok(payment.payment(taken_back))
     }
 
     /// The payment pages that went to their end, with what became of the money.
@@ -145,12 +167,84 @@ impl Stripe {
         }
     }
 
-    /// The whole payment, once however many times it is asked.
+    /// What is left of the payment, once however many times it is asked. Never with an amount: two callers asking for the
+    /// same payment send the same request, which is what its key stands for.
     pub async fn refund(&self, payment: &str) -> Result<(), StripeFailure> {
         let request = self.client.post(format!("{}/v1/refunds", self.base_url));
         let request = request.header("Idempotency-Key", format!("refund-{payment}"));
-        let _: Object = self.answer(request.form(&[("payment_intent", payment)])).await?;
-        Ok(())
+        let refund: Refund = self.answer(request.form(&[("payment_intent", payment)])).await?;
+        match refund.status.as_deref() {
+            Some("failed" | "canceled") => Err(StripeFailure::RefundFailed),
+            _ => Ok(()),
+        }
+    }
+
+    /// It runs until the end of what is paid, then stops by itself.
+    pub async fn stop_at_period_end(&self, subscription: &Subscription) -> Result<(), StripeFailure> {
+        self.free_of_schedule(subscription).await?;
+        self.change(&subscription.id, &[("cancel_at_period_end", "true")]).await
+    }
+
+    /// It renews again. The portal writes a date where we ask for the end of the period: each is undone in its own way.
+    pub async fn go_on(&self, subscription: &Subscription) -> Result<(), StripeFailure> {
+        self.free_of_schedule(subscription).await?;
+        let undone = match subscription.cancel_at_period_end {
+            true => [("cancel_at_period_end", "false"), ("proration_behavior", "none")],
+            false => [("cancel_at", ""), ("proration_behavior", "none")],
+        };
+        self.change(&subscription.id, &undone).await
+    }
+
+    /// The discount and its trace in one call: one is never there without the other.
+    pub async fn halve(&self, subscription: &Subscription) -> Result<(), StripeFailure> {
+        self.half_price_coupon().await?;
+        self.free_of_schedule(subscription).await?;
+        let form = [
+            ("discounts[0][coupon]", HalfPrice::COUPON),
+            (&format!("metadata[{STAY}]"), "taken"),
+            ("proration_behavior", "none"),
+        ];
+        self.change(&subscription.id, &form).await
+    }
+
+    /// Ours, made the first time it is needed. One of that name with other numbers was made by hand: the price we announce
+    /// would be false, so nothing is done.
+    async fn half_price_coupon(&self) -> Result<(), StripeFailure> {
+        let coupon = match self.get(&format!("/v1/coupons/{}", HalfPrice::COUPON), &[]).await {
+            Err(StripeFailure::Refused(StatusCode::NOT_FOUND)) => {
+                let form = [
+                    ("id", HalfPrice::COUPON),
+                    ("name", "Deux mois à moitié prix"),
+                    ("amount_off", &HalfPrice::CENTS_OFF.to_string()),
+                    ("currency", "eur"),
+                    ("duration", "repeating"),
+                    ("duration_in_months", &HalfPrice::MONTHS.to_string()),
+                ];
+                self.post::<Coupon>("/v1/coupons", &form).await?
+            }
+            answer => answer?,
+        };
+        let is_ours = coupon.valid
+            && coupon.amount_off == Some(HalfPrice::CENTS_OFF)
+            && coupon.currency.as_deref() == Some("eur")
+            && coupon.duration_in_months == Some(HalfPrice::MONTHS);
+        is_ours.then_some(()).ok_or(StripeFailure::WrongCoupon)
+    }
+
+    /// The portal holds a change of price planned for later in a schedule, and Stripe refuses any other change until it is
+    /// let go. Who leaves, comes back or takes the offer keeps the price they have now.
+    async fn free_of_schedule(&self, subscription: &Subscription) -> Result<(), StripeFailure> {
+        let Some(schedule) = &subscription.schedule else {
+            return Ok(());
+        };
+        let path = format!("/v1/subscription_schedules/{schedule}/release");
+        self.post::<Object>(&path, &[]).await.map(|_| ())
+    }
+
+    async fn change(&self, subscription: &str, form: &[(&str, &str)]) -> Result<(), StripeFailure> {
+        self.post::<Object>(&format!("/v1/subscriptions/{subscription}"), form)
+            .await
+            .map(|_| ())
     }
 
     /// The address of a payment page for one offer.
@@ -219,6 +313,20 @@ struct Object {
 }
 
 #[derive(Deserialize)]
+struct Refund {
+    /// `pending` when our balance is short: the money leaves later.
+    status: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Coupon {
+    valid: bool,
+    amount_off: Option<i64>,
+    currency: Option<String>,
+    duration_in_months: Option<u32>,
+}
+
+#[derive(Deserialize)]
 struct Page {
     url: String,
 }
@@ -240,6 +348,14 @@ pub struct Subscription {
     pub status: String,
     /// Set when it stops by itself, now or at the end of what is paid.
     pub cancel_at: Option<i64>,
+    /// How it was asked: true through us, false for a date set by the portal.
+    #[serde(default)]
+    cancel_at_period_end: bool,
+    pub created: i64,
+    schedule: Option<String>,
+    discounts: Option<Vec<IgnoredAny>>,
+    #[serde(default)]
+    metadata: HashMap<String, String>,
     items: List<Item>,
     latest_invoice: Option<Invoice>,
     /// Known after `Stripe::subscriptions_and_money`.
@@ -271,9 +387,25 @@ impl Subscription {
 
     /// The payment of its last invoice, if it went through.
     pub fn last_payment(&self) -> Option<&str> {
-        let payments = self.latest_invoice.as_ref()?.payments.as_ref()?;
-        let paid = payments.data.iter().find(|payment| payment.status == "paid")?;
-        paid.payment.payment_intent.as_deref()
+        self.latest_invoice.as_ref()?.payment()
+    }
+
+    /// `None` for a rhythm that is not ours.
+    pub fn offer(&self) -> Option<Offer> {
+        match self.item()?.price.recurring.as_ref()?.interval.as_str() {
+            "month" => Some(Offer::Month),
+            "year" => Some(Offer::Year),
+            _ => None,
+        }
+    }
+
+    pub fn is_discounted(&self) -> bool {
+        self.discounts.as_ref().is_some_and(|discounts| !discounts.is_empty())
+    }
+
+    /// Now or before, the discount over or not.
+    pub fn took_half_price(&self) -> bool {
+        self.metadata.contains_key(STAY)
     }
 
     /// When its last invoice was made: before the first one is paid, or at each renewal.
@@ -287,6 +419,11 @@ impl Subscription {
             id: "sub_1".to_owned(),
             status: status.to_owned(),
             cancel_at,
+            cancel_at_period_end: false,
+            created: item.current_period_start,
+            schedule: None,
+            discounts: None,
+            metadata: HashMap::new(),
             items: List { data: vec![item] },
             latest_invoice: None,
             money: Money::Kept,
@@ -298,6 +435,14 @@ impl Subscription {
 struct Invoice {
     created: i64,
     payments: Option<List<InvoicePayment>>,
+}
+
+impl Invoice {
+    fn payment(&self) -> Option<&str> {
+        let payments = self.payments.as_ref()?;
+        let paid = payments.data.iter().find(|payment| payment.status == "paid")?;
+        paid.payment.payment_intent.as_deref()
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -348,6 +493,21 @@ impl CompletedPage {
         let is_disputed = payment.latest_charge.as_ref()?.disputed;
         is_disputed.then(|| payment.id.clone())
     }
+
+    /// `None` for a subscription, or one that took no money.
+    pub fn payment(&self) -> Option<Payment> {
+        self.payment_intent.as_ref()?.payment(self.taken_back)
+    }
+}
+
+/// Money taken from a card, and where it is now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Payment {
+    pub id: String,
+    pub paid_at: i64,
+    /// What is still ours, in cents: a part may have been given back by hand.
+    pub left: i64,
+    pub money: Money,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -356,8 +516,27 @@ pub struct PaymentIntent {
     pub latest_charge: Option<Charge>,
 }
 
+impl PaymentIntent {
+    fn payment(&self, taken_back: bool) -> Option<Payment> {
+        let charge = self.latest_charge.as_ref()?;
+        Some(Payment {
+            id: self.id.clone(),
+            paid_at: charge.created,
+            left: charge.amount_captured - charge.amount_refunded,
+            money: match (charge.refunded, taken_back) {
+                (true, _) => Money::GivenBack,
+                (_, true) => Money::TakenBack,
+                _ => Money::Kept,
+            },
+        })
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Charge {
+    created: i64,
+    amount_captured: i64,
+    amount_refunded: i64,
     /// All of it.
     pub refunded: bool,
     /// Stays true after the dispute ends, won or lost.

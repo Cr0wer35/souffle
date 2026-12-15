@@ -3,6 +3,18 @@
 
 use serde::{Deserialize, Serialize};
 
+/// What is offered, once, to a monthly subscriber about to leave: 8,99 € become 4,49 €. An amount and not a percentage:
+/// Stripe does not say how it rounds half a cent.
+pub struct HalfPrice;
+
+impl HalfPrice {
+    /// Its id at Stripe, the same in test and live mode.
+    pub const COUPON: &str = "souffle_stay_two_months";
+    pub const CENTS_OFF: i64 = 450;
+    /// Counted by Stripe from the day it is taken: the next two monthly payments fall within.
+    pub const MONTHS: u32 = 2;
+}
+
 /// The launch offer closes for good after these.
 pub const LIFETIME_PLACES: i64 = 100;
 
