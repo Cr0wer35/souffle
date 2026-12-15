@@ -42,7 +42,11 @@ const { here } = Astro.props;
 </script>
 
 <style>
-  nav { display: flex; flex-direction: column; box-sizing: border-box; padding: 28px 16px; background: var(--surface); }
+  /* Fixed while the screen scrolls: the bar fills the window's height, and scrolls on its own only if the window is too short. */
+  nav {
+    position: sticky; top: 0; height: 100vh; height: 100dvh; overflow-y: auto;
+    display: flex; flex-direction: column; box-sizing: border-box; padding: 28px 16px; background: var(--surface);
+  }
   .logo { display: flex; align-items: center; gap: 10px; margin: 0 0 26px 8px; font: 700 22px / 1 var(--display); letter-spacing: -0.02em; }
   a { display: flex; align-items: center; gap: 11px; height: 42px; padding: 0 12px; border-radius: 12px; color: var(--secondary-text); font-weight: 500; }
   a[aria-current] { background: #fff; color: var(--ink); font-weight: 600; }
@@ -50,7 +54,7 @@ const { here } = Astro.props;
   button { margin-top: auto; padding: 12px; color: var(--secondary-text); font-size: 13px; text-align: left; }
   a:hover, button:hover { color: var(--ink); }
   @media (max-width: 900px) {
-    nav { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; }
+    nav { position: static; height: auto; overflow: visible; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px; padding: 12px 14px; }
     .logo { width: 100%; margin: 0 0 8px 4px; }
     a :global(svg) { display: none; }
     a { gap: 8px; padding: 0 10px; }
