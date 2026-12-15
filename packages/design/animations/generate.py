@@ -1,6 +1,6 @@
 """Souffle's own Lottie animations, written from code: original shapes, no third-party asset licence.
 
-Run: make animations  (writes apps/macos/Resources/Animations/*.json)
+Run: make animations  (writes apps/macos/Resources/Animations/*.json and the site's icons.ts)
 Check: Souffle --render-animations <dir> apps/macos/Resources/Animations  (frames as PNG)
 """
 
@@ -468,7 +468,14 @@ if __name__ == "__main__":
     for name, build in ANIMATIONS.items():
         write(build(), os.path.join(OUT, f"{name}.json"))
         print(f"wrote {name}.json")
-    for build in icons.ALL:
-        built = build()
+    built_icons = [build() for build in icons.ALL]
+    for built in built_icons:
         write(built, os.path.join(OUT, f"{built['nm']}.json"))
         print(f"wrote {built['nm']}.json")
+
+    import icon_paths
+
+    web_icons = os.path.join(os.path.dirname(__file__), "..", "..", "..", "apps", "web", "src", "components", "icons.ts")
+    with open(web_icons, "w", encoding="utf-8") as handle:
+        handle.write(icon_paths.typescript(built_icons))
+    print("wrote apps/web/src/components/icons.ts")

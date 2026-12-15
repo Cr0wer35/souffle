@@ -8,9 +8,9 @@ const path = Astro.url.pathname.replace(/\/$/, "");
 ---
 
 {
-  PRODUCTS.map(({ name, text, sign, href }) => (
+  PRODUCTS.map(({ name, text, icon, href }) => (
     <a href={href} aria-current={path === href ? "page" : undefined}>
-      <Tile sign={sign} />
+      <Tile icon={icon} />
       <span><b>{name}</b><br />{text}</span>
     </a>
   ))

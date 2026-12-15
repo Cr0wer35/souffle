@@ -20,7 +20,7 @@ const { product, title, text, link, class: className, ...rest } = Astro.props;
 <section class:list={["product", className]} {...rest}>
   <header>
     <div>
-      <span class="name"><Tile sign={product.sign} />{product.name}</span>
+      <span class="name"><Tile icon={product.icon} />{product.name}</span>
       <h3>{title.map((line, i) => <>{i > 0 && " "}<span class="clause">{line}</span></>)}</h3>
     </div>
     <div class="say"><p>{text}</p><MoreLink href={product.href}>{link}</MoreLink></div>
