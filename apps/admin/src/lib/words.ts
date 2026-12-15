@@ -57,6 +57,20 @@ export function length(seconds: number): [number, string] {
   return seconds < 3600 ? [Math.round(seconds / 60), "min"] : [Math.round(seconds / 3600), "h"];
 }
 
+/** « Comment avez-vous connu Souffle ? », in the app's order; a code this page does not know shows as it is. */
+export const SOURCES: Record<string, string> = {
+  google: "Google",
+  word_of_mouth: "Un proche ou un collègue",
+  linkedin: "LinkedIn",
+  article: "Un article ou un blog",
+  association: "Une association ou un professionnel de santé",
+  other: "Autre",
+  unsaid: "Non dit",
+};
+
+/** A share, rounded, the sign held to its number: « 42 % ». */
+export const percent = (part: number, whole: number) => `${Math.round((part / Math.max(whole, 1)) * 100)}\u00a0%`;
+
 export const KINDS: Record<Kind, { label: string; tone: "red" | "sun" | "lime" }> = {
   bug: { label: "Ne marche pas", tone: "red" },
   idea: { label: "Idée", tone: "sun" },

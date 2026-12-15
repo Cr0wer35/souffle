@@ -11,6 +11,10 @@ export interface Day {
 export interface Stats {
   accounts_created: number;
   active_accounts: number;
+  /** Of the accounts created in the period whose first seven days are over: those that dictated on 3 distinct days in them. */
+  activation: { activated: number; eligible: number };
+  /** Accounts created in the period, by answer to « Comment avez-vous connu Souffle ? »; `unsaid` for none. */
+  sources: Record<string, number>;
   budget_today: { spent_microdollars: number; limit_microdollars: number };
   estimated_cost_eur: number;
   cost_microdollars: number;

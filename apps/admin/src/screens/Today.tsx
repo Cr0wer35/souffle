@@ -1,4 +1,4 @@
-// « Aujourd’hui »: who dictates, what it costs, what waits for an answer.
+// « Aujourd’hui »: who dictates, who started, where they came from, what it costs, what waits for an answer.
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Rectangle, XAxis, YAxis, type BarShapeProps } from "recharts";
 
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { readInbox, readStats, type Feedback, type Stats } from "@/lib/api";
 import { useReading } from "@/lib/reading";
 import { cn } from "@/lib/utils";
-import { count, dayName, euros, KINDS, lastDays, length, money, people, when } from "@/lib/words";
+import { count, dayName, euros, KINDS, lastDays, length, money, people, percent, SOURCES, when } from "@/lib/words";
 
 const COSTS = [["trial", "À l’essai"], ["free", "Formule gratuite"], ["friend", "Comptes offerts"], ["paying", "Clients"]] as const;
 const CHART: ChartConfig = { people: { label: "Personnes" } };
@@ -41,12 +41,15 @@ export default function Today() {
           <Budget budget={stats?.budget_today} />
         </Panel>
       </div>
-      <div className="mt-4 grid gap-4 @min-[720px]/inset:grid-cols-2">
+      <div className="mt-4 grid gap-4 @min-[720px]/inset:grid-cols-2 @min-[1100px]/inset:grid-cols-3">
         <Panel title="Ça rentre" aside="avant les frais de Stripe">
           <Paying paying={stats?.paying} />
         </Panel>
         <Panel title="Ce que coûte chacun" aside="sur la période">
           <Costs stats={stats} />
+        </Panel>
+        <Panel title="D’où ils viennent" aside="comptes créés sur la période" className="@min-[720px]/inset:col-span-2 @min-[1100px]/inset:col-span-1">
+          <Sources sources={stats?.sources} />
         </Panel>
       </div>
     </Office>
@@ -57,11 +60,20 @@ function Tiles({ stats, over, waiting }: { stats: Stats | undefined; over: strin
   const [today, yesterday] = [stats?.days.at(-1), stats?.days.at(-2)];
   const [time, unit] = stats ? length(stats.days.reduce((sum, day) => sum + day.dictation_seconds, 0)) : [0, ""];
   const each = stats && stats.estimated_cost_eur / Math.max(1, stats.active_accounts);
+  const activation = stats?.activation;
   return (
-    <div className="grid gap-4 @min-[480px]/inset:grid-cols-2 @min-[960px]/inset:grid-cols-4">
-      <Tile main label="Ont dicté aujourd’hui" waiting={waiting} figure={today && { value: today.active_accounts }} note={yesterday && `hier : ${count(yesterday.active_accounts)}`} />
+    <div className="grid gap-4 @min-[480px]/inset:grid-cols-2 @min-[1100px]/inset:grid-cols-5">
+      <Tile main className="@min-[480px]/inset:col-span-2 @min-[1100px]/inset:col-span-1" label="Ont dicté aujourd’hui" waiting={waiting} figure={today && { value: today.active_accounts }} note={yesterday && `hier : ${count(yesterday.active_accounts)}`} />
       <Tile label="Nouveaux comptes" waiting={waiting} figure={stats && { value: stats.accounts_created }} note={stats && over} />
       <Tile label="Temps dicté" waiting={waiting} figure={stats && { value: time }} unit={unit} note={stats && over} />
+      {/* 3 jours de dictée dans leurs 7 premiers (jours de Paris), parmi les comptes de la période qui les ont finis. */}
+      <Tile
+        label="Activés"
+        waiting={waiting}
+        figure={activation && (activation.eligible ? { value: activation.activated } : { word: "–" })}
+        unit={activation?.eligible ? `sur ${count(activation.eligible)}` : undefined}
+        note={activation && (activation.eligible ? `${percent(activation.activated, activation.eligible)} · 3 jours sur 7` : "Aucun n’a fini ses 7 jours")}
+      />
       <Tile label="Ça nous coûte" waiting={waiting} figure={stats && { value: stats.estimated_cost_eur, decimals: 2 }} unit="€" note={each === undefined ? undefined : `${euros(each)} par personne`} />
     </div>
   );
@@ -206,6 +218,40 @@ function Costs({ stats }: { stats: Stats | undefined }) {
           </li>
         );
       })}
+    </ul>
+  );
+}
+
+/** The accounts created in the period, by answer: the app's six, « Non dit », then any code this page does not know yet. */
+function Sources({ sources }: { sources: Stats["sources"] | undefined }) {
+  if (!sources) {
+    return (
+      <div className="grid gap-1.5">
+        {Object.keys(SOURCES).map((code) => (
+          <Skeleton key={code} className="h-8 w-full rounded-[8px]" />
+        ))}
+      </div>
+    );
+  }
+  const codes = [...Object.keys(SOURCES), ...Object.keys(sources).filter((code) => !(code in SOURCES))];
+  const rows = codes.map((code) => ({ code, label: SOURCES[code] ?? code, value: sources[code] ?? 0 }));
+  const total = rows.reduce((sum, row) => sum + row.value, 0);
+  if (total === 0) return <Nothing quiet title="Aucun compte créé sur la période." />;
+  // « Non dit » has no bar: the bars compare the answers among themselves.
+  const most = Math.max(1, ...rows.filter((row) => row.code !== "unsaid").map((row) => row.value));
+  return (
+    <ul className="grid gap-1.5" aria-label={`${count(total)} comptes, par réponse`}>
+      {rows.map((row) => (
+        <li key={row.code} className="relative flex h-8 items-center justify-between gap-4 px-2.5 text-[14px]">
+          {row.code !== "unsaid" && row.value > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-[8px] bg-lime-100" style={{ width: `${(row.value / most) * 100}%` }} />}
+          <span className={cn("relative truncate", row.code === "unsaid" && "text-muted-foreground")} title={row.label}>
+            {row.label}
+          </span>
+          <span className="relative whitespace-nowrap tabular-nums">
+            <b className="font-semibold">{count(row.value)}</b> <span className="text-muted-foreground">· {percent(row.value, total)}</span>
+          </span>
+        </li>
+      ))}
     </ul>
   );
 }

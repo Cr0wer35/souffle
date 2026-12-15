@@ -35,9 +35,9 @@ export function Panel({ title, aside, className, children }: { title?: ReactNode
 export type Figure = { value: number; decimals?: number } | { word: string };
 
 /** One number, what it counts and what it compares to. Waiting, it keeps its size: the page never jumps. */
-export function Tile({ label, figure, unit, note, main = false, waiting }: { label: string; figure?: Figure | undefined; unit?: string | undefined; note?: string | undefined; main?: boolean; waiting: boolean }) {
+export function Tile({ label, figure, unit, note, main = false, waiting, className }: { label: string; figure?: Figure | undefined; unit?: string | undefined; note?: string | undefined; main?: boolean; waiting: boolean; className?: string }) {
   return (
-    <div className={cn("min-w-0 rounded-xl border px-5 py-5 @min-[640px]/inset:px-6", main ? "border-lime-200 bg-lime-200 text-lime-950" : "border-border bg-card")}>
+    <div className={cn("min-w-0 rounded-xl border px-5 py-5 @min-[640px]/inset:px-6", main ? "border-lime-200 bg-lime-200 text-lime-950" : "border-border bg-card", className)}>
       <p className={cn("truncate text-[13px] leading-5 font-medium", main ? "text-lime-800" : "text-muted-foreground")}>{label}</p>
       <div className="mt-3 flex h-11 items-baseline gap-1.5 whitespace-nowrap">
         {figure === undefined ? (
