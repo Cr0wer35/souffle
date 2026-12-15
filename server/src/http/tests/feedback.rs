@@ -67,7 +67,11 @@ async fn without_an_account_it_is_kept_with_no_address(pool: PgPool) {
         .unwrap();
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["account_id"], Value::Null);
-    assert!(!rows[0].to_string().contains("nadia"), "an address sent anyway is not kept: {}", rows[0]);
+    assert!(
+        !rows[0].to_string().contains("nadia"),
+        "an address sent anyway is not kept: {}",
+        rows[0]
+    );
 }
 
 #[sqlx::test]
@@ -184,7 +188,10 @@ async fn past_a_number_of_e_mails_a_day_the_admins_are_not_told_again(pool: PgPo
             break;
         }
     }
-    until("the e-mails", async || alerts(&api).len() >= crate::alert::FEEDBACK_MAILS_PER_DAY as usize).await;
+    until("the e-mails", async || {
+        alerts(&api).len() >= crate::alert::FEEDBACK_MAILS_PER_DAY as usize
+    })
+    .await;
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
     assert_eq!(alerts(&api).len(), crate::alert::FEEDBACK_MAILS_PER_DAY as usize);
 }
