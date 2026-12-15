@@ -184,6 +184,7 @@ serverURL`), and your own keys removed from the app. The account must be a `tria
 | 6.5 | Stop the meeting, start another within 4 s | it records | |
 | 6.6 | Claude sets the text budget to 0, dictate | the text is pasted as spoken, « Collé tel quel : limite du jour atteinte » | |
 | 6.7 | Claude ends the trial, press fn | « Essai terminé » while you hold the key | |
+| 6.8 | Set up again signed in; on « C’est prêt » choose « LinkedIn », then « Autre », type a few words and Entrée; then set up with your own keys only | the question shows with the account only; « D’où ils viennent » in the back office counts « Autre » for this account (the last answer replaces the first) | |
 
 ## 7. After
 - Quit the test app, launch the usual one.
