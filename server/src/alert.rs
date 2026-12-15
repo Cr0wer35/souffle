@@ -23,6 +23,8 @@ pub enum Alert {
     FeedbackArrived,
     /// Customers of Stripe whose nightly reading failed (`billing::sync`).
     PaymentsNotRead,
+    /// Somebody changed their mind in time and Stripe will not give the money back (`billing::withdrawal`).
+    RefundRefused,
 }
 
 impl Alert {
@@ -34,6 +36,7 @@ impl Alert {
             Self::NoMailLeft => "no_mail_left",
             Self::FeedbackArrived => "feedback_arrived",
             Self::PaymentsNotRead => "payments_not_read",
+            Self::RefundRefused => "refund_refused",
         }
     }
 
@@ -45,6 +48,7 @@ impl Alert {
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
             Self::FeedbackArrived => "Souffle\u{a0}: un nouvel avis",
             Self::PaymentsNotRead => "Souffle\u{a0}: des paiements n’ont pas été relus",
+            Self::RefundRefused => "Souffle\u{a0}: un remboursement demandé n’est pas parti",
         }
     }
 
@@ -78,6 +82,11 @@ impl Alert {
                 "La relecture de la nuit chez Stripe a échoué pour au moins un client\u{a0}: son accès peut s’arrêter alors qu’il \
                  paie. Lesquels\u{a0}: «\u{a0}customer not read again\u{a0}» dans les journaux de l’api. Redémarrer l’api relit \
                  tout le monde."
+            }
+            Self::RefundRefused => {
+                "Quelqu’un a renoncé à son achat dans les 14\u{a0}jours et Stripe refuse de rendre l’argent. Son abonnement court \
+                 encore. Le paiement\u{a0}: «\u{a0}Stripe refuses to give the money back\u{a0}» dans les journaux de l’api\u{a0}; à \
+                 rembourser à la main dans le tableau de bord de Stripe, sous 14\u{a0}jours. L’abonnement s’arrête alors tout seul."
             }
         }
     }
@@ -147,6 +156,7 @@ impl Alerts {
         }
         match alert {
             Alert::PaymentsNotRead => tracing::error!("payments not read again"),
+            Alert::RefundRefused => tracing::error!("a refund is to be made by hand"),
             _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
         }
         self.send_to_all(alert).await

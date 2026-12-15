@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, asked_at, purchases, cents FROM departures\n         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "purchases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "purchases"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "65f4ed5a94855c732dd1ced3ce3b60f7bde86dbb37a73833b0dcd790d7368076"
+}

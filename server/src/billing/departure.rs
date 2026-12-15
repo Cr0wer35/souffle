@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::offer::Offer;
 use super::reason::Departure;
+use super::withdrawal::Purchase;
 
 /// A subscription that stops.
 pub struct Stopped<'a> {
@@ -43,4 +44,94 @@ pub async fn undo_stops(executor: impl PgExecutor<'_>, stripe_id: &str) -> Resul
     .execute(executor)
     .await?;
     Ok(())
+}
+
+/// A withdrawal under way: written before any money moves, so that a failure half-way is finished, not forgotten.
+pub struct Withdrawal {
+    pub id: Uuid,
+    pub asked_at: OffsetDateTime,
+    /// At Stripe: `sub_…`, or `pi_…` for life.
+    pub purchases: Vec<String>,
+    /// What goes back, all together.
+    pub cents: i64,
+}
+
+pub async fn unfinished(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Option<Withdrawal>, sqlx::Error> {
+    sqlx::query_as!(
+        Withdrawal,
+        "SELECT id, asked_at, purchases, cents FROM departures
+         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
+        stripe_id,
+        Departure::Withdraw.as_str()
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// Every customer with a withdrawal under way, and the account whose turn it is.
+pub async fn all_unfinished(executor: impl PgExecutor<'_>) -> Result<Vec<(String, Option<Uuid>)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT d.stripe_id, c.account_id FROM departures d JOIN customers c USING (stripe_id)
+         WHERE d.action = $1 AND d.done_at IS NULL",
+        Departure::Withdraw.as_str()
+    )
+    .fetch_all(executor)
+    .await?;
+    Ok(rows.into_iter().map(|row| (row.stripe_id, row.account_id)).collect())
+}
+
+/// What is asked now joins what was begun and not finished: the time of the first request is the one that counts.
+pub async fn begin(
+    pool: &PgPool,
+    stripe_id: &str,
+    begun: Option<Uuid>,
+    purchases: &[&Purchase],
+    asked_at: OffsetDateTime,
+) -> Result<Withdrawal, sqlx::Error> {
+    let ids: Vec<String> = purchases.iter().map(|purchase| purchase.id.clone()).collect();
+    let offers: Vec<String> = purchases.iter().map(|p| p.offer.as_str().to_owned()).collect();
+    sqlx::query_as!(
+        Withdrawal,
+        "INSERT INTO departures (id, stripe_id, action, asked_at, offers, purchases, cents)
+         VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7)
+         ON CONFLICT (id) DO UPDATE SET offers = departures.offers || EXCLUDED.offers,
+             purchases = departures.purchases || EXCLUDED.purchases, cents = departures.cents + EXCLUDED.cents
+         RETURNING id, asked_at, purchases, cents",
+        begun,
+        stripe_id,
+        Departure::Withdraw.as_str(),
+        asked_at,
+        &offers,
+        &ids,
+        purchases.iter().map(|purchase| purchase.cents).sum::<i64>()
+    )
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn finish(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE departures SET done_at = now() WHERE id = $1", id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// One that never moved any money: the person was told it was not done.
+pub async fn forget(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM departures WHERE id = $1 AND done_at IS NULL", id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// What went back within the day, for who asks again because the answer never reached them.
+pub async fn just_given_back(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT cents FROM departures WHERE stripe_id = $1 AND action = $2 AND done_at > now() - interval '1 day'
+         ORDER BY done_at DESC LIMIT 1",
+        stripe_id,
+        Departure::Withdraw.as_str()
+    )
+    .fetch_optional(executor)
+    .await
 }

@@ -1,0 +1,70 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO departures (id, stripe_id, action, asked_at, offers, purchases, cents)\n         VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7)\n         ON CONFLICT (id) DO UPDATE SET offers = departures.offers || EXCLUDED.offers,\n             purchases = departures.purchases || EXCLUDED.purchases, cents = departures.cents + EXCLUDED.cents\n         RETURNING id, asked_at, purchases, cents",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "purchases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "purchases"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "TextArray",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "f26e4971813eb8eca7ddec2ea0f72e2a3a6ac5e1a5104b52033c0c4596a98704"
+}

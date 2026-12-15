@@ -9,6 +9,7 @@ mod deadline;
 mod departure;
 pub mod error;
 pub mod leaving;
+mod night;
 pub mod offer;
 pub mod paid;
 pub mod reason;
@@ -23,6 +24,8 @@ pub mod sync;
 pub mod turns;
 pub mod webhook;
 pub mod withdrawal;
+
+pub use night::every_night;
 
 use std::sync::Arc;
 

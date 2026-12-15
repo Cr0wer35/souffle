@@ -1,13 +1,21 @@
 //! Changing one's mind within the 14 days of a purchase (`deadline`): the whole amount goes back, the subscription ends at
 //! once. A purchase is a subscription with all that was paid for it, or a payment for life; a renewal is not one.
 
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
+use uuid::Uuid;
 
 use super::BillingState;
 use super::deadline;
-use super::error::BillingError;
+use super::departure::{self, Withdrawal};
+use super::error::{BillingError, StripeFailure};
 use super::offer::Offer;
+use super::reason::{self, Departure, Reason};
 use super::stripe::{CompletedPage, Money, Payment, Subscription};
+use super::sync;
+use crate::alert::Alert;
+
+/// How long a request that moved no money keeps its place: asked on the last evening, it can still be done the next days.
+const KEPT_WITHOUT_MONEY: Duration = Duration::days(3);
 
 /// Something bought whose days still run, with money to give back.
 #[derive(Debug, Clone)]
@@ -69,4 +77,128 @@ async fn purchase(
         cents,
         closes_at,
     }))
+}
+
+/// Everything still open goes back, and what runs ends now. The cents given back; the same answer when asked again.
+///
+/// Once only: one request at a time for an account, each payment read again before it is given back, and Stripe itself
+/// refuses to give back more than was paid.
+pub async fn withdraw(
+    state: &BillingState,
+    stripe_id: &str,
+    reason: Option<Reason>,
+    asked_at: OffsetDateTime,
+) -> Result<i64, BillingError> {
+    let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
+    let begun = departure::unfinished(&state.pool, stripe_id).await?;
+    let is_new = |purchase: &&Purchase| {
+        begun
+            .as_ref()
+            .is_none_or(|begun| !begun.purchases.contains(&purchase.id))
+    };
+    let new: Vec<&Purchase> = has.purchases.iter().filter(is_new).collect();
+    if begun.is_none() && new.is_empty() {
+        let nothing_left = has.kept.is_none() && !has.lifetime;
+        let given_back = departure::just_given_back(&state.pool, stripe_id).await?;
+        return given_back.filter(|_| nothing_left).ok_or(BillingError::WithdrawClosed);
+    }
+    let begun = begun.map(|begun| begun.id);
+    let withdrawal = departure::begin(&state.pool, stripe_id, begun, &new, asked_at).await?;
+    finish(state, stripe_id, &withdrawal, reason).await?;
+    Ok(withdrawal.cents)
+}
+
+/// The money first: once a subscription is over, nothing would say any more that it has to go back.
+async fn finish(
+    state: &BillingState,
+    stripe_id: &str,
+    withdrawal: &Withdrawal,
+    reason: Option<Reason>,
+) -> Result<(), BillingError> {
+    for purchase in &withdrawal.purchases {
+        for payment in payments_of(state, purchase).await? {
+            if payment.left > 0 && payment.money == Money::Kept {
+                give_back(state, &payment.id).await?;
+            }
+        }
+        if is_subscription(purchase) {
+            state.stripe.cancel(purchase).await?;
+        }
+    }
+    sync::customer(state, stripe_id).await?;
+    departure::finish(&state.pool, withdrawal.id).await?;
+    reason::count(&state.pool, Departure::Withdraw, reason).await;
+    tracing::info!(cents = withdrawal.cents, "a purchase was given back within its 14 days");
+    Ok(())
+}
+
+fn is_subscription(purchase: &str) -> bool {
+    purchase.starts_with("sub_")
+}
+
+async fn payments_of(state: &BillingState, purchase: &str) -> Result<Vec<Payment>, StripeFailure> {
+    match is_subscription(purchase) {
+        true => state.stripe.payments_of(purchase).await,
+        false => Ok(state.stripe.payment(purchase).await?.into_iter().collect()),
+    }
+}
+
+/// A refusal may only mean that it went back in the meantime, by hand: read again before saying it did not.
+async fn give_back(state: &BillingState, payment: &str) -> Result<(), BillingError> {
+    let Err(failure) = state.stripe.refund(payment).await else {
+        return Ok(());
+    };
+    let is_refused = match &failure {
+        StripeFailure::Refused(status) => StripeFailure::is_final(*status),
+        failure => matches!(failure, StripeFailure::RefundFailed),
+    };
+    if is_refused {
+        if state
+            .stripe
+            .payment(payment)
+            .await?
+            .is_some_and(|payment| payment.left == 0)
+        {
+            return Ok(());
+        }
+        tracing::error!(
+            payment,
+            "a withdrawal was asked and Stripe refuses to give the money back"
+        );
+        state.alerts.raise(Alert::RefundRefused);
+    }
+    Err(failure.into())
+}
+
+/// Every night: what stopped half-way goes to its end. Where no money moved, the person was told that nothing was done and
+/// may have changed their mind: left for them to ask again, then forgotten.
+pub async fn finish_all(state: &BillingState) {
+    let unfinished = match departure::all_unfinished(&state.pool).await {
+        Ok(unfinished) => unfinished,
+        Err(error) => return tracing::error!(%error, "withdrawals under way not read"),
+    };
+    for (stripe_id, account_id) in unfinished {
+        if let Err(error) = finish_one(state, &stripe_id, account_id).await {
+            tracing::error!(customer = stripe_id, %error, "a withdrawal is still not finished");
+        }
+    }
+}
+
+async fn finish_one(state: &BillingState, stripe_id: &str, account_id: Option<Uuid>) -> Result<(), BillingError> {
+    let _turn = state.turns.of(account_id.unwrap_or_default()).await;
+    // Relu une fois son tour venu : la personne a pu redemander entre-temps.
+    let Some(withdrawal) = departure::unfinished(&state.pool, stripe_id).await? else {
+        return Ok(());
+    };
+    let mut left = 0;
+    for purchase in &withdrawal.purchases {
+        left += payments_of(state, purchase).await?.iter().map(|p| p.left).sum::<i64>();
+    }
+    if left < withdrawal.cents {
+        return finish(state, stripe_id, &withdrawal, None).await;
+    }
+    if withdrawal.asked_at < OffsetDateTime::now_utc() - KEPT_WITHOUT_MONEY {
+        departure::forget(&state.pool, withdrawal.id).await?;
+    }
+    Ok(())
 }

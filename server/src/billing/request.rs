@@ -9,7 +9,7 @@ use super::BillingState;
 use super::customer;
 use super::error::BillingError;
 use super::reason::Reason;
-use super::{staying, stopping};
+use super::{staying, stopping, withdrawal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
@@ -17,9 +17,18 @@ pub enum Request {
     Resume,
     /// Two months at half price.
     Stay,
+    /// Within the 14 days of a purchase: all of it goes back.
+    Withdraw(Option<Reason>),
 }
 
-pub async fn carry_out(state: &BillingState, account_id: Uuid, request: Request) -> Result<(), BillingError> {
+/// What was done, all of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Done {
+    Changed,
+    GivenBack { cents: i64 },
+}
+
+pub async fn carry_out(state: &BillingState, account_id: Uuid, request: Request) -> Result<Done, BillingError> {
     let asked_at = OffsetDateTime::now_utc();
     let state = state.clone();
     let task = async move {
@@ -36,14 +45,21 @@ async fn in_turn(
     account_id: Uuid,
     request: Request,
     asked_at: OffsetDateTime,
-) -> Result<(), BillingError> {
-    let stripe_id = customer::find(&state.pool, account_id).await?.ok_or(match request {
+) -> Result<Done, BillingError> {
+    let stripe_id = customer::find(&state.pool, account_id).await?;
+    let stripe_id = stripe_id.ok_or(match request {
         Request::Stop(_) | Request::Resume => BillingError::NoSubscription,
         Request::Stay => BillingError::OfferUnavailable,
+        Request::Withdraw(_) => BillingError::WithdrawClosed,
     })?;
     match request {
-        Request::Stop(reason) => stopping::stop(state, &stripe_id, reason, asked_at).await,
-        Request::Resume => stopping::resume(state, &stripe_id).await,
-        Request::Stay => staying::stay(state, account_id, &stripe_id).await,
+        Request::Stop(reason) => stopping::stop(state, &stripe_id, reason, asked_at).await?,
+        Request::Resume => stopping::resume(state, &stripe_id).await?,
+        Request::Stay => staying::stay(state, account_id, &stripe_id).await?,
+        Request::Withdraw(reason) => {
+            let cents = withdrawal::withdraw(state, &stripe_id, reason, asked_at).await?;
+            return Ok(Done::GivenBack { cents });
+        }
     }
+    Ok(Done::Changed)
 }

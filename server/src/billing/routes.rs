@@ -15,7 +15,7 @@ use super::customer::{self, SubscriptionShown};
 use super::error::BillingError;
 use super::offer::Offer;
 use super::reason::Reason;
-use super::request::{self, Request};
+use super::request::{self, Done, Request};
 use super::{checkout, leaving, return_page, webhook};
 use crate::auth::session::SignedIn;
 
@@ -27,6 +27,7 @@ pub fn api(state: BillingState) -> Router {
         .route("/billing/stop", post(stop))
         .route("/billing/resume", post(resume))
         .route("/billing/stay", post(stay))
+        .route("/billing/withdraw", post(withdraw))
         // Ici et pas dans `auth` : un abonnement s'arrête avant que son compte disparaisse.
         .route("/me", delete(delete_account))
         .with_state(state)
@@ -140,6 +141,32 @@ async fn resume(State(state): State<BillingState>, signed_in: SignedIn) -> Resul
 
 async fn stay(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {
     carry_out(&state, signed_in.account_id, Request::Stay).await
+}
+
+/// What went back to the card, beside what `GET /v1/billing` says once it is done.
+#[derive(Serialize)]
+struct Withdrawn {
+    refunded_cents: i64,
+    #[serde(flatten)]
+    billing: Billing,
+}
+
+async fn withdraw(
+    State(state): State<BillingState>,
+    signed_in: SignedIn,
+    body: Bytes,
+) -> Result<Json<Withdrawn>, BillingError> {
+    let request = Request::Withdraw(reason(&body)?);
+    state.count_page(signed_in.account_id)?;
+    let refunded_cents = match request::carry_out(&state, signed_in.account_id, request).await? {
+        Done::GivenBack { cents } => cents,
+        Done::Changed => 0,
+    };
+    let billing = Billing::of(&state, signed_in.account_id).await?;
+    Ok(Json(Withdrawn {
+        refunded_cents,
+        billing,
+    }))
 }
 
 async fn carry_out(state: &BillingState, account_id: Uuid, request: Request) -> Result<Json<Billing>, BillingError> {

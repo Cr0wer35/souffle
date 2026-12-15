@@ -22,7 +22,7 @@ fn cancelled(api: &Api, subscription: &str) -> usize {
     api.stripe.received(Method::DELETE, &path).len()
 }
 
-fn refunds(api: &Api) -> Vec<String> {
+pub fn refunds(api: &Api) -> Vec<String> {
     let asked = api.stripe.received(Method::POST, "/v1/refunds");
     asked
         .iter()

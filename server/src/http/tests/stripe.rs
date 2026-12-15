@@ -126,6 +126,17 @@ impl FakeStripe {
             .or_default() += cents;
     }
 
+    /// In cents.
+    pub fn given_back(&self, payment: &str) -> i64 {
+        self.shelf
+            .lock()
+            .unwrap()
+            .refunded
+            .get(payment)
+            .copied()
+            .unwrap_or_default()
+    }
+
     /// An older invoice of that subscription, paid at that time.
     pub fn has_invoice(&self, subscription: &str, payment: &str, paid_at: OffsetDateTime) {
         let invoice = paid_invoice(payment, paid_at);

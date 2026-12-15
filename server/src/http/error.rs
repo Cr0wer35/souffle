@@ -37,6 +37,8 @@ pub enum ErrorCode {
     NoSubscription,
     /// The half-price offer to stay: taken already, or for another kind of subscription.
     OfferUnavailable,
+    /// Past the 14 days of every purchase, or the money already went back.
+    WithdrawClosed,
     /// Every place of the launch offer is taken.
     OfferClosed,
     /// A feedback sent without an account has no address to answer: the admin routes only.
@@ -74,6 +76,7 @@ impl ErrorCode {
             Self::CardRefused => "card_refused",
             Self::NoSubscription => "no_subscription",
             Self::OfferUnavailable => "offer_unavailable",
+            Self::WithdrawClosed => "withdraw_closed",
             Self::OfferClosed => "offer_closed",
             Self::NoAddress => "no_address",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
@@ -94,6 +97,7 @@ impl ErrorCode {
             | Self::CardRefused
             | Self::NoSubscription
             | Self::OfferUnavailable
+            | Self::WithdrawClosed
             | Self::OfferClosed
             | Self::NoAddress => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
@@ -225,6 +229,7 @@ impl From<BillingError> for ApiError {
             BillingError::CardRefused => ErrorCode::CardRefused,
             BillingError::NoSubscription => ErrorCode::NoSubscription,
             BillingError::OfferUnavailable => ErrorCode::OfferUnavailable,
+            BillingError::WithdrawClosed => ErrorCode::WithdrawClosed,
             BillingError::OfferClosed => ErrorCode::OfferClosed,
             BillingError::NotACustomer => ErrorCode::NotFound,
             BillingError::Blocked => ErrorCode::AccountBlocked,

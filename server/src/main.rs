@@ -201,7 +201,7 @@ async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),
             Err(error) => tracing::error!(error = %error, "old feedback not deleted"),
         }
-        billing::sync::everybody(&billing).await;
+        billing::every_night(&billing).await;
     }
 }
 

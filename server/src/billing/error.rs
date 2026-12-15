@@ -54,6 +54,9 @@ pub enum BillingError {
     /// Not by the month, stopped, refused card, already discounted, or already taken once.
     #[error("the half-price offer is not for this account, or not any more")]
     OfferUnavailable,
+    /// Too late, or nothing left to give back.
+    #[error("nothing bought by this account can be given back now")]
+    WithdrawClosed,
     #[error("this account is blocked")]
     Blocked,
     #[error("too many payment pages for this account")]
