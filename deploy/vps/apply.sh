@@ -7,6 +7,8 @@
 #   api <tag>           tar: image.tar (souffle-api:<tag>) and deploy/ (the files of server/deploy; never .env nor secrets)
 #   admin <tag>         tar: the built pages of apps/admin
 #   site <tag> <domain> tar: image.tar (souffle-web:<tag>) and compose.yaml
+# image.tar and the pages come from jobs that run code from npm and crates.io: they are read as hostile. The rest of a
+# tar (compose files, scripts) is taken from git by the deploy job.
 set -euo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
@@ -14,6 +16,7 @@ umask 022
 readonly config=/etc/souffle-deploy.conf
 readonly state=/var/lib/souffle-deploy
 readonly api_dir=/opt/souffle/deploy admin_dir=/opt/souffle/admin web_dir=/opt/souffle/web
+readonly image_tool=/usr/local/sbin/souffle-deploy-image
 readonly tag_re='^[0-9a-f]{7,12}(-[0-9]{12})?$'
 
 refuse() {
@@ -85,6 +88,8 @@ check_entries() { # check_entries <target> <required entry>...: regular files an
   tar -tPf "$payload" >"$work/names" 2>/dev/null || refuse "not a tar"
   tar -tvPf "$payload" 2>/dev/null | cut -c1-10 >"$work/modes"
   [ "$(wc -l <"$work/names")" = "$(wc -l <"$work/modes")" ] || refuse "unreadable entries"
+  # Each entry once, so that « the image.tar of this tar » names one file.
+  [ -z "$(sed 's|^\./||; s|/$||' "$work/names" | sort | uniq -d)" ] || refuse "an entry is there twice"
   while read -r mode name; do
     type="${mode:0:1}"
     [ "$type" = - ] || [ "$type" = d ] || refuse "$name: only files and folders, no link nor device"
@@ -99,60 +104,55 @@ check_entries() { # check_entries <target> <required entry>...: regular files an
   done
 }
 
-# Reads the names an image.tar gives itself (manifest.json, index.json, repositories) before docker load does, every
-# member name normalised as Docker reads it: one name, the expected one, or it is refused. load_image then puts back any
-# other tag that docker load would still have moved.
-readonly names_check='
-import json, posixpath, sys, tarfile
-name, tag = sys.argv[1], sys.argv[2]
-want = name + ":" + tag
-found, seen = {}, set()
-with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as image:
-    for member in image:
-        if member.name.startswith("/") or ".." in member.name.split("/"):
-            sys.exit(member.name + ": absolute or goes up")
-        short = posixpath.normpath(member.name)
-        if short in seen:
-            sys.exit(member.name + ": there twice")
-        seen.add(short)
-        if short in ("manifest.json", "index.json", "repositories"):
-            if not member.isreg():
-                sys.exit(member.name + " is not a file")
-            found[short] = json.load(image.extractfile(member))
-tags = [t for entry in found.get("manifest.json", []) for t in (entry.get("RepoTags") or [])]
-if tags != [want]:
-    sys.exit("the image is named %s, not %s" % (tags, want))
-for entry in found.get("index.json", {}).get("manifests", []):
-    notes = entry.get("annotations") or {}
-    if notes.get("io.containerd.image.name", want) not in (want, "docker.io/library/" + want):
-        sys.exit("the image index names another image")
-    if notes.get("org.opencontainers.image.ref.name", tag) != tag:
-        sys.exit("the image index names another tag")
-legacy = found.get("repositories")
-if legacy is not None and (list(legacy) != [name] or list(legacy[name]) != [tag]):
-    sys.exit("the image names other repositories")
-'
-
 tags() { # every tagged image, « name:tag id », sorted
-  docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v '<none>' | LC_ALL=C sort -u
+  docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | { grep -v '<none>' || true; } | sort -u
 }
 
-load_image() { # load_image <name> <tag>: docker load of image.tar, which must hold that image and move no other tag
-  local image="$1:$2" before changed ref old
-  tar -xOf "$payload" image.tar | python3 -I -c "$names_check" "$1" "$2" || refuse "image.tar does not hold $image alone"
+put_back() { # put_back <name:tag> <the tags before>: that tag where it was before this load, or gone. Never fatal.
+  local old
+  old="$(awk -v ref="$1" '$1 == ref { print $2 }' <<<"$2")"
+  if [ -n "$old" ]; then docker tag "$old" "$1"; else docker image rm "$1" >/dev/null; fi
+}
+
+# docker load never reads what a build job sent. souffle-deploy-image (image.py) reads image.tar on its own terms,
+# refuses an image that is not <name>:<tag> alone or that says more than our Dockerfiles do (a label Traefik or Coolify
+# would obey, a volume), and writes the archive docker load is given: nothing of image.tar's own names is in it. Then
+# Docker is asked what it loaded, and the same rule applied to its answer. See README.md, « What an image may say ».
+load_image() { # load_image <name> <tag>
+  local image="$1:$2" before named ref
+  local -a status=(0 0)
+  tar -xOf "$payload" image.tar >"$work/image.tar"
   before="$(tags)"
-  tar -xOf "$payload" image.tar | docker load || refuse "docker load failed"
-  changed="$(comm -13 <(printf '%s\n' "$before") <(tags) | awk -v image="$image" '$1 != image')"
-  if [ -n "$changed" ]; then
-    while read -r ref _; do
-      old="$(awk -v ref="$ref" '$1 == ref { print $2 }' <<<"$before")"
-      if [ -n "$old" ]; then docker tag "$old" "$ref"; else docker image rm "$ref" >/dev/null; fi
-      echo "put back: $ref" >&2
-    done <<<"$changed"
-    echo "ERROR: docker load moved other tags than $image; they are put back" >&2
+  python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar" | docker load -q >"$work/loaded" 2>"$work/load.err" ||
+    status=("${PIPESTATUS[@]}")
+  rm -f "$work/image.tar"
+  [ "${status[0]}" != 3 ] || refuse "image.tar is not $image as our Dockerfile builds it; nothing was loaded"
+  # Docker's own words may quote the image's config: one line of plain characters, on a public log.
+  [ "${status[0]}" = 0 ] && [ "${status[1]}" = 0 ] ||
+    refuse "docker load failed: $(tr -cd '[:alnum:] .,:/_"-' <"$work/load.err" | head -c 300)"
+
+  # Behind the archive of ours, docker load itself: it says each name it gave. Another name than the expected one
+  # cannot be, so every name this load gave goes back and the deploy stops. Only those: on this VPS Coolify builds and
+  # pulls at the same time, and a tag that changed meanwhile without being named here is another project's.
+  named="$(sed -n 's/^Loaded image: //p' "$work/loaded" | sort -u)"
+  if [ -n "$(grep -vxF -e "$image" <<<"$named" || true)" ]; then
+    while read -r ref; do
+      if [[ "$ref" =~ ^[A-Za-z0-9._/:-]+$ ]] && put_back "$ref" "$before"; then
+        echo "put back: $ref" >&2
+      else
+        echo "ERROR: a tag this load moved could not be put back: compare \`docker image ls\` on the VPS" >&2
+      fi
+    done <<<"$named"
+    echo "ERROR: docker load named other images than $image; the deploy is refused" >&2
     exit 1
   fi
-  docker image inspect "$image" >/dev/null 2>&1 || refuse "$image is not there after docker load"
+
+  docker image inspect --format '{{json .Config}}' "$image" >"$work/settings" 2>/dev/null ||
+    refuse "$image is not there after docker load"
+  if ! python3 -I "$image_tool" loaded <"$work/settings"; then
+    put_back "$image" "$before" || echo "ERROR: $image could not be removed: \`docker image rm $image\` on the VPS" >&2
+    refuse "$image, as Docker loaded it, says more than our Dockerfile; it is not started"
+  fi
 }
 
 # --- The three targets --------------------------------------------------------------------------------------------
@@ -202,18 +202,29 @@ roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what r
   docker compose up -d --no-build --wait </dev/null || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
 }
 
-# The back office: its files beside those of before, which a page already open still asks for (as ship-admin.sh).
+# The back office: the folder Caddy serves holds exactly the pages sent, so that nothing a build once left there outlives
+# the next deploy; the pages of before wait in admin.before. The folder itself is never renamed nor replaced: Caddy's
+# container holds it (a bind mount follows the folder, not its name) and would go on serving the one before.
 deploy_admin() {
-  local tag="$1" previous
+  local tag="$1" previous fresh="$admin_dir.new" before="$admin_dir.before"
   check_entries admin connexion.html
   install -d -o root -g root -m 755 "$admin_dir"
-  tar -xf "$payload" -C "$admin_dir" --no-same-owner --no-same-permissions --no-overwrite-dir
+  rm -rf "$fresh"
+  install -d -o root -g root -m 755 "$fresh"
+  tar -xf "$payload" -C "$fresh" --no-same-owner --no-same-permissions
   # Built output, read by Caddy only: plain files and folders, whatever modes the tar said.
-  find "$admin_dir" -type d -exec chmod 0755 {} +
-  find "$admin_dir" -type f -exec chmod 0644 {} +
+  find "$fresh" -type d -exec chmod 0755 {} +
+  find "$fresh" -type f -exec chmod 0644 {} +
+  rm -rf "$before"
+  install -d -o root -g root -m 755 "$before"
+  # Renames on one disk: the folder is empty for an instant, and a page already open may ask for a file that left.
+  find "$admin_dir" -mindepth 1 -maxdepth 1 -exec mv -t "$before" {} +
+  find "$fresh" -mindepth 1 -maxdepth 1 -exec mv -t "$admin_dir" {} +
+  rmdir "$fresh"
   previous="$(cat "$state/admin.tag" 2>/dev/null || true)"
+  printf '%s\n' "$previous" >"$state/admin.before.tag"
   printf '%s\n' "$tag" >"$state/admin.tag"
-  echo "back office $tag is in place, before it: $(shown "$previous")"
+  echo "back office $tag is in place, before it: $(shown "$previous") (kept in $before on the VPS)"
 }
 
 # The site: as apps/web/deploy/ship.sh, taken back to what ran before when it does not start.

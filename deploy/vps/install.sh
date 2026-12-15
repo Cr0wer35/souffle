@@ -1,7 +1,7 @@
 #!/bin/bash
 # Lets GitHub Actions deploy Souffle on this VPS, and nothing more: a user `souffle-deploy` whose only key runs
 # souffle-deploy-gate, which runs souffle-deploy-apply through sudo. Run as root from a clone or a copy of this folder,
-# once, then again after any change to gate.sh or apply.sh (CI never changes them):
+# once, then again after any change to gate.sh, apply.sh or image.py (CI never changes them):
 #   ./install.sh '<the ssh-ed25519 public key of DEPLOY_SSH_KEY>' [site domain, trysouffle.com by default]
 # Run again, it puts everything back as below. Its last line is the value of DEPLOY_KNOWN_HOSTS. See README.md.
 set -euo pipefail
@@ -45,6 +45,8 @@ install -o root -g root -m 644 "$tmp" "$home/.ssh/authorized_keys"
 
 install -o root -g root -m 755 gate.sh /usr/local/sbin/souffle-deploy-gate
 install -o root -g root -m 755 apply.sh /usr/local/sbin/souffle-deploy-apply
+# Run by apply only, as `python3 -I`: what reads a build's image.tar before Docker is given anything.
+install -o root -g root -m 755 image.py /usr/local/sbin/souffle-deploy-image
 install -d -o root -g root -m 755 /var/lib/souffle-deploy
 # The site's domain is read here, never taken from the command: the other lines of the file stay.
 {

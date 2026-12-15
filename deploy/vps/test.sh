@@ -3,7 +3,8 @@
 # Docker, so that compose's folders are its own), its own sshd, Coolify's `coolify` network, real SSH from this Mac with a
 # throwaway key. Fake images stand in for the api and the site (Caddy answering /live and /health): what is proved is
 # the deploy, not Souffle. Calls nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
-# Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac).
+# Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac). Run it twice after a change to image.py or to
+# load_image: as it is, and with SOUFFLE_TEST_IMAGE_STORE=containerd, the image store of a Docker installed since 29.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,8 +12,10 @@ root="$(git rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 name=souffle-deploy-test
 port="${SOUFFLE_TEST_SSH_PORT:-12222}"
-api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 admin1=c3d4e5f6a1b2
-site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201
+store="${SOUFFLE_TEST_IMAGE_STORE:-classic}" # classic | containerd: where the VPS's Docker keeps its images
+api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 api_label=c001abe1c001 admin1=c3d4e5f6a1b2
+site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201 site_label=1abe10000000-202612151203
+site_volume=0701000000aa-202612151204 site2=123456789abc-202612151205
 
 clean_up() {
   docker rm -f -v "$name" >/dev/null 2>&1 || true
@@ -44,6 +47,11 @@ send() { # send <command> [payload]: the exit status; what it printed in $work/o
 }
 running() { vps "cd $1 && docker compose ps --format '{{.Image}} {{.Health}}' $2"; }
 
+# --- What an image may say, on forged archives: no Docker needed ----------------------------------------------------
+
+./test-image.sh >"$work/out" 2>&1 || { sed 's/^/  | /' "$work/out" >&2; exit 1; }
+echo "ok: image.py on forged archives (test-image.sh, $(grep -c '^ok: ' "$work/out") checks)"
+
 # --- The VPS -------------------------------------------------------------------------------------------------------
 
 mkdir "$work/vps"
@@ -54,7 +62,15 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
 CMD ["sh", "-c", "dockerd >/var/log/dockerd.log 2>&1 & ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
 EOF
-echo "building the VPS (Ubuntu 24.04, Docker, sshd)"
+# Where the VPS's Docker keeps its images, said here whatever Ubuntu's default is: its own store (classic), or
+# containerd's, the default of a Docker installed since 29, where `docker load` and `docker save` are containerd's.
+case "$store" in
+classic) snapshotter=false ;;
+containerd) snapshotter=true ;;
+*) echo "SOUFFLE_TEST_IMAGE_STORE is classic or containerd, not $store" >&2 && exit 1 ;;
+esac
+echo "RUN mkdir -p /etc/docker && echo '{\"features\": {\"containerd-snapshotter\": $snapshotter}}' >/etc/docker/daemon.json" >>"$work/vps/Dockerfile"
+echo "building the VPS (Ubuntu 24.04, Docker with its $store image store, sshd)"
 docker build -q -t "$name:vps" "$work/vps" >/dev/null
 for image in caddy:2 postgres:17; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null; done
 docker run -d --privileged --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
@@ -62,6 +78,9 @@ for _ in $(seq 60); do
   if vps 'docker info' >/dev/null 2>&1; then break; fi
   sleep 1
 done
+echo "the VPS runs Docker $(vps 'docker version -f "{{.Server.Version}}"')"
+check "the VPS keeps its images in the $store store" "$store" \
+  "$(case "$(vps 'docker info -f "{{.DriverStatus}}"')" in *io.containerd.snapshotter*) echo containerd ;; *) echo classic ;; esac)"
 docker save caddy:2 postgres:17 | vps 'docker load -q' >/dev/null
 vps 'docker network create coolify' >/dev/null
 
@@ -73,10 +92,13 @@ RUN printf '{\n\tadmin off\n}\n:8080 {\n\trespond /live "ok" 200\n\trespond "sou
  && printf '#!/bin/sh\nfor url; do :; done\nexec wget -q -O - "$url"\n' >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl
 HEALTHCHECK --interval=2s --timeout=3s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/live"]
 EOF
-fake() { # fake <image:tag> <status> <payload folder>: image.tar in it, the image gone from the VPS
-  vps "docker build -q --build-arg STATUS=$2 -t $1 /root/fake >/dev/null && mkdir -p $3 &&
-    docker save -o $3/image.tar $1 && docker image rm $1 >/dev/null"
+fake() { # fake <image:tag> <status> <payload folder> [one more Dockerfile line]: image.tar in it, the image gone from the VPS
+  vps "mkdir -p $3 /root/fake.more && cat /root/fake/Dockerfile - >/root/fake.more/Dockerfile &&
+    docker build -q --build-arg STATUS=$2 -t $1 /root/fake.more >/dev/null &&
+    docker save -o $3/image.tar $1 && docker image rm $1 >/dev/null" <<<"${4:-}"
 }
+image_id() { vps "docker image inspect -f '{{.Id}}' $1"; }
+has_image() { [ -n "$(vps "docker image ls -q $1")" ] && echo yes || echo no; }
 pack() { # pack <payload folder> <name on this Mac> <entries>...
   local folder="$1" out="$2"
   shift 2
@@ -93,8 +115,8 @@ check "install.sh prints the host key to pin" yes "$(grep -c '^souffle-vps ssh-e
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
 check "install.sh runs twice" "$(cat "$work/known_hosts")" "$(tail -n 1 "$work/out")"
 check "the key line is forced to the gate" yes "$(vps 'grep -c "^restrict,command=\"/usr/local/sbin/souffle-deploy-gate\" ssh-ed25519 " /home/souffle-deploy/.ssh/authorized_keys' | sed 's/^1$/yes/')"
-check "gate, apply and the key belong to root" "root 755 root 755 root 644" \
-  "$(vps 'stat -c "%U %a" /usr/local/sbin/souffle-deploy-gate /usr/local/sbin/souffle-deploy-apply /home/souffle-deploy/.ssh/authorized_keys' | tr '\n' ' ' | sed 's/ $//')"
+check "gate, apply, the image check and the key belong to root" "root 755 root 755 root 755 root 644" \
+  "$(vps 'stat -c "%U %a" /usr/local/sbin/souffle-deploy-gate /usr/local/sbin/souffle-deploy-apply /usr/local/sbin/souffle-deploy-image /home/souffle-deploy/.ssh/authorized_keys' | tr '\n' ' ' | sed 's/ $//')"
 check "an unknown host key is refused" 255 "$(
   status=0
   ssh -F /dev/null -i "$work/key" -o BatchMode=yes -o HostKeyAlias=souffle-vps -o UserKnownHostsFile=/dev/null \
@@ -132,6 +154,7 @@ check "sudo runs nothing else: id" refused "$(as_deployer sudo -n id)"
 check "sudo runs nothing else: a shell" refused "$(as_deployer sudo -n /bin/sh -c id)"
 check "sudo runs nothing else: docker" refused "$(as_deployer sudo -n docker ps)"
 check "sudo runs nothing else: the gate" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-gate)"
+check "sudo runs nothing else: the image check" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-image loaded)"
 check "sudo runs apply with another first word: refused" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-apply bash)"
 # shellcheck disable=SC2016
 check "apply checks its tag itself" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-apply api '$(id)')"
@@ -168,6 +191,8 @@ with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
         add("null", tarfile.CHRTYPE)
     elif kind == "space":
         add("a page.html")
+    elif kind == "twice":
+        add("./connexion.html")
     elif kind == "setuid":
         info = tarfile.TarInfo("_astro/app.js")
         info.mode, info.size = 0o4755, 1
@@ -180,7 +205,7 @@ with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
         info.mode, info.size = 0o775, 1
         tar.addfile(info, io.BytesIO(b"x"))
 EOF
-for kind in up inner-up absolute symlink hardlink device space setuid; do
+for kind in up inner-up absolute symlink hardlink device space twice setuid; do
   python3 -I "$work/craft.py" "$kind" "$work/$kind.tar"
   check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
 done
@@ -201,11 +226,19 @@ check "the back office is put in place" 0 "$(send "admin $admin1" "$work/admin.t
 check "  its pages are there" "<p>connexion</p>" "$(vps 'cat /opt/souffle/admin/connexion.html')"
 check "  readable by Caddy" 644 "$(vps 'stat -c %a /opt/souffle/admin/_astro/app.abc123.js')"
 check "  its tag is not among the pages" no "$(vps 'ls -A /opt/souffle/admin' >"$work/out"; holds tag)"
+folder="$(vps 'stat -c %i /opt/souffle/admin')"
 gzip -c "$work/admin.tar" >"$work/admin.tar.gz"
 check "refused: a compressed tar" 64 "$(send "admin $admin1" "$work/admin.tar.gz")"
 python3 -I "$work/craft.py" modes "$work/modes.tar"
 check "pages with loose modes are put in place" 0 "$(send "admin $admin1" "$work/modes.tar")"
 check "  as plain files and folders" "644 755" "$(vps 'stat -c %a /opt/souffle/admin/_astro/run.js /opt/souffle/admin/_astro' | tr '\n' ' ' | sed 's/ $//')"
+# Exactly the pages sent: what the deploy before left is gone from the folder Caddy serves, and waits beside it.
+check "  exactly the pages sent" "_astro _astro/run.js connexion.html" \
+  "$(vps 'cd /opt/souffle/admin && find . -mindepth 1 | sed "s|^\./||" | sort' | tr '\n' ' ' | sed 's/ $//')"
+check "  those of before wait beside" "<p>accueil</p>" "$(vps 'cat /opt/souffle/admin.before/index.html')"
+check "  with their tag" "$admin1" "$(vps 'cat /var/lib/souffle-deploy/admin.before.tag')"
+check "  nothing else is left" "admin admin.before" "$(vps 'ls /opt/souffle' | grep admin | tr '\n' ' ' | sed 's/ $//')"
+check "  the folder is the one Caddy holds, not another under its name" "$folder" "$(vps 'stat -c %i /opt/souffle/admin')"
 
 # --- The site ------------------------------------------------------------------------------------------------------
 
@@ -228,8 +261,8 @@ check "  not in the output" no "$(holds 'souffle-web-1 *|')"
 
 check "refused: a tag that is not in image.tar" 64 "$(send "site 0123456789ab-202612151202 souffle.test" "$work/site1.tar")"
 check "  before docker load" no "$(vps 'docker image ls -q souffle-web:0123456789ab-202612151202' >"$work/out"; holds .)"
-vps "mkdir -p /root/p/site-two && docker build -q -t souffle-web:$site1 /root/fake >/dev/null &&
-  docker save -o /root/p/site-two/image.tar souffle-web:$site1 caddy:2 && cp /root/p/site1/compose.yaml /root/p/site-two/"
+vps "mkdir -p /root/p/site-two && docker save -o /root/p/site-two/image.tar souffle-web:$site1 caddy:2 &&
+  cp /root/p/site1/compose.yaml /root/p/site-two/"
 pack /root/p/site-two site-two image.tar compose.yaml
 check "refused: an image.tar that also holds caddy:2" 64 "$(send "site $site1 souffle.test" "$work/site-two.tar")"
 # A second manifest.json whose name only Docker reads as the first: the check reads names as Docker does.
@@ -244,31 +277,94 @@ with tarfile.open(sys.argv[1], "a") as tar:
 EOF
 pack /root/p/site-dup site-dup image.tar compose.yaml
 check "refused: a second manifest.json under another name" 64 "$(send "site $site1 souffle.test" "$work/site-dup.tar")"
-check "  as Docker would read it" yes "$(holds 'x/../manifest.json')"
+check "  named in the refusal" yes "$(holds 'x/../manifest.json')"
+# A link, then a name through it: Docker's loader extracts « x/manifest.json » through « x -> . », over manifest.json.
+vps "mkdir -p /root/p/site-link && cp /root/p/site1/image.tar /root/p/site1/compose.yaml /root/p/site-link/"
+vps_py /root/p/site-link/image.tar <<'EOF'
+import io, json, sys, tarfile
+data = json.dumps([{"Config": "c.json", "RepoTags": ["postgres:17"], "Layers": []}]).encode()
+with tarfile.open(sys.argv[1], "a") as tar:
+    link = tarfile.TarInfo("x")
+    link.type, link.linkname = tarfile.SYMTYPE, "."
+    tar.addfile(link)
+    info = tarfile.TarInfo("x/manifest.json")
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/site-link site-link image.tar compose.yaml
+postgres="$(image_id postgres:17)"
+check "refused: a manifest.json named through a link" 64 "$(send "site $site1 souffle.test" "$work/site-link.tar")"
+check "  named in the refusal" yes "$(holds "named through the link 'x'")"
+check "  postgres:17 is postgres still" "$postgres" "$(image_id postgres:17)"
 
-# Behind the check, docker load itself: with the check switched off, a tar that retags caddy:2 is loaded, then undone.
-caddy="$(vps 'docker image inspect -f "{{.Id}}" caddy:2')"
+# What an image may say. A label that Traefik or Coolify would obey, or a volume: refused before anything is loaded.
+# shellcheck disable=SC2016 # the backticks are Traefik's, for the Dockerfile
+fake "souffle-web:$site_label" 200 /root/p/site-label 'LABEL traefik.http.routers.hijack.rule="Host(`api.souffle.test`)"'
+vps 'cp /root/p/site1/compose.yaml /root/p/site-label/'
+pack /root/p/site-label site-label image.tar compose.yaml
+check "refused: a site image with a Traefik label" 64 "$(send "site $site_label souffle.test" "$work/site-label.tar")"
+check "  named in the refusal" yes "$(holds "image.tar: label 'traefik.http.routers.hijack.rule'")"
+check "  nothing was loaded" no "$(has_image "souffle-web:$site_label")"
+check "  the site of before runs" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
+check "  no container carries the label" no "$(vps 'docker ps -aq | xargs -r docker inspect -f "{{json .Config.Labels}}"' >"$work/out"; holds hijack)"
+fake "souffle-web:$site_volume" 200 /root/p/site-volume 'VOLUME /srv'
+vps 'cp /root/p/site1/compose.yaml /root/p/site-volume/'
+pack /root/p/site-volume site-volume image.tar compose.yaml
+check "refused: a site image with a volume" 64 "$(send "site $site_volume souffle.test" "$work/site-volume.tar")"
+check "  named in the refusal" yes "$(holds 'declares volumes')"
+check "  nothing was loaded" no "$(has_image "souffle-web:$site_volume")"
+
+# Behind the archive of ours, docker load itself. With image.py's reading switched off, image.tar goes to docker load as
+# it came: a tar that retags caddy:2 is loaded, then undone; one with a Traefik label is loaded, then refused and removed.
+caddy="$(image_id caddy:2)"
 vps "mkdir -p /root/p/site-retag && docker tag souffle-web:$site1 caddy:2 &&
   docker save -o /root/p/site-retag/image.tar souffle-web:$site1 caddy:2 && docker tag $caddy caddy:2 &&
   cp /root/p/site1/compose.yaml /root/p/site-retag/"
 pack /root/p/site-retag site-retag image.tar compose.yaml
-names_checks() { # names_checks off|count: how many times apply calls the names check, after switching it off or not
+archive_checks() { # archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
   vps_py /usr/local/sbin/souffle-deploy-apply "$1" <<'EOF'
 import sys
 path, off = sys.argv[1], sys.argv[2] == "off"
 text = open(path).read()
-call = 'python3 -I -c "$names_check" "$1" "$2"'
+call = 'python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar"'
 if off:
-    open(path, "w").write(text.replace(call, "cat >/dev/null"))
+    open(path, "w").write(text.replace(call, 'cat "$work/image.tar"'))
 print(open(path).read().count(call))
 EOF
 }
-check "the names check switched off, for this test" 0 "$(names_checks off)"
+check "image.py's reading of image.tar switched off, for these tests" 0 "$(archive_checks off)"
 check "a load that retags caddy:2 is refused" 1 "$(send "site $site1 souffle.test" "$work/site-retag.tar")"
 check "  says what it put back" yes "$(holds 'put back: caddy:2')"
-check "  caddy:2 is caddy again" "$caddy" "$(vps 'docker image inspect -f "{{.Id}}" caddy:2')"
+check "  caddy:2 is caddy again" "$caddy" "$(image_id caddy:2)"
+check "a loaded image with a Traefik label is refused" 64 "$(send "site $site_label souffle.test" "$work/site-label.tar")"
+check "  by what Docker says of it" yes "$(holds "the loaded image: label 'traefik.http.routers.hijack.rule'")"
+check "  and removed" no "$(has_image "souffle-web:$site_label")"
+check "  the site of before runs" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >/dev/null
-check "  install.sh puts the check back" 1 "$(names_checks count)"
+check "  install.sh puts the reading back" 1 "$(archive_checks count)"
+
+# Coolify builds and pulls on the same VPS. Tags of another project that change while docker load runs are not this
+# load's: they stay as that project left them, and the deploy goes on. A docker in front of Docker plays Coolify.
+fake "souffle-web:$site2" 200 /root/p/site2
+vps 'cp /root/p/site1/compose.yaml /root/p/site2/'
+pack /root/p/site2 site2 image.tar compose.yaml
+check "Docker is where the stand-in expects it" /usr/bin/docker "$(vps 'command -v docker')"
+vps 'docker tag caddy:2 other-project:moved && docker tag caddy:2 other-project:removed &&
+  cat >/usr/local/sbin/docker && chmod 755 /usr/local/sbin/docker' <<'EOF'
+#!/bin/sh
+if [ "$1" = load ]; then
+  /usr/bin/docker tag postgres:17 other-project:moved && /usr/bin/docker tag caddy:2 other-project:made &&
+    /usr/bin/docker image rm other-project:removed >/dev/null || exit 70
+fi
+exec /usr/bin/docker "$@"
+EOF
+check "a deploy while another project's tags change goes through" 0 "$(send "site $site2 souffle.test" "$work/site2.tar")"
+check "  puts nothing back" no "$(holds 'put back')"
+vps 'rm /usr/local/sbin/docker'
+check "  the tag that project moved stays moved" "$postgres" "$(image_id other-project:moved)"
+check "  the tag it made stays" "$caddy" "$(image_id other-project:made)"
+check "  the tag it removed stays removed" no "$(has_image other-project:removed)"
+check "  the site runs the new image" "souffle-web:$site2 healthy" "$(running /opt/souffle/web souffle-web)"
 pack /root/p/site1 site-bare compose.yaml
 check "refused: no image.tar" 64 "$(send "site $site1 souffle.test" "$work/site-bare.tar")"
 vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
@@ -277,8 +373,8 @@ vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
 
 # --- The api -------------------------------------------------------------------------------------------------------
 
-api_payload() { # api_payload <tag> <status>: image.tar and the committed server/deploy
-  fake "souffle-api:$1" "$2" "/root/p/$1"
+api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar and the committed server/deploy
+  fake "souffle-api:$1" "$2" "/root/p/$1" "${3:-}"
   git -C "$root" archive HEAD:server/deploy | vps "mkdir -p /root/p/$1/deploy && tar -xf - -C /root/p/$1/deploy"
   pack "/root/p/$1" "api-$1" image.tar deploy
 }
@@ -305,6 +401,21 @@ check "  whose output stays on the VPS" yes "$(vps 'grep -c "backup written: /va
 check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
 check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
+
+# The back office's container holds the folder of the pages: it serves a deploy at once, and no longer what a build left.
+served() { vps "cd /opt/souffle/deploy && docker compose exec -T admin wget -q -O - http://127.0.0.1:8080$1" 2>/dev/null || echo gone; }
+check "the back office serves what a build once left" x "$(served /_astro/run.js)"
+check "a later deploy of the back office" 0 "$(send "admin $admin1" "$work/admin.tar")"
+check "  is served at once, by the same container" "<p>accueil</p>" "$(served /index)"
+check "  what the build before left is no longer served" gone "$(served /_astro/run.js)"
+
+# The api's image is a build's too (crates run build scripts): the same rule.
+api_payload "$api_label" 200 'LABEL coolify.managed=true'
+check "refused: an api image with a Coolify label" 64 "$(send "api $api_label" "$work/api-$api_label.tar")"
+check "  named in the refusal" yes "$(holds "image.tar: label 'coolify.managed'")"
+check "  nothing was loaded" no "$(has_image "souffle-api:$api_label")"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
 
 api_payload "$api_bad" 500
 vps "printf 'new\n' >/root/p/$api_bad/deploy/added-by-the-new-one.txt"
@@ -333,5 +444,5 @@ check "the secrets and the settings are as Mathis wrote them" "$secrets_before" 
   "$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
 
 check "version says what runs" 0 "$(send version)"
-check "  each tag" "api $api2 admin $admin1 site $site1" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+check "  each tag" "api $api2 admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
 echo "all good"
