@@ -217,7 +217,10 @@ echo "--- a table held while the dump is made"
 # every deploy. The dump gives up after 30 s, with the status a deploy reads (apply.sh then stops the api).
 new_folders held
 docker compose exec -d postgres psql -U souffle -d souffle -X -c 'LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600)'
-for _ in $(seq 20); do [ "$(sql "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted")" = 0 ] && sleep 1 || break; done
+for _ in $(seq 20); do
+  if [ "$(sql "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted")" != 0 ]; then break; fi
+  sleep 1
+done
 since=$SECONDS
 check "a dump that cannot have a table gives up" 75 "$(exit_code ./backup.sh)"
 check "  after its 30 s, not for ever" yes "$([ $((SECONDS - since)) -ge 30 ] && [ $((SECONDS - since)) -lt 90 ] && echo yes || echo no)"

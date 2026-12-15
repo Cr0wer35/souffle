@@ -23,7 +23,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (`souffle-api` + `postgres`, local), `postgres-init.sh` (the role the api connects as, made when a volume is first started), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `rebuild.sh` (a new volume, the schema from the migrations and only the rows of a dump: after a bad build), `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
 Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `billing → usage::access` (the free part, to say it), `admin → billing::offer` and `billing::reason` (prices, counts), `relay`, `feedback`, `windows`, `billing` and `auth → alert → email` through the trait, `windows → auth` (address, secrets, the day's e-mails), `admin → windows` (a count). Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
@@ -39,8 +39,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
 - Local stack: `docker compose -f deploy/compose.yaml up --build`, API on `http://localhost:8080`
   (`SOUFFLE_API_PORT` and `SOUFFLE_PUBLIC_URL` to move it). The console mailer prints the link and the code in the
   api logs.
-- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (backup, alert, retention, off-VPS
-  copy, restore, support, on a throwaway stack) and `deploy/test-coolify.sh` (the addresses behind Coolify's Traefik; build
+- After changing anything in `deploy/*.sh` or the compose files: `deploy/test.sh` (what the api's role may do to the
+  database, backup, alert, retention, off-VPS copy, restore, rebuild, support, on a throwaway stack with the real api) and `deploy/test-coolify.sh` (the addresses behind Coolify's Traefik; build
   `apps/admin` first).
 
 ## Rules
@@ -55,6 +55,10 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
 - `/v1` stays readable by old builds: a new field is optional, a removed one keeps being sent until
   `SOUFFLE_MIN_APP_VERSION` moves past the builds that need it.
 - No secret in the repo: Brevo key, database URL and passwords come from the environment or `_FILE`.
+- The api connects to Postgres as `souffle`, a role that owns its database and nothing else (`deploy/postgres-init.sh`):
+  no superuser, so migrations use nothing that asks for one (no untrusted extension, no `COPY … PROGRAM`). The
+  superuser never connects to the database `souffle`: it makes and renames databases from `postgres`, and the scripts
+  of `deploy/` act as `souffle`. The api's container is read-only: the api writes no file.
 - `SOUFFLE_MAILER=console` is for local runs only: it prints live sign-in links on stdout.
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a
