@@ -17,16 +17,22 @@ nobody's account (`server/deploy/support.sh` does, and keeps a reason). Bun 1.4.
 
 ## Where things go
 
-`src/pages/` (markup and style) and `src/screens/` (one script per page, the only code that fills it) → `src/components/`,
-`src/layouts/` → `src/lib/`: `api.ts` (the only file that calls the API, its types), `dom.ts` (fills a page), `words.ts` (numbers,
-dates and names in French). Colours and fonts come from `packages/design`.
+React with Tailwind v4 on shadcn/ui (Base UI), one island per page. `src/pages/` (one `<Shell>` and one screen,
+`client:only="react"`) → `src/screens/*.tsx` (one screen per page) → `src/components/office/` (the frame: side bar, top bar,
+cards, empty states, mascot) and `src/components/ui/` (shadcn and Magic UI components, added with `bunx --bun shadcn@latest add`,
+then translated and fitted to the brand) → `src/lib/`: `api.ts` (the only file that calls the API, its types), `reading.ts`
+(reads a screen's numbers, the last answer wins), `words.ts` (numbers, dates and names in French). `src/styles/global.css` maps
+shadcn's variables onto the tokens; colours and fonts come from `packages/design`, nowhere else.
 
 ## Rules
 
-- What a person wrote goes through `textContent` (`put` in `dom.ts`), never `innerHTML`: one script there would read every
-  feedback. Repeated pieces are `<template>` in the page.
-- The content policy (`astro.config.mjs`) allows this address alone: no font, picture, script or call from elsewhere, and no
-  `style` attribute in the markup (`style.setProperty` from a script is fine).
+- What a person wrote is React text, never `dangerouslySetInnerHTML`: one script there would read every feedback.
+- The content policy (`astro.config.mjs`) allows this address alone: no font, picture, script or call from elsewhere. Scripts
+  stay locked to this address and Astro's hashes. `style-src-elem 'unsafe-inline'` lets components write their `<style>` at run
+  time (Mathis, 2026-12-15); nothing else is relaxed, so no `style` attribute in the markup (React's `style={…}` goes through
+  the CSSOM and is fine). The chart colours live in `global.css` (`[data-chart]`), so `ChartStyle` writes nothing.
+- Grids answer to the width of the content (`@container/inset`), not of the window: the side bar takes its share.
+- `[data-screen]` on the content says `loading`, `ready` or `failed`; `scripts/photograph.mjs` waits for `ready`.
 - The session is a cookie no script can read, refused elsewhere than here; `signed_out` or `forbidden` leads to `/connexion`.
 - Every screen says where it stands: cards in place while it waits, « Impossible de lire les chiffres. » with « Réessayer » when
   it fails, its own words when there is nothing.

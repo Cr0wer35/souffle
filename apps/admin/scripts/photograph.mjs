@@ -15,12 +15,14 @@ const PAGES = { "aujourd-hui": "/", retours: "/retours", personnes: "/personnes"
 const [COMPUTER, PHONE] = [1280, 390];
 
 const height = () => document.documentElement.scrollHeight;
+// Les champs sont tenus par React : la valeur passe par le setter natif et un évènement `input`, puis le formulaire part.
 const send = (field, value) => {
   const input = document.querySelector(field);
-  input.value = value;
-  input.form.requestSubmit();
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+  setTimeout(() => input.form.requestSubmit(), 100);
 };
-const isReady = () => document.querySelector(".screen")?.dataset.state === "ready";
+const isReady = () => document.querySelector("[data-screen]")?.dataset.screen === "ready";
 
 async function until(page, condition, what) {
   for (let tries = 0; tries < 50; tries++) {
