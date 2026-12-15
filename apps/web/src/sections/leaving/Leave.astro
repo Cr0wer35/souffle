@@ -7,12 +7,13 @@ import { LEAVING_FORM } from "../../components/api";
 const SAID = [
   { id: "envoye", text: "Si un contrat est lié à cette adresse, un lien vient d’y partir. Il est valable une heure.", tone: "end" },
   { id: "adresse", text: "Cette adresse e-mail ne semble pas juste.", tone: "wrong" },
-  { id: "plus-tard", text: "Trop de demandes pour l’instant. Réessayez dans une heure, ou écrivez-nous.", tone: "wrong" },
+  { id: "plus-tard", text: "Trop de demandes pour l’instant. Réessayez dans une heure, ou écrivez à bonjour@trysouffle.com.", tone: "wrong" },
   { id: "lien", text: "Ce lien n’est plus valable, ou il a déjà servi. Demandez-en un autre ici.", tone: "wrong" },
   { id: "plus-rien", text: "Il n’y a plus rien à résilier sur ce compte.", tone: "end" },
   { id: "echec", text: "Ça n’a pas abouti. Rouvrez le lien reçu par e-mail dans quelques minutes, ou demandez-en un autre ici.", tone: "wrong" },
   { id: "resilie", text: "C’est résilié. Un e-mail vous le confirme, avec la date de fin.", tone: "end" },
   { id: "renonce", text: "C’est fait. L’argent revient sur votre carte sous 5 à 10 jours ouvrés. Un e-mail vous le confirme.", tone: "end" },
+  { id: "renonce-en-cours", text: "C’est enregistré. Le remboursement est en cours, et vous le recevez au plus tard 14 jours après votre demande, sans rien refaire. Un e-mail vous le confirme.", tone: "end" },
   { id: "reste", text: "C’est noté : vos deux prochains mois sont à 4,49 €.", tone: "end" },
 ] as const;
 ---

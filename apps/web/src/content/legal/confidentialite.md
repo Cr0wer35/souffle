@@ -58,7 +58,7 @@ Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et
 
 ## Quand vous résiliez
 
-Si vous nous dites pourquoi, votre raison est ajoutée à un compteur du jour, sans aucun lien avec vous. Elle est facultative.
+Si vous nous dites pourquoi, votre raison est ajoutée à un compteur du mois, sans votre nom ni votre adresse. Elle est facultative. Un mois où nous comptons très peu de départs, elle reste possible à rapprocher de votre demande, que nous gardons trois ans.
 
 Nous gardons trois ans la date de votre demande, la formule, le montant remboursé s’il y en a un et votre numéro de client Stripe, jamais votre adresse : c’est la preuve de ce que vous avez demandé. Un e-mail vous confirme chaque demande.
 
