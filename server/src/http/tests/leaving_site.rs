@@ -83,7 +83,7 @@ async fn the_link_opens_a_page_and_only_its_button_stops(pool: PgPool) {
     let page = api.leaving_page(&token).await;
     for said in [
         "Résilier votre contrat",
-        "8\u{a0}minutes de dictée par semaine",
+        "environ 1\u{a0}000\u{a0}mots par semaine",
         "30\u{a0}minutes de réunion par semaine",
         "Les deux prochains mois à 4,49\u{a0}€",
         "Acheté il y a moins de 14\u{a0}jours\u{a0}?",

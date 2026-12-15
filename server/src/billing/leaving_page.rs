@@ -6,8 +6,9 @@ use time::{Date, OffsetDateTime};
 use super::BillingState;
 use super::offer::{HalfPrice, Offer};
 use super::shown::Billing;
-use crate::email::french::{day, euros};
+use crate::email::french::{count, day, euros};
 use crate::usage::access::FREE;
+use crate::usage::free_week;
 
 const REASONS: [(&str, &str); 5] = [
     ("too_expensive", "Trop cher"),
@@ -96,9 +97,9 @@ fn already_stopped(ends_on: Date) -> String {
 
 fn free_part() -> String {
     format!(
-        "<ul><li>{}\u{a0}minutes de dictée par semaine, au lieu de sans compter\u{a0};</li><li>{}\u{a0}minutes de réunion par \
+        "<ul><li>environ {}\u{a0}mots par semaine, au lieu de sans compter\u{a0};</li><li>{}\u{a0}minutes de réunion par \
          semaine\u{a0};</li><li>vos dictées et votre Plume restent sur votre Mac.</li></ul>\n",
-        FREE.dictation_seconds / 60,
+        count(free_week::words(FREE.dictation_seconds)),
         FREE.meeting_seconds / 60
     )
 }
@@ -118,7 +119,7 @@ fn half_price(token: &str) -> String {
 fn renounce(state: &BillingState, cents: i64, last_day: Date, token: &str) -> String {
     format!(
         "<h1>Renoncer au contrat</h1>\n<p>Vous changez d’avis dans les 14\u{a0}jours\u{a0}: c’est votre droit, sans raison à \
-         donner, jusqu’au {} inclus.</p>\n<ul><li>{} remboursés sur votre carte, sous 5 à 10 jours\u{a0};</li><li>Souffle passe \
+         donner, jusqu’au {} inclus.</p>\n<ul><li>{} remboursés sur votre carte, sous 5 à 10\u{a0}jours ouvrés\u{a0};</li><li>Souffle passe \
          en formule gratuite aujourd’hui\u{a0};</li><li>un e-mail confirme votre demande.</li></ul>\n{}",
         day(last_day),
         euros(cents),

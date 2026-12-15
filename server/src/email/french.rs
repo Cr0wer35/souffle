@@ -40,6 +40,14 @@ pub fn euros(cents: i64) -> String {
     }
 }
 
+/// « 80 », « 1 000 ».
+pub fn count(number: u32) -> String {
+    match number / 1_000 {
+        0 => number.to_string(),
+        thousands => format!("{thousands}\u{a0}{:03}", number % 1_000),
+    }
+}
+
 /// An ordinary space where French wants one that does not break.
 #[cfg(test)]
 pub fn assert_unbroken(text: &str) {
@@ -62,5 +70,9 @@ mod tests {
         for (cents, written) in [(899, "8,99\u{a0}€"), (19_900, "199\u{a0}€"), (20_005, "200,05\u{a0}€")] {
             assert_eq!(euros(cents), written);
         }
+        assert_eq!(
+            [count(80), count(1_000), count(12_050)],
+            ["80", "1\u{a0}000", "12\u{a0}050"]
+        );
     }
 }

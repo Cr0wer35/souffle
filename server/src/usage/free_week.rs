@@ -8,6 +8,11 @@ use super::quota::{Limits, Used};
 /// The server never sees a dictated text: it counts seconds of speech, at a fair pace for dictated French.
 const WORDS_PER_MINUTE: u32 = 125;
 
+/// About how many words are dictated in this time.
+pub fn words(seconds: u32) -> u32 {
+    seconds * WORDS_PER_MINUTE / 60
+}
+
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct FreeWeek {
     /// About: to the ten below.
@@ -22,7 +27,7 @@ pub struct FreeWeek {
 impl FreeWeek {
     pub fn of(has_begun: bool, limits: &Limits, used: &Used) -> Self {
         let meeting = used.meeting_mic.seconds.max(used.meeting_system.seconds);
-        let words = limits.dictation_seconds.saturating_sub(used.dictation.seconds) * WORDS_PER_MINUTE / 60;
+        let words = words(limits.dictation_seconds.saturating_sub(used.dictation.seconds));
         Self {
             words_left: words / 10 * 10,
             meeting_seconds_left: limits.meeting_seconds.saturating_sub(meeting),
