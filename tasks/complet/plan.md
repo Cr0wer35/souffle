@@ -99,16 +99,22 @@ Asked by Mathis, 2026-12-15 (« des bonnes pipelines GitHub Actions pour deploy 
 repository is public).
 Services: server, web, admin, ci
 Sensitive: yes
-Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `test.sh`, `README.md`)
+Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `image.py`, `test.sh`,
+`test-image.sh`, `README.md`)
 Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin
 - [x] `deploy.yml`: after CI passed on main of this repository, or by hand from main on a commit where CI passed; builds
       without any secret; one job in the environment `production` (Mathis approves each run) sends what the VPS lacks
 - [x] On the VPS, a user whose key runs `gate.sh` only, and `apply.sh` as root through one sudo rule: no shell, no other
-      command; `.env` and the secrets never written; the api and the site taken back when the new one fails
+      command; the secrets never written, of `.env` only the tag (the site's `.env`, two lines, is written whole); the
+      api and the site taken back when the new one fails
+- [x] What a build hands over is read as hostile: Docker never reads its `image.tar` (`image.py` checks it, then writes
+      the archive `docker load` is given), an image says nothing Traefik or Coolify would obey, the back office's
+      folder holds exactly the pages sent (`deploy/vps/README.md`, « What an image may say »)
 - [x] Every workflow: read-only token by default, actions pinned by SHA, no secret where a pull request runs;
       `.github/dependabot.yml`, `SECURITY.md`
 - [ ] Mathis: `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand
-Verification: `deploy/vps/test.sh` passes (install, refusals, the three deploys, roll-backs, sudo); `actionlint` and
+Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
+install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts.
 
 ### Phase 6: people who want Souffle on Windows leave an address, and hear the day it exists
@@ -138,6 +144,44 @@ limits, logs), `cargo clippy`, `cargo sqlx prepare --check`; `bun --bun run test
 
 ## Hypotheses
 - None beyond those of the plans above.
+
+## Tried and failed
+
+Phase 5, on one point: what a build job hands over is refused on the VPS when it is hostile. Three attempts on
+2026-12-15; an independent review answered « ship: no » to the first two.
+
+- **Reading the names of `image.tar` before `docker load`, each file under its exact name** (073dabd, f038c8d): a Python
+  check read `manifest.json`, `index.json` and `repositories`, then `docker load` read the tar as it came and its
+  « Loaded image » lines were compared. — showed (first review, as its fixes in 4353f64 and 8704cd8 record): Docker
+  normalises names, so a second manifest named `x/../manifest.json` passed the check and was the one Docker read; a
+  compressed tar went past the size cap; setuid bits and loose modes landed in the back office; the build jobs also
+  handed over the compose files and the scripts that run as root. — retry only if: never.
+- **Reading those names « as Docker reads them », then putting back any tag that changed during the load** (4353f64,
+  8704cd8): names normalised and refused twice, `docker image ls` compared before and after. — showed (second review):
+  the image config was never read, so a `traefik.…` or `coolify.…` label of the image reached a container that already
+  has `traefik.enable=true` on the `coolify` network (another address routed to it, with a certificate); a link
+  `x -> .` then `x/manifest.json` passed the check while Docker's loader extracts through the link; any tag that
+  changed during the load was taken for ours, on a VPS where Coolify builds and pulls at the same time, and one failed
+  `docker image rm` stopped the loop; the back office's files were only ever added; the README said `.env` is never
+  touched. Shown again on 2026-12-15 with the tests of the third attempt run against that `apply.sh`, on Docker
+  29.1.3: an image with a Traefik label, with a volume, an api image with a Coolify label are deployed and run (exit
+  0); for the link, Docker goes looking for the config the forged manifest names (`open …/c.json: no such file`); the
+  tags another project moved meanwhile are put back and the deploy refused; a file left by a build is still served
+  after the next deploy. Found on the way: a manifest with `"RepoTags"` and `"repotags"` also passes that check, Go
+  matching JSON keys whatever their case. — retry only if: never. A check that mirrors Docker's reading is one parser
+  difference away from wrong, and Docker has two loaders (classic and containerd).
+- **Docker never reads the build's archive** (35ff540, 4ade6d5; not reviewed yet): `deploy/vps/image.py` reads
+  `image.tar` on its own terms, refuses what the image may not say (labels outside `org.opencontainers.image.`,
+  volumes, ONBUILD; JSON keys twice or in two cases), and writes from scratch the archive `docker load` is given;
+  after the load the same rule is applied to `docker image inspect`, and only the names the load itself reported are
+  put back; the back office's entries are swapped inside its folder, which Caddy's container holds. Building the
+  site's image in the deploy job was weighed and not done (`deploy/vps/README.md`, « What an image may say »). — showed:
+  `deploy/vps/test.sh` passes with both image stores of Docker 29.1.3 (171 checks each), `test-image.sh` on forged
+  archives (125 checks), and the same tests fail on the `apply.sh` of before as said above. Not covered, and said in the
+  README: the files of an image are the build's, so a build that was tampered with still runs its code in the
+  container; a browser that opened bad pages of the back office keeps what they left. — retry only if: a review finds
+  a way through; then the fix belongs in what `image.py` accepts or in what reaches the VPS at all (serving the site
+  as files, as the back office is), never in a new reading « as Docker ».
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
