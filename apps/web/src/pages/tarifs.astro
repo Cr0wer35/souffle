@@ -1,6 +1,7 @@
 ---
 import Farewell from "../components/Farewell.astro";
 import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
 import AboutMoney from "../sections/prices/AboutMoney.astro";
 import Offers from "../sections/prices/Offers.astro";
 import Worth from "../sections/prices/Worth.astro";
@@ -14,4 +15,5 @@ import Worth from "../sections/prices/Worth.astro";
   <Worth />
   <AboutMoney />
   <Farewell title="À vous de parler." />
+  <Scenes slot="end" />
 </Page>

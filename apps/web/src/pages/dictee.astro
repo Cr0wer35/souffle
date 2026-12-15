@@ -1,6 +1,7 @@
 ---
 import Farewell from "../components/Farewell.astro";
 import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
 import Comfort from "../sections/dictation/Comfort.astro";
 import Names from "../sections/dictation/Names.astro";
 import Opening from "../sections/dictation/Opening.astro";
@@ -23,4 +24,5 @@ import Tones from "../sections/dictation/Tones.astro";
   <Shortcuts />
   <Comfort />
   <Farewell title="Allez-y, parlez." />
+  <Scenes slot="end" />
 </Page>

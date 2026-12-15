@@ -1,6 +1,5 @@
 ---
 // Every page of the site: the head, the fonts, the menu above, the footer below.
-import Scenes from "../components/Scenes.astro";
 import { Font } from "astro:assets";
 import Footer from "../components/Footer.astro";
 import Menu, { type Props as MenuProps } from "../components/Menu.astro";
@@ -30,7 +29,8 @@ const { menuButton = "ink", ...meta } = Astro.props;
       <main><slot /></main>
       <Footer />
     </div>
-    <Scenes />
+    {/* The scroll staged like a film (components/Scenes.astro): only the pages that ask for it. */}
+    <slot name="end" />
   </body>
 </html>
 

@@ -175,20 +175,6 @@ h3 {
   }
 }
 
-/* The top of a page waits for its opening (components/Scenes.astro); without the script it shows anyway, a moment later. */
-@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  main > :first-child {
-    opacity: 0;
-    animation: souffle-without-script 0s 1.6s forwards;
-  }
-}
-
-@keyframes souffle-without-script {
-  to {
-    opacity: 1;
-  }
-}
-
 /* Nothing moves for who asked for it: each piece is drawn so that, without its animation, it shows its final, readable state. */
 @media (prefers-reduced-motion: reduce) {
   *,

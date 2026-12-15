@@ -1,9 +1,64 @@
 ---
 // Le défilement mis en scène, comme un film : il est adouci (Lenis), les titres montent ligne par ligne, le reste arrive par
 // vagues, les panneaux s'approchent comme une caméra (GSAP, ScrollTrigger, SplitText). Sans script, ou pour qui a demandé
-// moins de mouvement, tout est déjà là et le défilement est celui du système.
+// moins de mouvement, tout est déjà là et le défilement est celui du système. Seulement sur l'accueil et les pages de
+// l'app : le blog, les articles et les pages légales se lisent sans rien qui bouge.
+//
+// Le haut de la page s'ouvre en CSS, sans attendre aucun script : le titre et son texte sont peints dès la première image
+// (ils montent depuis leur bord, déjà lisibles), les morceaux autour arrivent en moins d'une seconde, la mascotte est déjà là.
 import "lenis/dist/lenis.css";
 ---
+
+<style is:global>
+  @media (prefers-reduced-motion: no-preference) {
+    /* Each line of the title rises from behind its own bottom edge, two thirds of it seen from the first frame. */
+    main > :first-child h1 :is(.clause),
+    main > :first-child h1:not(:has(.clause)) {
+      animation: souffle-opening-line 0.8s var(--out) backwards;
+    }
+    main > :first-child h1 .clause + .clause {
+      animation-delay: 0.08s;
+    }
+    /* The words around the title move a little, never hidden. */
+    main > :first-child :is(.kicker, .lead p) {
+      animation: souffle-opening-words 0.8s var(--out) backwards;
+    }
+    /* The pieces around it arrive together, barely apart. On the home page the mascot and its ribbons are already there, and
+       the words and cards fly in on their own (sections/home/LooseWords.astro). */
+    main > :first-child > :not(.lead, hgroup, .mascot, .wide, .phone),
+    main > :first-child .lead .downloads {
+      animation: souffle-opening-piece 0.7s var(--out) 0.12s backwards;
+    }
+  }
+
+  @keyframes souffle-opening-line {
+    from {
+      transform: translateY(30%);
+      clip-path: inset(-0.12em -0.08em 30% -0.08em);
+    }
+    to {
+      transform: none;
+      clip-path: inset(-0.12em -0.08em -0.08em -0.08em);
+    }
+  }
+
+  @keyframes souffle-opening-words {
+    from {
+      transform: translateY(14px);
+    }
+  }
+
+  @keyframes souffle-opening-piece {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+</style>
 
 <script>
   import { gsap } from "gsap";
@@ -109,23 +164,6 @@ import "lenis/dist/lenis.css";
   /** A wave never lasts long, however many pieces come in together. */
   const wave = (count: number) => Math.min(0.06, 0.3 / Math.max(count - 1, 1));
 
-  /** The top of the page, when it opens, in under a second: its title, then its few parts together, barely apart. Each part
-      comes whole (the scenery, the mascot, the buttons), never piece by piece. A part marked data-lead comes first: the
-      mascot is there before the words fly to its mouth. */
-  function opening(block: HTMLElement) {
-    const film = gsap.timeline({ defaults: { ease: EASE } });
-    block.querySelectorAll<HTMLElement>(TITLES).forEach((title) => film.add(riseLines(title, 0.8), 0));
-    const partsOf = (element: Element): HTMLElement[] =>
-      [...element.children].flatMap((part) => {
-        if (!(part instanceof HTMLElement) || part.matches(TITLES) || getComputedStyle(part).display === "none") return [];
-        return part.querySelector(TITLES) ? partsOf(part) : [part]; // a title rises on its own, never inside a moving box
-      });
-    const parts = partsOf(block)
-      .sort((a, b) => Number(b.hasAttribute("data-lead")) - Number(a.hasAttribute("data-lead")));
-    film.from(waiting(parts), { opacity: 0, y: 20, duration: 0.7, stagger: wave(parts.length), clearProps: OURS }, 0.1);
-    gsap.set(block, { opacity: 1 }); // global.css le cache jusqu'ici
-  }
-
   /** Lower down: each title when it comes in, the other pieces in short waves, the panels moving closer as they enter.
       Hidden by opacity only: a link still waiting stays in the tab order, and shows at once when it gets the focus. */
   function scenes(blocks: HTMLElement[]) {
@@ -155,10 +193,8 @@ import "lenis/dist/lenis.css";
 
   gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
     smoothScroll();
-    const [first, ...rest] = [...document.querySelectorAll<HTMLElement>("main > *")];
-    document.fonts.ready.then(() => {
-      if (first) opening(first);
-      scenes(rest);
-    });
+    // The top of the page opens in CSS (above); the script stages what comes after it.
+    const [, ...rest] = [...document.querySelectorAll<HTMLElement>("main > *")];
+    document.fonts.ready.then(() => scenes(rest));
   });
 </script>

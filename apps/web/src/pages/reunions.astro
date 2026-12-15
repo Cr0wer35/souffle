@@ -1,6 +1,7 @@
 ---
 import Farewell from "../components/Farewell.astro";
 import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
 import Asking from "../sections/meetings/Asking.astro";
 import Evening from "../sections/meetings/Evening.astro";
 import Opening from "../sections/meetings/Opening.astro";
@@ -20,4 +21,5 @@ import Scribbles from "../sections/meetings/Scribbles.astro";
   <Polite />
   <Evening />
   <Farewell title="Levez les yeux." />
+  <Scenes slot="end" />
 </Page>

@@ -2,7 +2,9 @@
 
 Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Three short scripts and
 no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`), and
-stage the scroll like a film with GSAP, ScrollTrigger, SplitText and Lenis (`components/Scenes.astro`, Mathis 2026-12-15). Bun
+stage the scroll like a film with GSAP, ScrollTrigger, SplitText and Lenis (`components/Scenes.astro`, Mathis 2026-12-15), only on
+the home page and the app's pages (`/dictee`, `/correction`, `/reunions`, `/tarifs`); the top of those pages opens in CSS, its title
+painted from the first frame. The blog, the articles and the other pages load no animation script. Bun
 1.4.5 or later: never npm, never node. Not published yet, and hidden from search engines when it is (`deploy/Caddyfile`).
 
 ## Commands
