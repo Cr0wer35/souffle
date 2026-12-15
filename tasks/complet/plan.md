@@ -188,19 +188,19 @@ api with the same choices; `GET /v1/admin/stats` gains the reasons, counted
 - [x] Stop at the end of what is paid, resume until then, both at Stripe first; acknowledgement by e-mail with date and time
 - [x] Withdraw within 14 days of the purchase (not of a renewal), month, year or lifetime: the whole amount back through
       Stripe, the subscription ended at once, once only even if asked twice at the same time; acknowledgement by e-mail
-- [ ] Monthly subscribers are offered two months at 4,49 € once, on the sheet that confirms, never as a step of its own
+- [x] Monthly subscribers are offered two months at 4,49 € once, on the sheet that confirms, never as a step of its own
 - [x] The reason is optional, one of five, never a free text
 - [x] The yearly renewal is announced by e-mail between one and three months before
-- [ ] The app: « Carte et factures », « Résilier votre contrat », the small link « Renoncer au contrat ici », the two sheets
-- [ ] The site: `/resilier`, « Résilier votre contrat » in the footer, the terms say where both are, no `<mark>` left but
+- [x] The app: « Carte et factures », « Résilier votre contrat », the small link « Renoncer au contrat ici », the two sheets
+- [x] The site: `/resilier`, « Résilier votre contrat » in the footer, the terms say where both are, no `<mark>` left but
       the mediator's
-- [ ] The boards leave « À construire » for « 12 · Compte et essai »
+- [x] The boards leave « À construire » for « 12 · Compte et essai »
 Verification: `cargo test` against the fake Stripe (refund once, refused after 14 days, a renewal opens no new 14 days,
 Stripe away changes nothing, offer once); `./scripts/test.sh`; `bun --bun run test`; then one purchase, one stop, one
 withdrawal in Stripe's test mode.
 
-Server part written and committed (f6d0c91 to 72bb92a); no server code in progress. Missing: the app, the site, the back
-office's screen, the boards, and the run in Stripe's test mode.
+Server, app, site, back office and boards written and committed. Missing: the two reviews of the server part, the e-mails and
+the page of the link looked at in a browser, and the run in Stripe's test mode.
 
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
@@ -235,7 +235,6 @@ Server part of phase 7, 2026-12-15:
 
 - `withdraw_until`, `refund_cents` and `can_take_offer` are in `GET /v1/billing`, which the app already reads, and not in
   `GET /v1/me`: `auth` would have had to depend on `billing`, which depends on it.
-- `admin/income.rs` counts the full price of a subscription during its two months at half price.
 - `server/deploy/RUNNING.md`, « Payments »: the portal must lose its cancel button (a stop made there is neither
   acknowledged by e-mail nor counted), and nobody makes the coupon by hand. Not written: that folder was another agent's.
 
