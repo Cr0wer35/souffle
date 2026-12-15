@@ -42,12 +42,13 @@ impl Standing {
         self.shared.map(|(budget, _)| budget)
     }
 
-    /// The call was allowed and is written in the same transaction: the first one of the free part starts its week, at the
-    /// very time of its row (`now()` is that of the transaction).
+    /// The call was allowed and its row was just written in the same transaction: the first one of the free part starts its
+    /// week, at the very time of that row.
     pub async fn allowed(&self, conn: &mut PgConnection, account_id: Uuid) -> Result<(), sqlx::Error> {
         if self.access == (Access::Free { week: None }) {
             sqlx::query!(
-                "UPDATE accounts SET free_week_started_at = now() WHERE id = $1",
+                "UPDATE accounts SET free_week_started_at = (SELECT max(at) FROM usage_events WHERE account_id = $1)
+                 WHERE id = $1",
                 account_id
             )
             .execute(conn)

@@ -67,8 +67,9 @@ async fn reserve(state: &RelayState, account_id: Uuid, request: &AllowedRequest)
     let at_most = answer_usage::at_most_microdollars(request);
     let decision = match standing.decide(&state.allowances, quota::messages, |()| at_most) {
         Ok(()) => {
+            let id = record::text_started(&mut tx, account_id, standing.budget(), &request.model, at_most).await?;
             standing.allowed(&mut tx, account_id).await?;
-            Ok(record::text_started(&mut tx, account_id, standing.budget(), &request.model, at_most).await?)
+            Ok(id)
         }
         Err(refusal) => {
             let status = standing::status(&refusal);

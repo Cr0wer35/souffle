@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE accounts SET free_week_started_at = (SELECT max(at) FROM usage_events WHERE account_id = $1)\n                 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8674a0c45fbcce1155075e782ad5422e6148b176d514ed5d75e76ac3dd1428a8"
+}

@@ -227,3 +227,28 @@ async fn a_week_runs_from_one_instant_to_another(pool: PgPool) {
     assert_eq!(used.resets_at, resets_at);
     assert!(used.by_the_week);
 }
+
+/// Two calls at once: the one that starts the week is served first, although the other one arrived before it.
+#[sqlx::test]
+async fn a_call_that_waited_for_the_start_of_the_week_counts_in_it(pool: PgPool) {
+    let id = account(&pool).await;
+    let mut waiting = pool.begin().await.unwrap();
+    sqlx::query("SELECT now()").execute(&mut *waiting).await.unwrap();
+    let starts_at: OffsetDateTime = sqlx::query_scalar("SELECT now()").fetch_one(&pool).await.unwrap();
+
+    sqlx::query(
+        "INSERT INTO usage_events (account_id, kind, seconds_allowed, status) VALUES ($1, 'dictation', 60, 'ok')",
+    )
+    .bind(id)
+    .execute(&mut *waiting)
+    .await
+    .unwrap();
+    waiting.commit().await.unwrap();
+
+    let resets_at = starts_at + time::Duration::days(7);
+    let week = Span::Week { starts_at, resets_at };
+    let used = used::read(&mut pool.acquire().await.unwrap(), id, week, starts_at)
+        .await
+        .unwrap();
+    assert_eq!(used.dictation.seconds, 60);
+}
