@@ -148,7 +148,8 @@ limits, logs), `cargo clippy`, `cargo sqlx prepare --check`; `bun --bun run test
 ## Tried and failed
 
 Phase 5, on one point: what a build job hands over is refused on the VPS when it is hostile. Three attempts on
-2026-12-15; an independent review answered « ship: no » to the first two.
+2026-12-15; an independent review answered « ship: no » to the first two, and two reviews of the third (« ship: no »,
+and « ship: yes, with majors ») found what the fourth entry closes.
 
 - **Reading the names of `image.tar` before `docker load`, each file under its exact name** (073dabd, f038c8d): a Python
   check read `manifest.json`, `index.json` and `repositories`, then `docker load` read the tar as it came and its
@@ -170,7 +171,7 @@ Phase 5, on one point: what a build job hands over is refused on the VPS when it
   after the next deploy. Found on the way: a manifest with `"RepoTags"` and `"repotags"` also passes that check, Go
   matching JSON keys whatever their case. — retry only if: never. A check that mirrors Docker's reading is one parser
   difference away from wrong, and Docker has two loaders (classic and containerd).
-- **Docker never reads the build's archive** (35ff540, 4ade6d5; not reviewed yet): `deploy/vps/image.py` reads
+- **Docker never reads the build's archive** (35ff540, 4ade6d5; reviewed, see the next entry): `deploy/vps/image.py` reads
   `image.tar` on its own terms, refuses what the image may not say (labels outside `org.opencontainers.image.`,
   volumes, ONBUILD; JSON keys twice or in two cases), and writes from scratch the archive `docker load` is given;
   after the load the same rule is applied to `docker image inspect`, and only the names the load itself reported are
@@ -182,6 +183,55 @@ Phase 5, on one point: what a build job hands over is refused on the VPS when it
   container; a browser that opened bad pages of the back office keeps what they left. — retry only if: a review finds
   a way through; then the fix belongs in what `image.py` accepts or in what reaches the VPS at all (serving the site
   as files, as the back office is), never in a new reading « as Docker ».
+- **The names were held; the weight, the container and the public log were not** (adedc20, dcf46fa, 3640b06; third
+  review, two reviewers whose findings came merged, the higher severity kept; they differed on one point, Caddy's
+  capability). What each finding showed, and what was changed:
+  - *Critical, the tar itself.* `receive` looked for « ustar » at byte 257, and GNU tar was given the file's name: a
+    gzip whose file name carries the word passed, and tar opened it by itself (300 KB sent, 300 MB written, replayed
+    here with 32 MiB). A name with a space first or last lost it before the check. Changed: the payload is read from
+    stdin everywhere, where GNU tar stops on a compressed archive; the first header's checksum is checked; 4096
+    entries, 200 characters a name, names read whole, no entry saying more bytes than the tar holds (a sparse file),
+    and `admin.new` goes at exit when the extraction stops half-way.
+  - *Critical, the containers.* The site's and the api's containers kept Docker's usual capabilities on the `coolify`
+    network: `NET_RAW` answers for a neighbour's address. Changed: `cap_drop: [ALL]`, `no-new-privileges`, `pids_limit`,
+    `mem_limit` on both and on the back office's Caddy. One review said Caddy then needs `NET_BIND_SERVICE` to start;
+    measured: its file capability is permitted only in caddy 2.11.9 (`getcap`: `=p`), it starts and serves with none.
+  - *Major, the layers.* They went to Docker byte for byte, and `docker load` opens a compressed one: 215 KB loaded
+    200 MB. **The fix asked, refusing a layer that is not a plain tar, could not be applied as said**: a Docker that
+    keeps its images in containerd saves every layer as a gzip (seen with 29.1.3 and 29.8.2), so every image built
+    there would be refused, the second run of `test.sh` first. Changed: `image.py` opens a gzip layer itself, up to
+    `SOUFFLE_DEPLOY_MAX_MIB` for all the layers together, then reads each as a plain tar to its end (no sparse file, no
+    negative size, nothing after the last entry). Two things found on the way, both shown on Docker 29.1.3 with both
+    stores before being closed. A tar check alone is one more reading « as Docker »: a file that is a tar for Python
+    and a gzip or a zstd by its first bytes (a zstd skippable frame holds the tar header) passes it and is opened by
+    Docker, 20 KB read as 200 MiB; so Docker is given each layer inside a gzip of ours, stored, which it opens once.
+    And Go reads `GNU.sparse` records that Python's tarfile does not: 20 KB of layer written as 200 MB; so any such
+    record is refused, read or not.
+  - *Major, the public log.* The health check ran the image's own `curl` beside `/run/secrets` with its stderr open,
+    and compose's output went to the run's log. Changed: both stay in `/var/lib/souffle-deploy/api.log` and `site.log`
+    (mode 600); the log gets the command and its status.
+  - *Major, taking back a deploy sent under the tag that runs* (by hand, on the commit that runs): `docker load` moved
+    the tag, so « back to » started the failed image, and a failed dump started the new one while the log said it was
+    not. Changed: `load_image` refuses another image under the tag that runs and puts the tag back; the workflow adds
+    the minute to every tag sent by hand.
+  - *Minor.* The back office's Caddy answers 403 to a service worker fetch. `install.sh` stops before installing
+    anything when tar is not GNU's or `AuthorizedKeysFile` names another file. The README says what to change after a
+    bad build of the api (keys, the database's password, sessions), and that a container of the `coolify` network can
+    tell the api any visitor's address (`X-Forwarded-For`): written down, not closed, it needs the api to trust that
+    header from Traefik alone.
+  — showed: `deploy/vps/test.sh` passes with both image stores of Docker 29.1.3 (211 checks, then 211),
+  `test-image.sh` on forged archives (166 checks, Python 3.11 and 3.12); run on the code of before (c5e6c19), 35 of
+  the checks fail in `test.sh` (classic store) and 49 in `test-image.sh`, at least one per finding fixed in code. Not
+  covered, and said in the README: a layer's tar is still read twice, by Python then by Docker, so a sparse file only
+  Docker would see gets through (the known ways are refused); the site's answers are its build's (its Caddyfile is in
+  the image); a container on `coolify` talks to every neighbour. Seen and left as it is: with the containerd store,
+  `docker load` ends with status 0 after « Error unpacking image », the tag naming an image that cannot start (the
+  deploy then fails at `compose up` and is taken back); with the classic store, a layer already on the VPS is taken by
+  the id the config says, without reading the one sent. Also run with the real images: `apps/web/deploy/test.sh` (43
+  checks) and `server/deploy/test-coolify.sh` (15), which start the site and the api without any capability. — retry
+  only if: a review finds a way through; then the answer is no longer a check: no image from a build for the site
+  (its pages as files, as the back office), and for the api, layers written from scratch as the archive is, which
+  changes the image's ids (Mathis decides).
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
