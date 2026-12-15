@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE departures d SET mailed_at = now() FROM customers c, accounts a\n           WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL\n             AND c.stripe_id = d.stripe_id AND a.id = c.account_id\n           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS \"asked_at!\",\n                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at",
+  "query": "UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a\n           WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL\n             AND (d.done_at IS NOT NULL OR (d.action = $2 AND d.receipt_mailed_at IS NULL))\n             AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)\n             AND c.stripe_id = d.stripe_id AND a.id = c.account_id\n           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS \"asked_at!\",\n                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at, d.done_at IS NOT NULL AS \"is_done!\",\n                     d.bank_took_some",
   "describe": {
     "columns": [
       {
@@ -58,11 +58,30 @@
         "name": "ends_at",
         "type_info": "Timestamp",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "bank_took_some",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "bank_took_some"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -71,8 +90,10 @@
       false,
       false,
       null,
-      null
+      null,
+      null,
+      false
     ]
   },
-  "hash": "0700206fc5c340a8abedc1a84819b91aaa962bceac70ed5ca18e1a9fd3c843a5"
+  "hash": "57ba03fa2cd61163f6397bb614621c78fde8138af895a0476629860c6e08e1aa"
 }

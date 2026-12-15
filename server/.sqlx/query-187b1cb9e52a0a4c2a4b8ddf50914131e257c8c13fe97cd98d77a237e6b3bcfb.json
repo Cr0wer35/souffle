@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO departures (id, stripe_id, action, asked_at, offers, purchases, cents)\n         VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7)\n         ON CONFLICT (id) DO UPDATE SET offers = departures.offers || EXCLUDED.offers,\n             purchases = departures.purchases || EXCLUDED.purchases, cents = departures.cents + EXCLUDED.cents\n         RETURNING id, asked_at, purchases, cents",
+  "query": "SELECT id, asked_at, purchases, offers, subscriptions, refund_try FROM departures\n         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -38,33 +38,52 @@
       },
       {
         "ordinal": 3,
-        "name": "cents",
-        "type_info": "Int8",
+        "name": "offers",
+        "type_info": "TextArray",
         "origin": {
           "Table": {
             "table": "departures",
-            "name": "cents"
+            "name": "offers"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subscriptions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "subscriptions"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "refund_try",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "refund_try"
           }
         }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Text",
-        "Text",
-        "Timestamptz",
-        "TextArray",
-        "TextArray",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
       false,
       false,
       false,
+      false,
+      false,
       false
     ]
   },
-  "hash": "f26e4971813eb8eca7ddec2ea0f72e2a3a6ac5e1a5104b52033c0c4596a98704"
+  "hash": "187b1cb9e52a0a4c2a4b8ddf50914131e257c8c13fe97cd98d77a237e6b3bcfb"
 }

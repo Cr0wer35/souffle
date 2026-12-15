@@ -17,6 +17,7 @@ mod night;
 pub mod offer;
 pub mod paid;
 pub mod reason;
+mod refund;
 mod renewal;
 mod request;
 pub mod return_page;

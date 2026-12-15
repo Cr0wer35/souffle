@@ -46,13 +46,19 @@ struct Shelf {
     invoices: Vec<(String, Value)>,
     /// What was given back of each payment of a subscription, in cents.
     refunded: HashMap<String, i64>,
-    /// The answers kept by `Idempotency-Key`.
-    kept_answers: HashMap<String, Value>,
+    /// The answers kept by `Idempotency-Key`, errors included, as Stripe does for a day.
+    kept_answers: HashMap<String, (StatusCode, Option<Value>)>,
+    /// Every refund made, the last one last.
+    refunds: Vec<Value>,
+    /// The refunds made from now on wait for money on the balance.
+    refunds_wait: bool,
     /// Payments Stripe will not give back: all, or that one.
     refuses_refunds: bool,
     refuses_refund_of: Option<String>,
     /// The next refund is made, but its answer never arrives.
     loses_next_refund: bool,
+    /// The next change of a subscription is made, but its answer never arrives.
+    loses_next_change: bool,
     coupons: Vec<Value>,
     /// Subscriptions Stripe will not stop.
     refuses_to_cancel: bool,
@@ -116,14 +122,16 @@ impl FakeStripe {
         self.was_refunded_in_part(payment, price_of(payment));
     }
 
+    /// By hand, an hour ago.
     pub fn was_refunded_in_part(&self, payment: &str, cents: i64) {
-        *self
-            .shelf
-            .lock()
-            .unwrap()
-            .refunded
-            .entry(payment.to_owned())
-            .or_default() += cents;
+        let mut shelf = self.shelf.lock().unwrap();
+        *shelf.refunded.entry(payment.to_owned()).or_default() += cents;
+        let made = OffsetDateTime::now_utc() - Duration::hours(1);
+        let refund = json!({
+            "id": format!("re_{}", shelf.refunds.len() + 1), "object": "refund", "amount": cents, "status": "succeeded",
+            "payment_intent": payment, "created": made.unix_timestamp()
+        });
+        shelf.refunds.push(refund);
     }
 
     /// In cents.
@@ -160,8 +168,55 @@ impl FakeStripe {
         self.shelf.lock().unwrap().refuses_refund_of = payment.map(str::to_owned);
     }
 
+    /// The refunds made from now on stay `pending`: the balance is short.
+    pub fn refunds_wait(&self, waits: bool) {
+        self.shelf.lock().unwrap().refunds_wait = waits;
+    }
+
+    /// What Stripe says of each refund of that payment, the last one first.
+    pub fn refunds_of(&self, payment: &str) -> Vec<Value> {
+        let shelf = self.shelf.lock().unwrap();
+        let of = |refund: &&Value| refund["payment_intent"] == payment;
+        shelf.refunds.iter().rev().filter(of).cloned().collect()
+    }
+
+    /// A refund that went through comes back: the card was closed. The money is ours again.
+    pub fn refund_fails(&self, refund: &str) {
+        let mut shelf = self.shelf.lock().unwrap();
+        let found = shelf.refunds.iter_mut().find(|r| r["id"] == refund).unwrap();
+        found["status"] = json!("failed");
+        found["failure_reason"] = json!("expired_or_canceled_card");
+        let (payment, cents) = (
+            found["payment_intent"].as_str().unwrap().to_owned(),
+            found["amount"].as_i64().unwrap(),
+        );
+        match shelf
+            .pages
+            .iter_mut()
+            .find(|page| page["payment_intent"]["id"] == payment.as_str())
+        {
+            Some(page) => {
+                let charge = &mut page["payment_intent"]["latest_charge"];
+                charge["refunded"] = json!(false);
+                charge["amount_refunded"] = json!(charge["amount_refunded"].as_i64().unwrap() - cents);
+            }
+            None => *shelf.refunded.entry(payment).or_default() -= cents,
+        }
+    }
+
+    /// The balance was filled: a refund that waited leaves.
+    pub fn refund_leaves(&self, refund: &str) {
+        let mut shelf = self.shelf.lock().unwrap();
+        let found = shelf.refunds.iter_mut().find(|r| r["id"] == refund).unwrap();
+        found["status"] = json!("succeeded");
+    }
+
     pub fn loses_the_answer_of_the_next_refund(&self) {
         self.shelf.lock().unwrap().loses_next_refund = true;
+    }
+
+    pub fn loses_the_answer_of_the_next_change(&self) {
+        self.shelf.lock().unwrap().loses_next_change = true;
     }
 
     pub fn has_trouble_with(&self, customer: &str) {
@@ -204,9 +259,30 @@ fn price_of(payment: &str) -> i64 {
 }
 
 fn paid_invoice(payment: &str, paid_at: OffsetDateTime) -> Value {
-    json!({ "id": format!("in_of_{payment}"), "created": paid_at.unix_timestamp(), "payments": { "object": "list", "data": [{
+    let interval = if payment.starts_with("pi_year") {
+        "year"
+    } else {
+        "month"
+    };
+    json!({ "id": format!("in_of_{payment}"), "created": paid_at.unix_timestamp(), "billing_reason": "subscription_create",
+        "lines": lines(paid_at, interval), "payments": { "object": "list", "data": [{
         "status": "paid", "payment": { "type": "payment_intent", "payment_intent": payment }
     }] } })
+}
+
+/// What an invoice of a subscription bills: one period of its price.
+fn lines(begun: OffsetDateTime, interval: &str) -> Value {
+    let days = if interval == "year" { 365 } else { 30 };
+    json!({ "object": "list", "data": [{ "object": "line_item", "period": {
+        "start": begun.unix_timestamp(), "end": (begun + Duration::days(days)).unix_timestamp()
+    } }] })
+}
+
+/// The same subscription, made long before: its last invoice is a plain renewal.
+pub fn renewed(mut subscription: Value, made: OffsetDateTime) -> Value {
+    subscription["created"] = json!(made.unix_timestamp());
+    subscription["latest_invoice"]["billing_reason"] = json!("subscription_cycle");
+    subscription
 }
 
 /// A subscription as Stripe describes it, its period begun ten days ago.
@@ -226,7 +302,9 @@ pub fn subscription_begun(customer: &str, status: &str, interval: &str, begun: O
         "id": format!("sub_{interval}"), "object": "subscription", "customer": customer, "status": status,
         "cancel_at": null, "cancel_at_period_end": false, "created": begun.unix_timestamp(),
         "discounts": [], "metadata": {}, "schedule": null,
-        "latest_invoice": { "id": format!("in_{interval}"), "created": begun.unix_timestamp(), "payments": { "object": "list", "data": [{
+        "latest_invoice": { "id": format!("in_{interval}"), "created": begun.unix_timestamp(),
+            "billing_reason": "subscription_create", "lines": lines(begun, interval),
+            "payments": { "object": "list", "data": [{
             "status": if status == "active" { "paid" } else { "open" },
             "payment": { "type": "payment_intent", "payment_intent": format!("pi_{interval}") }
         }] } },
@@ -299,9 +377,31 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
             "/v1/prices" => Some(std::time::Duration::from_millis(30)),
             _ => None,
         };
+        let key = request
+            .headers
+            .get("idempotency-key")
+            .map(|key| key.to_str().unwrap().to_owned());
+        if let Some((status, kept)) = key.as_ref().and_then(|key| shelf.kept_answers.get(key)) {
+            return kept_answer(*status, kept.clone());
+        }
         let reply = reply(&mut shelf, &request);
+        let mut status = match &reply {
+            Some(_) => StatusCode::OK,
+            None => StatusCode::BAD_REQUEST,
+        };
         if request.path == "/v1/refunds" && std::mem::take(&mut shelf.loses_next_refund) {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            status = StatusCode::SERVICE_UNAVAILABLE;
+        }
+        // Gardée même en erreur, 500 compris : la même clé redonne la même réponse.
+        if let Some(key) = key {
+            shelf.kept_answers.insert(key, (status, reply.clone()));
+        }
+        let is_change = method == Method::POST && request.path.starts_with("/v1/subscriptions/");
+        if is_change && std::mem::take(&mut shelf.loses_next_change) {
+            status = StatusCode::SERVICE_UNAVAILABLE;
+        }
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            return kept_answer(status, None);
         }
         (reply, delay)
     };
@@ -316,6 +416,13 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
             StatusCode::NOT_FOUND.into_response()
         }
         None => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+fn kept_answer(status: StatusCode, kept: Option<Value>) -> Response {
+    match kept.filter(|_| status.is_success()) {
+        Some(answer) => axum::Json(answer).into_response(),
+        None => status.into_response(),
     }
 }
 
@@ -379,6 +486,16 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
             let invoices: Vec<Value> = is_paid.then_some(last).into_iter().chain(older.cloned()).collect();
             Some(json!({ "object": "list", "data": invoices }))
         }
+        (&Method::GET, "/v1/refunds") => {
+            let payment = request.field("payment_intent")?;
+            let of = |refund: &&Value| refund["payment_intent"] == payment;
+            let refunds: Vec<&Value> = shelf.refunds.iter().rev().filter(of).collect();
+            Some(json!({ "object": "list", "has_more": false, "data": refunds }))
+        }
+        (&Method::GET, path) if path.starts_with("/v1/refunds/") => {
+            let id = path.strip_prefix("/v1/refunds/")?;
+            shelf.refunds.iter().find(|refund| refund["id"] == id).cloned()
+        }
         (&Method::GET, path) if path.starts_with("/v1/coupons/") => {
             let id = path.strip_prefix("/v1/coupons/")?;
             shelf.coupons.iter().find(|coupon| coupon["id"] == id).cloned()
@@ -394,10 +511,6 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
             Some(json!({ "id": payment, "customer": customer, "latest_charge": charge }))
         }
         (&Method::POST, "/v1/refunds") => {
-            let key = request.headers["idempotency-key"].to_str().unwrap().to_owned();
-            if let Some(kept) = shelf.kept_answers.get(&key) {
-                return Some(kept.clone());
-            }
             let payment = request.field("payment_intent")?;
             let (_, charge) = charge_of(shelf, payment)?;
             let left = charge["amount_captured"].as_i64()? - charge["amount_refunded"].as_i64()?;
@@ -416,8 +529,12 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
                 }
                 None => *shelf.refunded.entry(payment.to_owned()).or_default() += left,
             }
-            let refund = json!({ "id": "re_1", "amount": left, "status": "succeeded" });
-            shelf.kept_answers.insert(key, refund.clone());
+            let status = if shelf.refunds_wait { "pending" } else { "succeeded" };
+            let refund = json!({
+                "id": format!("re_{}", shelf.refunds.len() + 1), "object": "refund", "amount": left, "status": status,
+                "payment_intent": payment, "created": OffsetDateTime::now_utc().unix_timestamp()
+            });
+            shelf.refunds.push(refund.clone());
             Some(refund)
         }
         (&Method::POST, "/v1/coupons") => {

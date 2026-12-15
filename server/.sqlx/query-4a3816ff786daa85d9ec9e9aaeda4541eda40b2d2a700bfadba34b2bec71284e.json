@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM departures WHERE done_at < now() - interval '3 years'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "4a3816ff786daa85d9ec9e9aaeda4541eda40b2d2a700bfadba34b2bec71284e"
+}

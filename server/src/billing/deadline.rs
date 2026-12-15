@@ -11,15 +11,20 @@ pub const LONGEST: Duration = Duration::days(21);
 
 /// The first instant that is too late: midnight in Paris after the last day. Postgres knows Paris's clock, winter and summer.
 pub async fn closes_at(pool: &PgPool, bought_at: OffsetDateTime) -> Result<OffsetDateTime, sqlx::Error> {
-    let bought_on = sqlx::query_scalar!(
-        r#"SELECT ($1::timestamptz AT TIME ZONE 'Europe/Paris')::date AS "day!""#,
-        bought_at
-    )
-    .fetch_one(pool)
-    .await?;
+    let bought_on = day_in_paris(pool, bought_at).await?;
     sqlx::query_scalar!(
         r#"SELECT ($1::date + 1)::timestamp AT TIME ZONE 'Europe/Paris' AS "midnight!""#,
         last_day(bought_on)
+    )
+    .fetch_one(pool)
+    .await
+}
+
+/// The day it is in Paris at that instant.
+pub async fn day_in_paris(pool: &PgPool, at: OffsetDateTime) -> Result<Date, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT ($1::timestamptz AT TIME ZONE 'Europe/Paris')::date AS "day!""#,
+        at
     )
     .fetch_one(pool)
     .await

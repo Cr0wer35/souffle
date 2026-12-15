@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT max(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS \"cents!\"\n           FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()",
+  "query": "SELECT min(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS \"cents!\"\n           FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()",
   "describe": {
     "columns": [
       {
@@ -26,5 +26,5 @@
       null
     ]
   },
-  "hash": "a66cffd16415079064769d4ace37ce1fbc286b7bc9f744511cfd0d44a88e8425"
+  "hash": "42615b8d38b9a27337ce5b05a0da6fdb00576dcdf31016bd375e6b26fd4e26e6"
 }

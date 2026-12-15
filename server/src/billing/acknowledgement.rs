@@ -1,5 +1,7 @@
-//! Tells somebody in writing that their stop or their withdrawal is done, as the law wants. Sent after the answer, from the
-//! `departures` table: an e-mail that does not leave undoes nothing, and is tried again every night until it does.
+//! Tells somebody in writing what became of their stop or their withdrawal, as the law wants: a stop done, a withdrawal
+//! received and under way, then a withdrawal whose money left. Sent after the answer, from the `departures` table: an
+//! e-mail that does not leave undoes nothing, and is tried again every night until it does. Taken before it is sent, and
+//! taken back from a task that stopped half-way.
 
 use uuid::Uuid;
 
@@ -7,8 +9,9 @@ use super::BillingState;
 use super::departure::{self, Owed};
 use super::offer::Offer;
 use super::reason::Departure;
+use super::refund;
 use crate::email::Email;
-use crate::email::billing::{stop_email, withdrawal_email};
+use crate::email::billing::{stop_email, withdrawal_email, withdrawal_received_email};
 use crate::email::french::euros;
 
 /// To one customer, or to everybody (`None`).
@@ -24,34 +27,50 @@ pub async fn send_owed(state: &BillingState, stripe_id: Option<&str>) {
     }
 }
 
-/// Claimed before it leaves: two tasks never write the same one.
+/// Taken before it leaves: two tasks never write the same one.
 async fn send(state: &BillingState, id: Uuid) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let Some(owed) = departure::claim(&state.pool, id).await? else {
         return Ok(());
     };
     // Compté parmi ceux du jour, jamais refusé : la loi le veut.
     let _ = state.limits.mail();
-    let Err(failure) = state.mailer.send(&email(&owed)).await else {
-        return Ok(());
-    };
-    departure::still_owed(&state.pool, id).await?;
-    Err(failure.into())
+    let email = email(state, id, &owed).await?;
+    match state.mailer.send(&email).await {
+        Ok(()) => Ok(departure::sent(&state.pool, id, owed.is_done).await?),
+        Err(failure) => {
+            departure::still_owed(&state.pool, id).await?;
+            Err(failure.into())
+        }
+    }
 }
 
-fn email(owed: &Owed) -> Email {
+async fn email(state: &BillingState, id: Uuid, owed: &Owed) -> Result<Email, sqlx::Error> {
     let mut offers: Vec<Offer> = owed.offers.iter().filter_map(|code| Offer::from_code(code)).collect();
     offers.dedup();
-    if owed.action == Departure::Withdraw.as_str() {
-        let ended: Vec<String> = offers
+    if owed.action == Departure::Stop.as_str() {
+        let what: Vec<String> = offers
             .iter()
-            .map(|offer| format!("à votre {}", offer.in_french()))
+            .map(|offer| format!("{} ({})", offer.in_french(), euros(owed.cents)))
             .collect();
-        return withdrawal_email(&owed.email, &ended.join(" et "), owed.asked_at, owed.cents);
+        let ends_at = owed.ends_at.filter(|ends_at| *ends_at > owed.asked_at);
+        return Ok(stop_email(&owed.email, &what.join(" et "), owed.asked_at, ends_at));
     }
-    let what: Vec<String> = offers
+    if !owed.is_done {
+        let owed_by = (owed.asked_at + refund::OWED_WITHIN).date();
+        return Ok(withdrawal_received_email(&owed.email, owed.asked_at, owed_by));
+    }
+    // Ce qui est parti, pas ce qui était dû à la demande : une part a pu être rendue entre-temps, ou reprise par la banque.
+    let given = refund::given(&state.pool, id).await?;
+    let ended = if given.offers.is_empty() { offers } else { given.offers };
+    let ended: Vec<String> = ended
         .iter()
-        .map(|offer| format!("{} ({})", offer.in_french(), euros(offer.cents())))
+        .map(|offer| format!("à votre {}", offer.in_french()))
         .collect();
-    let ends_at = owed.ends_at.filter(|ends_at| *ends_at > owed.asked_at);
-    stop_email(&owed.email, &what.join(" et "), owed.asked_at, ends_at)
+    Ok(withdrawal_email(
+        &owed.email,
+        &ended.join(" et "),
+        owed.asked_at,
+        given.cents,
+        owed.bank_took_some,
+    ))
 }

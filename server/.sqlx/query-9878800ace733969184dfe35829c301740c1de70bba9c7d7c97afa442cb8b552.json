@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO departures (id, stripe_id, action, asked_at, offers, purchases, subscriptions, cents, reason)\n         VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9)\n         ON CONFLICT (id) DO UPDATE SET offers = departures.offers || EXCLUDED.offers,\n             purchases = departures.purchases || EXCLUDED.purchases, cents = departures.cents + EXCLUDED.cents,\n             subscriptions = ARRAY(SELECT DISTINCT unnest(departures.subscriptions || EXCLUDED.subscriptions))\n         RETURNING id, asked_at, purchases, offers, subscriptions, refund_try",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "purchases",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "purchases"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "offers",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "offers"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "subscriptions",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "subscriptions"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "refund_try",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "refund_try"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9878800ace733969184dfe35829c301740c1de70bba9c7d7c97afa442cb8b552"
+}

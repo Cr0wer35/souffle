@@ -8,9 +8,8 @@ use time::{Duration, OffsetDateTime};
 
 use super::billing::{after_the_trial, plan, tell};
 use super::billing_trouble::refunds;
-use super::budget::only_alert;
 use super::stopping::{ask, subscriber};
-use super::stripe::{disputed, lifetime, lifetime_paid, subscription, subscription_begun};
+use super::stripe::{disputed, lifetime, lifetime_paid, renewed, subscription, subscription_begun};
 use super::{Answer, Api, count, until};
 use crate::billing::every_night;
 
@@ -60,8 +59,7 @@ async fn the_app_knows_until_when_and_how_much(pool: PgPool) {
 async fn the_fourteen_days_end_and_no_renewal_opens_them_again(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = after_the_trial(&pool, &api).await;
-    let mut renewed = subscription("cus_1", "active", "month");
-    renewed["created"] = json!(days_ago(40).unix_timestamp());
+    let renewed = renewed(subscription("cus_1", "active", "month"), days_ago(40));
     for (why, bought) in [
         ("renewed ten days ago", renewed),
         (
@@ -176,7 +174,7 @@ async fn an_answer_lost_after_the_refund_does_not_give_back_twice(pool: PgPool) 
     let session = subscriber(&pool, &api).await;
     api.stripe.loses_the_answer_of_the_next_refund();
 
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+    assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
     assert_eq!(
         api.stripe.subscription("sub_month")["status"],
         "active",
@@ -185,6 +183,7 @@ async fn an_answer_lost_after_the_refund_does_not_give_back_twice(pool: PgPool) 
     let done = withdraw(&api, &session).await;
 
     assert_eq!(done.body["refunded_cents"], 899, "{}", done.body);
+    assert_eq!(done.body["withdrawal"]["state"], "sent");
     assert_eq!(refunds(&api).len(), 1);
     assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
 }
@@ -196,7 +195,8 @@ async fn a_refund_without_its_end_is_finished_the_next_time(pool: PgPool) {
     api.stripe.refuses_to_cancel(true);
 
     for _ in 0..2 {
-        assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+        let asked = withdraw(&api, &session).await;
+        assert_eq!(asked.body["withdrawal"]["state"], "pending", "{}", asked.body);
     }
     api.stripe.refuses_to_cancel(false);
     let done = withdraw(&api, &session).await;
@@ -206,26 +206,20 @@ async fn a_refund_without_its_end_is_finished_the_next_time(pool: PgPool) {
     assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
 }
 
-/// Personne ne redemande : la nuit finit ce qui a commencé, et rien d'autre.
+/// Personne ne redemande : la nuit finit ce qui a commencé, sous une autre clé que celle que Stripe a refusée.
 #[sqlx::test]
-async fn the_night_ends_what_was_begun_and_begins_nothing(pool: PgPool) {
+async fn the_night_ends_what_was_begun(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = after_the_trial(&pool, &api).await;
     // Deux paiements : le premier rendu ne suffit pas à arrêter l'abonnement.
     api.stripe
         .has_subscriptions(vec![subscription("cus_1", "active", "year")]);
     api.stripe.has_invoice("sub_year", "pi_month", days_ago(11));
-    api.stripe.refuses_refunds(true);
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
-    api.stripe.refuses_refunds(false);
-
-    every_night(&api.billing).await;
-    assert_eq!(refunds(&api).len(), 1, "no money moved: they were told it was not done");
-    assert_eq!(api.stripe.subscription("sub_year")["status"], "active");
-
     api.stripe.refuses_refund_of(Some("pi_month"));
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+    assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
+    assert_eq!(api.stripe.subscription("sub_year")["status"], "active");
     api.stripe.refuses_refund_of(None);
+
     every_night(&api.billing).await;
 
     assert_eq!(
@@ -258,24 +252,40 @@ async fn an_app_that_leaves_does_not_stop_it_half_way(pool: PgPool) {
     assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
 }
 
+/// Demandé à temps, le dernier soir, Stripe absent : la demande est écrite, montrée en cours, et la nuit la finit une
+/// fois le délai passé, sans que personne ne redemande.
 #[sqlx::test]
 async fn stripe_away_gives_nothing_back_and_the_time_asked_still_counts(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = subscriber(&pool, &api).await;
     api.stripe.goes_down(true);
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
-    assert_eq!(plan(&api, &session).await, "subscriber");
+    let asked = withdraw(&api, &session).await;
+    assert_eq!(
+        (asked.status, &asked.body["withdrawal"]["state"]),
+        (StatusCode::OK, &json!("pending")),
+        "{}",
+        asked.body
+    );
+    assert_eq!(
+        plan(&api, &session).await,
+        "subscriber",
+        "nothing is done before Stripe does it"
+    );
     assert_eq!(count(&pool, "SELECT count(*) FROM leaving_reasons").await, 0);
     api.stripe.goes_down(false);
 
-    // Demandé à temps, le dernier soir ; Stripe ne rend l'argent que le lendemain.
-    api.stripe.refuses_refunds(true);
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
-    api.stripe.refuses_refunds(false);
-    let mut late = subscription("cus_1", "active", "month");
-    late["created"] = json!(days_ago(30).unix_timestamp());
+    let late = subscription_begun("cus_1", "active", "month", days_ago(30));
     api.stripe.has_subscriptions(vec![late]);
-    assert_eq!(withdraw(&api, &session).await.body["refunded_cents"], 899);
+    assert_eq!(
+        billing(&api, &session).await["withdrawal"]["state"],
+        "pending",
+        "past the days, still shown"
+    );
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    assert_eq!(billing(&api, &session).await["withdrawal"]["state"], "sent");
 }
 
 #[sqlx::test]
@@ -289,8 +299,7 @@ async fn past_the_days_or_with_nothing_left_it_is_refused(pool: PgPool) {
     };
     assert_eq!(refused(&session).await, closed, "never bought");
     let session = after_the_trial(&pool, &api).await;
-    let mut renewed = subscription("cus_1", "active", "month");
-    renewed["created"] = json!(days_ago(40).unix_timestamp());
+    let renewed = renewed(subscription("cus_1", "active", "month"), days_ago(40));
     for (why, bought) in [
         ("renewed", renewed),
         ("20 days", subscription_begun("cus_1", "active", "year", days_ago(20))),
@@ -368,13 +377,16 @@ async fn a_refund_that_stripe_refuses_is_told_to_us(pool: PgPool) {
     let session = subscriber(&pool, &api).await;
     api.stripe.refuses_refunds(true);
 
-    assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+    assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
 
     assert_eq!(api.stripe.subscription("sub_month")["status"], "active");
-    assert_eq!(
-        only_alert(&api).await,
-        "mathis@example.fr Souffle\u{a0}: un remboursement demandé n’est pas parti"
-    );
+    super::until("the alert", async || {
+        let sent = api.mailer.sent.lock().unwrap();
+        let alert = "Souffle\u{a0}: un remboursement demandé n’est pas parti";
+        sent.iter()
+            .any(|email| email.to == "mathis@example.fr" && email.subject == alert)
+    })
+    .await;
 }
 
 /// Le dernier soir, Stripe ne répond à rien : la demande est faite à temps quand même.
@@ -385,17 +397,15 @@ async fn asked_in_time_while_stripe_is_away_it_is_still_in_time_the_next_day(poo
     let begun = "SELECT count(*) FROM departures WHERE action = 'withdraw' AND done_at IS NULL";
     api.stripe.goes_down(true);
     for _ in 0..2 {
-        assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+        assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
     }
     assert_eq!(count(&pool, begun).await, 1, "written once, from what was read last");
     api.stripe.goes_down(false);
-    let mut late = subscription("cus_1", "active", "month");
-    late["created"] = json!(days_ago(30).unix_timestamp());
+    let late = subscription_begun("cus_1", "active", "month", days_ago(30));
     api.stripe.has_subscriptions(vec![late.clone()]);
 
     every_night(&api.billing).await;
-    assert!(refunds(&api).is_empty(), "nothing begins without them");
-    assert_eq!(withdraw(&api, &session).await.body["refunded_cents"], 899);
+    assert_eq!(refunds(&api), ["pi_month"], "the night finishes what was asked");
 
     // Passé le délai, une panne n'ouvre rien.
     let late_one = after_the_days(&pool, &api).await;
@@ -407,10 +417,52 @@ async fn asked_in_time_while_stripe_is_away_it_is_still_in_time_the_next_day(poo
 /// The same person, whose new subscription is past its days.
 async fn after_the_days(pool: &PgPool, api: &Api) -> String {
     let session = api.sign_in("camille@example.fr").await;
-    let mut old = subscription("cus_1", "active", "month");
-    old["created"] = json!(days_ago(40).unix_timestamp());
+    let old = renewed(subscription("cus_1", "active", "month"), days_ago(40));
     api.stripe.has_subscriptions(vec![old]);
     tell(api, "cus_1").await;
     assert_eq!(count(pool, "SELECT count(*) FROM withdrawable").await, 0);
     session
+}
+
+/// Par mois depuis 40 jours, passé à l'année avant-hier : ce paiement-là ouvre ses 14 jours, pour son montant seulement.
+#[sqlx::test]
+async fn a_change_of_plan_opens_its_own_days(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    let mut yearly = subscription_begun("cus_1", "active", "year", days_ago(2));
+    yearly["created"] = json!(days_ago(40).unix_timestamp());
+    yearly["latest_invoice"]["billing_reason"] = json!("subscription_update");
+    api.stripe.has_subscriptions(vec![yearly]);
+    api.stripe.has_invoice("sub_year", "pi_month", days_ago(40));
+    assert_eq!(refund(&api, &session).await, 8_499);
+
+    let done = withdraw(&api, &session).await;
+
+    assert_eq!(done.body["refunded_cents"], 8_499, "{}", done.body);
+    assert_eq!(refunds(&api), ["pi_year"]);
+    assert_eq!(api.stripe.subscription("sub_year")["status"], "canceled");
+}
+
+/// À vie par-dessus un abonnement payé il y a plus de 14 jours : renoncer à vie rend l'accès à vie et laisse courir la
+/// période payée, qui ne se renouvelle pas.
+#[sqlx::test]
+async fn withdrawing_the_lifetime_offer_leaves_the_paid_period(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe
+        .has_subscriptions(vec![renewed(subscription("cus_1", "active", "month"), days_ago(40))]);
+    api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
+    tell(&api, "cus_1").await;
+    assert_eq!(plan(&api, &session).await, "lifetime");
+
+    let done = withdraw(&api, &session).await;
+
+    assert_eq!(done.body["refunded_cents"], 19_900, "{}", done.body);
+    assert_eq!(refunds(&api), ["pi_cus_1"]);
+    let kept = api.stripe.subscription("sub_month");
+    assert_eq!(
+        (&kept["status"], kept["cancel_at"].is_null()),
+        (&json!("active"), false)
+    );
+    assert_eq!(plan(&api, &session).await, "subscriber", "its paid days run");
 }

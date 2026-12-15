@@ -1,5 +1,6 @@
 //! Tells the admins by e-mail that something stopped for everyone or that payments were not read, at most once a day for
-//! each reason; and that someone wrote, each time, up to `FEEDBACK_MAILS_PER_DAY`.
+//! each reason; that someone wrote, each time, up to `FEEDBACK_MAILS_PER_DAY`; and that a refund owed did not leave, once
+//! a day for each payment or withdrawal.
 
 use std::sync::Arc;
 
@@ -9,6 +10,8 @@ use crate::email::alert::alert_email;
 use crate::email::{MailError, Mailer};
 use crate::rate_limit::RateLimiter;
 use crate::usage::budget::Budget;
+
+const SUBJECT_REFUND_OWED: &str = "Souffle\u{a0}: un remboursement demandé n’est pas parti";
 
 /// One e-mail for each feedback, up to this many a day: Brevo's 300 are shared with the sign-in e-mails.
 pub const FEEDBACK_MAILS_PER_DAY: u32 = 20;
@@ -23,9 +26,10 @@ pub enum Alert {
     FeedbackArrived,
     /// Customers of Stripe whose nightly reading failed (`billing::sync`).
     PaymentsNotRead,
-    /// Somebody changed their mind in time and Stripe will not give the money back (`billing::withdrawal`).
-    RefundRefused,
 }
+
+/// Somebody changed their mind in time and the money did not leave (`billing::refund`, `billing::withdrawal`).
+const REFUND_OWED: &str = "refund_owed";
 
 impl Alert {
     fn kind(self) -> &'static str {
@@ -36,7 +40,6 @@ impl Alert {
             Self::NoMailLeft => "no_mail_left",
             Self::FeedbackArrived => "feedback_arrived",
             Self::PaymentsNotRead => "payments_not_read",
-            Self::RefundRefused => "refund_refused",
         }
     }
 
@@ -48,7 +51,6 @@ impl Alert {
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
             Self::FeedbackArrived => "Souffle\u{a0}: un nouvel avis",
             Self::PaymentsNotRead => "Souffle\u{a0}: des paiements n’ont pas été relus",
-            Self::RefundRefused => "Souffle\u{a0}: un remboursement demandé n’est pas parti",
         }
     }
 
@@ -82,11 +84,6 @@ impl Alert {
                 "La relecture de la nuit chez Stripe a échoué pour au moins un client\u{a0}: son accès peut s’arrêter alors qu’il \
                  paie. Lesquels\u{a0}: «\u{a0}customer not read again\u{a0}» dans les journaux de l’api. Redémarrer l’api relit \
                  tout le monde."
-            }
-            Self::RefundRefused => {
-                "Quelqu’un a renoncé à son achat dans les 14\u{a0}jours et Stripe refuse de rendre l’argent. Son abonnement court \
-                 encore. Le paiement\u{a0}: «\u{a0}Stripe refuses to give the money back\u{a0}» dans les journaux de l’api\u{a0}; à \
-                 rembourser à la main dans le tableau de bord de Stripe, sous 14\u{a0}jours. L’abonnement s’arrête alors tout seul."
             }
         }
     }
@@ -132,6 +129,34 @@ impl Alerts {
         });
     }
 
+    /// Once a day for each payment (`pi_…`) or withdrawal (its id) whose money is owed and did not leave. Returns at once.
+    pub fn refund_owed(&self, about: &str) {
+        let alerts = self.clone();
+        let about = about.to_owned();
+        tokio::spawn(async move {
+            if let Err(error) = alerts.tell_refund_owed(&about).await {
+                tracing::error!(alert = REFUND_OWED, error = %error, "alert not sent");
+            }
+        });
+    }
+
+    async fn tell_refund_owed(&self, about: &str) -> Result<(), AlertError> {
+        let kind = format!("{REFUND_OWED}:{about}");
+        if !self.first_today(&kind).await? {
+            return Ok(());
+        }
+        tracing::error!(about, "a refund is owed and did not leave");
+        let text = format!(
+            "Quelqu’un a renoncé à son achat dans les 14\u{a0}jours et l’argent n’est pas parti, ou est revenu\u{a0}: \
+             {about}. La demande reste ouverte\u{a0}: Souffle la reprend chaque nuit et une fois de plus quand un remboursement \
+             échoue, puis vous prévient chaque jour tant qu’elle n’est pas réglée. La loi donne 14\u{a0}jours à partir de la \
+             demande pour rembourser. Pour la régler à la main\u{a0}: un remboursement de ce paiement dans le tableau de bord de \
+             Stripe, que Souffle reconnaît la nuit suivante\u{a0}; si la carte est fermée, un autre moyen, et l’adresse du client \
+             est chez Stripe."
+        );
+        self.deliver(&kind, SUBJECT_REFUND_OWED, &text).await
+    }
+
     /// Returns at once: the request that found the limit does not wait for the e-mail.
     pub fn raise(&self, alert: Alert) {
         let alerts = self.clone();
@@ -143,32 +168,26 @@ impl Alerts {
     }
 
     async fn send_once_a_day(&self, alert: Alert) -> Result<(), AlertError> {
-        let first_today = sqlx::query!(
-            "INSERT INTO alerts (day, kind) VALUES ((now() AT TIME ZONE 'Europe/Paris')::date, $1) ON CONFLICT DO NOTHING",
-            alert.kind()
-        )
-        .execute(&self.pool)
-        .await?
-        .rows_affected()
-            == 1;
-        if !first_today {
+        if !self.first_today(alert.kind()).await? {
             return Ok(());
         }
         match alert {
             Alert::PaymentsNotRead => tracing::error!("payments not read again"),
-            Alert::RefundRefused => tracing::error!("a refund is to be made by hand"),
             _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
         }
         self.send_to_all(alert).await
     }
 
-    /// Enough when one admin got it; when none did, the next refusal tries again.
     async fn send_to_all(&self, alert: Alert) -> Result<(), AlertError> {
+        self.deliver(alert.kind(), alert.subject(), alert.text()).await
+    }
+
+    /// Enough when one admin got it; when none did, the next one of that kind tries again.
+    async fn deliver(&self, kind: &str, subject: &str, text: &str) -> Result<(), AlertError> {
         let mut failure = None;
         let mut delivered = 0;
         for to in self.to.iter() {
-            let email = alert_email(to, alert.subject(), alert.text());
-            match self.mailer.send(&email).await {
+            match self.mailer.send(&alert_email(to, subject, text)).await {
                 Ok(()) => delivered += 1,
                 Err(error) => failure = Some(error),
             }
@@ -176,14 +195,25 @@ impl Alerts {
         let Some(failure) = failure.filter(|_| delivered == 0) else {
             return Ok(());
         };
-        self.let_the_next_one_try(alert).await?;
+        self.forget_today(kind).await?;
         Err(failure.into())
     }
 
-    async fn let_the_next_one_try(&self, alert: Alert) -> Result<(), sqlx::Error> {
+    async fn first_today(&self, kind: &str) -> Result<bool, sqlx::Error> {
+        let written = sqlx::query!(
+            "INSERT INTO alerts (day, kind) VALUES ((now() AT TIME ZONE 'Europe/Paris')::date, $1) ON CONFLICT DO NOTHING",
+            kind
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(written.rows_affected() == 1)
+    }
+
+    /// None of us got it: the next one tries again.
+    async fn forget_today(&self, kind: &str) -> Result<(), sqlx::Error> {
         sqlx::query!(
             "DELETE FROM alerts WHERE day = (now() AT TIME ZONE 'Europe/Paris')::date AND kind = $1",
-            alert.kind()
+            kind
         )
         .execute(&self.pool)
         .await?;

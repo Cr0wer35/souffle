@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT action, reason, sum(times) AS \"times!\" FROM leaving_reasons\n           WHERE day BETWEEN $1 AND $2 GROUP BY action, reason",
+  "query": "SELECT action, reason, sum(times) AS \"times!\" FROM leaving_reasons\n           WHERE day BETWEEN date_trunc('month', $1::date)::date AND $2 GROUP BY action, reason",
   "describe": {
     "columns": [
       {
@@ -44,5 +44,5 @@
       null
     ]
   },
-  "hash": "0f37c99447f313c924d2208befb9c8b45325527a0eda5214cfb936a15ee1d2ae"
+  "hash": "50da32cfcdcffc5b34e0ed3b4b0fb13927cb468b4ea4901fa29ab014e25445e7"
 }

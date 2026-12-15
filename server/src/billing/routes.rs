@@ -14,7 +14,7 @@ use super::customer;
 use super::error::BillingError;
 use super::offer::Offer;
 use super::reason::Reason;
-use super::request::{self, Done, Request};
+use super::request::{self, Request};
 use super::shown::Billing;
 use super::{checkout, leaving, return_page, webhook};
 use crate::auth::session::SignedIn;
@@ -113,9 +113,10 @@ async fn stay(State(state): State<BillingState>, signed_in: SignedIn) -> Result<
     carry_out(&state, signed_in.account_id, Request::Stay).await
 }
 
-/// What went back to the card, beside what `GET /v1/billing` says once it is done.
+/// What goes back to the card, beside what `GET /v1/billing` says once it is asked: `withdrawal` tells whether it left.
 #[derive(Serialize)]
 struct Withdrawn {
+    /// The same as `withdrawal.cents`, kept for the builds that read it.
     refunded_cents: i64,
     #[serde(flatten)]
     billing: Billing,
@@ -128,11 +129,9 @@ async fn withdraw(
 ) -> Result<Json<Withdrawn>, BillingError> {
     let request = Request::Withdraw(reason(&body)?);
     state.count_page(signed_in.account_id)?;
-    let refunded_cents = match request::carry_out(&state, signed_in.account_id, request).await? {
-        Done::GivenBack { cents } => cents,
-        Done::Changed => 0,
-    };
+    request::carry_out(&state, signed_in.account_id, request).await?;
     let billing = Billing::of(&state, signed_in.account_id).await?;
+    let refunded_cents = billing.withdrawal.as_ref().map_or(0, |withdrawal| withdrawal.cents);
     Ok(Json(Withdrawn {
         refunded_cents,
         billing,

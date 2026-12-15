@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, asked_at, purchases, cents FROM departures\n         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
+  "query": "SELECT id, asked_at, done_at IS NOT NULL AS \"is_done!\", cents FROM departures\n           WHERE stripe_id = $1 AND action = $2 AND (done_at IS NULL OR done_at > now() - interval '1 day')\n           ORDER BY asked_at DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -27,14 +27,9 @@
       },
       {
         "ordinal": 2,
-        "name": "purchases",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "departures",
-            "name": "purchases"
-          }
-        }
+        "name": "is_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
       },
       {
         "ordinal": 3,
@@ -57,9 +52,9 @@
     "nullable": [
       false,
       false,
-      false,
+      null,
       false
     ]
   },
-  "hash": "65f4ed5a94855c732dd1ced3ce3b60f7bde86dbb37a73833b0dcd790d7368076"
+  "hash": "590b19c2a2a876045516fa5603322eef161cfebcb2b16bbf3031eb3764c82dfe"
 }

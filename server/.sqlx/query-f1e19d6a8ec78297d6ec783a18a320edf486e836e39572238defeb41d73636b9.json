@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE departures SET done_at = now() WHERE id = $1",
+  "query": "UPDATE departures SET bank_took_some = true WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "2eddc4c0750534780086b4097a6b56a1927ca001c1a95a31bc2c27a3e7c47028"
+  "hash": "f1e19d6a8ec78297d6ec783a18a320edf486e836e39572238defeb41d73636b9"
 }

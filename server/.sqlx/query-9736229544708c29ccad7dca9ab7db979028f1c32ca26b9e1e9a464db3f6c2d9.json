@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.refund, r.departure_id, r.payment, r.offer FROM refunds r JOIN departures d ON d.id = r.departure_id\n         WHERE r.status <> 'failed' AND r.created_at > now() - interval '60 days'\n           AND ($1::text IS NULL OR d.stripe_id = $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "refund",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "refund"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "departure_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "departure_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "payment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "payment"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "offer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "offer"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9736229544708c29ccad7dca9ab7db979028f1c32ca26b9e1e9a464db3f6c2d9"
+}

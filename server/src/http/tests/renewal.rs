@@ -93,3 +93,22 @@ async fn a_notice_that_did_not_leave_goes_the_next_night(pool: PgPool) {
 
     assert_eq!(notices(&api).len(), 1);
 }
+
+/// L'api s'arrête entre la prise de l'avis et son envoi : il repart la nuit suivante.
+#[sqlx::test]
+async fn a_notice_taken_and_never_sent_goes_again(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    api.stripe.has_subscriptions(vec![renewing("year", 45)]);
+    every_night(&api.billing).await;
+    assert_eq!(notices(&api).len(), 1);
+    super::sql(
+        &pool,
+        "UPDATE customers SET renewal_noticed_for = NULL, renewal_notice_taken_at = now() - interval '1 hour'",
+    )
+    .await;
+
+    every_night(&api.billing).await;
+
+    assert_eq!(notices(&api).len(), 2);
+}

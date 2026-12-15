@@ -118,16 +118,56 @@ async fn nothing_is_written_of_a_stop_taken_back_nor_of_an_unfinished_withdrawal
     assert!(!sent.iter().any(|email| email.subject.contains("enregistrée")));
 }
 
+/// Trois ans, décidé par Mathis le 15 décembre 2026.
 #[sqlx::test]
-async fn what_was_asked_is_forgotten_after_a_year(pool: PgPool) {
+async fn what_was_asked_is_forgotten_after_three_years(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = subscriber(&pool, &api).await;
     ask(&api, &session, "stop", None).await;
     written(&api, &pool).await;
-    sql(&pool, "UPDATE departures SET done_at = now() - interval '360 days'").await;
+    sql(
+        &pool,
+        "UPDATE departures SET done_at = now() - interval '3 years' + interval '1 day'",
+    )
+    .await;
     every_night(&api.billing).await;
     assert_eq!(count(&pool, "SELECT count(*) FROM departures").await, 1);
-    sql(&pool, "UPDATE departures SET done_at = now() - interval '366 days'").await;
+    sql(
+        &pool,
+        "UPDATE departures SET done_at = now() - interval '3 years' - interval '1 day'",
+    )
+    .await;
     every_night(&api.billing).await;
     assert_eq!(count(&pool, "SELECT count(*) FROM departures").await, 0);
+}
+
+/// L'api s'arrête entre la prise d'un accusé et son envoi : il repart, pris trop longtemps sans être parti.
+#[sqlx::test]
+async fn an_acknowledgement_taken_and_never_sent_goes_again(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", None).await;
+    assert_eq!(written(&api, &pool).await.len(), 1);
+    sql(
+        &pool,
+        "UPDATE departures SET mailed_at = NULL, mail_taken_at = now() - interval '1 hour'",
+    )
+    .await;
+
+    every_night(&api.billing).await;
+
+    assert_eq!(written(&api, &pool).await.len(), 2);
+}
+
+/// Pendant les deux mois à moitié prix, l'accusé dit ce qui est payé.
+#[sqlx::test]
+async fn a_stop_at_half_price_says_what_is_paid(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    assert_eq!(ask(&api, &session, "stay", None).await.body["can_take_offer"], false);
+    ask(&api, &session, "stop", None).await;
+
+    let sent = written(&api, &pool).await;
+
+    assert!(sent[0].text.contains("(4,49\u{a0}€)"), "{}", sent[0].text);
 }

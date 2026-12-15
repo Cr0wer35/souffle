@@ -1,5 +1,6 @@
-//! Why people leave: optional, one of five, never their words. Counted by day, never tied to an account, a customer or a
-//! time: nothing here says who answered.
+//! Why people leave: optional, one of five, never their words. Kept with the request only until it is done, then counted by
+//! month, never tied to an account, a customer or a day: nothing here says who answered. A month with a single departure
+//! still says that its departure gave that reason.
 
 use std::collections::BTreeMap;
 
@@ -43,6 +44,11 @@ pub enum Reason {
 /// How no answer is counted.
 const UNSAID: &str = "unsaid";
 
+/// What a request keeps until it is counted: a reason, or none given.
+pub fn code(reason: Option<Reason>) -> &'static str {
+    reason.map_or(UNSAID, Reason::as_str)
+}
+
 impl Reason {
     fn as_str(self) -> &'static str {
         match self {
@@ -55,14 +61,15 @@ impl Reason {
     }
 }
 
-/// Once per departure done. A failure here undoes nothing: the count is ours, the departure is theirs.
-pub async fn count(executor: impl PgExecutor<'_>, departure: Departure, reason: Option<Reason>) {
+/// Once per departure done, with what its request kept (`code`): in the month of Paris, on its first day. A failure here
+/// undoes nothing: the count is ours, the departure is theirs.
+pub async fn count(executor: impl PgExecutor<'_>, departure: Departure, code: &str) {
     let counted = sqlx::query!(
         "INSERT INTO leaving_reasons (day, action, reason, times)
-         VALUES ((now() AT TIME ZONE 'Europe/Paris')::date, $1, $2, 1)
+         VALUES (date_trunc('month', now() AT TIME ZONE 'Europe/Paris')::date, $1, $2, 1)
          ON CONFLICT (day, action, reason) DO UPDATE SET times = leaving_reasons.times + 1",
         departure.as_str(),
-        reason.map_or(UNSAID, Reason::as_str)
+        code
     )
     .execute(executor)
     .await;
@@ -71,7 +78,8 @@ pub async fn count(executor: impl PgExecutor<'_>, departure: Departure, reason: 
     }
 }
 
-/// For the back office, over Europe/Paris days, both included: by departure, then by reason (`unsaid`: none given).
+/// For the back office, over the months the period touches, in Europe/Paris: by departure, then by reason (`unsaid`: none
+/// given).
 pub async fn counted(
     pool: &PgPool,
     from: Date,
@@ -79,7 +87,7 @@ pub async fn counted(
 ) -> Result<BTreeMap<String, BTreeMap<String, i64>>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT action, reason, sum(times) AS "times!" FROM leaving_reasons
-           WHERE day BETWEEN $1 AND $2 GROUP BY action, reason"#,
+           WHERE day BETWEEN date_trunc('month', $1::date)::date AND $2 GROUP BY action, reason"#,
         from,
         to
     )

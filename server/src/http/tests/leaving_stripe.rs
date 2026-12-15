@@ -77,8 +77,9 @@ async fn a_lifetime_place_is_found_again_by_who_comes_back(pool: PgPool) {
     assert_eq!(plan(&api, &session).await, "lifetime");
 }
 
+/// Ce qui est payé de l'abonnement court jusqu'au bout, puis plus rien n'est prélevé (Mathis, 15 décembre 2026).
 #[sqlx::test]
-async fn buying_for_life_stops_the_subscription(pool: PgPool) {
+async fn buying_for_life_stops_the_subscription_at_the_end_of_its_period(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = after_the_trial(&pool, &api).await;
     api.stripe
@@ -89,11 +90,15 @@ async fn buying_for_life_stops_the_subscription(pool: PgPool) {
     tell(&api, "cus_1").await;
 
     assert_eq!(plan(&api, &session).await, "lifetime");
-    assert_eq!(
-        api.stripe.received(Method::DELETE, "/v1/subscriptions/sub_month").len(),
-        1,
-        "once"
+    assert!(
+        api.stripe
+            .received(Method::DELETE, "/v1/subscriptions/sub_month")
+            .is_empty()
     );
+    let stops = api.stripe.received(Method::POST, "/v1/subscriptions/sub_month");
+    assert_eq!(stops.len(), 1, "once");
+    assert_eq!(stops[0].field("cancel_at_period_end"), Some("true"));
+    assert!(api.stripe.received(Method::POST, "/v1/refunds").is_empty());
     let billing = api.call(Method::GET, "/v1/billing", Some(&session), None).await;
     assert_eq!(billing.body["subscription"], json!(null));
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE departures SET mailed_at = NULL WHERE id = $1",
+  "query": "DELETE FROM departures WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "8082808e599c5d61d5f8f150d53353d6763b9cfc257bb2425ca86a417c8d55a4"
+  "hash": "ecb220c425761ca7b68df2e0ee93eebbebf35bfea8222de1e4e1ef6c62dfcb32"
 }

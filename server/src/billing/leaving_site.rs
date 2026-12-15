@@ -10,6 +10,7 @@ use axum::routing::{get, post};
 use axum::{Extension, Form, Router};
 use serde::Deserialize;
 use tracing::Instrument;
+use uuid::Uuid;
 
 use super::error::BillingError;
 use super::reason::Reason;
@@ -33,6 +34,8 @@ mod landing {
     pub const FAILED: &str = "/resilier#echec";
     pub const STOPPED: &str = "/resilier#resilie";
     pub const WITHDRAWN: &str = "/resilier#renonce";
+    /// Written, its money not left yet: Stripe away, or our balance short. The night finishes it.
+    pub const WITHDRAWN_PENDING: &str = "/resilier#renonce-en-cours";
     pub const STAYED: &str = "/resilier#reste";
 }
 
@@ -74,21 +77,20 @@ async fn ask(
     let Some(address) = form.email.as_deref().and_then(Address::parse) else {
         return state.land(landing::WRONG_ADDRESS);
     };
-    if !state.leaving_form.post(ip) {
+    // Compté pour toute adresse, connue ou non : la réponse ne dit rien d'un compte, seulement « plus tard ».
+    if !state.leaving_form.post(ip) || !state.leaving_form.mail_from(&address, ip) {
         return state.land(landing::LATER);
     }
     let sent = state.land(landing::SENT);
-    if state.leaving_form.mail_to(&address) {
-        // À part : le temps de réponse ne dit pas si l'adresse a un compte.
-        tokio::spawn(
-            async move {
-                if let Err(error) = send_link(&state, &address).await {
-                    tracing::error!(%error, "a link to leave was not sent");
-                }
+    // À part : le temps de réponse ne dit pas si l'adresse a un compte.
+    tokio::spawn(
+        async move {
+            if let Err(error) = send_link(&state, &address).await {
+                tracing::error!(%error, "a link to leave was not sent");
             }
-            .in_current_span(),
-        );
-    }
+        }
+        .in_current_span(),
+    );
     sent
 }
 
@@ -151,7 +153,7 @@ async fn act(
     state: &BillingState,
     form: Act,
     action: &str,
-    done: &str,
+    done: &'static str,
     request: impl Fn(Option<Reason>) -> Request,
 ) -> Response {
     let form = match form {
@@ -167,7 +169,7 @@ async fn act(
         Err(error) => return failed(state, &error.into()),
     };
     let Err(failure) = request::carry_out(state, account_id, request(form.reason)).await else {
-        return state.land(done);
+        return state.land(landed(state, account_id, done).await);
     };
     if let Err(error) = leaving_link::give_back(&state.pool, &token).await {
         tracing::error!(%error, "a link to leave cannot be tried again");
@@ -177,6 +179,21 @@ async fn act(
             state.land(landing::NOTHING_LEFT)
         }
         failure => failed(state, &failure),
+    }
+}
+
+/// A withdrawal whose money did not leave yet is said under way.
+async fn landed(state: &BillingState, account_id: Uuid, done: &'static str) -> &'static str {
+    if done != landing::WITHDRAWN {
+        return done;
+    }
+    match Billing::of(state, account_id).await {
+        Ok(billing) if billing.pending_withdrawal().is_some() => landing::WITHDRAWN_PENDING,
+        Ok(_) => done,
+        Err(error) => {
+            tracing::error!(%error, "a withdrawal was asked from the site, and its state not read");
+            landing::WITHDRAWN_PENDING
+        }
     }
 }
 

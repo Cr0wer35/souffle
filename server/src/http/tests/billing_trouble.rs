@@ -250,7 +250,7 @@ async fn a_subscription_paid_after_the_lifetime_offer_is_given_back(pool: PgPool
 }
 
 #[sqlx::test]
-async fn a_refund_refused_for_good_does_not_leave_a_subscription_running(pool: PgPool) {
+async fn a_refund_refused_for_good_does_not_leave_a_subscription_renewing(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     after_the_trial(&pool, &api).await;
     let mut second = lifetime("cus_1", "paid", false);
@@ -266,7 +266,10 @@ async fn a_refund_refused_for_good_does_not_leave_a_subscription_running(pool: P
         "asking again would change nothing"
     );
 
-    assert_eq!(cancelled(&api, "sub_month"), 1);
+    // Ses jours payés courent, à côté de la place à vie, et il ne se renouvelle pas (Mathis, 15 décembre 2026).
+    let stopped = api.stripe.received(Method::POST, "/v1/subscriptions/sub_month");
+    assert_eq!(stopped[0].field("cancel_at_period_end"), Some("true"));
+    assert_eq!(cancelled(&api, "sub_month"), 0);
 }
 
 /// « Les 100 places parties, l'offre ferme pour de bon » : une place rendue ne revient pas en vente.

@@ -21,12 +21,17 @@ pub const BODY_MAX: usize = 4096;
 pub const POSTS_PER_NETWORK_PER_HOUR: u32 = 10;
 /// E-mails to one mailbox: nobody's inbox is filled through a form.
 pub const MAILS_PER_MAILBOX_PER_DAY: u32 = 3;
+/// E-mails to one mailbox asked from many networks (`FormLimits::mail_from`): a stranger who used up those of one network
+/// does not take the owner's, and nobody fills an inbox from ten places.
+pub const MAILS_PER_MAILBOX_FROM_ALL_NETWORKS_PER_DAY: u32 = 10;
 
 /// One per form.
 #[derive(Clone)]
 pub struct FormLimits {
     networks: Arc<RateLimiter<IpAddr>>,
     mailboxes: Arc<RateLimiter<String>>,
+    mailboxes_by_network: Arc<RateLimiter<(String, IpAddr)>>,
+    mailboxes_from_all: Arc<RateLimiter<String>>,
 }
 
 impl Default for FormLimits {
@@ -34,6 +39,8 @@ impl Default for FormLimits {
         Self {
             networks: Arc::new(RateLimiter::per_hour(POSTS_PER_NETWORK_PER_HOUR)),
             mailboxes: Arc::new(RateLimiter::per_day(MAILS_PER_MAILBOX_PER_DAY)),
+            mailboxes_by_network: Arc::new(RateLimiter::per_day(MAILS_PER_MAILBOX_PER_DAY)),
+            mailboxes_from_all: Arc::new(RateLimiter::per_day(MAILS_PER_MAILBOX_FROM_ALL_NETWORKS_PER_DAY)),
         }
     }
 }
@@ -45,6 +52,12 @@ impl FormLimits {
 
     pub fn mail_to(&self, address: &Address) -> bool {
         self.mailboxes.allow(address.mailbox.clone())
+    }
+
+    /// Counted for that mailbox from that network, and from all of them.
+    pub fn mail_from(&self, address: &Address, ip: IpAddr) -> bool {
+        let mailbox = address.mailbox.clone();
+        self.mailboxes_by_network.allow((mailbox.clone(), network(ip))) && self.mailboxes_from_all.allow(mailbox)
     }
 }
 

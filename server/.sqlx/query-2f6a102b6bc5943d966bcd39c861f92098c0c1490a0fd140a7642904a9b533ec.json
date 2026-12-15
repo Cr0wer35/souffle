@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO departures (stripe_id, action, asked_at, offers, cents, ends_at, done_at)\n         SELECT $1, $2, $3, ARRAY[$4::text], $5, $6, now()\n         WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND ends_at = $6\n                               AND done_at IS NOT NULL AND undone_at IS NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f6a102b6bc5943d966bcd39c861f92098c0c1490a0fd140a7642904a9b533ec"
+}

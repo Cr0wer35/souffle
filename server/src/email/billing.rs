@@ -1,7 +1,7 @@
 //! What the law wants in writing: a stop and a withdrawal are acknowledged with their date and time, a yearly renewal is
 //! announced. And the link to do the first two without the app. Every time is Paris's.
 
-use time::PrimitiveDateTime;
+use time::{Date, PrimitiveDateTime};
 
 use super::Email;
 use super::french::{day, euros, moment};
@@ -43,23 +43,56 @@ pub fn stop_email(to: &str, what: &str, asked_at: PrimitiveDateTime, ends_at: Op
     letter(to, "Votre résiliation est enregistrée", &lines)
 }
 
-/// `to_what`: « à votre abonnement mensuel et à votre accès à vie ».
-pub fn withdrawal_email(to: &str, to_what: &str, asked_at: PrimitiveDateTime, cents: i64) -> Email {
+/// Once every refund left. `to_what`: « à votre abonnement mensuel et à votre accès à vie ». `cents`: what left;
+/// `bank_took_some`: a payment the bank took back after a dispute, which we do not give back a second time.
+pub fn withdrawal_email(
+    to: &str,
+    to_what: &str,
+    asked_at: PrimitiveDateTime,
+    cents: i64,
+    bank_took_some: bool,
+) -> Email {
+    let mut lines = vec![Line::Text(format!(
+        "Nous avons bien reçu votre rétractation le {}. Elle met fin {to_what}\u{a0}: aucun paiement ne sera plus prélevé.",
+        moment(asked_at)
+    ))];
+    if cents > 0 {
+        lines.push(Line::Framed(format!(
+            "{} vous sont remboursés, en entier, par le moyen de paiement de votre achat.",
+            euros(cents)
+        )));
+        lines.push(Line::Text(
+            "Le remboursement est parti. Selon votre banque, il arrive sous 5 à 10 jours ouvrés.".to_owned(),
+        ));
+    }
+    if bank_took_some {
+        lines.push(Line::Text(
+            "Le paiement contesté auprès de votre banque a été repris par elle\u{a0}: nous ne le remboursons pas une seconde fois."
+                .to_owned(),
+        ));
+    }
+    lines.push(Line::Text("Vos dictées restent sur votre Mac.".to_owned()));
+    lines.push(Line::Text(THANKS.to_owned()));
+    letter(to, "Votre rétractation est enregistrée", &lines)
+}
+
+/// A withdrawal written and not finished: Stripe did not answer, or the money waits on our balance. `owed_by`: the last
+/// day the law gives us.
+pub fn withdrawal_received_email(to: &str, asked_at: PrimitiveDateTime, owed_by: Date) -> Email {
     let lines = [
         Line::Text(format!(
-            "Nous avons bien reçu votre rétractation le {}. Elle met fin dès maintenant {to_what}\u{a0}: aucun paiement ne \
-             sera plus prélevé, et Souffle passe en formule gratuite.",
+            "Nous avons bien reçu votre rétractation le {}.",
             moment(asked_at)
         )),
         Line::Framed(format!(
-            "{} vous sont remboursés, en entier, par le moyen de paiement de votre achat.",
-            euros(cents)
+            "Elle est en cours\u{a0}: nous la terminons nous-mêmes, sans que vous ayez à la refaire. Votre contrat prend fin, \
+             et ce que vous avez payé vous est remboursé en entier au plus tard le {}.",
+            day(owed_by)
         )),
-        Line::Text("Le remboursement est parti. Selon votre banque, il arrive sous 5 à 10 jours ouvrés.".to_owned()),
-        Line::Text("Vos dictées restent sur votre Mac.".to_owned()),
+        Line::Text("Un second e-mail vous dira quand le remboursement sera parti.".to_owned()),
         Line::Text(THANKS.to_owned()),
     ];
-    letter(to, "Votre rétractation est enregistrée", &lines)
+    letter(to, "Votre rétractation est bien reçue", &lines)
 }
 
 /// Article L. 215-1 of the code de la consommation: the last day to refuse the renewal, in a frame of its own.
@@ -116,7 +149,9 @@ mod tests {
         for email in [
             stop_email("a@example.fr", "abonnement mensuel (8,99\u{a0}€)", at, Some(at)),
             stop_email("a@example.fr", "abonnement mensuel (8,99\u{a0}€)", at, None),
-            withdrawal_email("a@example.fr", "à votre accès à vie", at, 19_900),
+            withdrawal_email("a@example.fr", "à votre accès à vie", at, 19_900, false),
+            withdrawal_email("a@example.fr", "à votre abonnement mensuel", at, 0, true),
+            withdrawal_received_email("a@example.fr", at, at.date()),
             renewal_email("a@example.fr", 8_499, at, "https://site.test"),
             leaving_link_email("a@example.fr", "https://api.test/v1/leaving/open?token=ab"),
         ] {

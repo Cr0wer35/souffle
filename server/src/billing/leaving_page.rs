@@ -1,9 +1,10 @@
 //! The page the link of the site opens: what the app shows before a stop and before a withdrawal, with the same words. Nothing
 //! in it comes from people: the token is hexadecimal, the rest is ours.
 
-use time::{Date, OffsetDateTime};
+use time::Date;
 
 use super::BillingState;
+use super::deadline;
 use super::offer::{HalfPrice, Offer};
 use super::shown::Billing;
 use crate::email::french::{count, day, euros};
@@ -24,16 +25,22 @@ pub async fn html(state: &BillingState, billing: &Billing, token: &str) -> Resul
     if let Some(subscription) = &billing.subscription {
         can_stop = subscription.can_stop();
         sections = match subscription.state.as_str() {
-            "ending" => already_stopped(in_paris(state, subscription.ends_at).await?),
+            "ending" => already_stopped(deadline::day_in_paris(&state.pool, subscription.ends_at).await?),
             "card_refused" => refused_card(state, token),
             _ => {
-                let ends_on = in_paris(state, subscription.ends_at).await?;
+                let ends_on = deadline::day_in_paris(&state.pool, subscription.ends_at).await?;
                 stop(state, ends_on, billing.can_take_offer, token)
             }
         };
     }
+    if let Some(withdrawal) = billing.pending_withdrawal() {
+        sections += &under_way(
+            withdrawal.cents,
+            deadline::day_in_paris(&state.pool, withdrawal.owed_by).await?,
+        );
+    }
     if let (Some(until), Some(cents)) = (billing.withdraw_until, billing.refund_cents) {
-        let renounce = renounce(state, cents, in_paris(state, until).await?, token);
+        let renounce = renounce(state, cents, deadline::day_in_paris(&state.pool, until).await?, token);
         sections += &match can_stop {
             true => format!(
                 "<details><summary>Acheté il y a moins de 14\u{a0}jours\u{a0}? Renoncer au contrat ici</summary>\n{renounce}</details>\n"
@@ -42,15 +49,6 @@ pub async fn html(state: &BillingState, billing: &Billing, token: &str) -> Resul
         };
     }
     Ok(include_str!("templates/leaving.html").replace("{{sections}}", &sections))
-}
-
-async fn in_paris(state: &BillingState, at: OffsetDateTime) -> Result<Date, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"SELECT ($1::timestamptz AT TIME ZONE 'Europe/Paris')::date AS "day!""#,
-        at
-    )
-    .fetch_one(&state.pool)
-    .await
 }
 
 fn stop(state: &BillingState, ends_on: Date, can_take_offer: bool, token: &str) -> String {
@@ -70,6 +68,16 @@ fn stop(state: &BillingState, ends_on: Date, can_take_offer: bool, token: &str) 
             "Garder mon abonnement",
             token
         )
+    )
+}
+
+/// Asked already: nothing to do but wait, and it is said until when.
+fn under_way(cents: i64, owed_by: Date) -> String {
+    format!(
+        "<h1>Rétractation en cours</h1>\n<p>Votre rétractation est reçue\u{a0}: vous n’avez rien à refaire. {} vous sont remboursés \
+         en entier au plus tard le {}, et un e-mail vous le dira.</p>\n",
+        euros(cents),
+        day(owed_by)
     )
 }
 

@@ -8,7 +8,7 @@ use time::OffsetDateTime;
 
 use super::BillingState;
 use super::error::{BillingError, StripeFailure};
-use super::sync;
+use super::{refund, sync, withdrawal};
 
 /// The largest event we read. Axum answers 413 past it.
 pub const MOST_BYTES: usize = 1024 * 1024;
@@ -52,11 +52,15 @@ pub async fn receive(
         (None, Some(payment)) => state.stripe.customer_of(&payment).await?,
         (None, None) => None,
     };
-    if let Some(stripe_id) = stripe_id
-        && sync::customer(&state, &stripe_id).await?.is_none()
-    {
+    let Some(stripe_id) = stripe_id else {
+        return Ok(StatusCode::OK);
+    };
+    if sync::customer(&state, &stripe_id).await?.is_none() {
         // Après une restauration, il faut le rattacher à la main (`deploy/RUNNING.md`).
         tracing::warn!(customer = stripe_id, "an event for a customer we do not know");
     }
+    // Un remboursement a pu partir, attendre ou revenir : relu, et ce qu'il laisse en cours repris aussitôt.
+    refund::follow(&state, Some(&stripe_id)).await;
+    withdrawal::finish_all(&state, Some(&stripe_id)).await;
     Ok(StatusCode::OK)
 }

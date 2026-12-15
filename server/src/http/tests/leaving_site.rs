@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use super::billing::{after_the_trial, plan, tell};
 use super::billing_trouble::refunds;
 use super::stopping::subscriber;
-use super::stripe::{lifetime, subscription};
+use super::stripe::{self, lifetime, subscription};
 use super::windows::{FORM, form, landed};
 use super::withdrawal::days_ago;
 use super::{Api, count, sql, until};
@@ -19,9 +19,7 @@ const ASKED: &str = "/resilier#envoye";
 
 /// Bought forty days ago, its last period paid ten days ago: past the days to change one's mind.
 fn renewed(interval: &str) -> Value {
-    let mut renewed = subscription("cus_1", "active", interval);
-    renewed["created"] = json!(days_ago(40).unix_timestamp());
-    renewed
+    stripe::renewed(subscription("cus_1", "active", interval), days_ago(40))
 }
 
 impl Api {
@@ -171,10 +169,19 @@ async fn the_answer_is_the_same_whoever_asks(pool: PgPool) {
 async fn one_mailbox_and_one_network_are_limited(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     subscriber(&pool, &api).await;
-    for _ in 0..POSTS_PER_NETWORK_PER_HOUR {
+    for _ in 0..MAILS_PER_MAILBOX_PER_DAY {
         assert_eq!(api.ask_link("camille@example.fr").await, ASKED);
     }
-    assert_eq!(api.ask_link("camille@example.fr").await, "/resilier#plus-tard");
+    // Dit « plus tard » plutôt que « envoyé » sans rien envoyer : compté pour toute adresse, cela ne dit rien d'un compte.
+    assert_eq!(
+        api.ask_link("camille@example.fr").await,
+        "/resilier#plus-tard",
+        "the mailbox, from this network"
+    );
+    for other in 0..POSTS_PER_NETWORK_PER_HOUR - MAILS_PER_MAILBOX_PER_DAY - 1 {
+        assert_eq!(api.ask_link(&format!("visitor-{other}@example.fr")).await, ASKED);
+    }
+    assert_eq!(api.ask_link("x@example.fr").await, "/resilier#plus-tard", "the network");
     let most = MAILS_PER_MAILBOX_PER_DAY as usize;
     until("the links leave", async || api.links_sent().len() >= most).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
@@ -215,7 +222,7 @@ async fn what_fails_can_be_tried_again_with_the_same_link(pool: PgPool) {
     let session = subscriber(&pool, &api).await;
     let token = api.leaving_token().await;
     api.stripe.goes_down(true);
-    assert_eq!(api.leave_by("withdraw", &token, "").await, "/resilier#echec");
+    assert_eq!(api.leave_by("stop", &token, "").await, "/resilier#echec");
     api.stripe.goes_down(false);
     api.leaving_page(&token).await;
     assert_eq!(
@@ -299,4 +306,49 @@ async fn the_page_shows_what_can_be_done(pool: PgPool) {
     let nothing = api.open(&format!("/v1/leaving/open?token={token}")).await;
     assert_eq!(landed(&nothing), "/resilier#plus-rien");
     assert_eq!(api.leave_by("withdraw", &token, "").await, "/resilier#plus-rien");
+}
+
+/// Quelqu'un a pris, d'un autre réseau, les liens du jour d'une adresse : la personne reçoit le sien quand même.
+#[sqlx::test]
+async fn links_asked_from_elsewhere_do_not_use_up_the_owner_s(pool: PgPool) {
+    let setup = super::Setup {
+        proxy_secret: Some(super::proxy::SECRET),
+        ..super::Setup::default()
+    };
+    let api = Api::with(pool.clone(), setup).await;
+    subscriber(&pool, &api).await;
+    let from = async |visitor: &str| {
+        let request = axum::http::Request::post("/v1/leaving")
+            .header("content-type", FORM)
+            .header("x-forwarded-for", visitor)
+            .header("x-souffle-proxy", super::proxy::SECRET)
+            .body(axum::body::Body::from(form(&[
+                ("email", "camille@example.fr"),
+                ("website", ""),
+            ])))
+            .unwrap();
+        landed(&api.send(request).await)
+    };
+    for _ in 0..MAILS_PER_MAILBOX_PER_DAY {
+        assert_eq!(from("198.51.100.7").await, ASKED);
+    }
+
+    assert_eq!(from("203.0.113.5").await, ASKED);
+
+    let most = MAILS_PER_MAILBOX_PER_DAY as usize + 1;
+    until("the owner's link leaves", async || api.links_sent().len() >= most).await;
+}
+
+/// Renoncé depuis le site pendant que Stripe est absent : la demande est écrite, le site le dit en cours.
+#[sqlx::test]
+async fn a_withdrawal_asked_from_the_site_while_stripe_is_away_is_under_way(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    subscriber(&pool, &api).await;
+    let token = api.leaving_token().await;
+    api.stripe.goes_down(true);
+
+    assert_eq!(api.leave_by("withdraw", &token, "").await, "/resilier#renonce-en-cours");
+    api.stripe.goes_down(false);
+    let token = api.leaving_token().await;
+    assert!(api.leaving_page(&token).await.contains("Rétractation en cours"));
 }

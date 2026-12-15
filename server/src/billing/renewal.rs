@@ -7,6 +7,9 @@ use super::BillingState;
 use super::offer::Offer;
 use crate::email::billing::renewal_email;
 
+/// Taken by a task this long ago and not sent: the task is gone with the api.
+const TAKEN_FOR: &str = "10 minutes";
+
 /// Every night, after Stripe was read again: whoever stopped is not told.
 pub async fn announce(state: &BillingState) {
     let due = sqlx::query_scalar!(
@@ -28,32 +31,36 @@ pub async fn announce(state: &BillingState) {
     }
 }
 
-/// Claimed before it leaves, for the period that ends then: never written twice. Six months tell one year from the next
-/// even when Stripe moves the end by some days.
+/// Taken before it leaves, written once it left, for the period that ends then: never twice. Six months tell one year
+/// from the next even when Stripe moves the end by some days.
 async fn announce_to(state: &BillingState, account_id: Uuid) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let claimed = sqlx::query!(
-        r#"UPDATE customers c SET renewal_noticed_for = c.ends_at FROM accounts a
+    let taken = sqlx::query!(
+        r#"UPDATE customers c SET renewal_notice_taken_at = now() FROM accounts a
            WHERE a.id = c.account_id AND a.id = $1
              AND (c.renewal_noticed_for IS NULL OR c.renewal_noticed_for < c.ends_at - interval '6 months')
-           RETURNING a.email, c.ends_at AT TIME ZONE 'Europe/Paris' AS "renews_at!""#,
-        account_id
+             AND (c.renewal_notice_taken_at IS NULL OR c.renewal_notice_taken_at < now() - $2::text::interval)
+           RETURNING a.email, c.ends_at AS "ends_at!", c.ends_at AT TIME ZONE 'Europe/Paris' AS "renews_at!""#,
+        account_id,
+        TAKEN_FOR
     )
     .fetch_optional(&state.pool)
     .await?;
-    let Some(claimed) = claimed else {
+    let Some(taken) = taken else {
         return Ok(());
     };
     // Compté parmi ceux du jour, jamais refusé : la loi le veut.
     let _ = state.limits.mail();
-    let email = renewal_email(&claimed.email, Offer::Year.cents(), claimed.renews_at, &state.site_url);
-    let Err(failure) = state.mailer.send(&email).await else {
-        return Ok(());
-    };
+    let email = renewal_email(&taken.email, Offer::Year.cents(), taken.renews_at, &state.site_url);
+    let sent = state.mailer.send(&email).await;
     sqlx::query!(
-        "UPDATE customers SET renewal_noticed_for = NULL WHERE account_id = $1",
-        account_id
+        "UPDATE customers SET renewal_notice_taken_at = NULL,
+             renewal_noticed_for = CASE WHEN $2 THEN $3 ELSE renewal_noticed_for END
+         WHERE account_id = $1",
+        account_id,
+        sent.is_ok(),
+        taken.ends_at
     )
     .execute(&state.pool)
     .await?;
-    Err(failure.into())
+    Ok(sent?)
 }

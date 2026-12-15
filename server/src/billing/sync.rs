@@ -7,8 +7,10 @@ use time::OffsetDateTime;
 
 use super::BillingState;
 use super::customer::{self, Written};
-use super::error::{BillingError, StripeFailure};
+use super::departure;
+use super::error::BillingError;
 use super::paid::{Paid, Running};
+use super::refund;
 use super::stripe::{Money, Subscription};
 use super::withdrawal::{self, Purchase};
 use crate::alert::Alert;
@@ -18,7 +20,7 @@ use crate::alert::Alert;
 pub struct Has {
     pub subscription: Option<Running>,
     pub lifetime: bool,
-    /// What can still be given back.
+    /// What can be given back, or could lately: closed or not at the time of the reading, each caller judges at its own.
     pub purchases: Vec<Purchase>,
     /// The subscription above, as Stripe has it.
     pub kept: Option<Subscription>,
@@ -32,10 +34,13 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
         let Some(reading) = customer::reading_starts(&state.pool, stripe_id).await? else {
             return Ok(None);
         };
-        let (subscriptions, pages) = tokio::try_join!(
+        let (subscriptions, mut pages) = tokio::try_join!(
             state.stripe.subscriptions_and_money(stripe_id),
             state.stripe.completed_pages(stripe_id)
         )?;
+        // Renoncé : ce qui est rendu, ou en chemin, ne donne plus rien, quoi que devienne le remboursement.
+        let withdrawn = departure::withdrawn(&state.pool, stripe_id).await?;
+        pages.retain(|page| page.payment().is_none_or(|paid| !withdrawn.contains(&paid.id)));
         let paid = Paid::of(&subscriptions, &pages);
         let place = match customer::write(&state.pool, stripe_id, &paid, reading.started_at).await? {
             Written::Place => true,
@@ -45,10 +50,10 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
         };
         stop_extra(state, &paid, &subscriptions, place, reading.has_account).await?;
         for bought in paid.for_life.iter().skip(usize::from(place)) {
-            give_back(state, &bought.payment).await?;
+            refund::paid_for_nothing(state, &bought.payment).await?;
         }
         let purchases = match reading.has_account {
-            true => withdrawal::still_open(state, &subscriptions, &pages, reading.started_at).await?,
+            true => withdrawal::still_open(state, stripe_id, &subscriptions, &pages, reading.started_at).await?,
             false => Vec::new(),
         };
         customer::write_withdrawable(&state.pool, stripe_id, &purchases, reading.started_at).await?;
@@ -62,8 +67,9 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
     }
 }
 
-/// Leaves one subscription at most: none beside a lifetime place, none without an account, none that was given back by
-/// hand, which would take money again next month.
+/// Leaves one subscription at most: none without an account, none that was given back by hand, which would take money
+/// again next month. Beside a lifetime place, the one paid runs to the end of its period and is never renewed (Mathis,
+/// 2026-12-15); one paid after the place began, for nothing, goes back and ends now.
 async fn stop_extra(
     state: &BillingState,
     paid: &Paid,
@@ -84,9 +90,18 @@ async fn stop_extra(
         .filter(|_| place && has_account)
         .map(|bought| bought.at);
     for subscription in subscriptions.iter().filter(extra) {
+        let payment = paid_for_nothing(subscription, life_begins);
+        let runs_out = life_begins.is_some() && subscription.is_paid() && subscription.money == Money::Kept;
+        if runs_out && payment.is_none() {
+            if subscription.cancel_at.is_none() {
+                state.stripe.stop_at_period_end(subscription).await?;
+                tracing::info!("a subscription stops at the end of its period: the lifetime offer was bought");
+            }
+            continue;
+        }
         // Rendu d'abord : une fois arrêté, plus rien ne dirait qu'il reste à rendre.
-        if let Some(payment) = paid_for_nothing(subscription, life_begins) {
-            give_back(state, payment).await?;
+        if let Some(payment) = payment {
+            refund::paid_for_nothing(state, payment).await?;
         }
         state.stripe.cancel(&subscription.id).await?;
         tracing::warn!(
@@ -106,21 +121,6 @@ fn paid_for_nothing(subscription: &Subscription, life_begins: Option<OffsetDateT
     subscription
         .last_payment()
         .filter(|_| life_begins.is_none_or(came_after))
-}
-
-/// A refund that Stripe refuses for good must not hold the rest: it is left to us, in the dashboard.
-async fn give_back(state: &BillingState, payment: &str) -> Result<(), BillingError> {
-    match state.stripe.refund(payment).await {
-        Ok(()) => tracing::warn!(payment, "a payment was given back: it was for nothing"),
-        Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => {
-            tracing::error!(payment, %status, "Stripe refuses to give a payment back: look at it in the dashboard");
-        }
-        Err(StripeFailure::RefundFailed) => {
-            tracing::error!(payment, "a refund did not go through: look at it in the dashboard");
-        }
-        Err(failure) => return Err(failure.into()),
-    }
-    Ok(())
 }
 
 /// Every customer once more: events may be lost, and an access that ends by mistake is seen by who pays.

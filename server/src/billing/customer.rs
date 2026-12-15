@@ -144,12 +144,14 @@ pub async fn write_withdrawable(
         .await?;
     for purchase in purchases {
         sqlx::query!(
-            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents, offer) VALUES ($1, $2, $3, $4, $5)",
+            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents, offer, subscription)
+             VALUES ($1, $2, $3, $4, $5, $6)",
             purchase.id,
             stripe_id,
             purchase.closes_at,
             purchase.cents,
-            purchase.offer.as_str()
+            purchase.offer.as_str(),
+            purchase.subscription
         )
         .execute(&mut *tx)
         .await?;
@@ -164,7 +166,7 @@ pub async fn open_at(
     at: OffsetDateTime,
 ) -> Result<Vec<Purchase>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT purchase, offer, closes_at, cents FROM withdrawable WHERE stripe_id = $1 AND closes_at > $2",
+        "SELECT purchase, subscription, offer, closes_at, cents FROM withdrawable WHERE stripe_id = $1 AND closes_at > $2",
         stripe_id,
         at
     )
@@ -173,6 +175,7 @@ pub async fn open_at(
     let purchases = rows.into_iter().filter_map(|row| {
         Some(Purchase {
             id: row.purchase,
+            subscription: row.subscription,
             offer: Offer::from_code(&row.offer)?,
             closes_at: row.closes_at,
             cents: row.cents,
@@ -183,7 +186,7 @@ pub async fn open_at(
 
 /// What can still be given back, all of it together.
 pub struct Withdrawable {
-    /// The first instant that is too late for the last of it.
+    /// The first instant that is too late for the first of it: past it, less goes back.
     pub closes_at: OffsetDateTime,
     pub cents: i64,
 }
@@ -193,7 +196,7 @@ pub async fn withdrawable(
     account_id: Uuid,
 ) -> Result<Option<Withdrawable>, sqlx::Error> {
     let open = sqlx::query!(
-        r#"SELECT max(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS "cents!"
+        r#"SELECT min(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS "cents!"
            FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()"#,
         account_id
     )
@@ -231,7 +234,8 @@ async fn has_place(conn: &mut PgConnection, stripe_id: &str) -> Result<bool, sql
     Ok(taken_by_others < LIFETIME_PLACES)
 }
 
-/// A card that was refused still shows past its days: Stripe goes on trying it, and only a new card settles that.
+/// A card that was refused still shows past its days: Stripe goes on trying it, and only a new card settles that. None
+/// beside a lifetime place: what is left of it runs out unseen.
 pub async fn subscription(
     executor: impl PgExecutor<'_>,
     account_id: Uuid,
@@ -239,7 +243,8 @@ pub async fn subscription(
     sqlx::query_as!(
         SubscriptionShown,
         r#"SELECT offer AS "offer!", state AS "state!", ends_at AS "ends_at!" FROM customers
-           WHERE account_id = $1 AND offer IS NOT NULL AND (paid_until > now() OR state = 'card_refused')"#,
+           WHERE account_id = $1 AND offer IS NOT NULL AND lifetime_at IS NULL
+             AND (paid_until > now() OR state = 'card_refused')"#,
         account_id
     )
     .fetch_optional(executor)

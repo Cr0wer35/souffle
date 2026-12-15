@@ -1,10 +1,13 @@
-//! Stopping at the end of what is paid, and taking it back until then. At Stripe first, then read again (`sync`).
+//! Stopping at the end of what is paid, and taking it back until then. At Stripe first, then read again (`sync`). A stop
+//! is written before Stripe is asked: when its answer is lost, the night sees whether Stripe did it, and acknowledges it.
 
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use super::BillingState;
-use super::departure::{self, Stopped};
+use super::departure::{self, Stopping};
 use super::error::BillingError;
+use super::offer::{HalfPrice, Offer};
 use super::paid::State;
 use super::reason::{self, Departure, Reason};
 use super::stripe::Subscription;
@@ -19,42 +22,126 @@ pub async fn stop(
     asked_at: OffsetDateTime,
 ) -> Result<(), BillingError> {
     let subscriptions = state.stripe.subscriptions(stripe_id).await?;
-    let Some(offer) = subscriptions.iter().find_map(Subscription::offer) else {
-        return Err(BillingError::NoSubscription);
+    let running: Vec<&Subscription> = subscriptions.iter().filter(|s| !s.is_over()).collect();
+    let Some(offer) = running.iter().find_map(|subscription| subscription.offer()) else {
+        // Arrêté aussitôt tout à l'heure : la même réponse.
+        return match departure::just_stopped(&state.pool, stripe_id).await? {
+            true => Ok(()),
+            false => Err(BillingError::NoSubscription),
+        };
     };
-    let mut is_new = false;
-    let mut ended = None;
-    for subscription in subscriptions.iter().filter(|subscription| !subscription.is_over()) {
-        if !subscription.is_paid() {
-            state.stripe.cancel(&subscription.id).await?;
-            ended = subscription.offer();
-        } else if subscription.cancel_at.is_none() {
-            state.stripe.stop_at_period_end(subscription).await?;
-        } else {
-            continue;
-        }
-        is_new = true;
+    let to_stop: Vec<&Subscription> = running
+        .iter()
+        .copied()
+        .filter(|subscription| !subscription.is_paid() || subscription.cancel_at.is_none())
+        .collect();
+    if to_stop.is_empty() {
+        return already_ending(state, stripe_id, asked_at).await;
     }
-    let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
-    if is_new {
-        departure::undo_stops(&state.pool, stripe_id).await?;
-        reason::count(&state.pool, Departure::Stop, reason).await;
-    }
-    let running = has.subscription.filter(|_| has.kept.is_some());
-    let (offer, ends_at) = match running {
-        Some(running) => (running.offer, running.ends_at),
-        None if is_new => (ended.unwrap_or(offer), asked_at),
-        // Déjà fini avant qu'on le demande : rien à annoncer.
-        None => return Ok(()),
-    };
-    let stopped = Stopped {
+    let stopping = Stopping {
         stripe_id,
         offer,
+        cents: price(offer, to_stop.iter().any(|subscription| subscription.is_discounted())),
+        subscriptions: to_stop.iter().map(|subscription| subscription.id.clone()).collect(),
         asked_at,
-        ends_at,
+        ends_at: to_stop.iter().map(|s| ends_at(s, asked_at)).max().unwrap_or(asked_at),
+        reason: reason::code(reason),
     };
-    departure::add_stop(&state.pool, &stopped).await?;
+    let id = departure::begin_stop(&state.pool, &stopping).await?;
+    for subscription in to_stop {
+        match subscription.is_paid() {
+            true => state.stripe.stop_at_period_end(subscription).await?,
+            false => state.stripe.cancel(&subscription.id).await?,
+        }
+    }
+    let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
+    let ends_at = has
+        .subscription
+        .filter(|_| has.kept.is_some())
+        .map(|running| running.ends_at);
+    confirm(state, id, ends_at.unwrap_or(asked_at)).await
+}
+
+/// What it costs now: during the two months at half price, the price they pay.
+fn price(offer: Offer, is_discounted: bool) -> i64 {
+    match is_discounted {
+        true => offer.cents() - HalfPrice::CENTS_OFF,
+        false => offer.cents(),
+    }
+}
+
+/// The end of what is paid; at once for what was not paid.
+fn ends_at(subscription: &Subscription, asked_at: OffsetDateTime) -> OffsetDateTime {
+    let period_end = subscription.item().map(|item| item.current_period_end);
+    period_end
+        .filter(|_| subscription.is_paid())
+        .and_then(|end| OffsetDateTime::from_unix_timestamp(end).ok())
+        .unwrap_or(asked_at)
+}
+
+/// Stopped already, by the portal or a request whose answer was lost: acknowledged if it was not, nothing counted.
+async fn already_ending(state: &BillingState, stripe_id: &str, asked_at: OffsetDateTime) -> Result<(), BillingError> {
+    let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
+    let Some(running) = has.subscription.filter(|_| has.kept.is_some()) else {
+        return Ok(());
+    };
+    let stopping = Stopping {
+        stripe_id,
+        offer: running.offer,
+        cents: price(
+            running.offer,
+            has.kept.as_ref().is_some_and(Subscription::is_discounted),
+        ),
+        subscriptions: Vec::new(),
+        asked_at,
+        ends_at: running.ends_at,
+        reason: reason::code(None),
+    };
+    departure::add_stop(&state.pool, &stopping).await?;
     Ok(())
+}
+
+async fn confirm(state: &BillingState, id: Uuid, ends_at: OffsetDateTime) -> Result<(), BillingError> {
+    if let Some(code) = departure::confirm_stop(&state.pool, id, ends_at).await? {
+        reason::count(&state.pool, Departure::Stop, &code).await;
+    }
+    Ok(())
+}
+
+/// Every night: a stop whose answer was lost is confirmed when Stripe did it, forgotten when it did not (the person read
+/// that it was not done).
+pub async fn confirm_all(state: &BillingState) {
+    let pending = match departure::pending_stops(&state.pool).await {
+        Ok(pending) => pending,
+        Err(error) => return tracing::error!(%error, "stops under way not read"),
+    };
+    for stop in pending {
+        let _turn = state.turns.of(stop.account_id.unwrap_or_default()).await;
+        if let Err(error) = confirm_one(state, &stop).await {
+            tracing::error!(customer = stop.stripe_id, %error, "a stop asked is still not confirmed");
+        }
+    }
+}
+
+async fn confirm_one(state: &BillingState, stop: &departure::Pending) -> Result<(), BillingError> {
+    // Relu une fois son tour venu : la personne a pu redemander, ou reprendre, entre-temps.
+    let Some(asked) = departure::pending_stop(&state.pool, stop.id).await? else {
+        return Ok(());
+    };
+    let subscriptions = state.stripe.subscriptions(&stop.stripe_id).await?;
+    let is_stopped = |id: &String| {
+        let found = subscriptions.iter().find(|subscription| &subscription.id == id);
+        found.is_some_and(|subscription| subscription.is_over() || subscription.cancel_at.is_some())
+    };
+    if !asked.subscriptions.iter().all(is_stopped) {
+        return Ok(departure::drop_stop(&state.pool, stop.id).await?);
+    }
+    let has = sync::customer(state, &stop.stripe_id).await?.unwrap_or_default();
+    let ends_at = has
+        .subscription
+        .filter(|_| has.kept.is_some())
+        .map(|running| running.ends_at);
+    confirm(state, stop.id, ends_at.or(asked.ends_at).unwrap_or(stop.asked_at)).await
 }
 
 /// Only the one that gives access: taking another one back would have two of them renew.

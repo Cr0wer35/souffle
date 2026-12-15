@@ -85,8 +85,9 @@ impl Stripe {
         Ok(subscriptions)
     }
 
-    /// Everything paid for a subscription, renewals included. Asked for recent ones only (`withdrawal`).
-    pub async fn payments_of(&self, subscription: &str) -> Result<Vec<Payment>, StripeFailure> {
+    /// What was paid for a subscription, renewals included, the oldest first. Asked for those invoiced lately only
+    /// (`withdrawal`); the payments themselves are read for the recent ones.
+    pub async fn bills_of(&self, subscription: &str) -> Result<Vec<Bill>, StripeFailure> {
         let query = [
             ("subscription", subscription),
             ("status", "paid"),
@@ -94,11 +95,9 @@ impl Stripe {
             ("expand[0]", "data.payments"),
         ];
         let invoices: List<Invoice> = self.get("/v1/invoices", &query).await?;
-        let mut payments = Vec::new();
-        for paid in invoices.data.iter().filter_map(Invoice::payment) {
-            payments.extend(self.payment(paid).await?);
-        }
-        Ok(payments)
+        let mut bills: Vec<Bill> = invoices.data.iter().filter_map(Invoice::bill).collect();
+        bills.sort_by_key(|bill| bill.at);
+        Ok(bills)
     }
 
     /// `None` for one that took no money.
@@ -167,16 +166,24 @@ impl Stripe {
         }
     }
 
-    /// What is left of the payment, once however many times it is asked. Never with an amount: two callers asking for the
-    /// same payment send the same request, which is what its key stands for.
-    pub async fn refund(&self, payment: &str) -> Result<(), StripeFailure> {
+    /// What is left of the payment. Never with an amount: Stripe gives back no more than what is left. Asked again under
+    /// the same key, Stripe answers what it answered the first time, for a day at least, an error included.
+    pub async fn refund(&self, payment: &str, key: &str) -> Result<Refund, StripeFailure> {
         let request = self.client.post(format!("{}/v1/refunds", self.base_url));
-        let request = request.header("Idempotency-Key", format!("refund-{payment}"));
-        let refund: Refund = self.answer(request.form(&[("payment_intent", payment)])).await?;
-        match refund.status.as_deref() {
-            Some("failed" | "canceled") => Err(StripeFailure::RefundFailed),
-            _ => Ok(()),
-        }
+        let request = request.header("Idempotency-Key", key);
+        self.answer(request.form(&[("payment_intent", payment)])).await
+    }
+
+    /// Every refund of a payment, ours or made by hand, the last one first.
+    pub async fn refunds_of(&self, payment: &str) -> Result<Vec<Refund>, StripeFailure> {
+        let query = [("payment_intent", payment), ("limit", MOST)];
+        let list: List<Refund> = self.get("/v1/refunds", &query).await?;
+        Ok(list.data)
+    }
+
+    /// What became of it: a refund that left can come back weeks later.
+    pub async fn refund_now(&self, refund: &str) -> Result<Refund, StripeFailure> {
+        self.get(&format!("/v1/refunds/{refund}"), &[]).await
     }
 
     /// It runs until the end of what is paid, then stops by itself.
@@ -312,10 +319,52 @@ struct Object {
     id: String,
 }
 
-#[derive(Deserialize)]
-struct Refund {
-    /// `pending` when our balance is short: the money leaves later.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Refund {
+    pub id: String,
+    pub amount: i64,
+    pub created: i64,
     status: Option<String>,
+}
+
+impl Refund {
+    pub fn fate(&self) -> Fate {
+        match self.status.as_deref() {
+            Some("succeeded") => Fate::Succeeded,
+            Some("failed" | "canceled") => Fate::Failed,
+            // `pending` quand notre solde ne suffit pas, `requires_action` pour d'autres moyens de paiement.
+            _ => Fate::Pending,
+        }
+    }
+}
+
+/// Where the money of a refund is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fate {
+    /// Not left yet: the balance is short, or the bank is asked.
+    Pending,
+    /// Left. It can still fail later: the card was closed.
+    Succeeded,
+    /// Back on our balance: it is still owed.
+    Failed,
+}
+
+impl Fate {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Succeeded => "succeeded",
+            Self::Failed => "failed",
+        }
+    }
+
+    /// From our own table.
+    pub fn from_code(code: &str) -> Self {
+        [Self::Succeeded, Self::Failed]
+            .into_iter()
+            .find(|fate| fate.as_str() == code)
+            .unwrap_or(Self::Pending)
+    }
 }
 
 #[derive(Deserialize)]
@@ -440,6 +489,9 @@ impl Subscription {
 struct Invoice {
     created: i64,
     payments: Option<List<InvoicePayment>>,
+    /// `subscription_cycle` for a renewal; `subscription_create` and `subscription_update` for a purchase.
+    billing_reason: Option<String>,
+    lines: Option<List<Line>>,
 }
 
 impl Invoice {
@@ -448,6 +500,46 @@ impl Invoice {
         let paid = payments.data.iter().find(|payment| payment.status == "paid")?;
         paid.payment.payment_intent.as_deref()
     }
+
+    fn bill(&self) -> Option<Bill> {
+        Some(Bill {
+            at: self.created,
+            payment: self.payment()?.to_owned(),
+            offer: self.offer(),
+            is_renewal: self.billing_reason.as_deref() == Some("subscription_cycle"),
+        })
+    }
+
+    /// The rhythm of the period it pays: its longest line, as a change of plan also carries what is left of the old one.
+    fn offer(&self) -> Option<Offer> {
+        let lines = &self.lines.as_ref()?.data;
+        let longest = lines.iter().map(|line| line.period.end - line.period.start).max()?;
+        let days = longest / 86_400;
+        Some(if days > 60 { Offer::Year } else { Offer::Month })
+    }
+}
+
+/// A paid invoice of a subscription.
+#[derive(Debug, Clone)]
+pub struct Bill {
+    /// When it was made: at the purchase, the change or the renewal.
+    pub at: i64,
+    pub payment: String,
+    /// What its period is: `None` when Stripe gave no line.
+    pub offer: Option<Offer>,
+    /// A new period of the same subscription, by itself.
+    pub is_renewal: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Line {
+    period: Period,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct Period {
+    start: i64,
+    end: i64,
 }
 
 #[derive(Debug, Clone, Deserialize)]

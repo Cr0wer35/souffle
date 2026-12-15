@@ -6,9 +6,10 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
 use super::billing::{after_the_trial, plan, tell};
-use super::stripe::{lifetime, subscription};
-use super::withdrawal::billing;
-use super::{Answer, Api, count, sql};
+use super::stripe::{lifetime, subscription, subscription_begun};
+use super::withdrawal::{billing, days_ago};
+use super::{Answer, Api, count, sql, until};
+use crate::billing::every_night;
 
 pub async fn ask(api: &Api, session: &str, what: &str, body: Option<Value>) -> Answer {
     let path = format!("/v1/billing/{what}");
@@ -236,4 +237,60 @@ async fn the_back_office_counts_the_reasons_of_its_period(pool: PgPool) {
             .await;
         assert_eq!(stats.body["leaving"], leaving, "{from}: {}", stats.body);
     }
+}
+
+/// Stripe arrête l'abonnement, sa réponse se perd : la personne lit « pas fait », la nuit le constate et l'accuse.
+#[sqlx::test]
+async fn a_stop_whose_answer_is_lost_is_acknowledged_by_the_night(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.loses_the_answer_of_the_next_change();
+
+    let lost = ask(&api, &session, "stop", Some(json!({ "reason": "too_expensive" }))).await;
+    assert_eq!(lost.body["code"], "upstream_unavailable");
+    every_night(&api.billing).await;
+
+    let done = "SELECT count(*) FROM departures WHERE action = 'stop' AND done_at IS NOT NULL";
+    assert_eq!(count(&pool, done).await, 1);
+    let counted = "SELECT sum(times)::bigint FROM leaving_reasons WHERE action = 'stop' AND reason = 'too_expensive'";
+    assert_eq!(count(&pool, counted).await, 1);
+    until("the acknowledgement leaves", async || {
+        let sent = api.mailer.sent.lock().unwrap();
+        sent.iter()
+            .any(|email| email.subject == "Votre résiliation est enregistrée")
+    })
+    .await;
+}
+
+/// Perdue, puis reprise avant la nuit : rien n'est écrit d'un arrêt que la personne a repris.
+#[sqlx::test]
+async fn a_lost_stop_taken_back_is_not_acknowledged(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.loses_the_answer_of_the_next_change();
+    ask(&api, &session, "stop", None).await;
+    assert_eq!(ask(&api, &session, "resume", None).await.status, StatusCode::OK);
+
+    every_night(&api.billing).await;
+
+    let owed = "SELECT count(*) FROM departures WHERE undone_at IS NULL";
+    assert_eq!(count(&pool, owed).await, 0);
+    assert_eq!(billing(&api, &session).await["subscription"]["state"], "active");
+}
+
+/// Il ne reste qu'un abonnement arrêté depuis longtemps : rien à résilier.
+#[sqlx::test]
+async fn an_old_cancelled_subscription_is_nothing_to_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    let old = subscription_begun("cus_1", "canceled", "month", days_ago(100));
+    api.stripe.has_subscriptions(vec![old]);
+    tell(&api, "cus_1").await;
+
+    let answer = ask(&api, &session, "stop", None).await;
+
+    assert_eq!(
+        (answer.status, &answer.body["code"]),
+        (StatusCode::CONFLICT, &json!("no_subscription"))
+    );
 }
