@@ -38,5 +38,5 @@ Not done: the site on a real iPhone (sharing sheet, Safari's prompt for a downlo
 A second review was not run on these fixes: `deploy/test.sh` and `npm test` pass, and the failed-start path of `ship.sh` was
 played on a pretend VPS on this Mac: a broken image refused, the previous tag running again, `.env` back as it was.
 
-VERDICT: ship: yes, once the passages marked in the legal pages are filled in and read by a lawyer
-Ship allowed: yes
+VERDICT: ship: no (second review of the fixes pending; then the passages marked, and a lawyer)
+Ship allowed: no
