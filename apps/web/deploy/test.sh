@@ -59,6 +59,10 @@ check "by its one address" yes "$(holds '^location: /dictee.$' headers)"
 check "the home page has one address too" 301 "$(ask /index.html)"
 check "which is /" yes "$(holds '^location: /.$' headers)"
 check "the lost page is no page" 404 "$(ask /404)"
+www="$(curl -sk --resolve "www.$SOUFFLE_WEB_DOMAIN:$port:127.0.0.1" -D "$work/headers" -o /dev/null -w '%{http_code}' "https://www.$SOUFFLE_WEB_DOMAIN:$port/dictee")"
+check "www leads to the site" 301 "$www"
+check "without www, same page" yes "$(holds "^location: https://$SOUFFLE_WEB_DOMAIN[:/].*dictee" headers)"
+check "hidden too, on the way" yes "$(holds '^x-robots-tag: noindex' headers)"
 # Les navigateurs lisent « /\ » et « /<tabulation>/ » comme « // » : le lien partirait chez quelqu'un d'autre.
 for elsewhere in '/%5Cevil.example/' '/%09/evil.example/' '/%0D/evil.example.html' '//evil.example/' '/%2F%2Fevil.example/'; do
   ask "$elsewhere" --path-as-is >/dev/null

@@ -13,11 +13,12 @@ Traefik. Nothing is stored, nothing of Coolify changes. `<host>` is the VPS's na
 
 ## First time
 
-1. The DNS: `souffle.<domain>` points to the VPS, nothing in AAAA (done on 2026-12-14). The address comes from `site` in `astro.config.mjs`.
+1. The DNS: `trysouffle.com` and `www.trysouffle.com` point to the VPS, nothing in AAAA (the beta address `souffle.<old domain>` did on
+   2026-12-14). The address comes from `site` in `astro.config.mjs`.
 2. `./test.sh` passes.
 3. `./ship.sh <host> none`, or with the installer: `make dmg` at the root, then `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg`.
 
-- **Check**: `curl -sI https://souffle.<domain>` gives `200`, `x-robots-tag: noindex, nofollow`, without a certificate warning;
+- **Check**: `curl -sI https://trysouffle.com` gives `200`, `x-robots-tag: noindex, nofollow`, without a certificate warning;
   the API and the other sites of the VPS answer as before.
 - **If not**: on the VPS, as root, `docker logs --tail 50 coolify-proxy` for the certificate, and in `/opt/souffle/web`,
   `docker compose logs --tail 50`.
@@ -34,21 +35,21 @@ Mac. `docker compose down` takes the site off and touches nothing else.
 
 ## Moving to Souffle's own domain
 
-Decided by Mathis on 2026-12-15: Souffle gets its own domain before the site opens to all (candidates `trysouffle.com` and
-`try-souffle.com`). Google learns an address once: the switch happens while the site still answers `noindex`, never after.
-Mathis buys the domain; then every address below changes in the same chantier, and `git grep -n mathis-fumel` prints nothing.
+Decided by Mathis on 2026-12-15: Souffle gets its own domain before the site opens to all. Chosen: **`trysouffle.com`**,
+bought by Mathis on 2026-12-15. Google learns an address once: the switch happens while the site still answers `noindex`, never
+after. Every address below changes in the same chantier, until `git grep` finds the old beta host name nowhere.
 
-| Where | What |
-|---|---|
-| `apps/web/astro.config.mjs` (`site`), `apps/web/scripts/links.mjs` (`SITE`, `ADDRESS`) | The site's address: canonical links, sitemap, feed, sharing pictures |
-| `apps/web/deploy/Caddyfile` | The host names Caddy answers and certifies |
-| `apps/macos/Sources/Souffle/System/SouffleSite.swift` | The links to the conditions and privacy pages |
-| `apps/macos/Sources/SouffleCore/API/SouffleAPIRequest.swift` (`releaseBaseURL`) | The API the app calls, `api.<domain>` |
-| `server/deploy/.env` on the VPS | `SOUFFLE_PUBLIC_URL`, `SOUFFLE_ADMIN_URL`, `SOUFFLE_MAIL_FROM` |
-| DNS | A/AAAA for the site, `api.` and `admin.`; SPF, DKIM and DMARC for the sending address |
-| Stripe | The return addresses of the checkout and the customer portal |
-| `src/content/legal/` | The address and the e-mail written in the three legal pages |
-| `tasks/server/plan.md`, `tasks/feedback/plan.md` | The old names in the plans |
+| Where | What | State |
+|---|---|---|
+| `apps/web/astro.config.mjs` (`site`), `apps/web/scripts/links.mjs` (`SITE`, `ADDRESS`) | The site's address: canonical links, sitemap, feed, sharing pictures | Done (2026-12-15) |
+| `apps/web/deploy/Caddyfile`, `apps/web/deploy/compose.yaml` | Traefik brings `trysouffle.com` and `www.trysouffle.com` and certifies both; Caddy sends `www.` to the bare address (301) | Done (2026-12-15) |
+| `apps/macos/Sources/Souffle/System/SouffleSite.swift` | The links to the conditions and privacy pages |  |
+| `apps/macos/Sources/SouffleCore/API/SouffleAPIRequest.swift` (`releaseBaseURL`) | The API the app calls, `api.<domain>` |  |
+| `server/deploy/.env` on the VPS | `SOUFFLE_PUBLIC_URL`, `SOUFFLE_ADMIN_URL`, `SOUFFLE_MAIL_FROM` |  |
+| DNS | A/AAAA for the site, `api.` and `admin.`; SPF, DKIM and DMARC for the sending address |  |
+| Stripe | The return addresses of the checkout and the customer portal |  |
+| `src/content/legal/` | The address and the e-mail written in the three legal pages |  |
+| `tasks/server/plan.md`, `tasks/feedback/plan.md` | The old names in the plans |  |
 
 Then, the same day:
 

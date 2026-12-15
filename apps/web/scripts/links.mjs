@@ -2,9 +2,9 @@
 // The installer is not built here: whoever puts the site online puts it beside the pages.
 import { access, glob, readFile } from "node:fs/promises";
 
-const SITE = "https://souffle.mathis-fumel.fr";
+const SITE = "https://trysouffle.com";
 const DIST = new URL("../dist/", import.meta.url);
-const ADDRESS = /\b(?:href|src|content)="((?:\/|#|https:\/\/souffle\.mathis-fumel\.fr)[^"]*)"/g;
+const ADDRESS = /\b(?:href|src|content)="((?:\/|#|https:\/\/trysouffle\.com)[^"]*)"/g;
 
 const exists = (path) => access(new URL(path, DIST)).then(() => true, () => false);
 

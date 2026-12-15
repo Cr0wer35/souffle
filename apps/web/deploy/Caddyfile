@@ -24,6 +24,9 @@
 	root * /srv
 	encode zstd gzip
 	import said_of_every_answer
+	# Traefik brings trysouffle.com and www.trysouffle.com here (compose.yaml); the site has one address, without www.
+	@www header_regexp bare Host ^www\.(.+)$
+	redir @www https://{re.bare.1}{uri} permanent
 	# « file »: a lost address keeps none of this, it gets the lost page.
 	@named_by_content {
 		path /_astro/*

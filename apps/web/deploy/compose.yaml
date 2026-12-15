@@ -12,11 +12,11 @@ services:
       traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
       traefik.http.middlewares.souffle-web-to-https.redirectscheme.scheme: https
       traefik.http.routers.souffle-web-http.entryPoints: http
-      traefik.http.routers.souffle-web-http.rule: Host(`${SOUFFLE_WEB_DOMAIN:?set it in .env}`)
+      traefik.http.routers.souffle-web-http.rule: Host(`${SOUFFLE_WEB_DOMAIN:?set it in .env}`) || Host(`www.${SOUFFLE_WEB_DOMAIN}`)
       traefik.http.routers.souffle-web-http.middlewares: souffle-web-to-https
       traefik.http.routers.souffle-web-http.service: souffle-web
       traefik.http.routers.souffle-web.entryPoints: https
-      traefik.http.routers.souffle-web.rule: Host(`${SOUFFLE_WEB_DOMAIN}`)
+      traefik.http.routers.souffle-web.rule: Host(`${SOUFFLE_WEB_DOMAIN}`) || Host(`www.${SOUFFLE_WEB_DOMAIN}`)
       traefik.http.routers.souffle-web.service: souffle-web
       traefik.http.routers.souffle-web.tls: "true"
       traefik.http.routers.souffle-web.tls.certresolver: letsencrypt
