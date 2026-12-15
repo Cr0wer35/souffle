@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 tag=0123456789ab-202612151200
-want="souffle-web:$tag"
+want="souffle-api:$tag"
 
 check() { # check <what> <expected> <actual>
   if [ "$2" != "$3" ]; then
@@ -139,7 +139,7 @@ elif kind == "linked-layer":  # as Docker before 25 saved a layer used twice
 elif kind == "link-beside":
     entries.append(("aa/again.tar", LINK, "layer.tar"))
 elif kind == "other-tag":
-    entry["RepoTags"] = ["souffle-web:0000000"]
+    entry["RepoTags"] = ["souffle-api:0000000"]
 elif kind == "two-tags":
     entry["RepoTags"].append("postgres:17")
 elif kind == "two-images":
@@ -208,7 +208,7 @@ verdict() { # verdict <kind>: accepted or refused; the archive written in $work/
   local status=0
   python3 -I "$work/craft.py" "$1" "$work/in.tar" "$want"
   # Its layers may weigh 1 MiB once opened: the forged ones are small.
-  python3 -I image.py archive souffle-web "$tag" "$work/in.tar" 1 >"$work/out.tar" 2>"$work/said" || status=$?
+  python3 -I image.py archive souffle-api "$tag" "$work/in.tar" 1 >"$work/out.tar" 2>"$work/said" || status=$?
   case "$status" in 0) echo accepted ;; 3) echo refused ;; *) echo "status $status" ;; esac
 }
 says() { grep -q -- "$1" "$work/said" && echo yes || echo no; }

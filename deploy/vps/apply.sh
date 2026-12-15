@@ -1,22 +1,25 @@
 #!/bin/bash
 # Puts one deploy in place, as root, called by sudo from souffle-deploy-gate and from nothing else. Installed root-owned as
 # /usr/local/sbin/souffle-deploy-apply by install.sh; CI never changes it. It checks its arguments again (sudo lets any
-# through), reads one tar on stdin into a fresh folder, then does what the remote half of the Mac's ship scripts does.
+# through), reads one tar on stdin into a fresh folder, then does what the remote half of the Mac's ship scripts does
+# (the site's, apps/web/deploy/ship.sh, calls this very script).
 # Nothing it prints may hold a secret or someone's data: the GitHub log that shows it is public. See README.md.
 #   version             what runs now, one line per target
 #   api <tag>           tar: image.tar (souffle-api:<tag>) and deploy/ (the files of server/deploy; never .env nor secrets)
 #   admin <tag>         tar: the built pages of apps/admin
-#   site <tag> <domain> tar: image.tar (souffle-web:<tag>) and compose.yaml
+#   site <tag> <domain> tar: pages.tar (the built pages of apps/web), compose.yaml and Caddyfile (those of apps/web/deploy)
 # image.tar and the pages come from jobs that run code from npm and crates.io: they are read as hostile. The rest of a
-# tar (compose files, scripts) is taken from git by the deploy job.
+# tar (compose files, Caddyfiles, scripts) is taken from git by the deploy job. Only the api runs an image from a build:
+# the back office and the site are files, served by the VPS's own caddy:2.
 set -euo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
 readonly config=/etc/souffle-deploy.conf
 readonly state=/var/lib/souffle-deploy
-readonly api_dir=/opt/souffle/deploy admin_dir=/opt/souffle/admin web_dir=/opt/souffle/web
-readonly admin_fresh="$admin_dir.new" # where the pages are extracted, before they take the place of those served
+readonly api_dir=/opt/souffle/deploy admin_dir=/opt/souffle/admin
+# The site: its compose.yaml, Caddyfile and .env; its pages; and the installers it gives, which no deploy writes.
+readonly web_dir=/opt/souffle/web site_dir=/opt/souffle/site installer_dir=/opt/souffle/installer
 readonly image_tool=/usr/local/sbin/souffle-deploy-image
 # A deploy holds a few hundred files with short names: more, or longer, is not one.
 readonly max_entries=4096 max_name=200
@@ -32,6 +35,7 @@ value() { # value <file> <name>: the last NAME= of a file, empty without it or w
 shown() { # what runs, printed only if it looks like a tag
   if [ -z "$1" ]; then echo none; elif [[ "$1" =~ ^[A-Za-z0-9._-]{1,40}$ ]]; then echo "$1"; else echo unreadable; fi
 }
+pages_tag() { cat "$state/$1.tag" 2>/dev/null || true; } # pages_tag <admin | site>: the tag of the pages in place, or nothing
 
 domain="$(value "$config" SOUFFLE_WEB_DOMAIN)"
 max_mib="$(value "$config" SOUFFLE_DEPLOY_MAX_MIB)"
@@ -49,7 +53,7 @@ esac
 
 if [ "$1" = version ]; then
   printf 'api %s\nadmin %s\nsite %s\n' "$(shown "$(value "$api_dir/.env" SOUFFLE_API_TAG)")" \
-    "$(shown "$(cat "$state/admin.tag" 2>/dev/null || true)")" "$(shown "$(value "$web_dir/.env" SOUFFLE_WEB_TAG)")"
+    "$(shown "$(pages_tag admin)")" "$(shown "$(pages_tag site)")"
   exit 0
 fi
 
@@ -58,10 +62,18 @@ exec 9>/run/souffle-deploy.lock
 flock -w 900 9 || refuse "another deploy is still running"
 install -d -o root -g root -m 755 "$state"
 work="$(mktemp -d /var/tmp/souffle-deploy.XXXXXXXX)"
-trap 'rm -rf "$work" "$admin_fresh"' EXIT
+# <folder>.new is where pages are extracted before they take the place of those served: gone with a deploy that stops.
+trap 'rm -rf "$work" "$admin_dir.new" "$site_dir.new"' EXIT
 payload="$work/payload.tar"
 
 # --- What arrives -------------------------------------------------------------------------------------------------
+
+# Its first block is a tar header whose checksum holds: what GNU tar itself asks before it reads a tar rather than
+# something compressed. The word « ustar » at its place proved nothing: a gzip can carry it in its file name.
+plain_tar() { # plain_tar <file>
+  python3 -I -c 'import sys, tarfile; tarfile.TarInfo.frombuf(sys.stdin.buffer.read(512), "utf-8", "surrogateescape")' \
+    <"$1" 2>/dev/null
+}
 
 receive() { # stdin to $payload, refused past the cap; a plain tar only, so that the cap is what lands on disk
   local limit=$((max_mib * 1024 * 1024)) size
@@ -69,15 +81,16 @@ receive() { # stdin to $payload, refused past the cap; a plain tar only, so that
   size="$(stat -c %s "$payload")"
   [ "$size" -gt 0 ] || refuse "nothing on stdin"
   [ "$size" -le "$limit" ] || refuse "more than $max_mib MiB"
-  # Its first block is a tar header whose checksum holds: what GNU tar itself asks before it reads a tar rather than
-  # something compressed. The word « ustar » at its place proved nothing: a gzip can carry it in its file name.
-  python3 -I -c 'import sys, tarfile; tarfile.TarInfo.frombuf(sys.stdin.buffer.read(512), "utf-8", "surrogateescape")' \
-    <"$payload" 2>/dev/null || refuse "not an uncompressed tar"
+  plain_tar "$payload" || refuse "not an uncompressed tar"
 }
 
-# The payload is always read from stdin, never by its name: given a file, GNU tar opens a compressed one by itself and
+# A tar is always read from stdin, never by its name: given a file, GNU tar opens a compressed one by itself and
 # writes far more than the cap; given stdin, it stops (« Archive is compressed »).
-read_payload() { tar -f - "$@" <"$payload"; } # read_payload <tar options and entries>
+read_tar() { # read_tar <tar> <tar options and entries>
+  local tar="$1"
+  shift
+  tar -f - "$@" <"$tar"
+}
 
 allowed_api() {
   case "$1" in
@@ -88,19 +101,20 @@ allowed_api() {
   *) return 1 ;;
   esac
 }
-allowed_site() { [ "$2" = - ] && { [ "$1" = image.tar ] || [ "$1" = compose.yaml ]; }; }
-allowed_admin() { return 0; }
+allowed_site() { [ "$2" = - ] && { [ "$1" = pages.tar ] || [ "$1" = compose.yaml ] || [ "$1" = Caddyfile ]; }; }
+allowed_pages() { return 0; }
 
-check_entries() { # check_entries <target> <required entry>...: regular files and folders only, each where it may be
-  local target="$1" line mode type name
-  shift
+# check_entries <tar> <kind: api | site | pages> <required entry>...: regular files and folders only, each where it may be
+check_entries() {
+  local tar="$1" kind="$2" line mode type name
+  shift 2
   # -P: the names as they are written, a leading « / » included, for the checks below to refuse them.
-  read_payload -tP >"$work/names" 2>/dev/null || refuse "not a tar"
-  read_payload --numeric-owner -tvP >"$work/listing" 2>/dev/null || refuse "not a tar"
+  read_tar "$tar" -tP >"$work/names" 2>/dev/null || refuse "not a tar"
+  read_tar "$tar" --numeric-owner -tvP >"$work/listing" 2>/dev/null || refuse "not a tar"
   [ "$(wc -l <"$work/names")" = "$(wc -l <"$work/listing")" ] || refuse "unreadable entries"
   [ "$(wc -l <"$work/names")" -le "$max_entries" ] || refuse "more than $max_entries entries"
   # No entry says more bytes than the tar holds: a sparse file does, and is written at the size it says.
-  awk -v held="$(stat -c %s "$payload")" '{ said += $3 } END { exit !(said <= held) }' "$work/listing" ||
+  awk -v held="$(stat -c %s "$tar")" '{ said += $3 } END { exit !(said <= held) }' "$work/listing" ||
     refuse "its entries say more bytes than it holds"
   # Each entry once, so that « the image.tar of this tar » names one file.
   [ -z "$(sed 's|^\./||; s|/$||' "$work/names" | sort | uniq -d)" ] || refuse "an entry is there twice"
@@ -115,7 +129,7 @@ check_entries() { # check_entries <target> <required entry>...: regular files an
     # Short names only: no space, no backslash, nothing absolute, never « .. ».
     [[ "$name" =~ ^[A-Za-z0-9._@+-][A-Za-z0-9._@+/-]*$ ]] || refuse "unexpected name: $name"
     [[ ! "$name" =~ (^|/)\.\.(/|$) ]] || refuse "$name goes up"
-    "allowed_$target" "$name" "$type" || refuse "$name has no place in a $target deploy"
+    "allowed_$kind" "$name" "$type" || refuse "$name has no place in a $kind deploy"
   done < <(cut -c1-10 "$work/listing" | paste -d ' ' - "$work/names")
   for name in "$@"; do
     grep -qxF -e "$name" -e "./$name" "$work/names" || refuse "no $name"
@@ -153,7 +167,7 @@ kept() { # kept <log> <command>...: what the command says goes to $state/<log>; 
 load_image() { # load_image <name> <tag> <the tag that runs, or nothing>
   local image="$1:$2" before named ref ran
   local -a status=(0 0)
-  read_payload -xO image.tar >"$work/image.tar"
+  read_tar "$payload" -xO image.tar >"$work/image.tar"
   before="$(tags)"
   python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar" "$max_mib" | docker load -q >"$work/loaded" 2>"$work/load.err" ||
     status=("${PIPESTATUS[@]}")
@@ -195,6 +209,46 @@ load_image() { # load_image <name> <tag> <the tag that runs, or nothing>
   fi
 }
 
+# --- Pages: the back office's, the site's -------------------------------------------------------------------------
+
+# The folder Caddy serves ends with exactly the pages sent, so that nothing a build once left there outlives the next
+# deploy; the pages of before wait in <folder>.before. The folder itself is never renamed nor replaced: Caddy's
+# container holds it (a bind mount follows the folder, not its name) and would go on serving the one before.
+
+extract_pages() { # extract_pages <tar> <folder> <a page it must hold>: checked, then in <folder>.new as plain files
+  local tar="$1" fresh="$2.new"
+  check_entries "$tar" pages "$3"
+  rm -rf "$fresh"
+  install -d -o root -g root -m 755 "$fresh"
+  # Stopped half-way (a file where a later entry wants a folder), nothing is put in place, and $fresh goes at exit.
+  read_tar "$tar" -x -C "$fresh" --no-same-owner --no-same-permissions 2>/dev/null || refuse "the pages could not be extracted"
+  # Built output, read by Caddy only: plain files and folders, whatever modes the tar said.
+  find "$fresh" -type d -exec chmod 0755 {} +
+  find "$fresh" -type f -exec chmod 0644 {} +
+}
+
+swap_pages() { # swap_pages <folder>: the pages of <folder>.new in the folder, those it held in <folder>.before
+  local folder="$1" fresh="$1.new" before="$1.before"
+  install -d -o root -g root -m 755 "$folder"
+  rm -rf "$before"
+  install -d -o root -g root -m 755 "$before"
+  # Renames on one disk: the folder is empty for an instant, and a page already open may ask for a file that left.
+  find "$folder" -mindepth 1 -maxdepth 1 -exec mv -t "$before" {} +
+  find "$fresh" -mindepth 1 -maxdepth 1 -exec mv -t "$folder" {} +
+  rmdir "$fresh"
+}
+
+take_back_pages() { # take_back_pages <folder>: the pages just put in place go, those of <folder>.before come back
+  local folder="$1" before="$1.before"
+  find "$folder" -mindepth 1 -delete
+  find "$before" -mindepth 1 -maxdepth 1 -exec mv -t "$folder" {} +
+}
+
+note_tag() { # note_tag <admin | site> <tag>: the tag of the pages now in place, after that of those in <folder>.before
+  printf '%s\n' "$(pages_tag "$1")" >"$state/$1.before.tag"
+  printf '%s\n' "$2" >"$state/$1.tag"
+}
+
 # --- The three targets --------------------------------------------------------------------------------------------
 
 # The api: as server/deploy/ship.sh. The database is dumped before any migration; when the dump or the health check
@@ -202,10 +256,10 @@ load_image() { # load_image <name> <tag> <the tag that runs, or nothing>
 # schema: RUNNING.md). The dump's own output stays on the VPS: it names the storage, and this output is public.
 deploy_api() {
   local tag="$1" image="souffle-api:$1" previous
-  check_entries api image.tar deploy/compose.yaml
+  check_entries "$payload" api image.tar deploy/compose.yaml
   previous="$(value "$api_dir/.env" SOUFFLE_API_TAG)"
   load_image souffle-api "$tag" "$previous"
-  read_payload -x -C "$work" --no-same-owner --no-same-permissions deploy
+  read_tar "$payload" -x -C "$work" --no-same-owner --no-same-permissions deploy
   install -d -o root -g root -m 755 "$api_dir"
   tar -cf "$work/before.tar" -C "$api_dir" --exclude='./.env*' --exclude=./secrets .
   cp -R "$work/deploy/." "$api_dir/"
@@ -245,61 +299,69 @@ roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what r
   kept api.log docker compose up -d --no-build --wait || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
 }
 
-# The back office: the folder Caddy serves holds exactly the pages sent, so that nothing a build once left there outlives
-# the next deploy; the pages of before wait in admin.before. The folder itself is never renamed nor replaced: Caddy's
-# container holds it (a bind mount follows the folder, not its name) and would go on serving the one before.
+# The back office: its pages, served at once by the Caddy of server/deploy/compose.coolify.yaml.
 deploy_admin() {
-  local tag="$1" previous fresh="$admin_fresh" before="$admin_dir.before"
-  check_entries admin connexion.html
-  install -d -o root -g root -m 755 "$admin_dir"
-  rm -rf "$fresh"
-  install -d -o root -g root -m 755 "$fresh"
-  # Stopped half-way (a file where a later entry wants a folder), nothing is put in place, and $fresh goes at exit.
-  read_payload -x -C "$fresh" --no-same-owner --no-same-permissions 2>/dev/null || refuse "the pages could not be extracted"
-  # Built output, read by Caddy only: plain files and folders, whatever modes the tar said.
-  find "$fresh" -type d -exec chmod 0755 {} +
-  find "$fresh" -type f -exec chmod 0644 {} +
-  rm -rf "$before"
-  install -d -o root -g root -m 755 "$before"
-  # Renames on one disk: the folder is empty for an instant, and a page already open may ask for a file that left.
-  find "$admin_dir" -mindepth 1 -maxdepth 1 -exec mv -t "$before" {} +
-  find "$fresh" -mindepth 1 -maxdepth 1 -exec mv -t "$admin_dir" {} +
-  rmdir "$fresh"
-  previous="$(cat "$state/admin.tag" 2>/dev/null || true)"
-  printf '%s\n' "$previous" >"$state/admin.before.tag"
-  printf '%s\n' "$tag" >"$state/admin.tag"
-  echo "back office $tag is in place, before it: $(shown "$previous") (kept in $before on the VPS)"
+  local tag="$1" previous
+  extract_pages "$payload" "$admin_dir" connexion.html
+  swap_pages "$admin_dir"
+  previous="$(shown "$(pages_tag admin)")"
+  note_tag admin "$tag"
+  echo "back office $tag is in place, before it: $previous (kept in $admin_dir.before on the VPS)"
 }
 
-# The site: as apps/web/deploy/ship.sh, taken back to what ran before when it does not start.
+# A page that gives an installer (/installation/Souffle-<version>.dmg) is not put in place before that file is on the
+# VPS: a button never promises a file that is not there. The installers are in their own folder, which Caddy reads
+# beside the pages and no deploy writes: apps/web/deploy/ship.sh sends one from the Mac.
+promised_installers() { # promised_installers <folder>: the installers its pages give, one name per line
+  { grep -rhoaE '/installation/Souffle-[0-9]+\.[0-9]+\.[0-9]+\.dmg' "$1" || true; } | sed 's|.*/||' | sort -u
+}
+
+# The site: its pages as the back office's, and beside them the compose.yaml and the Caddyfile of git, which start the
+# VPS's own caddy:2. No image of a build: what a build may say stops at the pages. Taken back, pages and files, when
+# Caddy does not start or does not answer.
 deploy_site() {
-  local tag="$1" runs previous before=""
-  check_entries site image.tar compose.yaml
-  runs="$(value "$web_dir/.env" SOUFFLE_WEB_TAG)"
-  previous="$(shown "$runs")"
-  load_image souffle-web "$tag" "$runs"
-  install -d -o root -g root -m 755 "$web_dir"
+  local tag="$1" previous installer file
+  check_entries "$payload" site pages.tar compose.yaml Caddyfile
+  read_tar "$payload" -xO pages.tar >"$work/pages.tar"
+  plain_tar "$work/pages.tar" || refuse "pages.tar is not an uncompressed tar"
+  extract_pages "$work/pages.tar" "$site_dir" index.html
+  install -d -o root -g root -m 755 "$web_dir" "$installer_dir"
+  while read -r installer; do
+    [ -z "$installer" ] || [ -f "$installer_dir/$installer" ] ||
+      refuse "the pages give $installer, which is not in $installer_dir: send it from the Mac first (apps/web/deploy/ship.sh)"
+  done < <(promised_installers "$site_dir.new")
+  previous="$(shown "$(pages_tag site)")"
+  # The files of before too: it may be them, and not the pages, that keep Caddy from starting.
+  tar -cf "$work/web.before.tar" -C "$web_dir" .
+  swap_pages "$site_dir"
+  for file in compose.yaml Caddyfile; do read_tar "$payload" -xO "$file" >"$web_dir/$file"; done
+  printf 'SOUFFLE_WEB_DOMAIN=%s\n' "$domain" >"$web_dir/.env"
   cd "$web_dir"
-  read_payload -xO compose.yaml >compose.yaml.new
-  [ ! -f .env ] || before="$(cat .env)"
-  # Le compose d'avant aussi : c'est peut-être lui, et non l'image, qui fait échouer le démarrage.
-  [ ! -f compose.yaml ] || cp -p compose.yaml compose.yaml.before
-  mv compose.yaml.new compose.yaml
-  printf 'SOUFFLE_WEB_DOMAIN=%s\nSOUFFLE_WEB_TAG=%s\n' "$domain" "$tag" >.env
   install -m 600 /dev/null "$state/site.log"
-  if ! kept site.log docker compose up -d --no-build --wait; then
-    # Ses journaux restent sur le VPS : les erreurs de Caddy portent l'adresse et les en-têtes des visiteurs.
-    kept site.log docker compose logs --tail 50 || true
-    echo "the site's last logs: $state/site.log on the VPS" >&2
-    if [ -n "$before" ]; then
-      printf '%s\n' "$before" >.env
-      mv compose.yaml.before compose.yaml
-      kept site.log docker compose up -d --no-build --wait || echo "ERROR: souffle-web:$previous does not start either" >&2
-    fi
-    echo "ERROR: souffle-web:$tag does not start; back to: $previous" >&2
-    exit 1
+  # Caddy reads its Caddyfile when it starts: a new container at each deploy, as when the site was an image. Healthy
+  # is the home page answered (compose.yaml).
+  if kept site.log docker compose up -d --no-build --force-recreate --wait --wait-timeout 120; then
+    note_tag site "$tag"
+    echo "https://$domain shows the site $tag, before it: $previous (kept in $site_dir.before on the VPS)"
+    return 0
   fi
-  echo "https://$domain shows souffle-web:$tag, before it: $previous"
+  roll_back_site
+  echo "ERROR: the site $tag does not start; back to: $previous" >&2
+  exit 1
+}
+
+roll_back_site() { # the pages and the files of before, and what they started
+  # Ses journaux restent sur le VPS : les erreurs de Caddy portent l'adresse et les en-têtes des visiteurs.
+  kept site.log docker compose logs --tail 50 || true
+  echo "the site's last logs: $state/site.log on the VPS" >&2
+  # Ce qui vient d'être démarré s'arrête, avec le compose qui l'a démarré : sans site avant, rien ne le remplacerait.
+  kept site.log docker compose down || true
+  take_back_pages "$site_dir"
+  printf '\n' >"$state/site.before.tag" # site.before est vide : ses pages sont revenues
+  find "$web_dir" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  tar -xf "$work/web.before.tar" -C "$web_dir" --no-same-owner
+  [ ! -f compose.yaml ] || kept site.log docker compose up -d --no-build --force-recreate --wait --wait-timeout 120 ||
+    echo "ERROR: the site of before does not start either" >&2
 }
 
 receive

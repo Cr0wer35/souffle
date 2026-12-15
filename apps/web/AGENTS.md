@@ -52,8 +52,9 @@ Pages → sections → components, never back, and no section reads another page
 ## The installer
 
 `SOUFFLE_INSTALLER_VERSION=0.1.0 bun run build` makes `/telecharger` give `/installation/Souffle-0.1.0.dmg`, which `deploy/ship.sh`
-puts beside the pages. Without it, the page says the app is coming. `IS_NOTARISED` (`components/installer.ts`)
-removes the « Autorisez » step the day Apple checks the app.
+puts on the VPS in a folder of its own, never among the pages: the VPS refuses pages that give an installer it does not have.
+Without it, the page says the app is coming. `IS_NOTARISED` (`components/installer.ts`) removes the « Autorisez » step the day
+Apple checks the app.
 
 ## Rules
 

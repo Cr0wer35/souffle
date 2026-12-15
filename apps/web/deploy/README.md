@@ -1,43 +1,67 @@
 # Putting the public site online
 
 On the VPS that Coolify already holds, next to the API and independent of it: one container that serves files, behind Coolify's
-Traefik. Nothing is stored, nothing of Coolify changes. `<host>` is the VPS's name in the Mac's SSH configuration.
+Traefik. Nothing of Coolify changes. `<host>` is the VPS's name in the Mac's SSH configuration.
+
+The site is files, as the back office: no image is built for it. On the VPS, Docker Hub's `caddy:2` reads the pages in
+`/opt/souffle/site`, the installers in `/opt/souffle/installer`, and the `Caddyfile` of this folder, all read-only.
 
 | File | What |
 |---|---|
-| `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, what is kept and for how long |
-| `image.sh` | Runs `bun run test`, then builds the image: the pages, the installer if there is one, the Caddyfile |
-| `compose.yaml` | The container and its address for Traefik |
-| `ship.sh` | `image.sh`, sends it, starts it |
-| `test.sh` | Proves all that on this Mac behind a real Traefik. Run it after any change here |
+| `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, what is kept and for how long. Sent from git at each deploy, never by a build |
+| `pages.sh` | Runs `bun run test`, then writes the pages as one tar; the download page gives the installer whose version it is told |
+| `compose.yaml` | The container (`caddy:2`, no capability), its three folders and its address for Traefik |
+| `ship.sh` | Sends the installer to its folder, then `pages.sh` and the pages to the VPS's `souffle-deploy-apply`, which checks them, puts them in place and takes them back if Caddy does not start |
+| `test.sh` | Proves the pages, the Caddyfile and the installer on this Mac behind a real Traefik. Run it after any change here; `deploy/vps/test.sh` proves how the VPS receives them |
 
 ## First time
 
 1. The DNS: `trysouffle.com` and `www.trysouffle.com` point to the VPS, nothing in AAAA (the beta address `souffle.<old domain>` did on
    2026-12-14). The address comes from `site` in `astro.config.mjs`.
 2. `./test.sh` passes.
-3. `./ship.sh <host> none`, or with the installer: `make dmg` at the root, then `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg`.
+3. On the VPS, `deploy/vps/install.sh` has been run ([deploy/vps/README.md](../../../deploy/vps/README.md), « Once, on the
+   VPS »): `ship.sh` hands the pages to the script it installs.
+4. `./ship.sh <host> none`, or with the installer: `make dmg` at the root, then `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg`.
 
 - **Check**: `curl -sI https://trysouffle.com` gives `200`, `x-robots-tag: noindex, nofollow`, without a certificate warning;
   the API and the other sites of the VPS answer as before.
 - **If not**: on the VPS, as root, `docker logs --tail 50 coolify-proxy` for the certificate, and in `/opt/souffle/web`,
-  `docker compose logs --tail 50`.
+  `docker compose logs --tail 50`; what a refused deploy said is in `/var/lib/souffle-deploy/site.log`.
 
 ## Update
 
 A merge to `main` that changes `apps/web/` or `packages/design/` deploys the site, once CI has passed and Mathis has approved
 the run in GitHub (Actions › Deploy, environment `production`; set up once with
-[deploy/vps/README.md](../../../deploy/vps/README.md)). It takes the installer of the latest GitHub release, or none if there is
-none. After a new release, run Deploy by hand with the target `site`.
+[deploy/vps/README.md](../../../deploy/vps/README.md)). Its download page gives the installer of the latest GitHub release, or says
+the app is coming if there is none.
+
+**The installer never travels with the pages.** It lives in `/opt/souffle/installer` on the VPS, which no deploy writes: a
+deploy of the pages cannot remove it. After a new release: `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg` from
+the Mac, which sends the installer, then the site that gives it. Until the file is there, the VPS refuses pages that give
+it (`the pages give Souffle-<version>.dmg, which is not in /opt/souffle/installer`), from GitHub as from the Mac. Older
+installers stay in the folder until removed by hand.
 
 The fallback, from the Mac: the same command as the first time. Give the installer **every time**: with `none`, the download
-page goes back to « the app is coming ».
+page goes back to « the app is coming » (the file stays on the VPS).
 
 ## Back
 
-An image that does not start is taken back by `ship.sh` itself. To go back later: `ship.sh` ends with the tag that ran before. On the VPS, as root, in `/opt/souffle/web`: write it in `.env` (`SOUFFLE_WEB_TAG=`), then
-`docker compose up -d --no-build --wait`. If Coolify's nightly cleanup has removed that image, ship the old commit again from the
-Mac. `docker compose down` takes the site off and touches nothing else.
+A deploy whose Caddy does not start is taken back on the VPS itself: the pages, the `compose.yaml` and the `Caddyfile` of
+before. To go back later, to the pages of the deploy before, as root on the VPS (the folder is emptied, never replaced:
+Caddy holds the folder itself):
+
+```sh
+cd /opt/souffle && [ -n "$(ls -A site.before)" ] && find site -mindepth 1 -delete && cp -a site.before/. site/ \
+  && cp /var/lib/souffle-deploy/site.before.tag /var/lib/souffle-deploy/site.tag
+```
+
+- **If** it prints nothing and changes nothing, `site.before` is empty (the last deploy was taken back): ship the older
+  commit again from the Mac.
+
+Further back: `git switch --detach <old commit>`, then `./ship.sh`. `docker compose down` in `/opt/souffle/web` takes the site
+off and touches nothing else. After a bad build of the site, the next deploy leaves none of its pages in
+`/opt/souffle/site`; they wait in `site.before`, served by nothing, until the deploy after (`rm -rf /opt/souffle/site.before`
+removes them now). A browser that opened them keeps what they left there.
 
 ## Moving to Souffle's own domain
 

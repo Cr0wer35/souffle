@@ -6,7 +6,8 @@
 #   version             what runs now
 #   api <tag>           the image and the files of server/deploy, a tar on stdin
 #   admin <tag>         the pages of the back office, a tar on stdin
-#   site <tag> <domain> the image and the compose.yaml of the site, a tar on stdin; the domain must be the configured one
+#   site <tag> <domain> the pages of the site, its compose.yaml and its Caddyfile, a tar on stdin; the domain must be
+#                       the configured one
 set -euo pipefail
 export LC_ALL=C # [a-z] means a to z, whatever locale the client sent
 PATH=/usr/sbin:/usr/bin:/sbin:/bin

@@ -1,13 +1,14 @@
 # The public site on a VPS where Coolify holds ports 80 and 443. Alone in its project: the API starts and stops without it.
-# The `.env` beside it, written by ship.sh, holds the address and the tag.
+# Nothing a build made runs here: Caddy as Docker Hub gives it (the image the back office already uses), the Caddyfile
+# of git beside this file, and the pages as files. The `.env` beside it, written by deploy/vps/apply.sh, holds the address.
 name: souffle-web
 
 services:
   # Its name is also its address on Coolify's network, which other projects share: never a common word.
   souffle-web:
-    image: souffle-web:${SOUFFLE_WEB_TAG:?set it in .env}
+    image: caddy:2
     networks: [coolify]
-    # The image is a build's (npm ran to make its pages) and this network is other projects' too. No capability: Docker's
+    # The pages are a build's (npm ran to make them) and this network is other projects' too. No capability: Docker's
     # usual set has NET_RAW, which is enough to answer for a neighbour's address and take what Traefik sends it. No
     # way to gain one, and a bounded share of a VPS of less than 4 GB. Caddy needs none to listen on 8080 (its file
     # capability is permitted only: seen with caddy 2.11.9, by deploy/vps/test.sh at each run).
@@ -29,6 +30,12 @@ services:
       traefik.http.routers.souffle-web.tls: "true"
       traefik.http.routers.souffle-web.tls.certresolver: letsencrypt
       traefik.http.services.souffle-web.loadbalancer.server.port: "8080"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The pages of the last deploy. apply.sh changes what the folder holds, never the folder: Caddy holds it.
+      - ${SOUFFLE_SITE_DIR:-/opt/souffle/site}:/srv:ro
+      # The installers the download page gives, apart: a deploy of the pages never writes there (ship.sh does).
+      - ${SOUFFLE_INSTALLER_DIR:-/opt/souffle/installer}:/installer/installation:ro
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
       interval: 30s

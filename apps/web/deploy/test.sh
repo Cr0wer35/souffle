@@ -1,24 +1,33 @@
 #!/usr/bin/env bash
-# Proves the image of the site behind a real Traefik, as on the VPS, then removes it all. Needs Docker and curl; calls
-# nothing outside. Usage: deploy/test.sh, or SOUFFLE_TEST_WAIT=1 deploy/test.sh to look at it in a browser.
+# Proves the site as the VPS serves it, then removes it all: the pages pages.sh builds, as files, read by caddy:2 with
+# the Caddyfile and the compose.yaml of this folder behind a real Traefik; the installer in a folder of its own. How the
+# VPS receives them is proved by deploy/vps/test.sh. Needs Docker, curl and bun; calls nothing outside.
+# Usage: deploy/test.sh, or SOUFFLE_TEST_WAIT=1 deploy/test.sh to look at it in a browser.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 work="$(mktemp -d)"
 port="${SOUFFLE_TEST_HTTPS_PORT:-18445}"
-export COMPOSE_PROJECT_NAME=souffle-web-test SOUFFLE_WEB_TAG=test SOUFFLE_PROXY_NETWORK=souffle-web-test-proxy SOUFFLE_WEB_DOMAIN=souffle.test
+export COMPOSE_PROJECT_NAME=souffle-web-test SOUFFLE_PROXY_NETWORK=souffle-web-test-proxy SOUFFLE_WEB_DOMAIN=souffle.test
+export SOUFFLE_SITE_DIR="$work/site" SOUFFLE_INSTALLER_DIR="$work/installer"
 
 clean_up() {
   docker compose down >/dev/null 2>&1 || true
   docker rm -f souffle-web-test-traefik >/dev/null 2>&1 || true
   docker network rm "$SOUFFLE_PROXY_NETWORK" >/dev/null 2>&1 || true
-  docker image rm souffle-web:test >/dev/null 2>&1 || true
   rm -rf "$work"
 }
 trap clean_up EXIT
 
-printf 'an installer, for this test' >"$work/Souffle-0.1.0.dmg"
-./image.sh souffle-web:test "$work/Souffle-0.1.0.dmg"
+lay_pages() { # the pages of the tar in the folder Caddy holds, in place of those there, as a deploy does on the VPS
+  find "$work/site" -mindepth 1 -delete
+  tar -xf "$work/pages.tar" -C "$work/site"
+}
+mkdir "$work/site" "$work/installer"
+printf 'an installer, for this test' >"$work/installer/Souffle-0.1.0.dmg"
+./pages.sh "$work/pages.tar" 0.1.0
+lay_pages
+chmod -R a+rX "$work" # Caddy has no capability here: it reads what anybody may read
 docker network create "$SOUFFLE_PROXY_NETWORK" >/dev/null
 # Son certificat est le sien : le fournisseur réglé ici n'existe pas, personne n'est appelé.
 docker run -d --name souffle-web-test-traefik --network "$SOUFFLE_PROXY_NETWORK" -p "127.0.0.1:$port:443" \
@@ -71,7 +80,16 @@ for elsewhere in '/%5Cevil.example/' '/%09/evil.example/' '/%0D/evil.example.htm
   ask "$elsewhere" --path-as-is >/dev/null
   check "$elsewhere leads nowhere else" no "$(holds '^location: *\(https\?:\|/[^a-z0-9]\)' headers)"
 done
+ask /telecharger >/dev/null
+check "the download page gives the installer" yes "$(holds 'href="/installation/Souffle-0.1.0.dmg"' body)"
+check "which is not among the pages" no "$([ -e "$work/site/installation" ] && echo yes || echo no)"
 check "the installer is there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
+check "whole" "an installer, for this test" "$(cat "$work/body")"
+check "as a disk image" yes "$(holds '^content-type: application/x-apple-diskimage' headers)"
+check "hidden from search engines too" yes "$(holds '^x-robots-tag: noindex' headers)"
+lay_pages
+check "after the pages are replaced, the home page answers" 200 "$(ask /)"
+check "and the installer is still there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
 check "whole" "an installer, for this test" "$(cat "$work/body")"
 check "a lost address answers 404" 404 "$(ask /nulle-part)"
 check "with the lost page" yes "$(holds 'Envolée' body)"

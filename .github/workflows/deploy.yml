@@ -10,7 +10,8 @@ name: Deploy
 # paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when its paths changed
 # since the commit of the last run that went through, and sent when the VPS runs another commit. By hand, the target
 # chosen is built and sent whatever runs, unless the VPS runs newer, under a tag that adds the minute: the VPS never
-# replaces the image that runs under its own tag.
+# replaces the image that runs under its own tag. Only the api is an image: the back office and the site are pages,
+# served on the VPS by its own Caddy with the Caddyfile of git.
 
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] nothing of the triggering run is used but its SHA, and only for a push to main of this repository
@@ -124,10 +125,10 @@ jobs:
           for target in api admin site; do
             read -r -a paths <<<"$(paths_of "$target")"
             tag="$(tag_of "${paths[@]}")"
-            # The minute too: for the site as apps/web/deploy/ship.sh does, and for what is sent by hand, which may
-            # be the commit that runs. A failed deploy is taken back by starting the tag of before again, so the VPS
+            # The minute too for what is sent by hand, which may be the commit that runs (apps/web/deploy/ship.sh does
+            # the same). A failed deploy of the api is taken back by starting the tag of before again, so the VPS
             # refuses another image under the tag that runs.
-            [ "$target" != site ] && [ "$FORCED" != true ] || tag="$tag-$(date -u +%Y%m%d%H%M)"
+            [ "$FORCED" != true ] || tag="$tag-$(date -u +%Y%m%d%H%M)"
             echo "${target}_tag=$tag" >>"$GITHUB_OUTPUT"
             if [ "$FORCED" = true ]; then
               wanted=false
@@ -147,9 +148,9 @@ jobs:
           [[ "$domain" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::no site address in apps/web/astro.config.mjs"; exit 1; }
           echo "domain=$domain" >>"$GITHUB_OUTPUT"
 
-  # The build jobs run code from npm and crates.io: they hand over only what they built (an image, the back office's
-  # pages), named exactly, with its sha256. Everything the VPS runs as root (compose files, scripts) is taken from git
-  # by the deploy job, which runs nothing from outside.
+  # The build jobs run code from npm and crates.io: they hand over only what they built (the api's image, the pages of
+  # the back office and of the site), named exactly, with its sha256. Everything the VPS runs as root or starts
+  # (compose files, Caddyfiles, scripts) is taken from git by the deploy job, which runs nothing from outside.
   api:
     name: Build the api
     needs: plan
@@ -226,9 +227,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
-      contents: read # the installer of the latest release
+      contents: read # the name of the installer of the latest release
     outputs:
-      sha256: ${{ steps.image.outputs.sha256 }}
+      sha256: ${{ steps.pages.outputs.sha256 }}
     env:
       ASTRO_TELEMETRY_DISABLED: 1
     steps:
@@ -245,37 +246,38 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # No release, or none with its installer: the download page says the app is coming (ship.sh <host> none).
-          # Any other error stops here, so that a failed call never takes the installer off the site.
+          # Its version only, for the download page to give /installation/Souffle-<version>.dmg. The file is not sent
+          # from here: it is on the VPS in a folder of its own, put there from the Mac (apps/web/deploy/ship.sh), and
+          # the VPS refuses pages that give an installer it does not have. No release, or none with its installer:
+          # the page says the app is coming. Any other error stops here, so that a failed call never takes the
+          # installer off the site.
           if ! names="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[].name' 2>"$RUNNER_TEMP/release.err")"; then
             grep -q 'HTTP 404' "$RUNNER_TEMP/release.err" || { cat "$RUNNER_TEMP/release.err" >&2; exit 1; }
             names=""
           fi
           dmg="$(grep -xE 'Souffle-[0-9]+\.[0-9]+\.[0-9]+\.dmg' <<<"$names" || true)"
           if [ -z "$dmg" ]; then
-            echo "path=none" >>"$GITHUB_OUTPUT"
+            echo "version=none" >>"$GITHUB_OUTPUT"
           elif [ "$(wc -l <<<"$dmg")" != 1 ]; then
             echo "::error::the latest release has several installers"
             exit 1
           else
-            gh release download --repo "$GITHUB_REPOSITORY" --pattern "$dmg" --dir "$RUNNER_TEMP/installer"
-            echo "path=$RUNNER_TEMP/installer/$dmg" >>"$GITHUB_OUTPUT"
+            version="${dmg#Souffle-}"
+            echo "version=${version%.dmg}" >>"$GITHUB_OUTPUT"
           fi
-      - name: Image
-        id: image
+      - name: Pages
+        id: pages
         env:
-          TAG: ${{ needs.plan.outputs.site_tag }}
-          INSTALLER: ${{ steps.installer.outputs.path }}
+          VERSION: ${{ steps.installer.outputs.version }}
         run: |
           (cd apps/web && bun install --frozen-lockfile)
-          apps/web/deploy/image.sh "souffle-web:$TAG" "$INSTALLER"
           mkdir out
-          docker save -o out/image.tar "souffle-web:$TAG"
-          echo "sha256=$(sha256sum out/image.tar | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
+          apps/web/deploy/pages.sh out/site.tar "$VERSION"
+          echo "sha256=$(sha256sum out/site.tar | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: image-site
-          path: out/image.tar
+          name: pages-site
+          path: out/site.tar
           retention-days: 1
           if-no-files-found: error
 
@@ -298,7 +300,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      # The files sent with the images, and the history to tell whether the VPS runs older or newer than this commit.
+      # The files sent with the image and the pages, and the history to tell whether the VPS runs older or newer than
+      # this commit.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
@@ -319,7 +322,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.plan.outputs.site == 'true'
         with:
-          name: image-site
+          name: pages-site
           path: ${{ runner.temp }}/in/site
 
       - name: Payloads, checked
@@ -356,11 +359,13 @@ jobs:
             mv "$in/admin/admin.tar" "$out/admin.tar"
           fi
           if [ "$WANT_SITE" = true ]; then
-            built site image.tar "$SUM_SITE"
+            built site site.tar "$SUM_SITE"
             mkdir -p "$out/site"
-            mv "$in/site/image.tar" "$out/site/"
+            # The build's tar as it is, inside ours: the VPS opens it, never this job.
+            mv "$in/site/site.tar" "$out/site/pages.tar"
             git show "$SHA:apps/web/deploy/compose.yaml" >"$out/site/compose.yaml"
-            pack site image.tar compose.yaml
+            git show "$SHA:apps/web/deploy/Caddyfile" >"$out/site/Caddyfile"
+            pack site pages.tar compose.yaml Caddyfile
           fi
           ls -l "$out"
 

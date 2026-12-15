@@ -1,4 +1,5 @@
 # The pages of the public site, behind Coolify's Traefik, which holds the certificate. No access log: the site counts nobody.
+# Read by the VPS's own caddy:2 (compose.yaml), from git: a build makes the pages, never what is said of them here.
 {
 	admin off
 	auto_https off
@@ -34,11 +35,14 @@
 		file
 	}
 	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
-	@installer {
-		path /installation/*
-		file
+	# The installers are not among the pages: they have a folder of their own (compose.yaml), which a deploy of the pages
+	# never writes. « /installation/Souffle-0.1.0.dmg » is read in /installer/installation.
+	handle /installation/* {
+		root * /installer
+		@there file
+		header @there Content-Type application/x-apple-diskimage
+		file_server
 	}
-	header @installer Content-Type application/x-apple-diskimage
 
 	# One address per page: /dictee, never /dictee/ nor /dictee.html. Only letters, digits, « - », « . » and « / », and a
 	# letter first: browsers read « /\ » as « // », and the visitor would land on somebody else's site.
@@ -52,6 +56,8 @@
 
 	handle_errors {
 		import said_of_every_answer
+		# Said again: a lost installer comes here with the installers' folder.
+		root * /srv
 		rewrite * /404.html
 		file_server
 	}

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Proves install.sh, gate.sh and apply.sh on a throwaway Ubuntu that plays the VPS: its own Docker (privileged, Docker in
 # Docker, so that compose's folders are its own), its own sshd, Coolify's `coolify` network, real SSH from this Mac with a
-# throwaway key. Fake images stand in for the api and the site (Caddy answering /live and /health): what is proved is
-# the deploy, not Souffle. Calls nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
+# throwaway key. A fake image stands in for the api (Caddy answering /live and /health), a few pages for the site and the
+# back office, served by the compose files and Caddyfiles of git: what is proved is the deploy, not Souffle. Calls
+# nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
 # Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac). Run it twice after a change to image.py or to
 # load_image: as it is, and with SOUFFLE_TEST_IMAGE_STORE=containerd, the image store of a Docker installed since 29.
 set -euo pipefail
@@ -14,9 +15,9 @@ name=souffle-deploy-test
 port="${SOUFFLE_TEST_SSH_PORT:-12222}"
 store="${SOUFFLE_TEST_IMAGE_STORE:-classic}" # classic | containerd: where the VPS's Docker keeps its images
 api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 api_label=c001abe1c001 admin1=c3d4e5f6a1b2
-site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201 site_label=1abe10000000-202612151203
-site_volume=0701000000aa-202612151204 site2=123456789abc-202612151205 site_heavy=0bea00000000-202612151206
-site_both=b0700000000b-202612151207 api_loud=10ad0000000d
+api_traefik=1abe10000000 api_volume=0701000000aa api3=123456789abc api_heavy=0bea00000000-202612151206
+api_both=b0700000000b-202612151207 api_loud=10ad0000000d
+site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 site_first=0f1e2d3c4b5a-202612151201
 
 clean_up() {
   docker rm -f -v "$name" >/dev/null 2>&1 || true
@@ -89,7 +90,7 @@ check "the VPS keeps its images in the $store store" "$store" \
 docker save caddy:2 postgres:17 | vps 'docker load -q' >/dev/null
 vps 'docker network create coolify' >/dev/null
 
-# The fakes: one image, which answers 200 or 500 everywhere but /live.
+# The fake api: one image, which answers 200 or 500 everywhere but /live.
 vps 'mkdir -p /root/fake && cat >/root/fake/Dockerfile' <<'EOF'
 FROM caddy:2
 ARG STATUS=200
@@ -263,8 +264,8 @@ for kind in up inner-up absolute symlink hardlink device space leading-space tra
   check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
 done
 check "nothing was written outside" no "$(vps 'ls /etc/cron.d/evil /opt/souffle/evil.html 2>/dev/null' >"$work/out" || true; holds evil)"
-# The last one stopped while it was extracted: the folder Caddy will serve is there, empty, and nothing beside it.
-check "nor inside: no page, nothing half extracted" /opt/souffle/admin "$(vps 'find /opt/souffle -mindepth 1' | tr '\n' ' ' | sed 's/ $//')"
+# The last one stopped while it was extracted: no page is in place, and nothing is left of what was extracted.
+check "nor inside: no page, nothing half extracted" "" "$(vps 'find /opt/souffle -mindepth 1' | tr '\n' ' ' | sed 's/ $//')"
 head -c 4096 /dev/urandom >"$work/noise.tar"
 check "refused: not a tar" 64 "$(send "admin $admin1" "$work/noise.tar")"
 check "refused: nothing" 64 "$(send "admin $admin1")"
@@ -297,223 +298,128 @@ check "  the folder is the one Caddy holds, not another under its name" "$folder
 
 # --- The site ------------------------------------------------------------------------------------------------------
 
-fake "souffle-web:$site1" 200 /root/p/site1
-vps 'cat >/root/p/site1/compose.yaml' <"$root/apps/web/deploy/compose.yaml"
-pack /root/p/site1 site1 image.tar compose.yaml
-check "the site starts" 0 "$(send "site $site1 souffle.test" "$work/site1.tar")"
-check "  says what ran before" yes "$(holds "shows souffle-web:$site1, before it: none")"
-check "  healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
+# Its pages are files, as the back office's: the VPS's own caddy:2 serves them with the compose.yaml and the Caddyfile
+# of git. No image of a build: what a build may say stops at the pages.
+served() { # served <compose folder> <service> <address> [wget option]: what that Caddy answers there, or « gone »
+  vps "cd $1 && docker compose exec -T $2 wget -q ${4:-} -O - http://127.0.0.1:8080$3" 2>/dev/null || echo gone
+}
+site_served() { served /opt/souffle/web souffle-web "$@"; }
+site_says() { # site_says <address>: the headers of the site's answer, in $work/out
+  vps "cd /opt/souffle/web && docker compose exec -T souffle-web wget -q -S -O /dev/null http://127.0.0.1:8080$1" >"$work/out" 2>&1 || true
+}
 # On a network other projects share: no capability (NET_RAW is enough to answer for a neighbour's address), none to
 # gain, a bounded share of the VPS.
 held() { # held <compose folder> <service>: the capabilities its first process may ever have, whether it may gain any, its limits
   vps "cd $1 && docker compose exec -T $2 grep -E '^(CapBnd|NoNewPrivs):' /proc/1/status | tr -d '\t' | tr '\n' ' ' &&
     docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' \"\$(docker compose ps -q $2)\""
 }
+# Both tars are made here, with this machine's tar, as apps/web/deploy/pages.sh and ship.sh make them (on a Mac, bsdtar).
+site_tar() { COPYFILE_DISABLE=1 tar --no-xattrs -cf "$@"; } # site_tar <tar> <tar options and entries>
+# site_payload <name> <pages.tar> [Caddyfile]: $work/<name>.tar, the pages with the compose.yaml and the Caddyfile of git
+site_payload() {
+  mkdir -p "$work/p/$1"
+  cp "$2" "$work/p/$1/pages.tar"
+  cp "$root/apps/web/deploy/compose.yaml" "$work/p/$1/compose.yaml"
+  cp "${3:-$root/apps/web/deploy/Caddyfile}" "$work/p/$1/Caddyfile"
+  site_tar "$work/$1.tar" -C "$work/p/$1" pages.tar compose.yaml Caddyfile
+}
+pages() { # pages <name> <what the home page says>: a few pages, one of which gives the installer; $work/<name>.pages.tar
+  mkdir -p "$work/pages/$1/_astro"
+  echo "<p>$2</p>" >"$work/pages/$1/index.html"
+  echo '<p>perdu</p>' >"$work/pages/$1/404.html"
+  echo '<a href="/installation/Souffle-0.1.0.dmg">Souffle</a>' >"$work/pages/$1/telecharger.html"
+  echo x >"$work/pages/$1/_astro/site.abc123.css"
+  site_tar "$work/$1.pages.tar" -C "$work/pages/$1" .
+}
+site_left() { vps 'ls -A /opt/souffle /opt/souffle/site /opt/souffle/web 2>/dev/null | grep -c -e site.new -e index.html -e compose.yaml || true'; }
+pages site1 'accueil 1'
+pages site2 'accueil 2'
+site_payload site1 "$work/site1.pages.tar"
+site_payload site2 "$work/site2.pages.tar"
+
+# The installer is not among the pages: it has a folder of its own, where ship.sh puts it from the Mac. A page that
+# gives one the VPS does not have is not put in place.
+check "refused: pages that give an installer the VPS does not have" 64 "$(send "site $site1 souffle.test" "$work/site1.tar")"
+check "  says which, and where it goes" yes "$(holds 'the pages give Souffle-0.1.0.dmg, which is not in /opt/souffle/installer')"
+check "  nothing is in place, nothing half extracted" 0 "$(site_left)"
+vps 'install -d -m 755 /opt/souffle/installer && printf "an installer, for this test" >/opt/souffle/installer/Souffle-0.1.0.dmg'
+
+# A Caddyfile that Caddy refuses, on a VPS where no site runs yet: nothing is left of the try.
+printf 'this is {\n\tnot a Caddyfile\n' >"$work/Caddyfile.bad"
+site_payload site-first "$work/site1.pages.tar" "$work/Caddyfile.bad"
+check "a first site whose Caddy does not start is refused" 1 "$(send "site $site_first souffle.test" "$work/site-first.tar")"
+check "  says there was none before" yes "$(holds "the site $site_first does not start; back to: none")"
+check "  leaves no page, no file, nothing half extracted" 0 "$(site_left)"
+check "  and no container" "" "$(vps 'docker ps -aq --filter name=souffle-web')"
+check "  version still says none" "site none" "$(send version >/dev/null; grep '^site ' "$work/out")"
+
+check "the site starts" 0 "$(send "site $site1 souffle.test" "$work/site1.tar")"
+check "  says what ran before" yes "$(holds "shows the site $site1, before it: none")"
+check "  on Docker Hub's Caddy, healthy" "caddy:2 healthy" "$(running /opt/souffle/web souffle-web)"
+check "  no image of the site is on the VPS" no "$(has_image souffle-web)"
 check "  with no capability, none to gain, 512 processes and 256 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 268435456" \
   "$(held /opt/souffle/web souffle-web)"
+check "  its pages are served" "<p>accueil 1</p>" "$(site_served /)"
+check "  without their extension" yes "$(site_served /telecharger >"$work/out"; holds 'href="/installation/Souffle-0.1.0.dmg"')"
+check "  readable by Caddy" 644 "$(vps 'stat -c %a /opt/souffle/site/_astro/site.abc123.css')"
+# What is said of every answer is git's Caddyfile, not the build's: hidden from search engines, scripts from our files only.
+site_says /
+check "  hidden from search engines, as git's Caddyfile says" yes "$(holds 'X-Robots-Tag: noindex, nofollow')"
+check "  with its content policy" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
+check "  the installer is served from its own folder" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
+check "  which is not among the pages" no "$(vps 'ls -A /opt/souffle/site' >"$work/out"; holds installation)"
+check "  .env holds the address, nothing else" "SOUFFLE_WEB_DOMAIN=souffle.test" "$(vps 'cat /opt/souffle/web/.env')"
+site_folder="$(vps 'stat -c %i /opt/souffle/site')"
 
-fake "souffle-web:$site_bad" 500 /root/p/site-bad
-vps 'cp /root/p/site1/compose.yaml /root/p/site-bad/'
-pack /root/p/site-bad site-bad image.tar compose.yaml
-check "a site that fails its health check is refused" 1 "$(send "site $site_bad souffle.test" "$work/site-bad.tar")"
-check "  and taken back" yes "$(holds "back to: $site1")"
-check "  to the one before, healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
-check "  with its tag" "SOUFFLE_WEB_TAG=$site1" "$(vps 'grep TAG /opt/souffle/web/.env')"
+# What the pages may hold: the checks of the back office's, on the tar inside the tar. The forged tars of above.
+for kind in up absolute symlink hardlink device setuid sparse compressed; do
+  site_payload "site-$kind" "$work/$kind.tar"
+  check "refused: a site whose pages are a tar with $kind" 64 "$(send "site $site2 souffle.test" "$work/site-$kind.tar")"
+done
+gzip -c "$work/site2.pages.tar" >"$work/site2.pages.tar.gz"
+site_payload site-gz "$work/site2.pages.tar.gz"
+check "refused: a site whose pages are compressed" 64 "$(send "site $site2 souffle.test" "$work/site-gz.tar")"
+check "  says so" yes "$(holds 'pages.tar is not an uncompressed tar')"
+gzip -c "$work/site2.tar" >"$work/site2.tar.gz"
+check "refused: a compressed tar for the site" 64 "$(send "site $site2 souffle.test" "$work/site2.tar.gz")"
+mkdir -p "$work/pages/bare" && echo '<p>perdu</p>' >"$work/pages/bare/404.html"
+site_tar "$work/bare.pages.tar" -C "$work/pages/bare" .
+site_payload site-bare "$work/bare.pages.tar"
+check "refused: a site without its home page" 64 "$(send "site $site2 souffle.test" "$work/site-bare.tar")"
+echo id >"$work/p/site2/run.sh"
+site_tar "$work/site-more.tar" -C "$work/p/site2" pages.tar compose.yaml Caddyfile run.sh
+check "refused: a site tar with a file more" 64 "$(send "site $site2 souffle.test" "$work/site-more.tar")"
+site_tar "$work/site-less.tar" -C "$work/p/site2" pages.tar compose.yaml
+check "refused: a site tar without its Caddyfile" 64 "$(send "site $site2 souffle.test" "$work/site-less.tar")"
+check "nothing was written outside" no "$(vps 'ls /etc/cron.d/evil /opt/souffle/evil.html 2>/dev/null' >"$work/out" || true; holds evil)"
+check "nothing half extracted" no "$(vps 'ls /opt/souffle' >"$work/out"; holds site.new)"
+check "the site of before is served, by the same container" "<p>accueil 1</p> caddy:2 healthy" "$(site_served /) $(running /opt/souffle/web souffle-web)"
+
+check "a later deploy of the site" 0 "$(send "site $site2 souffle.test" "$work/site2.tar")"
+check "  says what ran before" yes "$(holds "shows the site $site2, before it: $site1")"
+check "  is served" "<p>accueil 2</p>" "$(site_served /)"
+check "  the pages of before wait beside" "<p>accueil 1</p>" "$(vps 'cat /opt/souffle/site.before/index.html')"
+check "  with their tag" "$site1" "$(vps 'cat /var/lib/souffle-deploy/site.before.tag')"
+check "  the folder is the one Caddy holds, not another under its name" "$site_folder" "$(vps 'stat -c %i /opt/souffle/site')"
+check "  the installer is still there, untouched" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
+
+# Taken back: pages that would be fine, with a Caddyfile that Caddy refuses. The pages, the files and Caddy of before.
+pages site3 'accueil 3'
+site_payload site-bad "$work/site3.pages.tar" "$work/Caddyfile.bad"
+check "a site whose Caddy does not start is refused" 1 "$(send "site $site_bad souffle.test" "$work/site-bad.tar")"
+check "  and taken back" yes "$(holds "the site $site_bad does not start; back to: $site2")"
 check "  its logs on the VPS only" yes "$(holds /var/lib/souffle-deploy/site.log)"
-check "  not in the output" no "$(holds 'souffle-web-1 *|')"
-
-check "refused: a tag that is not in image.tar" 64 "$(send "site 0123456789ab-202612151202 souffle.test" "$work/site1.tar")"
-check "  before docker load" no "$(vps 'docker image ls -q souffle-web:0123456789ab-202612151202' >"$work/out"; holds .)"
-vps "mkdir -p /root/p/site-two && docker save -o /root/p/site-two/image.tar souffle-web:$site1 caddy:2 &&
-  cp /root/p/site1/compose.yaml /root/p/site-two/"
-pack /root/p/site-two site-two image.tar compose.yaml
-check "refused: an image.tar that also holds caddy:2" 64 "$(send "site $site1 souffle.test" "$work/site-two.tar")"
-# A second manifest.json whose name only Docker reads as the first: the check reads names as Docker does.
-vps "mkdir -p /root/p/site-dup && cp /root/p/site1/image.tar /root/p/site1/compose.yaml /root/p/site-dup/"
-vps_py /root/p/site-dup/image.tar <<'EOF'
-import io, json, sys, tarfile
-data = json.dumps([{"Config": "c.json", "RepoTags": ["caddy:2"], "Layers": []}]).encode()
-with tarfile.open(sys.argv[1], "a") as tar:
-    info = tarfile.TarInfo("x/../manifest.json")
-    info.size = len(data)
-    tar.addfile(info, io.BytesIO(data))
-EOF
-pack /root/p/site-dup site-dup image.tar compose.yaml
-check "refused: a second manifest.json under another name" 64 "$(send "site $site1 souffle.test" "$work/site-dup.tar")"
-check "  named in the refusal" yes "$(holds 'x/../manifest.json')"
-# A link, then a name through it: Docker's loader extracts « x/manifest.json » through « x -> . », over manifest.json.
-vps "mkdir -p /root/p/site-link && cp /root/p/site1/image.tar /root/p/site1/compose.yaml /root/p/site-link/"
-vps_py /root/p/site-link/image.tar <<'EOF'
-import io, json, sys, tarfile
-data = json.dumps([{"Config": "c.json", "RepoTags": ["postgres:17"], "Layers": []}]).encode()
-with tarfile.open(sys.argv[1], "a") as tar:
-    link = tarfile.TarInfo("x")
-    link.type, link.linkname = tarfile.SYMTYPE, "."
-    tar.addfile(link)
-    info = tarfile.TarInfo("x/manifest.json")
-    info.size = len(data)
-    tar.addfile(info, io.BytesIO(data))
-EOF
-pack /root/p/site-link site-link image.tar compose.yaml
-postgres="$(image_id postgres:17)"
-check "refused: a manifest.json named through a link" 64 "$(send "site $site1 souffle.test" "$work/site-link.tar")"
-check "  named in the refusal" yes "$(holds "named through the link 'x'")"
-check "  postgres:17 is postgres still" "$postgres" "$(image_id postgres:17)"
-
-# What an image may say. A label that Traefik or Coolify would obey, or a volume: refused before anything is loaded.
-# shellcheck disable=SC2016 # the backticks are Traefik's, for the Dockerfile
-fake "souffle-web:$site_label" 200 /root/p/site-label 'LABEL traefik.http.routers.hijack.rule="Host(`api.souffle.test`)"'
-vps 'cp /root/p/site1/compose.yaml /root/p/site-label/'
-pack /root/p/site-label site-label image.tar compose.yaml
-check "refused: a site image with a Traefik label" 64 "$(send "site $site_label souffle.test" "$work/site-label.tar")"
-check "  named in the refusal" yes "$(holds "image.tar: label 'traefik.http.routers.hijack.rule'")"
-check "  nothing was loaded" no "$(has_image "souffle-web:$site_label")"
-check "  the site of before runs" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
-check "  no container carries the label" no "$(vps 'docker ps -aq | xargs -r docker inspect -f "{{json .Config.Labels}}"' >"$work/out"; holds hijack)"
-fake "souffle-web:$site_volume" 200 /root/p/site-volume 'VOLUME /srv'
-vps 'cp /root/p/site1/compose.yaml /root/p/site-volume/'
-pack /root/p/site-volume site-volume image.tar compose.yaml
-check "refused: a site image with a volume" 64 "$(send "site $site_volume souffle.test" "$work/site-volume.tar")"
-check "  named in the refusal" yes "$(holds 'declares volumes')"
-check "  nothing was loaded" no "$(has_image "souffle-web:$site_volume")"
-
-# Behind the archive of ours, docker load itself. With image.py's reading switched off, image.tar goes to docker load as
-# it came: a tar that retags caddy:2 is loaded, then undone; one with a Traefik label is loaded, then refused and removed.
-caddy="$(image_id caddy:2)"
-vps "mkdir -p /root/p/site-retag && docker tag souffle-web:$site1 caddy:2 &&
-  docker save -o /root/p/site-retag/image.tar souffle-web:$site1 caddy:2 && docker tag $caddy caddy:2 &&
-  cp /root/p/site1/compose.yaml /root/p/site-retag/"
-pack /root/p/site-retag site-retag image.tar compose.yaml
-archive_checks() { # archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
-  vps_py /usr/local/sbin/souffle-deploy-apply "$1" <<'EOF'
-import sys
-path, off = sys.argv[1], sys.argv[2] == "off"
-text = open(path).read()
-call = 'python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar" "$max_mib"'
-if off:
-    open(path, "w").write(text.replace(call, 'cat "$work/image.tar"'))
-print(open(path).read().count(call))
-EOF
-}
-check "image.py's reading of image.tar switched off, for these tests" 0 "$(archive_checks off)"
-check "a load that retags caddy:2 is refused" 1 "$(send "site $site1 souffle.test" "$work/site-retag.tar")"
-check "  says what it put back" yes "$(holds 'put back: caddy:2')"
-check "  caddy:2 is caddy again" "$caddy" "$(image_id caddy:2)"
-check "a loaded image with a Traefik label is refused" 64 "$(send "site $site_label souffle.test" "$work/site-label.tar")"
-check "  by what Docker says of it" yes "$(holds "the loaded image: label 'traefik.http.routers.hijack.rule'")"
-check "  and removed" no "$(has_image "souffle-web:$site_label")"
-check "  the site of before runs" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
-vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >/dev/null
-check "  install.sh puts the reading back" 1 "$(archive_checks count)"
-
-# Coolify builds and pulls on the same VPS. Tags of another project that change while docker load runs are not this
-# load's: they stay as that project left them, and the deploy goes on. A docker in front of Docker plays Coolify.
-fake "souffle-web:$site2" 200 /root/p/site2
-vps 'cp /root/p/site1/compose.yaml /root/p/site2/'
-pack /root/p/site2 site2 image.tar compose.yaml
-check "Docker is where the stand-in expects it" /usr/bin/docker "$(vps 'command -v docker')"
-vps 'docker tag caddy:2 other-project:moved && docker tag caddy:2 other-project:removed &&
-  cat >/usr/local/sbin/docker && chmod 755 /usr/local/sbin/docker' <<'EOF'
-#!/bin/sh
-if [ "$1" = load ]; then
-  /usr/bin/docker tag postgres:17 other-project:moved && /usr/bin/docker tag caddy:2 other-project:made &&
-    /usr/bin/docker image rm other-project:removed >/dev/null || exit 70
-fi
-exec /usr/bin/docker "$@"
-EOF
-check "a deploy while another project's tags change goes through" 0 "$(send "site $site2 souffle.test" "$work/site2.tar")"
-check "  puts nothing back" no "$(holds 'put back')"
-vps 'rm /usr/local/sbin/docker'
-check "  the tag that project moved stays moved" "$postgres" "$(image_id other-project:moved)"
-check "  the tag it made stays" "$caddy" "$(image_id other-project:made)"
-check "  the tag it removed stays removed" no "$(has_image other-project:removed)"
-check "  the site runs the new image" "souffle-web:$site2 healthy" "$(running /opt/souffle/web souffle-web)"
-pack /root/p/site1 site-bare compose.yaml
-check "refused: no image.tar" 64 "$(send "site $site1 souffle.test" "$work/site-bare.tar")"
-vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
-check "refused: more than the cap" 64 "$(send "site $site1 souffle.test" "$work/site1.tar")"
-vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
-
-# What docker load writes is what was read. forge.py <kind> <out> [name:tag]: layers that are not what they weigh.
-cat >"$work/forge.py" <<'EOF'
-import gzip, hashlib, io, json, struct, sys, tarfile
-kind, out = sys.argv[1], sys.argv[2]
-BIG = 200 * 1024 * 1024
-
-def header(name, size):
-    info = tarfile.TarInfo(name)
-    info.size, info.mode = size, 0o644
-    return info.tobuf(tarfile.GNU_FORMAT)
-
-def block(last, how, size):  # the three bytes before a zstd block; how: 0 as it is, 1 one byte repeated
-    return struct.pack("<I", last | how << 1 | size << 3)[:3]
-
-def skipped(size):  # the eight bytes before `size` bytes a zstd reader skips
-    return b"\x50\x2a\x4d\x18" + struct.pack("<I", size)
-
-if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
-    layer = header("srv/big.bin", BIG) + bytes(BIG + 1024)
-    config = {"architecture": "amd64", "os": "linux", "config": {"Cmd": ["caddy"]}}
-    config["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(layer).hexdigest()]}
-    files = [("c.json", json.dumps(config).encode()), ("l.tar", gzip.compress(layer))]
-    files.append(("manifest.json", json.dumps([{"Config": "c.json", "RepoTags": [sys.argv[3]], "Layers": ["l.tar"]}]).encode()))
-    with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
-        for name, data in files:
-            tar.fileobj.write(header(name, len(data)) + data + bytes(-len(data) % 512))
-            tar.offset = tar.fileobj.tell()
-elif kind == "both":  # a layer: the tar of one file of 7 KB, and by its first bytes a zstd of 200 MiB (/srv/zbig.bin)
-    frame = b"\x28\xb5\x2f\xfd\x00\x38" + block(0, 0, 512) + header("srv/zbig.bin", BIG)
-    left = BIG + 1024
-    while left:
-        piece = min(left, 131072)
-        left -= piece
-        frame += block(left == 0, 1, piece) + b"\0"
-    frame += skipped(-(len(frame) + 8) % 512)
-    frame += bytes(-len(frame) % 512)
-    # The tar header is what the zstd reader skips first; its name, the eight bytes that say so.
-    first = bytearray(header("x", len(frame)))
-    first[0:8] = skipped(504)
-    first[148:156] = b" " * 8
-    first[148:156] = b"%06o\0 " % sum(first)
-    open(out, "wb").write(bytes(first) + frame)
-EOF
-# A gzip layer is opened by image.py, never by Docker, and only as far as the cap: 200 MiB do not go through 100.
-python3 -I "$work/forge.py" heavy "$work/heavy-image.tar" "souffle-web:$site_heavy"
-vps 'mkdir -p /root/p/site-heavy && cp /root/p/site1/compose.yaml /root/p/site-heavy/ && cat >/root/p/site-heavy/image.tar' <"$work/heavy-image.tar"
-pack /root/p/site-heavy site-heavy image.tar compose.yaml
-vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=100\n' >>/etc/souffle-deploy.conf"
-check "refused: an image of 200 KB whose layer holds 200 MiB, over the cap" 64 "$(send "site $site_heavy souffle.test" "$work/site-heavy.tar")"
-vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
-check "  says so" yes "$(holds 'its layers weigh more than 100 MiB once opened')"
-check "  nothing was loaded" no "$(has_image "souffle-web:$site_heavy")"
-check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
-# Docker tells a compressed layer by its first bytes, and a file can be a tar and a zstd. Added to the site's image, such
-# a layer is given to Docker inside a gzip of ours: Docker reads there the tar that was read here, 7 KB, not 200 MiB.
-python3 -I "$work/forge.py" both "$work/both.tar"
-vps "mkdir -p /root/p/site-both && cp /root/p/site2/image.tar /root/p/site2/compose.yaml /root/p/site-both/ && cat >/root/both.tar" <"$work/both.tar"
-vps_py /root/p/site-both/image.tar /root/both.tar "souffle-web:$site_both" <<'EOF'
-import hashlib, io, json, sys, tarfile
-path, added, want = sys.argv[1:4]
-layer = open(added, "rb").read()
-with tarfile.open(path) as saved:
-    (entry,) = json.load(saved.extractfile("manifest.json"))
-    config = json.load(saved.extractfile(entry["Config"]))
-    files = [(name, saved.extractfile(name).read()) for name in entry["Layers"]]
-config["rootfs"]["diff_ids"].append("sha256:" + hashlib.sha256(layer).hexdigest())
-config["history"].append({"created_by": "a layer added by the test"})
-manifest = [{"Config": "c.json", "RepoTags": [want], "Layers": entry["Layers"] + ["both.tar"]}]
-files += [("both.tar", layer), ("c.json", json.dumps(config).encode()), ("manifest.json", json.dumps(manifest).encode())]
-with tarfile.open(path, "w") as forged:
-    for name, data in files:
-        info = tarfile.TarInfo(name)
-        info.size = len(data)
-        forged.addfile(info, io.BytesIO(data))
-EOF
-pack /root/p/site-both site-both image.tar compose.yaml
-check "a layer that is a tar, and a zstd by its first bytes, is deployed" 0 "$(send "site $site_both souffle.test" "$work/site-both.tar")"
-check "  the site runs it" "souffle-web:$site_both healthy" "$(running /opt/souffle/web souffle-web)"
-check "  as the tar it is: the 200 MiB of the zstd are not there" no \
-  "$(vps 'cd /opt/souffle/web && docker compose exec -T souffle-web ls /srv' >"$work/out" 2>&1 || true; holds zbig)"
+check "  not in the output" no "$(holds 'souffle-web-1')"
+check "  for root alone" "600 yes" "$(vps 'stat -c %a /var/lib/souffle-deploy/site.log && grep -q Caddyfile /var/lib/souffle-deploy/site.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
+check "  the pages of before are served again" "<p>accueil 2</p> caddy:2 healthy" "$(site_served /) $(running /opt/souffle/web souffle-web)"
+check "  exactly them" "404.html _astro _astro/site.abc123.css index.html telecharger.html" \
+  "$(vps 'cd /opt/souffle/site && find . -mindepth 1 | sed "s|^\./||" | sort' | tr '\n' ' ' | sed 's/ $//')"
+site_says /
+check "  with git's Caddyfile again" yes "$(holds 'X-Robots-Tag: noindex, nofollow')"
+check "  the installer is still there" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
+check "  the folder is still the one Caddy holds" "$site_folder" "$(vps 'stat -c %i /opt/souffle/site')"
+check "  nothing waits beside any more, and its tag says so" " " "$(vps 'ls -A /opt/souffle/site.before; cat /var/lib/souffle-deploy/site.before.tag' | tr '\n' ' ')"
+check "  version says the site of before" "site $site2" "$(send version >/dev/null; grep '^site ' "$work/out")"
 
 # --- The api -------------------------------------------------------------------------------------------------------
 
@@ -556,16 +462,99 @@ check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q "Container " /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
 # The back office's container holds the folder of the pages: it serves a deploy at once, and no longer what a build left.
-served() { # served <address> [wget option]
-  vps "cd /opt/souffle/deploy && docker compose exec -T admin wget -q ${2:-} -O - http://127.0.0.1:8080$1" 2>/dev/null || echo gone
-}
-check "the back office serves what a build once left" x "$(served /_astro/run.js)"
+admin_served() { served /opt/souffle/deploy admin "$@"; }
+check "the back office serves what a build once left" x "$(admin_served /_astro/run.js)"
 check "a later deploy of the back office" 0 "$(send "admin $admin1" "$work/admin.tar")"
-check "  is served at once, by the same container" "<p>accueil</p>" "$(served /index)"
-check "  what the build before left is no longer served" gone "$(served /_astro/run.js)"
+check "  is served at once, by the same container" "<p>accueil</p>" "$(admin_served /index)"
+check "  what the build before left is no longer served" gone "$(admin_served /_astro/run.js)"
 # A bad build's page could ask for a service worker, which would outlive the pages in the admin's browser.
-check "  a script is served" x "$(served /_astro/app.abc123.js)"
-check "  never as a service worker" gone "$(served /_astro/app.abc123.js "--header 'Service-Worker: script'")"
+check "  a script is served" x "$(admin_served /_astro/app.abc123.js)"
+check "  never as a service worker" gone "$(admin_served /_astro/app.abc123.js "--header 'Service-Worker: script'")"
+
+# What a build's image may say. The api's is the only image a build hands over (the site and the back office are
+# files): the tar is read by image.py, never by Docker.
+forged() { # forged <name>: a copy of the payload of $api2 in /root/p/<name>, whose image.tar is then bent
+  vps "rm -rf /root/p/$1 && cp -R /root/p/$api2 /root/p/$1"
+}
+check "refused: a tag that is not in image.tar" 64 "$(send "api 0123456789ab-202612151202" "$work/api-$api2.tar")"
+check "  before docker load" no "$(has_image souffle-api:0123456789ab-202612151202)"
+forged api-two
+vps "docker save -o /root/p/api-two/image.tar souffle-api:$api2 caddy:2"
+pack /root/p/api-two api-two image.tar deploy
+check "refused: an image.tar that also holds caddy:2" 64 "$(send "api $api2" "$work/api-two.tar")"
+# A second manifest.json whose name only Docker reads as the first: the check reads names as Docker does.
+forged api-dup
+vps_py /root/p/api-dup/image.tar <<'EOF'
+import io, json, sys, tarfile
+data = json.dumps([{"Config": "c.json", "RepoTags": ["caddy:2"], "Layers": []}]).encode()
+with tarfile.open(sys.argv[1], "a") as tar:
+    info = tarfile.TarInfo("x/../manifest.json")
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/api-dup api-dup image.tar deploy
+check "refused: a second manifest.json under another name" 64 "$(send "api $api2" "$work/api-dup.tar")"
+check "  named in the refusal" yes "$(holds 'x/../manifest.json')"
+# A link, then a name through it: Docker's loader extracts « x/manifest.json » through « x -> . », over manifest.json.
+forged api-link
+vps_py /root/p/api-link/image.tar <<'EOF'
+import io, json, sys, tarfile
+data = json.dumps([{"Config": "c.json", "RepoTags": ["postgres:17"], "Layers": []}]).encode()
+with tarfile.open(sys.argv[1], "a") as tar:
+    link = tarfile.TarInfo("x")
+    link.type, link.linkname = tarfile.SYMTYPE, "."
+    tar.addfile(link)
+    info = tarfile.TarInfo("x/manifest.json")
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/api-link api-link image.tar deploy
+postgres="$(image_id postgres:17)"
+check "refused: a manifest.json named through a link" 64 "$(send "api $api2" "$work/api-link.tar")"
+check "  named in the refusal" yes "$(holds "named through the link 'x'")"
+check "  postgres:17 is postgres still" "$postgres" "$(image_id postgres:17)"
+
+# A label that Traefik or Coolify would obey, or a volume: refused before anything is loaded.
+# shellcheck disable=SC2016 # the backticks are Traefik's, for the Dockerfile
+api_payload "$api_traefik" 200 'LABEL traefik.http.routers.hijack.rule="Host(`admin.souffle.test`)"'
+check "refused: an api image with a Traefik label" 64 "$(send "api $api_traefik" "$work/api-$api_traefik.tar")"
+check "  named in the refusal" yes "$(holds "image.tar: label 'traefik.http.routers.hijack.rule'")"
+check "  nothing was loaded" no "$(has_image "souffle-api:$api_traefik")"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  no container carries the label" no "$(vps 'docker ps -aq | xargs -r docker inspect -f "{{json .Config.Labels}}"' >"$work/out"; holds hijack)"
+api_payload "$api_volume" 200 'VOLUME /srv'
+check "refused: an api image with a volume" 64 "$(send "api $api_volume" "$work/api-$api_volume.tar")"
+check "  named in the refusal" yes "$(holds 'declares volumes')"
+check "  nothing was loaded" no "$(has_image "souffle-api:$api_volume")"
+
+# Behind the archive of ours, docker load itself. With image.py's reading switched off, image.tar goes to docker load as
+# it came: a tar that retags caddy:2 is loaded, then undone; one with a Traefik label is loaded, then refused and removed.
+caddy="$(image_id caddy:2)"
+forged api-retag
+vps "docker tag souffle-api:$api2 caddy:2 && docker save -o /root/p/api-retag/image.tar souffle-api:$api2 caddy:2 && docker tag $caddy caddy:2"
+pack /root/p/api-retag api-retag image.tar deploy
+# archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
+archive_checks() { # archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
+  vps_py /usr/local/sbin/souffle-deploy-apply "$1" <<'EOF'
+import sys
+path, off = sys.argv[1], sys.argv[2] == "off"
+text = open(path).read()
+call = 'python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar" "$max_mib"'
+if off:
+    open(path, "w").write(text.replace(call, 'cat "$work/image.tar"'))
+print(open(path).read().count(call))
+EOF
+}
+check "image.py's reading of image.tar switched off, for these tests" 0 "$(archive_checks off)"
+check "a load that retags caddy:2 is refused" 1 "$(send "api $api2" "$work/api-retag.tar")"
+check "  says what it put back" yes "$(holds 'put back: caddy:2')"
+check "  caddy:2 is caddy again" "$caddy" "$(image_id caddy:2)"
+check "a loaded image with a Traefik label is refused" 64 "$(send "api $api_traefik" "$work/api-$api_traefik.tar")"
+check "  by what Docker says of it" yes "$(holds "the loaded image: label 'traefik.http.routers.hijack.rule'")"
+check "  and removed" no "$(has_image "souffle-api:$api_traefik")"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >/dev/null
+check "  install.sh puts the reading back" 1 "$(archive_checks count)"
 
 # The api's image is a build's too (crates run build scripts): the same rule.
 api_payload "$api_label" 200 'LABEL coolify.managed=true'
@@ -619,6 +608,113 @@ check "  in the same container, healthy" "$container souffle-api:$api2 healthy" 
 check "the image that runs, sent again under its tag, goes through" 0 "$(send "api $api2" "$work/api-$api2.tar")"
 check "  and runs" "$ran souffle-api:$api2 healthy" "$(image_id "souffle-api:$api2") $(running /opt/souffle/deploy api)"
 
+# Coolify builds and pulls on the same VPS. Tags of another project that change while docker load runs are not this
+# load's: they stay as that project left them, and the deploy goes on. A docker in front of Docker plays Coolify.
+api_payload "$api3" 200
+check "Docker is where the stand-in expects it" /usr/bin/docker "$(vps 'command -v docker')"
+vps 'docker tag caddy:2 other-project:moved && docker tag caddy:2 other-project:removed &&
+  cat >/usr/local/sbin/docker && chmod 755 /usr/local/sbin/docker' <<'EOF'
+#!/bin/sh
+if [ "$1" = load ]; then
+  /usr/bin/docker tag postgres:17 other-project:moved && /usr/bin/docker tag caddy:2 other-project:made &&
+    /usr/bin/docker image rm other-project:removed >/dev/null || exit 70
+fi
+exec /usr/bin/docker "$@"
+EOF
+check "a deploy while another project's tags change goes through" 0 "$(send "api $api3" "$work/api-$api3.tar")"
+check "  puts nothing back" no "$(holds 'put back')"
+vps 'rm /usr/local/sbin/docker'
+check "  the tag that project moved stays moved" "$postgres" "$(image_id other-project:moved)"
+check "  the tag it made stays" "$caddy" "$(image_id other-project:made)"
+check "  the tag it removed stays removed" no "$(has_image other-project:removed)"
+check "  the api runs the new image" "souffle-api:$api3 healthy" "$(running /opt/souffle/deploy api)"
+pack "/root/p/$api3" api-bare deploy
+check "refused: no image.tar" 64 "$(send "api $api3" "$work/api-bare.tar")"
+vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
+check "refused: more than the cap" 64 "$(send "api $api3" "$work/api-$api3.tar")"
+vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
+
+# What docker load writes is what was read. forge.py <kind> <out> [name:tag]: layers that are not what they weigh.
+cat >"$work/forge.py" <<'EOF'
+import gzip, hashlib, io, json, struct, sys, tarfile
+kind, out = sys.argv[1], sys.argv[2]
+BIG = 200 * 1024 * 1024
+
+def header(name, size):
+    info = tarfile.TarInfo(name)
+    info.size, info.mode = size, 0o644
+    return info.tobuf(tarfile.GNU_FORMAT)
+
+def block(last, how, size):  # the three bytes before a zstd block; how: 0 as it is, 1 one byte repeated
+    return struct.pack("<I", last | how << 1 | size << 3)[:3]
+
+def skipped(size):  # the eight bytes before `size` bytes a zstd reader skips
+    return b"\x50\x2a\x4d\x18" + struct.pack("<I", size)
+
+if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
+    layer = header("srv/big.bin", BIG) + bytes(BIG + 1024)
+    config = {"architecture": "amd64", "os": "linux", "config": {"Cmd": ["caddy"]}}
+    config["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(layer).hexdigest()]}
+    files = [("c.json", json.dumps(config).encode()), ("l.tar", gzip.compress(layer))]
+    files.append(("manifest.json", json.dumps([{"Config": "c.json", "RepoTags": [sys.argv[3]], "Layers": ["l.tar"]}]).encode()))
+    with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
+        for name, data in files:
+            tar.fileobj.write(header(name, len(data)) + data + bytes(-len(data) % 512))
+            tar.offset = tar.fileobj.tell()
+elif kind == "both":  # a layer: the tar of one file of 7 KB, and by its first bytes a zstd of 200 MiB (/srv/zbig.bin)
+    frame = b"\x28\xb5\x2f\xfd\x00\x38" + block(0, 0, 512) + header("srv/zbig.bin", BIG)
+    left = BIG + 1024
+    while left:
+        piece = min(left, 131072)
+        left -= piece
+        frame += block(left == 0, 1, piece) + b"\0"
+    frame += skipped(-(len(frame) + 8) % 512)
+    frame += bytes(-len(frame) % 512)
+    # The tar header is what the zstd reader skips first; its name, the eight bytes that say so.
+    first = bytearray(header("x", len(frame)))
+    first[0:8] = skipped(504)
+    first[148:156] = b" " * 8
+    first[148:156] = b"%06o\0 " % sum(first)
+    open(out, "wb").write(bytes(first) + frame)
+EOF
+# A gzip layer is opened by image.py, never by Docker, and only as far as the cap: 200 MiB do not go through 100.
+python3 -I "$work/forge.py" heavy "$work/heavy-image.tar" "souffle-api:$api_heavy"
+vps "rm -rf /root/p/api-heavy && cp -R /root/p/$api3 /root/p/api-heavy && cat >/root/p/api-heavy/image.tar" <"$work/heavy-image.tar"
+pack /root/p/api-heavy api-heavy image.tar deploy
+vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=100\n' >>/etc/souffle-deploy.conf"
+check "refused: an image of 200 KB whose layer holds 200 MiB, over the cap" 64 "$(send "api $api_heavy" "$work/api-heavy.tar")"
+vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
+check "  says so" yes "$(holds 'its layers weigh more than 100 MiB once opened')"
+check "  nothing was loaded" no "$(has_image "souffle-api:$api_heavy")"
+check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
+# Docker tells a compressed layer by its first bytes, and a file can be a tar and a zstd. Added to the api's image, such
+# a layer is given to Docker inside a gzip of ours: Docker reads there the tar that was read here, 7 KB, not 200 MiB.
+python3 -I "$work/forge.py" both "$work/both.tar"
+vps "rm -rf /root/p/api-both && cp -R /root/p/$api3 /root/p/api-both && cat >/root/both.tar" <"$work/both.tar"
+vps_py /root/p/api-both/image.tar /root/both.tar "souffle-api:$api_both" <<'EOF'
+import hashlib, io, json, sys, tarfile
+path, added, want = sys.argv[1:4]
+layer = open(added, "rb").read()
+with tarfile.open(path) as saved:
+    (entry,) = json.load(saved.extractfile("manifest.json"))
+    config = json.load(saved.extractfile(entry["Config"]))
+    files = [(name, saved.extractfile(name).read()) for name in entry["Layers"]]
+config["rootfs"]["diff_ids"].append("sha256:" + hashlib.sha256(layer).hexdigest())
+config["history"].append({"created_by": "a layer added by the test"})
+manifest = [{"Config": "c.json", "RepoTags": [want], "Layers": entry["Layers"] + ["both.tar"]}]
+files += [("both.tar", layer), ("c.json", json.dumps(config).encode()), ("manifest.json", json.dumps(manifest).encode())]
+with tarfile.open(path, "w") as forged:
+    for name, data in files:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        forged.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/api-both api-both image.tar deploy
+check "a layer that is a tar, and a zstd by its first bytes, is deployed" 0 "$(send "api $api_both" "$work/api-both.tar")"
+check "  the api runs it" "souffle-api:$api_both healthy" "$(running /opt/souffle/deploy api)"
+check "  as the tar it is: the 200 MiB of the zstd are not there" no \
+  "$(vps 'cd /opt/souffle/deploy && docker compose exec -T api ls /srv' >"$work/out" 2>&1 || true; holds zbig)"
+
 # The health check runs the image's own curl, beside the secrets: here it prints them, and a line GitHub would obey.
 api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\n' >/usr/local/bin/curl"
 check "an api whose own curl prints the secrets is deployed" 0 "$(send "api $api_loud" "$work/api-$api_loud.tar")"
@@ -628,5 +724,5 @@ check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q test-password /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
 check "version says what runs" 0 "$(send version)"
-check "  each tag" "api $api_loud admin $admin1 site $site_both" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+check "  each tag" "api $api_loud admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
 echo "all good"
