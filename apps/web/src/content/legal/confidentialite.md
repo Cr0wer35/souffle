@@ -8,7 +8,7 @@ Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos réunions, ni vos t
 
 ## Qui est responsable
 
-<mark>À compléter : nom, adresse et e-mail de l’éditeur.</mark> Ses coordonnées sont aussi dans les [mentions légales](/mentions-legales).
+Souffle est édité par Mathis Fumel, entrepreneur individuel, que vous pouvez joindre à [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Son adresse et ses autres coordonnées sont dans les [mentions légales](/mentions-legales).
 
 ## Ce qui part en ligne, et quand
 
@@ -22,7 +22,7 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 ## Qui traite tout cela
 
-La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
+La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. Ce transfert est encadré par les clauses contractuelles types de la Commission européenne, que les contrats de ces deux sociétés reprennent ; ElevenLabs déclare aussi adhérer au cadre de protection des données UE–États-Unis (Data Privacy Framework). Le service d’intelligence artificielle efface les textes dans les 30 jours et ne s’en sert pas pour entraîner ses modèles. ElevenLabs garde l’audio et sa transcription et ne publie pas de durée de conservation pour un compte comme le nôtre.
 
 Les e-mails de connexion, ceux de Souffle sur Windows, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
@@ -64,18 +64,18 @@ L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglag
 
 Votre abonnement est d’abord arrêté, sans remboursement des jours déjà payés. Puis votre adresse, vos connexions, vos avis et nos notes sur votre compte sont effacés tout de suite. Il reste :
 
-- une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. <mark>À décider : sa durée. Aujourd’hui, sans limite.</mark>
+- une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. Une fois votre compte supprimé, elle est effacée trois ans après la fin de votre essai, ou de votre blocage s’il est plus tardif.
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous. Ce même numéro reste avec l’empreinte de votre adresse, et dans le journal technique jusqu’à ce qu’il s’efface ;
 - si vous avez ouvert la page de paiement, votre numéro de client chez Stripe, pour retrouver une formule à vie si vous revenez. Stripe garde les factures et les reçus aussi longtemps que la loi l’impose ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours environ.
 
 ## Sur quoi nous nous appuyons
 
-Le contrat qui nous lie, pour faire marcher votre compte et l’app. L’intérêt légitime, pour empêcher les abus. <mark>À faire confirmer par un juriste.</mark>
+Le contrat qui nous lie, pour faire marcher votre compte et l’app. L’intérêt légitime, pour empêcher les abus.
 
 ## Vos droits
 
-Vous pouvez demander à voir vos données, à les corriger, à les effacer, à les récupérer, ou vous opposer à leur usage : <mark>à compléter : e-mail</mark>. Nous répondons en un mois au plus. Vous pouvez aussi écrire à la [CNIL](https://www.cnil.fr/fr/plaintes).
+Vous pouvez demander à voir vos données, à les corriger, à les effacer, à les récupérer, ou vous opposer à leur usage : [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Nous répondons en un mois au plus. Vous pouvez aussi écrire à la [CNIL](https://www.cnil.fr/fr/plaintes).
 
 ## Et ce site
 

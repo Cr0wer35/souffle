@@ -8,10 +8,9 @@ date: 2026-12-14
 
 Mathis Fumel, entrepreneur individuel (EI).
 
-- Adresse : <mark>à compléter</mark>
-- E-mail : <mark>à compléter</mark>
-- Téléphone : <mark>à compléter</mark>
-- SIREN et registre : <mark>à compléter</mark>
+- Adresse : 14 avenue Louis Barthou, 35000 Rennes
+- E-mail : [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com)
+- SIREN : 902 321 413, inscrit au Registre national des entreprises (RNE) ; SIRET du siège : 902 321 413 00020
 - TVA non applicable, article 293 B du code général des impôts.
 
 Directeur de la publication : Mathis Fumel.

@@ -17,7 +17,7 @@ Souffle se trompe parfois. Relisez ce qui compte avant de l’envoyer.
 - **L’essai** : 15 jours, tout compris, sans carte bancaire, jusqu’à 1 heure de dictée et 3 heures de réunion par jour, et des plafonds sur les connexions et les textes.
 - **Gratuit** : 8 minutes de dictée par semaine, soit environ 1 000 mots, et 30 minutes de réunion par semaine, avec des plafonds sur les connexions et sur les textes corrigés ou mis en forme. Aussi longtemps que vous voulez.
 - **Souffle** : 8,99 € par mois ou 84,99 € par an, sans compter les mots.
-- **À vie** : 199 € une fois, pour les 100 premières personnes. Tout ce qu’il y a dans Souffle, nouveautés comprises, aussi longtemps que le service existe. <mark>À décider : ce qui se passe si le service s’arrête.</mark>
+- **À vie** : 199 € une fois, pour les 100 premières personnes. Tout ce qu’il y a dans Souffle, nouveautés comprises, aussi longtemps que le service existe. Si Souffle devait s’arrêter, nous vous prévenons au moins trois mois avant. Souffle reste alors utilisable avec vos propres clés, et son code reste public. Si l’arrêt arrive moins de deux ans après votre achat, nous vous remboursons la part du prix qui correspond aux mois restants sur ces deux ans.
 
 L’essai et la formule gratuite ont chacun un budget par jour, partagé par toutes les personnes qui en profitent. Quand il est dépensé, Souffle s’arrête pour elles jusqu’à minuit, heure de Paris, même s’il leur reste des minutes.
 
@@ -39,7 +39,7 @@ Si vous passez de l’abonnement à la formule à vie, l’abonnement s’arrêt
 
 ## Changer d’avis
 
-Vous avez 14 jours après le paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Écrivez-nous : <mark>à compléter : e-mail</mark>. Une phrase suffit, par exemple :
+Vous avez 14 jours après le paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Écrivez-nous : [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Une phrase suffit, par exemple :
 
 « Je renonce à mon achat de Souffle du [date]. Mon nom, mon adresse e-mail, la date du jour. »
 
@@ -47,7 +47,35 @@ Nous vous remboursons tout, sur la même carte, dans les 14 jours.
 
 ## Si quelque chose ne marche pas
 
-La loi vous protège. Souffle doit être conforme à ce qui est décrit ici pendant toute la durée de votre abonnement : c’est la garantie légale de conformité. Vous êtes aussi couvert contre les vices cachés. Écrivez-nous, et nous remettons Souffle en état sans frais. Si c’est impossible, vous pouvez demander une réduction ou un remboursement. <mark>À compléter par un juriste : l’encadré prévu par la loi.</mark>
+La loi vous protège. Souffle doit être conforme à ce qui est décrit ici pendant toute la durée de votre abonnement : c’est la garantie légale de conformité. Vous êtes aussi couvert contre les vices cachés. Écrivez-nous, et nous remettons Souffle en état sans frais. Si c’est impossible, vous pouvez demander une réduction ou un remboursement. 
+
+Voici le texte que la loi demande de reproduire. Pour Souffle, la durée est celle de votre abonnement, et pour la formule à vie, toute la durée du service.
+
+> Le consommateur a droit à la mise en œuvre de la garantie légale de conformité en cas d’apparition d’un défaut de conformité durant un délai de toute la durée de l’abonnement (pour la formule à vie, toute la durée de fourniture du service) à compter de la fourniture du contenu numérique ou du service numérique. Durant ce délai, le consommateur n’est tenu d’établir que l’existence du défaut de conformité et non la date d’apparition de celui-ci.
+>
+> La garantie légale de conformité emporte obligation de fournir toutes les mises à jour nécessaires au maintien de la conformité du contenu numérique ou du service numérique durant toute la durée de l’abonnement (pour la formule à vie, toute la durée de fourniture du service).
+>
+> La garantie légale de conformité donne au consommateur droit à la mise en conformité du contenu numérique ou du service numérique sans retard injustifié suivant sa demande, sans frais et sans inconvénient majeur pour lui.
+>
+> Le consommateur peut obtenir une réduction du prix en conservant le contenu numérique ou le service numérique, ou il peut mettre fin au contrat en se faisant rembourser intégralement contre renoncement au contenu numérique ou au service numérique, si :
+>
+> 1° Le professionnel refuse de mettre le contenu numérique ou le service numérique en conformité ;  
+> 2° La mise en conformité du contenu numérique ou du service numérique est retardée de manière injustifiée ;  
+> 3° La mise en conformité du contenu numérique ou du service numérique ne peut intervenir sans frais imposés au consommateur ;  
+> 4° La mise en conformité du contenu numérique ou du service numérique occasionne un inconvénient majeur pour le consommateur ;  
+> 5° La non-conformité du contenu numérique ou du service numérique persiste en dépit de la tentative de mise en conformité du professionnel restée infructueuse.
+>
+> Le consommateur a également droit à une réduction du prix ou à la résolution du contrat lorsque le défaut de conformité est si grave qu’il justifie que la réduction du prix ou la résolution du contrat soit immédiate. Le consommateur n’est alors pas tenu de demander la mise en conformité du contenu numérique ou du service numérique au préalable.
+>
+> Dans les cas où le défaut de conformité est mineur, le consommateur n’a droit à l’annulation du contrat que si le contrat ne prévoit pas le paiement d’un prix.
+>
+> Toute période d’indisponibilité du contenu numérique ou du service numérique en vue de sa remise en conformité suspend la garantie qui restait à courir jusqu’à la fourniture du contenu numérique ou du service numérique de nouveau conforme.
+>
+> Ces droits résultent de l’application des articles L. 224-25-1 à L. 224-25-31 du code de la consommation.
+>
+> Le professionnel qui fait obstacle de mauvaise foi à la mise en œuvre de la garantie légale de conformité encourt une amende civile d’un montant maximal de 300 000 euros, qui peut être porté jusqu’à 10 % du chiffre d’affaires moyen annuel (article L. 242-18-1 du code de la consommation).
+>
+> Le consommateur bénéficie également de la garantie légale des vices cachés en application des articles 1641 à 1649 du code civil, pendant une durée de deux ans à compter de la découverte du défaut. Cette garantie donne droit à une réduction de prix si le contenu numérique ou le service numérique est conservé, ou à un remboursement intégral contre renonciation au contenu numérique ou au service numérique.
 
 ## Ce que nous vous demandons
 
