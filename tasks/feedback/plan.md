@@ -18,7 +18,7 @@ Mock-ups: section 16 of « Souffle, le design ».
 ## Decisions
 - Feedback from the app, a back office of four screens at most (Mathis, 2026-12-14).
 - Opening with the Mac is a setting, offered where people understand it best (Mathis, 2026-12-14).
-- The back office lives at `admin.souffle.mathis-fumel.fr` (Mathis, 2026-12-14); it follows the domain the day it changes.
+- The back office lives at `admin.trysouffle.com` (Mathis, 2026-12-14; domain bought 2026-12-15).
 - The back office is made with Astro, like the public site (Mathis, 2026-12-14).
 
 Accepted with the plan (Mathis, 2026-12-14):
