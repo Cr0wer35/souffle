@@ -36,7 +36,7 @@ schema (unknown migrations are ignored), so rolling back the code is:
 ```sh
 docker image ls souffle-api            # the tags still on the VPS
 sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<previous hash>/" .env
-docker compose up -d --no-build --wait api
+docker compose up -d --no-build --wait souffle-api
 ```
 
 `--no-build` matters: without it a missing tag would be rebuilt from the current code. If the `Caddyfile` is what
@@ -118,7 +118,7 @@ Once, in this order:
   once opened a payment page would be stuck. With the api stopped, after a backup, empty the table, then change the two files:
 
   ```sh
-  docker compose stop api && ./backup.sh
+  docker compose stop souffle-api && ./backup.sh
   docker compose exec postgres psql -U souffle -d souffle -c 'DELETE FROM customers'
   ```
 
@@ -160,7 +160,7 @@ each one carries its account in the metadata `account`. If that account exists (
 ```sh
 docker compose exec postgres psql -U souffle -d souffle \
   -c "INSERT INTO customers (stripe_id, account_id) SELECT 'cus_…', id FROM accounts WHERE id = '<account id>'"
-docker compose restart api
+docker compose restart souffle-api
 ```
 
 - `INSERT 0 1`: linked.
@@ -172,7 +172,9 @@ docker compose restart api
 ## Backups
 
 `backup.sh` writes `pg_dump -Fc` (files `chmod 600`), reads it back in full, copies it to `SOUFFLE_BACKUP_REMOTE`, then
-removes the old dumps on both sides. A failed backup or a failed copy removes nothing, logs `ERROR: backup failed` and
+removes the old dumps on both sides. The dump waits 30 seconds for a table somebody holds and five minutes in all, then
+fails with status 75 rather than wait for ever: a deploy from the workflow then stops the api, which lets go of what it
+held, and makes the dump once more (`deploy/vps/README.md`, « What a deploy waits for »). A failed backup or a failed copy removes nothing, logs `ERROR: backup failed` and
 e-mails the admins (`alert.sh`, through Brevo); a failed copy keeps the new local dump. What no e-mail can tell is a
 backup that never started (VPS stopped, cron gone): look at `journalctl -t souffle-backup` from time to time.
 
@@ -206,11 +208,80 @@ drop it with the command it prints: it holds personal data.
 To go back to the previous database instead:
 
 ```sh
-docker compose stop api
-docker compose exec postgres psql -U souffle -d postgres --single-transaction \
+docker compose stop souffle-api
+docker compose exec postgres psql -U postgres -d postgres --single-transaction \
   -c 'ALTER DATABASE souffle RENAME TO souffle_restored' -c 'ALTER DATABASE <previous> RENAME TO souffle'
-docker compose up -d --no-build --wait api
+docker compose up -d --no-build --wait souffle-api
 ```
+
+**Who does what in Postgres.** The api and every script of this folder act as `souffle`, the role that owns Souffle's
+database and nothing else (`psql -U souffle -d souffle`, as the commands of this file do). The superuser makes, renames
+and removes databases, always from the database `postgres` (`psql -U postgres -d postgres`): **never connect to the
+database `souffle` as `postgres`**. A trigger, a function or a search path written there by the api's role would run
+with the superuser's rights, which is the one way that role has out of its database.
+
+A dump holds everything the api's role defined, triggers and functions included. `restore.sh` is for a database lost or
+corrupt, from a dump you trust; after a bad build of the api, the next section.
+
+## After a bad build of the api
+
+A build that was tampered with (a crate, a base image) ran its code in the api's container. What that code held: the
+provider keys, `trial-history.key`, `SOUFFLE_PROXY_SECRET`, and the database as the role `souffle`, so every row, read
+and written. What it did not hold: Postgres's superuser, a program in Postgres's container, a file of the VPS, a file of
+its own container that outlives it (they cannot be written).
+
+**A clean deploy does not undo it.** It replaces the container; the database stays as that code left it. A trigger, a
+function, a rule or a setting written as `souffle` lives in the volume and runs again under the clean image, as
+`souffle`: it can go on changing rows, it cannot leave the database. So the volume is replaced, and of a dump only the
+rows are taken. As root, in `/opt/souffle/deploy`, in this order:
+
+1. Stop the api, whatever image it runs: `docker compose stop souffle-api`.
+2. Choose the dump: the last one made **before** the bad deploy. A deploy dumps the database before it starts an image,
+   so `ls -l /var/backups/souffle` beside the hour of the bad run in GitHub (Actions › Deploy) says which. Everything
+   written since is lost, as for a restore.
+3. Name the image that ran when that dump was made, the one before the bad one: `docker image ls souffle-api` (a deploy
+   keeps the image that runs and the one before), then
+   `sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<that tag>/" .env`. `rebuild.sh` refuses a dump made under other
+   migrations than the image's, and says which. If the image is gone, send it again (COOLIFY.md, « Update ») and stop
+   the api again.
+4. A new password for the api's role: the bad build read the old one.
+
+   ```sh
+   password="$(openssl rand -hex 32)"
+   printf %s "$password" | install -m 400 -o 999 -g 999 /dev/stdin /etc/souffle/secrets/database.password
+   printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" |
+     install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/database.url
+   unset password
+   ```
+
+5. Rebuild the database:
+
+   ```sh
+   ./rebuild.sh /var/backups/souffle/<file>.dump
+   ```
+
+   It starts Postgres on a new volume (the roles are made again, `souffle` with the new password), takes the schema
+   from the image's own migrations, then the rows of the dump and nothing else of it, signs everybody out (the
+   sessions were readable, and could be written), and starts the api. It refuses to begin while `database.password`
+   still opens the database of before. When it fails on the way, Postgres is back on the volume of before and the api
+   stays stopped: correct what it names, and run it again.
+   - **Check**: it ends with `rebuilt: N accounts`; `docker compose ps` shows `postgres` and `souffle-api` `healthy`;
+     the app asks to sign in again.
+6. Each provider key (Brevo, ElevenLabs, Anthropic; Stripe's key and webhook secret if payments are on): a new one in
+   the provider's console, the old one revoked there, the new one written as README.md « 6. The secrets » › Back says.
+7. `SOUFFLE_PROXY_SECRET`: a new line in `.env` (`openssl rand -hex 32`), then `docker compose up -d --no-build --wait`.
+8. `trial-history.key` was readable too. Changing it forgets who already had a trial (« What a deleted account
+   leaves »): Mathis decides.
+9. Deploy the corrected build through the workflow: its migrations run on the rebuilt database.
+10. Once the service is checked, remove the volume of before with the command `rebuild.sh` printed, and put aside the
+    dumps made since the bad deploy (a subfolder of `/var/backups/souffle`, and of the storage off the VPS): they carry
+    what the bad build left. `rebuild.sh` reads only their rows; `restore.sh` would bring everything back.
+11. What it read stays read: the accounts' addresses, what people wrote to support. Whether people and the CNIL must be
+    told is Mathis's call, within 72 hours of knowing. What it may have changed before the dump was made cannot be told
+    from the dump alone: compare with an older one.
+
+`test.sh` plays steps 4 and 5 with a planted trigger, which must be gone, and once more from a dump made after it was
+planted.
 
 ### If Postgres itself no longer starts
 
@@ -257,7 +328,7 @@ VPS.
    ```sh
    install -d -m 700 /var/backups/souffle
    rclone copy souffle-backups:<file>.dump /var/backups/souffle/
-   docker compose build api
+   docker compose build souffle-api
    ./restore.sh /var/backups/souffle/<file>.dump
    ```
 
@@ -295,7 +366,7 @@ written. From `<domain>` to `<new>`:
 2. Serve both names: `SOUFFLE_DOMAIN=api.<new>, api.<domain>` in `.env` (Caddy takes a list and gets a certificate for
    each, checked with `caddy adapt` on 2026-12-12), then `docker compose up -d --wait caddy`.
 3. Point the server at the new name: `SOUFFLE_PUBLIC_URL` (links in the e-mails) and `SOUFFLE_MAIL_FROM`, then
-   `docker compose up -d --wait api`.
+   `docker compose up -d --wait souffle-api`.
 4. Release an app whose `releaseBaseURL` is the new name.
 5. Keep the old name in `SOUFFLE_DOMAIN` as long as app versions call it: raise `SOUFFLE_MIN_APP_VERSION` to the
    first version on the new name, wait until the old versions have updated, then remove the old name and its
@@ -303,6 +374,6 @@ written. From `<domain>` to `<new>`:
 
 ## Logs
 
-`docker compose logs -f api`: one line per request (method, route, status, duration, account id), never an
+`docker compose logs -f souffle-api`: one line per request (method, route, status, duration, account id), never an
 address, a token or a text. Caddy keeps no access log on purpose (sign-in links carry their token). It still logs the
 requests it could not pass to the api, with their path but neither query nor headers, and everything about certificates.

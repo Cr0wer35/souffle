@@ -34,6 +34,6 @@ previous="$(sed -n 's/^SOUFFLE_API_TAG=//p' .env)"
 echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
 sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$2/" .env
 docker compose up -d --no-build --wait </dev/null
-docker compose exec -T api curl -fsS http://127.0.0.1:8080/health </dev/null >/dev/null # avec la base
+docker compose exec -T souffle-api curl -fsS http://127.0.0.1:8080/health </dev/null >/dev/null # avec la base
 echo "running souffle-api:$2, before it: ${previous:-none}"
 REMOTE

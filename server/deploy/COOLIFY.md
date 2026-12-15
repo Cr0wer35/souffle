@@ -9,7 +9,6 @@ not manage Souffle.
 | Public entry, certificate | our Caddy | Coolify's Traefik, through the labels of `compose.coolify.yaml` |
 | The image | compiled on the VPS | compiled on the Mac and sent by `ship.sh`: under 4 GB of RAM, compiling there would starve the other sites |
 | The files | a clone in `/opt/souffle` | `/opt/souffle/deploy`, sent by `ship.sh`: no clone, no `git pull` |
-| The database's name in `database.url` | `postgres` | **`souffle-postgres`**: on the shared network, `postgres` is Coolify's own database |
 | Docker, security updates, reboot | step 4 | **not ours to change**: the machine serves other sites |
 
 Below, `<host>` is the VPS's name in the Mac's SSH configuration and `<domain>` the product's domain.
@@ -61,13 +60,8 @@ nothing.
 
 ## 4. The secrets and the settings, on the VPS
 
-As root, step 6 of README.md with **one line changed**:
-
-```sh
-printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" | secret database.url 10001
-```
-
-Copy `trial-history.key` to a password manager, as it says. Then:
+As root, step 6 of README.md as it is: seven files, `database.password` among them. Copy `trial-history.key` to a
+password manager, as it says. Then:
 
 ```sh
 cd /opt/souffle/deploy
@@ -106,12 +100,16 @@ docker compose up -d --no-build --wait
 ```
 
 - **Check**:
-  - `docker compose ps`: `postgres`, `api` and `admin`, all `healthy`, none with a published port.
+  - `docker compose ps`: `postgres`, `souffle-api` and `souffle-admin`, all `healthy`, none with a published port.
+    The last two are also their names on Coolify's network, which other projects share: never `api` nor `admin`,
+    which a neighbour may look for as its own. Postgres is not on that network.
+  - `docker compose exec postgres psql -U postgres -d postgres -tAc "SELECT rolsuper FROM pg_roles WHERE rolname = 'souffle'"`
+    prints `f`: the api's role is not the superuser.
   - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning.
   - `https://admin.<domain>` asks for an address; one of `SOUFFLE_ADMIN_EMAILS` receives a code, which opens « Aujourd'hui ».
   - `curl -i https://admin.<domain>/v1/me` answers the page « not found » of Caddy, never the API.
   - The other sites of the VPS still answer.
-- **If not**: `docker compose logs --tail 50 api`; for the certificate, `docker logs --tail 50 coolify-proxy`.
+- **If not**: `docker compose logs --tail 50 souffle-api`; for the certificate, `docker logs --tail 50 coolify-proxy`.
 - **Back**: `docker compose down` keeps the data and leaves Coolify as it was.
 
 Then steps 9 and 10 of README.md from `/opt/souffle/deploy`, with `/opt/souffle/deploy/backup.sh` in the cron line.
@@ -131,11 +129,12 @@ it dumps the database, then starts the new image. Either way the last line names
 ran before, for the rollback of RUNNING.md, which is the same here. When Coolify's nightly cleanup has removed that image
 (`docker image ls souffle-api` no longer shows it), send it again from the Mac: `git switch --detach <old tag>`, then
 `./ship.sh <host>`. Once a month, as root on the VPS:
-`docker compose pull postgres && docker compose up -d --no-build --wait`, then `docker image rm souffle-api:<old tag>`.
+`docker compose pull postgres && docker compose up -d --no-build --wait`. A deploy from the workflow removes the api's
+older images itself: the one that runs and the one before stay.
 
 Support, backups, restore and statistics: RUNNING.md as it is, from `/opt/souffle/deploy`, without its lines about Caddy.
-On a new VPS, this file replaces README.md: `database.url` names `souffle-postgres`, and `ship.sh` brings the image, so
-« docker compose build api » of RUNNING.md is skipped. In Coolify, « Delete unused volumes »
+On a new VPS, this file replaces README.md: `ship.sh` brings the image, so « docker compose build souffle-api » of
+RUNNING.md is skipped. In Coolify, « Delete unused volumes »
 stays off (Server › Docker Cleanup): it would remove a database that happens to be stopped.
 
 ## Moving to the final domain

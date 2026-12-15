@@ -2,7 +2,7 @@
 # two files exist, since a missing secret stops the start. Taken out again, nothing is for sale and the rest goes on.
 
 services:
-  api:
+  souffle-api:
     environment:
       STRIPE_API_KEY_FILE: /run/secrets/stripe.key
       STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/stripe-webhook.secret

@@ -3,7 +3,7 @@
 # its `coolify` network and Traefik reads the labels below. See COOLIFY.md.
 
 services:
-  api:
+  souffle-api:
     environment:
       SOUFFLE_ADMIN_URL: https://${SOUFFLE_ADMIN_DOMAIN:?set it in .env}
     networks:
@@ -48,7 +48,7 @@ services:
       traefik.http.routers.souffle-admin-api.tls.certresolver: letsencrypt
 
   # The pages of the back office, sent by ship-admin.sh.
-  admin:
+  souffle-admin:
     image: caddy:2
     networks: [coolify]
     # Not a build's image, held the same way: it serves a build's pages on the shared network.

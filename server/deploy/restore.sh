@@ -24,9 +24,9 @@ live="$(as_superuser -tAc "SELECT 1 FROM pg_database WHERE datname = 'souffle'")
 [ -n "$live" ] || in_postgres createdb -U postgres -O souffle souffle
 
 # L'api tient des connexions : l'arrêter le temps du renommage, la relancer même s'il échoue.
-start_api() { docker compose up -d --no-build --wait api; }
+start_api() { docker compose up -d --no-build --wait souffle-api; }
 trap 'echo "ERROR: not restored, the live database is unchanged" >&2; start_api' EXIT
-docker compose stop api
+docker compose stop souffle-api
 as_superuser --single-transaction \
   -c "ALTER DATABASE souffle RENAME TO $previous" \
   -c "ALTER DATABASE souffle_restoring RENAME TO souffle"
@@ -37,7 +37,7 @@ echo "restored: $accounts accounts from $dump"
 echo "previous database kept as $previous; once the service is checked, drop it:"
 echo "  docker compose exec postgres dropdb -U postgres $previous"
 start_api || {
-  echo "ERROR: the database WAS replaced, but the api does not start: docker compose logs --tail 50 api" >&2
+  echo "ERROR: the database WAS replaced, but the api does not start: docker compose logs --tail 50 souffle-api" >&2
   echo "The previous database is $previous; RUNNING.md, « Restore », says how to go back to it." >&2
   exit 1
 }

@@ -15,7 +15,7 @@ services:
     # database.url holds too.
     secrets: [postgres.password, database.password]
 
-  api:
+  souffle-api:
     environment:
       DATABASE_URL: !reset null
       DATABASE_URL_FILE: /run/secrets/database.url
@@ -61,7 +61,7 @@ services:
       start_period: 30s
       start_interval: 2s
     depends_on:
-      - api
+      - souffle-api
     restart: unless-stopped
 
 secrets:

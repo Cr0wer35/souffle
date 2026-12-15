@@ -28,14 +28,15 @@ clean_up() {
 trap clean_up EXIT
 
 mkdir "$work/secrets"
-printf test-password >"$work/secrets/postgres.password"
+printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
+printf test-password >"$work/secrets/database.password"
 printf 'postgres://souffle:test-password@souffle-postgres:5432/souffle' >"$work/secrets/database.url"
 for name in brevo elevenlabs anthropic; do printf "fake-%s" "$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
 printf 'sk_test_fake' >"$work/secrets/stripe.key"
 printf 'whsec_fake' >"$work/secrets/stripe-webhook.secret"
 # Les e-mails restent ici : le code de connexion se lit dans les journaux de l'api.
-printf 'services:\n  api:\n    environment:\n      SOUFFLE_MAILER: console\n' >"$work/console.yaml"
+printf 'services:\n  souffle-api:\n    environment:\n      SOUFFLE_MAILER: console\n' >"$work/console.yaml"
 
 check() { # check <what> <expected> <actual>
   if [ "$2" != "$3" ]; then
@@ -52,7 +53,7 @@ docker compose config --format json >"$work/config.json"
 check "every router that leads to the api says Traefik's secret" "souffle-admin-api souffle-http souffle-https" "$(
   python3 -I - "$work/config.json" <<'PYTHON'
 import json, re, sys
-labels = json.load(open(sys.argv[1]))["services"]["api"]["labels"]
+labels = json.load(open(sys.argv[1]))["services"]["souffle-api"]["labels"]
 routers = sorted(m.group(1) for key, value in labels.items()
                  if (m := re.fullmatch(r"traefik\.http\.routers\.([^.]+)\.service", key)) and value == "souffle")
 said = [name for name in routers
@@ -101,15 +102,23 @@ check "not even its refusal" no "$(holds upgrade_required body)"
 check "a code is asked from the back office" 202 "$(code_for https://admin.souffle.test)"
 check "never from another site" 403 "$(code_for https://api.souffle.test)"
 
+# The proxy's network is other projects' too: a neighbour that looks for its own « api », « admin » or « postgres »
+# must not find ours, which answer there to names of ours only; the database is not on that network at all.
+neighbour_finds() { docker run --rm --network "$SOUFFLE_PROXY_NETWORK" caddy:2 nslookup "$1" >/dev/null 2>&1 && echo yes || echo no; }
+for name in api admin postgres souffle-postgres; do
+  check "a neighbour of the proxy's network finds nothing of ours under « $name »" no "$(neighbour_finds "$name")"
+done
+check "it finds the api and the back office under names of ours" "yes yes" "$(neighbour_finds souffle-api) $(neighbour_finds souffle-admin)"
+
 # Whose address a request counts under: three sign-ins an hour per address here. Every container of the proxy's network
 # can call the api without Traefik and write X-Forwarded-For; the back office's Caddy plays that neighbour.
 attempt='{"token":"0000000000000000000000000000000000000000000000000000000000000000","device_name":"test","app_version":"0.2.0"}'
 neighbour() { # neighbour <said to come from> [wget options]: the status of a sign-in sent straight to the api
   local visitor="$1"
   shift
-  docker compose exec -T admin wget -q -S -O /dev/null --header 'Content-Type: application/json' \
+  docker compose exec -T souffle-admin wget -q -S -O /dev/null --header 'Content-Type: application/json' \
     --header 'X-Souffle-Version: 0.2.0' --header "X-Forwarded-For: $visitor" "$@" --post-data "$attempt" \
-    http://api:8080/v1/auth/session 2>&1 | sed -n 's|.*HTTP/1.1 \([0-9]*\).*|\1|p' | head -n 1
+    http://souffle-api:8080/v1/auth/session 2>&1 | sed -n 's|.*HTTP/1.1 \([0-9]*\).*|\1|p' | head -n 1
 }
 sign_in=(/v1/auth/session -H 'Content-Type: application/json' -H 'X-Souffle-Version: 0.2.0' -d "$attempt")
 for visitor in 203.0.113.1 203.0.113.2 203.0.113.3; do
@@ -128,7 +137,7 @@ check "on the back office's address too, where Traefik says the same" 429 "$(ask
   -d '{"request_id":"00000000-0000-4000-8000-000000000000","code":"000000"}')"
 # Another visitor through the same Traefik has their own count: the api takes Traefik's word, not Traefik's address.
 # The api's container plays them (it has curl), and sends a secret of its own that Traefik replaces.
-check "another visitor still signs in, through the same Traefik" 400 "$(docker compose exec -T api curl -sk -o /dev/null \
+check "another visitor still signs in, through the same Traefik" 400 "$(docker compose exec -T souffle-api curl -sk -o /dev/null \
   -w '%{http_code}' --connect-to api.souffle.test:443:souffle-coolify-test-traefik:443 -H 'Content-Type: application/json' \
   -H 'X-Souffle-Version: 0.2.0' -H 'X-Souffle-Proxy: made-up' -d "$attempt" https://api.souffle.test/v1/auth/session)"
 if [ -n "${SOUFFLE_TEST_WAIT:-}" ]; then

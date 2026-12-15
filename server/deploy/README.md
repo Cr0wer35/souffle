@@ -3,8 +3,8 @@
 On a VPS that already runs Coolify (the beta's), follow [COOLIFY.md](COOLIFY.md) instead: its proxy serves the site, and
 `ship.sh` sends the image from the Mac.
 
-Three containers run from `server/deploy/` with Docker Compose: `postgres`, `api` (applies its migrations at start)
-and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run; on the VPS `.env` adds
+Three containers run from `server/deploy/` with Docker Compose: `postgres`, `souffle-api` (applies its migrations at
+start) and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run; on the VPS `.env` adds
 `compose.vps.yaml` to it, so every command below is a plain `docker compose …` from that folder.
 
 **`<domain>` is the product's domain**, everywhere below: the API answers on `api.<domain>` and the e-mails come from
@@ -128,18 +128,28 @@ cd /opt/souffle/server/deploy
 
 ## 6. The secrets
 
-Run **once**, before the first start: the database keeps the password it was created with. The owners matter:
+Run **once**, before the first start: the database keeps the passwords it was created with. The owners matter:
 the api runs as uid 10001 and Postgres as 999, and a file they cannot read stops them.
+
+Postgres has two roles, made the first time it starts on an empty volume (`postgres-init.sh`). Its superuser,
+`postgres`, whose password only Postgres's container is given: the scripts of this folder reach it from inside that
+container, nothing else does. And `souffle`, the role the api connects as: no superuser, it owns the database `souffle`
+and nothing else, so that code running in the api's container cannot run a program in Postgres's, nor change its
+settings. `database.password` is that role's password; `database.url` holds the same one.
 
 ```sh
 install -d -m 700 /etc/souffle/secrets
 secret() { install -m 400 -o "$2" -g "$2" /dev/stdin "/etc/souffle/secrets/$1"; } # secret <file> <uid>
+openssl rand -hex 32 | tr -d '\n' | secret postgres.password 999
 password="$(openssl rand -hex 32)"
-printf %s "$password" | secret postgres.password 999
-printf 'postgres://souffle:%s@postgres:5432/souffle' "$password" | secret database.url 10001
+printf %s "$password" | secret database.password 999
+printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" | secret database.url 10001
 unset password
 openssl rand -hex 32 | tr -d '\n' | secret trial-history.key 10001
 ```
+
+`souffle-postgres`, never `postgres`, in `database.url`: it is the name Postgres answers to on the network it shares with
+the api alone.
 
 **Copy `trial-history.key` to a password manager now** (`cat` it once): it turns the address of a deleted account into the
 fingerprint that stops a second trial. Lost, nobody is locked out, but every deleted account may start a new trial.
@@ -154,8 +164,9 @@ for name in brevo elevenlabs anthropic; do
 done; unset key
 ```
 
-- **Check**: `ls -ln /etc/souffle/secrets` lists six files in `-r--------`, `postgres.password` owned by 999, the others
-  by 10001, none empty. Each key is in its own file:
+- **Check**: `ls -ln /etc/souffle/secrets` lists seven files in `-r--------`, `postgres.password` and
+  `database.password` owned by 999, the others by 10001, none empty; `grep -c @souffle-postgres: /etc/souffle/secrets/database.url`
+  prints `1`. Each key is in its own file:
   `for f in /etc/souffle/secrets/{brevo,elevenlabs,anthropic}.key; do echo "$f: $(head -c 8 "$f")…"; done` shows the first characters each console
   shows for its key.
 - **Back**: to change one provider's key later:
@@ -163,7 +174,7 @@ done; unset key
 ```sh
 { read -rsp 'new key: ' key; echo
   printf %s "$key" | install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/<name>.key; unset key
-  docker compose up -d --force-recreate --wait api; }
+  docker compose up -d --force-recreate --wait souffle-api; }
 ```
 
 ## 7. The settings
@@ -205,11 +216,16 @@ Compiling takes several minutes the first time. Caddy then asks for its certific
 
 - **Check**:
   - `docker compose ps`: three services `healthy`; only caddy publishes ports, 80 and 443.
+  - `docker compose exec postgres psql -U postgres -d postgres -tAc "SELECT rolsuper FROM pg_roles WHERE rolname = 'souffle'"`
+    prints `f`: the api's role is not the superuser.
   - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning. It reads the database: `503`
     means the api is up and Postgres is not.
   - From the Mac, `nc -vz -w 3 <VPS address> 5432` and the same on 8080 fail.
-- **If not**: `docker compose logs --tail 50 api` (a setting or a file it cannot read is named there), or
+- **If not**: `docker compose logs --tail 50 souffle-api` (a setting or a file it cannot read is named there), or
   `docker compose logs caddy` (a certificate refused: DNS or port 80).
+- **If** the api says `role "souffle" does not exist` or `password authentication failed`: the volume was initialised
+  without the role, or with other passwords than the files hold now (a first start that failed, files written again).
+  Before the first real account only: `docker compose down -v`, then start again.
 - **Back**: `docker compose down` stops everything and keeps the data. `docker compose down -v` also deletes the
   database: only before the first real account.
 

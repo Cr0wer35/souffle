@@ -45,7 +45,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  api:
+  souffle-api:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -53,6 +53,17 @@ services:
     logging: *rotated-logs
     # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
     stop_grace_period: 3m
+    # Its files are a build's, and stay what was loaded and checked: the api writes none, and nothing can be left there.
+    read_only: true
+    # Healthy is said here, not by the image: a deploy waits for it, and an image's own check could never conclude.
+    # Without the database: Postgres away is not the api unhealthy.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:8080/live"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
     environment:
       # The role of postgres-init.sh: no superuser, its own database and nothing else.
       DATABASE_URL: postgres://souffle:${SOUFFLE_DB_PASSWORD:-souffle-local}@souffle-postgres:5432/souffle

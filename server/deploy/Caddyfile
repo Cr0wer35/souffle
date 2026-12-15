@@ -17,7 +17,7 @@
 	encode zstd gzip
 	# The relay waits up to 150 s for Anthropic (meeting notes); Caddy waits a little longer so the app gets
 	# our `upstream_unavailable`, not a bare 502.
-	reverse_proxy api:8080 {
+	reverse_proxy souffle-api:8080 {
 		header_up X-Souffle-Proxy {$SOUFFLE_PROXY_SECRET}
 		transport http {
 			response_header_timeout 155s

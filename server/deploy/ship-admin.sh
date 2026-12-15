@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the back office on this Mac and sends its files to the VPS, where the `admin` container serves them at once.
+# Builds the back office on this Mac and sends its files to the VPS, where the `souffle-admin` container serves them at once.
 # Usage: ship-admin.sh <ssh host>, whose user runs sudo without a password. See COOLIFY.md.
 set -euo pipefail
 

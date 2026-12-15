@@ -110,7 +110,7 @@ not_passed() {
 check "compose passes every setting the api reads" "" "$(not_passed)"
 migrations="$(find ../migrations -name '*.sql' | wc -l | tr -d ' ')"
 
-docker compose build api
+docker compose build souffle-api
 # La suite tourne sur une copie : un scénario modifie le Caddyfile.
 cp -R . "$work/server/deploy"
 cd "$work/server/deploy"
@@ -137,7 +137,12 @@ check "it opens no other database" refused "$(refused "$(docker compose exec -T 
 check "its password does not open the superuser" refused "$(refused "$(as_api test-password 'SELECT 1' postgres)")"
 check "the superuser's own does, so the refusals above are the role's" 1 "$(as_api the-superuser-password-of-this-test 'SELECT 1' postgres)"
 check "which the api's container does not hold" no \
-  "$(among the-superuser-password-of-this-test "$(in_container api sh -c 'cat /run/secrets/* 2>&1; env')")"
+  "$(among the-superuser-password-of-this-test "$(in_container souffle-api sh -c 'cat /run/secrets/* 2>&1; env')")"
+# Its files are what was loaded: a build's code that runs there leaves nothing in them, and is healthy by our check.
+check "the api writes nothing in its own container" "true refused" \
+  "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}}' "$(docker compose ps -q souffle-api)") $(in_container souffle-api sh -c 'touch /usr/local/bin/left /tmp/left 2>/dev/null && echo written || echo refused')"
+check "healthy is what compose.yaml asks, not what the image says" 'healthy ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
+  "$(docker inspect -f '{{.State.Health.Status}} {{json .Config.Healthcheck.Test}}' "$(docker compose ps -q souffle-api)")"
 check "Postgres holds no capability, can gain none, and is not root" "CapBnd:0000000000000000 NoNewPrivs:1 999" \
   "$(in_container postgres sh -c 'grep -E "^(CapBnd|NoNewPrivs):" /proc/1/status; id -u')"
 check "256 processes and 512 MiB at most" "256 536870912" \
@@ -207,6 +212,20 @@ check "14 dumps stay here" 14 "$(dumps_in "$SOUFFLE_BACKUP_DIR")"
 check "14 dumps stay there" 14 "$(dumps_in "$SOUFFLE_BACKUP_REMOTE")"
 check "nobody is told about a good night" 2 "$(alerts)"
 
+echo "--- a table held while the dump is made"
+# The api is a build's: one transaction of its role that keeps a table would keep every dump waiting, and with it
+# every deploy. The dump gives up after 30 s, with the status a deploy reads (apply.sh then stops the api).
+new_folders held
+docker compose exec -d postgres psql -U souffle -d souffle -X -c 'LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600)'
+for _ in $(seq 20); do [ "$(sql "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted")" = 0 ] && sleep 1 || break; done
+since=$SECONDS
+check "a dump that cannot have a table gives up" 75 "$(exit_code ./backup.sh)"
+check "  after its 30 s, not for ever" yes "$([ $((SECONDS - since)) -ge 30 ] && [ $((SECONDS - since)) -lt 90 ] && echo yes || echo no)"
+check "  tells the admins" 3 "$(alerts)"
+check "  leaves nothing half-written" 0 "$(find "$SOUFFLE_BACKUP_DIR" -type f | wc -l | tr -d ' ')"
+sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE 'LOCK TABLE accounts%' AND pid <> pg_backend_pid()" >/dev/null
+check "once the table is let go, the dump is made" 0 "$(exit_code ./backup.sh)"
+
 echo "--- support"
 reason="L'essai ; trop court" # ce qu'un shell ou du SQL mal protégés casseraient
 rights() { sql "SELECT $1 FROM accounts WHERE email = 'camille@example.fr'"; }
@@ -263,7 +282,7 @@ check "the live database is the dump" 3 "$(accounts)"
 previous="$(as_superuser "SELECT datname FROM pg_database WHERE datname LIKE 'souffle_before_%'")"
 check "the previous database is kept" 4 "$(accounts "$previous")"
 check "the api answers on the restored database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
-docker compose stop api >/dev/null 2>&1
+docker compose stop souffle-api >/dev/null 2>&1
 as_superuser 'ALTER DATABASE souffle RENAME TO souffle_gone' >/dev/null
 check "restore succeeds when the live database is gone" 0 "$(exit_code ./restore.sh "$dump")"
 export SOUFFLE_EUR_PER_USD=broken
@@ -276,14 +295,14 @@ check "the restored database is the api's role's, tables included" "souffle " \
   "$(as_superuser "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'souffle'") $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
 
 echo "--- Caddy"
-docker compose stop api >/dev/null 2>&1
+docker compose stop souffle-api >/dev/null 2>&1
 check "a sign-in link while the api is away answers 502" 502 "$(curl -sk -o /dev/null -w '%{http_code}' \
   -H 'Referer: https://localhost/auth/open?token=SECRETX' "https://localhost:$https_port/auth/open?token=SECRETX")"
 docker compose logs caddy >"$work/out" 2>&1
 check "the failure is logged" yes "$(says '"status":502')"
 check "with its path" yes "$(says '/auth/open')"
 check "without the token" no "$(says SECRETX)"
-docker compose up -d --no-build --wait api >/dev/null 2>&1
+docker compose up -d --no-build --wait souffle-api >/dev/null 2>&1
 # Whose address a request counts under: three sign-ins an hour per address here. Caddy says the visitor's address, and
 # puts its secret in place of whatever the visitor sent under that name.
 sign_in=(-sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Souffle-Version: 0.2.0'
@@ -296,7 +315,7 @@ check "their fourth try is refused, whoever they say they are" 429 \
   "$(curl "${sign_in[@]}" -H 'X-Forwarded-For: 203.0.113.4' "https://localhost:$https_port/v1/auth/session")"
 # The api's container plays another visitor (it has curl): the api takes Caddy's word, not Caddy's address.
 check "another visitor still signs in, through the same Caddy" 400 \
-  "$(docker compose exec -T api curl "${sign_in[@]}" --connect-to localhost:443:caddy:443 https://localhost/v1/auth/session)"
+  "$(docker compose exec -T souffle-api curl "${sign_in[@]}" --connect-to localhost:443:caddy:443 https://localhost/v1/auth/session)"
 sed 's/155s/156s/' Caddyfile >"$work/Caddyfile" && mv "$work/Caddyfile" Caddyfile
 # La commande de RUNNING.md, « Update » : Compose seul ne voit pas qu'un fichier monté a changé.
 docker compose up -d --force-recreate --no-deps --wait caddy >/dev/null 2>&1
@@ -363,6 +382,6 @@ serving="$(volume)"
 check "refused: a dump made under other migrations" 1 "$(exit_code ./rebuild.sh "$later")"
 check "  says which" yes "$(says 'the dump only: 99990101000000')"
 check "  Postgres is back on the volume of before" "$serving" "$(volume)"
-check "  and the api is stopped, for a second try" "" "$(docker compose ps -q --status running api)"
+check "  and the api is stopped, for a second try" "" "$(docker compose ps -q --status running souffle-api)"
 
 echo "$passed checks passed"

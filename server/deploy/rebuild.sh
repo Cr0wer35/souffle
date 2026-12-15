@@ -64,14 +64,14 @@ fi
 # The dump is read whole before anything stops: a file that is no dump changes nothing.
 in_postgres pg_restore -l <"$dump" >"$toc"
 
-docker compose stop --timeout 10 api
+docker compose stop --timeout 10 souffle-api
 use_volume "$new_volume"
 started="$new_volume"
 docker compose up -d --wait postgres
 
 # The schema: the api of the image named in .env applies its migrations as it does at every start. It listens on its
 # own loopback, on another port than the one the proxy and the health check call: nobody reaches it meanwhile.
-docker compose run -d --no-deps --name "$schema" -e SOUFFLE_BIND=127.0.0.1:8081 api >/dev/null
+docker compose run -d --no-deps --name "$schema" -e SOUFFLE_BIND=127.0.0.1:8081 souffle-api >/dev/null
 for _ in $(seq 120); do
   if docker exec "$schema" curl -fsS -o /dev/null http://127.0.0.1:8081/health 2>/dev/null; then break; fi
   sleep 1
@@ -108,7 +108,7 @@ rm -f "$toc"
 echo "rebuilt: $accounts accounts from $dump, on the new volume ${project}_$new_volume; everybody is signed out"
 echo "the volume of before is kept; once the service is checked, remove it, it holds personal data:"
 echo "  docker volume rm ${project}_$old_volume"
-docker compose up -d --no-build --wait api || {
-  echo "ERROR: the database WAS rebuilt, but the api does not start: docker compose logs --tail 50 api" >&2
+docker compose up -d --no-build --wait souffle-api || {
+  echo "ERROR: the database WAS rebuilt, but the api does not start: docker compose logs --tail 50 souffle-api" >&2
   exit 1
 }
