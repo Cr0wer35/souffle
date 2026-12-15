@@ -26,9 +26,17 @@ export default defineConfig({
   },
 
   // Rien ne vient d'ailleurs, rien n'est écrit dans la page par un texte reçu. Les empreintes sont ajoutées par Astro.
+  // Seules les balises <style> écrites en cours de route (le volet du téléphone, les graphiques) passent sans empreinte :
+  // Mathis, 15 décembre 2026. Les scripts restent fermés, et les attributs `style` aussi.
   security: {
     csp: {
       directives: ["default-src 'none'", "img-src 'self' data:", "font-src 'self'", "connect-src 'self'", "base-uri 'none'", "form-action 'none'"],
+      styleDirective: {
+        resources: [
+          { resource: "'self'", kind: "element" },
+          { resource: "'unsafe-inline'", kind: "element" },
+        ],
+      },
     },
   },
 

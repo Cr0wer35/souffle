@@ -1,107 +1,74 @@
-/* What every screen shares: the ground, the titles, the buttons, the cards, the states. The rest lives with each piece. */
+/* Souffle's tokens dressed as shadcn's variables: the components of `components/ui` speak Souffle without knowing it. */
 @import "tailwindcss";
 @import "./tokens.css";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
 
-@custom-variant dark (&:is(.dark *));
-
+/*
+ * `--border` and `--muted` already belong to Souffle (tokens.css). shadcn's `--border` is the same thing and is left alone;
+ * shadcn's `--muted` (a ground) is not Souffle's (a grey for text), so the ground is mapped below, in `@theme`, to `--surface`.
+ */
 :root {
-  --display: var(--font-bricolage);
   --red-ground: #fde7e4;
   --red-text: #a3261a;
   --sun-ground: #fff0d6;
   --sun-text: #7a4b00;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+
+  --background: #fff;
+  --foreground: var(--ink);
+  --card: #fff;
+  --card-foreground: var(--ink);
+  --popover: #fff;
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #fff;
+  --secondary: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--secondary-text);
+  --accent: var(--surface);
+  --accent-foreground: var(--ink);
+  --destructive: var(--red-text);
+  --input: var(--border);
+  --ring: var(--lime-600);
+  --chart-1: var(--lime-300);
+  --chart-2: var(--lime-600);
+  --chart-3: var(--lime-800);
+  --chart-4: var(--lime-400);
+  --chart-5: var(--lime-950);
+  /* 16 px: cards at 22 px (`rounded-xl`), buttons and fields at 13 px (`rounded-md`), as in the Mac app. */
+  --radius: 1rem;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--secondary-text);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #fff;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--lime-600);
 }
-
-body {
-  margin: 0;
-  background: #fff;
-  color: var(--ink);
-  font: 14px / 1.45 var(--font-inter);
-}
-
-h1, h2, p { margin: 0; }
-h1 { font: 700 30px / 1.2 var(--display); letter-spacing: -0.02em; }
-h2 { font-size: 15px; font-weight: 600; }
-a { color: inherit; text-decoration: none; }
-button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-:focus-visible { outline: 3px solid var(--lime-600); outline-offset: 2px; }
-[hidden] { display: none !important; }
-
-.quiet { color: var(--secondary-text); }
-.num { font: 700 42px / 1.1 var(--display); letter-spacing: -0.02em; }
-
-.button {
-  display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 20px; border-radius: 12px;
-  background: var(--ink); color: #fff; font-weight: 600;
-}
-.button.soft { background: var(--surface); color: var(--ink); }
-.button:disabled { opacity: 0.45; cursor: default; }
-
-.card { min-width: 0; padding: 22px 24px; border: 1px solid var(--border); border-radius: 22px; }
-.card header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 18px; }
-
-.top { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 26px; }
-
-.tag {
-  flex: none; display: inline-block; padding: 3px 10px; border-radius: 99px; background: var(--surface); color: var(--secondary-text);
-  font-size: 12px; font-weight: 600; white-space: nowrap;
-}
-.tag[data-tone="red"] { background: var(--red-ground); color: var(--red-text); }
-.tag[data-tone="lime"] { background: var(--lime-100); color: var(--lime-800); }
-.tag[data-tone="sun"] { background: var(--sun-ground); color: var(--sun-text); }
-
-/* A chart, and what stands beside it. The chart takes the height of its neighbour. */
-.two { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
-.grows { display: flex; flex-direction: column; }
-@media (max-width: 900px) { .two { grid-template-columns: minmax(0, 1fr); } }
-
-/* Numbers in a column line up. */
-.figures { text-align: right; font-variant-numeric: tabular-nums; }
-
-/* A screen waits with its cards in place, empty; a failure replaces them. */
-.screen[data-state="loading"] .loaded { opacity: 0.35; }
-.screen[data-state="failed"] .loaded { display: none; }
-.screen:not([data-state="failed"]) .failed { display: none; }
-.failed { display: grid; justify-items: start; gap: 16px; padding: 40px 0; font-size: 16px; }
 
 @theme inline {
-  --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), var(--font-inter), sans-serif;
+  /* Souffle's lime, not Tailwind's. */
+  --color-lime-50: var(--lime-50);
+  --color-lime-100: var(--lime-100);
+  --color-lime-200: var(--lime-200);
+  --color-lime-300: var(--lime-300);
+  --color-lime-400: var(--lime-400);
+  --color-lime-500: var(--lime-500);
+  --color-lime-600: var(--lime-600);
+  --color-lime-700: var(--lime-700);
+  --color-lime-800: var(--lime-800);
+  --color-lime-900: var(--lime-900);
+  --color-lime-950: var(--lime-950);
+  --color-red-ground: var(--red-ground);
+  --color-red-text: var(--red-text);
+  --color-sun-ground: var(--sun-ground);
+  --color-sun-text: var(--sun-text);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-faint: var(--muted);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -122,7 +89,7 @@ button { border: 0; background: none; color: inherit; font: inherit; cursor: poi
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
+  --color-muted: var(--surface);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -142,48 +109,35 @@ button { border: 0; background: none; color: inherit; font: inherit; cursor: poi
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-}
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
   }
-  body {
-    @apply bg-background text-foreground;
-  }
   html {
     @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  ::selection {
+    background: var(--lime-200);
+    color: var(--lime-950);
+  }
+  :focus-visible {
+    outline: 2px solid var(--lime-600);
+    outline-offset: 2px;
+  }
+  /* The figures of a column, a tile or a chart always line up. */
+  table, svg, [data-figure] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Charts take their colours from here, never from a <style> written at runtime. */
+[data-chart] {
+  --color-people: var(--lime-300);
+  --color-today: var(--lime-600);
+  --color-median: var(--lime-600);
 }
