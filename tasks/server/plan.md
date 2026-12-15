@@ -104,7 +104,7 @@ for heavy use, about 5 $ more for 10 h of Notetaker. A 15-day trial costs us und
 - Brevo sends the e-mails to start. Sending stays behind the `Mailer` trait: moving later to a purely transactional
   service (Scaleway TEM, for instance) is one new file next to `email/brevo.rs` and its choice in the configuration
   (Mathis, 2026-12-12).
-- Domain, free to start: the API on `api.souffle.mathis-fumel.fr`, the e-mails from `souffle.mathis-fumel.fr`; a
+- Domain, free to start: the API on `api.trysouffle.com`, the e-mails from `trysouffle.com`; a
   dedicated domain is bought later. The app's base URL stays a single setting (`SouffleAPIRequest.releaseBaseURL`) and
   the old name stays served by Caddy while app versions call it (Mathis, 2026-12-12).
 - Onboarding, as built in phase 3 (Claude, 2026-12-13): with both own keys and the two permissions it never opens,
@@ -339,11 +339,11 @@ e-mail. Without a session `signed_out`; signed in but not an admin `forbidden` (
 - [ ] Backups: nightly `pg_dump -Fc` kept 14 days on the VPS and copied off the VPS (target chosen by Mathis).
 - [ ] Spend caps set at the providers: Anthropic workspace limit, ElevenLabs alert; documented in the runbook.
 - [ ] App: `SouffleAPIRequest.releaseBaseURL` goes from `https://api.souffle.invalid` to
-      `https://api.souffle.mathis-fumel.fr` in this phase, not before; it stays the app's only base URL setting.
-- [ ] DNS: A/AAAA for `api.souffle.mathis-fumel.fr`; SPF, DKIM and DMARC for Brevo on `souffle.mathis-fumel.fr`
+      `https://api.trysouffle.com` in this phase, not before; it stays the app's only base URL setting.
+- [ ] DNS: A/AAAA for `api.trysouffle.com`; SPF, DKIM and DMARC for Brevo on `trysouffle.com`
       (records listed in the runbook).
 - [x] Purge of expired `login_tokens` (daily).
-Verification: `curl https://api.souffle.mathis-fumel.fr/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
+Verification: `curl https://api.trysouffle.com/health` answers 200 with a valid certificate; a dictation from Mathis's Mac with
 no keys works through the VPS; a restore of last night's dump into a scratch database gives the same account count;
 `/v1/admin/stats` refuses a session that is not an admin's and answers Mathis's.
 Out of scope: the back office screen (chantier `admin`), alerts and monitoring beyond the logs.

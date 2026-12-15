@@ -121,7 +121,7 @@ struct SouffleAPIErrorTests {
     func serverExists() throws {
         #expect(!SouffleAPIRequest.reachesServer(at: URL(string: "https://api.souffle.invalid")!))
         #expect(SouffleAPIRequest.reachesServer(at: URL(string: "http://localhost:18080")!))
-        #expect(SouffleAPIRequest.reachesServer(at: URL(string: "https://api.souffle.mathis-fumel.fr")!))
+        #expect(SouffleAPIRequest.reachesServer(at: URL(string: "https://api.trysouffle.com")!))
     }
 
     @Test("The pill has one line: every text fits, and the ones of the plan are exact")

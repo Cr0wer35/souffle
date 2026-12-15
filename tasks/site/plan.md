@@ -27,11 +27,13 @@ visited, read by a search engine, or written to by someone who is not a programm
   comparison with competitors »).
 - « Offre limitée, 100 places » stays because the server caps it at 100; no countdown is shown (Mathis, 2026-12-15).
 - Nothing is public without Mathis's yes: the beta address answers `noindex` until then.
-- The public site opens on the day anybody can install the app; until then only people with the beta address see it. No
-  waiting list (Mathis, 2026-12-14)
+- The public site opens on the day anybody can install the app; until then only people with the beta address see it.
+- Windows: a short form takes an e-mail (required) and a phone number (optional) to write the day Windows is ready
+  (Mathis, 2026-12-15; replaces « no waiting list »).
 - Visits are counted at launch from Caddy's logs, without the IP address, read with GoAccess: no script, no cookie
   (Mathis, 2026-12-15; replaces « Search Console is enough »).
-- Souffle moves to its own domain before the site opens to all, then Search Console and Bing (Mathis, 2026-12-15;
+- Souffle's domain is `trysouffle.com`, bought by Mathis on 2026-12-15: the site at its root, `api.` and `admin.` beside it.
+  It moves there before the site opens to all, then Search Console and Bing (Mathis, 2026-12-15;
   `apps/web/deploy/README.md`, « Moving to Souffle's own domain »).
 - Three articles on opening day, read by Mathis (Mathis, 2026-12-14)
 
