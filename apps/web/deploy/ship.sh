@@ -18,7 +18,7 @@ domain="$(sed -n 's|^ *site: "https://\(.*\)",$|\1|p' "$deploy/../astro.config.m
 # L'heure aussi : le même texte peut repartir avec un autre installeur, sans prendre la place de l'image d'avant.
 tag="$(git -C "$root" log -1 --format=%h -- apps/web packages/design)-$(date +%Y%m%d%H%M)"
 
-(cd "$deploy/.." && npm ci --silent)
+(cd "$deploy/.." && bun install --frozen-lockfile --silent)
 "$deploy/image.sh" "souffle-web:$tag" "$installer"
 echo "sending souffle-web:$tag to $host"
 docker save "souffle-web:$tag" | gzip | ssh "$host" 'gunzip | sudo -n docker load'

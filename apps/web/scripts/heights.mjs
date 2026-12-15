@@ -1,5 +1,5 @@
 // How tall each built page is on a computer (1440 px) and on a phone (390 px), as JSON: the design canvas draws one board per page.
-//   node scripts/heights.mjs > heights.json      { "dictee": { "1440": 7267, "390": 7051 }, … }
+//   bun scripts/heights.mjs > heights.json      { "dictee": { "1440": 7267, "390": 7051 }, … }
 import { glob } from "node:fs/promises";
 import { openChrome } from "./chrome.mjs";
 import { serveSite } from "./site.mjs";

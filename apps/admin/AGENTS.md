@@ -2,11 +2,11 @@
 
 Where the addresses of `SOUFFLE_ADMIN_EMAILS` read what people wrote and how the day goes. Astro, built to plain files: the
 pages are empty shells, the numbers come from the Rust API at `/v1/admin` of the same address. It settles feedback and changes
-nobody's account (`server/deploy/support.sh` does, and keeps a reason). Node 22.23 or later.
+nobody's account (`server/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
 
 ## Commands
 
-- `npm test`: types, then the build into `dist/`.
+- `bun run test`: types, then the build into `dist/`.
 - `make admin` from the root: `http://localhost:4322`, against the API at `SOUFFLE_API` (default `http://127.0.0.1:8080`). That
   API needs `SOUFFLE_ADMIN_EMAILS=<you>`, `SOUFFLE_ADMIN_URL=http://localhost:4322` and `SOUFFLE_MAILER=console`, which prints
   the code. `scripts/demo.sql` fills an empty local database with invented people.

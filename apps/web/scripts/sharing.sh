@@ -4,5 +4,5 @@
 # Pictures go to public/partage/ and are committed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-npm run build --silent -- --silent
-exec node scripts/sharing.mjs
+bun --bun run build --silent
+exec bun scripts/sharing.mjs

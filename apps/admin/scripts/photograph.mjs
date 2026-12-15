@@ -1,13 +1,13 @@
 // Pictures of the back office for the design canvas, over the invented people of demo.sql.
 //   1. an empty local database filled with demo.sql, the API in front of it, its output in a file, and `make admin` (AGENTS.md)
-//   2. node scripts/photograph.mjs claire@exemple.fr <file with the API's output, where the sign-in code is printed>
+//   2. bun scripts/photograph.mjs claire@exemple.fr <file with the API's output, where the sign-in code is printed>
 // Writes packages/design/canvas/office/*.png, 2 pixels per point, like the pictures of the Mac app.
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { setTimeout as wait } from "node:timers/promises";
 import { openChrome } from "../../web/scripts/chrome.mjs";
 
 const [email, output] = process.argv.slice(2);
-if (!email || !output) throw new Error("usage: node scripts/photograph.mjs <admin address> <file with the API's output>");
+if (!email || !output) throw new Error("usage: bun scripts/photograph.mjs <admin address> <file with the API's output>");
 
 const OFFICE = "http://localhost:4322";
 const OUT = new URL("../../../packages/design/canvas/office/", import.meta.url);

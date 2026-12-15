@@ -1,6 +1,6 @@
 ---
 // Every page of the site: the head, the fonts, the menu above, the footer below.
-import Arrivals from "../components/Arrivals.astro";
+import Scenes from "../components/Scenes.astro";
 import { Font } from "astro:assets";
 import Footer from "../components/Footer.astro";
 import Menu, { type Props as MenuProps } from "../components/Menu.astro";
@@ -30,7 +30,7 @@ const { menuButton = "ink", ...meta } = Astro.props;
       <main><slot /></main>
       <Footer />
     </div>
-    <Arrivals />
+    <Scenes />
   </body>
 </html>
 

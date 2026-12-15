@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves compose.coolify.yaml behind a real Traefik, on a throwaway copy of the VPS configuration removed at the end:
 # which address reaches the api, which one the pages of the back office. Needs Docker, curl and the built pages
-# (`npm run build` in apps/admin). Calls nothing outside. Usage: server/deploy/test-coolify.sh
+# (`bun run build` in apps/admin). Calls nothing outside. Usage: server/deploy/test-coolify.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -13,7 +13,7 @@ export SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.te
 export SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr SOUFFLE_SECRETS_DIR="$work/secrets"
 SOUFFLE_ADMIN_DIR="$(cd ../../apps/admin && pwd)/dist"
 export SOUFFLE_ADMIN_DIR
-[ -f "$SOUFFLE_ADMIN_DIR/connexion.html" ] || { echo "build apps/admin first: npm run build" >&2; exit 1; }
+[ -f "$SOUFFLE_ADMIN_DIR/connexion.html" ] || { echo "build apps/admin first: bun run build" >&2; exit 1; }
 
 clean_up() {
   docker compose down -v >/dev/null 2>&1 || true

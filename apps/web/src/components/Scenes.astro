@@ -1,0 +1,92 @@
+---
+// Le défilement mis en scène, comme un film : il est adouci (Lenis), les titres montent ligne par ligne, le reste arrive par
+// vagues, les panneaux s'approchent comme une caméra (GSAP, ScrollTrigger, SplitText). Sans script, ou pour qui a demandé
+// moins de mouvement, tout est déjà là et le défilement est celui du système.
+import "lenis/dist/lenis.css";
+---
+
+<script>
+  import { gsap } from "gsap";
+  import { ScrollTrigger } from "gsap/ScrollTrigger";
+  import { SplitText } from "gsap/SplitText";
+  import Lenis from "lenis";
+
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+
+  const EASE = "expo.out";
+  const TITLES = "h1, h2";
+  const GROUPS = new Set(["DIV", "UL", "OL", "SECTION", "HEADER", "FIGURE"]);
+  /** What the script set, and only that, is taken off at the end: a piece keeps its own inline style. */
+  const OURS = "opacity,visibility,transform";
+
+  /** What arrives on its own: the inside of a group rather than the group, a few levels down. Titles and reading text apart. */
+  function pieces(element: Element, depth: number): HTMLElement[] {
+    if (!(element instanceof HTMLElement) || element.matches(TITLES) || element.tagName === "ARTICLE") return [];
+    const isGroup = GROUPS.has(element.tagName) && element.childElementCount >= 2;
+    if (!isGroup || depth === 0) return [element];
+    return [...element.children].flatMap((child) => pieces(child, depth - 1));
+  }
+
+  /** Marked for the tools that photograph a page whole (scripts/compare.mjs): they show what still waits. */
+  function waiting<T extends HTMLElement>(elements: T[]): T[] {
+    elements.forEach((element) => (element.dataset.arriving = ""));
+    return elements;
+  }
+
+  const isBelow = (element: Element) => element.getBoundingClientRect().top > innerHeight;
+
+  function smoothScroll() {
+    const lenis = new Lenis({ autoRaf: false, anchors: true });
+    lenis.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add((time) => lenis.raf(time * 1000));
+    gsap.ticker.lagSmoothing(0);
+  }
+
+  /** A title rises line by line from behind its own edge. It is cut into lines only for that, and joined again once it stands. */
+  function riseLines(title: HTMLElement) {
+    gsap.set(title, { autoAlpha: 1, clearProps: OURS });
+    const split = SplitText.create(title, { type: "lines", mask: "lines" });
+    return gsap.from(split.lines, { yPercent: 115, duration: 1.3, ease: EASE, stagger: 0.12, onComplete: () => split.revert() });
+  }
+
+  /** The top of the page, when it opens: its title, then the rest one after the other. */
+  function opening(block: HTMLElement) {
+    const film = gsap.timeline({ defaults: { ease: EASE } });
+    block.querySelectorAll<HTMLElement>(TITLES).forEach((title) => film.add(riseLines(title), 0));
+    const rest = waiting([...block.children].flatMap((child) => pieces(child, 1)));
+    film.from(rest, { autoAlpha: 0, y: 48, duration: 1.2, stagger: 0.09, clearProps: OURS }, 0.35);
+    gsap.set(block, { opacity: 1 }); // global.css le cache jusqu'ici
+  }
+
+  /** Lower down: each title when it comes in, the other pieces in waves, the panels moving closer as they enter. */
+  function scenes(blocks: HTMLElement[]) {
+    const titles = waiting(blocks.flatMap((block) => [...block.querySelectorAll<HTMLElement>(TITLES)]).filter(isBelow));
+    gsap.set(titles, { autoAlpha: 0 });
+    titles.forEach((title) => ScrollTrigger.create({ trigger: title, start: "top 88%", once: true, onEnter: () => riseLines(title) }));
+    const below = waiting(blocks.flatMap((block) => [...block.children].flatMap((child) => pieces(child, 3))).filter(isBelow));
+    gsap.set(below, { autoAlpha: 0, y: 64 });
+    ScrollTrigger.batch(below, {
+      start: "top 90%",
+      once: true,
+      onEnter: (batch) =>
+        gsap.to(batch, { autoAlpha: 1, y: 0, duration: 1.2, ease: EASE, stagger: 0.1, clearProps: OURS }),
+    });
+    document.querySelectorAll<HTMLElement>("main .panel").forEach((panel) =>
+      gsap.from(panel, {
+        scale: 0.93,
+        ease: "none",
+        clearProps: "transform",
+        scrollTrigger: { trigger: panel, start: "top bottom", end: "top 35%", scrub: true },
+      }),
+    );
+  }
+
+  gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+    smoothScroll();
+    const [first, ...rest] = [...document.querySelectorAll<HTMLElement>("main > *")];
+    document.fonts.ready.then(() => {
+      if (first) opening(first);
+      scenes(rest);
+    });
+  });
+</script>

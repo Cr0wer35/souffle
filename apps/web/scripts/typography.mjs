@@ -28,6 +28,6 @@ for await (const file of glob("src/content/**/*.{md,mdx}")) {
   }
 }
 if (faults > 0) {
-  console.error("Run: npm run typography");
+  console.error("Run: bun run typography");
   process.exit(1);
 }

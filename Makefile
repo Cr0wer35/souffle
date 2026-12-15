@@ -35,14 +35,14 @@ dmg:
 	cd $(MACOS) && ./scripts/make-dmg.sh
 
 # The packages are installed again when the lockfile changes.
-%/node_modules: %/package-lock.json
-	cd $* && npm ci && touch node_modules
+%/node_modules: %/bun.lock
+	cd $* && bun install --frozen-lockfile && touch node_modules
 
 web: $(WEB)/node_modules
-	cd $(WEB) && npm run dev
+	cd $(WEB) && bun --bun run dev
 
 admin: $(ADMIN)/node_modules
-	cd $(ADMIN) && npm run dev
+	cd $(ADMIN) && bun --bun run dev
 
 THEMES := $(MACOS)/Sources/Souffle/Brand/Theme.swift $(WEB)/src/styles/tokens.css $(ADMIN)/src/styles/tokens.css
 
@@ -61,6 +61,6 @@ CANVAS := packages/design/canvas/out
 canvas: $(WEB)/node_modules
 	@test -n "$(LIVE)" || { echo "usage: make canvas LIVE=<path of the live canvas.json>"; exit 1; }
 	$(MACOS)/scripts/render-design.sh $(CANVAS)/render
-	cd $(WEB) && npm run build:released --silent -- --silent
-	cd $(WEB) && node scripts/heights.mjs > $(abspath $(CANVAS))/render/site-heights.json
+	cd $(WEB) && bun --bun run build:released --silent
+	cd $(WEB) && bun scripts/heights.mjs > $(abspath $(CANVAS))/render/site-heights.json
 	python3 packages/design/canvas/build.py $(CANVAS)/render "$(LIVE)" $(CANVAS)

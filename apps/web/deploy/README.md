@@ -6,7 +6,7 @@ Traefik. Nothing is stored, nothing of Coolify changes. `<host>` is the VPS's na
 | File | What |
 |---|---|
 | `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, what is kept and for how long |
-| `image.sh` | Runs `npm test`, then builds the image: the pages, the installer if there is one, the Caddyfile |
+| `image.sh` | Runs `bun run test`, then builds the image: the pages, the installer if there is one, the Caddyfile |
 | `compose.yaml` | The container and its address for Traefik |
 | `ship.sh` | `image.sh`, sends it, starts it |
 | `test.sh` | Proves all that on this Mac behind a real Traefik. Run it after any change here |
@@ -35,4 +35,4 @@ Mac. `docker compose down` takes the site off and touches nothing else.
 ## The day the site opens to all
 
 Mathis's decision, and his alone. Every `<mark>` of `src/content/legal/` is filled in and a lawyer has read the three pages; then the
-`X-Robots-Tag` line of the `Caddyfile` is deleted and the site shipped. `npm test` refuses that line gone while a passage is missing.
+`X-Robots-Tag` line of the `Caddyfile` is deleted and the site shipped. `bun run test` refuses that line gone while a passage is missing.

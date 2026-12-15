@@ -106,17 +106,15 @@ jobs:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: git diff --quiet "$BASE" HEAD -- . ../../packages/design/fonts ../../.github/workflows/ci.yml || echo "changed=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: oven-sh/setup-bun@v2
         if: steps.pages.outputs.changed
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: apps/${{ matrix.app }}/package-lock.json
+          bun-version: 1.4.5
 
       - name: Install
         if: steps.pages.outputs.changed
-        run: npm ci
+        run: bun install --frozen-lockfile
 
       - name: Check and build
         if: steps.pages.outputs.changed
-        run: npm test
+        run: bun --bun run test

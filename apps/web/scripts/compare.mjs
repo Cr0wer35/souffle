@@ -37,10 +37,9 @@ const VISIBLE = 40;
 const pageHeight = () => Math.round([...document.querySelectorAll("footer")].at(-1).getBoundingClientRect().bottom + scrollY);
 
 const freeze = (moment) => {
-  // What waits for the scroll is shown, as if it had been reached (components/Arrivals.astro).
+  // What waits for the scroll is shown, as if it had been reached (components/Scenes.astro).
   document.querySelectorAll("[data-arriving]").forEach((piece) => {
-    piece.style.removeProperty("opacity");
-    piece.style.removeProperty("translate");
+    for (const property of ["opacity", "visibility", "transform", "translate"]) piece.style.removeProperty(property);
   });
   document.getAnimations().forEach((animation) => {
     animation.pause();

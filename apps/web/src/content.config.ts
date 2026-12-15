@@ -24,7 +24,7 @@ const blog = defineCollection({
   }),
 });
 
-/** The legal pages: one Markdown file each. `<mark>` is a passage still to be filled, counted by `npm test`. */
+/** The legal pages: one Markdown file each. `<mark>` is a passage still to be filled, counted by `bun run test`. */
 const legal = defineCollection({
   loader: glob({ base: "./src/content/legal", pattern: "*.md" }),
   schema: z.strictObject({ title: z.string(), description: z.string().min(70).max(160), date: z.date() }),

@@ -53,15 +53,15 @@
       "name": "web",
       "dir": "apps/web",
       "remote": "Cr0wer35/souffle",
-      "test": "npm test",
-      "ci": "npm ci && npm test"
+      "test": "bun --bun run test",
+      "ci": "bun install --frozen-lockfile && bun --bun run test"
     },
     {
       "name": "admin",
       "dir": "apps/admin",
       "remote": "Cr0wer35/souffle",
-      "test": "npm test",
-      "ci": "npm ci && npm test"
+      "test": "bun --bun run test",
+      "ci": "bun install --frozen-lockfile && bun --bun run test"
     }
   ]
 }

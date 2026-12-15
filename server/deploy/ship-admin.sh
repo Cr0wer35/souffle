@@ -13,8 +13,8 @@ fi
 
 cd "$root/apps/admin"
 rm -rf dist
-npm ci --silent
-npm test
+bun install --frozen-lockfile --silent
+bun run test
 # Les fichiers d'avant restent : une page ouverte retrouve les siens, nommés par leur contenu.
 COPYFILE_DISABLE=1 tar -cf - -C dist . |
   ssh "$host" "sudo -n sh -c 'mkdir -p $remote && tar -xf - --no-same-owner -C $remote && chmod -R a+rX $remote'"
