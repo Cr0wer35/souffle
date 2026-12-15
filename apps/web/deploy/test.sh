@@ -61,6 +61,12 @@ check "no script is written in a page" no "$(holds '<script type="module">' body
 style="$(grep -o '/_astro/[^"]*\.css' "$work/body" | head -1)"
 check "a style answers" 200 "$(ask "$style")"
 check "kept for a year" yes "$(holds 'immutable' headers)"
+# A page of a bad build could ask for a service worker, which would outlive the pages in a visitor's browser. Browsers
+# say this header when they fetch one: no script and no page is given.
+script="$(cd "$work/site" && find _astro -name '*.js' | head -1)"
+check "a script answers" 200 "$(ask "/$script")"
+check "never as a service worker" 403 "$(ask "/$script" -H 'Service-Worker: script')"
+check "nor a page" 403 "$(ask / -H 'Service-Worker: script')"
 for page in /dictee /blog /blog/majuscules-accentuees-mac /telecharger /confidentialite /windows /windows/merci /windows/confirme /robots.txt /sitemap-index.xml /blog/rss.xml; do
   check "$page answers" 200 "$(ask "$page")"
 done

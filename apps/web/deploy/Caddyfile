@@ -35,6 +35,10 @@
 		file
 	}
 	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
+	# The site has no service worker. A page of a bad build could ask for one, which would stay in a visitor's browser
+	# after the pages are replaced: browsers say this header when they fetch one, and get no script.
+	@service_worker header Service-Worker script
+	respond @service_worker 403
 	# The installers are not among the pages: they have a folder of their own (compose.yaml), which a deploy of the pages
 	# never writes. « /installation/Souffle-0.1.0.dmg » is read in /installer/installation.
 	handle /installation/* {

@@ -8,7 +8,7 @@ The site is files, as the back office: no image is built for it. On the VPS, Doc
 
 | File | What |
 |---|---|
-| `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, what is kept and for how long. Sent from git at each deploy, never by a build |
+| `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, no service worker, what is kept and for how long. Sent from git at each deploy, never by a build |
 | `pages.sh` | Runs `bun run test`, then writes the pages as one tar; the download page gives the installer whose version it is told |
 | `compose.yaml` | The container (`caddy:2`, no capability), its three folders and its address for Traefik |
 | `ship.sh` | Sends the installer to its folder, then `pages.sh` and the pages to the VPS's `souffle-deploy-apply`, which checks them, puts them in place and takes them back if Caddy does not start |
@@ -61,7 +61,9 @@ cd /opt/souffle && [ -n "$(ls -A site.before)" ] && find site -mindepth 1 -delet
 Further back: `git switch --detach <old commit>`, then `./ship.sh`. `docker compose down` in `/opt/souffle/web` takes the site
 off and touches nothing else. After a bad build of the site, the next deploy leaves none of its pages in
 `/opt/souffle/site`; they wait in `site.before`, served by nothing, until the deploy after (`rm -rf /opt/souffle/site.before`
-removes them now). A browser that opened them keeps what they left there.
+removes them now). A browser that opened them keeps what they left there (stored data, a cached file), but no service
+worker: the `Caddyfile` answers 403 to a browser that fetches one (`Service-Worker: script`), so a bad page cannot
+install a script that would go on running in visitors' browsers after the pages are replaced.
 
 ## Moving to Souffle's own domain
 
