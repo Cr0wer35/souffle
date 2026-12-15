@@ -16,6 +16,7 @@ const WAVE = Array.from({ length: 15 }, (_, i) => `--height:${18 + ((i * 37) % 8
   {drawing === "wave" && <span class="wave">{WAVE.map((style) => <i style={style} />)}</span>}
   {drawing === "quotes" && <span class="quotes"><i>«</i><i>»</i></span>}
   {drawing === "struck" && <span class="struck">comme</span>}
+  {drawing === "checks" && <span class="checks"><i /><i /><i /></span>}
 </div>
 
 <style>
@@ -67,11 +68,34 @@ const WAVE = Array.from({ length: 15 }, (_, i) => `--height:${18 + ((i * 37) % 8
   .quotes i + i { --away: 34px; }
   @keyframes quote-open { 50% { transform: translateX(var(--away)); } }
 
+  /* Des cases qui se cochent l’une après l’autre, comme une liste qu’on vérifie. */
+  .checks { display: grid; gap: 28px; width: 64%; }
+  .checks i { display: flex; align-items: center; gap: 24px; }
+  .checks i::before {
+    content: ""; flex: none; box-sizing: border-box; width: 58px; height: 58px; border: 7px solid var(--lime-950); border-radius: 50%; background: var(--lime-950);
+    animation: checks-tick 6s infinite both;
+  }
+  .checks i::after { content: ""; height: 24px; width: 100%; border-radius: 12px; background: var(--lime-950); }
+  .checks i:nth-child(2)::before { animation-delay: 0.5s; }
+  .checks i:nth-child(2)::after { width: 74%; }
+  .checks i:nth-child(3)::before { animation-delay: 1s; }
+  .checks i:nth-child(3)::after { width: 52%; }
+  @keyframes checks-tick {
+    0%, 8% { background: transparent; transform: none; }
+    14% { background: var(--lime-950); transform: scale(1.12); }
+    20%, 86% { background: var(--lime-950); transform: none; }
+    94%, 100% { background: transparent; }
+  }
+
   .struck { font-size: 108px; text-decoration: line-through; text-decoration-thickness: 14px; text-decoration-color: var(--lime-400); }
 
   @media (max-width: 1000px) {
     .accent { font-size: 250px; }
     .note { padding: 22px 28px 26px; font-size: 33px; }
+    .checks { gap: 18px; }
+    .checks i { gap: 16px; }
+    .checks i::before { width: 40px; height: 40px; border-width: 5px; }
+    .checks i::after { height: 17px; }
     .struck { font-size: 88px; text-decoration-thickness: 11px; }
     .wave { gap: 8px; }
     .wave i { width: 12px; }

@@ -1,0 +1,24 @@
+---
+// A choice to make, the right one lit: a language, a microphone.
+interface Props {
+  options: string[];
+  chosen: string;
+  said: string;
+}
+
+const { options, chosen, said } = Astro.props;
+---
+
+<div class="choice" role="img" aria-label={said}>
+  {options.map((option) => <span class:list={[option === chosen && "chosen"]}>{option}</span>)}
+</div>
+
+<style>
+  .choice { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  span { padding: 14px 22px; border-radius: 16px; background: #fff; box-shadow: 0 0 0 1.5px var(--border); font-family: var(--display); font-weight: 700; font-size: 24px; letter-spacing: -0.02em; color: var(--secondary-text); }
+  .chosen { background: var(--lime-400); box-shadow: none; color: var(--lime-950); }
+
+  @media (max-width: 1000px) {
+    span { padding: 11px 17px; font-size: 19px; }
+  }
+</style>

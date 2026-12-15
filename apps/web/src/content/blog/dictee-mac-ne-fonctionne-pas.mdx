@@ -3,7 +3,7 @@ title: "La dictée ne marche pas sur Mac : 8 vérifications"
 description: "Dictée coupée, mots mal compris, rien ne s’écrit ? Les réglages à vérifier un par un : micro, langue, raccourci, Internet, contrôle vocal."
 text: "Dans l’ordre, du plus fréquent au plus rare."
 subject: "Sur Mac"
-drawing: struck
+drawing: checks
 ground: lime
 cluster: dictee
 date: 2026-12-15
@@ -19,37 +19,79 @@ sources:
 
 **Commencez par Réglages Système › Clavier › Dictée : elle doit être activée, en français, avec le raccourci que vous utilisez vraiment.** Si tout y est, voici le reste, dans l’ordre.
 
+<Step>
+
 ## 1. La dictée est activée
 
 Réglages Système › **Clavier** › **Dictée**. Si l’interrupteur est éteint, rien ne se passe quand vous appuyez sur la touche.
+
+<Setting slot="drawing" place="Réglages Système › Clavier" lines={[["Dictée", "oui"], ["Langues", "Français (France)"]]} />
+
+</Step>
+
+<Step>
 
 ## 2. Le bon raccourci
 
 Au même endroit, le menu **Raccourci** dit quelle touche lance la dictée. Celle que vous pressez n’est peut-être pas celle qui est réglée.
 
+<Keys slot="drawing" keys={["fn", "fn"]} said="Appuyer deux fois sur fn" />
+
+</Step>
+
+<Step>
+
 ## 3. La bonne langue
 
 **Modifier**, à côté de « Langues ». Si la dictée est réglée en anglais, vos phrases en français reviennent en mots bizarres. Avec plusieurs langues, celle du moment s’affiche à côté du curseur : cliquez dessus pour changer.
+
+<Choice slot="drawing" options={["English", "Français"]} chosen="Français" said="La langue de la dictée : Français" />
+
+</Step>
+
+<Step>
 
 ## 4. Le bon micro
 
 **Source du microphone**, toujours dans Dictée. « Automatique » prend celui que le Mac croit le bon. Si vous changez souvent de casque ou d’écouteurs, choisissez-le vous-même.
 
+<Setting slot="drawing" place="Clavier › Dictée" lines={[["Source du microphone", "Casque"], ["Raccourci", "fn deux fois"]]} />
+
+</Step>
+
+<Step>
+
 ## 5. Un micro qui entend
 
 Réglages Système › **Son** › **Entrée** : choisissez le micro et montez le volume d’entrée. Vérifiez aussi que rien ne le couvre, une manche ou une main.
+
+<Level slot="drawing" />
+
+</Step>
 
 ## 6. Le bruit autour
 
 Parlez face au Mac, distinctement, ni trop fort ni trop bas. Dans une pièce bruyante ou qui résonne, un casque avec micro aide beaucoup.
 
+<Step>
+
 ## 7. Internet
 
 Une connexion peut être nécessaire : vérifiez Réglages Système › **Réseau**. Pour dicter sans Internet en français, le Mac doit d’abord télécharger ses modèles de voix.
 
+<Setting slot="drawing" place="Réglages Système › Wi-Fi" lines={[["Wi-Fi", "oui"]]} />
+
+</Step>
+
+<Step>
+
 ## 8. Le contrôle vocal
 
 S’il est activé, la dictée habituelle du Mac ne l’est plus. Coupez-le si vous ne vous en servez pas.
+
+<Setting slot="drawing" place="Réglages Système › Accessibilité" lines={[["Contrôle vocal", "non"]]} />
+
+</Step>
 
 ## Et si elle s’arrête toute seule
 

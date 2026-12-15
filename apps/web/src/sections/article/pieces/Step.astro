@@ -1,0 +1,24 @@
+---
+// A part of an article with its drawing beside it: the words on the left, the drawing on the right, in a pale frame.
+// In the article: <Step> then a blank line, the `##` title and its text, and a drawing with slot="drawing".
+---
+
+<div class="step">
+  <div class="words"><slot /></div>
+  <div class="drawing"><slot name="drawing" /></div>
+</div>
+
+<style>
+  .step { display: grid; grid-template-columns: 1fr 380px; gap: 56px; align-items: center; margin: 84px 0 0; }
+  .words > :global(h2) { margin: 0 0 22px; font-size: 52px; }
+  .words > :global(p) { max-width: 600px; margin: 0 0 18px; }
+  .words > :global(:is(ul, ol)) { margin: 0 0 18px; padding-left: 1.2em; }
+  .words > :global(:is(p, ul, ol):last-child) { margin-bottom: 0; }
+  .drawing { display: grid; place-items: center; min-height: 260px; padding: 30px; border-radius: 40px; background: var(--pale); }
+
+  @media (max-width: 1000px) {
+    .step { grid-template-columns: 1fr; gap: 22px; margin-top: 58px; }
+    .words > :global(h2) { margin-bottom: 14px; font-size: 36px; }
+    .drawing { min-height: 190px; padding: 22px; border-radius: 30px; }
+  }
+</style>

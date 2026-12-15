@@ -1,8 +1,14 @@
 // What an article can use without importing it: <Press />, <Signs />…
 import More from "../../../components/MoreLink.astro";
+import Choice from "./Choice.astro";
 import Headline from "./Headline.astro";
+import Keys from "./Keys.astro";
+import Level from "./Level.astro";
 import Press from "./Press.astro";
+import Said from "./Said.astro";
+import Setting from "./Setting.astro";
 import Signs from "./Signs.astro";
+import Step from "./Step.astro";
 import Trial from "./Trial.astro";
 
-export const PIECES = { Headline, More, Press, Signs, Trial };
+export const PIECES = { Choice, Headline, Keys, Level, More, Press, Said, Setting, Signs, Step, Trial };

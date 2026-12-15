@@ -20,7 +20,7 @@ export async function getStaticPaths() {
 
 const { post, further, next } = Astro.props;
 const { title, description, date, updated, sources } = post.data;
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
 ---
 
 <Page
@@ -32,7 +32,7 @@ const { Content } = await render(post);
   trail={[{ name: "Accueil", path: "/" }, { name: "Blog", path: "/blog" }, { name: title, path: address(post) }]}
 >
   <Opening post={post} />
-  <Text sources={sources}>
+  <Text sources={sources} parts={headings.filter(({ depth }) => depth === 2)}>
     <Content components={PIECES} />
     <Further slot="further" up={further.up} siblings={further.siblings} />
   </Text>

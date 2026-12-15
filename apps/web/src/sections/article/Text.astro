@@ -1,14 +1,23 @@
 ---
 // The body of an article: what Markdown gives, in the hand of the site. Its first paragraph is the answer, in large letters.
+// Beside it, the parts of the article follow the reading: the one on screen is marked and a bar fills, in CSS only.
+import type { MarkdownHeading } from "astro";
 import type { Post } from "../../components/posts";
 
 interface Props {
   sources: Post["data"]["sources"];
+  parts: MarkdownHeading[];
 }
 
-const { sources } = Astro.props;
+const { sources, parts } = Astro.props;
 ---
 
+<div class="reading">
+<aside aria-label="Dans cet article">
+  <p>Dans cet article</p>
+  <ol>{parts.map(({ slug, text }) => <li><a href={`#${slug}`}>{text}</a></li>)}</ol>
+  <span class="bar" aria-hidden="true"><i /></span>
+</aside>
 <article>
   <slot />
   <slot name="further" />
@@ -21,13 +30,33 @@ const { sources } = Astro.props;
     )
   }
 </article>
+</div>
 
 <style>
-  article { max-width: 980px; margin: 64px auto 0; font-size: 22px; line-height: 1.6; }
+  .reading {
+    display: grid; grid-template-columns: 250px 1fr; gap: 90px; max-width: 1200px; margin: 110px auto 0; padding-top: 70px;
+    border-top: 1.5px solid var(--border);
+  }
+  aside { position: sticky; top: 124px; align-self: start; }
+  aside p { margin: 0 0 16px; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary-text); }
+  aside ol { margin: 0; padding: 0; list-style: none; font-size: 16px; line-height: 1.35; scroll-target-group: auto; }
+  aside a { display: block; margin-left: -14px; padding: 9px 14px; border-radius: 12px; color: var(--secondary-text); transition: color 0.2s, background-color 0.2s; }
+  aside a:hover { color: var(--ink); }
+  /* La partie à l’écran : un fond, jamais un trait au bord (Mathis, 2026-12-12). */
+  aside a:target-current { background: var(--pale); color: var(--ink); font-weight: 700; }
+  .bar { display: block; height: 6px; margin-top: 24px; border-radius: 3px; background: var(--border); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--lime-400); transform-origin: 0 50%; animation: souffle-read-bar linear both; animation-timeline: scroll(root); }
+  @keyframes souffle-read-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+  /* Sans le défilement lié en CSS, une barre immobile ne dirait rien : elle part. */
+  @supports not (animation-timeline: scroll()) { .bar { display: none; } }
+  @media (prefers-reduced-motion: reduce) { .bar { display: none; } }
+
+  article { min-width: 0; font-size: 22px; line-height: 1.6; }
+  article > :global(h2) { scroll-margin-top: 110px; }
   article > :global(:is(p, ul, ol)) { max-width: 720px; margin: 0 0 26px; }
   article > :global(h2) { margin: 84px 0 26px; font-size: 52px; }
   article > :global(p:first-child) { max-width: none; font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.25; letter-spacing: -0.024em; }
-  article > :global(p:first-child strong) { display: inline-block; padding: 0 0.16em; border-radius: 0.2em; background: var(--lime-400); font-weight: 750; }
+  article > :global(p:first-child strong) { padding: 0 0.12em; border-radius: 0.2em; background: var(--lime-400); font-weight: 750; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
   article > :global(:is(ul, ol)) { padding-left: 1.2em; }
   article :global(li) { margin-bottom: 12px; padding-left: 0.3em; }
   article :global(li::marker) { color: var(--subject); font-weight: 700; }
@@ -45,7 +74,9 @@ const { sources } = Astro.props;
   footer a:hover { color: var(--ink); }
 
   @media (max-width: 1000px) {
-    article { margin-top: 36px; padding: 0 20px; font-size: 18px; }
+    .reading { display: block; margin-top: 40px; padding-top: 0; border: 0; }
+    aside { display: none; }
+    article { padding: 0 20px; font-size: 18px; }
     article > :global(h2) { margin: 58px 0 16px; font-size: 36px; }
     article > :global(p:first-child) { font-size: 27px; }
     article > :global(blockquote) { margin: 28px -8px 32px; padding: 26px 26px 28px; border-radius: 28px; font-size: 19px; }

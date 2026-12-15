@@ -1,0 +1,33 @@
+---
+// Keys to press, in large: one after the other, or held together when `together` is set.
+import Key from "../../../components/Key.astro";
+
+interface Props {
+  keys: string[];
+  together?: boolean;
+  /** What a screen reader says, e.g. « Appuyer deux fois sur fn ». */
+  said: string;
+}
+
+const { keys, together = false, said } = Astro.props;
+---
+
+<div class="keys" role="img" aria-label={said}>
+  {keys.map((key, i) => <>{i > 0 && together && <span>+</span>}<Key class="big">{key}</Key></>)}
+</div>
+
+<style>
+  .keys { display: flex; align-items: center; gap: 18px; }
+  .keys :global(.big) { min-width: 104px; height: 96px; padding: 0 20px; border-radius: 26px; font-size: 36px; background: #fff; box-shadow: 0 10px 0 var(--key-edge-pale); }
+  .keys :global(.big:first-of-type) { animation: souffle-key-tap 2.4s infinite; }
+  .keys :global(.big:nth-of-type(2)) { animation: souffle-key-tap 2.4s 0.3s infinite; }
+  span { font-family: var(--display); font-weight: 800; font-size: 36px; color: var(--lime-800); }
+  @keyframes souffle-key-tap {
+    0%, 12%, 100% { transform: none; box-shadow: 0 10px 0 var(--key-edge-pale); }
+    6% { transform: translateY(8px); box-shadow: 0 2px 0 var(--key-edge-pale); background: var(--lime-400); }
+  }
+
+  @media (max-width: 1000px) {
+    .keys :global(.big) { min-width: 76px; height: 70px; border-radius: 20px; font-size: 28px; box-shadow: 0 7px 0 var(--key-edge-pale); }
+  }
+</style>

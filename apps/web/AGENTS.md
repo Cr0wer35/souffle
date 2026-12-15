@@ -39,7 +39,11 @@ Pages → sections → components, never back, and no section reads another page
 - A new file in `src/content/blog/`, its name is its address. `draft: true` shows it with `make web` and nowhere else: not in
   the built site, the list, the feed or the sitemap. Mathis reads an article before its `draft` line goes away.
 - The first paragraph is the answer, in large; its bold words are underlined in lime. Then short titles, short paragraphs.
-- In a `.mdx` file, `<Press>`, `<Signs>`, `<Headline>`, `<Trial>` and `<More>` need no import (`src/sections/article/pieces/`).
+- In a `.mdx` file, the pieces of `src/sections/article/pieces/` need no import: `<Press>`, `<Signs>`, `<Headline>`, `<Trial>`, `<More>`,
+  and `<Step>`, which puts a drawing beside a part (Mathis, 2026-12-15: an article must be something to look at): `<Step>`, a blank
+  line, the `##` title and its text, then one drawing with `slot="drawing"`: `<Setting>` (a window of the Mac's settings),
+  `<Keys>`, `<Choice>`, `<Level>` (a microphone's level) or `<Said>` (a word said, the sign written). The top of an article shows
+  its cover in large, and its `##` titles become the list beside the text that follows the reading.
 - Every fact has its source in `sources`, shown at the end. What was not checked is not written.
 - `cluster` names its subject (`components/clusters.ts`): its end links up to that subject's page and to two published articles of
   the same subject, and that page lists them. A new subject is one line there.

@@ -15,7 +15,7 @@ const blog = defineCollection({
     subject: z.enum(["Sur Mac", "Sans fautes", "Mails", "Réunions", "Dicter"]),
     /** The subject it belongs to, whose page it links up to (src/components/clusters.ts). */
     cluster: z.enum(CLUSTER_SLUGS),
-    drawing: z.enum(["accent", "swap", "note", "lines", "wave", "quotes", "struck"]),
+    drawing: z.enum(["accent", "swap", "note", "lines", "wave", "quotes", "struck", "checks"]),
     ground: z.enum(["lime", "pale", "dark"]),
     date: z.date(),
     updated: z.date().optional(),

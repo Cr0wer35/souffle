@@ -1,0 +1,44 @@
+---
+// A setting of the Mac, drawn: a window, where it is, and its lines. A line's value "oui" or "non" is a switch.
+interface Props {
+  /** Where it is, e.g. « Réglages Système › Clavier ». */
+  place: string;
+  lines: [string, string][];
+}
+
+const { place, lines } = Astro.props;
+const said = lines.map(([name, value]) => `${name} : ${value === "oui" ? "activé" : value === "non" ? "désactivé" : value}`).join(", ");
+---
+
+<div class="window" role="img" aria-label={`${place}. ${said}.`}>
+  <p class="place"><i /><i /><i /><span>{place}</span></p>
+  {
+    lines.map(([name, value]) => (
+      <p class="line">
+        <b>{name}</b>
+        {value === "oui" || value === "non" ? <span class:list={["switch", value === "oui" && "on"]} /> : <span>{value}</span>}
+      </p>
+    ))
+  }
+</div>
+
+<style>
+  .window { width: 100%; overflow: hidden; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1.5px var(--border), 0 22px 44px -24px rgb(var(--shade) / 0.35); font-size: 16px; line-height: 1.3; }
+  p { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0; }
+  .place { justify-content: flex-start; gap: 7px; padding: 11px 16px; background: var(--border); font-size: 13px; color: var(--secondary-text); }
+  .place i { width: 10px; height: 10px; border-radius: 50%; background: #fff; }
+  .place span { margin-left: 8px; }
+  .line { padding: 15px 18px; }
+  .line + .line { border-top: 1px solid var(--border); }
+  .line b { font-weight: 600; }
+  .line span { color: var(--secondary-text); text-align: right; }
+  .switch { flex: none; position: relative; width: 46px; height: 27px; border-radius: 14px; background: var(--border); }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 21px; height: 21px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(var(--shade) / 0.25); }
+  .switch.on { background: var(--lime-400); }
+  .switch.on::after { left: 22px; }
+
+  @media (max-width: 1000px) {
+    .window { font-size: 15px; }
+    .line { padding: 13px 15px; }
+  }
+</style>
