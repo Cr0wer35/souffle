@@ -32,6 +32,31 @@ An image that does not start is taken back by `ship.sh` itself. To go back later
 `docker compose up -d --no-build --wait`. If Coolify's nightly cleanup has removed that image, ship the old commit again from the
 Mac. `docker compose down` takes the site off and touches nothing else.
 
+## Moving to Souffle's own domain
+
+Decided by Mathis on 2026-12-15: Souffle gets its own domain before the site opens to all (candidates `trysouffle.com` and
+`try-souffle.com`). Google learns an address once: the switch happens while the site still answers `noindex`, never after.
+Mathis buys the domain; then every address below changes in the same chantier, and `git grep -n mathis-fumel` prints nothing.
+
+| Where | What |
+|---|---|
+| `apps/web/astro.config.mjs` (`site`), `apps/web/scripts/links.mjs` (`SITE`, `ADDRESS`) | The site's address: canonical links, sitemap, feed, sharing pictures |
+| `apps/web/deploy/Caddyfile` | The host names Caddy answers and certifies |
+| `apps/macos/Sources/Souffle/System/SouffleSite.swift` | The links to the conditions and privacy pages |
+| `apps/macos/Sources/SouffleCore/API/SouffleAPIRequest.swift` (`releaseBaseURL`) | The API the app calls, `api.<domain>` |
+| `server/deploy/.env` on the VPS | `SOUFFLE_PUBLIC_URL`, `SOUFFLE_ADMIN_URL`, `SOUFFLE_MAIL_FROM` |
+| DNS | A/AAAA for the site, `api.` and `admin.`; SPF, DKIM and DMARC for the sending address |
+| Stripe | The return addresses of the checkout and the customer portal |
+| `src/content/legal/` | The address and the e-mail written in the three legal pages |
+| `tasks/server/plan.md`, `tasks/feedback/plan.md` | The old names in the plans |
+
+Then, the same day:
+
+1. Google Search Console: add a **domain** property (it covers `www.`, `api.` and `admin.`), prove it with the TXT record
+   it gives, and submit `https://<domain>/sitemap-index.xml`.
+2. Bing Webmaster Tools: import the property from Search Console (it also feeds DuckDuckGo and Ecosia).
+3. The old address answers a permanent redirect (301) to the new one, page by page, for at least a year.
+
 ## The day the site opens to all
 
 Mathis's decision, and his alone. Every `<mark>` of `src/content/legal/` is filled in and a lawyer has read the three pages; then the

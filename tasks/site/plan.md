@@ -18,12 +18,22 @@ visited, read by a search engine, or written to by someone who is not a programm
 - One HTML for both sizes: `site_phone.py` becomes the `max-width: 760px` part of each component's style.
 - **One source of truth**: once the site exists, the canvas draws its boards from it, and `site_*.py` is deleted.
 - Fonts and pictures are served by the site itself: no request leaves for anybody else, so no cookie banner.
-- « Pourquoi Souffle ? » is only in the footer; the trial is never put forward; nothing says which models or providers are
-  used; no comparison with competitors; no invented review (Mathis, 2026-12-13 and 14).
+- « Pourquoi Souffle ? » is only in the footer; nothing says which models or providers are used; no invented review
+  (Mathis, 2026-12-13 and 14).
+- The 15 free days are put forward: under the buttons of the home opening and of every page's closing, and on the prices
+  page (Mathis, 2026-12-15; replaces « the trial is never put forward »).
+- Between 5 and 10 comparison pages may be written, every fact sourced, dated and true, starting with Dragon on the Mac
+  (discontinued); Wispr Flow's French typography is tested before any claim (Mathis, 2026-12-15; replaces « no
+  comparison with competitors »).
+- « Offre limitée, 100 places » stays because the server caps it at 100; no countdown is shown (Mathis, 2026-12-15).
 - Nothing is public without Mathis's yes: the beta address answers `noindex` until then.
 - The public site opens on the day anybody can install the app; until then only people with the beta address see it. No
   waiting list (Mathis, 2026-12-14)
-- Visits are not counted at launch; Search Console is enough (Mathis, 2026-12-14)
+- Visits are counted at launch from Caddy's logs, without the IP address, read with GoAccess: no script, no cookie
+  (Mathis, 2026-12-15; replaces « Search Console is enough »).
+- Souffle moves to its own domain before the site opens to all, then Search Console and Bing (Mathis, 2026-12-15;
+  `apps/web/deploy/README.md`, « Moving to Souffle's own domain »).
+- The site stays in French only while the app is (2026-12-15, see Open questions).
 - Three articles on opening day, read by Mathis (Mathis, 2026-12-14)
 
 ## Hypotheses
