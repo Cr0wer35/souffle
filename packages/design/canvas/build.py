@@ -1,4 +1,5 @@
-"""Builds the design canvas « Souffle, le design »: one page, laid out in numbered sections like a Figma file.
+"""Builds the design canvas « Souffle, le design »: four pages (design system, app, back office, public site), each laid out in
+numbered sections like a Figma file. One page loads only its own boards: the whole canvas on one page froze the Mac (Mathis, 2026-12-15).
 
     python3 build.py <render dir> <current canvas.json> <out dir>
 
@@ -19,34 +20,35 @@ from boards import Board, Pictures
 from fonts import Fonts
 
 ROOT = Path(__file__).resolve().parents[3]
-PAGE = "souffle"
+PAGES = [("souffle", "Design system"), ("app", "App"), ("office", "Back-office"), ("site", "Site public")]
 GAP, ROW_GAP, MARGIN, TITLE_ROOM, SECTION_GAP = 80, 120, 80, 150, 200
-COLUMNS = 3  # for the app; the site, whose pages are very tall, has the next one
+COLUMNS = 3
 SITE = "15 · Le site public"
 TALLEST = 8000  # the editor cuts a taller board when it saves; a site page scrolls in full once it fills the window
 MADE_HERE = re.compile(r"^(Main|Site-.*|\d\d-.*)\.dc\.html$")
 
 
-def sections(app: App, render: Path) -> list[tuple[str, list[list[Board]]]]:
+def sections(app: App, render: Path) -> list[tuple[str, str, list[list[Board]]]]:
+    """(page, section, rows of boards), page by page."""
     tokens = ROOT / "packages/design/tokens.json"
     return [
-        ("01 · Fondations", [[foundations.colours(tokens), foundations.typography(), foundations.shapes(), foundations.rules()]]),
-        ("02 · Mascotte et icônes", app.identity()),
-        ("03 · Composants", app.components()),
-        ("04 · Première ouverture", app.first_run()),
-        ("05 · Dicter", app.dictate()),
-        ("06 · Accueil, historique, progression", app.home()),
-        ("07 · Plume", app.plume()),
-        ("08 · Recherche partout", app.search()),
-        ("09 · Correction en direct", app.correction()),
-        ("10 · Réunions", app.meetings()),
-        ("11 · Réglages", app.settings()),
-        ("12 · Compte et essai", app.account()),
-        ("13 · Confidentialité", app.privacy()),
-        ("14 · Menu de la barre", app.menu()),
-        ("16 · Votre avis", app.opinion()),
-        ("17 · Back-office (chiffres inventés)", app.office()),
-        (SITE, site_boards.boards(render)),
+        ("souffle", "01 · Fondations", [[foundations.colours(tokens), foundations.typography(), foundations.shapes(), foundations.rules()]]),
+        ("souffle", "02 · Mascotte et icônes", app.identity()),
+        ("souffle", "03 · Composants", app.components()),
+        ("app", "04 · Première ouverture", app.first_run()),
+        ("app", "05 · Dicter", app.dictate()),
+        ("app", "06 · Accueil, historique, progression", app.home()),
+        ("app", "07 · Plume", app.plume()),
+        ("app", "08 · Recherche partout", app.search()),
+        ("app", "09 · Correction en direct", app.correction()),
+        ("app", "10 · Réunions", app.meetings()),
+        ("app", "11 · Réglages", app.settings()),
+        ("app", "12 · Compte et essai", app.account()),
+        ("app", "13 · Confidentialité", app.privacy()),
+        ("app", "14 · Menu de la barre", app.menu()),
+        ("app", "16 · Votre avis", app.opinion()),
+        ("office", "17 · Back-office (chiffres inventés)", app.office()),
+        ("site", SITE, site_boards.boards(render)),
     ]
 
 
@@ -68,38 +70,48 @@ def tallest(row: list[Board]) -> int:
 
 
 def place(plan) -> tuple[dict, dict]:
-    """Sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
+    """Page by page: sections in columns, all as wide as the widest, read from top to bottom; inside, rows of boards."""
     boards, notes = {}, {}
-    files = [b.file for _, rows in plan for row in rows for b in row]
+    files = [b.file for _, _, rows in plan for row in rows for b in row]
     if twice := {f for f in files if files.count(f) > 1}:
         raise SystemExit(f"two boards with the same name: {sorted(twice)}")
+    index = 0
+    for page, _ in PAGES:
+        here = [(name, rows) for p, name, rows in plan if p == page]
+        index = place_page(page, here, index, boards, notes)
+    return boards, notes
+
+
+def place_page(page: str, plan, index: int, boards: dict, notes: dict) -> int:
     wide = {name: max(sum(b.width for b in row) + GAP * (len(row) - 1) for row in rows) + 2 * MARGIN for name, rows in plan}
-    width = max(w for name, w in wide.items() if name != SITE)
+    width = max(wide.values())
     heights = [TITLE_ROOM + sum(tallest(row) + ROW_GAP for row in rows) - ROW_GAP + MARGIN for _, rows in plan]
-    columns = split([h for (name, _), h in zip(plan, heights) if name != SITE], COLUMNS) + [COLUMNS]
+    columns = split(heights, min(COLUMNS, len(plan)))
     tops = {}
-    for index, ((name, rows), height, column) in enumerate(zip(plan, heights, columns), 1):
+    for (name, rows), height, column in zip(plan, heights, columns):
+        index += 1
         left, top = column * (width + SECTION_GAP), tops.get(column, 0)
         y = top + TITLE_ROOM
         for row in rows:
             x = left + MARGIN
             for board in row:
-                boards[board.file] = {"x": x, "y": y, "w": board.width, "h": min(board.height, TALLEST), "title": board.title, "page": PAGE}
+                boards[board.file] = {"x": x, "y": y, "w": board.width, "h": min(board.height, TALLEST), "title": board.title, "page": page}
                 if name == SITE:
                     boards[board.file] |= {"expand": "fill", "is_interactive": True}
                 x += board.width + GAP
             y += tallest(row) + ROW_GAP
-        notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": wide[SITE] if name == SITE else width, "h": height, "name": name, "page": PAGE}
+        notes[f"section-{index:02d}"] = {"kind": "section", "x": left, "y": top, "w": width, "h": height, "name": name, "page": page}
         tops[column] = top + height + SECTION_GAP
-    return boards, notes
+    return index
 
 
 def merge(canvas: dict, boards: dict, notes: dict) -> dict:
-    kept = {f: b for f, b in canvas["boards"].items() if f in boards or b["page"] != PAGE or not MADE_HERE.match(f)}
+    ours = {p for p, _ in PAGES}
+    kept = {f: b for f, b in canvas["boards"].items() if f in boards or b["page"] not in ours or not MADE_HERE.match(f)}
     merged = {f: kept.get(f, {}) | boards.get(f, {}) for f in [*boards, *(f for f in kept if f not in boards)]}
     other_notes = {k: n for k, n in canvas["notes"].items() if not k.startswith("section-")}
-    pages = [{"id": PAGE, "name": "Souffle"}] + [p for p in canvas["pages"] if p["id"] != PAGE]
-    return canvas | {"pages": pages, "launch": {"view": "canvas", "page": PAGE}, "boards": merged, "order": list(merged), "notes": notes | other_notes}
+    pages = [{"id": p, "name": name} for p, name in PAGES] + [p for p in canvas["pages"] if p["id"] not in ours]
+    return canvas | {"pages": pages, "launch": {"view": "canvas", "page": "souffle"}, "boards": merged, "order": list(merged), "notes": notes | other_notes}
 
 
 def check(canvas: dict) -> None:
@@ -131,12 +143,12 @@ def main(render: Path, current: Path, out: Path) -> None:
     project = out / "project"
     shutil.rmtree(project, ignore_errors=True)
     project.mkdir(parents=True)
-    made = [b for _, rows in plan for row in rows for b in row if b.markup]
+    made = [b for _, _, rows in plan for row in rows for b in row if b.markup]
     fonts = Fonts(made)
     for board in made:
         (project / board.file).write_text(fonts.inside(board, with_pictures(board, pictures)))
     (project / "canvas.json").write_text(json.dumps(merged, ensure_ascii=False, indent=1))
-    links = {t for _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"#:]+)"', b.markup)}
+    links = {t for _, _, rows in plan for row in rows for b in row for t in re.findall(r'href="([^"#:]+)"', b.markup)}
     missing = links - set(merged["boards"])
     if missing:
         raise SystemExit(f"links to boards that do not exist: {sorted(missing)}")

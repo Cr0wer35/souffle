@@ -11,8 +11,9 @@ The brand, shared by every app. `tokens.json` (W3C DTCG format) is the source of
 
 ## The design canvas: « Souffle, le design »
 
-One page, « Souffle », in 17 numbered sections (foundations, icons, components, each part of the app, the public site, the back
-office), and a second one, « Archives », for replaced mock-ups. Everything comes from the real app, site and back office, so it
+Four pages, each in numbered sections: « Design system » (foundations, icons, components), « App » (each part of the app),
+« Back-office » and « Site public »; a fifth, « Archives », for replaced mock-ups. One page loads only its own boards: the whole
+canvas on one page froze the Mac (Mathis, 2026-12-15). A new section names its page in `sections()` of `canvas/build.py`. Everything comes from the real app, site and back office, so it
 cannot drift from them.
 
 - After a change of interface, in the app or on the site: read `project/canvas.json` of the live artifact, save it, `make canvas LIVE=<that file>`, look at
