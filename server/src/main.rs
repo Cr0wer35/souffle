@@ -133,7 +133,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         admin,
         windows,
     };
-    let app = http::router(services, minimum_version, config.trust_forwarded_for);
+    let app = http::router(services, minimum_version, config.proxy_secret);
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(address = %config.bind_addr, "listening");

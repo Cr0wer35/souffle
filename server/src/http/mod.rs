@@ -28,6 +28,7 @@ use crate::relay::RelayState;
 use crate::relay::routes as relay_routes;
 use crate::windows::WindowsState;
 use crate::windows::routes as windows_routes;
+use client_ip::ProxySecret;
 use version::AppVersion;
 
 /// What each part of the API needs, built once by `main`.
@@ -40,7 +41,8 @@ pub struct Services {
     pub windows: WindowsState,
 }
 
-pub fn router(services: Services, minimum_version: AppVersion, trust_forwarded_for: bool) -> Router {
+/// `proxy`: the secret of the proxy in front, whose `X-Forwarded-For` is then believed; none for a local run.
+pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<ProxySecret>) -> Router {
     let Services {
         auth,
         relay,
@@ -72,6 +74,6 @@ pub fn router(services: Services, minimum_version: AppVersion, trust_forwarded_f
         .merge(auth_routes::pages())
         .merge(billing_routes::pages(billing))
         .merge(health)
-        .layer(from_fn_with_state(trust_forwarded_for, client_ip::attach))
+        .layer(from_fn_with_state(proxy, client_ip::attach))
         .layer(trace)
 }

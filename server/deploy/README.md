@@ -174,6 +174,7 @@ COMPOSE_FILE=compose.yaml:compose.vps.yaml
 SOUFFLE_API_TAG=$(git rev-parse --short HEAD)
 SOUFFLE_DOMAIN=api.<domain>
 SOUFFLE_PUBLIC_URL=https://api.<domain>
+SOUFFLE_PROXY_SECRET=$(openssl rand -hex 32)
 SOUFFLE_MAIL_FROM=<the sender created in step 2>
 SOUFFLE_ADMIN_EMAILS=<the addresses that read the statistics and get the alerts, separated by commas>
 SOUFFLE_EUR_PER_USD=<today's rate>
@@ -184,6 +185,10 @@ chmod 600 .env
 Optional: the allowances, the limits and the shared budgets of `server/AGENTS.md` (« Configuration »), with their defaults,
 `SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and `SOUFFLE_BACKUP_REMOTE` (step 10). After a
 change: `docker compose up -d --wait`.
+
+`SOUFFLE_PROXY_SECRET` is drawn here and written nowhere else: Caddy says it to the api on each request, and the api
+takes the visitor's address from Caddy with it only. It opens no data; a new one is drawn the same way, then
+`docker compose up -d --wait`.
 
 - **Check**: `grep '<' .env; docker compose config --quiet` prints nothing. Otherwise the first shows a `<…>` left to
   fill, the second names a missing setting.

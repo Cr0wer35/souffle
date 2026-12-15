@@ -8,8 +8,9 @@ use serde_json::json;
 use sqlx::PgPool;
 use tracing_subscriber::fmt::MakeWriter;
 
+use super::proxy::SECRET as PROXY_SECRET;
 use super::upstream::{ANTHROPIC_KEY, ELEVENLABS_KEY, MINTED_TOKEN, messages_answer};
-use super::{Api, token_request};
+use super::{Api, Setup, token_request};
 
 #[derive(Clone, Default)]
 struct Captured(Arc<Mutex<Vec<u8>>>);
@@ -57,10 +58,18 @@ impl Captured {
 #[sqlx::test]
 async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     let captured = captured();
-    let api = Api::new(pool.clone()).await;
+    let setup = Setup {
+        proxy_secret: Some(PROXY_SECRET),
+        ..Setup::default()
+    };
+    let api = Api::with(pool.clone(), setup).await;
 
     let session = api.sign_in("camille@example.fr").await;
     let (link_token, code) = api.last_secrets();
+    // As our proxy brings a request: its secret stops at the door.
+    let brought = [("x-souffle-proxy", PROXY_SECRET), ("x-forwarded-for", "203.0.113.7")];
+    api.call_with_headers(Method::GET, "/v1/me", Some(&session), &brought, None)
+        .await;
     api.send(
         axum::http::Request::builder()
             .uri(format!("/auth/open?token={link_token}"))
@@ -219,6 +228,7 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         MINTED_TOKEN,
         ELEVENLABS_KEY,
         ANTHROPIC_KEY,
+        PROXY_SECRET,
     ];
     for secret in secrets {
         assert!(!logs.contains(secret), "{secret:?} leaked into the logs:\n{logs}");

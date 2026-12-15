@@ -18,6 +18,7 @@ mod logs;
 mod messages;
 mod people;
 mod performance;
+mod proxy;
 mod quota;
 mod reply;
 mod source;
@@ -42,6 +43,7 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
+use super::client_ip::ProxySecret;
 use super::version::AppVersion;
 use super::{Services, router};
 use crate::admin::AdminState;
@@ -109,6 +111,8 @@ struct Setup {
     reply_to: Option<&'static str>,
     allowances: Allowances,
     patience: Patience,
+    /// The secret of the proxy in front; none, as in a local run.
+    proxy_secret: Option<&'static str>,
 }
 
 impl Default for Setup {
@@ -122,6 +126,7 @@ impl Default for Setup {
             reply_to: None,
             allowances: test_allowances(),
             patience: Patience::default(),
+            proxy_secret: None,
         }
     }
 }
@@ -219,7 +224,8 @@ impl Api {
             admin,
             windows,
         };
-        let router = router(services, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
+        let proxy = setup.proxy_secret.map(|secret| ProxySecret::new(secret).unwrap());
+        let router = router(services, AppVersion::parse(VERSION).unwrap(), proxy).layer(MockConnectInfo(peer));
         Self {
             router,
             mailer,

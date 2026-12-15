@@ -13,6 +13,8 @@ export COMPOSE_FILE="compose.yaml:compose.vps.yaml:$work/ports.yaml"
 export SOUFFLE_DOMAIN=localhost SOUFFLE_PUBLIC_URL=https://localhost SOUFFLE_MAIL_FROM=souffle@example.fr
 export SOUFFLE_SECRETS_DIR="$work/secrets" SOUFFLE_BACKUP_DIR="$work/backups" SOUFFLE_BACKUP_KEEP_DAYS=14
 export SOUFFLE_BACKUP_REMOTE="" SOUFFLE_EUR_PER_USD=0.86 SOUFFLE_ADMIN_EMAILS="admin@example.fr, second@example.fr"
+# What Caddy says to the api on each request; and few sign-ins per address, to see whose address a request counts under.
+export SOUFFLE_PROXY_SECRET=a-proxy-secret-for-this-test-only-0123456789 SOUFFLE_SIGN_INS_PER_IP_PER_HOUR=3
 mkdir -p "$work"/{bin,secrets,backups,remote,server}
 
 clean_up() {
@@ -232,6 +234,19 @@ check "the failure is logged" yes "$(says '"status":502')"
 check "with its path" yes "$(says '/auth/open')"
 check "without the token" no "$(says SECRETX)"
 docker compose up -d --no-build --wait api >/dev/null 2>&1
+# Whose address a request counts under: three sign-ins an hour per address here. Caddy says the visitor's address, and
+# puts its secret in place of whatever the visitor sent under that name.
+sign_in=(-sk -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -H 'X-Souffle-Version: 0.2.0'
+  -H 'X-Souffle-Proxy: made-up' -d '{"token":"0000000000000000000000000000000000000000000000000000000000000000","device_name":"test","app_version":"0.2.0"}')
+for visitor in 203.0.113.1 203.0.113.2 203.0.113.3; do
+  check "a visitor signs in with a wrong link, saying they are $visitor" 400 \
+    "$(curl "${sign_in[@]}" -H "X-Forwarded-For: $visitor" "https://localhost:$https_port/v1/auth/session")"
+done
+check "their fourth try is refused, whoever they say they are" 429 \
+  "$(curl "${sign_in[@]}" -H 'X-Forwarded-For: 203.0.113.4' "https://localhost:$https_port/v1/auth/session")"
+# The api's container plays another visitor (it has curl): the api takes Caddy's word, not Caddy's address.
+check "another visitor still signs in, through the same Caddy" 400 \
+  "$(docker compose exec -T api curl "${sign_in[@]}" --connect-to localhost:443:caddy:443 https://localhost/v1/auth/session)"
 sed 's/155s/156s/' Caddyfile >"$work/Caddyfile" && mv "$work/Caddyfile" Caddyfile
 # La commande de RUNNING.md, « Update » : Compose seul ne voit pas qu'un fichier monté a changé.
 docker compose up -d --force-recreate --no-deps --wait caddy >/dev/null 2>&1

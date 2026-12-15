@@ -7,6 +7,7 @@ use std::net::SocketAddr;
 
 use crate::auth::limits::SignInCaps;
 use crate::auth::trial_history::HistoryKey;
+use crate::http::client_ip::ProxySecret;
 use crate::usage::access::{self, Allowances};
 use crate::usage::quota::Limits;
 
@@ -19,8 +20,9 @@ pub struct Config {
     pub site_url: String,
     /// Oldest app version still served, e.g. `0.1.0`.
     pub min_app_version: String,
-    /// Only behind Caddy: the client IP is the last `X-Forwarded-For` entry, the one Caddy appended.
-    pub trust_forwarded_for: bool,
+    /// What our proxy (Traefik, Caddy) says on each request it passes on: with it, the client IP is the last
+    /// `X-Forwarded-For` entry. None for a local run, where the peer is the client.
+    pub proxy_secret: Option<ProxySecret>,
     pub mailer: MailerConfig,
     pub sign_in_caps: SignInCaps,
     /// Lost, and every deleted account gets a new trial: kept outside the server too (`deploy/README.md`).
@@ -84,7 +86,7 @@ impl Config {
                 .trim_end_matches('/')
                 .to_owned(),
             min_app_version: optional("SOUFFLE_MIN_APP_VERSION").unwrap_or_else(|| "0.1.0".to_owned()),
-            trust_forwarded_for: parsed("SOUFFLE_TRUST_FORWARDED_FOR", "false")?,
+            proxy_secret: proxy_secret()?,
             mailer: mailer()?,
             sign_in_caps: sign_in_caps()?,
             history_key: history_key()?,
@@ -133,6 +135,14 @@ fn history_key() -> Result<HistoryKey, ConfigError> {
     const NAME: &str = "SOUFFLE_TRIAL_HISTORY_KEY";
     HistoryKey::new(&secret(NAME)?)
         .ok_or_else(|| ConfigError::Invalid(NAME, format!("at least {} characters", HistoryKey::MIN_CHARS)))
+}
+
+fn proxy_secret() -> Result<Option<ProxySecret>, ConfigError> {
+    const NAME: &str = "SOUFFLE_PROXY_SECRET";
+    let too_short = || ConfigError::Invalid(NAME, format!("at least {} characters", ProxySecret::MIN_CHARS));
+    optional_secret(NAME)?
+        .map(|secret| ProxySecret::new(&secret).ok_or_else(too_short))
+        .transpose()
 }
 
 fn allowances() -> Result<Allowances, ConfigError> {

@@ -1,6 +1,7 @@
 # What the VPS adds to compose.yaml, read together through .env: COMPOSE_FILE=compose.yaml:compose.vps.yaml.
 # Caddy is the only way in (80 and 443). Every secret is a file of SOUFFLE_SECRETS_DIR, each mounted only in the
-# container that needs it: none in .env, in `docker inspect` or in the repo. See README.md.
+# container that needs it: none in .env, in `docker inspect` or in the repo. One exception, SOUFFLE_PROXY_SECRET, which
+# the proxy must hold too: it is in .env, and it opens no data. See README.md.
 
 services:
   postgres:
@@ -15,10 +16,10 @@ services:
       DATABASE_URL: !reset null
       DATABASE_URL_FILE: /run/secrets/database.url
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:?set it in .env}
-      # The visitor's address is the last X-Forwarded-For entry: the one the proxy in front wrote. Behind Coolify
-      # (compose.coolify.yaml) the api also answers on the `coolify` network, where a container can call it without
-      # Traefik and write that entry itself: see deploy/vps/README.md, « What this does not cover ».
-      SOUFFLE_TRUST_FORWARDED_FOR: "true"
+      # The visitor's address is the last X-Forwarded-For entry, the one the proxy in front wrote, and only on a
+      # request that carries this secret in X-Souffle-Proxy: the proxy alone knows it (Caddy below, or Traefik's
+      # labels in compose.coolify.yaml). Anything else that reaches the api is counted under its own address.
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET:?set it in .env}
       SOUFFLE_MAILER: brevo
       SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:?set it in .env}
       BREVO_API_KEY_FILE: /run/secrets/brevo.key
@@ -39,6 +40,7 @@ services:
         max-file: "5"
     environment:
       SOUFFLE_DOMAIN: ${SOUFFLE_DOMAIN:?set it in .env}
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET}
     ports:
       - "80:80"
       - "443:443"

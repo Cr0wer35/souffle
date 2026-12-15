@@ -77,6 +77,7 @@ SOUFFLE_API_TAG=<the tag of step 3>
 SOUFFLE_DOMAIN=api.<domain>
 SOUFFLE_PUBLIC_URL=https://api.<domain>
 SOUFFLE_ADMIN_DOMAIN=admin.<domain>
+SOUFFLE_PROXY_SECRET=$(openssl rand -hex 32)
 SOUFFLE_MAIL_FROM=<the sender created in Brevo>
 SOUFFLE_ADMIN_EMAILS=<the addresses that open the back office and get the alerts, separated by commas>
 SOUFFLE_REPLY_TO=<the mailbox where people's answers to a reply from the back office arrive>
@@ -85,8 +86,18 @@ EOF
 chmod 600 .env
 ```
 
+`SOUFFLE_PROXY_SECRET` is drawn here and written nowhere else. Every container of the `coolify` network can call the
+api, and could say it is any visitor; so Traefik writes this secret on each request it brings (a label of
+`compose.coolify.yaml`), and the api takes the visitor's address from a request that carries it, from no other.
+
 - **Check**: `grep '<' .env; docker compose config --quiet` prints nothing, and
   `grep -c @souffle-postgres: /etc/souffle/secrets/database.url` prints `1`.
+- **If** the `.env` was written before this setting existed, add it before the next deploy of the api:
+  `printf 'SOUFFLE_PROXY_SECRET=%s\n' "$(openssl rand -hex 32)" >>/opt/souffle/deploy/.env`. Without it compose stops at
+  `set it in .env`, and the deploy is taken back.
+- **Check**, on the VPS, that Traefik shows its settings to nobody on the network: `docker inspect coolify-proxy
+  --format '{{range .Config.Cmd}}{{println .}}{{end}}' | grep -i 'api.insecure'` prints nothing or `false`. With `true`,
+  any container reads the secret at `coolify-proxy:8080/api/http/middlewares`.
 
 ## 5. Start
 

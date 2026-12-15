@@ -41,7 +41,8 @@ services:
       DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
       SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
-      SOUFFLE_TRUST_FORWARDED_FOR: ${SOUFFLE_TRUST_FORWARDED_FOR:-false}
+      # Empty here: nothing is in front of a local run, so the caller is the visitor. On the VPS, what the proxy says.
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET:-}
       SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
       BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
       SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}

@@ -87,17 +87,32 @@ What holds the container itself is in the compose files (`apps/web/deploy/compos
 number of processes and share of memory. What stays open to code that runs there:
 
 - **It talks to every container of the `coolify` network**, as any of them does: Traefik, the other projects' services
-  on the ports they listen on, our api on `8080`. Nothing here filters that.
-- **It can tell the api any visitor's address.** The api takes the last `X-Forwarded-For` entry, the one Traefik
-  writes; a container that calls `api:8080` without Traefik writes it itself. The limits per visitor's address do not
-  hold against a container of this VPS; those per e-mail address and for everyone together still do. Closing it means
-  the api trusting that header from Traefik alone: a change to the api, not done here.
+  on the ports they listen on, our api on `8080`. Nothing here filters that. What the api no longer takes from such a
+  caller is a visitor's address (below).
 - **The site's own answers are the build's**: its Caddyfile is in the image, with the headers it sends. A bad build of
   the site can leave a service worker or stored data in visitors' browsers, as said under « Back » for the back office,
   whose Caddyfile comes from git and refuses a service worker.
 - **A layer is read twice**, here by Python and on load by Docker. An entry only Docker would read as a sparse file
   would be written at the size it says. The known ways are refused (the `S` type, any `GNU.sparse` record); none other
   is known.
+
+**Whose word the api takes for a visitor's address.** Traefik's, and nobody else's. The limits per visitor's address
+read the last `X-Forwarded-For` entry, the one Traefik writes; a container that calls `api:8080` without Traefik writes
+it itself, and would be a new visitor at each call. So Traefik says who it is: a middleware of
+`server/deploy/compose.coolify.yaml` (`souffle-proxy`, on every router that leads to the api) sets the header
+`X-Souffle-Proxy` to `SOUFFLE_PROXY_SECRET` on each request, in place of whatever the client sent under that name
+(Traefik's documentation of `customRequestHeaders`: « Custom headers will overwrite existing headers if they have
+identical names »; `server/deploy/test-coolify.sh` sends one through a real Traefik). The api takes the forwarded
+address from a request that carries the secret, compared in constant time; any other request counts under the address
+that called. The header is taken off before the request is handled, and the api logs no header.
+
+- The secret is one line of `/opt/souffle/deploy/.env` (`SOUFFLE_PROXY_SECRET`, drawn with `openssl rand -hex 32`:
+  `server/deploy/COOLIFY.md`, step 4), which compose gives to Traefik's label and to the api. Never in git; a deploy
+  never writes it. It is also in what `docker inspect` says of the api's container, which root alone reads.
+- It opens no data: who holds it can only tell the api another visitor's address, as any container could before.
+  Changing it: a new line in `.env`, then `docker compose up -d --no-build --wait` in `/opt/souffle/deploy`.
+- Traefik must show its settings to nobody on the network (`--api.insecure` off; the check is in
+  COOLIFY.md, step 4): its own API lists every middleware with its headers.
 
 **Why the site's image is not built by the deploy job.** Building it there (git's Dockerfile and Caddyfile, the build's
 `dist` as plain files) would leave the build no say in the site image's config, nor in its Caddy. Not done, for three

@@ -27,12 +27,18 @@ services:
       traefik.enable: "true"
       traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
       traefik.http.middlewares.souffle-to-https.redirectscheme.scheme: https
+      # Every container of the `coolify` network can call the api and write X-Forwarded-For itself. So Traefik says
+      # who it is: this header, set on each request in place of whatever the client sent under that name, with a
+      # secret of .env that the api holds too (compose.vps.yaml). The api believes X-Forwarded-For with it only. On
+      # every router that leads to the api: test-coolify.sh refuses one without it.
+      traefik.http.middlewares.souffle-proxy.headers.customrequestheaders.X-Souffle-Proxy: ${SOUFFLE_PROXY_SECRET:?set it in .env}
       traefik.http.routers.souffle-http.entryPoints: http
       traefik.http.routers.souffle-http.rule: Host(`${SOUFFLE_DOMAIN:?set it in .env}`)
-      traefik.http.routers.souffle-http.middlewares: souffle-to-https
+      traefik.http.routers.souffle-http.middlewares: souffle-to-https,souffle-proxy
       traefik.http.routers.souffle-http.service: souffle
       traefik.http.routers.souffle-https.entryPoints: https
       traefik.http.routers.souffle-https.rule: Host(`${SOUFFLE_DOMAIN}`)
+      traefik.http.routers.souffle-https.middlewares: souffle-proxy
       traefik.http.routers.souffle-https.service: souffle
       traefik.http.routers.souffle-https.tls: "true"
       traefik.http.routers.souffle-https.tls.certresolver: letsencrypt
@@ -42,6 +48,7 @@ services:
       traefik.http.routers.souffle-admin-api.entryPoints: https
       traefik.http.routers.souffle-admin-api.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`) && PathPrefix(`/v1/admin`)
       traefik.http.routers.souffle-admin-api.priority: "1000"
+      traefik.http.routers.souffle-admin-api.middlewares: souffle-proxy
       traefik.http.routers.souffle-admin-api.service: souffle
       traefik.http.routers.souffle-admin-api.tls: "true"
       traefik.http.routers.souffle-admin-api.tls.certresolver: letsencrypt

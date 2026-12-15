@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Proves compose.coolify.yaml behind a real Traefik, on a throwaway copy of the VPS configuration removed at the end:
-# which address reaches the api, which one the pages of the back office. Needs Docker, curl and the built pages
-# (`bun run build` in apps/admin). Calls nothing outside. Usage: server/deploy/test-coolify.sh
+# which address reaches the api, which one the pages of the back office, and whose word the api takes for a visitor's
+# address. Needs Docker, curl, python3 and the built pages (`bun run build` in apps/admin). Calls nothing outside.
+# Usage: server/deploy/test-coolify.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,6 +12,8 @@ export COMPOSE_PROJECT_NAME=souffle-coolify-test SOUFFLE_API_TAG=coolify-test SO
 export COMPOSE_FILE="compose.yaml:compose.vps.yaml:compose.payments.yaml:compose.coolify.yaml:$work/console.yaml"
 export SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test
 export SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr SOUFFLE_SECRETS_DIR="$work/secrets"
+# What Traefik says to the api on each request; and few sign-ins per address, to see whose address a request counts under.
+export SOUFFLE_PROXY_SECRET=a-proxy-secret-for-this-test-only-0123456789 SOUFFLE_SIGN_INS_PER_IP_PER_HOUR=3
 SOUFFLE_ADMIN_DIR="$(cd ../../apps/admin && pwd)/dist"
 export SOUFFLE_ADMIN_DIR
 [ -f "$SOUFFLE_ADMIN_DIR/connexion.html" ] || { echo "build apps/admin first: bun run build" >&2; exit 1; }
@@ -34,6 +37,30 @@ printf 'whsec_fake' >"$work/secrets/stripe-webhook.secret"
 # Les e-mails restent ici : le code de connexion se lit dans les journaux de l'api.
 printf 'services:\n  api:\n    environment:\n      SOUFFLE_MAILER: console\n' >"$work/console.yaml"
 
+check() { # check <what> <expected> <actual>
+  if [ "$2" != "$3" ]; then
+    echo "FAILED: $1: expected '$2', got '$3'" >&2
+    docker logs --tail 20 souffle-coolify-test-traefik >&2 2>/dev/null || true
+    exit 1
+  fi
+  echo "ok: $1"
+}
+
+# Before anything starts: a router that leads to the api without Traefik's word would bring every visitor under
+# Traefik's own address. Read from what compose gives Docker, not from the file.
+docker compose config --format json >"$work/config.json"
+check "every router that leads to the api says Traefik's secret" "souffle-admin-api souffle-http souffle-https" "$(
+  python3 -I - "$work/config.json" <<'PYTHON'
+import json, re, sys
+labels = json.load(open(sys.argv[1]))["services"]["api"]["labels"]
+routers = sorted(m.group(1) for key, value in labels.items()
+                 if (m := re.fullmatch(r"traefik\.http\.routers\.([^.]+)\.service", key)) and value == "souffle")
+said = [name for name in routers
+        if "souffle-proxy" in labels.get(f"traefik.http.routers.{name}.middlewares", "").split(",")]
+print(" ".join(said if said == routers else ["without it:"] + sorted(set(routers) - set(said))))
+PYTHON
+)"
+
 docker network create "$SOUFFLE_PROXY_NETWORK" >/dev/null
 # Son certificat est le sien : le fournisseur réglé ici n'existe pas, personne n'est appelé.
 docker run -d --name souffle-coolify-test-traefik --network "$SOUFFLE_PROXY_NETWORK" -p "127.0.0.1:$port:443" \
@@ -48,14 +75,6 @@ ask() { # ask <host> <path> [curl options]: the status, the body in $work/body, 
   local host="$1" path="$2"
   shift 2
   curl -sk --resolve "$host:$port:127.0.0.1" -D "$work/headers" -o "$work/body" -w '%{http_code}' "$@" "https://$host:$port$path"
-}
-check() { # check <what> <expected> <actual>
-  if [ "$2" != "$3" ]; then
-    echo "FAILED: $1: expected '$2', got '$3'" >&2
-    docker logs --tail 20 souffle-coolify-test-traefik >&2
-    exit 1
-  fi
-  echo "ok: $1"
 }
 holds() { grep -qi -- "$1" "$work/$2" && echo yes || echo no; }
 code_for() { ask admin.souffle.test /v1/admin/link -H 'Content-Type: application/json' -H "Origin: $1" -d '{"email":"claire@example.fr"}'; }
@@ -81,6 +100,37 @@ check "nothing else of the api is there" 404 "$(ask admin.souffle.test /v1/me)"
 check "not even its refusal" no "$(holds upgrade_required body)"
 check "a code is asked from the back office" 202 "$(code_for https://admin.souffle.test)"
 check "never from another site" 403 "$(code_for https://api.souffle.test)"
+
+# Whose address a request counts under: three sign-ins an hour per address here. Every container of the proxy's network
+# can call the api without Traefik and write X-Forwarded-For; the back office's Caddy plays that neighbour.
+attempt='{"token":"0000000000000000000000000000000000000000000000000000000000000000","device_name":"test","app_version":"0.2.0"}'
+neighbour() { # neighbour <said to come from> [wget options]: the status of a sign-in sent straight to the api
+  local visitor="$1"
+  shift
+  docker compose exec -T admin wget -q -S -O /dev/null --header 'Content-Type: application/json' \
+    --header 'X-Souffle-Version: 0.2.0' --header "X-Forwarded-For: $visitor" "$@" --post-data "$attempt" \
+    http://api:8080/v1/auth/session 2>&1 | sed -n 's|.*HTTP/1.1 \([0-9]*\).*|\1|p' | head -n 1
+}
+sign_in=(/v1/auth/session -H 'Content-Type: application/json' -H 'X-Souffle-Version: 0.2.0' -d "$attempt")
+for visitor in 203.0.113.1 203.0.113.2 203.0.113.3; do
+  check "a neighbour signs in with a wrong link, saying it is $visitor" 400 "$(neighbour "$visitor")"
+done
+check "its fourth try is refused, whoever it says it is" 429 "$(neighbour 203.0.113.4)"
+check "and with a secret of its own" 429 "$(neighbour 203.0.113.5 --header 'X-Souffle-Proxy: a-secret-the-neighbour-made-up-0123456789')"
+# Through Traefik, a visitor is the address Traefik saw: what they write themselves changes nothing.
+for visitor in 203.0.113.6 203.0.113.7 203.0.113.8; do
+  check "a visitor signs in with a wrong link, saying they are $visitor" 400 \
+    "$(ask api.souffle.test "${sign_in[@]}" -H "X-Forwarded-For: $visitor" -H 'X-Souffle-Proxy: made-up')"
+done
+check "their fourth try is refused" 429 "$(ask api.souffle.test "${sign_in[@]}" -H 'X-Forwarded-For: 203.0.113.9')"
+check "on the back office's address too, where Traefik says the same" 429 "$(ask admin.souffle.test /v1/admin/session \
+  -H 'Content-Type: application/json' -H 'Origin: https://admin.souffle.test' \
+  -d '{"request_id":"00000000-0000-4000-8000-000000000000","code":"000000"}')"
+# Another visitor through the same Traefik has their own count: the api takes Traefik's word, not Traefik's address.
+# The api's container plays them (it has curl), and sends a secret of its own that Traefik replaces.
+check "another visitor still signs in, through the same Traefik" 400 "$(docker compose exec -T api curl -sk -o /dev/null \
+  -w '%{http_code}' --connect-to api.souffle.test:443:souffle-coolify-test-traefik:443 -H 'Content-Type: application/json' \
+  -H 'X-Souffle-Version: 0.2.0' -H 'X-Souffle-Proxy: made-up' -d "$attempt" https://api.souffle.test/v1/auth/session)"
 if [ -n "${SOUFFLE_TEST_WAIT:-}" ]; then
   echo "up until Enter is pressed: https://admin.souffle.test:$port"
   read -r

@@ -95,9 +95,11 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   sessions (12 hours, a `__Host-` cookie, `admin_sessions`): its cookie opens nothing else, a session of the app opens only
   the numbers (`GET /v1/admin/stats`, for the command line). A write must come from `SOUFFLE_ADMIN_URL`. These routes ask
   for no app version. Expired sign-in tokens are purged daily, a day after they expire.
-- `SOUFFLE_TRUST_FORWARDED_FOR=true` only behind a proxy of ours (Caddy, or Coolify's Traefik once `deploy/COOLIFY.md`
-  step 2 has passed), which sets `X-Forwarded-For` to the real client IP and drops a
-  forged one.
+- The client's address is the peer's, unless the request carries `SOUFFLE_PROXY_SECRET` in `X-Souffle-Proxy`: then it
+  is the last `X-Forwarded-For` entry. Only a proxy of ours holds that secret (Caddy, or Coolify's Traefik once
+  `deploy/COOLIFY.md` step 2 has passed), sets `X-Forwarded-For` to the real client IP and writes the header in place
+  of a client's own. `http::client_ip` compares it in constant time and takes it off the request: no handler sees it.
+  Without the secret (a local run), nothing a request says about its address is believed.
 
 ## Configuration
 
@@ -109,6 +111,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 |---|---|
 | `SOUFFLE_BIND`, `SOUFFLE_PUBLIC_URL`, `SOUFFLE_MIN_APP_VERSION` | `0.0.0.0:8080`, `http://localhost:8080`, `0.1.0` |
 | `SOUFFLE_SITE_URL` (where the Windows form sends people back) | `https://trysouffle.com` |
+| `SOUFFLE_PROXY_SECRET` (or `_FILE`; at least 32 characters: what the proxy in front says in `X-Souffle-Proxy`) | none: the peer is the client |
 | `SOUFFLE_LINKS_PER_EMAIL_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_DAY` | 5, 20, 40 |
 | `SOUFFLE_MAILS_PER_DAY` (everyone together, under Brevo's own limit) | 280 |
 | `SOUFFLE_SIGN_INS_PER_IP_PER_HOUR`, `SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY` | 60, 10 |

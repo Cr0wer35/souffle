@@ -534,7 +534,8 @@ vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf
   printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * && cd /opt/souffle/deploy &&
   printf '%s\n' COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml SOUFFLE_API_TAG=$api1 \
     SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test \
-    SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr >.env && chmod 600 .env &&
+    SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr \
+    SOUFFLE_PROXY_SECRET=a-proxy-secret-for-this-test-only-0123456789 >.env && chmod 600 .env &&
   docker compose up -d --no-build --wait >/dev/null 2>&1"
 secrets_before="$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
 
