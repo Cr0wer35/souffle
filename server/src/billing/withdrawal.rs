@@ -126,6 +126,8 @@ async fn finish(
         }
     }
     sync::customer(state, stripe_id).await?;
+    // Un arrêt demandé avant ne dit plus vrai : tout est fini maintenant.
+    departure::undo_stops(&state.pool, stripe_id).await?;
     departure::finish(&state.pool, withdrawal.id).await?;
     reason::count(&state.pool, Departure::Withdraw, reason).await;
     tracing::info!(cents = withdrawal.cents, "a purchase was given back within its 14 days");

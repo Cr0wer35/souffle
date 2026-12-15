@@ -2,6 +2,7 @@
 //! records what the relay sends it.
 
 mod abuse;
+mod acknowledgement;
 mod activation;
 mod admin;
 mod auth;
@@ -20,6 +21,7 @@ mod people;
 mod performance;
 mod proxy;
 mod quota;
+mod renewal;
 mod reply;
 mod source;
 mod staying;
@@ -198,6 +200,9 @@ impl Api {
             history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
             alerts: alerts.clone(),
             public_url: "https://api.test".into(),
+            site_url: SITE_URL.into(),
+            mailer: mailer.clone(),
+            limits: limits.clone(),
             pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
             turns: Default::default(),
         };

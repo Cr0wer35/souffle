@@ -3,6 +3,7 @@
 //! Access comes from what Stripe says when asked (`sync`), never from the app, from the page people come back to, nor
 //! from what a webhook carries. Test mode only: the server does not start with a live key (`stripe::SecretKey`).
 
+mod acknowledgement;
 pub mod checkout;
 pub mod customer;
 mod deadline;
@@ -13,6 +14,7 @@ mod night;
 pub mod offer;
 pub mod paid;
 pub mod reason;
+mod renewal;
 mod request;
 pub mod return_page;
 pub mod routes;
@@ -34,7 +36,9 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::alert::Alerts;
+use crate::auth::limits::SignInLimits;
 use crate::auth::trial_history::HistoryKey;
+use crate::email::Mailer;
 use crate::rate_limit::RateLimiter;
 use signature::WebhookSecret;
 use stripe::{SecretKey, Stripe};
@@ -53,6 +57,11 @@ pub struct BillingState {
     pub alerts: Alerts,
     /// Where Stripe sends people back.
     pub public_url: Arc<str>,
+    /// The public site, without a trailing slash.
+    pub site_url: Arc<str>,
+    pub mailer: Arc<dyn Mailer>,
+    /// The e-mails of the day, shared with sign-in.
+    pub limits: Arc<SignInLimits>,
     /// For `leaving`.
     pub history_key: HistoryKey,
     /// `PAGES_PER_HOUR` for each account.

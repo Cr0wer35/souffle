@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT account_id AS \"account_id!\" FROM customers WHERE account_id IS NOT NULL AND offer = 'year'\n               AND state = 'active' AND lifetime_at IS NULL\n               AND ends_at BETWEEN now() + interval '1 month' AND now() + interval '2 months'\n               AND (renewal_noticed_for IS NULL OR renewal_noticed_for < ends_at - interval '6 months')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "account_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "account_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a9fa2f3475e7a40e1dc28606375e99d0ff19e803315e964ff7c102f35b8821c7"
+}

@@ -1,7 +1,7 @@
 //! The `departures` table: what somebody asked, when, and what came of it. Its acknowledgement is written from it.
 
 use sqlx::{PgExecutor, PgPool};
-use time::OffsetDateTime;
+use time::{OffsetDateTime, PrimitiveDateTime};
 use uuid::Uuid;
 
 use super::offer::Offer;
@@ -16,22 +16,22 @@ pub struct Stopped<'a> {
     pub ends_at: OffsetDateTime,
 }
 
-/// `None` when that stop is already written: asked twice, one acknowledgement.
-pub async fn add_stop(pool: &PgPool, stopped: &Stopped<'_>) -> Result<Option<Uuid>, sqlx::Error> {
-    sqlx::query_scalar!(
+/// Nothing when that stop is already written: asked twice, one acknowledgement.
+pub async fn add_stop(pool: &PgPool, stopped: &Stopped<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query!(
         "INSERT INTO departures (stripe_id, action, asked_at, offers, ends_at, done_at)
          SELECT $1, $2, $3, ARRAY[$4::text], $5, now()
          WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND ends_at = $5
-                               AND undone_at IS NULL)
-         RETURNING id",
+                               AND undone_at IS NULL)",
         stopped.stripe_id,
         Departure::Stop.as_str(),
         stopped.asked_at,
         stopped.offer.as_str(),
         stopped.ends_at
     )
-    .fetch_optional(pool)
-    .await
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// The subscription goes on: what was said of its end is not true any more, and the next stop is a new one.
@@ -134,4 +134,59 @@ pub async fn just_given_back(executor: impl PgExecutor<'_>, stripe_id: &str) -> 
     )
     .fetch_optional(executor)
     .await
+}
+
+/// What an acknowledgement says. The times are those of Paris.
+pub struct Owed {
+    /// Of the account, read now: kept nowhere else.
+    pub email: String,
+    pub action: String,
+    pub offers: Vec<String>,
+    pub asked_at: PrimitiveDateTime,
+    pub ends_at: Option<PrimitiveDateTime>,
+    pub cents: i64,
+}
+
+/// Done, not acknowledged yet, and still true.
+pub async fn owed(executor: impl PgExecutor<'_>, stripe_id: Option<&str>) -> Result<Vec<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT d.id FROM departures d JOIN customers c USING (stripe_id)
+         WHERE d.done_at IS NOT NULL AND d.undone_at IS NULL AND d.mailed_at IS NULL AND c.account_id IS NOT NULL
+           AND ($1::text IS NULL OR d.stripe_id = $1)
+         ORDER BY d.asked_at",
+        stripe_id
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// `None` when another task has it.
+pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Owed>, sqlx::Error> {
+    sqlx::query_as!(
+        Owed,
+        r#"UPDATE departures d SET mailed_at = now() FROM customers c, accounts a
+           WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL
+             AND c.stripe_id = d.stripe_id AND a.id = c.account_id
+           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS "asked_at!",
+                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at"#,
+        id
+    )
+    .fetch_optional(executor)
+    .await
+}
+
+/// It did not leave.
+pub async fn still_owed(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("UPDATE departures SET mailed_at = NULL WHERE id = $1", id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
+/// Daily. A year is more than what a bank gives to dispute a payment; the privacy notice says it.
+pub async fn forget_old(executor: impl PgExecutor<'_>) -> Result<u64, sqlx::Error> {
+    let deleted = sqlx::query!("DELETE FROM departures WHERE done_at < now() - interval '1 year'")
+        .execute(executor)
+        .await?;
+    Ok(deleted.rows_affected())
 }

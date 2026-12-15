@@ -9,7 +9,7 @@ use super::BillingState;
 use super::customer;
 use super::error::BillingError;
 use super::reason::Reason;
-use super::{staying, stopping, withdrawal};
+use super::{acknowledgement, staying, stopping, withdrawal};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Request {
@@ -52,14 +52,18 @@ async fn in_turn(
         Request::Stay => BillingError::OfferUnavailable,
         Request::Withdraw(_) => BillingError::WithdrawClosed,
     })?;
+    let mut done = Done::Changed;
     match request {
         Request::Stop(reason) => stopping::stop(state, &stripe_id, reason, asked_at).await?,
         Request::Resume => stopping::resume(state, &stripe_id).await?,
         Request::Stay => staying::stay(state, account_id, &stripe_id).await?,
         Request::Withdraw(reason) => {
             let cents = withdrawal::withdraw(state, &stripe_id, reason, asked_at).await?;
-            return Ok(Done::GivenBack { cents });
+            done = Done::GivenBack { cents };
         }
     }
-    Ok(Done::Changed)
+    // Après la réponse : un e-mail lent ou refusé ne change rien à ce qui est fait.
+    let state = state.clone();
+    tokio::spawn(async move { acknowledgement::send_owed(&state, Some(&stripe_id)).await }.in_current_span());
+    Ok(done)
 }

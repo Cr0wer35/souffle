@@ -36,6 +36,22 @@ impl Offer {
         }
     }
 
+    /// From our own tables.
+    pub fn from_code(code: &str) -> Option<Self> {
+        [Self::Month, Self::Year, Self::Lifetime]
+            .into_iter()
+            .find(|offer| offer.as_str() == code)
+    }
+
+    /// After « votre ».
+    pub fn in_french(self) -> &'static str {
+        match self {
+            Self::Month => "abonnement mensuel",
+            Self::Year => "abonnement annuel",
+            Self::Lifetime => "accès à vie",
+        }
+    }
+
     pub fn lookup_key(self) -> &'static str {
         match self {
             Self::Month => "souffle_month",

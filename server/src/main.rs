@@ -104,6 +104,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         alerts: alerts.clone(),
         history_key: config.history_key.clone(),
         public_url: config.public_url.as_str().into(),
+        site_url: config.site_url.as_str().into(),
+        mailer: mailer.clone(),
+        limits: limits.clone(),
         pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
         turns: Default::default(),
     };
