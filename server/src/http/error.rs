@@ -35,6 +35,8 @@ pub enum ErrorCode {
     CardRefused,
     /// Nothing runs: nothing to stop, nor to take back.
     NoSubscription,
+    /// The half-price offer to stay: taken already, or for another kind of subscription.
+    OfferUnavailable,
     /// Every place of the launch offer is taken.
     OfferClosed,
     /// A feedback sent without an account has no address to answer: the admin routes only.
@@ -71,6 +73,7 @@ impl ErrorCode {
             Self::AlreadyPaid => "already_paid",
             Self::CardRefused => "card_refused",
             Self::NoSubscription => "no_subscription",
+            Self::OfferUnavailable => "offer_unavailable",
             Self::OfferClosed => "offer_closed",
             Self::NoAddress => "no_address",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
@@ -87,9 +90,12 @@ impl ErrorCode {
                 StatusCode::TOO_MANY_REQUESTS
             }
             Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
-            Self::AlreadyPaid | Self::CardRefused | Self::NoSubscription | Self::OfferClosed | Self::NoAddress => {
-                StatusCode::CONFLICT
-            }
+            Self::AlreadyPaid
+            | Self::CardRefused
+            | Self::NoSubscription
+            | Self::OfferUnavailable
+            | Self::OfferClosed
+            | Self::NoAddress => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -218,6 +224,7 @@ impl From<BillingError> for ApiError {
             BillingError::AlreadyPaid => ErrorCode::AlreadyPaid,
             BillingError::CardRefused => ErrorCode::CardRefused,
             BillingError::NoSubscription => ErrorCode::NoSubscription,
+            BillingError::OfferUnavailable => ErrorCode::OfferUnavailable,
             BillingError::OfferClosed => ErrorCode::OfferClosed,
             BillingError::NotACustomer => ErrorCode::NotFound,
             BillingError::Blocked => ErrorCode::AccountBlocked,

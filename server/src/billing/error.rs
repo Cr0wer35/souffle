@@ -51,6 +51,9 @@ pub enum BillingError {
     /// Nothing to stop, nor to take back: never subscribed, over, or bought for life.
     #[error("no subscription runs for this account")]
     NoSubscription,
+    /// Not by the month, stopped, refused card, already discounted, or already taken once.
+    #[error("the half-price offer is not for this account, or not any more")]
+    OfferUnavailable,
     #[error("this account is blocked")]
     Blocked,
     #[error("too many payment pages for this account")]

@@ -16,6 +16,7 @@ mod request;
 pub mod return_page;
 pub mod routes;
 pub mod signature;
+mod staying;
 mod stopping;
 pub mod stripe;
 pub mod sync;

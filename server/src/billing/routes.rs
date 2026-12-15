@@ -26,6 +26,7 @@ pub fn api(state: BillingState) -> Router {
         .route("/billing/portal", post(open_portal))
         .route("/billing/stop", post(stop))
         .route("/billing/resume", post(resume))
+        .route("/billing/stay", post(stay))
         // Ici et pas dans `auth` : un abonnement s'arrête avant que son compte disparaisse.
         .route("/me", delete(delete_account))
         .with_state(state)
@@ -135,6 +136,10 @@ async fn stop(
 
 async fn resume(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {
     carry_out(&state, signed_in.account_id, Request::Resume).await
+}
+
+async fn stay(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {
+    carry_out(&state, signed_in.account_id, Request::Stay).await
 }
 
 async fn carry_out(state: &BillingState, account_id: Uuid, request: Request) -> Result<Json<Billing>, BillingError> {
