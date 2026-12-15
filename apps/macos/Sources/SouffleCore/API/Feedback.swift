@@ -26,8 +26,6 @@ public struct Feedback: Encodable, Equatable, Sendable {
     public let expected: String?
     public let appVersion: String
     public let osVersion: String
-    /// Sans compte seulement : l'adresse où répondre, si la personne la donne.
-    public private(set) var replyTo: String?
 
     public init(kind: Kind, message: String, appVersion: String, osVersion: String) {
         self.kind = kind
@@ -49,25 +47,10 @@ public struct Feedback: Encodable, Equatable, Sendable {
         self.osVersion = osVersion
     }
 
-    /// La même, avec une adresse où répondre ; vide, il n'y en a pas.
-    public func replying(to address: String) -> Feedback {
-        var feedback = self
-        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        feedback.replyTo = address.isEmpty ? nil : address
-        return feedback
-    }
-
-    /// Vérifiée par le serveur ; ici, de quoi ne pas envoyer une faute de frappe évidente.
-    public var replyToLooksRight: Bool {
-        guard let replyTo else { return true }
-        let parts = replyTo.split(separator: "@", omittingEmptySubsequences: false)
-        return parts.count == 2 && !parts[0].isEmpty && parts[1].contains(".") && !replyTo.contains(" ")
-    }
-
     public var isTooLong: Bool { (message ?? expected ?? "").unicodeScalars.count > Self.maxLength }
 
     public var canBeSent: Bool {
-        guard !isTooLong, replyToLooksRight else { return false }
+        guard !isTooLong else { return false }
         guard kind == .dictation else { return message?.isEmpty == false }
         return [heard, written].compactMap { $0 }.allSatisfy { $0.unicodeScalars.count <= Self.dictationMaxLength }
     }

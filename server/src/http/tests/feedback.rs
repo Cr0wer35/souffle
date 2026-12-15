@@ -54,32 +54,20 @@ async fn a_wrong_session_is_refused(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn without_an_account_it_is_kept_with_the_address_to_answer(pool: PgPool) {
+async fn without_an_account_it_is_kept_with_no_address(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let mut body = feedback("Je dicte avec mes propres clés.");
-    body["reply_to"] = json!("  Nadia@Exemple.fr ");
+    body["reply_to"] = json!("nadia@exemple.fr");
 
     assert_eq!(send(&api, None, body).await.status, StatusCode::CREATED);
-    assert_eq!(send(&api, None, feedback("Sans adresse")).await.status, StatusCode::CREATED);
 
-    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(f) FROM feedback f ORDER BY created_at")
+    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(f) FROM feedback f")
         .fetch_all(&pool)
         .await
         .unwrap();
+    assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["account_id"], Value::Null);
-    assert_eq!(rows[0]["reply_to"], "nadia@exemple.fr");
-    assert_eq!(rows[1]["reply_to"], Value::Null);
-}
-
-#[sqlx::test]
-async fn without_an_account_a_wrong_address_is_refused(pool: PgPool) {
-    let api = Api::new(pool.clone()).await;
-    let mut body = feedback("Bonjour");
-    body["reply_to"] = json!("nadia@");
-    let answer = send(&api, None, body).await;
-    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
-    assert_eq!(answer.body["code"], "invalid_request");
-    assert_eq!(count(&pool, "SELECT count(*) FROM feedback").await, 0);
+    assert!(!rows[0].to_string().contains("nadia"), "an address sent anyway is not kept: {}", rows[0]);
 }
 
 #[sqlx::test]
@@ -166,9 +154,7 @@ async fn the_admins_are_told_of_each_one_and_never_what_was_written(pool: PgPool
     let session = api.sign_in("camille@example.fr").await;
 
     send(&api, Some(&session), feedback("Le docteur Lemoine")).await;
-    let mut anonymous = feedback("Le docteur Lemoine, encore");
-    anonymous["reply_to"] = json!("nadia@exemple.fr");
-    send(&api, None, anonymous).await;
+    send(&api, None, feedback("Le docteur Lemoine, encore")).await;
     until("two e-mails", async || alerts(&api).len() == 2).await;
 
     let alerts = alerts(&api);

@@ -41,15 +41,7 @@ struct FeedbackSheet: View {
                 }
                 editor($model.message, placeholder: model.kind.placeholder, height: 132)
             }
-            if model.asksForAddress {
-                TextField(text: $model.replyTo, prompt: Text.fieldExample("Votre e-mail, pour vous répondre (facultatif)")) {
-                    Text("Votre e-mail")
-                }
-                .textFieldStyle(.plain).font(AppFont.font(14))
-                .textContentType(.emailAddress)
-                .padding(.horizontal, 16).frame(height: 44)
-                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
-            }
+
             if let problem {
                 Text(problem).font(AppFont.font(13)).foregroundStyle(StatusColors.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -76,16 +68,15 @@ struct FeedbackSheet: View {
 
     private var problem: String? {
         if model.isTooLong { return "C’est un peu long\u{00A0}: 2\u{202F}000\u{00A0}caractères au plus." }
-        if !model.replyToLooksRight { return "Cette adresse semble incomplète." }
         return model.failure
     }
 
     private var whatLeaves: String {
-        let who = model.asksForAddress ? "votre adresse si vous la donnez" : "votre adresse"
+        let who = model.canBeAnswered ? ", et votre adresse" : ""
         if model.dictation != nil {
-            return "Partent ces textes, vos versions et \(who).\nLes textes sont effacés dès que c’est réglé."
+            return "Partent ces textes et vos versions\(who).\nLes textes sont effacés dès que c’est réglé."
         }
-        return "Écrivez, ou maintenez fn et dites-le.\nPartent aussi\u{00A0}: les versions de Souffle et de macOS, et \(who)."
+        return "Écrivez, ou maintenez fn et dites-le.\nPartent aussi\u{00A0}: les versions de Souffle et de macOS\(who)."
     }
 
     private var buttonTitle: String {

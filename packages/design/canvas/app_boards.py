@@ -208,7 +208,7 @@ class App:
     def opinion(self) -> list[list[Board]]:
         sheet = lambda file, title, name: self.window(f"16-{file}.dc.html", title, f"feedback-{name}")
         return [[sheet("Avis", "Votre avis", "written"), sheet("Merci", "C’est envoyé", "sent"), sheet("Dictee-fausse", "Signaler une dictée, depuis l’historique", "dictation")],
-                [sheet("Echec", "Envoi raté, rien n’est perdu", "failed"), sheet("Sans-compte", "Sans compte : une adresse pour répondre", "no-account")]]
+                [sheet("Echec", "Envoi raté, rien n’est perdu", "failed"), sheet("Sans-compte", "Sans compte, sans adresse", "no-account")]]
 
     def office(self) -> list[list[Board]]:
         pages = [("Aujourd-hui", "Aujourd’hui"), ("Retours", "Retours"), ("Personnes", "Personnes"), ("Performance", "Performance")]

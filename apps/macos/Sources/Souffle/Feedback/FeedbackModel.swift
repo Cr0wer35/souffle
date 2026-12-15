@@ -17,8 +17,6 @@ final class FeedbackModel {
     private(set) var dictation: DictationRecord?
     /// Ce que la dictée aurait dû écrire ; peut rester vide.
     var expected = ""
-    /// Sans compte : où lui répondre, si la personne le veut.
-    var replyTo = ""
     /// Le dernier échec, en français.
     private(set) var failure: String?
 
@@ -30,25 +28,20 @@ final class FeedbackModel {
         self.client = client
     }
 
-    /// Sans compte (ses propres clés), l'avis part quand même au serveur ; seule l'adresse où répondre manque.
-    var asksForAddress: Bool { !account.hasSession }
-
-    /// Après l'envoi : peut-on promettre une réponse ?
-    private(set) var canBeAnswered = true
+    /// Sans compte (ses propres clés), l'avis part quand même au serveur, sans adresse : personne à qui répondre.
+    var canBeAnswered: Bool { account.hasSession }
 
     private var feedback: Feedback {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let (app, system) = (SouffleServer.appVersion, "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
         if let dictation {
             return Feedback(heard: dictation.heard, written: dictation.text ?? "", expected: expected, appVersion: app, osVersion: system)
-                .replying(to: asksForAddress ? replyTo : "")
         }
-        return Feedback(kind: kind, message: message, appVersion: app, osVersion: system).replying(to: asksForAddress ? replyTo : "")
+        return Feedback(kind: kind, message: message, appVersion: app, osVersion: system)
     }
 
     var canSend: Bool { phase == .writing && feedback.canBeSent }
     var isTooLong: Bool { feedback.isTooLong }
-    var replyToLooksRight: Bool { feedback.replyToLooksRight }
 
     func open() {
         show(nil)
@@ -82,7 +75,6 @@ final class FeedbackModel {
             do throws(SouffleAPIError) {
                 let body = try client.encode(feedback)
                 try await client.send(client.api.urlRequest(.post, "v1/feedback", session: session, body: body))
-                canBeAnswered = session != nil || feedback.replyTo != nil
                 if feedback.kind == .dictation { expected = "" } else if message == sent { message = "" }
                 phase = .sent
             } catch {
@@ -98,9 +90,8 @@ final class FeedbackModel {
     }
 
     /// Les états, pour le rendu des écrans en image.
-    func showForRendering(_ phase: Phase, message: String = "", failure: String? = nil, dictation: DictationRecord? = nil,
-                          answerable: Bool = true) {
-        (isShown, self.phase, self.message, self.failure, canBeAnswered) = (true, phase, message, failure, answerable)
+    func showForRendering(_ phase: Phase, message: String = "", failure: String? = nil, dictation: DictationRecord? = nil) {
+        (isShown, self.phase, self.message, self.failure) = (true, phase, message, failure)
         (self.dictation, expected) = (dictation, "")
     }
 }

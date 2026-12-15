@@ -37,8 +37,6 @@ impl Kind {
 pub struct Feedback<'a> {
     /// None without an account.
     pub account_id: Option<Uuid>,
-    /// Given without an account, to be answered.
-    pub reply_to: Option<&'a str>,
     pub kind: Kind,
     /// For a dictation, what should have been written; may be empty.
     pub message: &'a str,
@@ -72,10 +70,9 @@ pub async fn add(pool: &PgPool, feedback: Feedback<'_>) -> Result<bool, sqlx::Er
         }
     }
     sqlx::query!(
-        "INSERT INTO feedback (account_id, reply_to, kind, message, heard, written, app_version, os_version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+        "INSERT INTO feedback (account_id, kind, message, heard, written, app_version, os_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)",
         feedback.account_id,
-        feedback.reply_to,
         feedback.kind.as_str(),
         feedback.message,
         feedback.dictation.as_ref().and_then(|dictation| dictation.heard),

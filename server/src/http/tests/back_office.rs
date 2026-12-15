@@ -336,14 +336,13 @@ async fn the_feedback_is_read_then_settled(pool: PgPool) {
         "a settled one is still there to read"
     );
 
-    let mut anonymous = json!({ "kind": "idea", "message": "Sans compte", "app_version": "0.3.0", "os_version": "27.0" });
-    anonymous["reply_to"] = json!("nadia@exemple.fr");
+    let anonymous = json!({ "kind": "idea", "message": "Sans compte", "app_version": "0.3.0", "os_version": "27.0" });
     let sent = api.call(Method::POST, "/v1/feedback", None, Some(anonymous)).await;
     assert_eq!(sent.status, StatusCode::CREATED);
     let list = json_of(browse(&api, Method::GET, FEEDBACK, &[ours], None).await).await;
     let newest = &list["feedback"][0];
     assert_eq!(newest["message"], "Sans compte");
-    assert_eq!(newest["email"], "nadia@exemple.fr", "the address to answer");
+    assert_eq!(newest["email"], Value::Null, "nobody to answer");
     assert_eq!(newest["plan"], Value::Null, "nobody's account");
     assert_eq!(newest["trial_ends_at"], Value::Null);
 

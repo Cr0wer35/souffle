@@ -46,7 +46,7 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
         .await?;
     let rows = sqlx::query!(
         r#"SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,
-                COALESCE(a.email, f.reply_to) AS "email?", a.trial_ends_at AS "trial_ends_at?", a.free_until,
+                a.email AS "email?", a.trial_ends_at AS "trial_ends_at?", a.free_until,
                 a.blocked_at, c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
          FROM feedback f LEFT JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id
          ORDER BY f.created_at DESC LIMIT $1"#,

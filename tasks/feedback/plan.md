@@ -38,8 +38,8 @@ Accepted with the plan (Mathis, 2026-12-14):
   `server/deploy/support.sh`, which keeps a reason. Reconsidered if Mathis needs it often.
 - Answering opens Mathis's own mail app: no mail system to build.
 - **Feedback always goes to the server, never by a prepared e-mail** (Mathis, 2026-12-15: « je veux que ça passe par le backend
-  et puis ça dans le back office, et puis moi de mon côté, sur ma boîte mail, je recevrai un mail »). Without an account (own keys),
-  it is sent without a session, with an address to answer if given, 5 an hour per network; the back office shows it « sans compte ».
+  et puis ça dans le back office, et puis moi de mon côté, sur ma boîte mail, je recevrai un mail »). The address is the account's, read from the database, never asked (Mathis, 2026-12-15). Without an account (own keys) it is sent without a session
+  and without an address, 5 an hour per network; the back office shows it « sans compte ».
   The admins get one e-mail per feedback, never its text, up to 20 a day (Brevo's 300 are shared with sign-in). The sheet ends on
   « Bien reçu, merci. Nous revenons vers vous au plus vite. »
 - Feedback is kept 12 months, and goes with the account when it is deleted.
