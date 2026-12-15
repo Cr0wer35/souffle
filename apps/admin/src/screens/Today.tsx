@@ -48,8 +48,9 @@ export default function Today() {
         <Panel title="Ce que coûte chacun" aside="sur la période">
           <Costs stats={stats} />
         </Panel>
-        <Panel title="D’où ils viennent" aside="comptes créés sur la période" className="@min-[720px]/inset:col-span-2 @min-[1100px]/inset:col-span-1">
+        <Panel title="D’où ils viennent" aside="comptes créés sur la période" className="flex flex-col @min-[720px]/inset:col-span-2 @min-[1100px]/inset:col-span-1">
           <Sources sources={stats?.sources} />
+          <Windows waiting={stats?.windows_waiting} />
         </Panel>
       </div>
     </Office>
@@ -219,6 +220,19 @@ function Costs({ stats }: { stats: Stats | undefined }) {
         );
       })}
     </ul>
+  );
+}
+
+/** Today, whatever the period: who confirmed they want an e-mail the day Souffle is on Windows. */
+function Windows({ waiting }: { waiting: number | undefined }) {
+  return (
+    <div className="mt-auto pt-6">
+      <Separator className="mb-4" />
+      <p className="flex items-baseline justify-between gap-4 text-[14px]">
+        <span>Attendent Windows</span>
+        <b className="font-semibold whitespace-nowrap tabular-nums">{waiting === undefined ? <Hold className="h-3 w-20" /> : people(waiting)}</b>
+      </p>
+    </div>
   );
 }
 
