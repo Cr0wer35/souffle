@@ -33,7 +33,9 @@ visited, read by a search engine, or written to by someone who is not a programm
 - Visits are counted at launch from Caddy's logs, without the IP address, read with GoAccess: no script, no cookie
   (Mathis, 2026-12-15; replaces « Search Console is enough »).
 - Souffle's domain is `trysouffle.com`, bought by Mathis on 2026-12-15: the site at its root, `api.` and `admin.` beside it.
-  It moves there before the site opens to all, then Search Console and Bing (Mathis, 2026-12-15;
+  It moves there before the site opens to all. DNS at OVH (2026-12-15): `@`, `www`, `api`, `admin` in A to the VPS
+  (92.222.181.68); Google Search Console holds the « Domaine » property, verified by a `google-site-verification` TXT on `@`
+  that must stay. No sitemap is sent before the `noindex` goes away., then Search Console and Bing (Mathis, 2026-12-15;
   `apps/web/deploy/README.md`, « Moving to Souffle's own domain »).
 - Three articles on opening day, read by Mathis (Mathis, 2026-12-14)
 
