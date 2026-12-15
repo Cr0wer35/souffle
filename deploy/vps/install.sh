@@ -24,7 +24,7 @@ die() {
 # One key, no option of its own: the options are written here.
 [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+=*(\ [A-Za-z0-9@._+-]+)?$ ]] || die "expected one 'ssh-ed25519 AAAA… [comment]' line"
 [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "not a domain: $domain"
-for tool in sshd sudo visudo docker python3 flock; do
+for tool in sshd sudo visudo docker python3 flock timeout; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
 docker compose version >/dev/null 2>&1 || die "docker compose is missing"

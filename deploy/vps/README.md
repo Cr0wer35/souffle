@@ -20,8 +20,9 @@ to `apply.sh` on the VPS, as a run does.
 **Whoever can deploy can run any container on the VPS, so is root there.** The tar sent carries the api's image, the
 compose files, and for the api the scripts that cron runs as root. Nothing in `gate.sh` or `apply.sh` changes that: they make
 sure the key does only what a deploy does, and that a broken or hostile tar is refused: more than 1 GiB or compressed,
-links, devices, setuid bits, sparse files, `..` or absolute names, a name with a space or longer than 200 characters,
-more than 4096 entries, an entry there twice. The tar is read from stdin by GNU tar, which then refuses a compressed
+links, devices, setuid bits, sparse files, `..` or absolute names, `//` or `/./` in a name (one file under two names),
+a name with a space or longer than 200 characters, more than 4096 entries, an entry there twice. A name that fails is
+never printed: the log is public. The tar is read from stdin by GNU tar, which then refuses a compressed
 one; given the file's name, it would open it by itself and write far more than the cap. An `image.tar` is never given
 to Docker as it came, and its layers are held to the same cap once opened (« What an image may say », below). The pages
 of the back office and of the site land as plain `0644` files, and each folder Caddy serves holds the pages of the last
@@ -49,7 +50,7 @@ scripts come from git, through the deploy job.
 **Only the api runs an image from a build**: the VPS is too small to compile it. The back office and the site are
 files, served by the VPS's own `caddy:2` (« What pages may be »): for them a build has no say in what runs.
 
-**Docker never reads a build's `image.tar`.** `image.py` reads it, on its own terms and without writing a file: one
+**Docker never reads a build's `image.tar`.** `image.py` reads it, on its own terms: one
 manifest, one image, named exactly `souffle-api:<tag>`; no entry twice, absolute, going up or named
 through a link; JSON whose keys are there once, in one case. It then writes a new archive from scratch (a manifest of
 ours with that one name, the config byte for byte, the layers as said below, under names of ours), and that archive is
@@ -67,6 +68,15 @@ no entry of negative size, nothing after the last entry. Docker tells a compress
 can be a tar and a zstd at once; so each layer is given to Docker inside a gzip of ours, not compressed, which it opens
 once: what it reads there as a tar is the tar that was read here. A layer in another compression than gzip is refused.
 
+**How many files they write.** A tar's weight says little of what it costs once written: 60 000 empty folders are
+30 MB of tar, and each takes an inode and a block of the VPS's disk. So the entries of all the layers are counted, one
+listed twice counted twice: 32 768 at most (the api's image holds 4 057, measured on 2026-12-15), and each is charged
+4 KiB against the cap above.
+
+**Whose layers they are.** The config lists each layer by the sha256 of its plain tar (`rootfs.diff_ids`). Each layer
+opened is compared with the one listed at its place, as many and in that order: Docker may take a layer it already has
+under that name without reading the one sent.
+
 **What the image's config may say**, checked in the archive before anything is loaded, then again on what Docker itself
 says of the image it loaded (`docker image inspect`); refused there, the image is removed:
 
@@ -75,7 +85,7 @@ says of the image it loaded (`docker image inspect`); refused there, the image i
 | `Labels` | only the keys the OCI specification defines under `org.opencontainers.image.` (what a base image may carry; the api's image has none) | A container gets its image's labels, and compose can add labels but not take one away. Traefik and Coolify obey labels: our containers already have `traefik.enable=true` and sit on the `coolify` network, so one `traefik.http.routers.…` label would send another address (the api's, another project's) to that container, with a valid certificate |
 | `Volumes` | none | Our images declare none. An anonymous volume stays on the VPS when its container goes, and compose hands it to the next container whose image declares the same path: a place where a build would keep files from one deploy to the next, outside the image that is checked |
 | `OnBuild` | none | Our Dockerfiles have none, and nothing on the VPS builds from our images |
-| `Entrypoint`, `Cmd`, `Env`, `User`, `WorkingDir`, `Healthcheck`, `StopSignal`, `Shell`, `ExposedPorts` | free | They act inside the container, whose every file is the build's already. An exposed port publishes nothing: compose publishes only `ports:`, and Traefik's port is set by our label. A health check or a stop signal can only keep the image's own container from starting or stopping on time, and a deploy whose container is not healthy is taken back |
+| `Entrypoint`, `Cmd`, `Env`, `User`, `WorkingDir`, `Healthcheck`, `StopSignal`, `Shell`, `ExposedPorts` | free | They act inside the container, whose every file is the build's already. An exposed port publishes nothing: compose publishes only `ports:`, and Traefik's port is set by our label. The image's health check is not the one that counts: `compose.yaml` says its own. A stop signal can only keep the image's own container from stopping on time, which Docker ends after three minutes (« What a deploy waits for ») |
 
 After the load, Docker says each name it gave (« Loaded image: … »). Another name than the expected one cannot be; if
 one is there, the names this load gave are put back where they were and the deploy is refused. Only those names: Coolify
@@ -86,20 +96,38 @@ code in the api's container, with the provider keys and the database, on the `co
 The checks above keep an image from saying what Traefik, Coolify or Docker would obey (labels, volumes), and from
 weighing more than the cap. They do not decide what runs inside. Mathis approves a run, not the bytes it built.
 
-What holds each container is in the compose files (`server/deploy/compose.coolify.yaml`,
+What holds each container is in the compose files (`server/deploy/compose.yaml` and `compose.coolify.yaml`,
 `apps/web/deploy/compose.yaml`): no capability, so no packet forged on the shared network (Docker's usual set has
 `NET_RAW`, enough to answer for a neighbour's address and take what Traefik sends it), no way to gain one, a bounded
-number of processes and share of memory. What stays open to code that runs in the api's container:
+number of processes and share of memory. For the api, three more things:
+
+- **Its own files cannot be written** (`read_only`): what was loaded and checked is what runs until the next deploy,
+  and code that ran there leaves nothing in the container.
+- **In Postgres it is `souffle`**, a role that owns Souffle's database and nothing else: no superuser, so no program
+  run in Postgres's container (`COPY … TO PROGRAM`), no setting of the server changed (`ALTER SYSTEM`), no file of it
+  read. The superuser's password is given to Postgres's container alone. Postgres itself runs as its own user with no
+  capability, bounded, on a network it shares with the api only and which leads nowhere: it calls nobody.
+  `server/deploy/test.sh` asks for each of these with the real api.
+- **On Coolify's network it answers to `souffle-api`, the back office to `souffle-admin`**, never to `api` nor
+  `admin`, which a neighbour may look for as its own (`server/deploy/test-coolify.sh`).
+
+What stays open to code that runs in the api's container:
 
 - **It talks to every container of the `coolify` network**, as any of them does: Traefik, the other projects' services
   on the ports they listen on, our api on `8080`. Nothing here filters that. What the api no longer takes from such a
   caller is a visitor's address (below).
+- **The database, as `souffle`.** Every row, read and written; and a trigger or a function of that role, which stays
+  in the volume after the image is gone (« Back »). Its settings and its database's are removed at each deploy (« What
+  a deploy waits for »).
+- **The database can grow.** Nothing bounds what that role writes: rows can fill the VPS's disk, which other projects
+  share. The images are bounded (the cap, the entries, the older ones removed at each deploy), the containers' logs are
+  (50 MB each), the database's volume is not. `df -h /var/lib/docker` says where it stands.
 - **A layer is read twice**, here by Python and on load by Docker. An entry only Docker would read as a sparse file
   would be written at the size it says. The known ways are refused (the `S` type, any `GNU.sparse` record); none other
   is known.
 
 **Whose word the api takes for a visitor's address.** Traefik's, and nobody else's. The limits per visitor's address
-read the last `X-Forwarded-For` entry, the one Traefik writes; a container that calls `api:8080` without Traefik writes
+read the last `X-Forwarded-For` entry, the one Traefik writes; a container that calls `souffle-api:8080` without Traefik writes
 it itself, and would be a new visitor at each call. So Traefik says who it is: a middleware of
 `server/deploy/compose.coolify.yaml` (`souffle-proxy`, on every router that leads to the api) sets the header
 `X-Souffle-Proxy` to `SOUFFLE_PROXY_SECRET` on each request, in place of whatever the client sent under that name
@@ -115,6 +143,41 @@ that called. The header is taken off before the request is handled, and the api 
   Changing it: a new line in `.env`, then `docker compose up -d --no-build --wait` in `/opt/souffle/deploy`.
 - Traefik must show its settings to nobody on the network (`--api.insecure` off; the check is in
   COOLIFY.md, step 4): its own API lists every middleware with its headers.
+
+## What a deploy waits for
+
+A build decides when its container is healthy, when a command run inside it ends, and which table its code holds.
+Left to wait, one deploy would never end, and no later one would start: they take turns. So `apply.sh` cuts every
+command that waits for a build's container, and **a command cut is a command that failed**: the deploy is taken back.
+
+| What | How long | Then |
+|---|---|---|
+| The api healthy | 5 minutes, after the 3 the image before may take to stop | taken back |
+| The image's `curl` asked for `/health` | 30 seconds | taken back |
+| The dump made before the start | 30 seconds for a table (`pg_dump --lock-wait-timeout`), 5 minutes for the dump, 10 for `backup.sh` | see below |
+| The site's Caddy healthy | 2 minutes | taken back |
+
+**Healthy is what `compose.yaml` says**, from git: `/live` asked every 30 seconds, three seconds to answer, three
+failures. The check an image declares for itself is not used: it could never conclude.
+
+**The dump is made while the api runs, and the api is stopped only if the dump does not end.** A dump waits for every
+table, and the api that runs is a build's too: one transaction that keeps a table would keep every later deploy from
+its backup, the clean one included. Stopping the api before every dump would close that, at the price of the service
+away for the time of a dump at each deploy, a time that grows with the database. So the dump is tried first with the
+api up, which costs nothing when all is well; when the dump itself does not end (`backup.sh` exits with 75), the api is
+stopped and every session of its role in Postgres ended (a session whose statement runs goes on after its client is
+gone, and keeps what it holds), and the dump is made once more. The api is then away until the new image
+starts: the time of one dump, and only on a VPS whose api blocks them. A second failure takes the deploy back, and the
+image before starts again.
+
+**What the api's role may do to its own database to keep a dump from it** is put back before each dump, by Postgres's
+superuser from the database `postgres`: connections allowed again and their limit removed, its right to connect given
+back, every setting it left on itself or on the database removed (`statement_timeout`, `default_transaction_read_only`;
+our migrations set none). What it may do inside the database is not put back: a table whose rights it took from itself
+makes the dump fail, and the deploy is taken back; the way out is the one after a bad build (« Back »).
+
+At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 45 minutes; the
+deploy job waits 75, so that it is the VPS that takes a deploy back, never a job cut half-way.
 
 ## What pages may be
 
@@ -172,7 +235,8 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
    - **Check**: no `WARNING` line, and the last line starts with `souffle-vps ssh-ed25519 `.
    - **If** a warning says `AllowUsers` does not name `souffle-deploy`: add it in `/etc/ssh/sshd_config`, then
      `sshd -t && systemctl reload ssh`.
-   - **If** it stops on `ERROR`, nothing was installed. `GNU tar is missing`: `apply.sh` counts on GNU tar refusing a
+   - **If** it stops on `ERROR`, nothing was installed. `timeout is missing`: `apply.sh` cuts with it what waits for a
+     build's container (coreutils). `GNU tar is missing`: `apply.sh` counts on GNU tar refusing a
      compressed tar on stdin. `sshd also reads keys from …`: `AuthorizedKeysFile` names another file than
      `.ssh/authorized_keys`, where a key would open a shell instead of the gate; put the default back for this user
      (a `Match User souffle-deploy` block with `AuthorizedKeysFile .ssh/authorized_keys`), then run it again.
@@ -213,10 +277,14 @@ Run again with another key, it replaces the one before.
   before again, so that tag must still name what ran. Another image sent under it is refused, and the tag put back; the
   same image sent again (a run started again) goes through. Hence the minute in the tags sent by hand.
 - **On the VPS**: the api is dumped before it starts (`backup.sh`, whose output stays in `/var/lib/souffle-deploy/backup.log`),
-  and the image and files of before come back if the dump or the health check fails; the site comes back to the pages
+  and the image and files of before come back if the dump or the health check fails or does not end in time (« What a
+  deploy waits for »). Once the new image runs, the api's older images are removed: the one that runs and the one
+  before stay, and only images named `souffle-api` under a deploy's tag are touched; the site comes back to the pages
   and the files of before if its Caddy does not start. What compose and the health check say stays on the VPS, in
   `/var/lib/souffle-deploy/api.log` and `site.log`, which root alone reads: it may quote an image's config or what its
-  container prints, a secret or a line GitHub would obey; the run's log says which command failed and its status. The
+  container prints, a secret or a line GitHub would obey; the run's log says which command failed and its status. What
+the VPS does say is printed by the workflow with the runner's commands off (`::stop-commands::`, with a token drawn
+for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. The
   folders of the back office and of the site (`/opt/souffle/admin`, `/opt/souffle/site`) end with exactly the pages
   sent; those of the deploy before wait in `/opt/souffle/admin.before` and `/opt/souffle/site.before`, which nothing
   serves. A page left open across a deploy may ask for a file that is gone: reload it. Each prints the tag that ran before.
@@ -241,34 +309,19 @@ Run again with another key, it replaces the one before.
   before using it after a bad build, `find /opt/souffle/admin -mindepth 1 -delete`. None of this reaches a browser that
   opened the bad pages: they ran there as the signed-in admin, and may have left a service worker or stored data. In
   that browser, clear the site data of the back office's address. The back office's Caddy answers 403 to a browser
-  that fetches a service worker, so a bad page cannot install a new one. The site's Caddyfile has no such line.
+  that fetches a service worker, so a bad page cannot install a new one; the site's does the same.
 - The site, to the pages of the deploy before, and what a bad build of it left: `apps/web/deploy/README.md`, « Back ».
 - A bad build of the api (a crate, a base image). Its code ran with what the container holds: the provider keys, the
-  database's address and password, so every row. A clean deploy stops it and takes nothing back of what it read. Then,
-  as root on the VPS, in `/opt/souffle/deploy`:
-  1. Each provider key (Brevo, ElevenLabs, Anthropic; Stripe's key and webhook secret if payments are on): a new one
-     in the provider's console, the old one revoked there, the new one written as `server/deploy/README.md` « 6. The
-     secrets » › Back says.
-  2. The database's password, then everybody signed out (the sessions were readable, and could be written):
-
-     ```sh
-     password="$(openssl rand -hex 32)"
-     docker compose exec -T postgres psql -U souffle -d souffle -c "ALTER ROLE souffle PASSWORD '$password'"
-     printf %s "$password" | install -m 400 -o 999 -g 999 /dev/stdin /etc/souffle/secrets/postgres.password
-     printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" |
-       install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/database.url
-     unset password
-     docker compose exec -T postgres psql -U souffle -d souffle \
-       -c 'DELETE FROM sessions; DELETE FROM admin_sessions; DELETE FROM login_tokens'
-     docker compose up -d --force-recreate --wait api
-     ```
-
-     - **Check**: `docker compose ps` shows the api `healthy`; the app asks to sign in again.
-  3. `trial-history.key` was readable too. Changing it forgets who already had a trial (`server/deploy/RUNNING.md`,
-     « What a deleted account leaves »): Mathis decides.
-  4. What it read stays read: the accounts' addresses, what people wrote to support. Whether people and the CNIL must
-     be told is Mathis's call, within 72 hours of knowing. What it may have changed: compare with a dump made before
-     the bad deploy (`server/deploy/RUNNING.md`, « Restore »).
+  proxy's secret, and the database as the role `souffle`, so every row, read and written. **A clean deploy replaces
+  the container and nothing else.** It leaves no file of the bad build (the api's container cannot write its own, the
+  older images go), and that code never held Postgres's superuser, a program in Postgres's container or a file of the
+  VPS. But the database stays as it left it: a trigger, a function or a setting written as `souffle` lives in the
+  volume and runs again under the clean image; and what it read stays read. Getting back is `server/deploy/RUNNING.md`,
+  « After a bad build of the api », whose order matters: the api stopped first, a new password for its role, then
+  `rebuild.sh`, which starts Postgres on a new volume, takes the schema from the image's migrations and only the rows
+  of a dump made before the bad deploy, and signs everybody out; then the provider keys, the proxy's secret, and what
+  Mathis decides for `trial-history.key` and for telling people. `server/deploy/test.sh` plays it with a planted
+  trigger, which must be gone.
 - The whole thing: on the VPS, as root, `userdel souffle-deploy && rm -r /home/souffle-deploy /etc/sudoers.d/souffle-deploy
   /usr/local/sbin/souffle-deploy-* /etc/souffle-deploy.conf /var/lib/souffle-deploy`; in GitHub, delete the three secrets.
   Nothing else of Souffle changes.

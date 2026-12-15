@@ -16,7 +16,8 @@ port="${SOUFFLE_TEST_SSH_PORT:-12222}"
 store="${SOUFFLE_TEST_IMAGE_STORE:-classic}" # classic | containerd: where the VPS's Docker keeps its images
 api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 api_label=c001abe1c001 admin1=c3d4e5f6a1b2
 api_traefik=1abe10000000 api_volume=0701000000aa api3=123456789abc api_heavy=0bea00000000-202612151206
-api_both=b0700000000b-202612151207 api_loud=10ad0000000d
+api_both=b0700000000b-202612151207 api_loud=10ad0000000d api_folders=f01de7500000 api_stuck=57000000000c
+api_mute=0000000d0c0e api_freed=f7eed0000000 api_closed=c105ed000000
 site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 site_first=0f1e2d3c4b5a-202612151201
 
 clean_up() {
@@ -37,6 +38,9 @@ check() { # check <what> <expected> <actual>
   echo "ok: $1"
 }
 holds() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
+# The log of a deploy is public, and GitHub's runner reads it: « ::command:: » at the start of a line, « ##[command] »
+# wherever it stands. Nothing a build wrote may come out as either.
+obeyed() { grep -qE '^[[:space:]]*::|##\[' "$work/out" && echo yes || echo no; }
 ssh_to() { # ssh_to [ssh options] -- <command>: as GitHub does, the host key pinned
   ssh -F /dev/null -i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
     -o HostKeyAlias=souffle-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$work/known_hosts" \
@@ -53,6 +57,14 @@ running() { vps "cd $1 && docker compose ps --format '{{.Image}} {{.Health}}' $2
 
 ./test-image.sh >"$work/out" 2>&1 || { sed 's/^/  | /' "$work/out" >&2; exit 1; }
 echo "ok: image.py on forged archives (test-image.sh, $(grep -c '^ok: ' "$work/out") checks)"
+
+# What the VPS says reaches a public log through deploy.yml, which GitHub's runner reads for commands: the line that
+# sends a deploy stands between « ::stop-commands:: » and the token that ends it. Read in the file: no run is made here.
+# shellcheck disable=SC2016 # the workflow's own variables, never expanded here
+check "deploy.yml prints what the VPS says with the runner's commands off" "stop send resume" "$(
+  sed -n -e 's/^ *echo "::stop-commands::\$token"$/stop/p' -e 's/^ *vps "\$command" <.* 2>&1 || status=\$?$/send/p' \
+    -e 's/^ *echo "::\$token::"$/resume/p' "$root/.github/workflows/deploy.yml" | tr '\n' ' ' | sed 's/ $//'
+)"
 
 # --- The VPS -------------------------------------------------------------------------------------------------------
 
@@ -221,6 +233,14 @@ with tarfile.open(fileobj=buffer, mode="w", format=tarfile.GNU_FORMAT) as tar:
         add("evil.html ")
     elif kind == "long-name":
         add("a" * 201)
+    elif kind == "double-slash":  # « _astro/evil.html » written otherwise: one file, two names
+        add("_astro/evil.html")
+        add("_astro//evil.html")
+    elif kind == "dot-folder":
+        add("_astro/evil.html")
+        add("_astro/./evil.html")
+    elif kind == "log-command":  # a name GitHub's runner would obey, once printed in a refusal
+        add("##[error]owned.html")
     elif kind == "too-many":  # 4097 with the sign-in page
         for number in range(4096):
             add("page-%d.html" % number)
@@ -259,9 +279,10 @@ if kind == "compressed":  # a gzip of 32 MiB whose file name puts « ustar » wh
 open(out, "wb").write(data)
 EOF
 for kind in up inner-up absolute symlink hardlink device space leading-space trailing-space long-name too-many twice \
-  setuid sparse compressed file-as-folder; do
+  double-slash dot-folder log-command setuid sparse compressed file-as-folder; do
   python3 -I "$work/craft.py" "$kind" "$work/$kind.tar"
   check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
+  check "  in words GitHub's runner does not obey" no "$(obeyed)"
 done
 check "nothing was written outside" no "$(vps 'ls /etc/cron.d/evil /opt/souffle/evil.html 2>/dev/null' >"$work/out" || true; holds evil)"
 # The last one stopped while it was extracted: no page is in place, and nothing is left of what was extracted.
@@ -434,10 +455,11 @@ check "  starts nothing without .env" yes "$(holds "first install: souffle-api:$
 check "  leaves the image and the files" yes "$(vps "docker image inspect souffle-api:$api1 >/dev/null && test -x /opt/souffle/deploy/backup.sh" && echo yes)"
 
 # What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
-vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf test-password >postgres.password &&
-  printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
+vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf the-superuser-password >postgres.password &&
+  printf test-password >database.password && printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
   for key in brevo.key elevenlabs.key anthropic.key; do printf fake >\$key; done &&
-  printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * && cd /opt/souffle/deploy &&
+  printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * &&
+  chown 999:999 postgres.password database.password && cd /opt/souffle/deploy &&
   printf '%s\n' COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml SOUFFLE_API_TAG=$api1 \
     SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test \
     SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr \
@@ -450,19 +472,25 @@ check "the api is updated" 0 "$(send "api $api2" "$work/api-$api2.tar")"
 check "  after a backup" yes "$(holds 'backup done')"
 check "  whose output stays on the VPS" yes "$(vps 'grep -c "backup written: /var/backups/souffle/souffle-" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
 check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
-check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
-check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
+check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy souffle-admin)"
 check "  the api with no capability, none to gain, 1024 processes and 1 GiB" "CapBnd:0000000000000000 NoNewPrivs:1 1024 1073741824" \
-  "$(held /opt/souffle/deploy api)"
+  "$(held /opt/souffle/deploy souffle-api)"
 check "  the back office's Caddy too, 512 processes and 128 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 134217728" \
-  "$(held /opt/souffle/deploy admin)"
+  "$(held /opt/souffle/deploy souffle-admin)"
+check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 256 536870912" \
+  "$(held /opt/souffle/deploy postgres)"
+check "  the api's files cannot be written, and it is healthy by compose.yaml's check" 'true ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
+  "$(vps "docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .Config.Healthcheck.Test}}' \$(cd /opt/souffle/deploy && docker compose ps -q souffle-api)")"
+check "  both images of the api stay: the one that runs, the one before" "$api1 $api2" \
+  "$(vps "docker image ls souffle-api --format '{{.Tag}}'" | sort | tr '\n' ' ' | sed 's/ $//')"
 # What compose said while it started them names the containers, and may quote an image: on the VPS, for root alone.
 check "  compose's own words are not in the output" no "$(holds 'Container ')"
 check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q "Container " /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
 # The back office's container holds the folder of the pages: it serves a deploy at once, and no longer what a build left.
-admin_served() { served /opt/souffle/deploy admin "$@"; }
+admin_served() { served /opt/souffle/deploy souffle-admin "$@"; }
 check "the back office serves what a build once left" x "$(admin_served /_astro/run.js)"
 check "a later deploy of the back office" 0 "$(send "admin $admin1" "$work/admin.tar")"
 check "  is served at once, by the same container" "<p>accueil</p>" "$(admin_served /index)"
@@ -520,7 +548,7 @@ api_payload "$api_traefik" 200 'LABEL traefik.http.routers.hijack.rule="Host(`ad
 check "refused: an api image with a Traefik label" 64 "$(send "api $api_traefik" "$work/api-$api_traefik.tar")"
 check "  named in the refusal" yes "$(holds "image.tar: label 'traefik.http.routers.hijack.rule'")"
 check "  nothing was loaded" no "$(has_image "souffle-api:$api_traefik")"
-check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 check "  no container carries the label" no "$(vps 'docker ps -aq | xargs -r docker inspect -f "{{json .Config.Labels}}"' >"$work/out"; holds hijack)"
 api_payload "$api_volume" 200 'VOLUME /srv'
 check "refused: an api image with a volume" 64 "$(send "api $api_volume" "$work/api-$api_volume.tar")"
@@ -552,7 +580,7 @@ check "  caddy:2 is caddy again" "$caddy" "$(image_id caddy:2)"
 check "a loaded image with a Traefik label is refused" 64 "$(send "api $api_traefik" "$work/api-$api_traefik.tar")"
 check "  by what Docker says of it" yes "$(holds "the loaded image: label 'traefik.http.routers.hijack.rule'")"
 check "  and removed" no "$(has_image "souffle-api:$api_traefik")"
-check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >/dev/null
 check "  install.sh puts the reading back" 1 "$(archive_checks count)"
 
@@ -561,7 +589,7 @@ api_payload "$api_label" 200 'LABEL coolify.managed=true'
 check "refused: an api image with a Coolify label" 64 "$(send "api $api_label" "$work/api-$api_label.tar")"
 check "  named in the refusal" yes "$(holds "image.tar: label 'coolify.managed'")"
 check "  nothing was loaded" no "$(has_image "souffle-api:$api_label")"
-check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  the api of before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
 
 api_payload "$api_bad" 500
@@ -572,7 +600,7 @@ check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
 check "  says which command failed" yes "$(holds 'docker compose exec. ended with status')"
 check "  not what the containers are" no "$(holds 'souffle-api-1')"
 check "  the folder exactly as before" no "$(vps 'ls /opt/souffle/deploy' >"$work/out"; holds added-by-the-new-one)"
-check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
 
 api_payload "$api_nodump" 200
@@ -581,7 +609,7 @@ pack "/root/p/$api_nodump" "api-$api_nodump" image.tar deploy
 check "an api whose backup fails is not started" 1 "$(send "api $api_nodump" "$work/api-$api_nodump.tar")"
 check "  says so" yes "$(holds "no backup, so souffle-api:$api_nodump was not started")"
 check "  the files of before are back" yes "$(vps 'grep -q pg_dump /opt/souffle/deploy/backup.sh' && echo yes)"
-check "  and what ran before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  and what ran before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 
 vps "cp -R /root/p/$api2 /root/p/api-env && printf 'SOUFFLE_API_TAG=evil\n' >/root/p/api-env/deploy/.env"
 pack /root/p/api-env api-env image.tar deploy
@@ -595,7 +623,7 @@ check "the secrets and the settings are as Mathis wrote them" "$secrets_before" 
 # The image that runs is never replaced under its own tag: taking a failed deploy back is starting that tag again. Here
 # another image (it answers 500) is sent under the tag that runs.
 ran="$(image_id "souffle-api:$api2")"
-container="$(vps 'cd /opt/souffle/deploy && docker compose ps -q api')"
+container="$(vps 'cd /opt/souffle/deploy && docker compose ps -q souffle-api')"
 vps "cp -R /root/p/$api2 /root/p/api-again"
 fake "souffle-api:$api2" 500 /root/p/api-again
 vps "docker tag $ran souffle-api:$api2" # building it took the tag, as fake does for every image
@@ -604,13 +632,14 @@ check "refused: another image under the tag that runs" 64 "$(send "api $api2" "$
 check "  says why" yes "$(holds "souffle-api:$api2 runs already, and this is another image")"
 check "  the tag still names the image that runs" "$ran" "$(image_id "souffle-api:$api2")"
 check "  in the same container, healthy" "$container souffle-api:$api2 healthy" \
-  "$(vps 'cd /opt/souffle/deploy && docker compose ps -q api') $(running /opt/souffle/deploy api)"
+  "$(vps 'cd /opt/souffle/deploy && docker compose ps -q souffle-api') $(running /opt/souffle/deploy souffle-api)"
 check "the image that runs, sent again under its tag, goes through" 0 "$(send "api $api2" "$work/api-$api2.tar")"
-check "  and runs" "$ran souffle-api:$api2 healthy" "$(image_id "souffle-api:$api2") $(running /opt/souffle/deploy api)"
+check "  and runs" "$ran souffle-api:$api2 healthy" "$(image_id "souffle-api:$api2") $(running /opt/souffle/deploy souffle-api)"
 
 # Coolify builds and pulls on the same VPS. Tags of another project that change while docker load runs are not this
 # load's: they stay as that project left them, and the deploy goes on. A docker in front of Docker plays Coolify.
 api_payload "$api3" 200
+vps 'docker tag caddy:2 souffle-api:kept-by-hand'
 check "Docker is where the stand-in expects it" /usr/bin/docker "$(vps 'command -v docker')"
 vps 'docker tag caddy:2 other-project:moved && docker tag caddy:2 other-project:removed &&
   cat >/usr/local/sbin/docker && chmod 755 /usr/local/sbin/docker' <<'EOF'
@@ -627,7 +656,13 @@ vps 'rm /usr/local/sbin/docker'
 check "  the tag that project moved stays moved" "$postgres" "$(image_id other-project:moved)"
 check "  the tag it made stays" "$caddy" "$(image_id other-project:made)"
 check "  the tag it removed stays removed" no "$(has_image other-project:removed)"
-check "  the api runs the new image" "souffle-api:$api3 healthy" "$(running /opt/souffle/deploy api)"
+check "  the api runs the new image" "souffle-api:$api3 healthy" "$(running /opt/souffle/deploy souffle-api)"
+# The disk is shared. Since the last deploy that went through, the VPS also held the image of the first install, one
+# that failed its health check and one that was never started: a deploy removes the older images of ours, and no other.
+check "  says which older images it removed" "souffle-api:$api1 souffle-api:$api_bad souffle-api:$api_nodump" \
+  "$(sed -n 's/^removed an older image: //p' "$work/out" | sort | tr '\n' ' ' | sed 's/ $//')"
+check "  the image that runs and the one before stay, and one that is no deploy's" "$api3 $api2 kept-by-hand" \
+  "$(vps "docker image ls souffle-api --format '{{.Tag}}'" | sort | tr '\n' ' ' | sed 's/ $//')"
 pack "/root/p/$api3" api-bare deploy
 check "refused: no image.tar" 64 "$(send "api $api3" "$work/api-bare.tar")"
 vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
@@ -651,8 +686,7 @@ def block(last, how, size):  # the three bytes before a zstd block; how: 0 as it
 def skipped(size):  # the eight bytes before `size` bytes a zstd reader skips
     return b"\x50\x2a\x4d\x18" + struct.pack("<I", size)
 
-if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
-    layer = header("srv/big.bin", BIG) + bytes(BIG + 1024)
+def one_layer_image(layer):  # written in `out`: an image named sys.argv[3] whose one layer is `layer`, as a gzip
     config = {"architecture": "amd64", "os": "linux", "config": {"Cmd": ["caddy"]}}
     config["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(layer).hexdigest()]}
     files = [("c.json", json.dumps(config).encode()), ("l.tar", gzip.compress(layer))]
@@ -661,6 +695,16 @@ if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
         for name, data in files:
             tar.fileobj.write(header(name, len(data)) + data + bytes(-len(data) % 512))
             tar.offset = tar.fileobj.tell()
+
+def folder(name):
+    info = tarfile.TarInfo(name)
+    info.type, info.mode = tarfile.DIRTYPE, 0o755
+    return info.tobuf(tarfile.GNU_FORMAT)
+
+if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
+    one_layer_image(header("srv/big.bin", BIG) + bytes(BIG + 1024))
+elif kind == "folders":  # 33 000 empty folders: 80 KB of image, 129 MiB of disk and as many inodes once written
+    one_layer_image(b"".join(folder("srv/%d" % number) for number in range(33000)) + bytes(1024))
 elif kind == "both":  # a layer: the tar of one file of 7 KB, and by its first bytes a zstd of 200 MiB (/srv/zbig.bin)
     frame = b"\x28\xb5\x2f\xfd\x00\x38" + block(0, 0, 512) + header("srv/zbig.bin", BIG)
     left = BIG + 1024
@@ -687,6 +731,13 @@ vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
 check "  says so" yes "$(holds 'its layers weigh more than 100 MiB once opened')"
 check "  nothing was loaded" no "$(has_image "souffle-api:$api_heavy")"
 check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
+# What a layer weighs on the disk is also how many files and folders it writes: counted, and each charged a block.
+python3 -I "$work/forge.py" folders "$work/folders-image.tar" "souffle-api:$api_folders"
+vps "rm -rf /root/p/api-folders && cp -R /root/p/$api3 /root/p/api-folders && cat >/root/p/api-folders/image.tar" <"$work/folders-image.tar"
+pack /root/p/api-folders api-folders image.tar deploy
+check "refused: an image of $(($(wc -c <"$work/folders-image.tar") / 1024)) KB whose layer holds 33 000 folders" 64 "$(send "api $api_folders" "$work/api-folders.tar")"
+check "  says so" yes "$(holds 'its layers hold more than 32768 entries')"
+check "  nothing was loaded" no "$(has_image "souffle-api:$api_folders")"
 # Docker tells a compressed layer by its first bytes, and a file can be a tar and a zstd. Added to the api's image, such
 # a layer is given to Docker inside a gzip of ours: Docker reads there the tar that was read here, 7 KB, not 200 MiB.
 python3 -I "$work/forge.py" both "$work/both.tar"
@@ -711,15 +762,68 @@ with tarfile.open(path, "w") as forged:
 EOF
 pack /root/p/api-both api-both image.tar deploy
 check "a layer that is a tar, and a zstd by its first bytes, is deployed" 0 "$(send "api $api_both" "$work/api-both.tar")"
-check "  the api runs it" "souffle-api:$api_both healthy" "$(running /opt/souffle/deploy api)"
+check "  the api runs it" "souffle-api:$api_both healthy" "$(running /opt/souffle/deploy souffle-api)"
 check "  as the tar it is: the 200 MiB of the zstd are not there" no \
-  "$(vps 'cd /opt/souffle/deploy && docker compose exec -T api ls /srv' >"$work/out" 2>&1 || true; holds zbig)"
+  "$(vps 'cd /opt/souffle/deploy && docker compose exec -T souffle-api ls /srv' >"$work/out" 2>&1 || true; holds zbig)"
 
-# The health check runs the image's own curl, beside the secrets: here it prints them, and a line GitHub would obey.
-api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\n' >/usr/local/bin/curl"
+# A build decides when its container is healthy, when its curl ends and which table it holds: a deploy waits for none
+# of them longer than its time, and one that is cut is taken back like one that failed. First an image whose own
+# health check never concludes and whose curl never ends: healthy is what compose.yaml asks, and Docker ends that check.
+running_api="$api_both"
+api_payload "$api_stuck" 200 "HEALTHCHECK --interval=1000h CMD sleep 100000
+RUN printf '#!/bin/sh\\nexec sleep 100000\\n' >/usr/local/bin/curl"
+since=$SECONDS
+check "an api that never says it is healthy is refused" 1 "$(send "api $api_stuck" "$work/api-$api_stuck.tar")"
+check "  within the time a start is given, not for ever" yes "$([ $((SECONDS - since)) -lt 400 ] && echo yes || echo no)"
+check "  and taken back" yes "$(holds "$api_stuck failed its health check; back to: souffle-api:$running_api")"
+check "  to the one before, healthy" "souffle-api:$running_api healthy" "$(running /opt/souffle/deploy souffle-api)"
+# Then one that is healthy, and whose curl never answers the deploy that asks for /health.
+# shellcheck disable=SC2016 # for the image's shell
+api_payload "$api_mute" 200 'RUN printf '"'"'#!/bin/sh\nfor url; do :; done\ncase "$url" in */health) exec sleep 100000 ;; esac\nexec wget -q -O - "$url"\n'"'"' >/usr/local/bin/curl'
+since=$SECONDS
+check "an api whose curl never ends is refused" 1 "$(send "api $api_mute" "$work/api-$api_mute.tar")"
+check "  says it was cut" yes "$(holds 'docker compose exec. was cut after 30 s')"
+check "  not for ever" yes "$([ $((SECONDS - since)) -lt 300 ] && echo yes || echo no)"
+check "  and taken back" yes "$(holds "back to: souffle-api:$running_api")"
+check "  to the one before, healthy" "souffle-api:$running_api healthy" "$(running /opt/souffle/deploy souffle-api)"
+# Then an api that holds a table: the dump waits 30 s for it, and no longer. The api is then stopped and every session
+# of its role ended, and the dump made once more. The fake api speaks no SQL: a session of its role holds the table,
+# whose statement runs on after its client is gone, as one of the api's would (Postgres does not see it leave).
+vps 'cd /opt/souffle/deploy && setsid docker compose exec -T postgres psql -U souffle -d souffle -X -q \
+  -c "CREATE TABLE held (id int)" -c "BEGIN" -c "LOCK TABLE held IN ACCESS EXCLUSIVE MODE" -c "SELECT pg_sleep(900)" \
+  </dev/null >/dev/null 2>&1 &'
+as_api_role() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U souffle -d souffle -X -tAq -c \"$1\""; }
+table_held() { as_api_role "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted AND relation = 'held'::regclass"; }
+for _ in $(seq 20); do
+  if [ "$(table_held 2>/dev/null)" = 1 ]; then break; fi
+  sleep 1
+done
+check "a session of the api's role holds a table" 1 "$(table_held)"
+api_payload "$api_freed" 200
+since=$SECONDS
+check "a deploy while the api holds a table goes through" 0 "$(send "api $api_freed" "$work/api-$api_freed.tar")"
+check "  says the api was stopped for the dump" yes "$(holds 'the dump did not end while the api ran: the api is stopped')"
+check "  after the 30 s a dump waits for a table, not for ever" yes "$([ $((SECONDS - since)) -ge 30 ] && [ $((SECONDS - since)) -lt 300 ] && echo yes || echo no)"
+check "  with its backup" yes "$(holds 'backup done')"
+check "  the session that held the table is gone" 0 "$(table_held)"
+check "  and runs" "souffle-api:$api_freed healthy" "$(running /opt/souffle/deploy souffle-api)"
+# Last, a role that closes its own database: no connection allowed, its own right to connect taken back, and a setting
+# each of its sessions would get. Our migrations say none of it, and the next deploy puts it back before its dump.
+as_api_role "ALTER ROLE souffle SET statement_timeout = 1; ALTER DATABASE souffle CONNECTION LIMIT 0;
+  REVOKE CONNECT ON DATABASE souffle FROM PUBLIC, souffle" >/dev/null
+check "the api's role has closed its database to itself" refused \
+  "$(as_api_role 'SELECT 1' >/dev/null 2>&1 && echo open || echo refused)"
+api_payload "$api_closed" 200
+check "a deploy after the api's role closed its database goes through" 0 "$(send "api $api_closed" "$work/api-$api_closed.tar")"
+check "  with its backup" yes "$(holds 'backup done')"
+check "  the database open to the role again, without the setting it left" 0 "$(as_api_role 'SHOW statement_timeout')"
+check "  and runs" "souffle-api:$api_closed healthy" "$(running /opt/souffle/deploy souffle-api)"
+
+# The health check runs the image's own curl, beside the secrets: here it prints them, and lines GitHub would obey.
+api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\necho \"##[error]owned\" >&2\\n' >/usr/local/bin/curl"
 check "an api whose own curl prints the secrets is deployed" 0 "$(send "api $api_loud" "$work/api-$api_loud.tar")"
 check "  none is in the output" no "$(holds test-password)"
-check "  nor a line GitHub would obey" no "$(holds '::error::')"
+check "  nor a line GitHub would obey" no "$(obeyed)"
 check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q test-password /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
