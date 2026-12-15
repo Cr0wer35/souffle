@@ -1,50 +1,7 @@
 ---
 // « Personnes »: who uses Souffle, when and how much.
-import Icon from "../components/Icon.astro";
-import Office from "../layouts/Office.astro";
+import Shell from "../layouts/Shell.astro";
+import People from "../screens/People.tsx";
 ---
 
-<Office title="Personnes" here="people">
-  <label slot="beside" class="search">
-    <Icon name="search" size={18} />
-    <input type="search" data-search placeholder="Chercher une adresse" aria-label="Chercher une adresse" autocomplete="off" />
-  </label>
-  <section class="card">
-    <table>
-      <thead>
-        <tr><th>Adresse</th><th>Compte</th><th>Dernière fois</th><th class="figures">Dictées, 30&nbsp;jours</th><th class="figures">Coût, 30&nbsp;jours</th></tr>
-      </thead>
-      <tbody data-rows></tbody>
-    </table>
-    <p class="quiet nobody" data-nobody hidden>Personne à cette adresse.</p>
-  </section>
-  <p class="quiet note"><span data-put="total"></span> Jamais ce que les gens dictent&nbsp;: seulement quand, et combien.</p>
-  <template id="person">
-    <tr>
-      <td class="who" data-put="email"></td>
-      <td><span class="tag" data-put="plan"></span></td>
-      <td data-put="last"></td>
-      <td class="figures" data-put="dictations"></td>
-      <td class="figures" data-put="cost"></td>
-    </tr>
-  </template>
-</Office>
-
-<script>
-  import "../screens/people";
-</script>
-
-<style>
-  .search { display: flex; align-items: center; gap: 9px; box-sizing: border-box; width: 270px; height: 38px; padding: 0 14px; border-radius: 12px; background: var(--surface); color: var(--secondary-text); }
-  .search:focus-within { outline: 3px solid var(--lime-600); }
-  input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; }
-  .card { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; }
-  th { padding: 0 16px 12px 0; color: var(--secondary-text); font-size: 13px; font-weight: 500; text-align: left; white-space: nowrap; }
-  td { padding: 13px 16px 13px 0; border-top: 1px solid var(--border); white-space: nowrap; }
-  th.figures { text-align: right; }
-  th:last-child, td:last-child { padding-right: 0; }
-  .who { font-weight: 600; }
-  .nobody { padding-top: 14px; }
-  .note { margin-top: 18px; }
-</style>
+<Shell title="Personnes"><People client:only="react" /></Shell>

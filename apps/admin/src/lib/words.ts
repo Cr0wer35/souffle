@@ -35,11 +35,13 @@ export function when(instant: string, now = new Date()): string {
 
 export const count = (value: number) => whole.format(value);
 export const money = (value: number) => cents.format(value);
+/** « 12,40 € », the sign held to its number. */
+export const euros = (value: number) => `${money(value)}\u00a0€`;
 export const people = (value: number) => `${count(value)} ${value > 1 ? "personnes" : "personne"}`;
 
-/** A length of time: the number, then its unit. */
-export function length(seconds: number): [string, string] {
-  return seconds < 3600 ? [count(seconds / 60), "min"] : [count(seconds / 3600), "h"];
+/** A length of time, rounded as it is said: the number, then its unit. */
+export function length(seconds: number): [number, string] {
+  return seconds < 3600 ? [Math.round(seconds / 60), "min"] : [Math.round(seconds / 3600), "h"];
 }
 
 export const KINDS: Record<Kind, { label: string; tone: "red" | "sun" | "lime" }> = {
@@ -53,10 +55,6 @@ export const KINDS: Record<Kind, { label: string; tone: "red" | "sun" | "lime" }
 export function seconds(milliseconds: number): string {
   const value = milliseconds / 1000;
   return value.toLocaleString("fr-FR", { maximumFractionDigits: value < 1 ? 2 : 1 });
-}
-
-export function percent(part: number, all: number): string {
-  return ((part / Math.max(all, 1)) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
 }
 
 const FAILURES: Record<string, string> = {
