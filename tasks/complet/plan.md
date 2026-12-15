@@ -132,6 +132,17 @@ Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>
 - [ ] Mathis: `SOUFFLE_PROXY_SECRET` in `/opt/souffle/deploy/.env` before the next deploy of the api (COOLIFY.md, step 4);
       `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand; the installer sent
       once with `apps/web/deploy/ship.sh`
+Fourth review (2026-12-15), where each finding stands; the working tree holds what is not committed yet:
+- 1, the api as Postgres's superuser: done (474fdc0), `server/deploy/test.sh` passed on it; the READMEs' « Back » not rewritten yet.
+- 2, no time limit: in progress. Written in `apply.sh`, `backup.sh` and `compose.yaml` (the api's health check), with
+  their scenarios in both `test.sh`; not run yet, not committed.
+- 3, entries not counted: the bound and the 4 KiB an entry are done (6cec739). `read_only` and the removal of older
+  images are written, not run yet, not committed. The README does not say yet that the database can grow.
+- 4, the site's service worker: done (c04d15e).
+- 5, `##[…]` on the public log: `image.py` done (6cec739); `apply.sh` written, not run; `deploy.yml` not started.
+- 6, `rootfs.diff_ids`: done (6cec739).
+- 7, `api` and `admin` on the shared network: renamed `souffle-api` and `souffle-admin` in the working tree, not run, not committed.
+- 8, `//` and `/./`: written in `apply.sh`, not run; the README and the line of this plan not corrected yet.
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
