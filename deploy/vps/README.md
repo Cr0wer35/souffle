@@ -16,8 +16,10 @@ changed to the VPS over SSH. On the VPS that key opens one script, and nothing e
 
 **Whoever can deploy can run any container on the VPS, so is root there.** The tar sent carries the image and, for the
 api, the compose files and the scripts that cron runs as root. Nothing in `gate.sh` or `apply.sh` changes that: they make
-sure the key does only what a deploy does, and that a broken or hostile tar is refused (links, `..`, absolute names, an
-image that names another, more than 1 GiB). The real gate is GitHub:
+sure the key does only what a deploy does, and that a broken or hostile tar is refused: more than 1 GiB or compressed,
+links, devices, setuid bits, `..` or absolute names, an `image.tar` whose own names (read as Docker reads them) are not
+exactly the expected `souffle-…:<tag>`. Any other tag that `docker load` still moves is put back, and the deploy refused.
+The back office's files land as plain `0644` files. The real gate is GitHub:
 
 - The environment `production` asks Mathis to approve every run, and takes runs from `main` only. Only the job that
   deploys is in it; it alone sees `DEPLOY_SSH_KEY`, `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS`.

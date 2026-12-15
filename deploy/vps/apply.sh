@@ -57,12 +57,13 @@ payload="$work/payload.tar"
 
 # --- What arrives -------------------------------------------------------------------------------------------------
 
-receive() { # stdin to $payload, refused past the cap
+receive() { # stdin to $payload, refused past the cap; a plain tar only, so that the cap is what lands on disk
   local limit=$((max_mib * 1024 * 1024)) size
   head -c "$((limit + 1))" >"$payload"
   size="$(stat -c %s "$payload")"
   [ "$size" -gt 0 ] || refuse "nothing on stdin"
   [ "$size" -le "$limit" ] || refuse "more than $max_mib MiB"
+  [ "$(head -c 262 "$payload" | tail -c 5)" = ustar ] || refuse "not an uncompressed tar"
 }
 
 allowed_api() {
@@ -78,36 +79,45 @@ allowed_site() { [ "$2" = - ] && { [ "$1" = image.tar ] || [ "$1" = compose.yaml
 allowed_admin() { return 0; }
 
 check_entries() { # check_entries <target> <required entry>...: regular files and folders only, each where it may be
-  local target="$1" type name
+  local target="$1" mode type name
   shift
   # -P: the names as they are written, a leading « / » included, for the checks below to refuse them.
   tar -tPf "$payload" >"$work/names" 2>/dev/null || refuse "not a tar"
-  tar -tvPf "$payload" 2>/dev/null | cut -c1 >"$work/types"
-  [ "$(wc -l <"$work/names")" = "$(wc -l <"$work/types")" ] || refuse "unreadable entries"
-  while read -r type name; do
+  tar -tvPf "$payload" 2>/dev/null | cut -c1-10 >"$work/modes"
+  [ "$(wc -l <"$work/names")" = "$(wc -l <"$work/modes")" ] || refuse "unreadable entries"
+  while read -r mode name; do
+    type="${mode:0:1}"
     [ "$type" = - ] || [ "$type" = d ] || refuse "$name: only files and folders, no link nor device"
+    [[ ! "$mode" =~ [sStT] ]] || refuse "$name: no setuid, setgid nor sticky bit"
     # Short names only: no space, no backslash, nothing absolute, never « .. ».
     [[ "$name" =~ ^[A-Za-z0-9._@+-][A-Za-z0-9._@+/-]*$ ]] || refuse "unexpected name: $name"
     [[ ! "$name" =~ (^|/)\.\.(/|$) ]] || refuse "$name goes up"
     "allowed_$target" "$name" "$type" || refuse "$name has no place in a $target deploy"
-  done < <(paste -d ' ' "$work/types" "$work/names")
+  done < <(paste -d ' ' "$work/modes" "$work/names")
   for name in "$@"; do
     grep -qxF -e "$name" -e "./$name" "$work/names" || refuse "no $name"
   done
 }
 
-# Reads the image's own names before docker does: a tar may carry any name, postgres:17 or Coolify's as well.
+# Reads the names an image.tar gives itself (manifest.json, index.json, repositories) before docker load does, every
+# member name normalised as Docker reads it: one name, the expected one, or it is refused. load_image then puts back any
+# other tag that docker load would still have moved.
 readonly names_check='
-import json, sys, tarfile
+import json, posixpath, sys, tarfile
 name, tag = sys.argv[1], sys.argv[2]
 want = name + ":" + tag
-found = {}
+found, seen = {}, set()
 with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as image:
     for member in image:
-        short = member.name[2:] if member.name.startswith("./") else member.name
+        if member.name.startswith("/") or ".." in member.name.split("/"):
+            sys.exit(member.name + ": absolute or goes up")
+        short = posixpath.normpath(member.name)
+        if short in seen:
+            sys.exit(member.name + ": there twice")
+        seen.add(short)
         if short in ("manifest.json", "index.json", "repositories"):
-            if not member.isreg() or short in found:
-                sys.exit(member.name + " is not one file")
+            if not member.isreg():
+                sys.exit(member.name + " is not a file")
             found[short] = json.load(image.extractfile(member))
 tags = [t for entry in found.get("manifest.json", []) for t in (entry.get("RepoTags") or [])]
 if tags != [want]:
@@ -123,13 +133,23 @@ if legacy is not None and (list(legacy) != [name] or list(legacy[name]) != [tag]
     sys.exit("the image names other repositories")
 '
 
-load_image() { # load_image <name> <tag>: docker load of image.tar, which must hold that image and no other
-  local image="$1:$2" loaded
+tags() { # every tagged image, « name:tag id », sorted
+  docker image ls --no-trunc --format '{{.Repository}}:{{.Tag}} {{.ID}}' | grep -v '<none>' | LC_ALL=C sort -u
+}
+
+load_image() { # load_image <name> <tag>: docker load of image.tar, which must hold that image and move no other tag
+  local image="$1:$2" before changed ref old
   tar -xOf "$payload" image.tar | python3 -I -c "$names_check" "$1" "$2" || refuse "image.tar does not hold $image alone"
-  loaded="$(tar -xOf "$payload" image.tar | docker load)" || refuse "docker load failed"
-  printf '%s\n' "$loaded"
-  if grep '^Loaded image' <<<"$loaded" | grep -vxF "Loaded image: $image" >/dev/null; then
-    echo "ERROR: docker loaded something else than $image" >&2
+  before="$(tags)"
+  tar -xOf "$payload" image.tar | docker load || refuse "docker load failed"
+  changed="$(comm -13 <(printf '%s\n' "$before") <(tags) | awk -v image="$image" '$1 != image')"
+  if [ -n "$changed" ]; then
+    while read -r ref _; do
+      old="$(awk -v ref="$ref" '$1 == ref { print $2 }' <<<"$before")"
+      if [ -n "$old" ]; then docker tag "$old" "$ref"; else docker image rm "$ref" >/dev/null; fi
+      echo "put back: $ref" >&2
+    done <<<"$changed"
+    echo "ERROR: docker load moved other tags than $image; they are put back" >&2
     exit 1
   fi
   docker image inspect "$image" >/dev/null 2>&1 || refuse "$image is not there after docker load"
@@ -155,7 +175,7 @@ deploy_api() {
   fi
   previous="$(value .env SOUFFLE_API_TAG)"
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
-  if ! docker compose up -d --wait postgres </dev/null >&2 || ! ./backup.sh </dev/null >"$state/backup.log" 2>&1; then
+  if ! docker compose up -d --wait postgres </dev/null >&2 || ! (umask 077 && ./backup.sh </dev/null >"$state/backup.log" 2>&1); then
     roll_back_api "$previous"
     echo "ERROR: no backup, so $image was not started; back to: souffle-api:${previous:-none} ($state/backup.log on the VPS)" >&2
     exit 1
@@ -175,6 +195,8 @@ deploy_api() {
 roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back
   # L'état seulement : les journaux de l'api restent sur le VPS (`docker compose logs api`), jamais dans un log public.
   docker compose ps -a </dev/null >&2 || true
+  # Le dossier tel qu'il était : ce que le nouveau a ajouté part aussi ; .env et secrets/ ne bougent pas.
+  find "$api_dir" -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name secrets -exec rm -rf {} +
   tar -xf "$work/before.tar" -C "$api_dir" --no-same-owner
   [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
   docker compose up -d --no-build --wait </dev/null || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
@@ -186,7 +208,9 @@ deploy_admin() {
   check_entries admin connexion.html
   install -d -o root -g root -m 755 "$admin_dir"
   tar -xf "$payload" -C "$admin_dir" --no-same-owner --no-same-permissions --no-overwrite-dir
-  chmod -R a+rX "$admin_dir"
+  # Built output, read by Caddy only: plain files and folders, whatever modes the tar said.
+  find "$admin_dir" -type d -exec chmod 0755 {} +
+  find "$admin_dir" -type f -exec chmod 0644 {} +
   previous="$(cat "$state/admin.tag" 2>/dev/null || true)"
   printf '%s\n' "$tag" >"$state/admin.tag"
   echo "back office $tag is in place, before it: $(shown "$previous")"
@@ -207,7 +231,9 @@ deploy_site() {
   mv compose.yaml.new compose.yaml
   printf 'SOUFFLE_WEB_DOMAIN=%s\nSOUFFLE_WEB_TAG=%s\n' "$domain" "$tag" >.env
   if ! docker compose up -d --no-build --wait </dev/null; then
-    docker compose logs --tail 20 </dev/null >&2 || true # Caddy, sans journal d'accès : rien de personnel
+    # Ses journaux restent sur le VPS : les erreurs de Caddy portent l'adresse et les en-têtes des visiteurs.
+    (umask 077 && docker compose logs --tail 50 </dev/null >"$state/site.log" 2>&1) || true
+    echo "the site's last logs: $state/site.log on the VPS" >&2
     if [ -n "$before" ]; then
       printf '%s\n' "$before" >.env
       mv compose.yaml.before compose.yaml

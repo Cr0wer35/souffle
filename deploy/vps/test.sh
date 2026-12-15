@@ -22,6 +22,7 @@ clean_up() {
 trap clean_up EXIT
 
 vps() { docker exec -i "$name" bash -euo pipefail -c "$1"; }
+vps_py() { docker exec -i "$name" python3 -I - "$@"; } # vps_py <arguments> <<script
 check() { # check <what> <expected> <actual>
   if [ "$2" != "$3" ]; then
     echo "FAILED: $1: expected '$2', got '$3'" >&2
@@ -167,8 +168,19 @@ with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
         add("null", tarfile.CHRTYPE)
     elif kind == "space":
         add("a page.html")
+    elif kind == "setuid":
+        info = tarfile.TarInfo("_astro/app.js")
+        info.mode, info.size = 0o4755, 1
+        tar.addfile(info, io.BytesIO(b"x"))
+    elif kind == "modes":
+        info = tarfile.TarInfo("_astro")
+        info.type, info.mode = tarfile.DIRTYPE, 0o700
+        tar.addfile(info)
+        info = tarfile.TarInfo("_astro/run.js")
+        info.mode, info.size = 0o775, 1
+        tar.addfile(info, io.BytesIO(b"x"))
 EOF
-for kind in up inner-up absolute symlink hardlink device space; do
+for kind in up inner-up absolute symlink hardlink device space setuid; do
   python3 -I "$work/craft.py" "$kind" "$work/$kind.tar"
   check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
 done
@@ -189,6 +201,11 @@ check "the back office is put in place" 0 "$(send "admin $admin1" "$work/admin.t
 check "  its pages are there" "<p>connexion</p>" "$(vps 'cat /opt/souffle/admin/connexion.html')"
 check "  readable by Caddy" 644 "$(vps 'stat -c %a /opt/souffle/admin/_astro/app.abc123.js')"
 check "  its tag is not among the pages" no "$(vps 'ls -A /opt/souffle/admin' >"$work/out"; holds tag)"
+gzip -c "$work/admin.tar" >"$work/admin.tar.gz"
+check "refused: a compressed tar" 64 "$(send "admin $admin1" "$work/admin.tar.gz")"
+python3 -I "$work/craft.py" modes "$work/modes.tar"
+check "pages with loose modes are put in place" 0 "$(send "admin $admin1" "$work/modes.tar")"
+check "  as plain files and folders" "644 755" "$(vps 'stat -c %a /opt/souffle/admin/_astro/run.js /opt/souffle/admin/_astro' | tr '\n' ' ' | sed 's/ $//')"
 
 # --- The site ------------------------------------------------------------------------------------------------------
 
@@ -206,6 +223,8 @@ check "a site that fails its health check is refused" 1 "$(send "site $site_bad 
 check "  and taken back" yes "$(holds "back to: $site1")"
 check "  to the one before, healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
 check "  with its tag" "SOUFFLE_WEB_TAG=$site1" "$(vps 'grep TAG /opt/souffle/web/.env')"
+check "  its logs on the VPS only" yes "$(holds /var/lib/souffle-deploy/site.log)"
+check "  not in the output" no "$(holds 'souffle-web-1 *|')"
 
 check "refused: a tag that is not in image.tar" 64 "$(send "site 0123456789ab-202612151202 souffle.test" "$work/site1.tar")"
 check "  before docker load" no "$(vps 'docker image ls -q souffle-web:0123456789ab-202612151202' >"$work/out"; holds .)"
@@ -213,6 +232,43 @@ vps "mkdir -p /root/p/site-two && docker build -q -t souffle-web:$site1 /root/fa
   docker save -o /root/p/site-two/image.tar souffle-web:$site1 caddy:2 && cp /root/p/site1/compose.yaml /root/p/site-two/"
 pack /root/p/site-two site-two image.tar compose.yaml
 check "refused: an image.tar that also holds caddy:2" 64 "$(send "site $site1 souffle.test" "$work/site-two.tar")"
+# A second manifest.json whose name only Docker reads as the first: the check reads names as Docker does.
+vps "mkdir -p /root/p/site-dup && cp /root/p/site1/image.tar /root/p/site1/compose.yaml /root/p/site-dup/"
+vps_py /root/p/site-dup/image.tar <<'EOF'
+import io, json, sys, tarfile
+data = json.dumps([{"Config": "c.json", "RepoTags": ["caddy:2"], "Layers": []}]).encode()
+with tarfile.open(sys.argv[1], "a") as tar:
+    info = tarfile.TarInfo("x/../manifest.json")
+    info.size = len(data)
+    tar.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/site-dup site-dup image.tar compose.yaml
+check "refused: a second manifest.json under another name" 64 "$(send "site $site1 souffle.test" "$work/site-dup.tar")"
+check "  as Docker would read it" yes "$(holds 'x/../manifest.json')"
+
+# Behind the check, docker load itself: with the check switched off, a tar that retags caddy:2 is loaded, then undone.
+caddy="$(vps 'docker image inspect -f "{{.Id}}" caddy:2')"
+vps "mkdir -p /root/p/site-retag && docker tag souffle-web:$site1 caddy:2 &&
+  docker save -o /root/p/site-retag/image.tar souffle-web:$site1 caddy:2 && docker tag $caddy caddy:2 &&
+  cp /root/p/site1/compose.yaml /root/p/site-retag/"
+pack /root/p/site-retag site-retag image.tar compose.yaml
+names_checks() { # names_checks off|count: how many times apply calls the names check, after switching it off or not
+  vps_py /usr/local/sbin/souffle-deploy-apply "$1" <<'EOF'
+import sys
+path, off = sys.argv[1], sys.argv[2] == "off"
+text = open(path).read()
+call = 'python3 -I -c "$names_check" "$1" "$2"'
+if off:
+    open(path, "w").write(text.replace(call, "cat >/dev/null"))
+print(open(path).read().count(call))
+EOF
+}
+check "the names check switched off, for this test" 0 "$(names_checks off)"
+check "a load that retags caddy:2 is refused" 1 "$(send "site $site1 souffle.test" "$work/site-retag.tar")"
+check "  says what it put back" yes "$(holds 'put back: caddy:2')"
+check "  caddy:2 is caddy again" "$caddy" "$(vps 'docker image inspect -f "{{.Id}}" caddy:2')"
+vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >/dev/null
+check "  install.sh puts the check back" 1 "$(names_checks count)"
 pack /root/p/site1 site-bare compose.yaml
 check "refused: no image.tar" 64 "$(send "site $site1 souffle.test" "$work/site-bare.tar")"
 vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
@@ -251,8 +307,11 @@ check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
 
 api_payload "$api_bad" 500
+vps "printf 'new\n' >/root/p/$api_bad/deploy/added-by-the-new-one.txt"
+pack "/root/p/$api_bad" "api-$api_bad" image.tar deploy
 check "an api that fails its health check is refused" 1 "$(send "api $api_bad" "$work/api-$api_bad.tar")"
 check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
+check "  the folder exactly as before" no "$(vps 'ls /opt/souffle/deploy' >"$work/out"; holds added-by-the-new-one)"
 check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
 
