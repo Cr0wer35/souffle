@@ -1,0 +1,40 @@
+---
+// « Résilier votre contrat », for who no longer has the app: an address, and a link comes by e-mail. The link opens a page of
+// the API, whose buttons come back here with what was done. Nothing says whether an address has a contract.
+import MailForm from "../../components/MailForm.astro";
+import { LEAVING_FORM } from "../../components/api";
+
+const SAID = [
+  { id: "envoye", text: "Si un contrat est lié à cette adresse, un lien vient d’y partir. Il est valable une heure.", tone: "end" },
+  { id: "adresse", text: "Cette adresse e-mail ne semble pas juste.", tone: "wrong" },
+  { id: "plus-tard", text: "Trop de demandes pour l’instant. Réessayez dans une heure, ou écrivez-nous.", tone: "wrong" },
+  { id: "lien", text: "Ce lien n’est plus valable, ou il a déjà servi. Demandez-en un autre ici.", tone: "wrong" },
+  { id: "plus-rien", text: "Il n’y a plus rien à résilier sur ce compte.", tone: "end" },
+  { id: "echec", text: "Ça n’a pas abouti. Rouvrez le lien reçu par e-mail dans quelques minutes, ou demandez-en un autre ici.", tone: "wrong" },
+  { id: "resilie", text: "C’est résilié. Un e-mail vous le confirme, avec la date de fin.", tone: "end" },
+  { id: "renonce", text: "C’est fait. L’argent revient sur votre carte sous 5 à 10 jours ouvrés. Un e-mail vous le confirme.", tone: "end" },
+  { id: "reste", text: "C’est noté : vos deux prochains mois sont à 4,49 €.", tone: "end" },
+] as const;
+---
+
+<header class="top lead">
+  <h1>Résilier<br />votre contrat.</h1>
+  <p>Dans l’app : Réglages, puis Compte. Vous n’avez plus l’app ? Donnez l’adresse de votre compte, vous recevrez un lien.</p>
+  <MailForm action={LEAVING_FORM} button="Recevoir le lien" said={[...SAID]}>
+    <label><span>E-mail</span><input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
+    <Fragment slot="note">Acheté il y a moins de 14 jours ? Le même lien permet de <a href="/conditions#changer-davis">renoncer au contrat</a> et de récupérer votre argent.</Fragment>
+  </MailForm>
+</header>
+
+<style>
+  header { padding-top: 150px; padding-bottom: 150px; text-align: center; }
+  header > p { margin: 34px auto 48px; max-width: 760px; }
+  /* Once it is done, nobody is asked for an address any more. */
+  header:has(:global(.end:target)) > p { display: none; }
+  header:has(:global(.end:target)) > h1 { margin-bottom: 48px; }
+
+  @media (max-width: 1000px) {
+    header { padding: 104px 20px 84px; }
+    header > p { margin: 20px auto 32px; }
+  }
+</style>

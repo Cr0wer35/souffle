@@ -71,7 +71,7 @@ Apple checks the app.
 - A space at the end of a line between two pieces of a sentence is lost: write `{" "}`.
 - Nothing is loaded from another host: fonts are in `packages/design/fonts/`, pictures in `src/assets/`. No cookie, no counter.
 - No script written in a page (`is:inline`): the server refuses it (`deploy/Caddyfile`). Data for search engines is not a script.
-- One form, `/windows`, posts to the API (`components/api.ts`; `SOUFFLE_SITE_API=http://localhost:8090` at build for a local
+- Two forms, `/windows` and `/resilier`, post to the API (`components/MailForm.astro`, `components/api.ts`; `SOUFFLE_SITE_API=http://localhost:8090` at build for a local
   API), which sends the visitor back with a fragment that `:target` shows. The API's address is also in `deploy/Caddyfile`
   (`form-action`), with `'self'` for that way back: browsers check it too.
 - Words: `tasks/site/plan.md`, « Decisions ». « Pourquoi Souffle ? » and « Confidentialité » only in the footer.

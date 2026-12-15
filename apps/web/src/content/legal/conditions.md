@@ -1,7 +1,7 @@
 ---
 title: Conditions
 description: Ce que vous achetez avec Souffle, combien ça coûte, comment arrêter et comment être remboursé. Sans petites lignes.
-date: 2026-12-14
+date: 2026-12-15
 ---
 
 Ces conditions valent entre vous et l’éditeur de Souffle, dont les coordonnées sont dans les [mentions légales](/mentions-legales). Vous les acceptez en créant un compte.
@@ -27,23 +27,29 @@ Les formules payantes sont faites pour une personne. Un garde-fou arrête les ro
 
 ## Payer
 
-Par carte, sur les pages de Stripe. Si votre carte est refusée, vous gardez Souffle 7 jours, le temps d’en changer. Ensuite, vous repassez à la formule gratuite.
+Par carte, sur les pages de Stripe. Si votre carte est refusée, vous gardez Souffle 7 jours, le temps d’en changer. Ensuite, vous repassez à la formule gratuite. Vos factures et votre carte sont dans l’app : Réglages, Compte, « Carte et factures ».
 
 ## La durée, et comment arrêter
 
-L’abonnement se renouvelle chaque mois ou chaque année, jusqu’à ce que vous l’arrêtiez. Pour l’arrêter : dans l’app, Réglages, Compte, « Gérer mon abonnement ». Vous gardez Souffle jusqu’à la date déjà payée, sans frais.
+L’abonnement se renouvelle chaque mois ou chaque année, jusqu’à ce que vous l’arrêtiez. Pour l’arrêter : dans l’app, Réglages, Compte, « Résilier votre contrat ». Sans l’app, sur la page [Résilier votre contrat](/resilier) de ce site. C’est gratuit, et un e-mail vous le confirme.
 
-<mark>À mettre en place avant la première vente : « Résilier votre contrat » et « Renoncer au contrat ici » sur ce site, et l’e-mail qui prévient avant un renouvellement annuel.</mark>
+Vous gardez Souffle jusqu’à la date déjà payée, et vous pouvez revenir sur votre décision jusque-là. Si votre dernier paiement n’est pas passé, l’abonnement s’arrête aussitôt et vous ne devez rien.
+
+Avant de résilier un abonnement au mois, nous pouvons vous proposer deux mois à 4,49 € au lieu de 8,99 €. Cette offre ne sert qu’une fois, et le prix normal reprend ensuite. Vous pouvez la refuser et résilier sur la même page.
+
+L’abonnement à l’année se renouvelle à sa date anniversaire. Nous vous prévenons par e-mail un à deux mois avant, avec la date et le prix.
 
 Si vous passez de l’abonnement à la formule à vie, l’abonnement s’arrête aussitôt, et les jours restants ne sont pas remboursés. De même si vous supprimez votre compte : l’abonnement s’arrête ce jour-là.
 
 ## Changer d’avis
 
-Vous avez 14 jours après le paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Écrivez-nous : [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Une phrase suffit, par exemple :
+Vous avez 14 jours après votre premier paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Le jour de l’achat ne compte pas, et le dernier jour va jusqu’à minuit, heure de Paris. S’il tombe un samedi, un dimanche ou un jour férié, vous avez jusqu’au jour ouvrable suivant. Un renouvellement ou un changement de formule n’ouvre pas un nouveau délai.
+
+Dans l’app : Réglages, Compte, « Renoncer au contrat ici ». Sans l’app : la page [Résilier votre contrat](/resilier). Vous pouvez aussi nous écrire à [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Une phrase suffit, par exemple :
 
 « Je renonce à mon achat de Souffle du [date]. Mon nom, mon adresse e-mail, la date du jour. »
 
-Nous vous remboursons tout, sur la même carte, dans les 14 jours.
+Nous vous remboursons tout, sur la même carte, au plus tard 14 jours après votre demande. Votre formule payante s’arrête aussitôt. Si vous avez fait plusieurs achats encore dans leur délai, ils sont remboursés ensemble.
 
 ## Si quelque chose ne marche pas
 

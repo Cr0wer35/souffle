@@ -1,58 +1,33 @@
 ---
-// « Souffle sur Windows »: an address, a phone if they like, one button. The API sends the visitor back with a fragment
-// (#adresse…): `:target` shows its sentence, without script. `website` is for robots only: hidden, never filled by people.
-import Button from "../../components/Button.astro";
+// « Souffle sur Windows »: an address, a phone if they like, one button.
+import MailForm from "../../components/MailForm.astro";
 import { WINDOWS_FORM } from "../../components/api";
 
 const SAID = [
-  { id: "adresse", text: "Cette adresse e-mail ne semble pas juste.", wrong: true },
-  { id: "telephone", text: "Ce numéro ne semble pas juste. Il est facultatif : vous pouvez le laisser vide.", wrong: true },
-  { id: "plus-tard", text: "Trop de demandes pour l’instant. Réessayez dans une heure.", wrong: true },
-  { id: "lien", text: "Ce lien n’est plus valable. Laissez votre adresse à nouveau.", wrong: true },
-  { id: "efface", text: "C’est fait : votre adresse est effacée.", wrong: false },
-];
+  { id: "adresse", text: "Cette adresse e-mail ne semble pas juste.", tone: "wrong" },
+  { id: "telephone", text: "Ce numéro ne semble pas juste. Il est facultatif : vous pouvez le laisser vide.", tone: "wrong" },
+  { id: "plus-tard", text: "Trop de demandes pour l’instant. Réessayez dans une heure.", tone: "wrong" },
+  { id: "lien", text: "Ce lien n’est plus valable. Laissez votre adresse à nouveau.", tone: "wrong" },
+  { id: "efface", text: "C’est fait : votre adresse est effacée.", tone: "good" },
+] as const;
 ---
 
 <header class="top lead">
   <h1>Bientôt<br />sur Windows.</h1>
   <p>Laissez votre adresse : nous vous écrirons le jour où c’est prêt, et pour rien d’autre.</p>
-  <form method="post" action={WINDOWS_FORM}>
-    {SAID.map(({ id, text, wrong }) => <p id={id} class:list={["said", { wrong }]} role="status">{text}</p>)}
+  <MailForm action={WINDOWS_FORM} button="Me prévenir" said={[...SAID]}>
     <label><span>E-mail</span><input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
     <label><span>Téléphone <em>facultatif</em></span><input type="tel" name="phone" maxlength="40" autocomplete="tel" /></label>
-    <div class="trap" aria-hidden="true"><label><span>Laissez vide</span><input name="website" tabindex="-1" autocomplete="off" /></label></div>
-    <Button submit>Me prévenir</Button>
-    <small>Ce que nous en faisons : <a href="/confidentialite#souffle-sur-windows">confidentialité</a>.</small>
-  </form>
+    <Fragment slot="note">Ce que nous en faisons : <a href="/confidentialite#souffle-sur-windows">confidentialité</a>.</Fragment>
+  </MailForm>
 </header>
 
 <style>
   header { padding-top: 150px; padding-bottom: 150px; text-align: center; }
   header > p { margin: 34px auto 48px; max-width: 760px; }
-  form { display: grid; gap: 20px; max-width: 520px; margin: 0 auto; text-align: left; }
-  label { display: grid; gap: 8px; font-size: 17px; font-weight: 600; }
-  label em { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--secondary-text); }
-  input {
-    height: 64px; box-sizing: border-box; padding: 0 26px; border: 0; border-radius: 999px; background: #fff;
-    box-shadow: inset 0 0 0 2px var(--border); color: var(--ink); font: inherit; font-size: 19px; font-weight: 400;
-    transition: box-shadow 0.2s;
-  }
-  input:hover { box-shadow: inset 0 0 0 2px var(--muted); }
-  input:focus-visible { outline: 3px solid var(--lime-950); outline-offset: 3px; box-shadow: inset 0 0 0 2px var(--ink); }
-  .trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
-  form :global(.button) { margin-top: 8px; }
-  small { font-size: 15px; text-align: center; color: var(--secondary-text); }
-  small a { text-decoration: underline; text-underline-offset: 3px; }
-  .said { display: none; margin: 0; padding: 16px 24px; text-wrap: pretty; border-radius: 22px; font-size: 17px; font-weight: 600; background: var(--lime-100); color: var(--lime-950); }
-  .said.wrong { background: var(--wrong-ground); color: var(--ink); }
-  .said:target { display: block; }
 
   @media (max-width: 1000px) {
     header { padding: 104px 20px 84px; }
     header > p { margin: 20px auto 32px; }
-    form { gap: 16px; }
-    label { font-size: 16px; }
-    input { height: 58px; padding: 0 22px; font-size: 17px; }
-    .said { font-size: 16px; padding: 14px 20px; }
   }
 </style>

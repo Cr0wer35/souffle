@@ -1,7 +1,7 @@
 ---
 title: Confidentialité
 description: Ce que Souffle envoie, ce qu’il garde, ce qu’il ne regarde jamais, et comment tout effacer. Écrit pour être lu.
-date: 2026-12-14
+date: 2026-12-15
 ---
 
 Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos réunions, ni vos textes, sauf une dictée que vous nous signalez. Il n’y a ni publicité, ni revente de vos données. Voici le détail.
@@ -24,7 +24,7 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. Ce transfert est encadré par les clauses contractuelles types de la Commission européenne, que les contrats de ces deux sociétés reprennent ; ElevenLabs déclare aussi adhérer au cadre de protection des données UE–États-Unis (Data Privacy Framework). Le service d’intelligence artificielle efface les textes dans les 30 jours et ne s’en sert pas pour entraîner ses modèles. ElevenLabs garde l’audio et sa transcription et ne publie pas de durée de conservation pour un compte comme le nôtre.
 
-Les e-mails de connexion, ceux de Souffle sur Windows, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
+Les e-mails de connexion, ceux de votre abonnement, ceux de Souffle sur Windows, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
 ## Ce que garde notre serveur
 
@@ -55,6 +55,14 @@ Si vous demandez à être prévenu, nous gardons votre adresse e-mail et, si vou
 ## Quand vous payez
 
 Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et les informations de votre carte. Nous ne voyons jamais votre carte. Nous gardons le numéro de client que Stripe vous donne, votre formule, son état et ses dates.
+
+## Quand vous résiliez
+
+Si vous nous dites pourquoi, votre raison est ajoutée à un compteur du jour, sans aucun lien avec vous. Elle est facultative.
+
+Nous gardons un an la date de votre demande, la formule, le montant remboursé s’il y en a un et votre numéro de client Stripe, jamais votre adresse : c’est la preuve de ce que vous avez demandé. Un e-mail vous confirme chaque demande.
+
+Si vous passez par ce site, nous envoyons un lien valable une heure à l’adresse de votre compte. Nous n’en gardons qu’une empreinte, effacée dans la journée qui suit.
 
 ## Ce qui reste sur votre Mac
 
