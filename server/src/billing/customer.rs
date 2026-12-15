@@ -5,7 +5,7 @@ use sqlx::{PgConnection, PgExecutor, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::offer::LIFETIME_PLACES;
+use super::offer::{LIFETIME_PLACES, Offer};
 use super::paid::Paid;
 use super::withdrawal::Purchase;
 
@@ -144,16 +144,41 @@ pub async fn write_withdrawable(
         .await?;
     for purchase in purchases {
         sqlx::query!(
-            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents) VALUES ($1, $2, $3, $4)",
+            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents, offer) VALUES ($1, $2, $3, $4, $5)",
             purchase.id,
             stripe_id,
             purchase.closes_at,
-            purchase.cents
+            purchase.cents,
+            purchase.offer.as_str()
         )
         .execute(&mut *tx)
         .await?;
     }
     tx.commit().await
+}
+
+/// What was still open at that time, as Stripe said last.
+pub async fn open_at(
+    executor: impl PgExecutor<'_>,
+    stripe_id: &str,
+    at: OffsetDateTime,
+) -> Result<Vec<Purchase>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT purchase, offer, closes_at, cents FROM withdrawable WHERE stripe_id = $1 AND closes_at > $2",
+        stripe_id,
+        at
+    )
+    .fetch_all(executor)
+    .await?;
+    let purchases = rows.into_iter().filter_map(|row| {
+        Some(Purchase {
+            id: row.purchase,
+            offer: Offer::from_code(&row.offer)?,
+            closes_at: row.closes_at,
+            cents: row.cents,
+        })
+    });
+    Ok(purchases.collect())
 }
 
 /// What can still be given back, all of it together.

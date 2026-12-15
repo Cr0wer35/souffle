@@ -374,3 +374,41 @@ async fn a_refund_that_stripe_refuses_is_told_to_us(pool: PgPool) {
         "mathis@example.fr Souffle\u{a0}: un remboursement demandé n’est pas parti"
     );
 }
+
+/// Le dernier soir, Stripe ne répond à rien : la demande est faite à temps quand même.
+#[sqlx::test]
+async fn asked_in_time_while_stripe_is_away_it_is_still_in_time_the_next_day(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let begun = "SELECT count(*) FROM departures WHERE action = 'withdraw' AND done_at IS NULL";
+    api.stripe.goes_down(true);
+    for _ in 0..2 {
+        assert_eq!(withdraw(&api, &session).await.body["code"], "upstream_unavailable");
+    }
+    assert_eq!(count(&pool, begun).await, 1, "written once, from what was read last");
+    api.stripe.goes_down(false);
+    let mut late = subscription("cus_1", "active", "month");
+    late["created"] = json!(days_ago(30).unix_timestamp());
+    api.stripe.has_subscriptions(vec![late.clone()]);
+
+    every_night(&api.billing).await;
+    assert!(refunds(&api).is_empty(), "nothing begins without them");
+    assert_eq!(withdraw(&api, &session).await.body["refunded_cents"], 899);
+
+    // Passé le délai, une panne n'ouvre rien.
+    let late_one = after_the_days(&pool, &api).await;
+    api.stripe.goes_down(true);
+    assert_eq!(withdraw(&api, &late_one).await.body["code"], "upstream_unavailable");
+    assert_eq!(count(&pool, begun).await, 0);
+}
+
+/// The same person, whose new subscription is past its days.
+async fn after_the_days(pool: &PgPool, api: &Api) -> String {
+    let session = api.sign_in("camille@example.fr").await;
+    let mut old = subscription("cus_1", "active", "month");
+    old["created"] = json!(days_ago(40).unix_timestamp());
+    api.stripe.has_subscriptions(vec![old]);
+    tell(api, "cus_1").await;
+    assert_eq!(count(pool, "SELECT count(*) FROM withdrawable").await, 0);
+    session
+}

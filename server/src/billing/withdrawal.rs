@@ -5,6 +5,7 @@ use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::BillingState;
+use super::customer;
 use super::deadline;
 use super::departure::{self, Withdrawal};
 use super::error::{BillingError, StripeFailure};
@@ -89,23 +90,41 @@ pub async fn withdraw(
     reason: Option<Reason>,
     asked_at: OffsetDateTime,
 ) -> Result<i64, BillingError> {
-    let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
-    let begun = departure::unfinished(&state.pool, stripe_id).await?;
-    let is_new = |purchase: &&Purchase| {
-        begun
-            .as_ref()
-            .is_none_or(|begun| !begun.purchases.contains(&purchase.id))
+    let has = match sync::customer(state, stripe_id).await {
+        Ok(has) => has.unwrap_or_default(),
+        Err(failure) => {
+            // Stripe ne répond pas, mais la demande est faite : elle garde son heure, même si le délai finit ce soir.
+            let open = customer::open_at(&state.pool, stripe_id, asked_at).await?;
+            write_down(state, stripe_id, &open, asked_at).await?;
+            return Err(failure);
+        }
     };
-    let new: Vec<&Purchase> = has.purchases.iter().filter(is_new).collect();
-    if begun.is_none() && new.is_empty() {
+    let Some(withdrawal) = write_down(state, stripe_id, &has.purchases, asked_at).await? else {
         let nothing_left = has.kept.is_none() && !has.lifetime;
         let given_back = departure::just_given_back(&state.pool, stripe_id).await?;
         return given_back.filter(|_| nothing_left).ok_or(BillingError::WithdrawClosed);
-    }
-    let begun = begun.map(|begun| begun.id);
-    let withdrawal = departure::begin(&state.pool, stripe_id, begun, &new, asked_at).await?;
+    };
     finish(state, stripe_id, &withdrawal, reason).await?;
     Ok(withdrawal.cents)
+}
+
+/// Before any money moves: what is open joins what was begun and not finished. `None` when there is neither.
+async fn write_down(
+    state: &BillingState,
+    stripe_id: &str,
+    open: &[Purchase],
+    asked_at: OffsetDateTime,
+) -> Result<Option<Withdrawal>, sqlx::Error> {
+    let begun = departure::unfinished(&state.pool, stripe_id).await?;
+    let known = begun.as_ref().map_or(&[][..], |begun| &begun.purchases);
+    let new: Vec<&Purchase> = open.iter().filter(|purchase| !known.contains(&purchase.id)).collect();
+    if new.is_empty() {
+        return Ok(begun);
+    }
+    let begun = begun.as_ref().map(|begun| begun.id);
+    departure::begin(&state.pool, stripe_id, begun, &new, asked_at)
+        .await
+        .map(Some)
 }
 
 /// The money first: once a subscription is over, nothing would say any more that it has to go back.

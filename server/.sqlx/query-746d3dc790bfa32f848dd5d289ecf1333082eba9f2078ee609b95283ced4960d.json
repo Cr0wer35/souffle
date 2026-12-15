@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT purchase, offer, closes_at, cents FROM withdrawable WHERE stripe_id = $1 AND closes_at > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "purchase",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "withdrawable",
+            "name": "purchase"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "offer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "withdrawable",
+            "name": "offer"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "closes_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "withdrawable",
+            "name": "closes_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "withdrawable",
+            "name": "cents"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "746d3dc790bfa32f848dd5d289ecf1333082eba9f2078ee609b95283ced4960d"
+}
