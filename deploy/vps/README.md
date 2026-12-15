@@ -10,7 +10,7 @@ changed to the VPS over SSH. On the VPS that key opens one script, and nothing e
 | `install.sh` | Run once by Mathis, as root on the VPS: the user, its key, the two scripts below, sudo's rule. Prints the line for `DEPLOY_KNOWN_HOSTS` |
 | `gate.sh` → `/usr/local/sbin/souffle-deploy-gate` | Forced by the key: accepts `version`, `api <tag>`, `admin <tag>`, `site <tag> <domain>`, nothing else |
 | `apply.sh` → `/usr/local/sbin/souffle-deploy-apply` | Run as root by sudo: checks the tar on stdin, loads the image, does what the Mac scripts do on the VPS |
-| `image.py` → `/usr/local/sbin/souffle-deploy-image` | Run by `apply.sh` only: reads a build's `image.tar`, refuses what it may not say, writes the archive `docker load` is given |
+| `image.py` → `/usr/local/sbin/souffle-deploy-image` | Run by `apply.sh` only: reads a build's `image.tar`, refuses what it may not say or weigh, writes the archive `docker load` is given |
 | `test.sh` | All of it on a throwaway Ubuntu on this Mac, over real SSH. Run it after any change here; after a change to `image.py` or to `load_image`, a second time with `SOUFFLE_TEST_IMAGE_STORE=containerd` |
 | `test-image.sh` | `image.py` alone on forged archives, without Docker: `test.sh` starts with it, CI runs it |
 
@@ -19,9 +19,12 @@ changed to the VPS over SSH. On the VPS that key opens one script, and nothing e
 **Whoever can deploy can run any container on the VPS, so is root there.** The tar sent carries the image and, for the
 api, the compose files and the scripts that cron runs as root. Nothing in `gate.sh` or `apply.sh` changes that: they make
 sure the key does only what a deploy does, and that a broken or hostile tar is refused: more than 1 GiB or compressed,
-links, devices, setuid bits, `..` or absolute names, an entry there twice. An `image.tar` is never given to Docker as it
-came (« What an image may say », below). The back office's files land as plain `0644` files, and the folder Caddy
-serves holds the pages of the last deploy, nothing else. The real gate is GitHub:
+links, devices, setuid bits, sparse files, `..` or absolute names, a name with a space or longer than 200 characters,
+more than 4096 entries, an entry there twice. The tar is read from stdin by GNU tar, which then refuses a compressed
+one; given the file's name, it would open it by itself and write far more than the cap. An `image.tar` is never given
+to Docker as it came, and its layers are held to the same cap once opened (« What an image may say », below). The back
+office's files land as plain `0644` files, and the folder Caddy serves holds the pages of the last deploy, nothing
+else. The real gate is GitHub:
 
 - The environment `production` asks Mathis to approve every run, and takes runs from `main` only. Only the job that
   deploys is in it; it alone sees `DEPLOY_SSH_KEY`, `DEPLOY_HOST` and `DEPLOY_KNOWN_HOSTS`.
@@ -44,11 +47,20 @@ git, through the deploy job.
 **Docker never reads a build's `image.tar`.** `image.py` reads it, on its own terms and without writing a file: one
 manifest, one image, named exactly `souffle-api:<tag>` or `souffle-web:<tag>`; no entry twice, absolute, going up or named
 through a link; JSON whose keys are there once, in one case. It then writes a new archive from scratch (a manifest of
-ours with that one name, the config and the layers byte for byte, under names of ours), and that archive is what
-`docker load` gets. It is the plain form both of Docker's image stores read (classic and containerd), so nothing depends
-on which one the VPS has. Checking the archive « as Docker reads it » was tried twice and failed twice
+ours with that one name, the config byte for byte, the layers as said below, under names of ours), and that archive is
+what `docker load` gets. It is the plain form both of Docker's image stores read (classic and containerd), so nothing
+depends on which one the VPS has. Checking the archive « as Docker reads it » was tried twice and failed twice
 (`tasks/complet/plan.md`, « Tried and failed »): Docker normalises names, writes through links, matches JSON keys
 whatever their case, and has two loaders.
+
+**What its layers weigh.** `docker save` writes a layer as a plain tar or as a gzip, depending on where the Docker that
+built it keeps its images, and Docker opens a compressed layer when it loads one: 215 KB of `image.tar` were 200 MB on
+the VPS. So `image.py` opens a gzip layer itself, into a file beside `image.tar` that goes with it, and stops at the
+cap: all the layers together, one listed twice counted twice, weigh no more than `SOUFFLE_DEPLOY_MAX_MIB` (1 GiB) once
+opened. Each is then read as a plain tar, to its end: no sparse file (written at the size it says, whatever it holds),
+no entry of negative size, nothing after the last entry. Docker tells a compressed layer by its first bytes, and a file
+can be a tar and a zstd at once; so each layer is given to Docker inside a gzip of ours, not compressed, which it opens
+once: what it reads there as a tar is the tar that was read here. A layer in another compression than gzip is refused.
 
 **What the image's config may say**, checked in the archive before anything is loaded, then again on what Docker itself
 says of the image it loaded (`docker image inspect`); refused there, the image is removed:
@@ -66,8 +78,26 @@ builds and pulls on the same VPS, and a tag that changed meanwhile is another pr
 
 **What this does not cover.** The files of an image are the build's: a build that was tampered with runs its code in the
 container, the api's with the provider keys and the database, the site's on the `coolify` network beside other projects.
-The checks above keep it from changing what the VPS does with the container (its routes, its volumes), not what runs
-inside. Mathis approves a run, not the bytes it built.
+The checks above keep an image from saying what Traefik, Coolify or Docker would obey (labels, volumes), and from
+weighing more than the cap. They do not decide what runs inside. Mathis approves a run, not the bytes it built.
+
+What holds the container itself is in the compose files (`apps/web/deploy/compose.yaml`,
+`server/deploy/compose.coolify.yaml`): no capability, so no packet forged on the shared network (Docker's usual set has
+`NET_RAW`, enough to answer for a neighbour's address and take what Traefik sends it), no way to gain one, a bounded
+number of processes and share of memory. What stays open to code that runs there:
+
+- **It talks to every container of the `coolify` network**, as any of them does: Traefik, the other projects' services
+  on the ports they listen on, our api on `8080`. Nothing here filters that.
+- **It can tell the api any visitor's address.** The api takes the last `X-Forwarded-For` entry, the one Traefik
+  writes; a container that calls `api:8080` without Traefik writes it itself. The limits per visitor's address do not
+  hold against a container of this VPS; those per e-mail address and for everyone together still do. Closing it means
+  the api trusting that header from Traefik alone: a change to the api, not done here.
+- **The site's own answers are the build's**: its Caddyfile is in the image, with the headers it sends. A bad build of
+  the site can leave a service worker or stored data in visitors' browsers, as said under « Back » for the back office,
+  whose Caddyfile comes from git and refuses a service worker.
+- **A layer is read twice**, here by Python and on load by Docker. An entry only Docker would read as a sparse file
+  would be written at the size it says. The known ways are refused (the `S` type, any `GNU.sparse` record); none other
+  is known.
 
 **Why the site's image is not built by the deploy job.** Building it there (git's Dockerfile and Caddyfile, the build's
 `dist` as plain files) would leave the build no say in the site image's config, nor in its Caddy. Not done, for three
@@ -98,6 +128,10 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
    - **Check**: no `WARNING` line, and the last line starts with `souffle-vps ssh-ed25519 `.
    - **If** a warning says `AllowUsers` does not name `souffle-deploy`: add it in `/etc/ssh/sshd_config`, then
      `sshd -t && systemctl reload ssh`.
+   - **If** it stops on `ERROR`, nothing was installed. `GNU tar is missing`: `apply.sh` counts on GNU tar refusing a
+     compressed tar on stdin. `sshd also reads keys from …`: `AuthorizedKeysFile` names another file than
+     `.ssh/authorized_keys`, where a key would open a shell instead of the gate; put the default back for this user
+     (a `Match User souffle-deploy` block with `AuthorizedKeysFile .ssh/authorized_keys`), then run it again.
 
 3. In GitHub, environment `production`, three secrets:
 
@@ -126,10 +160,17 @@ Run again with another key, it replaces the one before.
 - **By hand** (Actions › Deploy › Run workflow, from `main` only, on a commit where CI passed): the target chosen is built and
   sent, even if it runs already, unless the VPS runs newer. The site after a new GitHub release: target `site`.
 - **Tags**: the last commit that changed the target's paths, 12 characters, as the Mac scripts tag them; the site adds the
-  minute. The site takes the installer `Souffle-<version>.dmg` of the latest GitHub release, or none if there is none.
+  minute, and so does every target sent by hand. The site takes the installer `Souffle-<version>.dmg` of the latest
+  GitHub release, or none if there is none.
+- **The image that runs is never replaced under its own tag.** Taking a failed deploy back is starting the tag of
+  before again, so that tag must still name what ran. Another image sent under it is refused, and the tag put back; the
+  same image sent again (a run started again) goes through. Hence the minute in the tags sent by hand.
 - **On the VPS**: the api is dumped before it starts (`backup.sh`, whose output stays in `/var/lib/souffle-deploy/backup.log`),
   and the image and files of before come back if the dump or the health check fails; the site comes back to the one
-  before if it does not start. The back office's folder (`/opt/souffle/admin`) ends with exactly the pages sent, served
+  before if it does not start. What compose and the health check say stays on the VPS, in
+  `/var/lib/souffle-deploy/api.log` and `site.log`, which root alone reads: it may quote an image's config or what its
+  container prints, a secret or a line GitHub would obey; the run's log says which command failed and its status. The
+  back office's folder (`/opt/souffle/admin`) ends with exactly the pages sent, served
   at once; those of the deploy before wait in `/opt/souffle/admin.before`, which nothing serves. A page of the back
   office left open across a deploy may ask for a file that is gone: reload it. Each prints the tag that ran before.
   `/etc/souffle/secrets` is never written, `.env` only as said above (the tag), the api's logs never printed: the Actions
@@ -152,7 +193,35 @@ Run again with another key, it replaces the one before.
   until the deploy after: `rm -rf /opt/souffle/admin.before` removes them now. The Mac's `ship-admin.sh` only adds files:
   before using it after a bad build, `find /opt/souffle/admin -mindepth 1 -delete`. None of this reaches a browser that
   opened the bad pages: they ran there as the signed-in admin, and may have left a service worker or stored data. In
-  that browser, clear the site data of the back office's address.
+  that browser, clear the site data of the back office's address. The back office's Caddy answers 403 to a browser
+  that fetches a service worker, so a bad page cannot install a new one. The site has no such line: its Caddyfile is
+  in its image, the build's.
+- A bad build of the api (a crate, a base image). Its code ran with what the container holds: the provider keys, the
+  database's address and password, so every row. A clean deploy stops it and takes nothing back of what it read. Then,
+  as root on the VPS, in `/opt/souffle/deploy`:
+  1. Each provider key (Brevo, ElevenLabs, Anthropic; Stripe's key and webhook secret if payments are on): a new one
+     in the provider's console, the old one revoked there, the new one written as `server/deploy/README.md` « 6. The
+     secrets » › Back says.
+  2. The database's password, then everybody signed out (the sessions were readable, and could be written):
+
+     ```sh
+     password="$(openssl rand -hex 32)"
+     docker compose exec -T postgres psql -U souffle -d souffle -c "ALTER ROLE souffle PASSWORD '$password'"
+     printf %s "$password" | install -m 400 -o 999 -g 999 /dev/stdin /etc/souffle/secrets/postgres.password
+     printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" |
+       install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/database.url
+     unset password
+     docker compose exec -T postgres psql -U souffle -d souffle \
+       -c 'DELETE FROM sessions; DELETE FROM admin_sessions; DELETE FROM login_tokens'
+     docker compose up -d --force-recreate --wait api
+     ```
+
+     - **Check**: `docker compose ps` shows the api `healthy`; the app asks to sign in again.
+  3. `trial-history.key` was readable too. Changing it forgets who already had a trial (`server/deploy/RUNNING.md`,
+     « What a deleted account leaves »): Mathis decides.
+  4. What it read stays read: the accounts' addresses, what people wrote to support. Whether people and the CNIL must
+     be told is Mathis's call, within 72 hours of knowing. What it may have changed: compare with a dump made before
+     the bad deploy (`server/deploy/RUNNING.md`, « Restore »).
 - The whole thing: on the VPS, as root, `userdel souffle-deploy && rm -r /home/souffle-deploy /etc/sudoers.d/souffle-deploy
   /usr/local/sbin/souffle-deploy-* /etc/souffle-deploy.conf /var/lib/souffle-deploy`; in GitHub, delete the three secrets.
   Nothing else of Souffle changes.
