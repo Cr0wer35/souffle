@@ -100,7 +100,7 @@ struct PrivacyContent: View {
                     "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez les prestataires ci-dessous.")
         } else {
             infoRow(.server, "Vos textes, par le serveur de Souffle",
-                    "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés. Votre voix n’y passe pas.")
+                    "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés, avec le numéro tiré au hasard de votre compte, jamais votre adresse. Votre voix n’y passe pas.")
         }
         if model.offersAccount, !usesOwnKeys || model.account.hasSession {
             RowDivider()

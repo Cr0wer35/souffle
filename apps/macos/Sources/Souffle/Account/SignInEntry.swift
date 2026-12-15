@@ -27,14 +27,25 @@ struct EmailEntry: View {
 /// Ce qu'on accepte en créant un compte, à lire avant.
 private struct TermsLine: View {
     var body: some View {
-        HStack(spacing: 4) {
-            Text("En créant un compte, vous acceptez les").foregroundStyle(Theme.secondaryText)
-            Link("conditions.", destination: SouffleSite.terms).foregroundStyle(Theme.lime700)
-            // On n'accepte pas une notice : on la lit.
-            Text("Vos données\u{00A0}:").foregroundStyle(Theme.secondaryText)
-            Link("confidentialité.", destination: SouffleSite.privacy).foregroundStyle(Theme.lime700)
-        }
-        .font(AppFont.font(13))
+        // Un seul texte : il passe à la ligne comme une phrase quand la place manque. On n'accepte pas une notice, on la lit.
+        Text(Self.sentence).font(AppFont.font(13)).foregroundStyle(Theme.secondaryText).tint(Theme.lime700)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private static var sentence: AttributedString {
+        var text = AttributedString("En créant un compte, vous acceptez les ")
+        text += link("conditions", SouffleSite.terms)
+        text += AttributedString(". Vos données\u{00A0}: ")
+        text += link("confidentialité", SouffleSite.privacy)
+        text += AttributedString(".")
+        return text
+    }
+
+    private static func link(_ words: String, _ url: URL) -> AttributedString {
+        var link = AttributedString(words)
+        link.link = url
+        link.foregroundColor = Theme.lime700
+        return link
     }
 }
 

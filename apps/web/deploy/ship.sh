@@ -22,7 +22,7 @@ tag="$(git -C "$root" log -1 --format=%h -- apps/web packages/design)-$(date +%Y
 "$deploy/image.sh" "souffle-web:$tag" "$installer"
 echo "sending souffle-web:$tag to $host"
 docker save "souffle-web:$tag" | gzip | ssh "$host" 'gunzip | sudo -n docker load'
-ssh "$host" "sudo -n sh -c 'mkdir -p $remote && cat > $remote/compose.yaml'" <"$deploy/compose.yaml"
+ssh "$host" "sudo -n sh -c 'mkdir -p $remote && cat > $remote/compose.yaml.new'" <"$deploy/compose.yaml"
 
 ssh "$host" sudo -n bash -s -- "$remote" "$tag" "$domain" <<'REMOTE'
 set -euo pipefail
@@ -31,11 +31,15 @@ previous=none
 [ ! -f .env ] || previous="$(sed -n 's/^SOUFFLE_WEB_TAG=//p' .env)"
 before=""
 [ ! -f .env ] || before="$(cat .env)"
+# Le compose d'avant aussi : c'est peut-être lui, et non l'image, qui fait échouer le démarrage.
+[ ! -f compose.yaml ] || cp -p compose.yaml compose.yaml.before
+mv compose.yaml.new compose.yaml
 printf 'SOUFFLE_WEB_DOMAIN=%s\nSOUFFLE_WEB_TAG=%s\n' "$3" "$2" >.env
 if ! docker compose up -d --no-build --wait </dev/null; then
   docker compose logs --tail 20 >&2 </dev/null || true
   if [ -n "$before" ]; then
     printf '%s\n' "$before" >.env
+    mv compose.yaml.before compose.yaml
     docker compose up -d --no-build --wait </dev/null
   fi
   echo "ERROR: souffle-web:$2 does not start; back to: $previous" >&2

@@ -15,11 +15,11 @@ Souffle se trompe parfois. Relisez ce qui compte avant de l’envoyer.
 ## Les formules
 
 - **L’essai** : 15 jours, tout compris, sans carte bancaire, jusqu’à 1 heure de dictée et 3 heures de réunion par jour, et des plafonds sur les connexions et les textes.
-- **Gratuit** : 8 minutes de dictée par semaine, soit environ 1 000 mots, et 30 minutes de réunion par semaine. Aussi longtemps que vous voulez.
-
-L’essai et la formule gratuite partagent chaque jour un budget avec les autres personnes qui ne paient pas. Quand il est dépensé, Souffle s’arrête jusqu’à minuit, même s’il vous reste des minutes.
+- **Gratuit** : 8 minutes de dictée par semaine, soit environ 1 000 mots, et 30 minutes de réunion par semaine, avec des plafonds sur les connexions et sur les textes corrigés ou mis en forme. Aussi longtemps que vous voulez.
 - **Souffle** : 8,99 € par mois ou 84,99 € par an, sans compter les mots.
 - **À vie** : 199 € une fois, pour les 100 premières personnes. Tout ce qu’il y a dans Souffle, nouveautés comprises, aussi longtemps que le service existe. <mark>À décider : ce qui se passe si le service s’arrête.</mark>
+
+L’essai et la formule gratuite ont chacun un budget par jour, partagé par toutes les personnes qui en profitent. Quand il est dépensé, Souffle s’arrête pour elles jusqu’à minuit, heure de Paris, même s’il leur reste des minutes.
 
 Les prix sont ceux que vous payez. TVA non applicable, article 293 B du code général des impôts.
 

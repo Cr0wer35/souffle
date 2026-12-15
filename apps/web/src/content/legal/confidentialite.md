@@ -52,7 +52,7 @@ Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et
 
 ## Ce qui reste sur votre Mac
 
-L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. L’historique, votre progression et vos réunions s’effacent depuis la page « Confidentialité » de l’app, votre dictionnaire depuis la page « Plume ». Supprimer l’app efface le reste.
+L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. L’historique, votre progression et vos réunions s’effacent depuis la page « Confidentialité » de l’app, votre dictionnaire depuis la page « Plume ». Supprimer l’app ne les efface pas : ils restent dans le dossier Bibliothèque de votre Mac, et votre connexion dans le Trousseau.
 
 ## Quand vous supprimez votre compte
 
