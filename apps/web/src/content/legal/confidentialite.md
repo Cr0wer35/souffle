@@ -24,7 +24,7 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
 
-Les e-mails de connexion partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
+Les e-mails de connexion, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
 ## Ce que garde notre serveur
 
