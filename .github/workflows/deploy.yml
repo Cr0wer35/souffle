@@ -291,7 +291,9 @@ jobs:
       (needs.admin.result == 'success' || needs.admin.result == 'skipped') &&
       (needs.site.result == 'success' || needs.site.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Longer than the VPS gives itself: apply.sh cuts every command that waits for a build's container (45 minutes at
+    # the very worst for the api) and takes the deploy back; a job cut first would leave it half-way.
+    timeout-minutes: 75
     environment: production
     # One deploy at a time. Here and not on the workflow: runs skipped after a failed CI must not take a waiting one's place.
     concurrency:
@@ -443,8 +445,16 @@ jobs:
             command="$target $tag"
             [ "$target" != site ] || command="$command $DOMAIN"
             echo "::group::$command"
-            vps "$command" <"$RUNNER_TEMP/payloads/$target.tar"
+            # What the VPS says is printed as it comes, and it speaks of what a build sent. No line of it is a command
+            # for the runner (« ::error:: », « ##[group] ») until the token drawn here is said again; both of its
+            # outputs in one, so that nothing of it comes after that line.
+            token="$(openssl rand -hex 16)"
+            status=0
+            echo "::stop-commands::$token"
+            vps "$command" <"$RUNNER_TEMP/payloads/$target.tar" 2>&1 || status=$?
+            echo "::$token::"
             echo "::endgroup::"
+            [ "$status" = 0 ] || exit "$status"
           done
           echo "on the VPS now: $(vps version | tr '\n' ' ')"
 
