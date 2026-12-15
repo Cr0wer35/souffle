@@ -22,6 +22,18 @@ Notetaker (#32) and the server; their own plans stay the reference for their rul
   and `notetaker`. The phases below and `tasks/web-fields/plan.md` wait for his explicit yes.
 - Anything that needs a live Mac, a voice, an account or a payment is prepared as far as possible, then goes to
   `tests.md`: nothing is said to work before it has been seen working.
+- Phase 5, the two points its third review left open, both approved by Mathis on 2026-12-15:
+  - The api believes a visitor's address from our proxy alone. Traefik (a middleware on every router that leads to the
+    api) and our Caddy write `X-Souffle-Proxy: $SOUFFLE_PROXY_SECRET` in place of a client's own; the api reads
+    `X-Forwarded-For` on a request that carries it, compared in constant time, and takes the header off.
+    `SOUFFLE_TRUST_FORWARDED_FOR` is gone: without a secret (a local run) the caller is the visitor. The secret is one
+    line of the VPS's `.env`, drawn there; never in git.
+  - The site is served as files, like the back office: no image of a build runs for it. A build hands over a tar of
+    its pages; `apply.sh` gives it the checks and the swap of the back office's (one set of functions for both), and
+    starts the VPS's own `caddy:2` with the compose.yaml and the Caddyfile of git; taken back, pages and files, when
+    Caddy does not start. The installer has a folder of its own that no deploy writes (`ship.sh` sends it from the
+    Mac), and pages that give an installer the VPS lacks are refused. `apps/web/deploy/image.sh` and `Dockerfile` are
+    gone; `image.py` reads the api's image only. `caddy:2` stays taken by tag, as for the back office.
 
 ## Phases
 
@@ -100,8 +112,11 @@ repository is public).
 Services: server, web, admin, ci
 Sensitive: yes
 Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `image.py`, `test.sh`,
-`test-image.sh`, `README.md`)
-Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin
+`test-image.sh`, `README.md`), `apps/web/deploy/` (`pages.sh`, `ship.sh`, `compose.yaml`, `Caddyfile`, `test.sh`),
+`server/src/http/client_ip.rs`, `server/deploy/` (`compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `test-coolify.sh`)
+Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin (for the site:
+`pages.tar`, `compose.yaml`, `Caddyfile`); `SOUFFLE_PROXY_SECRET` (or `_FILE`, at least 32 characters) in place of
+`SOUFFLE_TRUST_FORWARDED_FOR`; header `X-Souffle-Proxy` between our proxy and the api
 - [x] `deploy.yml`: after CI passed on main of this repository, or by hand from main on a commit where CI passed; builds
       without any secret; one job in the environment `production` (Mathis approves each run) sends what the VPS lacks
 - [x] On the VPS, a user whose key runs `gate.sh` only, and `apply.sh` as root through one sudo rule: no shell, no other
@@ -112,10 +127,15 @@ Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>
       folder holds exactly the pages sent (`deploy/vps/README.md`, « What an image may say »)
 - [x] Every workflow: read-only token by default, actions pinned by SHA, no secret where a pull request runs;
       `.github/dependabot.yml`, `SECURITY.md`
-- [ ] Mathis: `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand
+- [x] The api believes a visitor's address from our proxy alone, which proves itself with a secret of the VPS's `.env`
+- [x] The site is files served by the VPS's own Caddy with git's Caddyfile; the installer in a folder no deploy writes
+- [ ] Mathis: `SOUFFLE_PROXY_SECRET` in `/opt/souffle/deploy/.env` before the next deploy of the api (COOLIFY.md, step 4);
+      `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand; the installer sent
+      once with `apps/web/deploy/ship.sh`
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
-`zizmor` find nothing; `shellcheck` on the new scripts.
+`zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
+request counts under, behind a real Traefik) and `apps/web/deploy/test.sh` (the pages, the Caddyfile, the installer).
 
 ### Phase 6: people who want Souffle on Windows leave an address, and hear the day it exists
 Asked by Mathis, 2026-12-15 (« Les deux mais facultatif le numéro de téléphone »; `tasks/site/plan.md`, « Decisions »).
@@ -144,6 +164,22 @@ limits, logs), `cargo clippy`, `cargo sqlx prepare --check`; `bun --bun run test
 
 ## Hypotheses
 - None beyond those of the plans above.
+
+## Open questions
+
+Seen while closing phase 5 on 2026-12-15, outside what was asked, left as they are:
+
+- A run no longer sends the installer: after a release it goes to the VPS from the Mac (`apps/web/deploy/ship.sh`), and
+  until then the VPS refuses the site's pages. A command `installer <version>` for the deploy job would bring it back
+  into a run: one more thing the key can do, so Mathis decides.
+- `caddy:2` and `postgres:17` are taken by tag. Pinning the three by digest needs an updater (Dependabot's
+  `docker-compose`) and `deploy/vps/test.sh` loading images by digest: one change for all, not done.
+- `server/deploy/test.sh` stops at its first check on this branch since phase 6: `compose.yaml` does not pass
+  `SOUFFLE_SITE_URL`. Run with that one line added to a copy, it passes (81 checks, the new ones for Caddy among them).
+- The site's Caddyfile comes from git now, and could refuse a service worker as the back office's does.
+- A changed `Caddyfile.admin` reaches the VPS with a deploy of the api, but the back office's Caddy reads it only when
+  it starts again: nothing restarts it.
+- `apps/web/deploy/test.sh` line 76: shellcheck SC1087, there before this change.
 
 ## Tried and failed
 
@@ -232,6 +268,11 @@ and « ship: yes, with majors ») found what the fourth entry closes.
   only if: a review finds a way through; then the answer is no longer a check: no image from a build for the site
   (its pages as files, as the back office), and for the api, layers written from scratch as the archive is, which
   changes the image's ids (Mathis decides).
+
+Since then (2026-12-15, « Decisions »): the site is files, so no image of a build is left but the api's, and the api
+takes a visitor's address from Traefik alone. Of what the fourth entry lists as not covered: the site's answers are
+git's now (its Caddyfile), a layer read twice is the api's only, and a container of `coolify` still talks to every
+neighbour.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
