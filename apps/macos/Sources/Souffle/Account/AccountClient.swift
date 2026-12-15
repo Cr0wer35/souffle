@@ -26,6 +26,12 @@ struct AccountClient: Sendable {
         try server.decode(Account.self, from: await server.send(api.urlRequest(.get, "v1/me", session: session)))
     }
 
+    /// `PUT /v1/me/source` : « Comment avez-vous connu Souffle ? », qui remplace la réponse d'avant.
+    func tell(_ answer: HeardFrom, session: String) async throws(SouffleAPIError) {
+        let body = try server.encode(answer)
+        try await server.send(api.urlRequest(.put, "v1/me/source", session: session, body: body))
+    }
+
     /// `GET /v1/billing`.
     func billing(session: String) async throws(SouffleAPIError) -> Billing {
         try server.decode(Billing.self, from: await server.send(api.urlRequest(.get, "v1/billing", session: session)))

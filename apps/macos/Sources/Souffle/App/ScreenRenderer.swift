@@ -134,6 +134,14 @@ enum ScreenRenderer {
             onboarding.showForRendering(.signIn, signedIn: name == "signed-in")
             try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
         }
+        // Connecté : « Comment avez-vous connu Souffle ? » à la dernière étape, rien de choisi, puis « Autre » et ses mots.
+        account.showForRendering(.signedIn(sampleAccount(daysLeft: 15)))
+        account.email = ""
+        onboarding.showForRendering(.done)
+        try write(OnboardingView(model: onboarding), name: "onboarding-6-source", to: directory)
+        onboarding.showHeardFromForRendering(.other, words: "Un podcast sur la dyslexie")
+        try write(OnboardingView(model: onboarding), name: "onboarding-6-source-other", to: directory)
+        onboarding.showHeardFromForRendering(nil)
         account.showForRendering(.signedOut)
         account.email = ""
     }

@@ -117,14 +117,6 @@ private struct MeetingFilters: View {
     }
 
     private func chip(_ title: String, _ filter: MeetingsList.Filter) -> some View {
-        let selected = meetings.list.filter == filter
-        return Button { meetings.list.filter = filter } label: {
-            Text(title).font(AppFont.font(13, selected ? .semibold : .medium))
-                .foregroundStyle(selected ? Theme.lime950 : Theme.secondaryText)
-                .padding(.horizontal, 12).frame(height: 30)
-                .background(Capsule().fill(selected ? Theme.lime200 : Theme.surface))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        ChoiceChip(title: title, selected: meetings.list.filter == filter) { meetings.list.filter = filter }
     }
 }

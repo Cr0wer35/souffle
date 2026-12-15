@@ -41,6 +41,18 @@ final class OnboardingModel {
     @ObservationIgnored private var accessibilityRequestedAt: Date?
     private static let repairDelay: TimeInterval = 8
 
+    /// « Comment avez-vous connu Souffle ? », à la dernière étape, avec un compte seulement (sans compte, pas de serveur).
+    private(set) var heardFrom: HeardFrom.Source?
+    /// Les mots d'« Autre », coupés à ce que le serveur accepte.
+    var heardFromWords = "" {
+        didSet {
+            let kept = HeardFrom.clamped(heardFromWords)
+            if kept != heardFromWords { heardFromWords = kept }
+        }
+    }
+    /// La dernière réponse partie : la même ne repart pas.
+    @ObservationIgnored private var heardFromSent: HeardFrom?
+
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
 
@@ -139,12 +151,40 @@ final class OnboardingModel {
         }
     }
 
+    var asksHeardFrom: Bool {
+        guard offersAccount, case .signedIn = account.phase else { return false }
+        return true
+    }
+
+    /// Une réponse part dès qu'elle est choisie ; « Autre » attend ses mots (Entrée, ou « Commencer »).
+    func choose(_ source: HeardFrom.Source) {
+        heardFrom = source
+        if source != .other { tell(HeardFrom(source)) }
+    }
+
+    func sendHeardFromWords() {
+        guard heardFrom == .other else { return }
+        tell(HeardFrom(.other, detail: heardFromWords))
+    }
+
+    private func tell(_ answer: HeardFrom) {
+        guard !isSample, asksHeardFrom, answer != heardFromSent else { return }
+        heardFromSent = answer
+        account.tell(answer)
+    }
+
+    /// Pour le rendu des écrans : une réponse choisie, sans rien envoyer.
+    func showHeardFromForRendering(_ source: HeardFrom.Source?, words: String = "") {
+        (heardFrom, heardFromWords) = (source, words)
+    }
+
     /// Sans compte ni clés, aucune dictée ne partirait : retour à la première étape.
     func finish() {
         guard Credentials.access.isReady else {
             step = .signIn
             return
         }
+        sendHeardFromWords()
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         LaunchAtLogin.turnOnOnce()
         stopPolling()

@@ -209,6 +209,21 @@ final class AccountModel {
         }
     }
 
+    // MARK: - Comment avez-vous connu Souffle ?
+
+    /// Un seul essai, sans rien dire en cas d'échec : la question est facultative. Le journal garde le code d'erreur,
+    /// jamais la réponse.
+    func tell(_ answer: HeardFrom) {
+        guard case .signedIn = phase, let session = Credentials.session else { return }
+        Task {
+            do throws(SouffleAPIError) {
+                try await client.tell(answer, session: session)
+            } catch {
+                Log.account.notice("Source not sent: \(error.rawValue, privacy: .public)")
+            }
+        }
+    }
+
     // MARK: - Déconnexion, suppression
 
     /// La session est oubliée sur ce Mac même si le serveur ne répond pas : se déconnecter marche toujours.
