@@ -80,3 +80,40 @@ impl Mailer for BrevoMailer {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(reply_to: Option<&str>) -> serde_json::Value {
+        let sender = Contact {
+            email: "souffle@example.fr".to_owned(),
+            name: Some("Souffle".to_owned()),
+        };
+        let body = SendRequest {
+            sender: &sender,
+            to: [Contact {
+                email: "camille@example.fr".to_owned(),
+                name: None,
+            }],
+            subject: "Votre avis sur Souffle",
+            html_content: "<p>Merci</p>",
+            text_content: "Merci",
+            reply_to: reply_to.map(|email| Contact {
+                email: email.to_owned(),
+                name: None,
+            }),
+        };
+        serde_json::to_value(&body).unwrap()
+    }
+
+    /// Brevo's field: `replyTo: {email}`; absent when there is none, so answers go to the sender.
+    #[test]
+    fn the_reply_to_is_sent_only_when_set() {
+        let set = request(Some("bonjour@souffle.test"));
+        assert_eq!(set["replyTo"], serde_json::json!({ "email": "bonjour@souffle.test" }));
+        assert_eq!(set["textContent"], "Merci");
+        let unset = request(None);
+        assert!(unset.get("replyTo").is_none(), "{unset}");
+    }
+}
