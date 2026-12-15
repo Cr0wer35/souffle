@@ -9,7 +9,8 @@ name: Deploy
 # (apps/web/, packages/design/). Each is tagged, as the Mac's ship scripts do, with the last commit that changed its
 # paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when its paths changed
 # since the commit of the last run that went through, and sent when the VPS runs another commit. By hand, the target
-# chosen is built and sent whatever runs, unless the VPS runs newer.
+# chosen is built and sent whatever runs, unless the VPS runs newer, under a tag that adds the minute: the VPS never
+# replaces the image that runs under its own tag.
 
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] nothing of the triggering run is used but its SHA, and only for a push to main of this repository
@@ -123,7 +124,10 @@ jobs:
           for target in api admin site; do
             read -r -a paths <<<"$(paths_of "$target")"
             tag="$(tag_of "${paths[@]}")"
-            [ "$target" != site ] || tag="$tag-$(date -u +%Y%m%d%H%M)" # as apps/web/deploy/ship.sh
+            # The minute too: for the site as apps/web/deploy/ship.sh does, and for what is sent by hand, which may
+            # be the commit that runs. A failed deploy is taken back by starting the tag of before again, so the VPS
+            # refuses another image under the tag that runs.
+            [ "$target" != site ] && [ "$FORCED" != true ] || tag="$tag-$(date -u +%Y%m%d%H%M)"
             echo "${target}_tag=$tag" >>"$GITHUB_OUTPUT"
             if [ "$FORCED" = true ]; then
               wanted=false

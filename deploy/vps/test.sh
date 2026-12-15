@@ -15,7 +15,8 @@ port="${SOUFFLE_TEST_SSH_PORT:-12222}"
 store="${SOUFFLE_TEST_IMAGE_STORE:-classic}" # classic | containerd: where the VPS's Docker keeps its images
 api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 api_label=c001abe1c001 admin1=c3d4e5f6a1b2
 site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201 site_label=1abe10000000-202612151203
-site_volume=0701000000aa-202612151204 site2=123456789abc-202612151205
+site_volume=0701000000aa-202612151204 site2=123456789abc-202612151205 site_heavy=0bea00000000-202612151206
+site_both=b0700000000b-202612151207 api_loud=10ad0000000d
 
 clean_up() {
   docker rm -f -v "$name" >/dev/null 2>&1 || true
@@ -60,7 +61,11 @@ FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       docker.io docker-compose-v2 openssh-server sudo python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
-CMD ["sh", "-c", "dockerd >/var/log/dockerd.log 2>&1 & ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
+# Docker inside Docker gives its containers limits (pids_limit, mem_limit) only if no process stays at the root of
+# the cgroups: they all move to one of their own first, as the docker:dind image does.
+CMD mkdir -p /sys/fs/cgroup/init && xargs -rn1 </sys/fs/cgroup/cgroup.procs >/sys/fs/cgroup/init/cgroup.procs; \
+    sed -e 's/ / +/g' -e 's/^/+/' </sys/fs/cgroup/cgroup.controllers >/sys/fs/cgroup/cgroup.subtree_control; \
+    dockerd >/var/log/dockerd.log 2>&1 & ssh-keygen -A && exec /usr/sbin/sshd -D -e
 EOF
 # Where the VPS's Docker keeps its images, said here whatever Ubuntu's default is: its own store (classic), or
 # containerd's, the default of a Docker installed since 29, where `docker load` and `docker save` are containerd's.
@@ -109,6 +114,22 @@ pack() { # pack <payload folder> <name on this Mac> <entries>...
 
 ssh-keygen -q -t ed25519 -N '' -C souffle-deploy-test -f "$work/key"
 docker cp "$PWD/." "$name:/root/vps"
+installs() { # installs: the status of install.sh; what it said in $work/out
+  local status=0
+  vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out" 2>&1 || status=$?
+  echo "$status"
+}
+# Before it installs anything: sshd must read this user's keys in the one file the key is forced in, and tar be GNU's.
+vps 'printf "AuthorizedKeysFile /etc/ssh/keys/%%u .ssh/authorized_keys\n" >/etc/ssh/sshd_config.d/00-keys-elsewhere.conf'
+check "install.sh refuses an sshd that reads keys elsewhere too" 1 "$(installs)"
+check "  says where" yes "$(holds 'sshd also reads keys from /etc/ssh/keys/%u')"
+vps 'printf "AuthorizedKeysFile /etc/ssh/keys/%%u\n" >/etc/ssh/sshd_config.d/00-keys-elsewhere.conf'
+check "install.sh refuses an sshd that does not read the key's file" 1 "$(installs)"
+vps 'rm /etc/ssh/sshd_config.d/00-keys-elsewhere.conf && printf "#!/bin/sh\necho bsdtar 3.7.2\n" >/usr/local/sbin/tar && chmod 755 /usr/local/sbin/tar'
+check "install.sh refuses a tar that is not GNU's" 1 "$(installs)"
+check "  says so" yes "$(holds 'GNU tar is missing')"
+vps 'rm /usr/local/sbin/tar'
+check "  and none of the three installed anything" no "$(vps 'id souffle-deploy; ls /usr/local/sbin/souffle-deploy-gate' >"$work/out" 2>/dev/null || true; holds souffle-deploy)"
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
 tail -n 1 "$work/out" >"$work/known_hosts"
 check "install.sh prints the host key to pin" yes "$(grep -c '^souffle-vps ssh-ed25519 ' "$work/known_hosts" | sed 's/^1$/yes/')"
@@ -167,13 +188,15 @@ check "no password to log in with" '*' "$(vps 'getent shadow souffle-deploy | cu
 # --- What a payload may hold ---------------------------------------------------------------------------------------
 
 cat >"$work/craft.py" <<'EOF'
-import io, sys, tarfile
+import io, struct, sys, tarfile, zlib
 kind, out = sys.argv[1], sys.argv[2]
-with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
-    def add(name, kind=tarfile.REGTYPE, link=""):
+BIG = 32 * 1024 * 1024
+buffer = io.BytesIO()
+with tarfile.open(fileobj=buffer, mode="w", format=tarfile.GNU_FORMAT) as tar:
+    def add(name, kind=tarfile.REGTYPE, link="", data=b"<p>souffle</p>"):
         info = tarfile.TarInfo(name)
         info.type, info.linkname, info.mode = kind, link, 0o644
-        data = b"<p>souffle</p>" if kind == tarfile.REGTYPE else b""
+        data = data if kind == tarfile.REGTYPE else b""
         info.size = len(data)
         tar.addfile(info, io.BytesIO(data))
     add("connexion.html")
@@ -191,6 +214,29 @@ with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
         add("null", tarfile.CHRTYPE)
     elif kind == "space":
         add("a page.html")
+    elif kind == "leading-space":
+        add(" evil.html")
+    elif kind == "trailing-space":
+        add("evil.html ")
+    elif kind == "long-name":
+        add("a" * 201)
+    elif kind == "too-many":  # 4097 with the sign-in page
+        for number in range(4096):
+            add("page-%d.html" % number)
+    elif kind == "file-as-folder":  # listed without a word, and cannot be extracted
+        add("page")
+        add("page/inner.html")
+    elif kind == "sparse":  # 512 bytes here, 32 MiB once written
+        info = tarfile.TarInfo("big.bin")
+        info.type, info.size, info.mode = tarfile.GNUTYPE_SPARSE, 512, 0o644
+        block = bytearray(info.tobuf(tarfile.GNU_FORMAT))
+        block[386:410], block[483:495] = b"%011o\0%011o\0" % (BIG - 512, 512), b"%011o\0" % BIG
+        block[148:156] = b" " * 8
+        block[148:156] = b"%06o\0 " % sum(block)
+        tar.fileobj.write(bytes(block) + b"x" * 512)
+        tar.offset += 1024
+    elif kind == "compressed":
+        add("big.bin", data=bytes(BIG))
     elif kind == "twice":
         add("./connexion.html")
     elif kind == "setuid":
@@ -204,12 +250,21 @@ with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
         info = tarfile.TarInfo("_astro/run.js")
         info.mode, info.size = 0o775, 1
         tar.addfile(info, io.BytesIO(b"x"))
+data = buffer.getvalue()
+if kind == "compressed":  # a gzip of 32 MiB whose file name puts « ustar » where a tar has it: GNU tar opens one by itself
+    squeeze = zlib.compressobj(9, zlib.DEFLATED, -15)
+    data = (b"\x1f\x8b\x08\x08" + bytes(4) + b"\x00\x03" + b"a" * 247 + b"ustar\0" + squeeze.compress(data)
+            + squeeze.flush() + struct.pack("<II", zlib.crc32(data), len(data) & 0xFFFFFFFF))
+open(out, "wb").write(data)
 EOF
-for kind in up inner-up absolute symlink hardlink device space twice setuid; do
+for kind in up inner-up absolute symlink hardlink device space leading-space trailing-space long-name too-many twice \
+  setuid sparse compressed file-as-folder; do
   python3 -I "$work/craft.py" "$kind" "$work/$kind.tar"
   check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
 done
 check "nothing was written outside" no "$(vps 'ls /etc/cron.d/evil /opt/souffle/evil.html 2>/dev/null' >"$work/out" || true; holds evil)"
+# The last one stopped while it was extracted: the folder Caddy will serve is there, empty, and nothing beside it.
+check "nor inside: no page, nothing half extracted" /opt/souffle/admin "$(vps 'find /opt/souffle -mindepth 1' | tr '\n' ' ' | sed 's/ $//')"
 head -c 4096 /dev/urandom >"$work/noise.tar"
 check "refused: not a tar" 64 "$(send "admin $admin1" "$work/noise.tar")"
 check "refused: nothing" 64 "$(send "admin $admin1")"
@@ -248,6 +303,14 @@ pack /root/p/site1 site1 image.tar compose.yaml
 check "the site starts" 0 "$(send "site $site1 souffle.test" "$work/site1.tar")"
 check "  says what ran before" yes "$(holds "shows souffle-web:$site1, before it: none")"
 check "  healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
+# On a network other projects share: no capability (NET_RAW is enough to answer for a neighbour's address), none to
+# gain, a bounded share of the VPS.
+held() { # held <compose folder> <service>: the capabilities its first process may ever have, whether it may gain any, its limits
+  vps "cd $1 && docker compose exec -T $2 grep -E '^(CapBnd|NoNewPrivs):' /proc/1/status | tr -d '\t' | tr '\n' ' ' &&
+    docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' \"\$(docker compose ps -q $2)\""
+}
+check "  with no capability, none to gain, 512 processes and 256 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 268435456" \
+  "$(held /opt/souffle/web souffle-web)"
 
 fake "souffle-web:$site_bad" 500 /root/p/site-bad
 vps 'cp /root/p/site1/compose.yaml /root/p/site-bad/'
@@ -326,7 +389,7 @@ archive_checks() { # archive_checks off|count: how many times apply has image.py
 import sys
 path, off = sys.argv[1], sys.argv[2] == "off"
 text = open(path).read()
-call = 'python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar"'
+call = 'python3 -I "$image_tool" archive "$1" "$2" "$work/image.tar" "$max_mib"'
 if off:
     open(path, "w").write(text.replace(call, 'cat "$work/image.tar"'))
 print(open(path).read().count(call))
@@ -371,6 +434,87 @@ vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
 check "refused: more than the cap" 64 "$(send "site $site1 souffle.test" "$work/site1.tar")"
 vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
 
+# What docker load writes is what was read. forge.py <kind> <out> [name:tag]: layers that are not what they weigh.
+cat >"$work/forge.py" <<'EOF'
+import gzip, hashlib, io, json, struct, sys, tarfile
+kind, out = sys.argv[1], sys.argv[2]
+BIG = 200 * 1024 * 1024
+
+def header(name, size):
+    info = tarfile.TarInfo(name)
+    info.size, info.mode = size, 0o644
+    return info.tobuf(tarfile.GNU_FORMAT)
+
+def block(last, how, size):  # the three bytes before a zstd block; how: 0 as it is, 1 one byte repeated
+    return struct.pack("<I", last | how << 1 | size << 3)[:3]
+
+def skipped(size):  # the eight bytes before `size` bytes a zstd reader skips
+    return b"\x50\x2a\x4d\x18" + struct.pack("<I", size)
+
+if kind == "heavy":  # an image of 200 KB whose one layer is a gzip of 200 MiB
+    layer = header("srv/big.bin", BIG) + bytes(BIG + 1024)
+    config = {"architecture": "amd64", "os": "linux", "config": {"Cmd": ["caddy"]}}
+    config["rootfs"] = {"type": "layers", "diff_ids": ["sha256:" + hashlib.sha256(layer).hexdigest()]}
+    files = [("c.json", json.dumps(config).encode()), ("l.tar", gzip.compress(layer))]
+    files.append(("manifest.json", json.dumps([{"Config": "c.json", "RepoTags": [sys.argv[3]], "Layers": ["l.tar"]}]).encode()))
+    with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
+        for name, data in files:
+            tar.fileobj.write(header(name, len(data)) + data + bytes(-len(data) % 512))
+            tar.offset = tar.fileobj.tell()
+elif kind == "both":  # a layer: the tar of one file of 7 KB, and by its first bytes a zstd of 200 MiB (/srv/zbig.bin)
+    frame = b"\x28\xb5\x2f\xfd\x00\x38" + block(0, 0, 512) + header("srv/zbig.bin", BIG)
+    left = BIG + 1024
+    while left:
+        piece = min(left, 131072)
+        left -= piece
+        frame += block(left == 0, 1, piece) + b"\0"
+    frame += skipped(-(len(frame) + 8) % 512)
+    frame += bytes(-len(frame) % 512)
+    # The tar header is what the zstd reader skips first; its name, the eight bytes that say so.
+    first = bytearray(header("x", len(frame)))
+    first[0:8] = skipped(504)
+    first[148:156] = b" " * 8
+    first[148:156] = b"%06o\0 " % sum(first)
+    open(out, "wb").write(bytes(first) + frame)
+EOF
+# A gzip layer is opened by image.py, never by Docker, and only as far as the cap: 200 MiB do not go through 100.
+python3 -I "$work/forge.py" heavy "$work/heavy-image.tar" "souffle-web:$site_heavy"
+vps 'mkdir -p /root/p/site-heavy && cp /root/p/site1/compose.yaml /root/p/site-heavy/ && cat >/root/p/site-heavy/image.tar' <"$work/heavy-image.tar"
+pack /root/p/site-heavy site-heavy image.tar compose.yaml
+vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=100\n' >>/etc/souffle-deploy.conf"
+check "refused: an image of 200 KB whose layer holds 200 MiB, over the cap" 64 "$(send "site $site_heavy souffle.test" "$work/site-heavy.tar")"
+vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
+check "  says so" yes "$(holds 'its layers weigh more than 100 MiB once opened')"
+check "  nothing was loaded" no "$(has_image "souffle-web:$site_heavy")"
+check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
+# Docker tells a compressed layer by its first bytes, and a file can be a tar and a zstd. Added to the site's image, such
+# a layer is given to Docker inside a gzip of ours: Docker reads there the tar that was read here, 7 KB, not 200 MiB.
+python3 -I "$work/forge.py" both "$work/both.tar"
+vps "mkdir -p /root/p/site-both && cp /root/p/site2/image.tar /root/p/site2/compose.yaml /root/p/site-both/ && cat >/root/both.tar" <"$work/both.tar"
+vps_py /root/p/site-both/image.tar /root/both.tar "souffle-web:$site_both" <<'EOF'
+import hashlib, io, json, sys, tarfile
+path, added, want = sys.argv[1:4]
+layer = open(added, "rb").read()
+with tarfile.open(path) as saved:
+    (entry,) = json.load(saved.extractfile("manifest.json"))
+    config = json.load(saved.extractfile(entry["Config"]))
+    files = [(name, saved.extractfile(name).read()) for name in entry["Layers"]]
+config["rootfs"]["diff_ids"].append("sha256:" + hashlib.sha256(layer).hexdigest())
+config["history"].append({"created_by": "a layer added by the test"})
+manifest = [{"Config": "c.json", "RepoTags": [want], "Layers": entry["Layers"] + ["both.tar"]}]
+files += [("both.tar", layer), ("c.json", json.dumps(config).encode()), ("manifest.json", json.dumps(manifest).encode())]
+with tarfile.open(path, "w") as forged:
+    for name, data in files:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        forged.addfile(info, io.BytesIO(data))
+EOF
+pack /root/p/site-both site-both image.tar compose.yaml
+check "a layer that is a tar, and a zstd by its first bytes, is deployed" 0 "$(send "site $site_both souffle.test" "$work/site-both.tar")"
+check "  the site runs it" "souffle-web:$site_both healthy" "$(running /opt/souffle/web souffle-web)"
+check "  as the tar it is: the 200 MiB of the zstd are not there" no \
+  "$(vps 'cd /opt/souffle/web && docker compose exec -T souffle-web ls /srv' >"$work/out" 2>&1 || true; holds zbig)"
+
 # --- The api -------------------------------------------------------------------------------------------------------
 
 api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar and the committed server/deploy
@@ -401,13 +545,26 @@ check "  whose output stays on the VPS" yes "$(vps 'grep -c "backup written: /va
 check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
 check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
+check "  the api with no capability, none to gain, 1024 processes and 1 GiB" "CapBnd:0000000000000000 NoNewPrivs:1 1024 1073741824" \
+  "$(held /opt/souffle/deploy api)"
+check "  the back office's Caddy too, 512 processes and 128 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 134217728" \
+  "$(held /opt/souffle/deploy admin)"
+# What compose said while it started them names the containers, and may quote an image: on the VPS, for root alone.
+check "  compose's own words are not in the output" no "$(holds 'Container ')"
+check "  they stay on the VPS, for root alone" "600 yes" \
+  "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q "Container " /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
 # The back office's container holds the folder of the pages: it serves a deploy at once, and no longer what a build left.
-served() { vps "cd /opt/souffle/deploy && docker compose exec -T admin wget -q -O - http://127.0.0.1:8080$1" 2>/dev/null || echo gone; }
+served() { # served <address> [wget option]
+  vps "cd /opt/souffle/deploy && docker compose exec -T admin wget -q ${2:-} -O - http://127.0.0.1:8080$1" 2>/dev/null || echo gone
+}
 check "the back office serves what a build once left" x "$(served /_astro/run.js)"
 check "a later deploy of the back office" 0 "$(send "admin $admin1" "$work/admin.tar")"
 check "  is served at once, by the same container" "<p>accueil</p>" "$(served /index)"
 check "  what the build before left is no longer served" gone "$(served /_astro/run.js)"
+# A bad build's page could ask for a service worker, which would outlive the pages in the admin's browser.
+check "  a script is served" x "$(served /_astro/app.abc123.js)"
+check "  never as a service worker" gone "$(served /_astro/app.abc123.js "--header 'Service-Worker: script'")"
 
 # The api's image is a build's too (crates run build scripts): the same rule.
 api_payload "$api_label" 200 'LABEL coolify.managed=true'
@@ -422,6 +579,8 @@ vps "printf 'new\n' >/root/p/$api_bad/deploy/added-by-the-new-one.txt"
 pack "/root/p/$api_bad" "api-$api_bad" image.tar deploy
 check "an api that fails its health check is refused" 1 "$(send "api $api_bad" "$work/api-$api_bad.tar")"
 check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
+check "  says which command failed" yes "$(holds 'docker compose exec. ended with status')"
+check "  not what the containers are" no "$(holds 'souffle-api-1')"
 check "  the folder exactly as before" no "$(vps 'ls /opt/souffle/deploy' >"$work/out"; holds added-by-the-new-one)"
 check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
@@ -443,6 +602,30 @@ check "refused: an api tar that holds secrets" 64 "$(send "api $api2" "$work/api
 check "the secrets and the settings are as Mathis wrote them" "$secrets_before" \
   "$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
 
+# The image that runs is never replaced under its own tag: taking a failed deploy back is starting that tag again. Here
+# another image (it answers 500) is sent under the tag that runs.
+ran="$(image_id "souffle-api:$api2")"
+container="$(vps 'cd /opt/souffle/deploy && docker compose ps -q api')"
+vps "cp -R /root/p/$api2 /root/p/api-again"
+fake "souffle-api:$api2" 500 /root/p/api-again
+vps "docker tag $ran souffle-api:$api2" # building it took the tag, as fake does for every image
+pack /root/p/api-again api-again image.tar deploy
+check "refused: another image under the tag that runs" 64 "$(send "api $api2" "$work/api-again.tar")"
+check "  says why" yes "$(holds "souffle-api:$api2 runs already, and this is another image")"
+check "  the tag still names the image that runs" "$ran" "$(image_id "souffle-api:$api2")"
+check "  in the same container, healthy" "$container souffle-api:$api2 healthy" \
+  "$(vps 'cd /opt/souffle/deploy && docker compose ps -q api') $(running /opt/souffle/deploy api)"
+check "the image that runs, sent again under its tag, goes through" 0 "$(send "api $api2" "$work/api-$api2.tar")"
+check "  and runs" "$ran souffle-api:$api2 healthy" "$(image_id "souffle-api:$api2") $(running /opt/souffle/deploy api)"
+
+# The health check runs the image's own curl, beside the secrets: here it prints them, and a line GitHub would obey.
+api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\n' >/usr/local/bin/curl"
+check "an api whose own curl prints the secrets is deployed" 0 "$(send "api $api_loud" "$work/api-$api_loud.tar")"
+check "  none is in the output" no "$(holds test-password)"
+check "  nor a line GitHub would obey" no "$(holds '::error::')"
+check "  they stay on the VPS, for root alone" "600 yes" \
+  "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q test-password /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
+
 check "version says what runs" 0 "$(send version)"
-check "  each tag" "api $api2 admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+check "  each tag" "api $api_loud admin $admin1 site $site_both" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
 echo "all good"

@@ -28,7 +28,23 @@ for tool in sshd sudo visudo docker python3 flock; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
 docker compose version >/dev/null 2>&1 || die "docker compose is missing"
+# apply reads what it is sent with GNU tar, which refuses a compressed tar on stdin: another tar may not.
+grep -q '^tar (GNU tar)' <<<"$(tar --version 2>/dev/null)" || die "GNU tar is missing: apply reads the tar it is sent with it"
 [ -f /etc/ssh/ssh_host_ed25519_key.pub ] || die "this server has no ed25519 host key"
+
+# sshd is not changed here, only read. Where it looks for this user's keys first: the key below is forced to the gate
+# in ~/.ssh/authorized_keys, root's file in root's folder, and a key sshd would take from anywhere else has no gate.
+settings="$(sshd -T -C "user=$user,host=github.com,addr=192.0.2.1" 2>/dev/null || sshd -T)"
+setting() { sed -n "s/^$1 //p" <<<"$settings"; }
+keys_read=no
+for file in $(setting authorizedkeysfile); do
+  case "$file" in
+  .ssh/authorized_keys | %h/.ssh/authorized_keys | "$home/.ssh/authorized_keys") keys_read=yes ;;
+  .ssh/authorized_keys2 | %h/.ssh/authorized_keys2 | "$home/.ssh/authorized_keys2") ;; # sshd's second file, removed below
+  *) die "sshd also reads keys from $file (AuthorizedKeysFile): a key there would open more than the gate" ;;
+  esac
+done
+[ "$keys_read" = yes ] || die "sshd does not read ~/.ssh/authorized_keys (AuthorizedKeysFile): the key would open nothing"
 
 # The user: no password (« * », not a locked « ! »: sshd refuses a locked account when PAM is off), no group of its own
 # beyond its primary one (never docker, which is root), /bin/sh because sshd runs the forced command through it.
@@ -42,6 +58,7 @@ tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 printf 'restrict,command="/usr/local/sbin/souffle-deploy-gate" %s\n' "$key" >"$tmp"
 install -o root -g root -m 644 "$tmp" "$home/.ssh/authorized_keys"
+rm -f "$home/.ssh/authorized_keys2"
 
 install -o root -g root -m 755 gate.sh /usr/local/sbin/souffle-deploy-gate
 install -o root -g root -m 755 apply.sh /usr/local/sbin/souffle-deploy-apply
@@ -66,9 +83,7 @@ visudo -cqf "$tmp" || die "sudoers drop-in refused by visudo"
 install -o root -g root -m 440 "$tmp" /etc/sudoers.d/souffle-deploy
 grep -qF "$apply" <<<"$(sudo -l -U "$user")" || die "sudo does not read /etc/sudoers.d: add '@includedir /etc/sudoers.d' with visudo"
 
-# sshd is not changed here, only read: say if it would keep the user out.
-settings="$(sshd -T -C "user=$user,host=github.com,addr=192.0.2.1" 2>/dev/null || sshd -T)"
-setting() { sed -n "s/^$1 //p" <<<"$settings"; }
+# Say if sshd would keep the user out.
 [ "$(setting pubkeyauthentication)" != no ] || echo "WARNING: sshd refuses keys (PubkeyAuthentication no)" >&2
 for list in allowusers allowgroups; do
   allowed="$(setting "$list")"

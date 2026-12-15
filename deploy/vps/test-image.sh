@@ -29,12 +29,16 @@ CADDY = {"org.opencontainers.image.title": "Caddy", "org.opencontainers.image.ve
 TRAEFIK = {"traefik.http.routers.hijack.rule": "Host(`api.souffle.test`)"}
 
 
-def packed(entries):  # [(name, type, data or link target)] -> the bytes of a tar
+def packed(entries, records=None):  # [(name, type, data or link target)] -> the bytes of a tar; records: pax, on each
     buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.GNU_FORMAT) as tar:
+    with tarfile.open(fileobj=buffer, mode="w", format=tarfile.PAX_FORMAT if records else tarfile.GNU_FORMAT) as tar:
         for name, type_, content in entries:
+            if type_ == RAW:  # blocks written as they are: what tarfile would not write
+                tar.fileobj.write(content)
+                tar.offset += len(content)
+                continue
             info = tarfile.TarInfo(name)
-            info.type, info.mode = type_, 0o644
+            info.type, info.mode, info.pax_headers = type_, 0o644, records or {}
             if type_ in (tarfile.SYMTYPE, tarfile.LNKTYPE):
                 info.linkname, content = content, b""
             info.size = len(content)
@@ -42,9 +46,48 @@ def packed(entries):  # [(name, type, data or link target)] -> the bytes of a ta
     return buffer.getvalue()
 
 
-FILE, LINK, HARD = tarfile.REGTYPE, tarfile.SYMTYPE, tarfile.LNKTYPE
+def header(name, type_=tarfile.REGTYPE, **fields):  # one header block; fields: {offset in the block: bytes put there}
+    info = tarfile.TarInfo(name)
+    info.type, info.mode = type_, 0o644
+    block = bytearray(info.tobuf(tarfile.GNU_FORMAT))
+    for at, value in fields.items():
+        block[int(at[2:]) : int(at[2:]) + len(value)] = value
+    block[148:156] = b" " * 8
+    block[148:156] = b"%06o\0 " % sum(block)
+    return bytes(block)
+
+
+def octal(number):
+    return b"%011o\0" % number
+
+
+FILE, LINK, HARD, RAW = tarfile.REGTYPE, tarfile.SYMTYPE, tarfile.LNKTYPE, "raw"
+NEGATIVE = b"\xff" * 11 + b"\xfc"  # -4, as tar writes a size in base 256
+HUGE = 1 << 40
 layer = packed([("srv/index.html", FILE, b"<p>souffle</p>")])
+# What Docker would write for these layers is not what they weigh in image.tar. The config lists a layer by the sha256
+# of its plain tar, compressed or not in the archive.
+squeezed = kind in ("layers-gzip", "layer-heavy", "layer-twice-gzip", "layer-zstd")
+if kind == "layer-heavy":  # 2 MiB of zeros, a few kilobytes as a gzip
+    layer = packed([("srv/big.bin", FILE, bytes(2 * 1024 * 1024))])
+elif kind == "layer-zstd":  # what Python cannot open is not let through for Docker to open
+    layer = b"\x28\xb5\x2f\xfd" + layer
+elif kind == "layer-sparse":  # GNU's old sparse file: 512 bytes here, a terabyte once written
+    layer = packed([("", RAW, header("srv/big.bin", tarfile.GNUTYPE_SPARSE, at124=octal(512), at386=octal(HUGE - 512) + octal(512), at483=octal(HUGE)) + b"x" * 512)])
+elif kind == "layer-sparse-records":  # the same said in pax records, in the way Go reads and Python's tarfile does not
+    sparse = {"major": "0", "minor": "0", "realsize": str(HUGE), "numblocks": "1", "offset": str(HUGE - 1), "numbytes": "1"}
+    layer = packed([("srv/big.bin", FILE, b"x")], {"GNU.sparse." + key: value for key, value in sparse.items()})
+elif kind == "layer-negative":
+    layer = packed([("", RAW, header("srv/x", at124=NEGATIVE))])
+elif kind == "layer-goes-on":  # the end of a tar, then more: tarfile stops there, another reader might not
+    layer = layer[:1024] + bytes(512) + b"more".ljust(512, b"\0") + bytes(1024)
+elif kind == "layers-heavier":  # one layer of 512 KiB, listed three times: Docker extracts it three times
+    layer = packed([("srv/big.bin", FILE, os.urandom(512 * 1024))])
 diff = hashlib.sha256(layer).hexdigest()
+if squeezed:
+    layer = gzip.compress(layer)
+if kind == "layer-twice-gzip":
+    layer = gzip.compress(layer)
 settings = {"Cmd": ["caddy", "run"], "ExposedPorts": {"8080/tcp": {}}, "Labels": dict(CADDY)}
 beside = ""  # raw JSON after "config" in the image config: what json.dumps cannot write (a key twice, two cases)
 if kind == "label-traefik":
@@ -119,6 +162,10 @@ elif kind == "absolute":
     entries.append(("/etc/cron.d/evil", FILE, b"x"))
 elif kind == "device":
     entries.append(("null", tarfile.CHRTYPE, b""))
+elif kind == "negative-size":
+    entries.append(("", RAW, header("bb/layer.tar", at124=NEGATIVE)))
+elif kind == "layers-heavier":
+    entry["Layers"] *= 3
 elif kind == "log-command":  # a name that would write a workflow command on the public log
     entries.append(("../\n::error::owned", FILE, b"x"))
 if kind != "no-manifest":
@@ -134,20 +181,25 @@ EOF
 
 # read.py <archive> <image.tar>: what the archive written for `docker load` holds, in one line.
 cat >"$work/read.py" <<'EOF'
-import hashlib, json, sys, tarfile
+import gzip, hashlib, json, sys, tarfile
 
 with tarfile.open(sys.argv[1]) as tar:
     names = tar.getnames()
     kinds = {member.type for member in tar.getmembers()}
     (entry,) = json.load(tar.extractfile("manifest.json"))
     config = tar.extractfile(entry["Config"]).read()
-    layers = [hashlib.sha256(tar.extractfile(name).read()).hexdigest() for name in entry["Layers"]]
+    given = [tar.extractfile(name).read() for name in entry["Layers"]]
+plain = [gzip.decompress(layer) for layer in given]
+layers = [hashlib.sha256(layer).hexdigest() for layer in plain]
+# A gzip whose blocks are stored as they are: ten bytes of header, five per block of 65535 at most, eight at the end.
+ours = [len(layer) == 18 + len(inside) + 5 * max(1, -(-len(inside) // 65535)) for layer, inside in zip(given, plain)]
 described = json.loads(config)
 print("files: " + " ".join("config" if name == entry["Config"] else name for name in names))
 print("plain files only: " + ("yes" if kinds == {tarfile.REGTYPE} else "no"))
 print("named: " + " ".join(entry["RepoTags"]))
 print("config named by its sha256: " + ("yes" if entry["Config"] == hashlib.sha256(config).hexdigest() + ".json" else "no"))
 print("layers as the config lists them: " + ("yes" if ["sha256:" + layer for layer in layers] == described["rootfs"]["diff_ids"] else "no"))
+print("each layer in a gzip of ours: " + ("yes" if all(ours) and all(layer[:11] in (b"\x1f\x8b\x08" + bytes(6) + b"\xff" + last for last in (b"\0", b"\1")) for layer in given) else "no"))
 print("manifest keys: " + " ".join(sorted(entry)))
 print("layers: " + " ".join(entry["Layers"]))
 EOF
@@ -155,7 +207,8 @@ EOF
 verdict() { # verdict <kind>: accepted or refused; the archive written in $work/out.tar, what was said in $work/said
   local status=0
   python3 -I "$work/craft.py" "$1" "$work/in.tar" "$want"
-  python3 -I image.py archive souffle-web "$tag" "$work/in.tar" >"$work/out.tar" 2>"$work/said" || status=$?
+  # Its layers may weigh 1 MiB once opened: the forged ones are small.
+  python3 -I image.py archive souffle-web "$tag" "$work/in.tar" 1 >"$work/out.tar" 2>"$work/said" || status=$?
   case "$status" in 0) echo accepted ;; 3) echo refused ;; *) echo "status $status" ;; esac
 }
 says() { grep -q -- "$1" "$work/said" && echo yes || echo no; }
@@ -169,20 +222,23 @@ refused() { # refused <kind> <what it must say>
 
 # --- What is accepted, and what Docker is then given ------------------------------------------------------------------
 
-for kind in saved oci; do
+# layers-gzip: as a Docker that keeps its images in containerd saves them, each layer a gzip.
+for kind in saved oci layers-gzip; do
   check "accepted: an image as docker save writes it ($kind)" accepted "$(verdict "$kind")"
-  check "  three plain files for docker load" "config layer-0.tar manifest.json yes" "$(written files) $(written 'plain files only')"
+  check "  three plain files for docker load" "config layer-0.tar.gz manifest.json yes" "$(written files) $(written 'plain files only')"
   check "  one name, the expected one" "$want" "$(written named)"
   check "  the config, byte for byte" yes "$(written 'config named by its sha256')"
-  check "  the layers, byte for byte" yes "$(written 'layers as the config lists them')"
+  check "  the layers, the plain tar the config lists" yes "$(written 'layers as the config lists them')"
+  # Docker tells a compressed layer by its first bytes: they are ours, whatever the layer begins with.
+  check "  each inside a gzip of ours, nothing compressed" yes "$(written 'each layer in a gzip of ours')"
   check "  a manifest of ours" "Config Layers RepoTags" "$(written 'manifest keys')"
 done
 # `oci` also named postgres:17 in its index.json and its repositories: neither file is in what Docker is given.
 check "accepted: a link beside the layers" accepted "$(verdict link-beside)"
-check "  left behind" "config layer-0.tar manifest.json" "$(written files)"
+check "  left behind" "config layer-0.tar.gz manifest.json" "$(written files)"
 check "accepted: a layer saved as a link to another" accepted "$(verdict linked-layer)"
-check "  written once" "config layer-0.tar manifest.json" "$(written files)"
-check "  listed twice" "layer-0.tar layer-0.tar" "$(written layers)"
+check "  written once" "config layer-0.tar.gz manifest.json" "$(written files)"
+check "  listed twice" "layer-0.tar.gz layer-0.tar.gz" "$(written layers)"
 
 # --- What an image may say (finding 1) ---------------------------------------------------------------------------------
 
@@ -215,6 +271,22 @@ refused gzip "unreadable (ReadError)"
 refused noise "unreadable (ReadError)"
 refused log-command "is absolute or goes up"
 check "  no workflow command on the public log" no "$(grep -q '^::' "$work/said" && echo yes || echo no)"
+# An entry of negative size, in image.tar then in a layer: refused by name where Python reads such a header (3.11), and
+# where its tarfile stops there without a word (3.12), for what is then missing or left after the last entry.
+for kind in negative-size layer-negative; do
+  check "refused: $kind" refused "$(verdict "$kind")"
+  check "  writes nothing for docker load" 0 "$(wc -c <"$work/out.tar" | tr -d ' ')"
+done
+
+# --- What its layers weigh once written (third review) -----------------------------------------------------------------
+
+refused layer-heavy "its layers weigh more than 1 MiB once opened"
+refused layers-heavier "its layers weigh more than 1 MiB once opened"
+refused layer-twice-gzip "the layer 'aa/layer.tar' is no tar, plain or in a gzip"
+refused layer-zstd "the layer 'aa/layer.tar' is no tar, plain or in a gzip"
+refused layer-sparse "the layer 'aa/layer.tar' holds a sparse file"
+refused layer-sparse-records "the layer 'aa/layer.tar' holds a sparse file"
+refused layer-goes-on "the layer 'aa/layer.tar' goes on after its last entry"
 
 # --- What Docker says of an image it loaded -----------------------------------------------------------------------------
 

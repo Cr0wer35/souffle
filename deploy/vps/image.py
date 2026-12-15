@@ -2,25 +2,34 @@
 # What a build job's image may say, checked on the VPS before and after `docker load`.
 # Installed root-owned as /usr/local/sbin/souffle-deploy-image by install.sh, run by
 # souffle-deploy-apply with `python3 -I`. See README.md, « What an image may say ».
-#   archive <name> <tag> <image.tar>  checks image.tar, then writes on stdout the only
-#                                     archive `docker load` is given
+#   archive <name> <tag> <image.tar> <MiB>  checks image.tar, whose layers may weigh
+#                                     that much once opened, then writes on stdout the
+#                                     only archive `docker load` is given
 #   loaded                            checks, on stdin, what Docker says of the image it
 #                                     loaded: `docker image inspect -f '{{json .Config}}'`
 # The build jobs run code from npm and crates.io: image.tar is hostile until read.
 # Checking it « as Docker reads it » failed twice: a second manifest under a name Docker
 # normalises, a link Docker writes through, JSON keys that Go matches whatever their
-# case. So Docker never reads it. `archive` reads image.tar on its own terms, without
-# writing a file, then writes a new archive from scratch: one manifest of ours, the
-# config and the layers, under names of ours. No name, link, index or tag chosen by the
-# build reaches Docker. Exit 3: refused, the reason on stderr, in one line.
+# case. So Docker never reads it. `archive` reads image.tar on its own terms, then
+# writes a new archive from scratch: one manifest of ours, the config and the layers,
+# under names of ours. No name, link, index or tag chosen by the build reaches Docker.
+# Nor does a layer as the build packed it: a compressed one is opened here, up to the
+# weight allowed, into a file beside image.tar (the only thing written, gone at the
+# end); each is read as a plain tar, and Docker gets that tar inside a gzip of ours.
+# Exit 3: refused, the reason on stderr, in one line.
+import collections
+import gzip
 import hashlib
 import io
 import json
 import os
 import posixpath
 import resource
+import struct
 import sys
 import tarfile
+import tempfile
+import zlib
 
 # The label keys of the OCI image specification, which caddy:2 carries. Any other is
 # refused: a container gets its image's labels, compose cannot take one away, and
@@ -33,6 +42,9 @@ MEMBERS = 4096
 LAYERS = 200
 JSON_BYTES = 4 * 1024 * 1024
 MEMORY = 512 * 1024 * 1024
+# The most one deflate block holds when it is stored as it is.
+STORED_BLOCK = 65535
+MIB = 1024 * 1024
 
 
 class Refused(Exception):
@@ -99,6 +111,8 @@ def read_names(image):
             raise Refused("more than %d entries" % MEMBERS)
         if member.name.startswith("/") or ".." in member.name.split("/"):
             raise Refused(shown(member.name) + " is absolute or goes up")
+        if member.size < 0:
+            raise Refused(shown(member.name) + " says a negative size")
         short = posixpath.normpath(member.name)
         if short in seen:
             raise Refused(shown(member.name) + " is there twice")
@@ -128,8 +142,86 @@ def read_json(image, member):
     return image.extractfile(member).read()
 
 
-def read_image(image, want):
-    """The config (bytes) and the layers (entries) of the one image named `want`."""
+# One layer as the plain tar Docker will extract: a file to read, and its size.
+Layer = collections.namedtuple("Layer", "plain size")
+
+
+def open_layer(image, member, room):
+    """The layer `member` as a plain tar, of `room` bytes at most.
+
+    `docker save` writes a layer plain or as a gzip, depending on where Docker keeps
+    its images, and a gzip of a few kilobytes can hold gigabytes: it is opened here,
+    into a file beside image.tar, and stopped once it weighs more than `room`.
+    """
+    packed = image.extractfile(member)
+    if packed.read(2) != b"\x1f\x8b":
+        return Layer(packed, member.size)
+    packed.seek(0)
+    plain, size = tempfile.TemporaryFile(dir=os.path.dirname(image.name)), 0
+    with gzip.GzipFile(fileobj=packed) as opened:
+        for piece in iter(lambda: opened.read(MIB), b""):
+            size += len(piece)
+            if size > room:
+                break
+            plain.write(piece)
+    return Layer(plain, size)
+
+
+def check_layer(name, layer):
+    """Refuses a layer that Docker would not write as it weighs.
+
+    A plain tar, and nothing else: Docker would also open a compressed one. No sparse
+    file, which is written at the size it says; refused by what announces one, read or
+    not, since Docker reads « GNU.sparse » records that tarfile does not.
+    """
+    layer.plain.seek(0)
+    try:
+        with tarfile.open(fileobj=layer.plain, mode="r:") as entries:
+            for entry in iter(entries.next, None):
+                entries.members.clear()  # tarfile keeps every entry it has read
+                if entry.size < 0:
+                    raise Refused("the layer %s holds an entry of negative size" % name)
+                records = any(key.startswith("GNU.sparse.") for key in entry.pax_headers)
+                if entry.sparse is not None or records:
+                    raise Refused("the layer %s holds a sparse file" % name)
+            end = entries.offset
+    except tarfile.TarError:
+        raise Refused("the layer %s is no tar, plain or in a gzip" % name) from None
+    # tarfile stops without a word at a header it cannot read. After the last entry
+    # comes the end of a tar, which is zeros, or this was not one tar.
+    layer.plain.seek(end)
+    for piece in iter(lambda: layer.plain.read(MIB), b""):
+        if piece.strip(b"\0"):
+            raise Refused("the layer %s goes on after its last entry" % name)
+
+
+def read_layers(image, members, room):
+    """The layers `members` name, as listed, each opened and checked once.
+
+    `room` is what they may weigh together once opened, in bytes. Docker extracts a
+    layer each time it is listed: listed twice, it weighs twice.
+    """
+    listed, opened, weight = [], {}, 0
+    for member in members:
+        fresh = member.offset not in opened
+        if fresh:
+            opened[member.offset] = open_layer(image, member, room - weight)
+        layer = opened[member.offset]
+        weight += layer.size
+        if weight > room:
+            heavy = "its layers weigh more than %d MiB once opened"
+            raise Refused(heavy % (room // MIB))
+        if fresh:
+            check_layer(shown(member.name), layer)
+        listed.append(layer)
+    return listed
+
+
+def read_image(image, want, room):
+    """The config (bytes) and the layers of the one image named `want`.
+
+    `room` is what its layers may weigh together once opened, in bytes.
+    """
     files, links = read_names(image)
 
     def blob(path):
@@ -170,10 +262,46 @@ def read_image(image, want):
     # wrote beside it, is held to the same rule.
     check_settings(field(described, "config"))
     check_settings(field(described, "container_config"))
-    return config, [blob(path) for path in layers]
+    return config, read_layers(image, [blob(path) for path in layers], room)
 
 
-def write_archive(out, image, want, config, layers):
+class Stored:
+    """A gzip of `size` bytes of `plain`, kept as they are, read as a file.
+
+    Docker looks at the first bytes of a layer to tell whether it is compressed, and a
+    file can be a tar for us and a gzip or a zstd for Docker. So it is given each
+    layer inside this gzip, which it opens once: what it then reads as a tar is the
+    tar that was read here. Nothing is compressed, so its length is known before a
+    byte is read, which a tar entry needs.
+    """
+
+    def __init__(self, plain, size):
+        blocks = max(1, -(-size // STORED_BLOCK))
+        self.size = 18 + size + 5 * blocks
+        self.pieces, self.held = self.written(plain, size, blocks), b""
+
+    @staticmethod
+    def written(plain, size, blocks):
+        yield b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\xff"
+        crc = 0
+        for block in range(blocks):
+            piece = plain.read(STORED_BLOCK)
+            crc = zlib.crc32(piece, crc)
+            last, length = block == blocks - 1, len(piece)
+            yield struct.pack("<BHH", last, length, length ^ 0xFFFF) + piece
+        yield struct.pack("<II", crc, size & 0xFFFFFFFF)
+
+    def read(self, count):
+        while len(self.held) < count:
+            piece = next(self.pieces, None)
+            if piece is None:
+                break
+            self.held += piece
+        taken, self.held = self.held[:count], self.held[count:]
+        return taken
+
+
+def write_archive(out, want, config, layers):
     """A docker-archive of one image, named `want` and nothing else."""
     with tarfile.open(fileobj=out, mode="w|", format=tarfile.GNU_FORMAT) as loadable:
 
@@ -185,29 +313,32 @@ def write_archive(out, image, want, config, layers):
         config_name = hashlib.sha256(config).hexdigest() + ".json"
         add(config_name, len(config), io.BytesIO(config))
         written, names = {}, []
-        for member in layers:
-            if member.offset not in written:
-                written[member.offset] = "layer-%d.tar" % len(written)
-                add(written[member.offset], member.size, image.extractfile(member))
-            names.append(written[member.offset])
+        for layer in layers:
+            if layer not in written:
+                written[layer] = "layer-%d.tar.gz" % len(written)
+                layer.plain.seek(0)
+                stored = Stored(layer.plain, layer.size)
+                add(written[layer], stored.size, stored)
+            names.append(written[layer])
         described = {"Config": config_name, "RepoTags": [want], "Layers": names}
         manifest = json.dumps([described]).encode()
         add("manifest.json", len(manifest), io.BytesIO(manifest))
 
 
 def main(arguments):
-    if len(arguments) == 4 and arguments[0] == "archive":
+    if len(arguments) == 5 and arguments[0] == "archive":
         want = arguments[1] + ":" + arguments[2]
+        room = int(arguments[4]) * MIB
         # « r: »: a plain tar, never a compressed one.
         with tarfile.open(arguments[3], "r:") as image:
-            config, layers = read_image(image, want)
+            config, layers = read_image(image, want, room)
             # Every check passed: only now is anything written.
-            write_archive(sys.stdout.buffer, image, want, config, layers)
+            write_archive(sys.stdout.buffer, want, config, layers)
     elif arguments == ["loaded"]:
         check_settings(strict_json(sys.stdin.buffer.read(JSON_BYTES)))
     else:
         sys.exit(
-            "usage: souffle-deploy-image archive <name> <tag> <image.tar> | loaded"
+            "usage: souffle-deploy-image archive <name> <tag> <image.tar> <MiB> | loaded"
         )
 
 
