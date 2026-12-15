@@ -40,3 +40,20 @@ played on a pretend VPS on this Mac: a broken image refused, the previous tag ru
 
 VERDICT: ship: no (second review of the fixes pending; then the passages marked, and a lawyer)
 Ship allowed: no
+
+## Review of 2026-12-15, second pass
+
+Fresh reviewer (Opus) on `42bb818^..d73e8f8`, `deploy/test.sh` run once and 34 more addresses tried by hand: no address
+leaves the site, no loop, no header lost on a 200. `ship: yes`, max severity major. Its findings, and what became of them:
+
+| Severity | Finding | Now |
+|---|---|---|
+| major | « Supprimer l’app efface le reste » is false: preferences, `souffle.db` and the Keychain stay | Says they stay |
+| major | The free plan named only its minutes, not its text and connection ceilings | Named |
+| minor | The budget note read as one pool for all, and split the list of offers | One budget per group, after the list |
+| minor | A failed start caused by the new `compose.yaml` was not taken back | The previous `compose.yaml` is kept and put back; replayed on the pretend VPS: a broken image refused, `.env` and `compose.yaml` back, the previous tag running |
+| minor | The app's privacy page did not name the random id sent with texts | Named |
+| minor | The terms line wrapped badly at 440 pt | One sentence that wraps as a sentence; rendered |
+
+VERDICT: ship: yes (the site may go online hidden from search engines; opening it to all waits for the marked passages and a lawyer)
+Ship allowed: yes
