@@ -39,11 +39,11 @@ Avant de résilier un abonnement au mois, nous pouvons vous proposer deux mois �
 
 L’abonnement à l’année se renouvelle à sa date anniversaire. Nous vous prévenons par e-mail un à deux mois avant, avec la date et le prix.
 
-Si vous passez de l’abonnement à la formule à vie, l’abonnement s’arrête aussitôt, et les jours restants ne sont pas remboursés. De même si vous supprimez votre compte : l’abonnement s’arrête ce jour-là.
+Si vous passez de l’abonnement à la formule à vie, l’abonnement ne se renouvelle plus : il va jusqu’au bout de ce que vous avez payé, sans autre prélèvement. Si vous supprimez votre compte, l’abonnement s’arrête ce jour-là, sans remboursement des jours restants. Acheté il y a moins de 14 jours, renoncez d’abord : l’app vous le propose.
 
 ## Changer d’avis
 
-Vous avez 14 jours après votre premier paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Le jour de l’achat ne compte pas, et le dernier jour va jusqu’à minuit, heure de Paris. S’il tombe un samedi, un dimanche ou un jour férié, vous avez jusqu’au jour ouvrable suivant. Un renouvellement ou un changement de formule n’ouvre pas un nouveau délai.
+Vous avez 14 jours après votre paiement pour changer d’avis, sans donner de raison, formule à vie comprise, même si vous avez déjà utilisé Souffle. Le jour de l’achat ne compte pas, et le dernier jour va jusqu’à minuit, heure de Paris. S’il tombe un samedi, un dimanche ou un jour férié, vous avez jusqu’au jour ouvrable suivant. Un changement de formule, par exemple du mois à l’année, ouvre un nouveau délai sur ce qu’il vous a coûté. Un simple renouvellement n’en ouvre pas.
 
 Dans l’app : Réglages, Compte, « Renoncer au contrat ici ». Sans l’app : la page [Résilier votre contrat](/resilier). Vous pouvez aussi nous écrire à [bonjour@trysouffle.com](mailto:bonjour@trysouffle.com). Une phrase suffit, par exemple :
 
