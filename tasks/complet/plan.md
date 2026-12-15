@@ -34,6 +34,17 @@ Notetaker (#32) and the server; their own plans stay the reference for their rul
     Caddy does not start. The installer has a folder of its own that no deploy writes (`ship.sh` sends it from the
     Mac), and pages that give an installer the VPS lacks are refused. `apps/web/deploy/image.sh` and `Dockerfile` are
     gone; `image.py` reads the api's image only. `caddy:2` stays taken by tag, as for the back office.
+- Phase 7, the points the two reviews of its server part left open, decided by Mathis on 2026-12-15:
+  - A payment that changes the plan (by the month to by the year at the portal, or any new subscription) opens 14 days
+    on that payment's amount; only a plain renewal of the same plan opens nothing. `withdraw_until` and `refund_cents`
+    follow.
+  - Buying for life no longer ends a running subscription at once: it stops at the end of its paid period and is never
+    renewed. A withdrawal of the lifetime purchase leaves that period as it is; a withdrawal of the subscription itself
+    still works within its own 14 days. Lifetime wins while both exist; nothing is charged again.
+  - Departures are kept three years, not one.
+  - Deleting an account within 14 days: the app offers to withdraw first. The server lets the deletion go even while a
+    refund is owed: the customer row stays, the refund is still followed and we are told if it fails.
+  Mathis updates the site's legal pages and the app himself.
 
 ## Phases
 
@@ -202,29 +213,51 @@ withdrawal in Stripe's test mode.
 Server, app, site, back office and boards written and committed. Missing: the two reviews of the server part, the e-mails and
 the page of the link looked at in a browser, and the run in Stripe's test mode.
 
+Review fixes (2026-12-15, two reviews of the server part, 68ae3f4 and what follows): a refund is kept with its id, amount
+and status (`refunds`, `billing/refund.rs`), read again at night and on `refund.updated`/`refund.failed`; a withdrawal is
+done once every refund left, « reçue » by e-mail until then, « parti » after; a refund that comes back is asked once more
+under a new key, then left to us, and each failure is told to us; a key that got an error is not used again. What a
+withdrawal covers gives nothing from the request on. A request written in time is never forgotten: the night or the next
+event finishes it, and tells us every night it cannot. A stop is written before Stripe is asked, then confirmed or dropped
+at night. E-mails the law wants are taken, then marked sent. A purchase is a payment (M3), lifetime lets a subscription
+run out (M4). Reasons are counted by month and kept on a request only until counted. `withdraw_until` is the first
+deadline. A cap per address and network for the site's links.
+
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
 
 - `GET /v1/billing` → `{ is_open: bool, lifetime_left: int, subscription: null | { offer: "month"|"year", state:
   "active"|"ending"|"card_refused", ends_at: RFC 3339 }, withdraw_until: null | RFC 3339, refund_cents: null | int,
-  can_take_offer: bool }`. `withdraw_until` is the last second included: its day in Paris is the last day. `refund_cents` is
-  null with it. Not in `GET /v1/me`.
+  can_take_offer: bool, withdrawal: null | { state: "pending"|"sent", cents: int, asked_at: RFC 3339, owed_by: RFC 3339 }
+  }`. `withdraw_until` is the last second included of the first purchase to close: its day in Paris is the last day, and
+  `refund_cents` is what goes back until then (less afterwards). `refund_cents` is null with it. `withdrawal` is the last
+  withdrawal, while its money has not left (`pending`: Stripe away, our balance short, or a refund that came back) and
+  for a day once every refund left (`sent`); `cents` is what was owed when asked, then what left; `owed_by` is the last
+  instant the law gives us (14 days from the request). A subscription is not shown beside a lifetime place. Not in
+  `GET /v1/me`.
 - `POST /v1/billing/stop`, body none or `{ "reason": null | "too_expensive" | "little_use" | "missing_feature" |
   "works_badly" | "other" }` → 200, the object above, `state: "ending"`; `subscription: null` when the card was refused (it
   ends at once). Asked again: 200, nothing more is done. 409 `no_subscription`.
 - `POST /v1/billing/resume`, no body → 200, the object above, `state: "active"`. 409 `no_subscription`, `card_refused`.
 - `POST /v1/billing/stay`, no body → 200, the object above, `can_take_offer: false`. 409 `offer_unavailable`.
-- `POST /v1/billing/withdraw`, body as `stop` → 200, the object above and `refunded_cents: int` beside its fields (flat).
-  Asked again within a day: the same answer. 409 `withdraw_closed`.
+- `POST /v1/billing/withdraw`, body as `stop` → 200 as soon as the request is written, the object above and
+  `refunded_cents: int` beside its fields (flat, equal to `withdrawal.cents`, kept for the builds that read it);
+  `withdrawal.state` says whether the money left. Asked again within a day: the same answer. 409 `withdraw_closed`. 503
+  only when nothing could be written (Stripe away and nothing known open).
 - For all: 400 `invalid_request` (unknown reason), 401 `signed_out`, 429 `rate_limited`, 503 `upstream_unavailable`
-  (Stripe: not done, or not all of it; ask again, nothing goes back twice).
+  (stop, resume, stay: Stripe did not do it, or not all of it; ask again; a stop Stripe did whose answer was lost is
+  confirmed and acknowledged at night).
 - Site, no version, `application/x-www-form-urlencoded`: `POST /v1/leaving` with `email` and `website` (hidden, left empty) →
-  303 to `/resilier#envoye`, `#adresse` (not an address) or `#plus-tard` (too many from this network). The e-mail's link,
-  one hour, opens `GET /v1/leaving/open?token=…`, a page of the api; its buttons post to `/v1/leaving/stop`, `/withdraw`,
-  `/stay` → 303 to `/resilier#resilie`, `#renonce`, `#reste`, `#echec` (Stripe away, try again with the same link),
-  `#plus-rien` (nothing left to do) or `#lien` (expired, or used). The site shows one message per fragment, all nine.
+  303 to `/resilier#envoye`, `#adresse` (not an address) or `#plus-tard` (too many from this network, or three links to
+  that address today from this network, ten from all; said for any address). The e-mail's link, one hour, opens
+  `GET /v1/leaving/open?token=…`, a page of the api (it shows a withdrawal under way); its buttons post to
+  `/v1/leaving/stop`, `/withdraw`, `/stay` → 303 to `/resilier#resilie`, `#renonce` (the money left),
+  `#renonce-en-cours` (written, the money not left yet: we finish it), `#reste`, `#echec` (Stripe away, try again with
+  the same link), `#plus-rien` (nothing left to do) or `#lien` (expired, or used). The site shows one message per
+  fragment, all ten.
 - `GET /v1/admin/stats` gains `leaving: { stop: { <reason>: int }, withdraw: { <reason>: int } }`, with `unsaid` when no
-  reason was given; a reason nobody gave is absent.
+  reason was given; a reason nobody gave is absent. Reasons are counted by month: a period counts the whole months it
+  touches.
 
 ## Hypotheses
 - None beyond those of the plans above.
