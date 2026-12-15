@@ -5,6 +5,7 @@
 
 pub mod checkout;
 pub mod customer;
+mod deadline;
 pub mod error;
 pub mod leaving;
 pub mod offer;
