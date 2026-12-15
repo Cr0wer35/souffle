@@ -21,7 +21,11 @@ const GUSTS = [0, 1, 2];
   section { display: flow-root; overflow: hidden; text-align: center; }
   h1 { margin: 150px 0 0; font-family: var(--display); font-weight: 800; font-size: 168px; line-height: 0.94; letter-spacing: -0.042em; }
   p { margin: 28px 0 34px; font-size: 25px; text-wrap: balance; }
-  .scene { position: relative; width: 860px; height: 400px; margin: 40px auto 0; }
+  /* A ground the mascot rises from, fading at both ends, rather than a cut against the footer. */
+  .scene {
+    position: relative; width: 860px; height: 400px; margin: 40px auto 0;
+    background: linear-gradient(90deg, transparent, var(--border) 18%, var(--border) 82%, transparent) 50% 100% / 100% 2px no-repeat;
+  }
   .scene :global(svg:first-child) { position: absolute; left: 60px; bottom: -110px; }
   .gusts { position: absolute; left: 270px; top: 110px; overflow: visible; }
   path { fill: none; stroke: var(--lime-400); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; animation: gust 3.6s infinite both; animation-delay: calc(var(--rank) * 0.12s); }

@@ -43,6 +43,11 @@ summary:focus-visible {
   outline-offset: 3px;
 }
 
+/* A plain link's ring has soft corners; a component that draws its own shape keeps it. */
+:where(a, summary):focus-visible {
+  border-radius: 6px;
+}
+
 img {
   display: block;
 }

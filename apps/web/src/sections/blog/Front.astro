@@ -27,7 +27,8 @@ const { subject, title, text, drawing, ground } = post.data;
 
 <style>
   h1 { margin: 0; padding: 76px 72px 64px; font-family: var(--display); font-weight: 800; font-size: 132px; line-height: 0.95; letter-spacing: -0.042em; }
-  .first { display: grid; grid-template-columns: 1.35fr 1fr; gap: 64px; align-items: center; margin: 0 24px; padding-right: 48px; }
+  /* Its picture lines up with the grid of articles below (48 px), its words with the page's text (72 px). */
+  .first { display: grid; grid-template-columns: 1.35fr 1fr; gap: 64px; align-items: center; margin: 0 24px 0 48px; padding-right: 48px; }
   .first .cover { height: 600px; border-radius: 56px; }
   .first:hover .cover { transform: scale(0.982); }
   small { display: block; margin-top: 24px; font-size: 16px; font-weight: 600; color: var(--subject); }

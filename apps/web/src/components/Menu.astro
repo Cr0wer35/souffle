@@ -12,6 +12,9 @@ export interface Props {
 }
 
 const { button = "ink" } = Astro.props;
+/** The page we are on (or one of its articles), underlined in the menu. */
+const path = Astro.url.pathname.replace(/\/$/, "");
+const here = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
 const PAGES = [
   { name: "Tarifs", href: "/tarifs" },
   { name: "Blog", href: "/blog" },
@@ -21,16 +24,16 @@ const PAGES = [
 <nav class="nav" aria-label="Menu principal">
   <a class="home" href="/"><Mascot height={42} />souffle</a>
   <div class="products wide">
-    <button type="button" aria-haspopup="true">Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4"></path></svg></button>
+    <button type="button" aria-haspopup="true"><span>Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4"></path></svg></span></button>
     <div class="drop"><ProductLinks /></div>
   </div>
-  {PAGES.map(({ name, href }) => <a href={href} class="wide">{name}</a>)}
+  {PAGES.map(({ name, href }) => <a href={href} class="wide" aria-current={here(href)}>{name}</a>)}
   <Button href={DOWNLOAD_PAGE} class:list={["get", "wide", button]}><Glyph name="apple" size={18} />Télécharger</Button>
   <details class="pocket phone">
     <summary>Menu</summary>
     <div>
       <ProductLinks />
-      {PAGES.map(({ name, href }) => <a class="page" href={href}>{name}</a>)}
+      {PAGES.map(({ name, href }) => <a class="page" href={href} aria-current={here(href)}>{name}</a>)}
     </div>
   </details>
 </nav>
@@ -63,12 +66,16 @@ const PAGES = [
   .nav .get { padding: 12px 20px; font-size: 16px; gap: 9px; }
   /* The plain links answer the pointer as the footer's do: an underline, never a jump. */
   .nav > a.wide:not(.get), .products > button { text-decoration: underline 1.5px transparent; text-underline-offset: 6px; transition: text-decoration-color 0.15s; }
-  .nav > a.wide:not(.get):hover, .products:hover > button { text-decoration-color: currentColor; }
+  .nav > a.wide:not(.get):hover, .products:hover > button, .nav > a[aria-current] { text-decoration-color: currentColor; }
 
   .nav .lime { --button: var(--lime-400); --button-text: var(--lime-950); }
 
   .products { position: relative; }
-  button { display: inline-flex; align-items: center; gap: 7px; padding: 24px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  /* Tall, to bridge the pointer to the sheet; its ring is drawn around the words only. */
+  button { display: inline-flex; align-items: center; padding: 24px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  button > span { display: inline-flex; align-items: center; gap: 7px; border-radius: 6px; }
+  button:focus-visible { outline: none; }
+  button:focus-visible > span { outline: 3px solid var(--lime-950); outline-offset: 5px; }
   .arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s var(--out); }
   .drop {
     position: absolute; top: 64px; left: 50%; width: 430px; margin-left: -215px; padding: 10px; box-sizing: border-box;
@@ -87,6 +94,7 @@ const PAGES = [
     font-weight: 450; font-size: 15px; line-height: 1.35;
   }
   .page { display: block; padding: 15px 18px; font-weight: 650; font-size: 19px; }
+  .page[aria-current] { text-decoration: underline 2px; text-underline-offset: 6px; }
 
   @media (max-width: 1000px) {
     .nav { height: 68px; margin-bottom: -68px; padding: 0 20px; }
