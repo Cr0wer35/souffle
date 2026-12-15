@@ -57,6 +57,8 @@ fn set_cookie(token: &str, seconds: i32) -> String {
 /// A request from the back office, by someone still in `SOUFFLE_ADMIN_EMAILS`; otherwise `signed_out` or `forbidden`.
 pub struct WebAdmin {
     pub token: String,
+    /// Who it is, as `SOUFFLE_ADMIN_EMAILS` knows them.
+    pub mailbox: String,
 }
 
 impl FromRequestParts<AdminState> for WebAdmin {
@@ -74,7 +76,7 @@ impl FromRequestParts<AdminState> for WebAdmin {
         if !state.admins.contains(&mailbox) {
             return Err(AdminError::Forbidden);
         }
-        Ok(Self { token })
+        Ok(Self { token, mailbox })
     }
 }
 

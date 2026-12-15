@@ -19,13 +19,14 @@ use super::error::AdminError;
 use super::feedback::{self, Inbox};
 use super::people::{self, People};
 use super::performance::{self, Performance};
+use super::reply::{self, Reply};
 use super::sign_in;
 use super::stats::{self, Period, Stats};
 use super::web_session::{self, WebAdmin};
 use crate::auth::address::Address;
 use crate::auth::error::AuthError;
 use crate::auth::limits::ClientIp;
-use crate::auth::routes::six_digits;
+use crate::auth::routes::{bounded, six_digits};
 
 pub fn api(state: AdminState) -> Router {
     Router::new()
@@ -36,6 +37,7 @@ pub fn api(state: AdminState) -> Router {
         .route("/admin/performance", get(performance))
         .route("/admin/feedback", get(inbox))
         .route("/admin/feedback/{id}/settle", post(settle))
+        .route("/admin/feedback/{id}/reply", post(send_reply))
         .layer(from_fn_with_state(state.clone(), web_session::guard))
         .with_state(state)
 }
@@ -138,4 +140,23 @@ async fn settle(
     } else {
         Err(AdminError::NotFound)
     }
+}
+
+#[derive(Deserialize)]
+struct ReplyRequest {
+    body: String,
+}
+
+/// 201 with the answer as kept; nothing kept when the e-mail did not leave.
+async fn send_reply(
+    admin: WebAdmin,
+    State(state): State<AdminState>,
+    id: Result<Path<Uuid>, PathRejection>,
+    payload: Result<Json<ReplyRequest>, JsonRejection>,
+) -> Result<(StatusCode, Json<Reply>), AdminError> {
+    let Path(id) = id.map_err(|rejection| AdminError::InvalidRequest(rejection.body_text()))?;
+    let Json(request) = payload.map_err(AuthError::from)?;
+    let body = bounded(&request.body, "body", reply::MAX_CHARS)?;
+    let sent = reply::send(&state, id, body, &admin.mailbox).await?;
+    Ok((StatusCode::CREATED, Json(sent)))
 }

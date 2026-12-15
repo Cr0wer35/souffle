@@ -117,6 +117,16 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         .call_with_headers(Method::GET, "/v1/admin/feedback", None, &[("cookie", &cookie)], None)
         .await;
     assert_eq!(read.body["feedback"][1]["message"], "Le docteur Lemoine");
+    let answered = format!(
+        "/v1/admin/feedback/{}/reply",
+        read.body["feedback"][1]["id"].as_str().unwrap()
+    );
+    let reply = json!({ "body": "Réponse pour le docteur Lemoine" });
+    let headers = [("cookie", cookie.as_str()), ("origin", super::ADMIN_URL)];
+    let answer = api
+        .call_with_headers(Method::POST, &answered, None, &headers, Some(reply))
+        .await;
+    assert_eq!(answer.status, StatusCode::CREATED);
 
     let logs = captured.text();
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")

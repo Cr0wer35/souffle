@@ -75,6 +75,8 @@ services:
       SOUFFLE_FREE_DAILY_BUDGET_DOLLARS: ${SOUFFLE_FREE_DAILY_BUDGET_DOLLARS:-10}
       SOUFFLE_ADMIN_EMAILS: ${SOUFFLE_ADMIN_EMAILS:-}
       SOUFFLE_ADMIN_URL: ${SOUFFLE_ADMIN_URL:-}
+      # Where people's answers to a reply sent from the back office arrive; empty: to the sender.
+      SOUFFLE_REPLY_TO: ${SOUFFLE_REPLY_TO:-}
       SOUFFLE_EUR_PER_USD: ${SOUFFLE_EUR_PER_USD:-0.86}
       RUST_LOG: ${RUST_LOG:-info}
     volumes:

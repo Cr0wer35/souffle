@@ -20,6 +20,7 @@ use admin::AdminState;
 use admin::access::Admins;
 use alert::Alerts;
 use auth::AuthState;
+use auth::address::Address;
 use auth::limits::SignInLimits;
 use billing::stripe::Stripe;
 use billing::{BillingState, PAGES_PER_HOUR};
@@ -50,6 +51,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let admins = Admins::parse(&config.admin_emails)
         .map_err(|entry| format!("SOUFFLE_ADMIN_EMAILS: not an address: {entry}"))?;
+    let reply_to = match config.reply_to {
+        Some(entry) => {
+            Some(Address::parse(&entry).ok_or_else(|| format!("SOUFFLE_REPLY_TO: not an address: {entry}"))?)
+        }
+        None => None,
+    };
     let mailer = mailer(config.mailer)?;
     let alerts = Alerts::new(pool.clone(), mailer.clone(), admins.emails());
     let allowances = Arc::new(config.allowances);
@@ -59,6 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         admins: Arc::new(admins),
         url: config.admin_url.map(Into::into),
         mailer: mailer.clone(),
+        reply_to: reply_to.map(|address| address.email.into()),
         limits: limits.clone(),
         allowances: allowances.clone(),
         eur_per_usd: config.eur_per_usd,

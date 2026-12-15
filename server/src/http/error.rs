@@ -35,6 +35,8 @@ pub enum ErrorCode {
     CardRefused,
     /// Every place of the launch offer is taken.
     OfferClosed,
+    /// A feedback sent without an account has no address to answer: the admin routes only.
+    NoAddress,
     /// The free part of the week is used up: pay, or wait until `resets_at`, also in the body.
     WeeklyLimitReached {
         resets_at: OffsetDateTime,
@@ -67,6 +69,7 @@ impl ErrorCode {
             Self::AlreadyPaid => "already_paid",
             Self::CardRefused => "card_refused",
             Self::OfferClosed => "offer_closed",
+            Self::NoAddress => "no_address",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::FreeBudgetReached { .. } => "free_budget_reached",
@@ -81,7 +84,7 @@ impl ErrorCode {
                 StatusCode::TOO_MANY_REQUESTS
             }
             Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
-            Self::AlreadyPaid | Self::CardRefused | Self::OfferClosed => StatusCode::CONFLICT,
+            Self::AlreadyPaid | Self::CardRefused | Self::OfferClosed | Self::NoAddress => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -233,6 +236,8 @@ impl From<AdminError> for ApiError {
             AdminError::Auth(error) => auth_code(error),
             AdminError::Forbidden => ErrorCode::Forbidden,
             AdminError::NotFound => ErrorCode::NotFound,
+            AdminError::NoAddress => ErrorCode::NoAddress,
+            AdminError::Mail(_) => ErrorCode::UpstreamUnavailable,
             AdminError::InvalidRequest(_) => ErrorCode::InvalidRequest,
             AdminError::Database(_) => ErrorCode::Internal,
         };

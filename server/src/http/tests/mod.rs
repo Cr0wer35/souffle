@@ -18,6 +18,7 @@ mod messages;
 mod people;
 mod performance;
 mod quota;
+mod reply;
 mod stream;
 mod stripe;
 mod transcription;
@@ -99,6 +100,7 @@ struct Setup {
     stripe_key: bool,
     admins: &'static str,
     admin_url: Option<&'static str>,
+    reply_to: Option<&'static str>,
     allowances: Allowances,
     patience: Patience,
 }
@@ -111,6 +113,7 @@ impl Default for Setup {
             stripe_key: true,
             admins: ADMINS,
             admin_url: Some(ADMIN_URL),
+            reply_to: None,
             allowances: test_allowances(),
             patience: Patience::default(),
         }
@@ -161,6 +164,7 @@ impl Api {
             admins: Arc::new(admins),
             url: setup.admin_url.map(Into::into),
             mailer: mailer.clone(),
+            reply_to: setup.reply_to.map(Into::into),
             limits: limits.clone(),
             allowances: allowances.clone(),
             eur_per_usd: 0.5,

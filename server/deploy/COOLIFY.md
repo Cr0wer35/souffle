@@ -79,6 +79,7 @@ SOUFFLE_PUBLIC_URL=https://api.<domain>
 SOUFFLE_ADMIN_DOMAIN=admin.<domain>
 SOUFFLE_MAIL_FROM=<the sender created in Brevo>
 SOUFFLE_ADMIN_EMAILS=<the addresses that open the back office and get the alerts, separated by commas>
+SOUFFLE_REPLY_TO=<the mailbox where people's answers to a reply from the back office arrive>
 SOUFFLE_EUR_PER_USD=<today's rate>
 EOF
 chmod 600 .env

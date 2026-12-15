@@ -14,6 +14,7 @@ pub fn sign_in_email(to: &str, link: &str, code: &str) -> Email {
         subject: SUBJECT.to_owned(),
         html: fill(HTML),
         text: fill(TEXT),
+        reply_to: None,
     }
 }
 
@@ -27,5 +28,6 @@ pub fn admin_code_email(to: &str, code: &str) -> Email {
             "<p>Votre code\u{a0}:</p><p style=\"font-size:28px;font-weight:700;letter-spacing:4px\">{code}</p><p>{after}</p>"
         ),
         text: format!("Votre code :\n{code}\n\n{after}\n"),
+        reply_to: None,
     }
 }

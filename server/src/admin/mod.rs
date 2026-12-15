@@ -1,5 +1,5 @@
 //! The back office: what people wrote and aggregates over accounts and usage, for the admins. It changes nobody's
-//! account: it only settles a feedback. Depends on `auth`, `usage` and `email`; nothing depends on it.
+//! account: it settles a feedback, and answers it by e-mail. Depends on `auth`, `usage` and `email`; nothing depends on it.
 
 pub mod access;
 pub mod error;
@@ -7,6 +7,7 @@ mod feedback;
 mod income;
 mod people;
 mod performance;
+mod reply;
 pub mod routes;
 mod sign_in;
 pub mod stats;
@@ -29,6 +30,8 @@ pub struct AdminState {
     /// Where the back office is, the only origin a write may come from. `None`: nobody signs in.
     pub url: Option<Arc<str>>,
     pub mailer: Arc<dyn Mailer>,
+    /// Where people's answers to our replies go (`SOUFFLE_REPLY_TO`); None: to the sender.
+    pub reply_to: Option<Arc<str>>,
     /// Those of the app: one address or one network counts once, wherever it asks.
     pub limits: Arc<SignInLimits>,
     pub allowances: Arc<Allowances>,

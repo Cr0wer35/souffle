@@ -3,6 +3,7 @@
 pub mod alert;
 pub mod brevo;
 pub mod console;
+pub mod reply;
 pub mod sign_in;
 
 use async_trait::async_trait;
@@ -13,6 +14,8 @@ pub struct Email {
     pub subject: String,
     pub html: String,
     pub text: String,
+    /// Where an answer goes, when it is not the sender: a human's address.
+    pub reply_to: Option<String>,
 }
 
 #[derive(Debug, thiserror::Error)]

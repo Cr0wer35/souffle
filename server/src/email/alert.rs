@@ -9,5 +9,6 @@ pub fn alert_email(to: &str, subject: &str, text: &str) -> Email {
         subject: subject.to_owned(),
         html: format!("<p>{text}</p>"),
         text: text.to_owned(),
+        reply_to: None,
     }
 }

@@ -11,11 +11,11 @@ use tower::ServiceExt;
 use super::{ADMIN_URL, Api, Setup, count, sql, until};
 use crate::admin::web_session;
 
-const ADMIN: &str = "mathis@example.fr";
+pub(super) const ADMIN: &str = "mathis@example.fr";
 pub const FEEDBACK: &str = "/v1/admin/feedback";
 
 /// As the browser sends it: no version, no `Authorization`.
-async fn browse(
+pub(super) async fn browse(
     api: &Api,
     method: Method,
     path: &str,
@@ -36,12 +36,12 @@ async fn browse(
     api.router.clone().oneshot(request.body(body).unwrap()).await.unwrap()
 }
 
-async fn json_of(response: Response<Body>) -> Value {
+pub(super) async fn json_of(response: Response<Body>) -> Value {
     let raw = response.into_body().collect().await.unwrap().to_bytes();
     serde_json::from_slice(&raw).unwrap_or(Value::Null)
 }
 
-const FROM_US: (&str, &str) = ("origin", ADMIN_URL);
+pub(super) const FROM_US: (&str, &str) = ("origin", ADMIN_URL);
 
 async fn ask_for_a_code(api: &Api, email: &str) -> Value {
     let body = Some(json!({ "email": email }));
@@ -237,7 +237,7 @@ async fn whoever_leaves_the_list_is_out_at_once(pool: PgPool) {
     );
 }
 
-async fn one_feedback(api: &Api, email: &str, message: &str) {
+pub(super) async fn one_feedback(api: &Api, email: &str, message: &str) {
     let session = api.sign_in(email).await;
     let body = json!({ "kind": "bug", "message": message, "app_version": "0.3.0", "os_version": "27.0" });
     let answer = api.call(Method::POST, "/v1/feedback", Some(&session), Some(body)).await;

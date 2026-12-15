@@ -30,6 +30,8 @@ struct SendRequest<'a> {
     subject: &'a str,
     html_content: &'a str,
     text_content: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_to: Option<Contact>,
 }
 
 impl BrevoMailer {
@@ -59,6 +61,7 @@ impl Mailer for BrevoMailer {
             subject: &email.subject,
             html_content: &email.html,
             text_content: &email.text,
+            reply_to: email.reply_to.clone().map(|email| Contact { email, name: None }),
         };
         let response = self
             .client

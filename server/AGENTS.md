@@ -14,9 +14,9 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
 | `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `routes.rs` |
-| `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `stats.rs`, `income.rs` (who pays, what each access costs), `routes.rs` |
+| `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `reply.rs` (an answer to a feedback, by e-mail, kept once sent), `stats.rs`, `income.rs` (who pays, what each access costs), `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
-| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs` |
+| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs`, `reply.rs` (our answer to a feedback, theirs quoted, escaped) |
 | `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
 | `src/rate_limit.rs` | The in-memory limiter behind every « so many per minute, hour or day » |
 | `src/db/` | Pool and migrator |
@@ -82,7 +82,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   id, so that coming back brings nothing new.
 - An account is extended, freed or blocked by `deploy/support.sh` alone, with a reason kept in `admin_actions`: no HTTP
   route writes to someone else's account.
-- What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it.
+- What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it. Our
+  answers are in `feedback_replies`, gone with their feedback, never in a log; a reported dictation is never quoted in one.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `/v1/admin/*` is for the addresses of `SOUFFLE_ADMIN_EMAILS`, read again at every request. The back office has its own
   sessions (12 hours, a `__Host-` cookie, `admin_sessions`): its cookie opens nothing else, a session of the app opens only
@@ -110,6 +111,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | `SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS` (all the trials), `SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS` (all the friends), `SOUFFLE_FREE_DAILY_BUDGET_DOLLARS` (all those past their trial) | 10, 10, 10 |
 | `SOUFFLE_ADMIN_EMAILS` (comma-separated: `/v1/admin/stats` and the alerts) | nobody |
 | `SOUFFLE_ADMIN_URL` (where the back office is, `https://…`) | none: nobody signs in to it |
+| `SOUFFLE_REPLY_TO` (the Reply-To of an answer to a feedback sent from the back office) | none: answers go to the sender |
 | `SOUFFLE_EUR_PER_USD` (the estimated cost of `/v1/admin/stats`) | 0.86 |
 
 The daily allowances are those of a trial; a friend's account has its own (`usage::access::FRIEND`),

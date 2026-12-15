@@ -1,10 +1,13 @@
-//! What people wrote, for the back office: with their address, to answer them, when there is one.
+//! What people wrote, for the back office: with their address, to answer them, when there is one, and our answers.
+
+use std::collections::HashMap;
 
 use serde::Serialize;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::reply::Reply;
 use crate::usage::access::{Access, Rights};
 
 /// The newest. Twelve months of them may be more than a page should load.
@@ -38,6 +41,8 @@ pub struct Received {
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
     pub settled_at: Option<OffsetDateTime>,
+    /// Our answers, the oldest first.
+    pub replies: Vec<Reply>,
 }
 
 pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Error> {
@@ -54,6 +59,8 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
     )
     .fetch_all(pool)
     .await?;
+    let ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
+    let mut replies = replies_of(pool, &ids).await?;
     let feedback = rows.into_iter().map(|row| {
         let rights = row.trial_ends_at.map(|trial_ends_at| Rights {
             blocked_at: row.blocked_at,
@@ -77,10 +84,30 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
             trial_ends_at: row.trial_ends_at,
             created_at: row.created_at,
             settled_at: row.settled_at,
+            replies: replies.remove(&row.id).unwrap_or_default(),
         }
     });
     Ok(Inbox {
         waiting,
         feedback: feedback.collect(),
     })
+}
+
+/// In one query for the whole page.
+async fn replies_of(pool: &PgPool, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<Reply>>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT id, feedback_id, body, sent_at FROM feedback_replies WHERE feedback_id = ANY($1) ORDER BY sent_at, id",
+        ids
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut replies: HashMap<Uuid, Vec<Reply>> = HashMap::new();
+    for row in rows {
+        replies.entry(row.feedback_id).or_default().push(Reply {
+            id: row.id,
+            body: row.body,
+            sent_at: row.sent_at,
+        });
+    }
+    Ok(replies)
 }

@@ -33,6 +33,8 @@ pub struct Config {
     pub admin_emails: String,
     /// Where the back office is, e.g. `https://admin.souffle.app`. Without it, nobody signs in to it.
     pub admin_url: Option<String>,
+    /// Where people's answers to our replies to their feedback go, e.g. `bonjour@souffle.app`. None: to the sender.
+    pub reply_to: Option<String>,
     /// Euros for one dollar, for the admin's estimated cost.
     pub eur_per_usd: f64,
 }
@@ -87,6 +89,7 @@ impl Config {
             allowances: allowances()?,
             admin_emails: optional("SOUFFLE_ADMIN_EMAILS").unwrap_or_default(),
             admin_url: optional("SOUFFLE_ADMIN_URL").map(|url| url.trim_end_matches('/').to_owned()),
+            reply_to: optional("SOUFFLE_REPLY_TO"),
             eur_per_usd: parsed("SOUFFLE_EUR_PER_USD", "0.86")?,
         })
     }
