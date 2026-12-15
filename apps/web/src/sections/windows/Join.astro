@@ -18,9 +18,9 @@ const SAID = [
   <p>Laissez votre adresse : nous vous écrirons le jour où c’est prêt, et pour rien d’autre.</p>
   <form method="post" action={WINDOWS_FORM}>
     {SAID.map(({ id, text, wrong }) => <p id={id} class:list={["said", { wrong }]} role="status">{text}</p>)}
-    <label>E-mail<input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
-    <label>Téléphone <span>facultatif</span><input type="tel" name="phone" maxlength="40" autocomplete="tel" /></label>
-    <div class="trap" aria-hidden="true"><label>Laissez vide<input name="website" tabindex="-1" autocomplete="off" /></label></div>
+    <label><span>E-mail</span><input type="email" name="email" required maxlength="254" autocomplete="email" /></label>
+    <label><span>Téléphone <em>facultatif</em></span><input type="tel" name="phone" maxlength="40" autocomplete="tel" /></label>
+    <div class="trap" aria-hidden="true"><label><span>Laissez vide</span><input name="website" tabindex="-1" autocomplete="off" /></label></div>
     <Button submit>Me prévenir</Button>
     <small>Ce que nous en faisons : <a href="/confidentialite#souffle-sur-windows">confidentialité</a>.</small>
   </form>
@@ -31,7 +31,7 @@ const SAID = [
   header > p { margin: 34px auto 48px; max-width: 760px; }
   form { display: grid; gap: 20px; max-width: 520px; margin: 0 auto; text-align: left; }
   label { display: grid; gap: 8px; font-size: 17px; font-weight: 600; }
-  label span { font-weight: 400; color: var(--secondary-text); }
+  label em { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--secondary-text); }
   input {
     height: 64px; box-sizing: border-box; padding: 0 26px; border: 0; border-radius: 999px; background: #fff;
     box-shadow: inset 0 0 0 2px var(--border); color: var(--ink); font: inherit; font-size: 19px; font-weight: 400;
@@ -43,7 +43,7 @@ const SAID = [
   form :global(.button) { margin-top: 8px; }
   small { font-size: 15px; text-align: center; color: var(--secondary-text); }
   small a { text-decoration: underline; text-underline-offset: 3px; }
-  .said { display: none; margin: 0; padding: 16px 24px; border-radius: 22px; font-size: 17px; font-weight: 600; background: var(--lime-100); color: var(--lime-950); }
+  .said { display: none; margin: 0; padding: 16px 24px; text-wrap: pretty; border-radius: 22px; font-size: 17px; font-weight: 600; background: var(--lime-100); color: var(--lime-950); }
   .said.wrong { background: var(--wrong-ground); color: var(--ink); }
   .said:target { display: block; }
 
