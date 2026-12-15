@@ -111,6 +111,31 @@ Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>
 Verification: `deploy/vps/test.sh` passes (install, refusals, the three deploys, roll-backs, sudo); `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts.
 
+### Phase 6: people who want Souffle on Windows leave an address, and hear the day it exists
+Asked by Mathis, 2026-12-15 (« Les deux mais facultatif le numéro de téléphone »; `tasks/site/plan.md`, « Decisions »).
+Services: server, web, admin
+Sensitive: yes (`server/migrations/**`, `server/src/admin/**`; personal data in a new table)
+Structure: `server/src/windows/` (`phone.rs`, `waitlist.rs`, `routes.rs`), `server/src/email/windows.rs`,
+`apps/web/src/pages/windows*.astro`, `apps/web/src/sections/windows/`, `apps/web/src/components/api.ts`,
+`apps/admin/src/screens/Today.tsx`
+Interfaces: `POST /v1/windows` (form `email`, `phone?`, `website` honeypot; no app version) → 303 to the site
+(`/windows/merci`, or `/windows#adresse|telephone|plus-tard`); `GET /v1/windows/confirm|leave?token=` → a page with one
+button that posts to the same path → 303 (`/windows/confirme`, `/windows#efface`, `/windows#lien`); `GET /v1/admin/stats`
+gains `windows_waiting`; `SOUFFLE_SITE_URL` (default `https://trysouffle.com`); `SOUFFLE_SITE_API` at the site's build
+(default `https://api.trysouffle.com`)
+- [x] The form on `/windows`, without script: e-mail, phone « facultatif », one button, one promise, the privacy link; every
+      « Windows, bientôt » and the question « Et Windows ? » lead there
+- [x] Double opt-in: one e-mail with a link to confirm (24 hours), purged within 48 hours unconfirmed, 24 months at most
+      confirmed; a link to leave in every e-mail deletes the row; the same answer whether the address was there or not
+- [x] Strict input: the server's address type, phone of 6 to 20 digits kept as « + » and digits, honeypot, a small form
+      only, per network and per mailbox limits, the day's e-mails shared with sign-in; never the address or phone in a log
+- [x] « Aujourd’hui » shows how many confirmed; no list of addresses in the back office
+- [x] `form-action 'self' https://api.trysouffle.com` on the site; one paragraph in the privacy notice
+- [ ] Mathis: the API live at `api.trysouffle.com`, then the site deployed, for the form to work online
+Verification: `cargo test` (form, refusals, honeypot, repeated address, links valid, reused and expired, leave, purge,
+limits, logs), `cargo clippy`, `cargo sqlx prepare --check`; `bun --bun run test` in `apps/web` and `apps/admin`;
+`apps/web/deploy/test.sh`; the form posted, confirmed and left in Chrome against the local API at 1728 and 390 px.
+
 ## Hypotheses
 - None beyond those of the plans above.
 
