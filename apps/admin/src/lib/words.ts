@@ -68,6 +68,16 @@ export const SOURCES: Record<string, string> = {
   unsaid: "Non dit",
 };
 
+/** Why people leave, as the app and the site ask it. */
+export const REASONS: Record<string, string> = {
+  too_expensive: "Trop cher",
+  little_use: "Je dicte peu",
+  missing_feature: "Il manque quelque chose",
+  works_badly: "Ça ne marche pas bien",
+  other: "Autre",
+  unsaid: "Non dit",
+};
+
 /** A share, rounded, the sign held to its number: « 42 % ». */
 export const percent = (part: number, whole: number) => `${Math.round((part / Math.max(whole, 1)) * 100)}\u00a0%`;
 

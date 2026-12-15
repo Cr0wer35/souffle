@@ -1,8 +1,10 @@
 -- Invented people and messages, to see the back office filled on this Mac. For an empty local database only.
-INSERT INTO accounts (email, mailbox, trial_ends_at, free_until, blocked_at, created_at)
+INSERT INTO accounts (email, mailbox, trial_ends_at, free_until, blocked_at, created_at, source)
 SELECT name || '@exemple.fr', name || '@exemple.fr', now() - n * interval '1 day' + interval '15 days',
        CASE WHEN n = 3 THEN now() + interval '60 days' END, CASE WHEN n = 20 THEN now() - interval '9 days' END,
-       now() - n * interval '1 day' - interval '3 hours'
+       now() - n * interval '1 day' - interval '3 hours',
+       (ARRAY['google', 'word_of_mouth', 'google', 'linkedin', 'word_of_mouth', NULL, 'article', 'google', 'association',
+           NULL, 'other'])[1 + n % 11]
 FROM unnest(ARRAY['claire', 'karim', 'nadia', 'leo', 'ines', 'paul', 'sarah', 'hugo', 'amel', 'jules', 'lina', 'marc',
     'elodie', 'samir', 'rose', 'theo', 'yasmine', 'louis', 'fatou', 'gabin', 'manon', 'bilal', 'alice', 'oscar',
     'jeanne', 'noe', 'salome', 'ilan', 'camille', 'victor']) WITH ORDINALITY AS people (name, n);
@@ -60,3 +62,14 @@ INSERT INTO feedback (account_id, kind, message, heard, written, app_version, os
 SELECT id, 'dictation', 'On se voit chez Maëlle à 14 h.', 'on se voit chez Maëlle à quatorze heures', 'On se voit chez ma elle à 14 h.',
        '1.0.2', '27.0', now() - interval '5 minutes'
 FROM accounts WHERE mailbox = 'lina@exemple.fr';
+
+INSERT INTO leaving_reasons (day, action, reason, times)
+SELECT (now() AT TIME ZONE 'Europe/Paris')::date - ago, action, reason, times
+FROM (VALUES
+    (2, 'stop', 'little_use', 2), (5, 'stop', 'too_expensive', 1), (9, 'stop', 'unsaid', 2),
+    (11, 'stop', 'missing_feature', 1), (4, 'withdraw', 'works_badly', 1), (16, 'withdraw', 'little_use', 1)
+) AS l (ago, action, reason, times);
+
+INSERT INTO windows_waitlist (email, mailbox, confirm_hash, leave_hash, confirmed_at)
+SELECT n || '@exemple.fr', n || '@exemple.fr', sha256(('confirm' || n)::bytea), sha256(('leave' || n)::bytea), now()
+FROM generate_series(1, 14) AS n;

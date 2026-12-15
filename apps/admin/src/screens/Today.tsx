@@ -1,4 +1,4 @@
-// « Aujourd’hui »: who dictates, who started, where they came from, what it costs, what waits for an answer.
+// « Aujourd’hui »: who dictates, who started, where they came from, why they leave, what it costs, what waits for an answer.
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Rectangle, XAxis, YAxis, type BarShapeProps } from "recharts";
 
@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { readInbox, readStats, type Feedback, type Stats } from "@/lib/api";
 import { useReading } from "@/lib/reading";
 import { cn } from "@/lib/utils";
-import { count, dayName, euros, KINDS, lastDays, length, money, people, percent, SOURCES, when } from "@/lib/words";
+import { count, dayName, euros, KINDS, lastDays, length, money, people, percent, REASONS, SOURCES, when } from "@/lib/words";
 
 const COSTS = [["trial", "À l’essai"], ["free", "Formule gratuite"], ["friend", "Comptes offerts"], ["paying", "Clients"]] as const;
 const CHART: ChartConfig = { people: { label: "Personnes" } };
@@ -41,16 +41,20 @@ export default function Today() {
           <Budget budget={stats?.budget_today} />
         </Panel>
       </div>
-      <div className="mt-4 grid gap-4 @min-[720px]/inset:grid-cols-2 @min-[1100px]/inset:grid-cols-3">
+      <div className="mt-4 grid gap-4 @min-[720px]/inset:grid-cols-2">
         <Panel title="Ça rentre" aside="avant les frais de Stripe">
           <Paying paying={stats?.paying} />
         </Panel>
         <Panel title="Ce que coûte chacun" aside="sur la période">
           <Costs stats={stats} />
         </Panel>
-        <Panel title="D’où ils viennent" aside="comptes créés sur la période" className="flex flex-col @min-[720px]/inset:col-span-2 @min-[1100px]/inset:col-span-1">
-          <Sources sources={stats?.sources} />
-          <Windows waiting={stats?.windows_waiting} />
+        <Panel title="D’où ils viennent" aside="comptes créés sur la période" className="flex flex-col">
+          <Answers labels={SOURCES} counts={stats?.sources} noun="comptes" none="Aucun compte créé sur la période." />
+          {/* Today, whatever the period: who confirmed they want an e-mail the day Souffle is on Windows. */}
+          <Foot label="Attendent Windows" value={stats && people(stats.windows_waiting)} />
+        </Panel>
+        <Panel title="Pourquoi ils partent" aside="résiliations sur la période" className="flex flex-col">
+          <Leaving leaving={stats?.leaving} />
         </Panel>
       </div>
     </Office>
@@ -223,38 +227,50 @@ function Costs({ stats }: { stats: Stats | undefined }) {
   );
 }
 
-/** Today, whatever the period: who confirmed they want an e-mail the day Souffle is on Windows. */
-function Windows({ waiting }: { waiting: number | undefined }) {
+/** At the foot of a panel, one number of its own. */
+function Foot({ label, value }: { label: string; value: string | undefined }) {
   return (
     <div className="mt-auto pt-6">
       <Separator className="mb-4" />
       <p className="flex items-baseline justify-between gap-4 text-[14px]">
-        <span>Attendent Windows</span>
-        <b className="font-semibold whitespace-nowrap tabular-nums">{waiting === undefined ? <Hold className="h-3 w-20" /> : people(waiting)}</b>
+        <span>{label}</span>
+        <b className="font-semibold whitespace-nowrap tabular-nums">{value ?? <Hold className="h-3 w-20" />}</b>
       </p>
     </div>
   );
 }
 
-/** The accounts created in the period, by answer: the app's six, « Non dit », then any code this page does not know yet. */
-function Sources({ sources }: { sources: Stats["sources"] | undefined }) {
-  if (!sources) {
+/** Contracts stopped and purchases given back, together: the reasons are the same. */
+function Leaving({ leaving }: { leaving: Stats["leaving"] | undefined }) {
+  const all = leaving && Object.keys({ ...leaving.stop, ...leaving.withdraw }).map((code) => [code, (leaving.stop[code] ?? 0) + (leaving.withdraw[code] ?? 0)]);
+  const givenBack = leaving && Object.values(leaving.withdraw).reduce((sum, one) => sum + one, 0);
+  return (
+    <>
+      <Answers labels={REASONS} counts={all && Object.fromEntries(all)} noun="départs" none="Personne n’est parti sur la période." />
+      <Foot label="Dont achats remboursés sous 14 jours" value={givenBack === undefined ? undefined : count(givenBack)} />
+    </>
+  );
+}
+
+/** By answer: those we know, « Non dit », then any code this page does not know yet. */
+function Answers({ labels, counts, noun, none }: { labels: Record<string, string>; counts: Record<string, number> | undefined; noun: string; none: string }) {
+  if (!counts) {
     return (
       <div className="grid gap-1.5">
-        {Object.keys(SOURCES).map((code) => (
+        {Object.keys(labels).map((code) => (
           <Skeleton key={code} className="h-8 w-full rounded-[8px]" />
         ))}
       </div>
     );
   }
-  const codes = [...Object.keys(SOURCES), ...Object.keys(sources).filter((code) => !(code in SOURCES))];
-  const rows = codes.map((code) => ({ code, label: SOURCES[code] ?? code, value: sources[code] ?? 0 }));
+  const codes = [...Object.keys(labels), ...Object.keys(counts).filter((code) => !(code in labels))];
+  const rows = codes.map((code) => ({ code, label: labels[code] ?? code, value: counts[code] ?? 0 }));
   const total = rows.reduce((sum, row) => sum + row.value, 0);
-  if (total === 0) return <Nothing quiet title="Aucun compte créé sur la période." />;
+  if (total === 0) return <Nothing quiet title={none} />;
   // « Non dit » has no bar: the bars compare the answers among themselves.
   const most = Math.max(1, ...rows.filter((row) => row.code !== "unsaid").map((row) => row.value));
   return (
-    <ul className="grid gap-1.5" aria-label={`${count(total)} comptes, par réponse`}>
+    <ul className="grid gap-1.5" aria-label={`${count(total)} ${noun}, par réponse`}>
       {rows.map((row) => (
         <li key={row.code} className="relative flex h-8 min-w-0 items-center justify-between gap-4 px-2.5 text-[14px]">
           {row.code !== "unsaid" && row.value > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-[8px] bg-lime-100" style={{ width: `${(row.value / most) * 100}%` }} />}

@@ -9,7 +9,7 @@ import { openChrome } from "../../web/scripts/chrome.mjs";
 const [email, output] = process.argv.slice(2);
 if (!email || !output) throw new Error("usage: bun scripts/photograph.mjs <admin address> <file with the API's output>");
 
-const OFFICE = "http://localhost:4322";
+const OFFICE = process.env.OFFICE ?? "http://localhost:4322";
 const OUT = new URL("../../../packages/design/canvas/office/", import.meta.url);
 const PAGES = { "aujourd-hui": "/", retours: "/retours", personnes: "/personnes", performance: "/performance" };
 const [COMPUTER, PHONE] = [1280, 390];

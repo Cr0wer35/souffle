@@ -15,6 +15,8 @@ export interface Stats {
   activation: { activated: number; eligible: number };
   /** Accounts created in the period, by answer to « Comment avez-vous connu Souffle ? »; `unsaid` for none. */
   sources: Record<string, number>;
+  /** Contracts stopped, and purchases given back within 14 days, over the period, by reason; `unsaid` for none. */
+  leaving: Record<"stop" | "withdraw", Record<string, number>>;
   /** Now, whatever the period: the confirmed addresses that will hear the day Souffle is on Windows. A count, never a list. */
   windows_waiting: number;
   budget_today: { spent_microdollars: number; limit_microdollars: number };
