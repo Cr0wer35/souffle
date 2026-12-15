@@ -246,9 +246,11 @@ async fn an_app_that_leaves_does_not_stop_it_half_way(pool: PgPool) {
     let session = subscriber(&pool, &api).await;
     api.stripe.next_reading_takes(std::time::Duration::from_millis(200));
 
-    let gone = tokio::time::timeout(std::time::Duration::from_millis(50), withdraw(&api, &session)).await;
+    tokio::select! {
+        _ = withdraw(&api, &session) => panic!("the app waited"),
+        () = until("Stripe is asked", async || api.stripe.is_being_read()) => {}
+    }
 
-    assert!(gone.is_err(), "the app did not wait");
     until("the withdrawal ends", async || {
         count(&pool, "SELECT count(*) FROM departures WHERE done_at IS NOT NULL").await == 1
     })

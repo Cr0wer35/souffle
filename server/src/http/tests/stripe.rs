@@ -187,6 +187,11 @@ impl FakeStripe {
     pub fn next_reading_takes(&self, delay: std::time::Duration) {
         self.shelf.lock().unwrap().slow_reading = Some(delay);
     }
+
+    /// The reading `next_reading_takes` slows down has begun.
+    pub fn is_being_read(&self) -> bool {
+        self.shelf.lock().unwrap().slow_reading.is_none()
+    }
 }
 
 /// What was paid, from the name of the payment: the prices of the real offers.
