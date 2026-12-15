@@ -41,6 +41,8 @@ Pages → sections → components, never back, and no section reads another page
 - The first paragraph is the answer, in large; its bold words are underlined in lime. Then short titles, short paragraphs.
 - In a `.mdx` file, `<Press>`, `<Signs>`, `<Headline>`, `<Trial>` and `<More>` need no import (`src/sections/article/pieces/`).
 - Every fact has its source in `sources`, shown at the end. What was not checked is not written.
+- `cluster` names its subject (`components/clusters.ts`): its end links up to that subject's page and to two published articles of
+  the same subject, and that page lists them. A new subject is one line there.
 
 ## The installer
 

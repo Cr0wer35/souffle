@@ -9,6 +9,8 @@ export interface Props {
   /** What the sharing picture shows, for who cannot see it. */
   pictureAlt?: string | undefined;
   article?: { date: Date; updated?: Date | undefined } | undefined;
+  /** Where the page sits, from the home page to itself: given to search engines as a breadcrumb. */
+  trail?: { name: string; path: string }[] | undefined;
   /** The page describes the app itself: search engines get its name, its system and its prices. */
   software?: boolean | undefined;
   /** The page of an address that leads nowhere: no address of its own, never indexed. */
@@ -21,6 +23,7 @@ const {
   picture = "/partage/souffle.png",
   pictureAlt = "Souffle, sa mascotte verte, et sa promesse : « Parlez en vrac. Souffle met au propre. »",
   article,
+  trail,
   software = false,
   lost = false,
 } = Astro.props;
@@ -69,7 +72,11 @@ const posting = article && {
   author: { "@id": organization["@id"] },
   publisher: { "@id": organization["@id"] },
 };
-const data = { "@context": "https://schema.org", "@graph": [organization, website, app, posting].filter(Boolean) };
+const breadcrumb = trail && {
+  "@type": "BreadcrumbList",
+  itemListElement: trail.map(({ name, path }, i) => ({ "@type": "ListItem", position: i + 1, name, item: new URL(path, Astro.site).href })),
+};
+const data = { "@context": "https://schema.org", "@graph": [organization, website, app, posting, breadcrumb].filter(Boolean) };
 ---
 
 <title>{title}</title>

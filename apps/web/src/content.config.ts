@@ -1,6 +1,7 @@
 import { defineCollection } from "astro:content";
 import { glob } from "astro/loaders";
 import { z } from "astro/zod";
+import { CLUSTER_SLUGS } from "./components/clusters";
 
 /** One article is one file of src/content/blog: its name is its address. `.mdx` when it uses the drawings of `sections/article/pieces`. */
 const blog = defineCollection({
@@ -12,6 +13,8 @@ const blog = defineCollection({
     /** What the reader will be able to do, on the card. */
     text: z.string().max(90),
     subject: z.enum(["Sur Mac", "Sans fautes", "Mails", "Réunions", "Dicter"]),
+    /** The subject it belongs to, whose page it links up to (src/components/clusters.ts). */
+    cluster: z.enum(CLUSTER_SLUGS),
     drawing: z.enum(["accent", "swap", "note", "lines", "wave", "quotes", "struck"]),
     ground: z.enum(["lime", "pale", "dark"]),
     date: z.date(),

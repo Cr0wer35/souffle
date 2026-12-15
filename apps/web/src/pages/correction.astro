@@ -1,5 +1,7 @@
 ---
 import Farewell from "../components/Farewell.astro";
+import PostRow from "../components/PostRow.astro";
+import { allPosts, ofCluster } from "../components/posts";
 import Page from "../layouts/Page.astro";
 import Scenes from "../components/Scenes.astro";
 import LastWord from "../sections/correction/LastWord.astro";
@@ -7,6 +9,8 @@ import Opening from "../sections/correction/Opening.astro";
 import Traps from "../sections/correction/Traps.astro";
 import Where from "../sections/correction/Where.astro";
 import Yourself from "../sections/correction/Yourself.astro";
+
+const articles = ofCluster("correction", await allPosts());
 ---
 
 <Page
@@ -19,6 +23,7 @@ import Yourself from "../sections/correction/Yourself.astro";
   <Yourself />
   <LastWord />
   <Where />
+  <PostRow title="À lire sur le blog" posts={articles} />
   <Farewell title="Envoyez, respirez." />
   <Scenes slot="end" />
 </Page>

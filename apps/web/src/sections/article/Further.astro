@@ -1,0 +1,46 @@
+---
+// The end of an article, before its sources: the page of its subject, and two other articles of the same subject.
+import type { Cluster } from "../../components/clusters";
+import MoreLink from "../../components/MoreLink.astro";
+import { address, type Post } from "../../components/posts";
+
+interface Props {
+  up: Cluster | undefined;
+  siblings: Post[];
+}
+
+const { up, siblings } = Astro.props;
+---
+
+{
+  (up || siblings.length > 0) && (
+    <nav aria-label="Pour aller plus loin">
+      {siblings.length > 0 && (
+        <ul>
+          {siblings.map((post) => (
+            <li>
+              <a href={address(post)}>{post.data.title}</a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {up && <MoreLink href={up.pillar}>{up.up}</MoreLink>}
+    </nav>
+  )
+}
+
+<style>
+  nav { max-width: 720px; box-sizing: border-box; margin-top: 64px; padding: 30px 36px 34px; border-radius: 32px; background: var(--pale); }
+  ul { margin: 0; padding: 0; list-style: none; font-family: var(--display); font-size: 26px; font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+  nav li { margin: 0 0 14px; padding: 0; }
+  nav li:last-child { margin-bottom: 0; }
+  li a { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; text-decoration-color: var(--lime-600); }
+  li a:hover { text-decoration-color: currentColor; }
+  ul + :global(.more) { margin-top: 26px; }
+  nav > :global(.more:first-child) { margin-top: 0; }
+
+  @media (max-width: 1000px) {
+    nav { margin: 44px -8px 0; padding: 24px 24px 28px; border-radius: 28px; }
+    ul { font-size: 21px; }
+  }
+</style>

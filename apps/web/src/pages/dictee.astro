@@ -1,5 +1,7 @@
 ---
 import Farewell from "../components/Farewell.astro";
+import PostRow from "../components/PostRow.astro";
+import { allPosts, ofCluster } from "../components/posts";
 import Page from "../layouts/Page.astro";
 import Scenes from "../components/Scenes.astro";
 import Comfort from "../sections/dictation/Comfort.astro";
@@ -9,6 +11,8 @@ import Orders from "../sections/dictation/Orders.astro";
 import Shortcuts from "../sections/dictation/Shortcuts.astro";
 import SortedOut from "../sections/dictation/SortedOut.astro";
 import Tones from "../sections/dictation/Tones.astro";
+
+const articles = ofCluster("dictee", await allPosts());
 ---
 
 <Page
@@ -23,6 +27,7 @@ import Tones from "../sections/dictation/Tones.astro";
   <Orders />
   <Shortcuts />
   <Comfort />
+  <PostRow title="À lire sur le blog" posts={articles} />
   <Farewell title="Allez-y, parlez." />
   <Scenes slot="end" />
 </Page>
