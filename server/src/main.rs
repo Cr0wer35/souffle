@@ -12,6 +12,7 @@ mod http;
 mod rate_limit;
 mod relay;
 mod usage;
+mod windows;
 
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -36,6 +37,7 @@ use relay::anthropic::{Anthropic, Patience};
 use relay::caller::CALLS_PER_MINUTE;
 use relay::elevenlabs::ElevenLabs;
 use relay::in_flight::InFlight;
+use windows::WindowsState;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -106,6 +108,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         turns: Default::default(),
     };
     tokio::spawn(every_day(pool.clone(), billing.clone()));
+    let windows = WindowsState::new(
+        pool.clone(),
+        mailer.clone(),
+        alerts.clone(),
+        limits.clone(),
+        config.public_url.as_str().into(),
+        config.site_url.into(),
+    );
     let auth = AuthState {
         pool,
         mailer,
@@ -115,15 +125,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         history_key: config.history_key,
         allowances,
     };
-    let app = http::router(
+    let services = http::Services {
         auth,
         relay,
         billing,
         feedback,
         admin,
-        minimum_version,
-        config.trust_forwarded_for,
-    );
+        windows,
+    };
+    let app = http::router(services, minimum_version, config.trust_forwarded_for);
 
     let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
     tracing::info!(address = %config.bind_addr, "listening");
@@ -178,6 +188,10 @@ async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
         match feedback::record::forget_dictations(&pool).await {
             Ok(erased) => tracing::info!(erased, "texts of reported dictations erased"),
             Err(error) => tracing::error!(error = %error, "texts of reported dictations not erased"),
+        }
+        match windows::waitlist::forget(&pool).await {
+            Ok(deleted) => tracing::info!(deleted, "unconfirmed or old Windows entries deleted"),
+            Err(error) => tracing::error!(error = %error, "Windows entries not deleted"),
         }
         match feedback::record::forget_old(&pool).await {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),

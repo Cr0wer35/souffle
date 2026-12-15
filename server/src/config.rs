@@ -15,6 +15,8 @@ pub struct Config {
     pub database_url: String,
     /// Base URL written in the sign-in e-mail, e.g. `https://api.souffle.app`.
     pub public_url: String,
+    /// The public site, where the Windows form sends people back, e.g. `https://trysouffle.com`.
+    pub site_url: String,
     /// Oldest app version still served, e.g. `0.1.0`.
     pub min_app_version: String,
     /// Only behind Caddy: the client IP is the last `X-Forwarded-For` entry, the one Caddy appended.
@@ -75,6 +77,10 @@ impl Config {
             database_url: secret("DATABASE_URL")?,
             public_url: optional("SOUFFLE_PUBLIC_URL")
                 .unwrap_or_else(|| "http://localhost:8080".to_owned())
+                .trim_end_matches('/')
+                .to_owned(),
+            site_url: optional("SOUFFLE_SITE_URL")
+                .unwrap_or_else(|| "https://trysouffle.com".to_owned())
                 .trim_end_matches('/')
                 .to_owned(),
             min_app_version: optional("SOUFFLE_MIN_APP_VERSION").unwrap_or_else(|| "0.1.0".to_owned()),

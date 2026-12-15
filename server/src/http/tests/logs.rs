@@ -145,7 +145,49 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         .await;
     assert_eq!(answer.status, StatusCode::CREATED);
 
+    // « Souffle sur Windows »: the address and the phone as typed, then refused, then the links of its e-mail.
+    let windows = |fields: &str| {
+        axum::http::Request::builder()
+            .method(Method::POST)
+            .uri("/v1/windows")
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(axum::body::Body::from(fields.to_owned()))
+            .unwrap()
+    };
+    let windows_form = "email=Lemoine.Windows%40example.fr&phone=%2B33+6+98+76+54+32&website=";
+    assert_eq!(api.send(windows(windows_form)).await.status, StatusCode::SEE_OTHER);
+    for refused in [
+        "email=Lemoine.Refuse%40example&phone=",
+        "email=lemoine.tel%40example.fr&phone=06+98+76+54+3x",
+    ] {
+        assert_eq!(api.send(windows(refused)).await.status, StatusCode::SEE_OTHER);
+    }
+    let windows_mail = api.mailer.sent.lock().unwrap().last().unwrap().text.clone();
+    let windows_token = |route: &str| {
+        let start = windows_mail.find(&format!("/v1/windows/{route}?token=")).unwrap() + route.len() + 19;
+        windows_mail[start..start + 64].to_owned()
+    };
+    let (windows_confirm, windows_leave) = (windows_token("confirm"), windows_token("leave"));
+    for (path, button) in [("confirm", &windows_confirm), ("leave", &windows_leave)] {
+        let page = format!("/v1/windows/{path}?token={button}");
+        api.send(
+            axum::http::Request::builder()
+                .uri(page)
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await;
+        let pressed = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(format!("/v1/windows/{path}"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(axum::body::Body::from(format!("token={button}")))
+            .unwrap();
+        assert_eq!(api.send(pressed).await.status, StatusCode::SEE_OTHER);
+    }
+
     let logs = captured.text();
+    assert!(logs.contains("route=/v1/windows"), "{logs}");
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
         .fetch_one(&pool)
         .await
@@ -165,6 +207,15 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         "mathis@example.fr",
         cookie.split('=').nth(1).unwrap(),
         "token=",
+        "lemoine.windows",
+        "lemoine.refuse",
+        "lemoine.tel",
+        "98 76 54",
+        "98+76+54",
+        "33698765432",
+        "6 98 76 54 3x",
+        &windows_confirm,
+        &windows_leave,
         MINTED_TOKEN,
         ELEVENLABS_KEY,
         ANTHROPIC_KEY,

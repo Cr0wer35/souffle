@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}}</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F5F1;font-family:-apple-system,BlinkMacSystemFont,'Helvetica Neue',Arial,sans-serif;color:#141414}
+main{max-width:420px;margin:24px;padding:40px 32px;background:#fff;border-radius:20px;text-align:center}
+h1{margin:0 0 12px;font-size:24px}
+p{margin:0 0 24px;font-size:16px;line-height:1.5}
+button{padding:14px 28px;border:0;border-radius:12px;background:#141414;color:#fff;font:inherit;font-size:17px;font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>{{title}}</h1>
+<p>{{text}}</p>
+<form method="post" action="/v1/windows/{{action}}">
+<input type="hidden" name="token" value="{{token}}">
+<button type="submit">{{button}}</button>
+</form>
+</main>
+</body>
+</html>

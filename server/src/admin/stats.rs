@@ -14,6 +14,7 @@ use super::AdminState;
 use super::income::{self, CostByAccess, Paying};
 use super::newcomers::{self, Activation};
 use crate::usage::budget::{self, Budget};
+use crate::windows;
 
 const DAY_FORMAT: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
 /// About a year: the days are listed one by one.
@@ -58,6 +59,8 @@ pub struct Stats {
     pub activation: Activation,
     /// Accounts created in the period, by answer to « Comment avez-vous connu Souffle ? » (`unsaid`: none).
     pub sources: BTreeMap<String, i64>,
+    /// Whoever confirmed they want to hear about Windows, today, whatever the period.
+    pub windows_waiting: i64,
     pub budget_today: BudgetToday,
     pub paying: Paying,
     pub cost_microdollars: u64,
@@ -123,6 +126,7 @@ pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> R
         active_accounts: totals.active_accounts,
         activation: newcomers::activation(pool, period, now).await?,
         sources: newcomers::sources(pool, period).await?,
+        windows_waiting: windows::waitlist::waiting(pool).await?,
         budget_today: budget_today(state, now).await?,
         paying: income::paying(pool).await?,
         cost_microdollars,

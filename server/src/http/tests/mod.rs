@@ -25,6 +25,7 @@ mod stream;
 mod stripe;
 mod transcription;
 mod upstream;
+mod windows;
 mod wrong_dictation;
 
 use std::net::SocketAddr;
@@ -41,8 +42,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
 
-use super::router;
 use super::version::AppVersion;
+use super::{Services, router};
 use crate::admin::AdminState;
 use crate::admin::access::Admins;
 use crate::alert::Alerts;
@@ -61,6 +62,7 @@ use crate::relay::caller::CALLS_PER_MINUTE;
 use crate::relay::elevenlabs::ElevenLabs;
 use crate::usage::access::{self, Allowances};
 use crate::usage::quota::Limits;
+use crate::windows::WindowsState;
 use stripe::FakeStripe;
 use upstream::FakeUpstream;
 
@@ -68,6 +70,8 @@ const VERSION: &str = "0.2.0";
 /// The admin of the tests, written with another case than the address that signs in.
 const ADMINS: &str = "Mathis@Example.FR, ";
 const ADMIN_URL: &str = "https://admin.test";
+/// Where the Windows form sends the visitor back.
+const SITE_URL: &str = "https://site.test";
 
 #[derive(Default)]
 struct RecordingMailer {
@@ -135,6 +139,7 @@ struct Answer {
     status: StatusCode,
     body: Value,
     raw: Vec<u8>,
+    location: Option<String>,
 }
 
 impl Api {
@@ -188,6 +193,14 @@ impl Api {
             pages: Arc::new(RateLimiter::per_hour(PAGES_PER_HOUR)),
             turns: Default::default(),
         };
+        let windows = WindowsState::new(
+            pool.clone(),
+            mailer.clone(),
+            alerts.clone(),
+            limits.clone(),
+            "https://api.test".into(),
+            SITE_URL.into(),
+        );
         let auth = AuthState {
             pool,
             mailer: mailer.clone(),
@@ -198,16 +211,15 @@ impl Api {
             allowances,
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
-        let router = router(
+        let services = Services {
             auth,
             relay,
-            billing.clone(),
+            billing: billing.clone(),
             feedback,
             admin,
-            AppVersion::parse(VERSION).unwrap(),
-            false,
-        )
-        .layer(MockConnectInfo(peer));
+            windows,
+        };
+        let router = router(services, AppVersion::parse(VERSION).unwrap(), false).layer(MockConnectInfo(peer));
         Self {
             router,
             mailer,
@@ -263,9 +275,18 @@ impl Api {
     async fn send(&self, request: Request<Body>) -> Answer {
         let response = self.router.clone().oneshot(request).await.unwrap();
         let status = response.status();
+        let location = response
+            .headers()
+            .get("location")
+            .map(|value| value.to_str().unwrap().to_owned());
         let raw = response.into_body().collect().await.unwrap().to_bytes().to_vec();
         let body = serde_json::from_slice(&raw).unwrap_or(Value::Null);
-        Answer { status, body, raw }
+        Answer {
+            status,
+            body,
+            raw,
+            location,
+        }
     }
 
     /// For an answer that breaks on the way.

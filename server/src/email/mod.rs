@@ -5,6 +5,7 @@ pub mod brevo;
 pub mod console;
 pub mod reply;
 pub mod sign_in;
+pub mod windows;
 
 use async_trait::async_trait;
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM windows_waitlist\n         WHERE (confirmed_at IS NULL AND created_at < now() - make_interval(hours => $1))\n            OR confirmed_at < now() - make_interval(months => $2) + interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a5243d2c5cb53da47e23720a03d511847c02f30e3dbc8721029b23f6763c9e82"
+}

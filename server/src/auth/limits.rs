@@ -85,7 +85,7 @@ impl SignInLimits {
 }
 
 /// One subscriber usually holds a whole IPv6 /64: its addresses count as one.
-fn network(ip: IpAddr) -> IpAddr {
+pub(crate) fn network(ip: IpAddr) -> IpAddr {
     match ip {
         IpAddr::V4(_) => ip,
         IpAddr::V6(v6) => match v6.to_ipv4_mapped() {

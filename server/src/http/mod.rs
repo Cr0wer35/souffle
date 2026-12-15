@@ -26,17 +26,29 @@ use crate::feedback::FeedbackState;
 use crate::feedback::routes as feedback_routes;
 use crate::relay::RelayState;
 use crate::relay::routes as relay_routes;
+use crate::windows::WindowsState;
+use crate::windows::routes as windows_routes;
 use version::AppVersion;
 
-pub fn router(
-    auth: AuthState,
-    relay: RelayState,
-    billing: BillingState,
-    feedback: FeedbackState,
-    admin: AdminState,
-    minimum_version: AppVersion,
-    trust_forwarded_for: bool,
-) -> Router {
+/// What each part of the API needs, built once by `main`.
+pub struct Services {
+    pub auth: AuthState,
+    pub relay: RelayState,
+    pub billing: BillingState,
+    pub feedback: FeedbackState,
+    pub admin: AdminState,
+    pub windows: WindowsState,
+}
+
+pub fn router(services: Services, minimum_version: AppVersion, trust_forwarded_for: bool) -> Router {
+    let Services {
+        auth,
+        relay,
+        billing,
+        feedback,
+        admin,
+        windows,
+    } = services;
     let health = Router::new()
         .route("/health", get(health::check))
         .route("/live", get(health::live))
@@ -47,7 +59,8 @@ pub fn router(
         .merge(billing_routes::api(billing.clone()))
         .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum))
         // Après la version : une page web n'est pas une version de l'app.
-        .merge(admin_routes::api(admin));
+        .merge(admin_routes::api(admin))
+        .merge(windows_routes::api(windows));
     let trace = TraceLayer::new_for_http()
         .make_span_with(request_log::span)
         .on_request(())

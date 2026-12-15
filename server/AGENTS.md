@@ -16,7 +16,8 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `routes.rs` |
 | `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `reply.rs` (an answer to a feedback, by e-mail, kept once sent), `stats.rs`, `newcomers.rs` (activation, and where the new accounts came from), `income.rs` (who pays, what each access costs), `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
-| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs`, `reply.rs` (our answer to a feedback, theirs quoted, escaped) |
+| `src/windows/` | « Souffle sur Windows », the site's form (`POST /v1/windows`, outside the version gate): `phone.rs` (pure), `waitlist.rs` (the table, double opt-in, purge), `routes.rs` (every answer a 303 to the site; each link of the e-mail opens a page whose button posts) |
+| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs`, `reply.rs` (our answer to a feedback, theirs quoted, escaped), `windows.rs` (confirm, or leave) |
 | `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
 | `src/rate_limit.rs` | The in-memory limiter behind every « so many per minute, hour or day » |
 | `src/db/` | Pool and migrator |
@@ -24,7 +25,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
 | `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `admin → billing::offer` (prices only), `relay`, `feedback` and `auth → alert → email` through the trait. Nothing points back
+Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `admin → billing::offer` (prices only), `relay`, `feedback`, `windows` and `auth → alert → email` through the trait, `windows → auth` (address, secrets, the day's e-mails), `admin → windows` (a count). Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)
@@ -86,6 +87,9 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   answers are in `feedback_replies`, gone with their feedback, never in a log; a reported dictation is never quoted in one.
   The words of « Autre » (« Comment avez-vous connu Souffle ? ») live on the account alone (`accounts.source_detail`): never
   in a log, never in the stats.
+- Who wants Souffle on Windows is in `windows_waitlist` only: an address, maybe a phone, never in a log. Kept once its link
+  is confirmed (a page's button, never the GET a mail scanner makes), within 48 hours otherwise, 24 months at most; leaving
+  deletes the row. The same answer whether the address was there or not; the back office sees a count, never a list.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `/v1/admin/*` is for the addresses of `SOUFFLE_ADMIN_EMAILS`, read again at every request. The back office has its own
   sessions (12 hours, a `__Host-` cookie, `admin_sessions`): its cookie opens nothing else, a session of the app opens only
@@ -104,6 +108,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | Setting | Default |
 |---|---|
 | `SOUFFLE_BIND`, `SOUFFLE_PUBLIC_URL`, `SOUFFLE_MIN_APP_VERSION` | `0.0.0.0:8080`, `http://localhost:8080`, `0.1.0` |
+| `SOUFFLE_SITE_URL` (where the Windows form sends people back) | `https://trysouffle.com` |
 | `SOUFFLE_LINKS_PER_EMAIL_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_DAY` | 5, 20, 40 |
 | `SOUFFLE_MAILS_PER_DAY` (everyone together, under Brevo's own limit) | 280 |
 | `SOUFFLE_SIGN_INS_PER_IP_PER_HOUR`, `SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY` | 60, 10 |
