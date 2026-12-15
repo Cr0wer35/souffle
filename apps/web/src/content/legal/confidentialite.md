@@ -24,7 +24,7 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
 
-Les e-mails de connexion, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
+Les e-mails de connexion, ceux de Souffle sur Windows, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
 ## Ce que garde notre serveur
 
@@ -47,6 +47,10 @@ Dans un outil interne : votre adresse, l’état de votre compte, la date de vo
 Votre avis arrive avec votre adresse et les versions de Souffle et de macOS. Il est effacé au bout de 12 mois, ou avec votre compte. Sans compte, il arrive sans adresse, et il est effacé au bout de 12 mois. Si nous vous répondons, notre réponse est gardée avec votre avis, aussi longtemps que lui.
 
 Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les voyez avant de les envoyer. C’est la seule fois où nous gardons un texte dicté. Il est effacé dès que c’est réglé, au plus tard au bout de 30 jours. Nos sauvegardes l’oublient environ 14 jours après.
+
+## Souffle sur Windows
+
+Si vous demandez à être prévenu, nous gardons votre adresse e-mail et, si vous le donnez, votre numéro de téléphone, avec votre accord et pour une seule chose : vous écrire le jour où Souffle existe sur Windows. Sans confirmation par le lien reçu, ils sont effacés sous 48 heures ; confirmés, au plus tard au bout de 24 mois. Chaque e-mail porte un lien pour quitter la liste, qui les efface aussitôt.
 
 ## Quand vous payez
 

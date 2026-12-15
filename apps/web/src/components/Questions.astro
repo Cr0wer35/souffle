@@ -1,8 +1,8 @@
 ---
-// Questions and answers: the first one is open.
+// Questions and answers: the first one is open. An answer may end on a link.
 interface Props {
   title: string;
-  questions: { question: string; answer: string }[];
+  questions: { question: string; answer: string; link?: { words: string; href: string } }[];
   class?: string;
 }
 
@@ -13,13 +13,13 @@ const { title, questions, class: className, ...rest } = Astro.props;
   <h2>{title}</h2>
   <div>
     {
-      questions.map(({ question, answer }, i) => (
+      questions.map(({ question, answer, link }, i) => (
         <details open={i === 0}>
           <summary>
             {question}
             <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 12h16" /><path class="upright" d="M12 4v16" /></svg>
           </summary>
-          <p>{answer}</p>
+          <p>{answer}{link && <>{" "}<a href={link.href}>{link.words}</a></>}</p>
         </details>
       ))
     }
@@ -40,6 +40,8 @@ const { title, questions, class: className, ...rest } = Astro.props;
   summary:hover { color: var(--lime-800); }
   summary:focus-visible { border-radius: 8px; }
   p { margin: 0 0 30px; max-width: 600px; font-size: 20px; line-height: 1.55; color: var(--soft-text); }
+  p a { color: var(--ink); font-weight: 600; text-decoration: underline 3px var(--lime-400); text-underline-offset: 4px; }
+  p a:hover { text-decoration-color: var(--lime-600); }
   path { fill: none; stroke: var(--lime-950); stroke-width: 2.6; stroke-linecap: round; }
   .upright { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.3s var(--out); }
   details[open] .upright { transform: scaleY(0); }

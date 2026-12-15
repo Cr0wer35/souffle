@@ -33,6 +33,8 @@ export default defineConfig({
   integrations: [
     mdx(),
     sitemap({
+      // Où l'on arrive après le formulaire Windows : rien à y chercher.
+      filter: (page) => !/\/windows\/(merci|confirme)$/.test(page),
       serialize(item) {
         const day = lastChanges.get(new URL(item.url).pathname);
         return day ? { ...item, lastmod: new Date(day).toISOString() } : item;

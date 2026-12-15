@@ -1,0 +1,27 @@
+---
+// After the form, or after its link: one sentence, and the way back.
+import Button from "../../components/Button.astro";
+
+interface Props {
+  title: string;
+  text: string;
+}
+
+const { title, text } = Astro.props;
+---
+
+<header class="top lead">
+  <h1>{title}</h1>
+  <p>{text}</p>
+  <Button href="/">Revenir à l’accueil</Button>
+</header>
+
+<style>
+  header { padding: 150px 0 150px; text-align: center; }
+  p { margin: 34px auto; max-width: 760px; }
+
+  @media (max-width: 1000px) {
+    header { padding: 104px 20px 84px; }
+    p { margin: 20px auto 26px; }
+  }
+</style>

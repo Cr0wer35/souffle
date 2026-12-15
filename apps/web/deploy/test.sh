@@ -46,14 +46,17 @@ check "the home page answers" 200 "$(ask / --compressed)"
 check "compressed" yes "$(holds '^content-encoding:' headers)"
 check "hidden from search engines" yes "$(holds '^x-robots-tag: noindex' headers)"
 check "with its content policy" yes "$(holds "script-src 'self';" headers)"
+check "its one form posts to the API alone" yes "$(holds "form-action 'self' https://api.trysouffle.com;" headers)"
 check "read again at every visit" yes "$(holds '^cache-control: no-cache' headers)"
 check "no script is written in a page" no "$(holds '<script type="module">' body)"
 style="$(grep -o '/_astro/[^"]*\.css' "$work/body" | head -1)"
 check "a style answers" 200 "$(ask "$style")"
 check "kept for a year" yes "$(holds 'immutable' headers)"
-for page in /dictee /blog /blog/majuscules-accentuees-mac /telecharger /confidentialite /robots.txt /sitemap-index.xml /blog/rss.xml; do
+for page in /dictee /blog /blog/majuscules-accentuees-mac /telecharger /confidentialite /windows /windows/merci /windows/confirme /robots.txt /sitemap-index.xml /blog/rss.xml; do
   check "$page answers" 200 "$(ask "$page")"
 done
+ask /windows >/dev/null
+check "the Windows form posts to the real API" yes "$(holds 'action="https://api.trysouffle.com/v1/windows"' body)"
 check "a slash too many leads to the page" 301 "$(ask /dictee/)"
 check "by its one address" yes "$(holds '^location: /dictee.$' headers)"
 check "the home page has one address too" 301 "$(ask /index.html)"
