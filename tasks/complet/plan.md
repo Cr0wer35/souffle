@@ -151,13 +151,15 @@ written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did no
       them `postgres.password` for the superuser and `database.password` for the api's role, the one `database.url`
       holds), `.env` with `SOUFFLE_PROXY_SECRET`, the first `docker compose up`; the installer sent once with
       `apps/web/deploy/ship.sh`
-Fourth review (2026-12-15), two reviewers, every finding fixed and tested (474fdc0, 6cec739, c04d15e, 98a6959, 2cda678,
+Fourth review (2026-12-15), two reviewers, every finding fixed and tested but one case of 2 (below) (474fdc0, 6cec739, c04d15e, 98a6959, 2cda678,
 cab8669, 4b6dfe3; results in « Tried and failed », fifth entry):
 - 1, the api as Postgres's superuser: the role `souffle` (`postgres-init.sh`), Postgres held and on an internal network,
   `rebuild.sh` and RUNNING.md « After a bad build of the api », played with a planted trigger.
 - 2, no time limit: every wait on a build's container cut (`apply.sh`, `backup.sh`, compose's own health check); a dump
   that does not end stops the api and ends its role's sessions; what the role may say of its database is put back
-  before each dump.
+  before each dump. Not closed: a block from inside the database (the role takes its own rights on a table, or forces
+  row security on it, deduced, not replayed): every dump fails and every deploy is taken back until `rebuild.sh`. The
+  fix is a third role that owns the schema: Mathis decides.
 - 3, entries: 32 768 at most, 4 KiB each against the cap; the api read-only; older api images removed.
 - 4, the site's service worker: 403. 5, `##[`: names checked before printed, `shown()`, `::stop-commands::`.
 - 6, `rootfs.diff_ids`. 7, `souffle-api`, `souffle-admin`. 8, `//` and `/./` refused, README and this plan corrected.
@@ -437,8 +439,8 @@ neighbour.
   run, 23 in the second (`//`, `/./`, a name with `##[` printed, the workflow's `::stop-commands::`, 33 000
   folders loaded, older images kept, the image's curl and a start that never end, cut by the harness at 480 s, a held
   table that blocks the deploy for good, the session still holding it), and `test-image.sh` at its `shown()` check. Not
-  replayed end to end on the code of before: the database its role closed to itself (Docker stopped answering on this Mac
-  during that run); replayed on a throwaway postgres:17 instead, where the dump is refused after the role's
+  replayed end to end on the code of before: the database its role closed to itself (the second run lost its folder
+  to another session sharing the scratchpad, the third stopped when Docker stopped answering on this Mac); replayed on a throwaway postgres:17 instead, where the dump is refused after the role's
   `REVOKE CONNECT` (status 1) and goes through once the superuser puts it back; the site's check fails on
   c04d15e^ (200 for a service worker). — retry only if: a review finds a way through.
 
