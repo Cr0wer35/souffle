@@ -153,6 +153,13 @@ final class HomeModel {
     /// Fin de l'essai ou de la semaine gratuite, par-dessus la fenêtre.
     let offers: OffersModel
     let billing: BillingModel
+    let leaving: LeavingModel
+
+    /// La fin de l'essai, s'il court encore, abonné ou non.
+    var trialEnd: Date? {
+        guard case .signedIn(let account) = account.phase, account.trialEndsAt > Date() else { return nil }
+        return account.trialEndsAt
+    }
 
     /// Avec ses propres clés, l'utilisateur ne dépend d'aucune offre : rien n'est dit.
     var plan: AccountPlan { keys.areInUse ? .other : accountPlan }
@@ -200,6 +207,7 @@ final class HomeModel {
         let billing = BillingModel(account: account)
         self.billing = billing
         offers = OffersModel(billing: billing)
+        leaving = LeavingModel(billing: billing)
         self.meetings = meetings
         self.storedMeetings = storedMeetings
     }

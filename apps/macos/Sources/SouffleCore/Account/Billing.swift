@@ -38,11 +38,21 @@ public struct Billing: Decodable, Equatable, Sendable {
     public let isOpen: Bool
     public let lifetimeLeft: Int
     public let subscription: Subscription?
+    /// La dernière seconde pour renoncer à un achat et être remboursé ; nil passé les 14 jours, ou sans achat.
+    public let withdrawUntil: Date?
+    /// Ce qui revient alors sur la carte, en centimes.
+    public let refundCents: Int?
+    /// Deux mois à moitié prix pour rester, une seule fois.
+    public let canTakeOffer: Bool
 
-    public init(isOpen: Bool, lifetimeLeft: Int, subscription: Subscription? = nil) {
+    public init(isOpen: Bool, lifetimeLeft: Int, subscription: Subscription? = nil, withdrawUntil: Date? = nil,
+                refundCents: Int? = nil, canTakeOffer: Bool = false) {
         self.isOpen = isOpen
         self.lifetimeLeft = lifetimeLeft
         self.subscription = subscription
+        self.withdrawUntil = withdrawUntil
+        self.refundCents = refundCents
+        self.canTakeOffer = canTakeOffer
     }
 
     /// L'offre à vie disparaît avec sa dernière place. Avec un abonnement, même arrêté ou en attente d'une carte, elle
@@ -76,6 +86,9 @@ public struct Billing: Decodable, Equatable, Sendable {
         }
 
         public var isCardRefused: Bool { state == "card_refused" }
+        /// Arrêté, mais encore à soi jusqu'à la fin de ce qui est payé.
+        public var isEnding: Bool { state == "ending" }
+        public var canStop: Bool { state == "active" || isCardRefused }
 
         public var title: String {
             switch Offer(rawValue: offer) {
@@ -86,8 +99,7 @@ public struct Billing: Decodable, Equatable, Sendable {
         }
 
         public func detail(now: Date, calendar: Calendar = .current) -> String? {
-            let style = Date.FormatStyle(locale: Locale(identifier: "fr_FR"), calendar: calendar, timeZone: calendar.timeZone)
-            let day = endsAt.formatted(style.day().month(.wide).year())
+            let day = FrenchDay.text(endsAt, calendar: calendar)
             return switch state {
             case "active": "Prochain paiement le \(day)."
             case "ending": "Arrêté. Vous parlez sans compter jusqu’au \(day)."
@@ -95,6 +107,13 @@ public struct Billing: Decodable, Equatable, Sendable {
             case "card_refused": "Votre carte a été refusée. Changez-la pour parler à nouveau sans compter."
             default: nil
             }
+        }
+
+        /// Ce qui se passe en résiliant maintenant.
+        public func stopDetail(calendar: Calendar = .current) -> String {
+            isCardRefused
+                ? "Il s’arrête aussitôt, et vous ne devez rien."
+                : "Souffle reste à vous jusqu’au \(FrenchDay.text(endsAt, calendar: calendar)), puis la formule gratuite."
         }
     }
 }

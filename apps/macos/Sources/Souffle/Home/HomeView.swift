@@ -56,6 +56,13 @@ struct HomeView: View {
             }
         }
         .animation(Motion.reveal, value: model.offers.sheet)
+        .overlay {
+            if let sheet = model.leaving.sheet {
+                LeavingSheet(sheet: sheet, model: model.leaving, billing: model.billing.billing, trialEnd: model.trialEnd)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(Motion.reveal, value: model.leaving.sheet)
         .onChange(of: model.plan, initial: true) { _, plan in
             if model.animatesReveal { Task { await model.offers.announceTrialEnd(plan) } }
         }

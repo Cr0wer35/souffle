@@ -142,9 +142,15 @@ final class BillingModel {
         checking = Task { await check(offer, tries: 1) }
     }
 
-    private func readAgain() async {
+    func readAgain() async {
         await account.refresh()?.value
         await refresh()
+    }
+
+    /// Ce que le serveur répond à une demande de `LeavingModel` ; ce que le compte permet a pu changer avec.
+    func adopt(_ read: Billing) async {
+        billing = read
+        await account.refresh()?.value
     }
 
     private func check(_ offer: Offer, tries: Int) async {

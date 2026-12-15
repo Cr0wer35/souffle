@@ -18,10 +18,10 @@ struct BillingTests {
 
     @Test("What the server answers is read, with or without a subscription")
     func answer() throws {
-        let none = try decode(#"{"is_open":true,"lifetime_left":63,"subscription":null}"#)
+        let none = try decode(#"{"is_open":true,"lifetime_left":63,"subscription":null,"can_take_offer":false}"#)
         #expect(none == Billing(isOpen: true, lifetimeLeft: 63))
         let yearly = try decode(
-            #"{"is_open":true,"lifetime_left":0,"subscription":{"offer":"year","state":"active","ends_at":"2027-12-14T10:00:00Z"}}"#)
+            #"{"is_open":true,"lifetime_left":0,"subscription":{"offer":"year","state":"active","ends_at":"2027-12-14T10:00:00Z"},"can_take_offer":false}"#)
         #expect(yearly.subscription?.title == "Abonnement par an, 84,99\u{00A0}€")
         #expect(yearly.subscription?.detail(now: now, calendar: paris) == "Prochain paiement le 14 décembre 2027.")
     }
@@ -29,7 +29,7 @@ struct BillingTests {
     @Test("A state or an offer added later leaves the rest readable")
     func unknownValues() throws {
         let later = try decode(
-            #"{"is_open":true,"lifetime_left":5,"subscription":{"offer":"team","state":"paused","ends_at":"2027-12-14T10:00:00Z"}}"#)
+            #"{"is_open":true,"lifetime_left":5,"subscription":{"offer":"team","state":"paused","ends_at":"2027-12-14T10:00:00Z"},"can_take_offer":false}"#)
         #expect(later.subscription?.title == "Abonnement")
         #expect(later.subscription?.detail(now: now, calendar: paris) == nil)
     }

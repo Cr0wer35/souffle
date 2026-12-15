@@ -22,6 +22,12 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     case cardRefused = "card_refused"
     /// Les cent places de l'offre à vie sont prises.
     case offerClosed = "offer_closed"
+    /// Rien à arrêter ni à reprendre : jamais abonné, déjà fini, ou acheté à vie.
+    case noSubscription = "no_subscription"
+    /// La remise pour rester : déjà prise une fois, ou l'abonnement n'est plus mensuel et en cours.
+    case offerUnavailable = "offer_unavailable"
+    /// Les 14 jours pour changer d'avis sont passés, ou tout est déjà rendu.
+    case withdrawClosed = "withdraw_closed"
     /// Bloqué par nous, à la main : seul un message au support y change quelque chose.
     case accountBlocked = "account_blocked"
     /// Dictée, réunions ou textes du jour épuisés. Le serveur compte en jours de Paris.
@@ -71,8 +77,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         switch self {
         case .rateLimited, .upstreamUnavailable, .internal, .offline, .timeout: true
         case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired,
-             .weeklyLimitReached, .alreadyPaid, .cardRefused, .offerClosed, .accountBlocked, .dailyLimitReached,
-             .freeBudgetReached: false
+             .weeklyLimitReached, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription, .offerUnavailable,
+             .withdrawClosed, .accountBlocked, .dailyLimitReached, .freeBudgetReached: false
         }
     }
 
@@ -103,6 +109,12 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
             "Votre carte a été refusée. Changez-la dans Réglages\u{00A0}› Compte."
         case .offerClosed:
             "Toutes les places de l’offre à vie sont prises."
+        case .noSubscription:
+            "Vous n’avez plus d’abonnement en cours."
+        case .offerUnavailable:
+            "Cette offre n’est plus disponible pour votre abonnement."
+        case .withdrawClosed:
+            "Les 14\u{00A0}jours pour changer d’avis sont passés, ou votre achat vous a déjà été remboursé."
         case .accountBlocked:
             "Votre compte Souffle est bloqué. Écrivez-nous, ou continuez avec vos propres clés."
         case .dailyLimitReached:
@@ -132,6 +144,9 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .alreadyPaid: "Souffle est déjà payé"
         case .cardRefused: "Carte refusée, à changer"
         case .offerClosed: "Offre à vie terminée"
+        case .noSubscription: "Aucun abonnement en cours"
+        case .offerUnavailable: "Offre plus disponible"
+        case .withdrawClosed: "Délai de 14\u{00A0}jours passé"
         case .accountBlocked: "Compte Souffle bloqué"
         case .dailyLimitReached: "Limite du jour atteinte"
         case .freeBudgetReached: "Complet pour aujourd’hui, revenez demain"
@@ -153,7 +168,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .offline, .timeout: "serveur injoignable"
         case .rateLimited: "trop de demandes"
         case .upstreamUnavailable: "service indisponible"
-        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .alreadyPaid, .cardRefused, .offerClosed, .internal:
+        case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription,
+             .offerUnavailable, .withdrawClosed, .internal:
             "erreur de Souffle"
         }
         return "Collé tel quel\u{00A0}: \(reason)"

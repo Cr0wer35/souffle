@@ -60,6 +60,9 @@ extension ScreenRenderer {
             home.revealedTab = .settings
             try render("settings-account-\(state.replacing("_", with: "-"))")
         }
+        try renderLeaving(home, render)
+        home.billing.showForRendering(Billing(isOpen: true, lifetimeLeft: 0, subscription: Billing.Subscription(
+            offer: "year", state: "card_refused", endsAt: Date().addingTimeInterval(5 * 86_400))))
         home.tab = .home
         home.revealedTab = .home
         try render("home-card-refused")
@@ -79,6 +82,33 @@ extension ScreenRenderer {
         try render("settings-account-lifetime")
         home.tab = .home
         home.revealedTab = .home
+    }
+
+    /// Résilier et renoncer, depuis Réglages › Compte, dans les 14 jours de l'achat.
+    private static func renderLeaving(_ home: HomeModel, _ render: (String) throws -> Void) throws {
+        func billing(_ state: String, canTakeOffer: Bool) -> Billing {
+            let subscription = Billing.Subscription(offer: "month", state: state, endsAt: Date().addingTimeInterval(28 * 86_400))
+            return Billing(isOpen: true, lifetimeLeft: 0, subscription: subscription,
+                           withdrawUntil: Date().addingTimeInterval(12 * 86_400), refundCents: 899, canTakeOffer: canTakeOffer)
+        }
+        home.billing.showForRendering(billing("active", canTakeOffer: true))
+        try render("settings-account-first-days")
+        home.leaving.showForRendering(.stop, reason: .littleUse)
+        try render("leaving-stop")
+        home.leaving.showForRendering(.stop, error: SouffleAPIError.upstreamUnavailable.message)
+        try render("leaving-stop-failed")
+        home.leaving.showForRendering(.withdraw)
+        try render("leaving-withdraw")
+        home.leaving.showForRendering(.stayed)
+        try render("leaving-stayed")
+        home.billing.showForRendering(billing("ending", canTakeOffer: false))
+        home.leaving.showForRendering(.stopped)
+        try render("leaving-stopped")
+        home.leaving.showForRendering(nil)
+        try render("settings-account-ending-first-days")
+        home.leaving.showForRendering(.withdrawn(cents: 899))
+        try render("leaving-withdrawn")
+        home.leaving.showForRendering(nil)
     }
 
     private static func sampleFreeAccount(wordsLeft: Int) -> Account {
