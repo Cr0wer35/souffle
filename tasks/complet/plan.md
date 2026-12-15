@@ -124,14 +124,19 @@ Services: server, web, admin, ci
 Sensitive: yes
 Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `image.py`, `test.sh`,
 `test-image.sh`, `README.md`), `apps/web/deploy/` (`pages.sh`, `ship.sh`, `compose.yaml`, `Caddyfile`, `test.sh`),
-`server/src/http/client_ip.rs`, `server/deploy/` (`compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `test-coolify.sh`)
+`server/src/http/client_ip.rs`, `server/deploy/` (`compose.yaml`, `compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`,
+`postgres-init.sh`, `backup.sh`, `restore.sh`, `restore-check.sh`, `rebuild.sh`, `test.sh`, `test-coolify.sh`)
 Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin (for the site:
 `pages.tar`, `compose.yaml`, `Caddyfile`); `SOUFFLE_PROXY_SECRET` (or `_FILE`, at least 32 characters) in place of
-`SOUFFLE_TRUST_FORWARDED_FOR`; header `X-Souffle-Proxy` between our proxy and the api
+`SOUFFLE_TRUST_FORWARDED_FOR`; header `X-Souffle-Proxy` between our proxy and the api; compose services `souffle-api`
+and `souffle-admin` (`postgres` on the network `database` alone, under the alias `souffle-postgres`); two roles in
+Postgres, `postgres` (superuser, `postgres.password`, given to Postgres's container alone) and `souffle` (the api's,
+`database.password`, the one `database.url` holds; locally `SOUFFLE_DB_PASSWORD`); `SOUFFLE_POSTGRES_VOLUME` in `.env`,
+written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did not end
 - [x] `deploy.yml`: after CI passed on main of this repository, or by hand from main on a commit where CI passed; builds
       without any secret; one job in the environment `production` (Mathis approves each run) sends what the VPS lacks
 - [x] On the VPS, a user whose key runs `gate.sh` only, and `apply.sh` as root through one sudo rule: no shell, no other
-      command; the secrets never written, of `.env` only the tag (the site's `.env`, two lines, is written whole); the
+      command; the secrets never written, of `.env` only the tag (the site's `.env`, one line, is written whole); the
       api and the site taken back when the new one fails
 - [x] What a build hands over is read as hostile: Docker never reads its `image.tar` (`image.py` checks it, then writes
       the archive `docker load` is given), an image says nothing Traefik or Coolify would obey, the back office's
@@ -140,20 +145,22 @@ Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>
       `.github/dependabot.yml`, `SECURITY.md`
 - [x] The api believes a visitor's address from our proxy alone, which proves itself with a secret of the VPS's `.env`
 - [x] The site is files served by the VPS's own Caddy with git's Caddyfile; the installer in a folder no deploy writes
-- [ ] Mathis: `SOUFFLE_PROXY_SECRET` in `/opt/souffle/deploy/.env` before the next deploy of the api (COOLIFY.md, step 4);
-      `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand; the installer sent
-      once with `apps/web/deploy/ship.sh`
-Fourth review (2026-12-15), where each finding stands; the working tree holds what is not committed yet:
-- 1, the api as Postgres's superuser: done (474fdc0), `server/deploy/test.sh` passed on it; the READMEs' « Back » not rewritten yet.
-- 2, no time limit: in progress. Written in `apply.sh`, `backup.sh` and `compose.yaml` (the api's health check), with
-  their scenarios in both `test.sh`; not run yet, not committed.
-- 3, entries not counted: the bound and the 4 KiB an entry are done (6cec739). `read_only` and the removal of older
-  images are written, not run yet, not committed. The README does not say yet that the database can grow.
-- 4, the site's service worker: done (c04d15e).
-- 5, `##[…]` on the public log: `image.py` done (6cec739); `apply.sh` written, not run; `deploy.yml` not started.
-- 6, `rootfs.diff_ids`: done (6cec739).
-- 7, `api` and `admin` on the shared network: renamed `souffle-api` and `souffle-admin` in the working tree, not run, not committed.
-- 8, `//` and `/./`: written in `apply.sh`, not run; the README and the line of this plan not corrected yet.
+- [ ] Mathis: the first install, in this order. `deploy/vps/install.sh` on the VPS (it asks for `timeout` and GNU tar),
+      the three secrets of `production`, a first run by hand, which leaves the image and the files and starts nothing;
+      then `server/deploy/COOLIFY.md` from step 2: the secrets as README.md « 6. The secrets » says (seven files, among
+      them `postgres.password` for the superuser and `database.password` for the api's role, the one `database.url`
+      holds), `.env` with `SOUFFLE_PROXY_SECRET`, the first `docker compose up`; the installer sent once with
+      `apps/web/deploy/ship.sh`
+Fourth review (2026-12-15), two reviewers, every finding fixed and tested (474fdc0, 6cec739, c04d15e, 98a6959, 2cda678,
+cab8669, 4b6dfe3; results in « Tried and failed », fifth entry):
+- 1, the api as Postgres's superuser: the role `souffle` (`postgres-init.sh`), Postgres held and on an internal network,
+  `rebuild.sh` and RUNNING.md « After a bad build of the api », played with a planted trigger.
+- 2, no time limit: every wait on a build's container cut (`apply.sh`, `backup.sh`, compose's own health check); a dump
+  that does not end stops the api and ends its role's sessions; what the role may say of its database is put back
+  before each dump.
+- 3, entries: 32 768 at most, 4 KiB each against the cap; the api read-only; older api images removed.
+- 4, the site's service worker: 403. 5, `##[`: names checked before printed, `shown()`, `::stop-commands::`.
+- 6, `rootfs.diff_ids`. 7, `souffle-api`, `souffle-admin`. 8, `//` and `/./` refused, README and this plan corrected.
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
@@ -280,10 +287,35 @@ Seen while closing phase 5 on 2026-12-15, outside what was asked, left as they a
   `docker-compose`) and `deploy/vps/test.sh` loading images by digest: one change for all, not done.
 - `server/deploy/test.sh` stops at its first check on this branch since phase 6: `compose.yaml` does not pass
   `SOUFFLE_SITE_URL`. Run with that one line added to a copy, it passes (81 checks, the new ones for Caddy among them).
-- The site's Caddyfile comes from git now, and could refuse a service worker as the back office's does.
 - A changed `Caddyfile.admin` reaches the VPS with a deploy of the api, but the back office's Caddy reads it only when
   it starts again: nothing restarts it.
 - `apps/web/deploy/test.sh` line 76: shellcheck SC1087, there before this change.
+
+Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was asked, left as they are:
+
+- `server/deploy/ship.sh` and `ship-admin.sh` (the way from the Mac, when GitHub is down) wait without a limit, and
+  `ship.sh` does not check the image as `image.py` does: the limits of finding 2 are `apply.sh`'s only.
+- The role `souffle` owns its database. What it may say of the database and of itself (connections, its right to
+  connect, settings) is put back before each dump; what it may do inside is not: a table whose rights it took from
+  itself, or dropped, makes the next dump fail or the api fail, the deploy is taken back, and the way out is
+  `rebuild.sh`. Closing it means a third role that owns the database and runs the migrations, the api's holding rights
+  on tables only: a structure nobody asked for, Mathis decides.
+- A failed api image stays on the VPS until the next deploy that goes through (the cap each time); the older ones go then.
+- `deploy.yml`: if what the VPS says ends without a newline, `::<token>::` lands inside a line and the runner's commands
+  stay off for the rest of the step (fail-safe: only the group and the last line are lost).
+- A deploy that has to stop the api ends every session of the role, the nightly dump's too if it runs at that moment
+  (it fails and tells the admins).
+- Nothing bounds what that role writes: the database's volume can fill the VPS's disk (said in `deploy/vps/README.md`).
+- The services are `souffle-api` and `souffle-admin` now: on this Mac, the containers of the stack started before
+  (`souffle-api-1`) are orphans at the next `docker compose up` (`--remove-orphans` once, the volume is the same). The
+  local volume was initialised with `souffle` as superuser: a new one is needed for the api's role to be the limited
+  one (`docker compose down -v` in `server/deploy`, local data lost; Mathis runs it).
+- `server/deploy/RUNNING.md`, « If Postgres itself no longer starts », still copies the volume aside by hand:
+  `SOUFFLE_POSTGRES_VOLUME` would do it without removing anything.
+- An SSH connection cut in the middle of `apply.sh` leaves what was done: the next deploy starts from there. The
+  limits bound each command, not the connection.
+- shellcheck, there before: SC2059 in `server/deploy/test.sh`, SC2029 in `ship.sh` and `ship-admin.sh`, SC2015 in
+  `test-coolify.sh`.
 
 ## Tried and failed
 
@@ -377,6 +409,38 @@ Since then (2026-12-15, « Decisions »): the site is files, so no image of a bu
 takes a visitor's address from Traefik alone. Of what the fourth entry lists as not covered: the site's answers are
 git's now (its Caddyfile), a layer read twice is the api's only, and a container of `coolify` still talks to every
 neighbour.
+
+- **What survives a clean deploy, and what keeps one from happening** (474fdc0, 6cec739, c04d15e, 98a6959, 2cda678,
+  cab8669, 4b6dfe3; fourth review, two reviewers, merged). What each finding showed, and what was changed:
+  - *Critical, the api as Postgres's superuser.* Replayed on a throwaway postgres:17: as the superuser,
+    `COPY (SELECT 1) TO PROGRAM 'id > /tmp/ran'` ends with status 0 and writes `uid=999(postgres)`; as the new role, it
+    is refused (`permission denied`, status 1). Changed: the role `souffle`, `NOSUPERUSER NOCREATEDB NOCREATEROLE
+    NOREPLICATION NOBYPASSRLS`, owner of its database alone (`postgres-init.sh`, every compose variant); the superuser's
+    password given to Postgres's container alone; Postgres as its own user, no capability, bounded, on an internal
+    network; `rebuild.sh` and RUNNING.md « After a bad build of the api », played with a planted trigger.
+  - *Major, no time limit.* Changed: `timeout` around every command that waits for a build's container, compose's own
+    health check, `pg_dump --lock-wait-timeout`; a dump that does not end stops the api and ends its role's sessions
+    as the superuser from `postgres`, then dumps once more. Found on the way, replayed on a throwaway postgres:17: a
+    session whose statement runs (`LOCK TABLE …; SELECT pg_sleep(600)`) keeps its lock 15 s after its client's
+    container was killed, so stopping the api was not enough; and the role may close its own database to itself
+    (`ALTER DATABASE souffle CONNECTION LIMIT 0`, `REVOKE CONNECT … FROM PUBLIC, souffle`, refused dump) or leave a
+    setting on every session of it (`ALTER ROLE souffle SET statement_timeout = 1`): put back before each dump.
+  - *Major, entries.* 32 768 entries at most over all the layers (the api's image holds 4 057), 4 KiB each against the
+    cap; the api read-only; the api's older images removed, the one that runs and the one before kept.
+  - *Major, the site's service worker*; *minors*: `##[` (names checked before printed, `shown()`, `::stop-commands::`),
+    `rootfs.diff_ids`, names of ours on `coolify`, `//` and `/./`.
+  — showed: `deploy/vps/test.sh` passes with both image stores of Docker 29.1.3 (310 checks each), `test-image.sh`
+  (232), `server/deploy/test.sh` with the real api, all migrations to 20261216090000, as its role and read-only (136),
+  `test-coolify.sh` (32), `apps/web/deploy/test.sh` (53); shellcheck adds nothing new, actionlint and zizmor find
+  nothing. Run on the code of before (`deploy/vps` at 913b319, `backup.sh` at 2cda678^, the workflow at 913b319; the
+  service renamed in `apply.sh` alone in the second run so that the rest is compared): 50 checks fail in the first
+  run, 23 in the second (`//`, `/./`, a name with `##[` printed, the workflow's `::stop-commands::`, 33 000
+  folders loaded, older images kept, the image's curl and a start that never end, cut by the harness at 480 s, a held
+  table that blocks the deploy for good, the session still holding it), and `test-image.sh` at its `shown()` check. Not
+  replayed end to end on the code of before: the database its role closed to itself (Docker stopped answering on this Mac
+  during that run); replayed on a throwaway postgres:17 instead, where the dump is refused after the role's
+  `REVOKE CONNECT` (status 1) and goes through once the superuser puts it back; the site's check fails on
+  c04d15e^ (200 for a service worker). — retry only if: a review finds a way through.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
