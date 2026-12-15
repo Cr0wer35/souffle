@@ -38,6 +38,14 @@ export interface Feedback {
   trial_ends_at: string | null;
   created_at: string;
   settled_at: string | null;
+  /** Our answers by e-mail, the oldest first. */
+  replies: Reply[];
+}
+
+export interface Reply {
+  id: string;
+  body: string;
+  sent_at: string;
 }
 
 export interface People {
@@ -89,9 +97,9 @@ async function call(method: "GET" | "POST" | "DELETE", path: string, body?: obje
 }
 
 /** Once the session is over, or the address off the list: back to the door. */
-async function inside(method: "GET" | "POST", path: string): Promise<Response> {
+async function inside(method: "GET" | "POST", path: string, body?: object): Promise<Response> {
   try {
-    return await call(method, path);
+    return await call(method, path, body);
   } catch (error) {
     if (error instanceof Refusal && ["signed_out", "forbidden"].includes(error.code)) location.assign(SIGN_IN);
     throw error;
@@ -130,4 +138,9 @@ export async function readInbox(): Promise<Inbox> {
 
 export async function settle(id: string): Promise<void> {
   await inside("POST", `feedback/${encodeURIComponent(id)}/settle`);
+}
+
+/** Sent by e-mail to the person, then kept with the feedback; `no_address` without an account. */
+export async function reply(id: string, body: string): Promise<Reply> {
+  return (await inside("POST", `feedback/${encodeURIComponent(id)}/reply`, { body })).json() as Promise<Reply>;
 }

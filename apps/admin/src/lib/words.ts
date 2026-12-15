@@ -26,11 +26,24 @@ export function dayName(day: string): string {
 /** « 9:42 », « hier », « samedi », « 3 déc. ». */
 export function when(instant: string, now = new Date()): string {
   const date = new Date(instant);
-  const noon = (moment: Date) => Date.parse(`${isoDay.format(moment)}T12:00:00Z`);
-  const days = Math.round((noon(now) - noon(date)) / DAY);
+  const days = daysBetween(date, now);
   if (days <= 0) return hour.format(date);
   if (days === 1) return "hier";
   return days < 7 ? weekday.format(date) : shortDay.format(date);
+}
+
+/** « aujourd’hui à 9:42 », « hier à 9:42 », « le 3 déc. à 9:42 ». */
+export function moment(instant: string, now = new Date()): string {
+  const date = new Date(instant);
+  const days = daysBetween(date, now);
+  const day = days <= 0 ? "aujourd’hui" : days === 1 ? "hier" : `le ${shortDay.format(date)}`;
+  return `${day} à ${hour.format(date)}`;
+}
+
+/** Calendar days in Paris from `date` to `now`. */
+function daysBetween(date: Date, now: Date): number {
+  const noon = (moment: Date) => Date.parse(`${isoDay.format(moment)}T12:00:00Z`);
+  return Math.round((noon(now) - noon(date)) / DAY);
 }
 
 export const count = (value: number) => whole.format(value);

@@ -1,8 +1,8 @@
 # Souffle back office
 
 Where the addresses of `SOUFFLE_ADMIN_EMAILS` read what people wrote and how the day goes. Astro, built to plain files: the
-pages are empty shells, the numbers come from the Rust API at `/v1/admin` of the same address. It settles feedback and changes
-nobody's account (`server/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
+pages are empty shells, the numbers come from the Rust API at `/v1/admin` of the same address. It settles feedback, answers it by
+e-mail (sent by the API, kept with the feedback), and changes nobody's account (`server/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
 
 ## Commands
 
