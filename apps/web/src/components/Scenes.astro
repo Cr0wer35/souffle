@@ -11,7 +11,8 @@ import "lenis/dist/lenis.css";
 
 <style is:global>
   @media (prefers-reduced-motion: no-preference) {
-    /* Each line of the title rises from behind its own bottom edge, two thirds of it seen from the first frame. */
+    /* Each sentence of the title rises from behind its bottom edge, by less than its descenders: readable from the first frame,
+       even when it takes two lines on a phone. */
     main > :first-child h1 :is(.clause),
     main > :first-child h1:not(:has(.clause)) {
       animation: souffle-opening-line 0.8s var(--out) backwards;
@@ -33,8 +34,8 @@ import "lenis/dist/lenis.css";
 
   @keyframes souffle-opening-line {
     from {
-      transform: translateY(30%);
-      clip-path: inset(-0.12em -0.08em 30% -0.08em);
+      transform: translateY(0.24em);
+      clip-path: inset(-0.12em -0.08em 0.24em -0.08em);
     }
     to {
       transform: none;
