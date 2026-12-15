@@ -25,6 +25,8 @@ PAGES = [
     ("blog/guillemets-francais-mac", "Article-Guillemets", "Article : les guillemets français"),
     ("pourquoi-souffle", "Pourquoi", "Pourquoi Souffle ?"),
     ("telecharger", "Telecharger", "Télécharger"),
+    ("windows", "Windows", "Souffle sur Windows"),
+    ("resilier", "Resilier", "Résilier votre contrat"),
     ("confidentialite", "Confidentialite", "Confidentialité"),
     ("conditions", "Conditions", "Conditions"),
     ("mentions-legales", "Mentions", "Mentions légales"),

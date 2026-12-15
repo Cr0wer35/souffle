@@ -15,7 +15,6 @@ from pathlib import Path
 
 import foundations
 import site_boards
-import todo_boards
 from app_boards import App
 from boards import Board, Pictures
 from fonts import Fonts
@@ -48,7 +47,6 @@ def sections(app: App, render: Path) -> list[tuple[str, str, list[list[Board]]]]
         ("app", "13 · Confidentialité", app.privacy()),
         ("app", "14 · Menu de la barre", app.menu()),
         ("app", "16 · Votre avis", app.opinion()),
-        ("app", "18 · À construire : résilier, renoncer", todo_boards.boards()),
         ("office", "17 · Back-office (chiffres inventés)", app.office()),
         ("site", SITE, site_boards.boards(render)),
     ]

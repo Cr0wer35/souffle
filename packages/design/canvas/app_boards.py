@@ -196,6 +196,10 @@ class App:
                  self.window("12-Gratuit-fini.dc.html", "Semaine utilisée", "home-free-used-up"), self.window("12-Semaine.dc.html", "Semaine utilisée, la feuille", "home-offers-week-used-up")],
                 [self.window("12-Offres.dc.html", "Les offres, demandées", "home-offers-asked"), self.window("12-Merci.dc.html", "Paiement confirmé", "home-offers-thanks"),
                  self.window("12-Carte-refusee.dc.html", "Carte refusée", "home-card-refused"), self.window("12-Abonne.dc.html", "Abonné", "settings-account-active")],
+                [self.window("12-Quatorze-jours.dc.html", "Abonné depuis moins de 14 jours", "settings-account-first-days"), self.window("12-Resilier.dc.html", "Résilier", "leaving-stop"),
+                 self.window("12-Resilie.dc.html", "Résilié", "leaving-stopped"), self.window("12-Reprendre.dc.html", "Résilié, on peut reprendre", "settings-account-ending")],
+                [self.window("12-Rester.dc.html", "Resté à moitié prix", "leaving-stayed"), self.window("12-Renoncer.dc.html", "Renoncer dans les 14 jours", "leaving-withdraw"),
+                 self.window("12-Rembourse.dc.html", "Remboursé", "leaving-withdrawn"), self.window("12-Resilier-echec.dc.html", "Résilier, pas abouti", "leaving-stop-failed")],
                 [state("Deconnecte", "Déconnecté", "signed-out"), state("Lien", "Lien envoyé", "link-sent"), state("Code-faux", "Code faux", "link-sent-wrong-code"), state("Hors-ligne", "Hors ligne", "unreachable")],
                 [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Compte-gratuit", "Formule gratuite", "free")]]
 
