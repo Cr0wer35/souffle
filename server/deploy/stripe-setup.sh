@@ -45,7 +45,7 @@ price souffle_lifetime 19900
 address="${1%/}/stripe/webhook"
 events=(checkout.session.completed checkout.session.async_payment_succeeded
   customer.subscription.created customer.subscription.updated customer.subscription.deleted
-  charge.refunded charge.dispute.created charge.dispute.closed)
+  charge.refunded charge.dispute.created charge.dispute.closed refund.updated refund.failed)
 if [[ "$(stripe "/v1/webhook_endpoints?limit=100")" == *"\"url\": \"$address\""* ]]; then
   echo "webhook: already there, its secret is only shown once: see the Stripe dashboard"
   echo "webhook: check there that it receives: ${events[*]}"
