@@ -51,7 +51,7 @@ import "lenis/dist/lenis.css";
 
   const isBelow = (element: Element) => element.getBoundingClientRect().top > innerHeight;
 
-  /** Lenis smooths the wheel only: a trackpad keeps its own momentum feel through a short lerp, touch stays native. */
+  /** Lenis smooths the wheel and the trackpad (a lerp of 0.14, closer to the system's feel than its 0.1); touch stays native. */
   function smoothScroll() {
     const lenis = new Lenis({ autoRaf: false, anchors: true, lerp: 0.14 });
     lenis.on("scroll", ScrollTrigger.update);
@@ -96,11 +96,14 @@ import "lenis/dist/lenis.css";
     const original = title.innerHTML;
     breakAsDrawn(title);
     const split = SplitText.create(title, { type: "lines", mask: "lines" });
+    // Each line's mask reaches a little past its line box, without taking any room: an accent on a capital (É, À) or a
+    // descender (ç, p) is never cut while it rises, so nothing pops in when the title is joined again.
+    gsap.set(split.masks, { overflow: "visible", clipPath: "inset(-0.12em -0.08em -0.08em)" });
     const joined = () => {
       split.revert();
       title.innerHTML = original;
     };
-    return gsap.from(split.lines, { yPercent: 110, duration, ease: EASE, stagger: 0.08, onComplete: joined });
+    return gsap.from(split.lines, { yPercent: 130, duration, ease: EASE, stagger: 0.08, onComplete: joined });
   }
 
   /** A wave never lasts long, however many pieces come in together. */

@@ -79,6 +79,7 @@ h3 {
 /* A title of two sentences: each on its own line and balanced on its own. A <br> would leave a word alone on a phone. */
 .clause {
   display: block;
+  text-wrap: balance;
 }
 
 /* The name of a small card: a title for a screen reader, written as plain text. */

@@ -31,6 +31,8 @@ const { subject, title, text, drawing, ground } = post.data;
   .first { display: grid; grid-template-columns: 1.35fr 1fr; gap: 64px; align-items: center; margin: 0 24px 0 48px; padding-right: 48px; }
   .first .cover { height: 600px; border-radius: 56px; }
   .first:hover .cover { transform: scale(0.982); }
+  .first:focus-visible { outline: none; }
+  .first:focus-visible .cover { outline: 3px solid var(--lime-950); outline-offset: 4px; }
   small { display: block; margin-top: 24px; font-size: 16px; font-weight: 600; color: var(--subject); }
   h2 { margin: 14px 0 22px; font-size: 64px; }
   p { margin: 0; font-size: 23px; line-height: 1.45; }

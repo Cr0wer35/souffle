@@ -2,11 +2,14 @@
 // The three products, as the menu lists them on a computer and on a phone.
 import { PRODUCTS } from "./products";
 import Tile from "./Tile.astro";
+
+/** The product whose page this is, shown as already chosen. */
+const path = Astro.url.pathname.replace(/\/$/, "");
 ---
 
 {
   PRODUCTS.map(({ name, text, sign, href }) => (
-    <a href={href}>
+    <a href={href} aria-current={path === href ? "page" : undefined}>
       <Tile sign={sign} />
       <span><b>{name}</b><br />{text}</span>
     </a>
@@ -15,7 +18,7 @@ import Tile from "./Tile.astro";
 
 <style>
   a { display: flex; gap: 16px; align-items: center; padding: 14px; border-radius: 18px; transition: background 0.15s; }
-  a:hover { background: var(--lime-50); }
+  a:hover, a[aria-current] { background: var(--lime-50); }
   span { color: var(--secondary-text); }
   b { color: var(--ink); font-size: 17px; }
 </style>

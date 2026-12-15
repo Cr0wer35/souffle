@@ -11,7 +11,8 @@ const Tag = href ? "a" : "span";
 <Tag href={href} class="more"><slot /> <i>→</i></Tag>
 
 <style>
-  .more { display: inline-block; margin-top: 24px; padding-bottom: 3px; border-bottom: 2.5px solid currentColor; font-size: 19px; font-weight: 650; }
+  /* Square corners even when focused: its underline is a border, and a rounded box would curl its ends. */
+  .more { display: inline-block; margin-top: 24px; padding-bottom: 3px; border-bottom: 2.5px solid currentColor; border-radius: 0; font-size: 19px; font-weight: 650; }
   i { display: inline-block; font-style: normal; transition: transform 0.3s var(--out); }
   .more:hover i { transform: translateX(7px); }
 

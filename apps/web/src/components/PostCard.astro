@@ -21,6 +21,9 @@ const { subject, title, text, drawing, ground, draft } = post.data;
   a { display: block; }
   a .cover { height: 320px; border-radius: 40px; }
   a:hover .cover { transform: scale(0.982); }
+  /* The keyboard's ring follows the picture's curve, not the box of the whole card. */
+  a:focus-visible { outline: none; }
+  a:focus-visible .cover { outline: 3px solid var(--lime-950); outline-offset: 4px; }
   small { display: block; margin-top: 24px; font-size: 16px; font-weight: 600; color: var(--subject); }
   h3 { margin: 8px 0 10px; font-size: 34px; line-height: 1.08; text-wrap: balance; }
   p { margin: 0; font-size: 18px; line-height: 1.5; color: var(--soft-text); }
