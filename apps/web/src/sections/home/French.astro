@@ -12,19 +12,20 @@ const FACTS = [
 ---
 
 <section>
-  <div class="top-line"><h2>Conçu en France.<br />Pensé en français.</h2><Sailor height={420} /></div>
+  <div class="top-line"><h2><span class="clause">Conçu en France.</span> <span class="clause">Pensé en français.</span></h2><Sailor height={420} /></div>
   <p class="sentence">
     <Swap wrong="euh " right="" order={0} /><Swap wrong="tu" right="Tu" order={1} /> peux dire <Swap wrong="a" right="à" order={2} />{" "}
     <Swap wrong="Elodie" right="Élodie" order={3} />{" "}
     <Swap wrong={'"a'} right="« à" order={4} /> demain <Swap wrong="a" right="à" order={5} />{" "}
-    <Swap wrong={'14h"?'} right="14 h » ?" order={6} /><br />
+    <Swap wrong={'14h"?'} right="14 h » ?" order={6} /><br />
     <Swap wrong="ca" right="Ça" order={8} /> fait <Swap wrong="1500 euros" right="1 500 €" order={9} /> pour les deux<Swap wrong="" right="." order={10} />
   </p>
   <ul>{FACTS.map(({ sign, text, struck }) => <li><b class:list={{ struck }}>{sign}</b><span>{text}</span></li>)}</ul>
 </section>
 
 <style>
-  section { background: var(--lime-400); padding: 112px 72px 104px; }
+  /* On a screen wider than the page, its ground goes to both edges. */
+  section { padding: 112px 72px 104px; background: var(--lime-400); box-shadow: 0 0 0 100vmax var(--lime-400); clip-path: inset(0 -100vmax); }
   .top-line { display: flex; justify-content: space-between; align-items: flex-end; height: 300px; }
   h2 { font-size: 112px; align-self: flex-start; }
   .top-line :global(svg) { margin: 0 40px -54px 0; }
@@ -38,7 +39,7 @@ const FACTS = [
   li span { display: block; margin-top: 10px; max-width: 280px; font-size: 18px; line-height: 1.45; }
 
   @media (max-width: 1000px) {
-    section { padding: 68px 20px 60px; }
+    section { padding: 68px 20px 60px; box-shadow: none; clip-path: none; }
     .top-line { display: block; height: auto; }
     h2 { font-size: 43px; }
     .top-line :global(svg) { height: 220px; margin: 2px 28px -30px auto; }

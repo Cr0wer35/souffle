@@ -19,6 +19,8 @@ const Tag = rest.href ? "a" : "span";
     font-weight: 600; font-size: 19px; transition: transform 0.25s var(--out), background 0.2s;
   }
   a.button:hover { transform: translateY(-2px) scale(1.02); }
+  /* Pressed: it gives under the finger, quickly. */
+  a.button:active { transform: scale(0.97); transition-duration: 0.08s; }
   .full { background: var(--button, var(--ink)); color: var(--button-text, #fff); }
   a.full:hover { background: var(--button, var(--lime-950)); }
   .outlined { background: var(--button-outlined, #fff); color: var(--button-line, var(--ink)); box-shadow: inset 0 0 0 2px var(--button-line, var(--ink)); }

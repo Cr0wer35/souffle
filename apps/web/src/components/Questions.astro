@@ -36,7 +36,9 @@ const { title, questions, class: className, ...rest } = Astro.props;
     font-family: var(--display); font-weight: 650; font-size: 28px; letter-spacing: -0.02em;
   }
   summary::-webkit-details-marker { display: none; }
-  summary:focus-visible { outline: 3px solid var(--lime-950); outline-offset: 3px; border-radius: 8px; }
+  summary { transition: color 0.15s; }
+  summary:hover { color: var(--lime-800); }
+  summary:focus-visible { border-radius: 8px; }
   p { margin: 0 0 30px; max-width: 600px; font-size: 20px; line-height: 1.55; color: var(--soft-text); }
   path { fill: none; stroke: var(--lime-950); stroke-width: 2.6; stroke-linecap: round; }
   .upright { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.3s var(--out); }
