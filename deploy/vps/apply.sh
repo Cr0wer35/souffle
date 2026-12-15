@@ -137,8 +137,9 @@ load_image() { # load_image <name> <tag>: docker load of image.tar, which must h
 
 # --- The three targets --------------------------------------------------------------------------------------------
 
-# The api: as server/deploy/ship.sh. The database is dumped before any migration; a failed health check puts the image
-# and the files that ran before back (migrations only add, and the image before starts on a newer schema: RUNNING.md).
+# The api: as server/deploy/ship.sh. The database is dumped before any migration; when the dump or the health check
+# fails, the files and the image that ran before come back (migrations only add, and the image before starts on a newer
+# schema: RUNNING.md). The dump's own output stays on the VPS: it names the storage, and this output is public.
 deploy_api() {
   local tag="$1" image="souffle-api:$1" previous
   check_entries api image.tar deploy/compose.yaml
@@ -152,25 +153,31 @@ deploy_api() {
     echo "first install: $image and the files are on the VPS, go on with server/deploy/COOLIFY.md"
     return 0
   fi
-  docker compose up -d --wait postgres </dev/null
-  ./backup.sh </dev/null
   previous="$(value .env SOUFFLE_API_TAG)"
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
+  if ! docker compose up -d --wait postgres </dev/null >&2 || ! ./backup.sh </dev/null >"$state/backup.log" 2>&1; then
+    roll_back_api "$previous"
+    echo "ERROR: no backup, so $image was not started; back to: souffle-api:${previous:-none} ($state/backup.log on the VPS)" >&2
+    exit 1
+  fi
+  echo "backup done ($state/backup.log on the VPS)"
   sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$tag/" .env
   if docker compose up -d --no-build --wait </dev/null &&
     docker compose exec -T api curl -fsS http://127.0.0.1:8080/health </dev/null >/dev/null; then
     echo "running $image, before it: souffle-api:${previous:-none}"
     return 0
   fi
+  roll_back_api "$previous"
+  echo "ERROR: $image failed its health check; back to: souffle-api:${previous:-none}" >&2
+  exit 1
+}
+
+roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back
   # L'état seulement : les journaux de l'api restent sur le VPS (`docker compose logs api`), jamais dans un log public.
   docker compose ps -a </dev/null >&2 || true
   tar -xf "$work/before.tar" -C "$api_dir" --no-same-owner
-  if [ -n "$previous" ]; then
-    sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$previous/" .env
-    docker compose up -d --no-build --wait </dev/null || echo "ERROR: souffle-api:$previous does not start either" >&2
-  fi
-  echo "ERROR: $image failed its health check; back to: souffle-api:${previous:-none}" >&2
-  exit 1
+  [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
+  docker compose up -d --no-build --wait </dev/null || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
 }
 
 # The back office: its files beside those of before, which a page already open still asks for (as ship-admin.sh).

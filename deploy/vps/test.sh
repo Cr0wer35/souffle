@@ -11,7 +11,7 @@ root="$(git rev-parse --show-toplevel)"
 work="$(mktemp -d)"
 name=souffle-deploy-test
 port="${SOUFFLE_TEST_SSH_PORT:-12222}"
-api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad admin1=c3d4e5f6a1b2
+api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 admin1=c3d4e5f6a1b2
 site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201
 
 clean_up() {
@@ -244,7 +244,8 @@ secrets_before="$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_A
 
 api_payload "$api2" 200
 check "the api is updated" 0 "$(send "api $api2" "$work/api-$api2.tar")"
-check "  after a backup" yes "$(holds 'backup written: /var/backups/souffle/souffle-')"
+check "  after a backup" yes "$(holds 'backup done')"
+check "  whose output stays on the VPS" yes "$(vps 'grep -c "backup written: /var/backups/souffle/souffle-" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
 check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
 check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
@@ -254,6 +255,14 @@ check "an api that fails its health check is refused" 1 "$(send "api $api_bad" "
 check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
 check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
+
+api_payload "$api_nodump" 200
+vps "printf '#!/bin/sh\nexit 1\n' >/root/p/$api_nodump/deploy/backup.sh"
+pack "/root/p/$api_nodump" "api-$api_nodump" image.tar deploy
+check "an api whose backup fails is not started" 1 "$(send "api $api_nodump" "$work/api-$api_nodump.tar")"
+check "  says so" yes "$(holds "no backup, so souffle-api:$api_nodump was not started")"
+check "  the files of before are back" yes "$(vps 'grep -q pg_dump /opt/souffle/deploy/backup.sh' && echo yes)"
+check "  and what ran before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
 
 vps "cp -R /root/p/$api2 /root/p/api-env && printf 'SOUFFLE_API_TAG=evil\n' >/root/p/api-env/deploy/.env"
 pack /root/p/api-env api-env image.tar deploy

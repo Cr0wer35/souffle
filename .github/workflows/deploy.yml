@@ -6,8 +6,9 @@ name: Deploy
 #
 # Three targets, each with the paths it is made of: api (server/), admin (apps/admin/, packages/design/), site
 # (apps/web/, packages/design/). Each is tagged, as the Mac's ship scripts do, with the last commit that changed its
-# paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when the commit changed
-# its paths, and sent when the VPS runs another tag. By hand, the target chosen is built and sent whatever runs.
+# paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when its paths changed
+# since the commit of the last run that went through, and sent when the VPS runs another commit. By hand, the target
+# chosen is built and sent whatever runs, unless the VPS runs newer.
 
 on:
   workflow_run: # zizmor: ignore[dangerous-triggers] nothing of the triggering run is used but its SHA, and only for a push to main of this repository
@@ -26,10 +27,6 @@ run-name: Deploy ${{ inputs.target || 'what changed' }} at ${{ github.event.work
 
 permissions: {}
 
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
-
 jobs:
   plan:
     name: What to build
@@ -45,7 +42,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: read # whether CI passed on the commit asked by hand
+      actions: read # whether CI passed on the commit asked by hand; the last run that went through
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
       forced: ${{ steps.commit.outputs.forced }}
@@ -91,6 +88,7 @@ jobs:
           SHA: ${{ steps.commit.outputs.sha }}
           FORCED: ${{ steps.commit.outputs.forced }}
           TARGET: ${{ inputs.target }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           paths_of() {
             case "$1" in
@@ -102,6 +100,24 @@ jobs:
           tag_of() { # the last commit that changed these paths, as ship.sh tags it, 12 characters
             git rev-parse --short=12 "$(git log -1 --format=%H "$SHA" -- "$@")"
           }
+          # The commit of the last run after CI whose plan and deploy went through: what was built since is on the VPS.
+          # A run refused, failed or cancelled moves nothing, so the next one carries its targets. None found, or not
+          # behind this commit: everything is built, and the VPS says what it lacks.
+          base=""
+          if [ "$FORCED" != true ]; then
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs?event=workflow_run&status=success&per_page=30" \
+              --jq '.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY) | "\(.id) \(.display_title)"')"
+            while read -r id title; do
+              [ -n "$id" ] || continue
+              candidate="$(grep -oE '[0-9a-f]{40}$' <<<"$title" || true)"
+              [ -n "$candidate" ] || continue
+              planned="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs" --jq '.jobs[] | select(.name == "What to build") | .conclusion')"
+              [ "$planned" = success ] || continue # a run whose plan was skipped (CI failed) proves nothing
+              if git merge-base --is-ancestor "$candidate" "$SHA" 2>/dev/null; then base="$candidate"; fi
+              break
+            done <<<"$runs"
+          fi
+          echo "since: ${base:-nothing known}"
           any=false
           for target in api admin site; do
             read -r -a paths <<<"$(paths_of "$target")"
@@ -111,13 +127,11 @@ jobs:
             if [ "$FORCED" = true ]; then
               wanted=false
               [ "$TARGET" != all ] && [ "$TARGET" != "$target" ] || wanted=true
-            elif ! git rev-parse -q --verify "$SHA^1" >/dev/null; then
+            elif [ -z "$base" ]; then
               wanted=true
             else
-              # What this push to main brought: the merge of a pull request, or one commit. Anything older that the
-              # VPS lacks is announced by the deploy job, and sent by hand.
               wanted=true
-              if git diff --quiet "$SHA^1" "$SHA" -- "${paths[@]}"; then wanted=false; fi
+              if git diff --quiet "$base" "$SHA" -- "${paths[@]}"; then wanted=false; fi
             fi
             echo "$target=$wanted" >>"$GITHUB_OUTPUT"
             [ "$wanted" = false ] || any=true
@@ -259,6 +273,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: production
+    # One deploy at a time. Here and not on the workflow: runs skipped after a failed CI must not take a waiting one's place.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:

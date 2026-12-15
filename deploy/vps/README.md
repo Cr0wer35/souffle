@@ -67,17 +67,18 @@ another key, it replaces the one before.
 
 ## What a run does
 
-- **After CI on `main`**: each target whose paths the merge changed is built (`server/` → api; `apps/admin/`,
-  `packages/design/` → admin; `apps/web/`, `packages/design/` → site). A merge that changes none of them builds nothing and
-  asks nothing. The deploy job asks the VPS what runs (`version`) and sends a target only if the VPS runs another commit,
-  never one older than what runs. It warns about a target it did not build that the VPS runs at another commit than
-  `main`: run it by hand.
+- **After CI on `main`**: each target whose paths changed since the commit of the last run that went through is built
+  (`server/` → api; `apps/admin/`, `packages/design/` → admin; `apps/web/`, `packages/design/` → site). A run refused,
+  failed or cancelled moves nothing: the next one carries its targets. A merge that changes none of them builds nothing
+  and asks nothing. The deploy job asks the VPS what runs (`version`) and sends a target only if the VPS runs another
+  commit, never one older than what runs. It warns about a target it did not build that the VPS runs at another commit
+  than `main` (a deploy from the Mac): run it by hand.
 - **By hand** (Actions › Deploy › Run workflow, from `main` only, on a commit where CI passed): the target chosen is built and
   sent, even if it runs already, unless the VPS runs newer. The site after a new GitHub release: target `site`.
 - **Tags**: the last commit that changed the target's paths, 12 characters, as the Mac scripts tag them; the site adds the
   minute. The site takes the installer `Souffle-<version>.dmg` of the latest GitHub release, or none if there is none.
-- **On the VPS**: the api is dumped before it starts (`backup.sh`), and the image and files of before come back if it fails
-  its health check; the site comes back to the one before if it does not start; the back office's files join those of
+- **On the VPS**: the api is dumped before it starts (`backup.sh`, whose output stays in `/var/lib/souffle-deploy/backup.log`),
+  and the image and files of before come back if the dump or the health check fails; the site comes back to the one before if it does not start; the back office's files join those of
   before. Each prints the tag that ran before. `.env` and `/etc/souffle/secrets` are never written, the api's logs never
   printed: the Actions log is public.
 
