@@ -10,7 +10,10 @@ scratch="souffle-restore-check"
 remove_scratch() { docker rm -fv "$scratch" >/dev/null 2>&1 || true; }
 remove_scratch # laissé par un contrôle tué en route
 trap remove_scratch EXIT
-docker run -d --name "$scratch" -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
+# A dump holds what the api's role defined (a function behind an index runs when it is restored): the scratch server
+# reaches nothing and holds no capability.
+docker run -d --name "$scratch" --network none --user postgres --cap-drop ALL --security-opt no-new-privileges:true \
+  -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
 
 # TCP only: the image's first-run server listens on the socket alone, before the real start.
 for _ in $(seq 60); do

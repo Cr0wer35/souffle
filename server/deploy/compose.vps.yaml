@@ -9,7 +9,11 @@ services:
       # The image refuses to start with both the password and its file.
       POSTGRES_PASSWORD: !reset null
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres.password
-    secrets: [postgres.password]
+      SOUFFLE_DB_PASSWORD: !reset null
+      SOUFFLE_DB_PASSWORD_FILE: /run/secrets/database.password
+    # The superuser's password, which no other container is given, and the password of the api's role, which
+    # database.url holds too.
+    secrets: [postgres.password, database.password]
 
   api:
     environment:
@@ -63,6 +67,8 @@ services:
 secrets:
   postgres.password:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/postgres.password
+  database.password:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.password
   database.url:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.url
   brevo.key:

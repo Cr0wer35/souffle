@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Proves backup.sh, alert.sh, restore-check.sh, restore.sh, support.sh and the Caddy setup on a throwaway copy of the
-# VPS configuration:
+# Proves backup.sh, alert.sh, restore-check.sh, restore.sh, rebuild.sh, support.sh, what the api's role may do to the
+# database and the Caddy setup on a throwaway copy of the VPS configuration, with the real api:
 # its own compose project, ports, image tag and folders, all removed at the end. Needs Docker and curl only (rclone
 # runs from its image), calls nothing outside. Usage: server/deploy/test.sh
 set -euo pipefail
@@ -19,6 +19,9 @@ mkdir -p "$work"/{bin,secrets,backups,remote,server}
 
 clean_up() {
   docker compose down -v >/dev/null 2>&1 || true
+  docker rm -f souffle-rebuild-schema >/dev/null 2>&1 || true
+  # rebuild.sh starts new volumes and keeps those of before: every one this project made.
+  docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | xargs docker volume rm >/dev/null 2>&1 || true
   docker image rm souffle-api:deploy-test >/dev/null 2>&1 || true
   cd / && rm -rf "$work"
 }
@@ -29,8 +32,14 @@ services:
   caddy:
     ports: !override ["127.0.0.1:$https_port:443"]
 YAML
-printf test-password >"$work/secrets/postgres.password"
-printf 'postgres://souffle:test-password@postgres:5432/souffle' >"$work/secrets/database.url"
+printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
+api_password() { # api_password <password>: the two files that hold it, each replaced as `install` does on the VPS
+  printf %s "$1" >"$work/secrets/database.password.new"
+  printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$1" >"$work/secrets/database.url.new"
+  mv "$work/secrets/database.password.new" "$work/secrets/database.password"
+  mv "$work/secrets/database.url.new" "$work/secrets/database.url"
+}
+api_password test-password
 for name in brevo elevenlabs anthropic; do printf "fake-$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
 
@@ -63,7 +72,14 @@ exit_code() { "$@" >"$work/out" 2>&1 && echo 0 || echo $?; }
 fails() { [ "$(exit_code "$@")" != 0 ] && echo yes || echo no; }
 says() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
 exists() { [ -e "$1" ] && echo yes || echo no; }
-sql() { docker compose exec -T postgres psql -U souffle -d "${2:-souffle}" -tAc "$1"; }
+sql() { docker compose exec -T postgres psql -U souffle -d "${2:-souffle}" -X -tAc "$1"; }
+as_superuser() { docker compose exec -T postgres psql -U postgres -d postgres -X -tAc "$1"; }
+# as_api <password> <sql> [role]: as the api comes, over the network with a password; what Postgres answers, in one line
+as_api() {
+  docker compose exec -T -e PGPASSWORD="$1" postgres psql -h souffle-postgres -U "${3:-souffle}" -d souffle -X -tAc "$2" 2>&1 | tr '\n' ' ' | sed 's/ $//'
+}
+among() { case "$2" in *"$1"*) echo yes ;; *) echo no ;; esac; } # among <words> <text>
+refused() { case "$1" in *"permission denied"* | *"must be superuser"* | *"authentication failed"*) echo refused ;; *) echo "$1" ;; esac; }
 add_account() { sql "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('$1', '$1', now())" >/dev/null; }
 accounts() { sql 'SELECT count(*) FROM accounts' "${1:-souffle}"; }
 days_ago() { date -u -v-"$1"d +"$2" 2>/dev/null || date -u -d "$1 days ago" +"$2"; }
@@ -92,6 +108,7 @@ not_passed() {
   done
 }
 check "compose passes every setting the api reads" "" "$(not_passed)"
+migrations="$(find ../migrations -name '*.sql' | wc -l | tr -d ' ')"
 
 docker compose build api
 # La suite tourne sur une copie : un scénario modifie le Caddyfile.
@@ -99,6 +116,37 @@ cp -R . "$work/server/deploy"
 cd "$work/server/deploy"
 docker compose up -d --no-build --wait
 for name in camille dominique sacha; do add_account "$name@example.fr"; done
+
+echo "--- what the api may do to the database"
+# Its image is a build's: connected as the superuser, its code ran programs in Postgres's container and rewrote the
+# server's settings. It connects as a role that owns its database and nothing else.
+in_container() { docker compose exec -T "$@" 2>&1 | tr -d '\t' | tr '\n' ' ' | sed 's/ $//'; }
+check "the real api answers, with its database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
+check "with every migration applied, as its role" "$migrations t" \
+  "$(sql 'SELECT count(*), bool_and(success) FROM _sqlx_migrations' | tr '|' ' ')"
+check "every table is its role's" "" "$(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
+check "its role is no superuser and makes no role, no database" "f|f|f|f|f" \
+  "$(as_api test-password 'SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user')"
+check "it owns its database and no other" souffle "$(as_superuser "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE pg_get_userbyid(datdba) = 'souffle'")"
+check "it runs no program in Postgres's container" refused "$(refused "$(as_api test-password "COPY (SELECT 1) TO PROGRAM 'touch /tmp/ran'")")"
+check "  none ran" no "$(among ran "$(in_container postgres ls /tmp)")"
+check "it changes no setting of the server" refused "$(refused "$(as_api test-password "ALTER SYSTEM SET archive_command = 'touch /tmp/ran'")")"
+check "it reads no file of the server" refused "$(refused "$(as_api test-password "SELECT pg_read_file('/etc/passwd')")")"
+check "it makes no other role" refused "$(refused "$(as_api test-password 'CREATE ROLE other SUPERUSER')")"
+check "it opens no other database" refused "$(refused "$(docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d postgres -X -tAc 'SELECT 1' 2>&1)")"
+check "its password does not open the superuser" refused "$(refused "$(as_api test-password 'SELECT 1' postgres)")"
+check "the superuser's own does, so the refusals above are the role's" 1 "$(as_api the-superuser-password-of-this-test 'SELECT 1' postgres)"
+check "which the api's container does not hold" no \
+  "$(among the-superuser-password-of-this-test "$(in_container api sh -c 'cat /run/secrets/* 2>&1; env')")"
+check "Postgres holds no capability, can gain none, and is not root" "CapBnd:0000000000000000 NoNewPrivs:1 999" \
+  "$(in_container postgres sh -c 'grep -E "^(CapBnd|NoNewPrivs):" /proc/1/status; id -u')"
+check "256 processes and 512 MiB at most" "256 536870912" \
+  "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' "$(docker compose ps -q postgres)")"
+check "it is on the database's network alone" "${COMPOSE_PROJECT_NAME}_database" \
+  "$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps -q postgres)" | sed 's/ $//')"
+# A default route is a line whose destination is 00000000.
+# shellcheck disable=SC2016 # awk's own
+check "which leads nowhere: no route out" 0 "$(docker compose exec -T postgres awk '$2 == "00000000"' /proc/net/route | wc -l | tr -d ' ')"
 
 echo "--- a backup and its check"
 check "backup succeeds without an off-VPS target" 0 "$(exit_code ./backup.sh)"
@@ -212,18 +260,20 @@ check "a broken dump is refused" yes "$(fails ./restore.sh "$work/broken.dump")"
 check "and the live database is untouched" 4 "$(accounts)"
 check "restore succeeds" 0 "$(exit_code ./restore.sh "$dump")"
 check "the live database is the dump" 3 "$(accounts)"
-previous="$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'souffle_before_%'" postgres)"
+previous="$(as_superuser "SELECT datname FROM pg_database WHERE datname LIKE 'souffle_before_%'")"
 check "the previous database is kept" 4 "$(accounts "$previous")"
 check "the api answers on the restored database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
 docker compose stop api >/dev/null 2>&1
-sql 'ALTER DATABASE souffle RENAME TO souffle_gone' postgres >/dev/null
+as_superuser 'ALTER DATABASE souffle RENAME TO souffle_gone' >/dev/null
 check "restore succeeds when the live database is gone" 0 "$(exit_code ./restore.sh "$dump")"
 export SOUFFLE_EUR_PER_USD=broken
 check "restore fails when the api does not come back" yes "$(fails ./restore.sh "$dump")"
 export SOUFFLE_EUR_PER_USD=0.86
-newest_previous="$(sql "SELECT max(datname) FROM pg_database WHERE datname LIKE 'souffle_before_%'" postgres)"
+newest_previous="$(as_superuser "SELECT max(datname) FROM pg_database WHERE datname LIKE 'souffle_before_%'")"
 check "but says the database was replaced" yes "$(says 'restored: 3 accounts')"
 check "and names the previous one" yes "$(says "$newest_previous")"
+check "the restored database is the api's role's, tables included" "souffle " \
+  "$(as_superuser "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'souffle'") $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
 
 echo "--- Caddy"
 docker compose stop api >/dev/null 2>&1
@@ -252,5 +302,67 @@ sed 's/155s/156s/' Caddyfile >"$work/Caddyfile" && mv "$work/Caddyfile" Caddyfil
 docker compose up -d --force-recreate --no-deps --wait caddy >/dev/null 2>&1
 docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/ >"$work/out"
 check "an updated Caddyfile is applied by the update" yes "$(says 156000000000)"
+
+echo "--- after a bad build of the api"
+# What its code can still leave, as its role: a trigger, a function, a row. A clean deploy removes none of them.
+planted() { sql "SELECT (SELECT count(*) FROM pg_trigger WHERE tgname = 'planted') + (SELECT count(*) FROM pg_proc WHERE proname = 'planted')"; }
+check "the backup a deploy makes before it starts an image" 0 "$(exit_code ./backup.sh)"
+before="$(newest_dump)"
+kept="$(accounts)"
+docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -v ON_ERROR_STOP=1 <<'SQL'
+CREATE FUNCTION planted() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.email := 'planted-' || NEW.email; RETURN NEW; END $$;
+CREATE TRIGGER planted BEFORE INSERT ON accounts FOR EACH ROW EXECUTE FUNCTION planted();
+INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('intruder@example.fr', 'intruder@example.fr', now());
+INSERT INTO sessions (account_id, token_hash, device_name, app_version)
+  SELECT id, '\x00', 'the bad build', '0.2.0' FROM accounts WHERE mailbox = 'intruder@example.fr';
+SQL
+check "the api's role leaves a trigger and its function" 2 "$(planted)"
+check "which changes what is written after" planted-intruder@example.fr "$(sql "SELECT email FROM accounts WHERE mailbox = 'intruder@example.fr'")"
+sleep 1 # a dump is named to the second
+check "a backup made after" 0 "$(exit_code ./backup.sh)"
+after="$(newest_dump)"
+volume() { docker compose config --environment | sed -n 's/^SOUFFLE_POSTGRES_VOLUME=//p'; }
+volumes() { docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter name=_postgres- | wc -l | tr -d ' '; }
+
+check "refused while the password is the one the bad build read" 1 "$(exit_code ./rebuild.sh "$before")"
+check "  says so" yes "$(says 'database.password still opens the database of before')"
+check "  nothing changed: the api answers" ok "$(curl -fsSk "https://localhost:$https_port/health")"
+api_password a-new-password-after-the-bad-build
+echo "not a dump" >"$work/broken.dump"
+check "refused: a file that is no dump" yes "$(fails ./rebuild.sh "$work/broken.dump")"
+check "  nothing changed: the api answers, on the same volume" "ok 1" "$(curl -fsSk "https://localhost:$https_port/health") $(volumes)"
+
+check "the database is rebuilt from the dump made before" 0 "$(exit_code ./rebuild.sh "$before")"
+check "  says how many accounts came back" yes "$(says "rebuilt: $kept accounts")"
+check "  names the volume of before, to remove" yes "$(says "docker volume rm ${COMPOSE_PROJECT_NAME}_postgres-data")"
+check "  which is kept, beside the new one" "2 postgres-2" "$(volumes) $(volume | cut -c1-10)"
+check "  the trigger and its function are gone" 0 "$(planted)"
+check "  the accounts of before are back, no other" "$kept 0" "$(accounts) $(sql "SELECT count(*) FROM accounts WHERE mailbox = 'intruder@example.fr'")"
+check "  under every migration, as the api's role" "$migrations " \
+  "$(sql 'SELECT count(*) FROM _sqlx_migrations') $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
+check "  the api answers on it" ok "$(curl -fsSk "https://localhost:$https_port/health")"
+check "  the password the bad build read opens nothing" refused "$(refused "$(as_api test-password 'SELECT 1')")"
+check "  the new one does" 1 "$(as_api a-new-password-after-the-bad-build 'SELECT 1')"
+add_account after-the-rebuild@example.fr
+check "  what is written after is written as sent" after-the-rebuild@example.fr "$(sql "SELECT email FROM accounts WHERE mailbox = 'after-the-rebuild@example.fr'")"
+
+# Nothing of a dump is read but its rows: even one made after the bad build brings no trigger back.
+api_password one-more-password
+check "rebuilt from the dump made after the bad build" 0 "$(exit_code ./rebuild.sh "$after")"
+check "  its rows are there" 1 "$(sql "SELECT count(*) FROM accounts WHERE mailbox = 'intruder@example.fr'")"
+check "  not its trigger nor its function" 0 "$(planted)"
+check "  everybody is signed out, the bad build's session too" 0 "$(sql 'SELECT count(*) FROM sessions')"
+
+# A dump made under other migrations than the image's: its rows would not fit.
+sql "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (99990101000000, 'later', true, '\\x00', 0)" >/dev/null
+sleep 1
+check "a backup under a migration this image does not know" 0 "$(exit_code ./backup.sh)"
+later="$(newest_dump)"
+api_password a-last-password
+serving="$(volume)"
+check "refused: a dump made under other migrations" 1 "$(exit_code ./rebuild.sh "$later")"
+check "  says which" yes "$(says 'the dump only: 99990101000000')"
+check "  Postgres is back on the volume of before" "$serving" "$(volume)"
+check "  and the api is stopped, for a second try" "" "$(docker compose ps -q --status running api)"
 
 echo "$passed checks passed"

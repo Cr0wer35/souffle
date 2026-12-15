@@ -15,12 +15,28 @@ services:
   postgres:
     image: postgres:17
     logging: *rotated-logs
+    # Its own user from the first instruction: the entrypoint then needs no capability (started as root it asks for
+    # SETUID, SETGID and DAC_READ_SEARCH; measured on postgres:17). A file given as a secret is read by uid 999.
+    user: postgres
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # One process per connection, a hundred at most, and the server's own. A bounded share of a small VPS.
+    pids_limit: 256
+    mem_limit: 512m
     environment:
-      POSTGRES_USER: souffle
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local}
-      POSTGRES_DB: souffle
+      # The superuser. The api never connects as it and never holds this password: the scripts beside this file reach
+      # it through the socket, from inside this container.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local-superuser}
+      # The role the api connects as, made by postgres-init.sh the first time the volume is initialised.
+      SOUFFLE_DB_PASSWORD: ${SOUFFLE_DB_PASSWORD:-souffle-local}
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/souffle-role.sh:ro
+    # The database's network only, which leads nowhere. `souffle-postgres` and never `postgres` in DATABASE_URL: the
+    # api may sit on a network where another project's database answers to that name (COOLIFY.md).
+    networks:
+      database:
+        aliases: [souffle-postgres]
     healthcheck:
       # TCP: the first start initialises the database behind a server that listens on the socket only.
       test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "souffle", "-d", "souffle"]
@@ -38,7 +54,8 @@ services:
     # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
     stop_grace_period: 3m
     environment:
-      DATABASE_URL: postgres://souffle:${POSTGRES_PASSWORD:-souffle-local}@postgres:5432/souffle
+      # The role of postgres-init.sh: no superuser, its own database and nothing else.
+      DATABASE_URL: postgres://souffle:${SOUFFLE_DB_PASSWORD:-souffle-local}@souffle-postgres:5432/souffle
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
       SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
       # Empty here: nothing is in front of a local run, so the caller is the visitor. On the VPS, what the proxy says.
@@ -86,10 +103,21 @@ services:
       - ${SOUFFLE_SECRETS_DIR:-./secrets}:/run/secrets/souffle:ro
     ports:
       - "127.0.0.1:${SOUFFLE_API_PORT:-8080}:8080"
+    networks:
+      default:
+      database:
     depends_on:
       postgres:
         condition: service_healthy
     restart: unless-stopped
 
+networks:
+  # Postgres and the api, nobody else, and no way out: nothing of the database calls anyone.
+  database:
+    internal: true
+
 volumes:
+  # Named here so that it can be replaced: rebuild.sh starts a new one after a bad build of the api (RUNNING.md,
+  # « After a bad build of the api »), and the one before stays until it is removed by hand.
   postgres-data:
+    name: ${COMPOSE_PROJECT_NAME}_${SOUFFLE_POSTGRES_VOLUME:-postgres-data}

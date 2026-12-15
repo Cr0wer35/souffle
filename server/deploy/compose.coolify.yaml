@@ -3,12 +3,6 @@
 # its `coolify` network and Traefik reads the labels below. See COOLIFY.md.
 
 services:
-  postgres:
-    networks:
-      default:
-        # Coolify's own database already answers to `postgres` on the shared network: database.url must name this one.
-        aliases: [souffle-postgres]
-
   api:
     environment:
       SOUFFLE_ADMIN_URL: https://${SOUFFLE_ADMIN_DOMAIN:?set it in .env}
