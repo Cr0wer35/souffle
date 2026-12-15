@@ -33,7 +33,6 @@ visited, read by a search engine, or written to by someone who is not a programm
   (Mathis, 2026-12-15; replaces « Search Console is enough »).
 - Souffle moves to its own domain before the site opens to all, then Search Console and Bing (Mathis, 2026-12-15;
   `apps/web/deploy/README.md`, « Moving to Souffle's own domain »).
-- The site stays in French only while the app is (2026-12-15, see Open questions).
 - Three articles on opening day, read by Mathis (Mathis, 2026-12-14)
 
 ## Hypotheses
