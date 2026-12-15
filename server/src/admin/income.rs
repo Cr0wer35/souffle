@@ -5,7 +5,7 @@ use serde::Serialize;
 use sqlx::PgPool;
 
 use super::stats::Period;
-use crate::billing::offer::Offer;
+use crate::billing::offer::{HalfPrice, Offer};
 use crate::usage::budget::Budget;
 
 /// Now, whatever the period. Each person is counted once: who bought for life is no subscriber.
@@ -34,19 +34,21 @@ pub struct CostByAccess {
 pub async fn paying(pool: &PgPool) -> Result<Paying, sqlx::Error> {
     let row = sqlx::query!(
         r#"WITH running AS (
-               SELECT offer, state FROM customers WHERE lifetime_at IS NULL AND paid_until > now()
+               SELECT offer, state, is_discounted FROM customers WHERE lifetime_at IS NULL AND paid_until > now()
            )
            SELECT COUNT(*) FILTER (WHERE offer = 'month') AS "month!",
                COUNT(*) FILTER (WHERE offer = 'year') AS "year!",
                COUNT(*) FILTER (WHERE state = 'card_refused') AS "card_refused!",
                COUNT(*) FILTER (WHERE offer = 'month' AND state = 'active') AS "renewing_month!",
+               COUNT(*) FILTER (WHERE offer = 'month' AND state = 'active' AND is_discounted) AS "at_half_price!",
                COUNT(*) FILTER (WHERE offer = 'year' AND state = 'active') AS "renewing_year!",
                (SELECT COUNT(*) FROM customers WHERE lifetime_at IS NOT NULL) AS "lifetime!"
            FROM running"#
     )
     .fetch_one(pool)
     .await?;
-    let renewing_a_year = row.renewing_month * 12 * Offer::Month.cents() + row.renewing_year * Offer::Year.cents();
+    let by_the_month = row.renewing_month * Offer::Month.cents() - row.at_half_price * HalfPrice::CENTS_OFF;
+    let renewing_a_year = by_the_month * 12 + row.renewing_year * Offer::Year.cents();
     Ok(Paying {
         month: row.month,
         year: row.year,

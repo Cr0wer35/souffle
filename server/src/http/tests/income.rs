@@ -23,8 +23,14 @@ async fn who_pays_is_counted_once_at_the_price_they_pay(pool: PgPool) {
              (5, 'year', 'active', interval '-1 day', NULL),
              (6, NULL, NULL, NULL, now()),
              (7, 'year', 'active', interval '90 days', now()),
-             (8, NULL, NULL, NULL, NULL)
+             (8, NULL, NULL, NULL, NULL),
+             (9, 'month', 'active', interval '9 days', NULL)
          ) AS c (n, offer, state, left_for, lifetime_at)",
+    )
+    .await;
+    sql(
+        &pool,
+        "UPDATE customers SET is_discounted = true WHERE stripe_id = 'cus_9'",
     )
     .await;
 
@@ -33,9 +39,9 @@ async fn who_pays_is_counted_once_at_the_price_they_pay(pool: PgPool) {
     assert_eq!(
         stats.body["paying"],
         json!({
-            "month": 3, "year": 1, "card_refused": 1, "lifetime": 2,
-            // Ce qui se renouvellera : ni l'abonnement arrêté, ni la carte refusée. 899 + 8499 / 12.
-            "monthly_cents": 1607,
+            "month": 4, "year": 1, "card_refused": 1, "lifetime": 2,
+            // Ce qui se renouvellera : ni l'abonnement arrêté, ni la carte refusée. 899 + 449 (à moitié prix) + 8499 / 12.
+            "monthly_cents": 2056,
             "lifetime_cents": 39_800,
         })
     );
