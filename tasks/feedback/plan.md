@@ -124,6 +124,26 @@ Interfaces: `POST /v1/feedback` gains `kind: dictation` with `heard`, `written`,
 Verification: `cargo test`: settled → the texts are gone from the row; 31 days later → gone too; from the app, the report is
 readable in « Retours » (the last step waits for the server).
 
+### Phase 6: you answer a feedback from the back office
+Asked by Mathis, 2026-12-15: no Mail app, the answer is typed and sent from « Retours ».
+Services: server, admin, web
+Sensitive: yes
+Interfaces: `POST /v1/admin/feedback/{id}/reply {body}` (back office cookie and origin) → 201 `{id, body, sent_at}`; 404 unknown,
+409 `no_address` without an account, 400 empty or over 5 000 characters, 429 when the day's e-mails are used up, 503 when the
+mailer refuses; `GET /v1/admin/feedback` gains `replies` (oldest first); table `feedback_replies` (id, feedback_id, body,
+sent_by, sent_at), gone with its feedback; optional `SOUFFLE_REPLY_TO`
+- [x] The e-mail « Votre avis sur Souffle »: the answer, then what the person wrote quoted (a reported dictation never is), HTML
+  escaped, Reply-To from `SOUFFLE_REPLY_TO` when set; counted in `SOUFFLE_MAILS_PER_DAY`
+- [x] Kept only once the mailer accepted it; neither text in a log
+- [x] « Retours »: the box replaces the `mailto` link (⌘↩ sends, « Envoi… », the text kept on failure), earlier answers under the
+  feedback, « Sans compte : pas d’adresse pour répondre. » without an account
+- [x] The privacy notice: our answers are kept with the feedback, as long as it is
+Verification: `cargo test` (tests written first, red on the missing route: sent and kept, empty refused, unknown 404, without
+account 409, not an admin refused, mailer down keeps nothing, no mail left keeps nothing, a dictation never quoted, gone with
+the feedback and the account, Reply-To set or not, the body never in the logs); against the local stack, an answer sent from
+the back office is printed by the console mailer with its Reply-To and is still under the feedback after a reload, at 1728,
+1024 and 390 px.
+
 ## Out of scope
 - Answering inside Souffle, public votes on ideas, screenshots attached: later, if people ask.
 - Changing an account from the back office.

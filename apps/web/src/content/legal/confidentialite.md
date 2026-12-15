@@ -42,7 +42,7 @@ Dans un outil interne : votre adresse, l’état de votre compte, la date de vo
 
 ## Quand vous nous écrivez
 
-Votre avis arrive avec votre adresse et les versions de Souffle et de macOS. Il est effacé au bout de 12 mois, ou avec votre compte. Sans compte, il arrive sans adresse, et il est effacé au bout de 12 mois.
+Votre avis arrive avec votre adresse et les versions de Souffle et de macOS. Il est effacé au bout de 12 mois, ou avec votre compte. Sans compte, il arrive sans adresse, et il est effacé au bout de 12 mois. Si nous vous répondons, notre réponse est gardée avec votre avis, aussi longtemps que lui.
 
 Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les voyez avant de les envoyer. C’est la seule fois où nous gardons un texte dicté. Il est effacé dès que c’est réglé, au plus tard au bout de 30 jours. Nos sauvegardes l’oublient environ 14 jours après.
 
