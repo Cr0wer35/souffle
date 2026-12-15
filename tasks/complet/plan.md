@@ -174,12 +174,12 @@ Interfaces: `GET /v1/me` billing gains `withdraw_until` (null past the 14 days) 
 `POST /v1/billing/stop {reason?}`, `POST /v1/billing/resume`, `POST /v1/billing/stay` (the half-price offer),
 `POST /v1/billing/withdraw {reason?}`; from the site, a form posts an e-mail address, the link received opens a page of the
 api with the same choices; `GET /v1/admin/stats` gains the reasons, counted
-- [ ] Stop at the end of what is paid, resume until then, both at Stripe first; acknowledgement by e-mail with date and time
-- [ ] Withdraw within 14 days of the purchase (not of a renewal), month, year or lifetime: the whole amount back through
+- [x] Stop at the end of what is paid, resume until then, both at Stripe first; acknowledgement by e-mail with date and time
+- [x] Withdraw within 14 days of the purchase (not of a renewal), month, year or lifetime: the whole amount back through
       Stripe, the subscription ended at once, once only even if asked twice at the same time; acknowledgement by e-mail
 - [ ] Monthly subscribers are offered two months at 4,49 € once, on the sheet that confirms, never as a step of its own
-- [ ] The reason is optional, one of five, never a free text
-- [ ] The yearly renewal is announced by e-mail between one and three months before
+- [x] The reason is optional, one of five, never a free text
+- [x] The yearly renewal is announced by e-mail between one and three months before
 - [ ] The app: « Carte et factures », « Résilier votre contrat », the small link « Renoncer au contrat ici », the two sheets
 - [ ] The site: `/resilier`, « Résilier votre contrat » in the footer, the terms say where both are, no `<mark>` left but
       the mediator's
@@ -192,6 +192,14 @@ withdrawal in Stripe's test mode.
 - None beyond those of the plans above.
 
 ## Open questions
+
+Server part of phase 7, 2026-12-15:
+
+- `withdraw_until`, `refund_cents` and `can_take_offer` are in `GET /v1/billing`, which the app already reads, and not in
+  `GET /v1/me`: `auth` would have had to depend on `billing`, which depends on it.
+- `admin/income.rs` counts the full price of a subscription during its two months at half price.
+- `server/deploy/RUNNING.md`, « Payments »: the portal must lose its cancel button (a stop made there is neither
+  acknowledged by e-mail nor counted), and nobody makes the coupon by hand. Not written: that folder was another agent's.
 
 Seen while closing phase 5 on 2026-12-15, outside what was asked, left as they are:
 
