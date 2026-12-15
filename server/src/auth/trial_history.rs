@@ -61,3 +61,15 @@ pub async fn remember(conn: &mut PgConnection, key: &HistoryKey, account: &Accou
     .await?;
     Ok(())
 }
+
+/// Written in the privacy notice: three years after the end of the trial, or of the block when it is later. One day
+/// less here, for a purge once a day.
+pub async fn forget_old(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
+    let deleted = sqlx::query!(
+        "DELETE FROM trial_history
+         WHERE greatest(trial_ends_at, coalesce(blocked_at, trial_ends_at)) < now() - interval '3 years' + interval '1 day'"
+    )
+    .execute(pool)
+    .await?;
+    Ok(deleted.rows_affected())
+}

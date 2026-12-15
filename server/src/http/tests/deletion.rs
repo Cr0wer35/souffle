@@ -4,7 +4,7 @@ use axum::http::{Method, StatusCode};
 use sqlx::PgPool;
 
 use super::{Api, count, sql, token_request};
-use crate::auth::secret;
+use crate::auth::{secret, trial_history};
 use crate::usage::record;
 
 async fn delete(api: &Api, session: &str) {
@@ -130,4 +130,39 @@ async fn coming_back_the_same_day_brings_no_new_allowance(pool: PgPool) {
     let session = api.sign_in("camille@example.fr").await;
 
     assert_eq!(refusal(&api, &session).await, "daily_limit_reached");
+}
+
+#[sqlx::test]
+async fn the_trace_of_a_deleted_account_goes_three_years_after_its_trial_or_its_block(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    delete(&api, &session).await;
+    let session = api.sign_in("dominique@example.fr").await;
+    delete(&api, &session).await;
+    let left = || count(&pool, "SELECT count(*) FROM trial_history");
+
+    // La page Confidentialité promet trois ans ; le ménage passe une fois par jour.
+    sql(
+        &pool,
+        "UPDATE trial_history SET trial_ends_at = now() - interval '3 years' + interval '2 days'",
+    )
+    .await;
+    assert_eq!(trial_history::forget_old(&pool).await.unwrap(), 0);
+    sql(
+        &pool,
+        "UPDATE trial_history SET blocked_at = now() - interval '1 year'
+                WHERE account_id = (SELECT account_id FROM trial_history LIMIT 1)",
+    )
+    .await;
+    sql(
+        &pool,
+        "UPDATE trial_history SET trial_ends_at = now() - interval '3 years' + interval '23 hours'",
+    )
+    .await;
+    assert_eq!(
+        trial_history::forget_old(&pool).await.unwrap(),
+        1,
+        "a block keeps it three years after the block"
+    );
+    assert_eq!(left().await, 1);
 }

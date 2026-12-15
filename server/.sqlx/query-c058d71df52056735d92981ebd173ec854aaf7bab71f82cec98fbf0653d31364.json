@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM trial_history\n         WHERE greatest(trial_ends_at, coalesce(blocked_at, trial_ends_at)) < now() - interval '3 years' + interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "c058d71df52056735d92981ebd173ec854aaf7bab71f82cec98fbf0653d31364"
+}

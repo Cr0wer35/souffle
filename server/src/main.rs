@@ -189,6 +189,10 @@ async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
             Ok(erased) => tracing::info!(erased, "texts of reported dictations erased"),
             Err(error) => tracing::error!(error = %error, "texts of reported dictations not erased"),
         }
+        match auth::trial_history::forget_old(&pool).await {
+            Ok(deleted) => tracing::info!(deleted, "traces of accounts deleted long ago forgotten"),
+            Err(error) => tracing::error!(error = %error, "traces of accounts deleted long ago not forgotten"),
+        }
         match windows::waitlist::forget(&pool).await {
             Ok(deleted) => tracing::info!(deleted, "unconfirmed or old Windows entries deleted"),
             Err(error) => tracing::error!(error = %error, "Windows entries not deleted"),
