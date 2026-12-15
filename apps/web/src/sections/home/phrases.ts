@@ -9,7 +9,7 @@ export interface Phrase {
   card: { app: App; lines: string[]; x: number; y: number; tilt: number };
 }
 
-const MAIL = { app: "mail", lines: ["Bonjour Claire,", "On se voit jeudi à 14 h ?"] } satisfies Partial<Phrase["card"]>;
+const MAIL = { app: "mail", lines: ["Bonjour Claire,", "On se voit jeudi à 14 h ?"] } satisfies Partial<Phrase["card"]>;
 const SLACK = { app: "slack", lines: ["J’ai 10 minutes de retard,", "commencez sans moi"] } satisfies Partial<Phrase["card"]>;
 const NOTES = { app: "notes", lines: ["• Acheter du pain", "• Rappeler Léa", "• Réserver le train"] } satisfies Partial<Phrase["card"]>;
 
@@ -58,7 +58,7 @@ export const PHONE: Phrase[] = [
       ["on se voit", 18, 494, -4, 31],
       ["mardi", 262, 500, 7, 26, "lost"],
       ["jeudi", 22, 572, -6, 36],
-      ["14 heures", 262, 580, 5, 27],
+      ["14 heures", 250, 580, 5, 27],
     ],
     card: { ...MAIL, x: 62, y: 738, tilt: 2 },
   },
@@ -68,8 +68,8 @@ export const PHONE: Phrase[] = [
       ["j’ai dix minutes", 118, 452, -3, 30],
       ["de retard", 22, 520, 4, 32],
       ["enfin", 286, 520, -8, 26, "lost"],
-      ["commencez", 8, 600, -5, 27],
-      ["sans moi", 272, 596, 5, 28],
+      ["commencez", 18, 600, -5, 27],
+      ["sans moi", 254, 596, 5, 28],
     ],
     card: { ...SLACK, x: 44, y: 742, tilt: -2 },
   },
@@ -77,10 +77,10 @@ export const PHONE: Phrase[] = [
     words: [
       ["alors", 24, 424, 7, 26, "lost"],
       ["acheter du pain", 116, 440, -3, 30],
-      ["rappeler Léa", 14, 506, 4, 30],
+      ["rappeler Léa", 18, 506, 4, 30],
       ["et puis", 276, 504, -8, 25, "lost"],
-      ["réserver", 12, 588, -6, 31],
-      ["le train", 278, 586, 5, 30],
+      ["réserver", 18, 588, -6, 31],
+      ["le train", 268, 586, 5, 30],
     ],
     card: { ...NOTES, x: 84, y: 728, tilt: 1.5 },
   },

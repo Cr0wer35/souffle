@@ -30,8 +30,8 @@ const gust = ({ x, y, bend }: (typeof WIND)[number]) => `M${x} ${y}C${x + 90} ${
     </svg>
     <LooseWords phrases={PHONE} mouth={{ x: 195, y: 646 }} icon={40} />
   </div>
-  <div class="mascot"><BreathingMascot height={430} /></div>
-  <h1>Parlez en vrac.<br />Souffle met au propre.</h1>
+  <div class="mascot" data-lead><BreathingMascot height={430} /></div>
+  <h1><span>Parlez en vrac.</span> <span>Souffle met au propre.</span></h1>
   <div class="get"><Downloads /><span>Gratuit pour commencer, sans carte bancaire.</span></div>
 </header>
 
@@ -49,6 +49,8 @@ const gust = ({ x, y, bend }: (typeof WIND)[number]) => `M${x} ${y}C${x + 90} ${
     position: absolute; left: 0; right: 0; top: 112px; margin: 0; text-align: center;
     font-family: var(--display); font-weight: 800; font-size: 104px; line-height: 1; letter-spacing: -0.034em;
   }
+  /* Each sentence on its own line, balanced on its own: never « propre. » left alone on a phone. */
+  h1 span { display: block; text-wrap: balance; }
   .get { position: absolute; left: 0; right: 0; bottom: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 16px; color: var(--secondary-text); }
 
   @media (max-width: 1000px) {
