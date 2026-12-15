@@ -36,13 +36,8 @@ struct DoneStep: View {
                 }
             }
             .frame(maxWidth: 640)
-            HStack(spacing: 24) {
-                Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle())
-                HStack(spacing: 12) {
-                    Toggle("Ouvrir Souffle au démarrage du Mac", isOn: $model.opensAtLogin).toggleStyle(.souffle)
-                    Text("Ouvrir Souffle au démarrage du Mac").font(AppFont.font(14, .medium)).accessibilityHidden(true)
-                }
-            }
+            // L'ouverture avec le Mac s'allume d'elle-même (macOS le signale) ; elle se change dans Réglages › Avancé.
+            Button("Commencer", action: model.finish).buttonStyle(PrimaryButtonStyle())
         }
     }
 

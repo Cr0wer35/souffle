@@ -86,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             storedMeetings.keepPurging() // une seule lecture si aucune réunion n'est gardée
         }
         onboardingWindow.onFinish = { [weak self] in self?.homeWindow.show() }
+        if !OnboardingModel.isNeeded { LaunchAtLogin.turnOnOnce() } // ceux qui l'ont fini avant que ce soit d'office
 
         declareCorrectionKey()
 

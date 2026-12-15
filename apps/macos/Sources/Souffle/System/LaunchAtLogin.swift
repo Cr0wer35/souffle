@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import ServiceManagement
 
@@ -37,6 +38,22 @@ final class LaunchAtLogin {
         } catch {
             Log.permissions.error("Open at login refused: \(error.localizedDescription, privacy: .public)")
         }
+    }
+
+    /// Allumé d'office, une seule fois, dès que Souffle tourne depuis un dossier Applications : une version d'essai lancée
+    /// d'ailleurs ne s'inscrit pas. Ensuite seul le réglage le change, même s'il a été éteint.
+    static func turnOnOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: turnedOnKey), isInstalled else { return }
+        defaults.set(true, forKey: turnedOnKey)
+        LaunchAtLogin().set(true)
+    }
+
+    private static let turnedOnKey = "launchAtLoginTurnedOn"
+
+    private static var isInstalled: Bool {
+        let folder = Bundle.main.bundleURL.deletingLastPathComponent().standardizedFileURL.path
+        return folder == "/Applications" || folder == FileManager.default.homeDirectoryForCurrentUser.appending(path: "Applications").path
     }
 
     static func openSystemSettings() {

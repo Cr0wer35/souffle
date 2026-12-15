@@ -21,8 +21,8 @@ Result column: `ok`, `no: <what was seen>`, or `later: <why>`. Nothing is called
 | 0.2 | The same in Slack, in WhatsApp, then in an e-mail in Chrome | The same || ok, essai-13 (Mathis, 2026-12-15) |
 | 0.3 | Select a word, hold `fn`, say another word | It takes its place, nothing is « improved » || ok, essai-13 (Mathis, 2026-12-15) |
 | 0.4 | WhatsApp and Slack: a line with a mistake, Tab | Corrected in place || ok, essai-13 (Mathis, 2026-12-15) |
-| 0.5 | « Votre avis », in the sidebar: write a word | Without a server, a mail opens, ready to send | |
-| 0.6 | Réglages: « Ouvrir Souffle au démarrage du Mac ». Needs the app in /Applications; close and reopen the session | Souffle is there, without its window | |
+| 0.5 | « Votre avis », in the sidebar: write a word | no, essai-13 (Mathis, 2026-12-15): a mail opened; he wants the server, the back office and an e-mail to him. Done since: always the server, an address asked without an account, « Bien reçu, merci. » To try against a server (section 6) | |
+| 0.6 | Install the app in /Applications, open it once, close and reopen the session | Souffle opens with the Mac without being asked, macOS says so once; Réglages › Avancé can turn it off. The welcome screen no longer shows the switch | |
 
 ## 1. Dictation (5 min)
 | # | Do | See | Result |

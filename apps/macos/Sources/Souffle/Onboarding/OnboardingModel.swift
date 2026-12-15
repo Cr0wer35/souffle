@@ -41,11 +41,6 @@ final class OnboardingModel {
     @ObservationIgnored private var accessibilityRequestedAt: Date?
     private static let repairDelay: TimeInterval = 8
 
-    /// L'interrupteur de la dernière étape : déjà allumé la première fois, ensuite tel que l'utilisateur l'a laissé.
-    /// Rien n'est inscrit avant « Commencer », qui vaut accord.
-    var opensAtLogin = true
-    @ObservationIgnored private let launchAtLogin = LaunchAtLogin()
-
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
 
@@ -91,8 +86,6 @@ final class OnboardingModel {
             reached = progress.firstPendingStep
             step = reached
             dictationKey = Preferences.dictationKey
-            launchAtLogin.refresh()
-            opensAtLogin = !UserDefaults.standard.bool(forKey: Self.completedKey) || launchAtLogin.status != .off
             lastCompleted = nil
             showAccessibilityRepair = false
         }
@@ -153,7 +146,7 @@ final class OnboardingModel {
             return
         }
         UserDefaults.standard.set(true, forKey: Self.completedKey)
-        launchAtLogin.set(opensAtLogin)
+        LaunchAtLogin.turnOnOnce()
         stopPolling()
         onFinish()
     }
