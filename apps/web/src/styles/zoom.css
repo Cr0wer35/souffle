@@ -1,7 +1,7 @@
-/* Drawn for 1440 and 390 px. Between the two, the same drawing at the size of the window, rather than a third layout: smaller
+/* Drawn for 1440 and 390 px, the large one shown at 85 % (Mathis, 2026-12-15: on a 16-inch Mac everything looked huge). Between the two, the same drawing at the size of the window, rather than a third layout: smaller
    on a small laptop, the phone's one enlarged on a tablet. One step every 40 px, each leaving room for a scroll bar. */
 :root {
-  --zoom: 1;
+  --zoom: 0.85;
 }
 
 .page {
@@ -10,61 +10,61 @@
 
 @media (max-width: 1439px) {
   :root {
-    --zoom: 0.96;
+    --zoom: 0.85;
   }
 }
 
 @media (max-width: 1399px) {
   :root {
-    --zoom: 0.932;
+    --zoom: 0.833;
   }
 }
 
 @media (max-width: 1359px) {
   :root {
-    --zoom: 0.904;
+    --zoom: 0.817;
   }
 }
 
 @media (max-width: 1319px) {
   :root {
-    --zoom: 0.877;
+    --zoom: 0.8;
   }
 }
 
 @media (max-width: 1279px) {
   :root {
-    --zoom: 0.849;
+    --zoom: 0.783;
   }
 }
 
 @media (max-width: 1239px) {
   :root {
-    --zoom: 0.821;
+    --zoom: 0.766;
   }
 }
 
 @media (max-width: 1199px) {
   :root {
-    --zoom: 0.793;
+    --zoom: 0.75;
   }
 }
 
 @media (max-width: 1159px) {
   :root {
-    --zoom: 0.765;
+    --zoom: 0.733;
   }
 }
 
 @media (max-width: 1119px) {
   :root {
-    --zoom: 0.738;
+    --zoom: 0.716;
   }
 }
 
 @media (max-width: 1079px) {
   :root {
-    --zoom: 0.71;
+    --zoom: 0.7;
   }
 }
 
