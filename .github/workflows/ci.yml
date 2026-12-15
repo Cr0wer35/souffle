@@ -89,6 +89,20 @@ jobs:
       - name: Test
         run: cargo test
 
+  deploy-scripts:
+    name: Deploy scripts
+    # What reads a build's image on the VPS before Docker does (deploy/vps/image.py), on archives forged by the test:
+    # no Docker, nothing installed, nothing run from outside.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The image check, on forged archives
+        run: deploy/vps/test-image.sh
+
   web:
     # The public site and the back office: static pages. Each is skipped when nothing of it changed.
     runs-on: ubuntu-latest
