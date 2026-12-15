@@ -1,13 +1,17 @@
 ---
 import Desk from "../../components/Desk.astro";
 import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
 ---
 
 <header class="top">
   <div class="lead">
-    <h1><span class="clause">Vous l’avez dit.</span> <span class="clause">C’est écrit.</span></h1>
+    <hgroup>
+      <Kicker>Logiciel de dictée vocale pour Mac</Kicker>
+      <h1><span class="clause">Vous l’avez dit.</span> <span class="clause">C’est écrit.</span></h1>
+    </hgroup>
     <div>
-      <p>Pas besoin de bien écrire, ni de taper vite. Vous parlez comme d’habitude, le texte arrive propre, là où vous en avez besoin.</p>
+      <p>Pas besoin de bien écrire, ni de taper vite. Vous parlez comme d’habitude, votre dictée vocale arrive propre, là où vous en avez besoin.</p>
       <Downloads />
     </div>
   </div>

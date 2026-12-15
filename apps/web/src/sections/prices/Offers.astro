@@ -2,6 +2,7 @@
 // Three offers, the middle one by month or by year: two radio buttons, no script.
 import Check from "../../components/Check.astro";
 import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
 import Mascot from "../../components/mascot/Mascot.astro";
 
 const FREE = ["Environ 1 000 mots par semaine", "30 minutes de réunion par semaine", "Toutes les apps de votre Mac"];
@@ -11,7 +12,10 @@ const LIFE = ["Tout ce qu’il y a dans Souffle", "Aucun abonnement", "Toutes le
 
 <header class="top">
   <div class="lead">
-    <h1>Parlez<br />sans compter.</h1>
+    <hgroup>
+      <Kicker>Tarifs de Souffle, la dictée pour Mac</Kicker>
+      <h1>Parlez<br />sans compter.</h1>
+    </hgroup>
     <p>Écrire, corriger, suivre vos réunions : tout est compris.</p>
   </div>
   <fieldset>
@@ -21,14 +25,14 @@ const LIFE = ["Tout ce qu’il y a dans Souffle", "Aucun abonnement", "Toutes le
   </fieldset>
   <div class="cards">
     <article>
-      <h3>Gratuit</h3>
+      <h2>Gratuit</h2>
       <b class="price">0 €</b>
       <p>Pour les petits messages, aussi longtemps que vous voulez.</p>
       <ul>{FREE.map((line) => <li><Check size={24} thickness={3.2} />{line}</li>)}</ul>
     </article>
     <article class="best">
       <div class="peek"><Mascot height={150} /></div>
-      <h3>Souffle</h3>
+      <h2>Souffle</h2>
       <b class="price">
         <span class="by-month">8,99 €<small> par mois</small></span><span class="by-year">84,99 €<small> par an</small></span>
       </b>
@@ -38,7 +42,7 @@ const LIFE = ["Tout ce qu’il y a dans Souffle", "Aucun abonnement", "Toutes le
     </article>
     <article>
       <span class="sticker">Offre limitée<b>100 places</b></span>
-      <h3>À vie</h3>
+      <h2>À vie</h2>
       <b class="price">199 €</b>
       <p>Payez une fois, n’y pensez plus jamais.</p>
       <ul>{LIFE.map((line) => <li><Check size={24} thickness={3.2} />{line}</li>)}</ul>
@@ -65,7 +69,8 @@ const LIFE = ["Tout ce qu’il y a dans Souffle", "Aucun abonnement", "Toutes le
   article { position: relative; padding: 44px 42px 46px; border-radius: 44px; background: var(--surface); }
   article:not(.best) { margin-top: 96px; }
   .best { padding: 60px 48px 54px; background: var(--lime-400); }
-  h3 { font-size: 34px; }
+  /* Le nom de chaque formule : un titre de second niveau, dessiné comme les petits titres du site. */
+  h2 { font-size: 34px; font-weight: 750; line-height: 1.02; letter-spacing: -0.03em; }
   .price { display: block; margin: 14px 0 10px; font-family: var(--display); font-weight: 800; font-size: 92px; line-height: 1.05; letter-spacing: -0.04em; white-space: nowrap; }
   .best .price { font-size: 128px; }
   small { margin-left: 8px; font-size: 26px; font-weight: 600; letter-spacing: -0.01em; }

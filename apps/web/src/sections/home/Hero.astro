@@ -1,6 +1,7 @@
 ---
 // The top of the home page: the mascot breathes in loose words, and blows out messages ready to send.
 import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
 import BreathingMascot from "./BreathingMascot.astro";
 import LooseWords from "./LooseWords.astro";
 import { PHONE, WIDE } from "./phrases";
@@ -31,7 +32,10 @@ const gust = ({ x, y, bend }: (typeof WIND)[number]) => `M${x} ${y}C${x + 90} ${
     <LooseWords phrases={PHONE} mouth={{ x: 195, y: 646 }} icon={40} />
   </div>
   <div class="mascot" data-lead><BreathingMascot height={430} /></div>
-  <h1><span class="clause">Parlez en vrac.</span> <span class="clause">Souffle met au propre.</span></h1>
+  <hgroup>
+    <Kicker>La dictée vocale en français, pour Mac</Kicker>
+    <h1><span class="clause">Parlez en vrac.</span> <span class="clause">Souffle met au propre.</span></h1>
+  </hgroup>
   <div class="get"><Downloads /><span>15 jours gratuits, sans carte bancaire.</span></div>
 </header>
 
@@ -45,18 +49,17 @@ const gust = ({ x, y, bend }: (typeof WIND)[number]) => `M${x} ${y}C${x + 90} ${
     82%, 100% { stroke-dashoffset: -330; }
   }
   .mascot { position: absolute; left: 563px; top: 386px; }
-  h1 {
-    position: absolute; left: 0; right: 0; top: 112px; margin: 0; text-align: center;
-    font-family: var(--display); font-weight: 800; font-size: 104px; line-height: 1; letter-spacing: -0.034em;
-  }
+  hgroup { position: absolute; left: 0; right: 0; top: 104px; margin: 0; text-align: center; }
+  h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 104px; line-height: 1; letter-spacing: -0.034em; }
   .get { position: absolute; left: 0; right: 0; bottom: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 16px; color: var(--secondary-text); }
 
   @media (max-width: 1000px) {
     .hero { height: 900px; overflow: hidden; }
     .mascot { left: 115px; top: 529px; }
     .mascot :global(svg) { height: 240px; }
-    h1 { top: 92px; font-size: min(57px, 14.4vw); line-height: 0.98; letter-spacing: -0.038em; text-wrap: balance; }
-    .get { top: 284px; bottom: auto; font-size: 15px; }
+    hgroup { top: 90px; padding: 0 12px; }
+    h1 { font-size: min(57px, 14.4vw); line-height: 0.98; letter-spacing: -0.038em; text-wrap: balance; }
+    .get { top: 312px; bottom: auto; font-size: 15px; }
   }
 
   @media (prefers-reduced-motion: reduce) {

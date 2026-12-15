@@ -1,13 +1,17 @@
 ---
 import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
 import TypedMail from "./TypedMail.astro";
 ---
 
 <header class="top">
   <div class="lead">
-    <h1><span class="clause">Une faute ?</span> <span class="clause">Quelle faute ?</span></h1>
+    <hgroup>
+      <Kicker>Correcteur d’orthographe pour Mac</Kicker>
+      <h1><span class="clause">Une faute ?</span> <span class="clause">Quelle faute ?</span></h1>
+    </hgroup>
     <div>
-      <p>Il relit pendant que vous tapez. Une touche, et elle n’a jamais existé. Personne ne l’aura vue, sauf vous.</p>
+      <p>Le correcteur relit pendant que vous tapez. Une touche, et elle n’a jamais existé. Personne ne l’aura vue, sauf vous.</p>
       <Downloads class="stacked" />
     </div>
   </div>
@@ -19,6 +23,7 @@ import TypedMail from "./TypedMail.astro";
   .top::before { content: ""; position: absolute; left: 24px; right: 24px; top: 96px; bottom: 0; border-radius: 56px; background: var(--lime-950); }
   .lead {
     --button: var(--lime-400); --button-text: var(--lime-950); --button-outlined: transparent; --button-line: #fff;
+    --kicker: var(--lime-400);
     position: relative; display: grid; grid-template-columns: 1.5fr 1fr; gap: 56px; align-items: end; padding: 84px 88px 64px; color: #fff;
   }
   .lead h1 { font-size: 128px; white-space: nowrap; }

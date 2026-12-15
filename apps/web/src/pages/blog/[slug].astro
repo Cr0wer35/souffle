@@ -18,7 +18,7 @@ const { title, description, date, updated, sources } = post.data;
 const { Content } = await render(post);
 ---
 
-<Page title={title} description={description} picture={picture(post)} article={{ date, updated }}>
+<Page title={title} description={description} picture={picture(post)} pictureAlt={`La couverture de l’article « ${title} »`} article={{ date, updated }}>
   <Opening post={post} />
   <Text sources={sources}><Content components={PIECES} /></Text>
   {next.length > 0 && <Next posts={next} />}
