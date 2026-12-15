@@ -1,7 +1,7 @@
 //! Opaque sessions: a random token given to the app, its SHA-256 in the database.
 //! Signing out deletes the row; nothing else is revoked.
 
-use axum::extract::{FromRef, FromRequestParts};
+use axum::extract::{FromRef, FromRequestParts, OptionalFromRequestParts};
 use axum::http::header::AUTHORIZATION;
 use axum::http::request::Parts;
 use sqlx::{PgConnection, PgPool};
@@ -76,6 +76,22 @@ pub async fn account_for(pool: &PgPool, token: &str, version: Option<&str>) -> R
 pub struct SignedIn {
     pub account_id: Uuid,
     pub token: String,
+}
+
+/// No `Authorization` header: nobody is signed in. A header that is wrong is refused, never taken for nobody.
+impl<S> OptionalFromRequestParts<S> for SignedIn
+where
+    PgPool: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = AuthError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Option<Self>, Self::Rejection> {
+        if !parts.headers.contains_key(AUTHORIZATION) {
+            return Ok(None);
+        }
+        <Self as FromRequestParts<S>>::from_request_parts(parts, state).await.map(Some)
+    }
 }
 
 impl<S> FromRequestParts<S> for SignedIn

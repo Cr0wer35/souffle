@@ -31,9 +31,11 @@ export interface Feedback {
   written: string | null;
   app_version: string;
   os_version: string;
-  email: string;
-  plan: Plan;
-  trial_ends_at: string;
+  /** The account's, or the one given without an account; null when none was given. */
+  email: string | null;
+  /** Null without an account (own keys). */
+  plan: Plan | null;
+  trial_ends_at: string | null;
   created_at: string;
   settled_at: string | null;
 }

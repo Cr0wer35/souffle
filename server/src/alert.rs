@@ -1,5 +1,5 @@
-//! Tells the admins by e-mail that something stopped for everyone, that payments were not read, or that someone wrote: at most one message a day for
-//! each reason.
+//! Tells the admins by e-mail that something stopped for everyone or that payments were not read, at most once a day for
+//! each reason; and that someone wrote, each time, up to `FEEDBACK_MAILS_PER_DAY`.
 
 use std::sync::Arc;
 
@@ -7,7 +7,11 @@ use sqlx::PgPool;
 
 use crate::email::alert::alert_email;
 use crate::email::{MailError, Mailer};
+use crate::rate_limit::RateLimiter;
 use crate::usage::budget::Budget;
+
+/// One e-mail for each feedback, up to this many a day: Brevo's 300 are shared with the sign-in e-mails.
+pub const FEEDBACK_MAILS_PER_DAY: u32 = 20;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Alert {
@@ -15,7 +19,7 @@ pub enum Alert {
     BudgetReached(Budget),
     /// Every sign-in e-mail of the day has been sent.
     NoMailLeft,
-    /// The first feedback of the day. What it says stays in the database.
+    /// Each feedback, up to `FEEDBACK_MAILS_PER_DAY`. What it says stays in the database.
     FeedbackArrived,
     /// Customers of Stripe whose nightly reading failed (`billing::sync`).
     PaymentsNotRead,
@@ -39,7 +43,7 @@ impl Alert {
             Self::BudgetReached(Budget::Testers) => "Souffle\u{a0}: budget des testeurs atteint aujourd’hui",
             Self::BudgetReached(Budget::Free) => "Souffle\u{a0}: budget de la part gratuite atteint aujourd’hui",
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
-            Self::FeedbackArrived => "Souffle\u{a0}: un avis vous attend",
+            Self::FeedbackArrived => "Souffle\u{a0}: un nouvel avis",
             Self::PaymentsNotRead => "Souffle\u{a0}: des paiements n’ont pas été relus",
         }
     }
@@ -67,8 +71,8 @@ impl Alert {
                  sous celle de Brevo."
             }
             Self::FeedbackArrived => {
-                "Quelqu’un vient d’écrire depuis Souffle. Pour le lire\u{a0}: le back-office, page «\u{a0}Retours\u{a0}». D’autres \
-                 avis peuvent suivre aujourd’hui\u{a0}: un seul e-mail part par jour."
+                "Quelqu’un vient d’écrire depuis Souffle. Pour le lire et lui répondre\u{a0}: le back-office, page «\u{a0}Retours\u{a0}». \
+                 Au-delà de 20\u{a0}avis dans la journée, plus aucun e-mail ne part avant demain\u{a0}; les avis, eux, arrivent tous."
             }
             Self::PaymentsNotRead => {
                 "La relecture de la nuit chez Stripe a échoué pour au moins un client\u{a0}: son accès peut s’arrêter alors qu’il \
@@ -84,6 +88,7 @@ pub struct Alerts {
     pool: PgPool,
     mailer: Arc<dyn Mailer>,
     to: Arc<[String]>,
+    feedback_mails: Arc<RateLimiter<()>>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -100,7 +105,22 @@ impl Alerts {
             pool,
             mailer,
             to: to.into(),
+            feedback_mails: Arc::new(RateLimiter::per_day(FEEDBACK_MAILS_PER_DAY)),
         }
+    }
+
+    /// One e-mail for each feedback, up to the day's number. Returns at once.
+    pub fn feedback_arrived(&self) {
+        if !self.feedback_mails.allow(()) {
+            return;
+        }
+        let alerts = self.clone();
+        tokio::spawn(async move {
+            tracing::info!("feedback arrived");
+            if let Err(error) = alerts.send_to_all(Alert::FeedbackArrived).await {
+                tracing::error!(alert = Alert::FeedbackArrived.kind(), error = %error, "alert not sent");
+            }
+        });
     }
 
     /// Returns at once: the request that found the limit does not wait for the e-mail.
@@ -126,7 +146,6 @@ impl Alerts {
             return Ok(());
         }
         match alert {
-            Alert::FeedbackArrived => tracing::info!("feedback arrived"),
             Alert::PaymentsNotRead => tracing::error!("payments not read again"),
             _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
         }

@@ -168,6 +168,7 @@ impl Api {
         let feedback = FeedbackState {
             pool: pool.clone(),
             alerts: alerts.clone(),
+            anonymous: Arc::new(RateLimiter::per_hour(crate::feedback::record::ANONYMOUS_PER_HOUR)),
         };
         let stripe = FakeStripe::start().await;
         let key = SecretKey::for_tests(stripe::KEY.to_owned()).filter(|_| setup.stripe_key);

@@ -45,7 +45,7 @@ function showOpen(): void {
   if (!open) return;
   const { kind, message, heard, written, email, app_version, os_version, created_at, settled_at } = open;
   const isDictation = kind === "dictation";
-  put(reader, { kind: KINDS[kind].label, message: isDictation ? ERASED : message, email, app: app_version, os: os_version, account: account(open), when: when(created_at) });
+  put(reader, { kind: KINDS[kind].label, message: isDictation ? ERASED : message, email: email ?? "Sans adresse", app: app_version, os: os_version, account: open.plan && open.trial_ends_at ? account({ plan: open.plan, trial_ends_at: open.trial_ends_at }) : "sans compte", when: when(created_at) });
   find("[data-put=kind]", reader).dataset["tone"] = KINDS[kind].tone;
   find("[data-put=message]", reader).hidden = isDictation && written !== null;
   find("[data-dictation]").hidden = written === null;
@@ -53,7 +53,10 @@ function showOpen(): void {
   settleButton.textContent = settled_at ? "Réglé" : "C’est réglé";
   settleButton.disabled = settled_at !== null;
   find("[data-problem]").hidden = true;
-  find<HTMLAnchorElement>("[data-answer]").href = answer(email, isDictation ? "" : message);
+  const answerButton = find<HTMLAnchorElement>("[data-answer]");
+  // Sans compte ni adresse donnée, personne à qui répondre.
+  answerButton.hidden = email === null;
+  if (email) answerButton.href = answer(email, isDictation ? "" : message);
 }
 
 /** Our own mail app, with the message quoted; what people dictate stays here. */

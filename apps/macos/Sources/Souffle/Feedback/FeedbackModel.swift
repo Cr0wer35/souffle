@@ -1,4 +1,4 @@
-import AppKit
+import Foundation
 import Observation
 import SouffleCore
 
@@ -7,9 +7,6 @@ import SouffleCore
 @Observable
 final class FeedbackModel {
     enum Phase { case writing, sending, sent }
-
-    /// Reçoit aussi les réponses à nos e-mails de connexion. La boîte doit exister avant la bêta (`COOLIFY.md`).
-    static let address = "bonjour@souffle.mathis-fumel.fr"
 
     private(set) var isShown = false
     private(set) var phase: Phase = .writing
@@ -20,6 +17,8 @@ final class FeedbackModel {
     private(set) var dictation: DictationRecord?
     /// Ce que la dictée aurait dû écrire ; peut rester vide.
     var expected = ""
+    /// Sans compte : où lui répondre, si la personne le veut.
+    var replyTo = ""
     /// Le dernier échec, en français.
     private(set) var failure: String?
 
@@ -31,20 +30,25 @@ final class FeedbackModel {
         self.client = client
     }
 
-    /// Sans compte (ses propres clés), il n'y a personne à qui rattacher l'avis : un e-mail est préparé.
-    var goesByMail: Bool { !account.hasSession }
+    /// Sans compte (ses propres clés), l'avis part quand même au serveur ; seule l'adresse où répondre manque.
+    var asksForAddress: Bool { !account.hasSession }
+
+    /// Après l'envoi : peut-on promettre une réponse ?
+    private(set) var canBeAnswered = true
 
     private var feedback: Feedback {
         let os = ProcessInfo.processInfo.operatingSystemVersion
         let (app, system) = (SouffleServer.appVersion, "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)")
         if let dictation {
             return Feedback(heard: dictation.heard, written: dictation.text ?? "", expected: expected, appVersion: app, osVersion: system)
+                .replying(to: asksForAddress ? replyTo : "")
         }
-        return Feedback(kind: kind, message: message, appVersion: app, osVersion: system)
+        return Feedback(kind: kind, message: message, appVersion: app, osVersion: system).replying(to: asksForAddress ? replyTo : "")
     }
 
     var canSend: Bool { phase == .writing && feedback.canBeSent }
     var isTooLong: Bool { feedback.isTooLong }
+    var replyToLooksRight: Bool { feedback.replyToLooksRight }
 
     func open() {
         show(nil)
@@ -71,16 +75,14 @@ final class FeedbackModel {
     func send() {
         guard canSend else { return }
         failure = nil
-        guard !goesByMail, let session = Credentials.session else {
-            prepareMail()
-            return
-        }
+        let session = account.hasSession ? Credentials.session : nil
         phase = .sending
         let (sent, feedback) = (message, feedback)
         Task {
             do throws(SouffleAPIError) {
                 let body = try client.encode(feedback)
                 try await client.send(client.api.urlRequest(.post, "v1/feedback", session: session, body: body))
+                canBeAnswered = session != nil || feedback.replyTo != nil
                 if feedback.kind == .dictation { expected = "" } else if message == sent { message = "" }
                 phase = .sent
             } catch {
@@ -91,22 +93,14 @@ final class FeedbackModel {
         }
     }
 
-    /// Le texte reste ici : rien ne dit que l'e-mail est vraiment parti.
-    private func prepareMail() {
-        if NSWorkspace.shared.open(feedback.mail(to: Self.address)) {
-            close()
-        } else {
-            failure = "Aucun logiciel d’e-mail ne s’est ouvert. Écrivez-nous à \(Self.address)."
-        }
-    }
-
     private static func explanation(of error: SouffleAPIError) -> String {
-        error == .rateLimited ? "Dix avis en une journée, c’est le maximum. Le vôtre reste ici, réessayez demain." : error.message
+        error == .rateLimited ? "Vous nous avez beaucoup écrit aujourd’hui. Votre avis reste ici, réessayez plus tard." : error.message
     }
 
     /// Les états, pour le rendu des écrans en image.
-    func showForRendering(_ phase: Phase, message: String = "", failure: String? = nil, dictation: DictationRecord? = nil) {
-        (isShown, self.phase, self.message, self.failure) = (true, phase, message, failure)
+    func showForRendering(_ phase: Phase, message: String = "", failure: String? = nil, dictation: DictationRecord? = nil,
+                          answerable: Bool = true) {
+        (isShown, self.phase, self.message, self.failure, canBeAnswered) = (true, phase, message, failure, answerable)
         (self.dictation, expected) = (dictation, "")
     }
 }

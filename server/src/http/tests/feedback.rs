@@ -43,16 +43,61 @@ async fn a_feedback_is_kept_with_its_versions(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn only_a_signed_in_person_sends_one(pool: PgPool) {
+async fn a_wrong_session_is_refused(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let stranger = "0".repeat(64);
-    for session in [None, Some(stranger.as_str())] {
-        assert_eq!(
-            send(&api, session, feedback("Bonjour")).await.status,
-            StatusCode::UNAUTHORIZED
-        );
-    }
+    assert_eq!(
+        send(&api, Some(&stranger), feedback("Bonjour")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
     assert_eq!(count(&pool, "SELECT count(*) FROM feedback").await, 0);
+}
+
+#[sqlx::test]
+async fn without_an_account_it_is_kept_with_the_address_to_answer(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let mut body = feedback("Je dicte avec mes propres clés.");
+    body["reply_to"] = json!("  Nadia@Exemple.fr ");
+
+    assert_eq!(send(&api, None, body).await.status, StatusCode::CREATED);
+    assert_eq!(send(&api, None, feedback("Sans adresse")).await.status, StatusCode::CREATED);
+
+    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(f) FROM feedback f ORDER BY created_at")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(rows[0]["account_id"], Value::Null);
+    assert_eq!(rows[0]["reply_to"], "nadia@exemple.fr");
+    assert_eq!(rows[1]["reply_to"], Value::Null);
+}
+
+#[sqlx::test]
+async fn without_an_account_a_wrong_address_is_refused(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let mut body = feedback("Bonjour");
+    body["reply_to"] = json!("nadia@");
+    let answer = send(&api, None, body).await;
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    assert_eq!(answer.body["code"], "invalid_request");
+    assert_eq!(count(&pool, "SELECT count(*) FROM feedback").await, 0);
+}
+
+#[sqlx::test]
+async fn without_an_account_five_an_hour_from_one_network(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    for _ in 0..record::ANONYMOUS_PER_HOUR {
+        assert_eq!(send(&api, None, feedback("Encore")).await.status, StatusCode::CREATED);
+    }
+    assert_eq!(
+        send(&api, None, feedback("Encore")).await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    // Un compte ne paie pas pour le réseau qu'il partage.
+    let session = api.sign_in("camille@example.fr").await;
+    assert_eq!(
+        send(&api, Some(&session), feedback("Bonjour")).await.status,
+        StatusCode::CREATED
+    );
 }
 
 #[sqlx::test]
@@ -116,25 +161,46 @@ async fn ten_a_day_for_one_person_even_sent_together(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn the_admins_are_told_once_a_day_and_never_what_was_written(pool: PgPool) {
+async fn the_admins_are_told_of_each_one_and_never_what_was_written(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
 
     send(&api, Some(&session), feedback("Le docteur Lemoine")).await;
-    until("the e-mail", async || !alerts(&api).is_empty()).await;
-    send(&api, Some(&session), feedback("Le docteur Lemoine, encore")).await;
-    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    let mut anonymous = feedback("Le docteur Lemoine, encore");
+    anonymous["reply_to"] = json!("nadia@exemple.fr");
+    send(&api, None, anonymous).await;
+    until("two e-mails", async || alerts(&api).len() == 2).await;
 
     let alerts = alerts(&api);
-    assert_eq!(alerts.len(), 1, "{alerts:?}");
-    assert!(
-        alerts[0].starts_with("mathis@example.fr") || alerts[0].starts_with("Mathis@Example.FR"),
-        "{alerts:?}"
-    );
-    assert!(
-        !alerts[0].contains("Lemoine") && !alerts[0].contains("camille"),
-        "{alerts:?}"
-    );
+    for alert in &alerts {
+        assert!(
+            alert.starts_with("mathis@example.fr") || alert.starts_with("Mathis@Example.FR"),
+            "{alerts:?}"
+        );
+        assert!(
+            !alert.contains("Lemoine") && !alert.contains("camille") && !alert.contains("nadia"),
+            "{alerts:?}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn past_a_number_of_e_mails_a_day_the_admins_are_not_told_again(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let mut sent = 0;
+    for person in 0.. {
+        let session = api.sign_in(&format!("personne{person}@example.fr")).await;
+        for _ in 0..record::PER_DAY {
+            send(&api, Some(&session), feedback("Encore")).await;
+            sent += 1;
+        }
+        if sent > crate::alert::FEEDBACK_MAILS_PER_DAY {
+            break;
+        }
+    }
+    until("the e-mails", async || alerts(&api).len() >= crate::alert::FEEDBACK_MAILS_PER_DAY as usize).await;
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(alerts(&api).len(), crate::alert::FEEDBACK_MAILS_PER_DAY as usize);
 }
 
 #[sqlx::test]

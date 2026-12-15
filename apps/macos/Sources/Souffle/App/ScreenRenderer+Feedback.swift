@@ -3,7 +3,7 @@ import SouffleCore
 import SwiftUI
 
 extension ScreenRenderer {
-    /// « Votre avis » : à écrire, envoi raté, envoyé, puis sans compte (un e-mail est préparé).
+    /// « Votre avis » : à écrire, envoi raté, envoyé, puis sans compte (une adresse où répondre est demandée).
     static func renderFeedback(_ home: HomeModel, to directory: URL) throws {
         func render(_ name: String) throws {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
@@ -30,7 +30,9 @@ extension ScreenRenderer {
         try render("dictation-long")
         home.account.showForRendering(.signedOut)
         home.feedback.showForRendering(.writing, message: text)
-        try render("by-mail")
+        try render("no-account")
+        home.feedback.showForRendering(.sent, answerable: false)
+        try render("no-account-sent")
         home.feedback.showForRendering(.writing)
         home.feedback.close()
     }

@@ -20,8 +20,8 @@ Steps 1 to 3 of README.md: the DNS of `api.<domain>` and, the same way, of `admi
 
 - **Check**: `dig +short A api.<domain>` and `dig +short A admin.<domain>` give the VPS's address, and the AAAA query gives nothing.
 
-The sender's address must also **receive** mail: people answer the sign-in e-mails, and « Votre avis » writes to it when there
-is no account (`FeedbackModel.address` in the app, the same address). Send it one e-mail from outside and read it before the
+The sender's address must also **receive** mail: people answer the sign-in e-mails. « Votre avis » no longer writes to it: it
+always goes to the server, account or not. Send it one e-mail from outside and read it before the
 first tester.
 
 ## 2. The visitor's address, through Traefik

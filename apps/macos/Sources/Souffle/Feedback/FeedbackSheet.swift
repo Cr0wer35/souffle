@@ -41,6 +41,15 @@ struct FeedbackSheet: View {
                 }
                 editor($model.message, placeholder: model.kind.placeholder, height: 132)
             }
+            if model.asksForAddress {
+                TextField(text: $model.replyTo, prompt: Text.fieldExample("Votre e-mail, pour vous répondre (facultatif)")) {
+                    Text("Votre e-mail")
+                }
+                .textFieldStyle(.plain).font(AppFont.font(14))
+                .textContentType(.emailAddress)
+                .padding(.horizontal, 16).frame(height: 44)
+                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.border))
+            }
             if let problem {
                 Text(problem).font(AppFont.font(13)).foregroundStyle(StatusColors.red)
                     .fixedSize(horizontal: false, vertical: true)
@@ -66,31 +75,30 @@ struct FeedbackSheet: View {
     }
 
     private var problem: String? {
-        model.isTooLong ? "C’est un peu long\u{00A0}: 2\u{202F}000\u{00A0}caractères au plus." : model.failure
+        if model.isTooLong { return "C’est un peu long\u{00A0}: 2\u{202F}000\u{00A0}caractères au plus." }
+        if !model.replyToLooksRight { return "Cette adresse semble incomplète." }
+        return model.failure
     }
 
     private var whatLeaves: String {
+        let who = model.asksForAddress ? "votre adresse si vous la donnez" : "votre adresse"
         if model.dictation != nil {
-            return model.goesByMail
-                ? "Un e-mail s’ouvre avec ces textes\u{00A0}: à vous de l’envoyer."
-                : "Partent ces textes, votre adresse et vos versions.\nLes textes sont effacés dès que c’est réglé."
+            return "Partent ces textes, vos versions et \(who).\nLes textes sont effacés dès que c’est réglé."
         }
-        return model.goesByMail
-            ? "Écrivez, ou maintenez fn et dites-le.\nUn e-mail s’ouvre, déjà rempli\u{00A0}: à vous de l’envoyer."
-            : "Écrivez, ou maintenez fn et dites-le.\nPartent aussi\u{00A0}: votre adresse, les versions de Souffle et de macOS."
+        return "Écrivez, ou maintenez fn et dites-le.\nPartent aussi\u{00A0}: les versions de Souffle et de macOS, et \(who)."
     }
 
     private var buttonTitle: String {
         if model.phase == .sending { return "Envoi…" }
-        if model.goesByMail { return "Ouvrir l’e-mail" }
         return model.failure == nil ? "Envoyer" : "Réessayer"
     }
 
     private var thanks: some View {
         VStack(spacing: 8) {
             AnimationView(animation: .mascotHappy).frame(width: 130, height: 130)
-            Text("Merci, c’est noté.").headline(27).padding(.top, 8)
-            Text("Si on a une question, on vous écrit.").font(AppFont.font(15)).foregroundStyle(Theme.secondaryText)
+            Text("Bien reçu, merci.").headline(27).padding(.top, 8)
+            Text(model.canBeAnswered ? "Nous revenons vers vous au plus vite." : "Il nous aide à améliorer Souffle.")
+                .font(AppFont.font(15)).foregroundStyle(Theme.secondaryText)
             Button("Fermer", action: model.close).buttonStyle(SecondaryButtonStyle())
                 .keyboardShortcut(.cancelAction).padding(.top, 16)
         }

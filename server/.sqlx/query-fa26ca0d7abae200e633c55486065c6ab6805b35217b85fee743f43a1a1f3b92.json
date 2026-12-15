@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,\n                a.email, a.trial_ends_at, a.free_until, a.blocked_at,\n                c.paid_until AS \"paid_until?\", c.lifetime_at AS \"lifetime_at?\"\n         FROM feedback f JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id\n         ORDER BY f.created_at DESC LIMIT $1",
+  "query": "SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,\n                COALESCE(a.email, f.reply_to) AS \"email?\", a.trial_ends_at AS \"trial_ends_at?\", a.free_until,\n                a.blocked_at, c.paid_until AS \"paid_until?\", c.lifetime_at AS \"lifetime_at?\"\n         FROM feedback f LEFT JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id\n         ORDER BY f.created_at DESC LIMIT $1",
   "describe": {
     "columns": [
       {
@@ -104,18 +104,13 @@
       },
       {
         "ordinal": 9,
-        "name": "email",
+        "name": "email?",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "accounts",
-            "name": "email"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 10,
-        "name": "trial_ends_at",
+        "name": "trial_ends_at?",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
@@ -184,7 +179,7 @@
       false,
       false,
       true,
-      false,
+      null,
       false,
       true,
       true,
@@ -192,5 +187,5 @@
       true
     ]
   },
-  "hash": "fbe54669c70a024fbe81a6bed3bdec58bd5c8ac8b897681c50f9406ed980f5ca"
+  "hash": "fa26ca0d7abae200e633c55486065c6ab6805b35217b85fee743f43a1a1f3b92"
 }

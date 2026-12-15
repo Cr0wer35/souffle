@@ -35,19 +35,18 @@ struct FeedbackTests {
         #expect(!long.canBeSent)
     }
 
-    @Test("The prepared e-mail keeps every character of the message")
-    func mail() throws {
-        let message = "Mots & raccourcis = 100 % + « ça » ?\nEt #2"
-        let url = Feedback(kind: .idea, message: message, appVersion: "0.3.0", osVersion: "27.0").mail(to: "bonjour@exemple.fr")
-        let parts = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
-        #expect(parts.scheme == "mailto")
-        #expect(parts.path == "bonjour@exemple.fr")
-        let items = try #require(parts.queryItems)
-        #expect(items.map(\.name) == ["subject", "body"])
-        let body = try #require(items.last?.value)
-        #expect(body.hasPrefix("Mots & raccourcis = 100 % + « ça » ?\r\nEt #2\r\n"))
-        #expect(body.contains("Souffle 0.3.0"))
-        #expect(body.contains("macOS 27.0"))
-        #expect(!url.absoluteString.contains("+"))
+    @Test("Without an account, an address to answer is sent when given, and a wrong one stops the sending")
+    func replyTo() throws {
+        func json(_ feedback: Feedback) throws -> [String: String]? {
+            try JSONSerialization.jsonObject(with: SouffleAPIRequest.encode(feedback)) as? [String: String]
+        }
+        let feedback = Feedback(kind: .idea, message: "Bonjour", appVersion: "0.3.0", osVersion: "27.0")
+        #expect(try json(feedback.replying(to: "  ")) == ["kind": "idea", "message": "Bonjour", "app_version": "0.3.0", "os_version": "27.0"])
+        let given = feedback.replying(to: " nadia@exemple.fr ")
+        #expect(try json(given)?["reply_to"] == "nadia@exemple.fr")
+        #expect(given.canBeSent)
+        for wrong in ["nadia", "nadia@", "@exemple.fr", "nadia@exemple", "na dia@exemple.fr"] {
+            #expect(!feedback.replying(to: wrong).canBeSent, "\(wrong)")
+        }
     }
 }

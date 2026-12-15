@@ -1,4 +1,4 @@
-//! What people wrote, for the back office: with their address, to answer them.
+//! What people wrote, for the back office: with their address, to answer them, when there is one.
 
 use serde::Serialize;
 use sqlx::PgPool;
@@ -28,11 +28,12 @@ pub struct Received {
     pub written: Option<String>,
     pub app_version: String,
     pub os_version: String,
-    pub email: String,
-    /// As in `GET /v1/me`.
-    pub plan: &'static str,
-    #[serde(with = "time::serde::rfc3339")]
-    pub trial_ends_at: OffsetDateTime,
+    /// The account's, or the one given to be answered without an account; None when none was given.
+    pub email: Option<String>,
+    /// As in `GET /v1/me`; None without an account.
+    pub plan: Option<&'static str>,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub trial_ends_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339::option")]
@@ -45,24 +46,24 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
         .await?;
     let rows = sqlx::query!(
         r#"SELECT f.id, f.kind, f.message, f.heard, f.written, f.app_version, f.os_version, f.created_at, f.settled_at,
-                a.email, a.trial_ends_at, a.free_until, a.blocked_at,
-                c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
-         FROM feedback f JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id
+                COALESCE(a.email, f.reply_to) AS "email?", a.trial_ends_at AS "trial_ends_at?", a.free_until,
+                a.blocked_at, c.paid_until AS "paid_until?", c.lifetime_at AS "lifetime_at?"
+         FROM feedback f LEFT JOIN accounts a ON a.id = f.account_id LEFT JOIN customers c ON c.account_id = a.id
          ORDER BY f.created_at DESC LIMIT $1"#,
         MOST
     )
     .fetch_all(pool)
     .await?;
     let feedback = rows.into_iter().map(|row| {
-        let rights = Rights {
+        let rights = row.trial_ends_at.map(|trial_ends_at| Rights {
             blocked_at: row.blocked_at,
             free_until: row.free_until,
-            trial_ends_at: row.trial_ends_at,
+            trial_ends_at,
             // Only the name of the plan is shown, the same all week.
             free_week_started_at: None,
             paid_until: row.paid_until,
             lifetime_at: row.lifetime_at,
-        };
+        });
         Received {
             id: row.id,
             kind: row.kind,
@@ -72,7 +73,7 @@ pub async fn read(pool: &PgPool, now: OffsetDateTime) -> Result<Inbox, sqlx::Err
             app_version: row.app_version,
             os_version: row.os_version,
             email: row.email,
-            plan: Access::of(&rights, now).plan(),
+            plan: rights.map(|rights| Access::of(&rights, now).plan()),
             trial_ends_at: row.trial_ends_at,
             created_at: row.created_at,
             settled_at: row.settled_at,

@@ -26,6 +26,8 @@ public struct Feedback: Encodable, Equatable, Sendable {
     public let expected: String?
     public let appVersion: String
     public let osVersion: String
+    /// Sans compte seulement : l'adresse où répondre, si la personne la donne.
+    public private(set) var replyTo: String?
 
     public init(kind: Kind, message: String, appVersion: String, osVersion: String) {
         self.kind = kind
@@ -47,33 +49,26 @@ public struct Feedback: Encodable, Equatable, Sendable {
         self.osVersion = osVersion
     }
 
+    /// La même, avec une adresse où répondre ; vide, il n'y en a pas.
+    public func replying(to address: String) -> Feedback {
+        var feedback = self
+        let address = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        feedback.replyTo = address.isEmpty ? nil : address
+        return feedback
+    }
+
+    /// Vérifiée par le serveur ; ici, de quoi ne pas envoyer une faute de frappe évidente.
+    public var replyToLooksRight: Bool {
+        guard let replyTo else { return true }
+        let parts = replyTo.split(separator: "@", omittingEmptySubsequences: false)
+        return parts.count == 2 && !parts[0].isEmpty && parts[1].contains(".") && !replyTo.contains(" ")
+    }
+
     public var isTooLong: Bool { (message ?? expected ?? "").unicodeScalars.count > Self.maxLength }
 
     public var canBeSent: Bool {
-        guard !isTooLong else { return false }
+        guard !isTooLong, replyToLooksRight else { return false }
         guard kind == .dictation else { return message?.isEmpty == false }
         return [heard, written].compactMap { $0 }.allSatisfy { $0.unicodeScalars.count <= Self.dictationMaxLength }
-    }
-
-    /// Ce que la personne envoie, en clair.
-    private var said: String {
-        if let message { return message }
-        let texts = [("J’ai dit", heard), ("Souffle a écrit", written), ("Il fallait écrire", expected)]
-        return texts.compactMap { title, text in text.map { "\(title)\u{00A0}:\n\($0)" } }.joined(separator: "\n\n")
-    }
-
-    /// L'e-mail, prêt à partir du logiciel de courrier de la personne.
-    public func mail(to address: String) -> URL {
-        let subject = switch kind {
-        case .bug: "Souffle\u{00A0}: ça ne marche pas"
-        case .idea: "Souffle\u{00A0}: une idée"
-        case .love: "Souffle\u{00A0}: j’aime bien"
-        case .dictation: "Souffle\u{00A0}: une dictée fausse"
-        }
-        let body = "\(said)\n\nSouffle \(appVersion), macOS \(osVersion)".replacingOccurrences(of: "\n", with: "\r\n")
-        // Encodé à la main : `URLQueryItem` laisse le « + », que des logiciels de courrier lisent comme une espace.
-        let allowed = CharacterSet.alphanumerics.intersection(CharacterSet(charactersIn: "\0"..."\u{7F}")).union(CharacterSet(charactersIn: "-._~"))
-        let encode = { (text: String) in text.addingPercentEncoding(withAllowedCharacters: allowed) ?? "" }
-        return URL(string: "mailto:\(address)?subject=\(encode(subject))&body=\(encode(body))")!
     }
 }

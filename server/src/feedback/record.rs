@@ -5,6 +5,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub const PER_DAY: i64 = 10;
+/// Without an account, from one network: enough to write again after a typo, too few to fill the inbox.
+pub const ANONYMOUS_PER_HOUR: u32 = 5;
 /// Characters of each text of a reported dictation.
 pub const DICTATION_MAX: usize = 20_000;
 /// Written in the privacy notice, like the 30 days of a reported dictation: one less here, for a purge once a day.
@@ -33,7 +35,10 @@ impl Kind {
 }
 
 pub struct Feedback<'a> {
-    pub account_id: Uuid,
+    /// None without an account.
+    pub account_id: Option<Uuid>,
+    /// Given without an account, to be answered.
+    pub reply_to: Option<&'a str>,
     pub kind: Kind,
     /// For a dictation, what should have been written; may be empty.
     pub message: &'a str,
@@ -48,26 +53,29 @@ pub struct Dictation<'a> {
     pub written: &'a str,
 }
 
-/// False when this person already sent ten in 24 hours.
+/// False when this person already sent ten in 24 hours. Without an account, the network is counted by the caller.
 pub async fn add(pool: &PgPool, feedback: Feedback<'_>) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    // Le compte est verrouillé : plusieurs envois à la fois sont comptés l'un après l'autre.
-    sqlx::query!("SELECT id FROM accounts WHERE id = $1 FOR UPDATE", feedback.account_id)
+    if let Some(account_id) = feedback.account_id {
+        // Le compte est verrouillé : plusieurs envois à la fois sont comptés l'un après l'autre.
+        sqlx::query!("SELECT id FROM accounts WHERE id = $1 FOR UPDATE", account_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let today = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM feedback WHERE account_id = $1 AND created_at > now() - interval '1 day'"#,
+            account_id
+        )
         .fetch_one(&mut *tx)
         .await?;
-    let today = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM feedback WHERE account_id = $1 AND created_at > now() - interval '1 day'"#,
-        feedback.account_id
-    )
-    .fetch_one(&mut *tx)
-    .await?;
-    if today >= PER_DAY {
-        return Ok(false);
+        if today >= PER_DAY {
+            return Ok(false);
+        }
     }
     sqlx::query!(
-        "INSERT INTO feedback (account_id, kind, message, heard, written, app_version, os_version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        "INSERT INTO feedback (account_id, reply_to, kind, message, heard, written, app_version, os_version)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         feedback.account_id,
+        feedback.reply_to,
         feedback.kind.as_str(),
         feedback.message,
         feedback.dictation.as_ref().and_then(|dictation| dictation.heard),

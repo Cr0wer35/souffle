@@ -66,6 +66,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let feedback = FeedbackState {
         pool: pool.clone(),
         alerts: alerts.clone(),
+        anonymous: Arc::new(RateLimiter::per_hour(feedback::record::ANONYMOUS_PER_HOUR)),
     };
     let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
