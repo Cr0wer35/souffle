@@ -14,18 +14,20 @@ Souffle se trompe parfois. Relisez ce qui compte avant de l’envoyer.
 
 ## Les formules
 
-- **L’essai** : 15 jours, tout compris, sans carte bancaire.
-- **Gratuit** : 8 minutes de dictée par semaine, soit environ 1 000 mots, et 30 minutes de réunion. Aussi longtemps que vous voulez.
+- **L’essai** : 15 jours, tout compris, sans carte bancaire, jusqu’à 1 heure de dictée et 3 heures de réunion par jour, et des plafonds sur les connexions et les textes.
+- **Gratuit** : 8 minutes de dictée par semaine, soit environ 1 000 mots, et 30 minutes de réunion par semaine. Aussi longtemps que vous voulez.
+
+L’essai et la formule gratuite partagent chaque jour un budget avec les autres personnes qui ne paient pas. Quand il est dépensé, Souffle s’arrête jusqu’à minuit, même s’il vous reste des minutes.
 - **Souffle** : 8,99 € par mois ou 84,99 € par an, sans compter les mots.
 - **À vie** : 199 € une fois, pour les 100 premières personnes. Tout ce qu’il y a dans Souffle, nouveautés comprises, aussi longtemps que le service existe. <mark>À décider : ce qui se passe si le service s’arrête.</mark>
 
 Les prix sont ceux que vous payez. TVA non applicable, article 293 B du code général des impôts.
 
-Les formules payantes sont faites pour une personne. Un garde-fou arrête les robots et les comptes partagés : 4 heures de dictée et 8 heures de réunion par jour.
+Les formules payantes sont faites pour une personne. Un garde-fou arrête les robots et les comptes partagés : par jour, 4 heures de dictée et 8 heures de réunion, et des plafonds sur le nombre de connexions et sur les textes corrigés ou mis en forme, qu’une journée de travail n’atteint pas.
 
 ## Payer
 
-Par carte, sur les pages de Stripe. Vous recevez un reçu par e-mail. Si votre carte est refusée, vous gardez Souffle 7 jours, le temps d’en changer. Ensuite, vous repassez à la formule gratuite.
+Par carte, sur les pages de Stripe. Si votre carte est refusée, vous gardez Souffle 7 jours, le temps d’en changer. Ensuite, vous repassez à la formule gratuite.
 
 ## La durée, et comment arrêter
 
@@ -33,7 +35,7 @@ L’abonnement se renouvelle chaque mois ou chaque année, jusqu’à ce que vou
 
 <mark>À mettre en place avant la première vente : « Résilier votre contrat » et « Renoncer au contrat ici » sur ce site, et l’e-mail qui prévient avant un renouvellement annuel.</mark>
 
-Si vous passez de l’abonnement à la formule à vie, l’abonnement s’arrête aussitôt, et les jours restants ne sont pas remboursés.
+Si vous passez de l’abonnement à la formule à vie, l’abonnement s’arrête aussitôt, et les jours restants ne sont pas remboursés. De même si vous supprimez votre compte : l’abonnement s’arrête ce jour-là.
 
 ## Changer d’avis
 

@@ -4,7 +4,7 @@ description: Ce que Souffle envoie, ce qu’il garde, ce qu’il ne regarde jama
 date: 2026-12-14
 ---
 
-Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos textes, ni vos réunions. Il n’y a ni publicité, ni revente de vos données. Voici le détail.
+Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos réunions, ni vos textes, sauf une dictée que vous nous signalez. Il n’y a ni publicité, ni revente de vos données. Voici le détail.
 
 ## Qui est responsable
 
@@ -13,8 +13,8 @@ Vos mots sont à vous. Nous ne gardons ni votre voix, ni vos textes, ni vos réu
 ## Ce qui part en ligne, et quand
 
 - **Votre voix**, pendant que vous dictez, pour être transcrite. Les mots de votre dictionnaire partent avec elle.
-- **Le texte dicté**, pour être mis en forme, avec au plus 500 caractères autour du curseur : c’est ce qui permet de continuer votre phrase au lieu d’en commencer une autre.
-- **Le texte sélectionné**, quand vous dictez par-dessus : c’est ce qui permet de dire « améliore ce texte ».
+- **Le texte dicté**, pour être mis en forme, avec au plus 500 caractères avant le curseur et 500 après : c’est ce qui permet de continuer votre phrase au lieu d’en commencer une autre. Avec lui partent le nom de l’app où vous écrivez, pour adapter le ton, les mots de votre dictionnaire et ceux qui déclenchent vos raccourcis (jamais le texte qu’ils écrivent).
+- **Le texte sélectionné**, quand vous dictez par-dessus : c’est ce qui permet de dire « améliore ce texte ». Ou quand vous le faites corriger avec la touche de correction, avec vos consignes de correction s’il y en a.
 - **Le paragraphe que vous tapez**, seulement si la correction en direct est allumée, après une pause ou quand vous le demandez.
 - **Vos réunions**, seulement pendant un enregistrement que vous avez lancé : votre micro et le son du Mac. Puis la transcription et vos notes, pour écrire le compte rendu et répondre à vos questions.
 
@@ -22,13 +22,17 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 ## Qui traite tout cela
 
-La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
+La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. Avec vos propres clés, rien ne passe par notre serveur : tout part directement chez ces deux sociétés. Ce sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. <mark>À compléter : les garanties prévues pour ce transfert, et la durée de conservation chez chacune.</mark>
 
 Les e-mails de connexion partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
 ## Ce que garde notre serveur
 
-Votre adresse e-mail, le nom de votre Mac, la version de l’app et la date de fin de votre essai. Pour chaque usage, des nombres : la date, les secondes de transcription, le modèle, la longueur des textes, le temps de réponse et le coût. Donc quand et combien, jamais quoi.
+Votre adresse e-mail, le nom de votre Mac, la version de l’app et la date de fin de votre essai. Pour chaque usage, des nombres : la date, son genre (dictée, micro ou son d’une réunion, texte), s’il a abouti ou été refusé, les secondes de transcription, le modèle, la longueur des textes, le temps de réponse et le coût. Donc quand et combien, jamais quoi.
+
+Si nous devons intervenir sur votre compte (le bloquer, rendre un essai), nous notons ce que nous avons fait, quand, et pourquoi en quelques mots. Ces notes partent avec votre compte.
+
+Chaque appel à notre serveur laisse une ligne dans son journal technique : l’heure, l’adresse appelée, la réponse, sa durée et le numéro tiré au hasard de votre compte. Jamais un texte. Ce journal s’efface de lui-même, par le plus ancien, une fois 50 Mo atteints.
 
 Votre adresse IP sert à limiter les abus. Elle reste en mémoire jusqu’au prochain redémarrage du serveur, et n’apparaît dans un journal technique que si le serveur ne répond pas.
 
@@ -40,7 +44,7 @@ Dans un outil interne : votre adresse, l’état de votre compte, la date de vo
 
 Votre avis arrive avec votre adresse et les versions de Souffle et de macOS. Il est effacé au bout de 12 mois, ou avec votre compte.
 
-Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les voyez avant de les envoyer. C’est la seule fois où nous gardons un texte dicté. Il est effacé dès que c’est réglé, au plus tard au bout de 30 jours. Nos sauvegardes l’oublient 14 jours après.
+Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les voyez avant de les envoyer. C’est la seule fois où nous gardons un texte dicté. Il est effacé dès que c’est réglé, au plus tard au bout de 30 jours. Nos sauvegardes l’oublient environ 14 jours après.
 
 ## Quand vous payez
 
@@ -48,16 +52,16 @@ Le paiement se fait sur les pages de Stripe, qui reçoit votre adresse e-mail et
 
 ## Ce qui reste sur votre Mac
 
-L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. Souffle vous laisse tout effacer, page « Confidentialité » de l’app.
+L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. L’historique, votre progression et vos réunions s’effacent depuis la page « Confidentialité » de l’app, votre dictionnaire depuis la page « Plume ». Supprimer l’app efface le reste.
 
 ## Quand vous supprimez votre compte
 
-Votre abonnement est d’abord arrêté. Puis votre adresse, vos connexions et vos avis sont effacés tout de suite. Il reste :
+Votre abonnement est d’abord arrêté, sans remboursement des jours déjà payés. Puis votre adresse, vos connexions, vos avis et nos notes sur votre compte sont effacés tout de suite. Il reste :
 
 - une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. <mark>À décider : sa durée. Aujourd’hui, sans limite.</mark>
-- un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous ;
+- un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous. Ce même numéro reste avec l’empreinte de votre adresse, et dans le journal technique jusqu’à ce qu’il s’efface ;
 - si vous avez ouvert la page de paiement, votre numéro de client chez Stripe, pour retrouver une formule à vie si vous revenez. Stripe garde les factures et les reçus aussi longtemps que la loi l’impose ;
-- les sauvegardes faites avant la suppression, effacées au bout de 14 jours.
+- les sauvegardes faites avant la suppression, effacées au bout de 14 jours environ.
 
 ## Sur quoi nous nous appuyons
 

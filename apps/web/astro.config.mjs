@@ -12,7 +12,7 @@ const font = (name, cssVariable, file, weight) => ({
 });
 
 export default defineConfig({
-  // L'adresse du site, écrite ici et nulle part ailleurs.
+  // L'adresse du site. Aussi dans scripts/links.mjs et dans l'app (SouffleSite.swift) : les trois changent ensemble.
   site: "https://souffle.mathis-fumel.fr",
   output: "static",
   integrations: [mdx(), sitemap()],

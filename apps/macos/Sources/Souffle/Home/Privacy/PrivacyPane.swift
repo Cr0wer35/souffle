@@ -30,7 +30,7 @@ struct PrivacyContent: View {
                             "Pendant que vous dictez, avec les mots de votre dictionnaire.")
                     RowDivider()
                     infoRow(.text, "Le texte dicté, pour le mettre en forme",
-                            "Avec au plus 500 caractères autour du curseur, et le texte sélectionné si vous dictez par-dessus.")
+                            "Avec au plus 500 caractères avant le curseur et 500 après, le nom de l’app, vos mots et ceux de vos raccourcis, et le texte sélectionné si vous dictez par-dessus.")
                     RowDivider()
                     infoRow(.cursor, "Le texte tapé, pour le corriger",
                             "Seulement avec la correction en direct\u{00A0}: le paragraphe en cours, après une pause ou quand vous le demandez.\nS’il contient une dictée et que vous y tapez ensuite, il part en entier.")

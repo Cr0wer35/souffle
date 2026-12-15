@@ -45,7 +45,7 @@ const { installer } = Astro.props;
 
 <script>
   const button = document.querySelector<HTMLAnchorElement>("[data-installer]");
-  const fromOurPage = document.referrer.startsWith(location.origin);
+  const fromOurPage = URL.canParse(document.referrer) && new URL(document.referrer).origin === location.origin;
   const onComputer = matchMedia("(min-width: 1001px) and (pointer: fine)").matches;
   // Revenir sur la page ne relance pas le téléchargement.
   const isFirstVisit = performance.getEntriesByType("navigation").some((entry) => (entry as PerformanceNavigationTiming).type === "navigate");

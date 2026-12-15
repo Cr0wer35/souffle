@@ -26,7 +26,8 @@ const mail = `mailto:?subject=${encodeURIComponent("Souffle, à installer sur mo
 </style>
 
 <script>
-  const CANCELLED = "AbortError";
+  // Fermée sans choisir, ou déjà ouverte par un premier toucher : rien à faire de plus.
+  const NOTHING_TO_DO = ["AbortError", "InvalidStateError"];
 
   async function copy(button: HTMLElement, url: string) {
     await navigator.clipboard.writeText(url);
@@ -39,7 +40,7 @@ const mail = `mailto:?subject=${encodeURIComponent("Souffle, à installer sur mo
     try {
       await (navigator.share ? navigator.share({ title: "Souffle", url }) : copy(button, url));
     } catch (error) {
-      const changedTheirMind = error instanceof DOMException && error.name === CANCELLED;
+      const changedTheirMind = error instanceof DOMException && NOTHING_TO_DO.includes(error.name);
       if (!changedTheirMind) location.assign(button.href);
     }
   }

@@ -30,6 +30,9 @@ private struct TermsLine: View {
         HStack(spacing: 4) {
             Text("En créant un compte, vous acceptez les").foregroundStyle(Theme.secondaryText)
             Link("conditions.", destination: SouffleSite.terms).foregroundStyle(Theme.lime700)
+            // On n'accepte pas une notice : on la lit.
+            Text("Vos données\u{00A0}:").foregroundStyle(Theme.secondaryText)
+            Link("confidentialité.", destination: SouffleSite.privacy).foregroundStyle(Theme.lime700)
         }
         .font(AppFont.font(13))
     }
