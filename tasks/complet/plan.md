@@ -94,11 +94,29 @@ more than 80 characters; 401 without a session); `GET /v1/admin/stats` gains `ac
 Verification: `cargo test` (route, activation days and boundaries, logs), `./scripts/test.sh`, `bun --bun run test`;
 `--render-screens` `onboarding-6-source*.png` looked at; « Aujourd’hui » seen at 1728, 1024 and 390 px against the local stack.
 
+### Phase 5: a merge to main deploys, and only Mathis can make it happen
+Asked by Mathis, 2026-12-15 (« des bonnes pipelines GitHub Actions pour deploy […] personne peut deploy à part moi »; the
+repository is public).
+Services: server, web, admin, ci
+Sensitive: yes
+Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `test.sh`, `README.md`)
+Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin
+- [x] `deploy.yml`: after CI passed on main of this repository, or by hand from main on a commit where CI passed; builds
+      without any secret; one job in the environment `production` (Mathis approves each run) sends what the VPS lacks
+- [x] On the VPS, a user whose key runs `gate.sh` only, and `apply.sh` as root through one sudo rule: no shell, no other
+      command; `.env` and the secrets never written; the api and the site taken back when the new one fails
+- [x] Every workflow: read-only token by default, actions pinned by SHA, no secret where a pull request runs;
+      `.github/dependabot.yml`, `SECURITY.md`
+- [ ] Mathis: `deploy/vps/install.sh` on the VPS, the three secrets of `production`, a first run by hand
+Verification: `deploy/vps/test.sh` passes (install, refusals, the three deploys, roll-backs, sudo); `actionlint` and
+`zizmor` find nothing; `shellcheck` on the new scripts.
+
 ## Hypotheses
 - None beyond those of the plans above.
 
 ## Out of scope
-- Deploying, buying a domain, paying for an account, merging.
+- Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
+  approves them).
 
 ## Rollback
 Revert the merge. Live correction and the Notetaker are off by default, the server is not called without an account.

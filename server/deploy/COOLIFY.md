@@ -110,7 +110,13 @@ Payments come after, when everything above holds: « Payments » in RUNNING.md, 
 
 ## Update
 
-The back office: `./ship-admin.sh <host>`, nothing to restart. The API: from the Mac, `./ship.sh <host>` again: it dumps the database, then starts the new image. Its last line names the tag that
+A merge to `main` deploys, once CI has passed and Mathis has approved the run in GitHub (Actions › Deploy, environment
+`production`): the api if `server/` changed, the back office if `apps/admin/` or `packages/design/` did. Set up once with
+[deploy/vps/README.md](../../deploy/vps/README.md). The run does what the scripts below do, and takes the api back to the image
+before if the new one fails its health check.
+
+The fallback, from the Mac: the back office with `./ship-admin.sh <host>`, nothing to restart; the API with `./ship.sh <host>`:
+it dumps the database, then starts the new image. Either way the last line names the tag that
 ran before, for the rollback of RUNNING.md, which is the same here. When Coolify's nightly cleanup has removed that image
 (`docker image ls souffle-api` no longer shows it), send it again from the Mac: `git switch --detach <old tag>`, then
 `./ship.sh <host>`. Once a month, as root on the VPS:

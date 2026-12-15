@@ -1,0 +1,269 @@
+#!/usr/bin/env bash
+# Proves install.sh, gate.sh and apply.sh on a throwaway Ubuntu that plays the VPS: its own Docker (privileged, Docker in
+# Docker, so that compose's folders are its own), its own sshd, Coolify's `coolify` network, real SSH from this Mac with a
+# throwaway key. Fake images stand in for the api and the site (Caddy answering /live and /health): what is proved is
+# the deploy, not Souffle. Calls nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
+# Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+root="$(git rev-parse --show-toplevel)"
+work="$(mktemp -d)"
+name=souffle-deploy-test
+port="${SOUFFLE_TEST_SSH_PORT:-12222}"
+api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad admin1=c3d4e5f6a1b2
+site1=0123456789ab-202612151200 site_bad=0bad00000000-202612151201
+
+clean_up() {
+  docker rm -f -v "$name" >/dev/null 2>&1 || true
+  docker image rm "$name:vps" >/dev/null 2>&1 || true
+  rm -rf "$work"
+}
+trap clean_up EXIT
+
+vps() { docker exec -i "$name" bash -euo pipefail -c "$1"; }
+check() { # check <what> <expected> <actual>
+  if [ "$2" != "$3" ]; then
+    echo "FAILED: $1: expected '$2', got '$3'" >&2
+    sed 's/^/  | /' "$work/out" >&2 2>/dev/null || true
+    exit 1
+  fi
+  echo "ok: $1"
+}
+holds() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
+ssh_to() { # ssh_to [ssh options] -- <command>: as GitHub does, the host key pinned
+  ssh -F /dev/null -i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=10 \
+    -o HostKeyAlias=souffle-vps -o HostKeyAlgorithms=ssh-ed25519 -o UserKnownHostsFile="$work/known_hosts" \
+    -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -p "$port" "$@"
+}
+send() { # send <command> [payload]: the exit status; what it printed in $work/out
+  local status=0
+  ssh_to souffle-deploy@127.0.0.1 "$1" <"${2:-/dev/null}" >"$work/out" 2>&1 || status=$?
+  echo "$status"
+}
+running() { vps "cd $1 && docker compose ps --format '{{.Image}} {{.Health}}' $2"; }
+
+# --- The VPS -------------------------------------------------------------------------------------------------------
+
+mkdir "$work/vps"
+cat >"$work/vps/Dockerfile" <<'EOF'
+FROM ubuntu:24.04
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      docker.io docker-compose-v2 openssh-server sudo python3 ca-certificates \
+    && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
+CMD ["sh", "-c", "dockerd >/var/log/dockerd.log 2>&1 & ssh-keygen -A && exec /usr/sbin/sshd -D -e"]
+EOF
+echo "building the VPS (Ubuntu 24.04, Docker, sshd)"
+docker build -q -t "$name:vps" "$work/vps" >/dev/null
+for image in caddy:2 postgres:17; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null; done
+docker run -d --privileged --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
+for _ in $(seq 60); do
+  if vps 'docker info' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+docker save caddy:2 postgres:17 | vps 'docker load -q' >/dev/null
+vps 'docker network create coolify' >/dev/null
+
+# The fakes: one image, which answers 200 or 500 everywhere but /live.
+vps 'mkdir -p /root/fake && cat >/root/fake/Dockerfile' <<'EOF'
+FROM caddy:2
+ARG STATUS=200
+RUN printf '{\n\tadmin off\n}\n:8080 {\n\trespond /live "ok" 200\n\trespond "souffle" %s\n}\n' "$STATUS" >/etc/caddy/Caddyfile \
+ && printf '#!/bin/sh\nfor url; do :; done\nexec wget -q -O - "$url"\n' >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl
+HEALTHCHECK --interval=2s --timeout=3s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/live"]
+EOF
+fake() { # fake <image:tag> <status> <payload folder>: image.tar in it, the image gone from the VPS
+  vps "docker build -q --build-arg STATUS=$2 -t $1 /root/fake >/dev/null && mkdir -p $3 &&
+    docker save -o $3/image.tar $1 && docker image rm $1 >/dev/null"
+}
+pack() { # pack <payload folder> <name on this Mac> <entries>...
+  local folder="$1" out="$2"
+  shift 2
+  vps "tar -cf - -C $folder $*" >"$work/$out.tar"
+}
+
+# --- install.sh ----------------------------------------------------------------------------------------------------
+
+ssh-keygen -q -t ed25519 -N '' -C souffle-deploy-test -f "$work/key"
+docker cp "$PWD/." "$name:/root/vps"
+vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
+tail -n 1 "$work/out" >"$work/known_hosts"
+check "install.sh prints the host key to pin" yes "$(grep -c '^souffle-vps ssh-ed25519 ' "$work/known_hosts" | sed 's/^1$/yes/')"
+vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
+check "install.sh runs twice" "$(cat "$work/known_hosts")" "$(tail -n 1 "$work/out")"
+check "the key line is forced to the gate" yes "$(vps 'grep -c "^restrict,command=\"/usr/local/sbin/souffle-deploy-gate\" ssh-ed25519 " /home/souffle-deploy/.ssh/authorized_keys' | sed 's/^1$/yes/')"
+check "gate, apply and the key belong to root" "root 755 root 755 root 644" \
+  "$(vps 'stat -c "%U %a" /usr/local/sbin/souffle-deploy-gate /usr/local/sbin/souffle-deploy-apply /home/souffle-deploy/.ssh/authorized_keys' | tr '\n' ' ' | sed 's/ $//')"
+check "an unknown host key is refused" 255 "$(
+  status=0
+  ssh -F /dev/null -i "$work/key" -o BatchMode=yes -o HostKeyAlias=souffle-vps -o UserKnownHostsFile=/dev/null \
+    -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -p "$port" souffle-deploy@127.0.0.1 version \
+    </dev/null >/dev/null 2>&1 || status=$?
+  echo "$status"
+)"
+
+# --- What souffle-deploy can do ------------------------------------------------------------------------------------
+
+check "version, before anything" 0 "$(send version)"
+check "says nothing runs" "api none admin none site none" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+# shellcheck disable=SC2016 # sent as they are, never expanded here
+for command in ls 'version; id' 'version && id' '$(id)' 'api' 'api a1b2c3d4e5f6 extra' ' version' 'version ' \
+  'api  a1b2c3d4e5f6' 'api A1B2C3D4E5F6' 'api 123456' 'api ../../etc' 'api a1b2c3d4e5f6-2026' 'admin a1b2c3d4e5f6;id' \
+  "site $site1" "site $site1 evil.example" "site $site1 souffle.test.evil.example" 'deploy everything' 'sh -c id' \
+  '/bin/bash -i' 'scp -t /tmp' 'internal-sftp' "$(printf 'version\nid')"; do
+  check "refused: '$command'" 64 "$(send "$command")"
+  check "  without running it" no "$(holds 'uid=')"
+done
+check "no command: no shell" 64 "$(send '')"
+status=0
+ssh_to -tt souffle-deploy@127.0.0.1 </dev/null >"$work/out" 2>&1 || status=$?
+# Refused by `restrict` (no terminal), or by the gate when the client goes on without one: never a shell.
+check "no shell with a terminal either" refused "$([ "$status" = 64 ] || [ "$status" = 255 ] && echo refused || echo "$status")"
+status=0
+ssh_to -W 127.0.0.1:22 souffle-deploy@127.0.0.1 </dev/null >"$work/out" 2>&1 || status=$?
+check "no forwarding" no "$(holds SSH-2.0)"
+status=0
+ssh_to -N -o ExitOnForwardFailure=yes -R 127.0.0.1:19999:127.0.0.1:22 souffle-deploy@127.0.0.1 </dev/null >"$work/out" 2>&1 || status=$?
+check "no remote forwarding" 255 "$status"
+
+as_deployer() { docker exec -u souffle-deploy "$name" "$@" >"$work/out" 2>&1 && echo allowed || echo refused; }
+check "sudo runs nothing else: id" refused "$(as_deployer sudo -n id)"
+check "sudo runs nothing else: a shell" refused "$(as_deployer sudo -n /bin/sh -c id)"
+check "sudo runs nothing else: docker" refused "$(as_deployer sudo -n docker ps)"
+check "sudo runs nothing else: the gate" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-gate)"
+check "sudo runs apply with another first word: refused" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-apply bash)"
+# shellcheck disable=SC2016
+check "apply checks its tag itself" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-apply api '$(id)')"
+check "apply checks the domain itself" refused "$(as_deployer sudo -n /usr/local/sbin/souffle-deploy-apply site "$site1" evil.example)"
+check "no docker without sudo" refused "$(as_deployer docker ps)"
+check "the gate cannot be changed" refused "$(as_deployer sh -c 'echo id >>/usr/local/sbin/souffle-deploy-gate')"
+check "nor the key" refused "$(as_deployer sh -c 'echo x >>/home/souffle-deploy/.ssh/authorized_keys')"
+check "no password to log in with" '*' "$(vps 'getent shadow souffle-deploy | cut -d: -f2')"
+
+# --- What a payload may hold ---------------------------------------------------------------------------------------
+
+cat >"$work/craft.py" <<'EOF'
+import io, sys, tarfile
+kind, out = sys.argv[1], sys.argv[2]
+with tarfile.open(out, "w", format=tarfile.GNU_FORMAT) as tar:
+    def add(name, kind=tarfile.REGTYPE, link=""):
+        info = tarfile.TarInfo(name)
+        info.type, info.linkname, info.mode = kind, link, 0o644
+        data = b"<p>souffle</p>" if kind == tarfile.REGTYPE else b""
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    add("connexion.html")
+    if kind == "up":
+        add("../../../etc/cron.d/evil")
+    elif kind == "inner-up":
+        add("_astro/../../evil.html")
+    elif kind == "absolute":
+        add("/etc/cron.d/evil")
+    elif kind == "symlink":
+        add("_astro/link.js", tarfile.SYMTYPE, "/etc/shadow")
+    elif kind == "hardlink":
+        add("_astro/hard.js", tarfile.LNKTYPE, "/etc/shadow")
+    elif kind == "device":
+        add("null", tarfile.CHRTYPE)
+    elif kind == "space":
+        add("a page.html")
+EOF
+for kind in up inner-up absolute symlink hardlink device space; do
+  python3 -I "$work/craft.py" "$kind" "$work/$kind.tar"
+  check "refused: a tar with $kind" 64 "$(send "admin $admin1" "$work/$kind.tar")"
+done
+check "nothing was written outside" no "$(vps 'ls /etc/cron.d/evil /opt/souffle/evil.html 2>/dev/null' >"$work/out" || true; holds evil)"
+head -c 4096 /dev/urandom >"$work/noise.tar"
+check "refused: not a tar" 64 "$(send "admin $admin1" "$work/noise.tar")"
+check "refused: nothing" 64 "$(send "admin $admin1")"
+
+# --- The back office -----------------------------------------------------------------------------------------------
+
+vps 'mkdir -p /root/p/admin/_astro && echo "<p>connexion</p>" >/root/p/admin/connexion.html &&
+  echo "<p>accueil</p>" >/root/p/admin/index.html && echo "x" >/root/p/admin/_astro/app.abc123.js'
+pack /root/p/admin admin .
+vps 'mkdir -p /root/p/admin-bare && echo "<p>accueil</p>" >/root/p/admin-bare/index.html'
+pack /root/p/admin-bare admin-bare .
+check "refused: a back office without its sign-in page" 64 "$(send "admin $admin1" "$work/admin-bare.tar")"
+check "the back office is put in place" 0 "$(send "admin $admin1" "$work/admin.tar")"
+check "  its pages are there" "<p>connexion</p>" "$(vps 'cat /opt/souffle/admin/connexion.html')"
+check "  readable by Caddy" 644 "$(vps 'stat -c %a /opt/souffle/admin/_astro/app.abc123.js')"
+check "  its tag is not among the pages" no "$(vps 'ls -A /opt/souffle/admin' >"$work/out"; holds tag)"
+
+# --- The site ------------------------------------------------------------------------------------------------------
+
+fake "souffle-web:$site1" 200 /root/p/site1
+vps 'cat >/root/p/site1/compose.yaml' <"$root/apps/web/deploy/compose.yaml"
+pack /root/p/site1 site1 image.tar compose.yaml
+check "the site starts" 0 "$(send "site $site1 souffle.test" "$work/site1.tar")"
+check "  says what ran before" yes "$(holds "shows souffle-web:$site1, before it: none")"
+check "  healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
+
+fake "souffle-web:$site_bad" 500 /root/p/site-bad
+vps 'cp /root/p/site1/compose.yaml /root/p/site-bad/'
+pack /root/p/site-bad site-bad image.tar compose.yaml
+check "a site that fails its health check is refused" 1 "$(send "site $site_bad souffle.test" "$work/site-bad.tar")"
+check "  and taken back" yes "$(holds "back to: $site1")"
+check "  to the one before, healthy" "souffle-web:$site1 healthy" "$(running /opt/souffle/web souffle-web)"
+check "  with its tag" "SOUFFLE_WEB_TAG=$site1" "$(vps 'grep TAG /opt/souffle/web/.env')"
+
+check "refused: a tag that is not in image.tar" 64 "$(send "site 0123456789ab-202612151202 souffle.test" "$work/site1.tar")"
+check "  before docker load" no "$(vps 'docker image ls -q souffle-web:0123456789ab-202612151202' >"$work/out"; holds .)"
+vps "mkdir -p /root/p/site-two && docker build -q -t souffle-web:$site1 /root/fake >/dev/null &&
+  docker save -o /root/p/site-two/image.tar souffle-web:$site1 caddy:2 && cp /root/p/site1/compose.yaml /root/p/site-two/"
+pack /root/p/site-two site-two image.tar compose.yaml
+check "refused: an image.tar that also holds caddy:2" 64 "$(send "site $site1 souffle.test" "$work/site-two.tar")"
+pack /root/p/site1 site-bare compose.yaml
+check "refused: no image.tar" 64 "$(send "site $site1 souffle.test" "$work/site-bare.tar")"
+vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
+check "refused: more than the cap" 64 "$(send "site $site1 souffle.test" "$work/site1.tar")"
+vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
+
+# --- The api -------------------------------------------------------------------------------------------------------
+
+api_payload() { # api_payload <tag> <status>: image.tar and the committed server/deploy
+  fake "souffle-api:$1" "$2" "/root/p/$1"
+  git -C "$root" archive HEAD:server/deploy | vps "mkdir -p /root/p/$1/deploy && tar -xf - -C /root/p/$1/deploy"
+  pack "/root/p/$1" "api-$1" image.tar deploy
+}
+api_payload "$api1" 200
+check "the api's first time" 0 "$(send "api $api1" "$work/api-$api1.tar")"
+check "  starts nothing without .env" yes "$(holds "first install: souffle-api:$api1")"
+check "  leaves the image and the files" yes "$(vps "docker image inspect souffle-api:$api1 >/dev/null && test -x /opt/souffle/deploy/backup.sh" && echo yes)"
+
+# What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
+vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf test-password >postgres.password &&
+  printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
+  for key in brevo.key elevenlabs.key anthropic.key; do printf fake >\$key; done &&
+  printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * && cd /opt/souffle/deploy &&
+  printf '%s\n' COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml SOUFFLE_API_TAG=$api1 \
+    SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test \
+    SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr >.env && chmod 600 .env &&
+  docker compose up -d --no-build --wait >/dev/null 2>&1"
+secrets_before="$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
+
+api_payload "$api2" 200
+check "the api is updated" 0 "$(send "api $api2" "$work/api-$api2.tar")"
+check "  after a backup" yes "$(holds 'backup written: /var/backups/souffle/souffle-')"
+check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
+check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy admin)"
+
+api_payload "$api_bad" 500
+check "an api that fails its health check is refused" 1 "$(send "api $api_bad" "$work/api-$api_bad.tar")"
+check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
+check "  to the one before, healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy api)"
+check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /opt/souffle/deploy/.env')"
+
+vps "cp -R /root/p/$api2 /root/p/api-env && printf 'SOUFFLE_API_TAG=evil\n' >/root/p/api-env/deploy/.env"
+pack /root/p/api-env api-env image.tar deploy
+check "refused: an api tar that holds a .env" 64 "$(send "api $api2" "$work/api-env.tar")"
+vps "cp -R /root/p/$api2 /root/p/api-secrets && mkdir /root/p/api-secrets/deploy/secrets && printf x >/root/p/api-secrets/deploy/secrets/brevo.key"
+pack /root/p/api-secrets api-secrets image.tar deploy
+check "refused: an api tar that holds secrets" 64 "$(send "api $api2" "$work/api-secrets.tar")"
+check "the secrets and the settings are as Mathis wrote them" "$secrets_before" \
+  "$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
+
+check "version says what runs" 0 "$(send version)"
+check "  each tag" "api $api2 admin $admin1 site $site1" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+echo "all good"

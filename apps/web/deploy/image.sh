@@ -17,7 +17,7 @@ fi
 
 context="$(mktemp -d)"
 trap 'rm -rf "$context"' EXIT
-(cd "$deploy/.." && bun run test)
+(cd "$deploy/.." && bun --bun run test) # bun, never node, here and on GitHub
 cp -R "$deploy/../dist" "$context/site"
 hidden="$(find "$context/site" -name '.?*')"
 [ -z "$hidden" ] || { echo "ERROR: hidden files would be published: $hidden" >&2; exit 1; }

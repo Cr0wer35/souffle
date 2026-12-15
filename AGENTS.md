@@ -12,6 +12,7 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 | `apps/web/` | Public site (Astro, static pages); `deploy/` to put it online | Live on this Mac only, not published |
 | `apps/admin/` | Back office (Astro, static pages over `/v1/admin`): what people wrote, the day's numbers | Live on this Mac only, not published |
 | `server/` | Souffle's API in Rust (axum, sqlx, PostgreSQL): accounts, sign-in by e-mail link; `deploy/` for Docker Compose | Live |
+| `deploy/` | `vps/`: what lets GitHub Actions deploy on the VPS and nothing more (`.github/workflows/deploy.yml`, approved by Mathis for each run) | Ready, not installed on the VPS |
 | `apps/windows/` | Windows app | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |
 | `tasks/<slug>/` | One folder per chantier: `plan.md`, `explore.md`, review | |

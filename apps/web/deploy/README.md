@@ -25,7 +25,13 @@ Traefik. Nothing is stored, nothing of Coolify changes. `<host>` is the VPS's na
 
 ## Update
 
-The same command. Give the installer **every time**: with `none`, the download page goes back to « the app is coming ».
+A merge to `main` that changes `apps/web/` or `packages/design/` deploys the site, once CI has passed and Mathis has approved
+the run in GitHub (Actions › Deploy, environment `production`; set up once with
+[deploy/vps/README.md](../../../deploy/vps/README.md)). It takes the installer of the latest GitHub release, or none if there is
+none. After a new release, run Deploy by hand with the target `site`.
+
+The fallback, from the Mac: the same command as the first time. Give the installer **every time**: with `none`, the download
+page goes back to « the app is coming ».
 
 ## Back
 

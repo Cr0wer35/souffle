@@ -1,0 +1,359 @@
+name: Deploy
+
+# Puts main online on the VPS once CI passed on it, and once Mathis approved the run: the only job that holds a secret
+# runs in the environment `production` (Mathis as required reviewer, main only). The jobs that build hold none. On the VPS,
+# the key opens deploy/vps/gate.sh and nothing else. See deploy/vps/README.md.
+#
+# Three targets, each with the paths it is made of: api (server/), admin (apps/admin/, packages/design/), site
+# (apps/web/, packages/design/). Each is tagged, as the Mac's ship scripts do, with the last commit that changed its
+# paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when the commit changed
+# its paths, and sent when the VPS runs another tag. By hand, the target chosen is built and sent whatever runs.
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] nothing of the triggering run is used but its SHA, and only for a push to main of this repository
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: What to deploy, even if it did not change
+        type: choice
+        options: [all, site, api, admin]
+        default: all
+
+run-name: Deploy ${{ inputs.target || 'what changed' }} at ${{ github.event.workflow_run.head_sha || github.sha }}
+
+permissions: {}
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: What to build
+    # CI passed on a push to main of this repository, or Mathis asked (checked in the first step).
+    if: >-
+      github.event_name == 'workflow_dispatch' || (
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # whether CI passed on the commit asked by hand
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      forced: ${{ steps.commit.outputs.forced }}
+      api: ${{ steps.scope.outputs.api }}
+      admin: ${{ steps.scope.outputs.admin }}
+      site: ${{ steps.scope.outputs.site }}
+      any: ${{ steps.scope.outputs.any }}
+      api_tag: ${{ steps.scope.outputs.api_tag }}
+      admin_tag: ${{ steps.scope.outputs.admin_tag }}
+      site_tag: ${{ steps.scope.outputs.site_tag }}
+      domain: ${{ steps.scope.outputs.domain }}
+    steps:
+      - name: Which commit
+        id: commit
+        env:
+          EVENT: ${{ github.event_name }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::only main is deployed, not $GITHUB_REF"; exit 1; }
+            sha="$GITHUB_SHA"
+            passed="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&branch=main&status=success" \
+              --jq '[.workflow_runs[] | select(.head_repository.full_name == env.GITHUB_REPOSITORY)] | length')"
+            [ "$passed" -ge 1 ] || { echo "::error::CI did not pass on $sha: nothing is deployed"; exit 1; }
+            echo "forced=true" >>"$GITHUB_OUTPUT"
+          else
+            sha="$RUN_SHA"
+            echo "forced=false" >>"$GITHUB_OUTPUT"
+          fi
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::not a commit: $sha"; exit 1; }
+          echo "sha=$sha" >>"$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ steps.commit.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Targets and tags
+        id: scope
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          FORCED: ${{ steps.commit.outputs.forced }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          paths_of() {
+            case "$1" in
+            api) echo server ;;
+            admin) echo apps/admin packages/design ;;
+            site) echo apps/web packages/design ;;
+            esac
+          }
+          tag_of() { # the last commit that changed these paths, as ship.sh tags it, 12 characters
+            git rev-parse --short=12 "$(git log -1 --format=%H "$SHA" -- "$@")"
+          }
+          any=false
+          for target in api admin site; do
+            read -r -a paths <<<"$(paths_of "$target")"
+            tag="$(tag_of "${paths[@]}")"
+            [ "$target" != site ] || tag="$tag-$(date -u +%Y%m%d%H%M)" # as apps/web/deploy/ship.sh
+            echo "${target}_tag=$tag" >>"$GITHUB_OUTPUT"
+            if [ "$FORCED" = true ]; then
+              wanted=false
+              [ "$TARGET" != all ] && [ "$TARGET" != "$target" ] || wanted=true
+            elif ! git rev-parse -q --verify "$SHA^1" >/dev/null; then
+              wanted=true
+            else
+              # What this push to main brought: the merge of a pull request, or one commit. Anything older that the
+              # VPS lacks is announced by the deploy job, and sent by hand.
+              wanted=true
+              if git diff --quiet "$SHA^1" "$SHA" -- "${paths[@]}"; then wanted=false; fi
+            fi
+            echo "$target=$wanted" >>"$GITHUB_OUTPUT"
+            [ "$wanted" = false ] || any=true
+            echo "$target: tag $tag, build $wanted"
+          done
+          echo "any=$any" >>"$GITHUB_OUTPUT"
+          domain="$(sed -n 's|^ *site: "https://\(.*\)",$|\1|p' apps/web/astro.config.mjs)"
+          [[ "$domain" =~ ^[a-z0-9.-]+$ ]] || { echo "::error::no site address in apps/web/astro.config.mjs"; exit 1; }
+          echo "domain=$domain" >>"$GITHUB_OUTPUT"
+
+  api:
+    name: Build the api
+    needs: plan
+    if: needs.plan.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - name: Image and files
+        env:
+          TAG: ${{ needs.plan.outputs.api_tag }}
+        run: |
+          docker build --platform linux/amd64 -f server/deploy/Dockerfile -t "souffle-api:$TAG" server
+          mkdir -p payload/deploy
+          # Only committed files: git archive, as ship.sh does.
+          git archive HEAD:server/deploy | tar -x -C payload/deploy
+          docker save -o payload/image.tar "souffle-api:$TAG"
+          tar -cf api.tar -C payload image.tar deploy
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payload-api
+          path: api.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  admin:
+    name: Build the back office
+    needs: plan
+    if: needs.plan.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - name: Pages
+        working-directory: apps/admin
+        run: |
+          rm -rf dist
+          bun install --frozen-lockfile
+          bun --bun run test
+          tar -cf ../../admin.tar -C dist .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payload-admin
+          path: admin.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  site:
+    name: Build the site
+    needs: plan
+    if: needs.plan.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # the installer of the latest release
+    env:
+      ASTRO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+          no-cache: true
+      - name: Installer of the latest release
+        id: installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # No release, or none with its installer: the download page says the app is coming (ship.sh <host> none).
+          # Any other error stops here, so that a failed call never takes the installer off the site.
+          if ! names="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '.assets[].name' 2>"$RUNNER_TEMP/release.err")"; then
+            grep -q 'HTTP 404' "$RUNNER_TEMP/release.err" || { cat "$RUNNER_TEMP/release.err" >&2; exit 1; }
+            names=""
+          fi
+          dmg="$(grep -xE 'Souffle-[0-9]+\.[0-9]+\.[0-9]+\.dmg' <<<"$names" || true)"
+          if [ -z "$dmg" ]; then
+            echo "path=none" >>"$GITHUB_OUTPUT"
+          elif [ "$(wc -l <<<"$dmg")" != 1 ]; then
+            echo "::error::the latest release has several installers"
+            exit 1
+          else
+            gh release download --repo "$GITHUB_REPOSITORY" --pattern "$dmg" --dir "$RUNNER_TEMP/installer"
+            echo "path=$RUNNER_TEMP/installer/$dmg" >>"$GITHUB_OUTPUT"
+          fi
+      - name: Image and compose file
+        env:
+          TAG: ${{ needs.plan.outputs.site_tag }}
+          INSTALLER: ${{ steps.installer.outputs.path }}
+        run: |
+          (cd apps/web && bun install --frozen-lockfile)
+          apps/web/deploy/image.sh "souffle-web:$TAG" "$INSTALLER"
+          mkdir payload
+          docker save -o payload/image.tar "souffle-web:$TAG"
+          cp apps/web/deploy/compose.yaml payload/
+          tar -cf site.tar -C payload image.tar compose.yaml
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: payload-site
+          path: site.tar
+          retention-days: 1
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy
+    needs: [plan, api, admin, site]
+    # Whatever was asked built; a target not asked is skipped, never failed.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.any == 'true' &&
+      needs.api.result != 'failure' && needs.admin.result != 'failure' && needs.site.result != 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    permissions:
+      contents: read
+    steps:
+      # The history, to tell whether the VPS runs older or newer than this commit.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: payload-*
+          path: ${{ runner.temp }}/payloads
+          merge-multiple: true
+
+      - name: SSH key, pinned host key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          [ -n "$DEPLOY_SSH_KEY" ] && [ -n "$DEPLOY_HOST" ] && [ -n "$DEPLOY_KNOWN_HOSTS" ] ||
+            { echo "::error::DEPLOY_SSH_KEY, DEPLOY_HOST and DEPLOY_KNOWN_HOSTS must be set in the environment production"; exit 1; }
+          dir="$RUNNER_TEMP/deploy-ssh"
+          (umask 077 && mkdir "$dir" && printf '%s\n' "$DEPLOY_SSH_KEY" >"$dir/key" && printf '%s\n' "$DEPLOY_KNOWN_HOSTS" >"$dir/known_hosts")
+          # The host key is the one pasted in DEPLOY_KNOWN_HOSTS (`souffle-vps ssh-ed25519 …`), never one learned now.
+          (umask 077 && cat >"$dir/config") <<EOF
+          Host souffle
+            HostName $DEPLOY_HOST
+            User souffle-deploy
+            IdentityFile $dir/key
+            IdentitiesOnly yes
+            HostKeyAlias souffle-vps
+            HostKeyAlgorithms ssh-ed25519
+            UserKnownHostsFile $dir/known_hosts
+            GlobalKnownHostsFile /dev/null
+            StrictHostKeyChecking yes
+            UpdateHostKeys no
+            BatchMode yes
+            Compression yes
+            ConnectTimeout 20
+            ServerAliveInterval 30
+          EOF
+
+      - name: Send what the VPS lacks
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+          FORCED: ${{ needs.plan.outputs.forced }}
+          WANT_API: ${{ needs.plan.outputs.api }}
+          WANT_ADMIN: ${{ needs.plan.outputs.admin }}
+          WANT_SITE: ${{ needs.plan.outputs.site }}
+          TAG_API: ${{ needs.plan.outputs.api_tag }}
+          TAG_ADMIN: ${{ needs.plan.outputs.admin_tag }}
+          TAG_SITE: ${{ needs.plan.outputs.site_tag }}
+          DOMAIN: ${{ needs.plan.outputs.domain }}
+        run: |
+          vps() { ssh -F "$RUNNER_TEMP/deploy-ssh/config" souffle "$@"; }
+          running="$(vps version)"
+          echo "on the VPS before: $(tr '\n' ' ' <<<"$running")"
+          for target in api admin site; do
+            upper="${target^^}"
+            want="WANT_$upper" tag="TAG_$upper"
+            want="${!want}" tag="${!tag}"
+            commit="${tag%%-*}"
+            now="$(sed -n "s/^$target //p" <<<"$running")"
+            now="${now%%-*}"
+            # Same commit: the VPS reports 7 to 12 characters of it.
+            if [[ "$commit" == "$now"* || "$now" == "$commit"* ]] && [ -n "$now" ]; then
+              state=same
+            elif git rev-parse -q --verify "$now^{commit}" >/dev/null && git merge-base --is-ancestor "$commit" "$now"; then
+              state=newer
+            else
+              state=other
+            fi
+            if [ "$want" != true ]; then
+              [ "$state" = same ] || echo "::warning::$target: the VPS runs ${now:-nothing}, main is at $commit; run Deploy by hand with target $target"
+              continue
+            fi
+            if [ "$state" = newer ]; then
+              echo "::warning::$target: the VPS already runs $now, newer than $commit: not sent"
+              continue
+            fi
+            if [ "$state" = same ] && [ "$FORCED" != true ]; then
+              echo "$target: $tag already runs"
+              continue
+            fi
+            command="$target $tag"
+            [ "$target" != site ] || command="$command $DOMAIN"
+            echo "::group::$command"
+            vps "$command" <"$RUNNER_TEMP/payloads/$target.tar"
+            echo "::endgroup::"
+          done
+          echo "on the VPS now: $(vps version | tr '\n' ' ')"
+
+      - name: Forget the key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/deploy-ssh" "$RUNNER_TEMP/payloads"
