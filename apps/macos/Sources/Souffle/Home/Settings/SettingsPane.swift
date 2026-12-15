@@ -37,12 +37,17 @@ struct SettingsContent: View {
             case .account:
                 VStack(alignment: .leading, spacing: 16) {
                     PlanSection(model: model)
-                    AccountSection(model: model.account)
+                    AccountSection(model: model.account, withdrawable: withdrawable)
                 }
             case .advanced: AdvancedSettings(model: model, keys: model.keys)
             }
         }
         .frame(maxWidth: PaneLayout.formWidth, alignment: .leading)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var withdrawable: AccountSection.Withdrawable? {
+        guard let billing = model.billing.billing, billing.withdrawUntil != nil, let cents = billing.refundCents else { return nil }
+        return AccountSection.Withdrawable(cents: cents) { model.leaving.open(.withdraw) }
     }
 }

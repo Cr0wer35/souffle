@@ -3,7 +3,14 @@ import SwiftUI
 
 /// Réglages › Compte : adresse, lien reçu par e-mail ou code, puis le compte connecté.
 struct AccountSection: View {
+    /// Acheté il y a moins de 14 jours : supprimer le compte ne rendrait rien, renoncer d'abord rend tout.
+    struct Withdrawable {
+        let cents: Int
+        let open: () -> Void
+    }
+
     @Bindable var model: AccountModel
+    var withdrawable: Withdrawable?
 
     var body: some View {
         RowGroup {
@@ -28,10 +35,14 @@ struct AccountSection: View {
             }
         }
         .confirmationDialog("Supprimer votre compte\u{00A0}?", isPresented: $model.confirmsDeletion) {
+            if let withdrawable {
+                Button("Renoncer d’abord, \(Euros.text(cents: withdrawable.cents)) remboursés", action: withdrawable.open)
+            }
             Button("Supprimer mon compte", role: .destructive, action: model.deleteAccount)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Un abonnement en cours est arrêté, et une offre à vie se retrouve en revenant avec la même adresse. Vos dictées restent sur ce Mac.")
+            Text(withdrawable.map { "Acheté il y a moins de 14\u{00A0}jours\u{00A0}: supprimer votre compte ne rembourse rien. Renoncez d’abord pour récupérer \(Euros.text(cents: $0.cents)).\n\n" } ?? "")
+                + Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Un abonnement en cours est arrêté, et une offre à vie se retrouve en revenant avec la même adresse. Vos dictées restent sur ce Mac.")
         }
     }
 
