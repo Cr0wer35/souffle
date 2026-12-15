@@ -62,6 +62,12 @@ import "lenis/dist/lenis.css";
   /** The line breaks of a title as the browser draws it (balanced), written as <br>: SplitText measures words one by one and
       would break the lines elsewhere, and the title would jump when it is joined again. */
   function breakAsDrawn(title: HTMLElement) {
+    /** The box a piece of text flows in: a line that starts a new one (a .clause) is already broken. */
+    const flowOf = (node: Node) => {
+      let element = node.parentElement!;
+      while (element !== title && getComputedStyle(element).display.startsWith("inline")) element = element.parentElement!;
+      return element;
+    };
     const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || parseFloat(getComputedStyle(title).fontSize);
     const range = document.createRange();
     const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
@@ -75,7 +81,7 @@ import "lenis/dist/lenis.css";
         const top = range.getBoundingClientRect().top;
         if (last && top > last[2] + lineHeight / 2) {
           range.setStart(last[0], last[1]);
-          if (!range.cloneContents().querySelector("br")) breaks.push([node, i]);
+          if (!range.cloneContents().querySelector("br") && flowOf(node) === flowOf(last[0])) breaks.push([node, i]);
         }
         last = [node, i, top];
       }
@@ -139,7 +145,7 @@ import "lenis/dist/lenis.css";
         scale: 0.94,
         ease: "none",
         clearProps: "transform,scale",
-        scrollTrigger: { trigger: panel, start: "top bottom", end: "top 40%", scrub: true },
+        scrollTrigger: { trigger: panel, start: "top bottom", end: "top 65%", scrub: true }, // full size well before it fills the screen
       }),
     );
   }
