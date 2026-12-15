@@ -13,6 +13,7 @@ use time::macros::format_description;
 use super::AdminState;
 use super::income::{self, CostByAccess, Paying};
 use super::newcomers::{self, Activation};
+use crate::billing::reason;
 use crate::usage::budget::{self, Budget};
 use crate::windows;
 
@@ -61,6 +62,8 @@ pub struct Stats {
     pub sources: BTreeMap<String, i64>,
     /// Whoever confirmed they want to hear about Windows, today, whatever the period.
     pub windows_waiting: i64,
+    /// Stops and withdrawals of the period, by `stop` or `withdraw`, then by reason (`unsaid`: none given).
+    pub leaving: BTreeMap<String, BTreeMap<String, i64>>,
     pub budget_today: BudgetToday,
     pub paying: Paying,
     pub cost_microdollars: u64,
@@ -127,6 +130,7 @@ pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> R
         activation: newcomers::activation(pool, period, now).await?,
         sources: newcomers::sources(pool, period).await?,
         windows_waiting: windows::waitlist::waiting(pool).await?,
+        leaving: reason::counted(pool, period.from, period.to).await?,
         budget_today: budget_today(state, now).await?,
         paying: income::paying(pool).await?,
         cost_microdollars,

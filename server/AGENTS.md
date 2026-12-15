@@ -10,14 +10,14 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/main.rs` | Wiring only: config, pool, migrations, mailer, router, serve |
 | `src/config.rs` | Environment; secrets from `NAME` or the file named by `NAME_FILE` |
 | `src/http/` | Router, `/health` (with the database), `/live` (without, for Docker), the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
-| `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `source.rs` (« Comment avez-vous connu Souffle ? », kept with the account), `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`) |
+| `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `source.rs` (« Comment avez-vous connu Souffle ? », kept with the account), `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`), `site_form.rs` (what the site's forms share: limits, robots, 303) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
-| `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `routes.rs` |
+| `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `shown.rs` (what `GET /v1/billing` says), `routes.rs`. Leaving: `request.rs` (what an account asks, one at a time, to its end), `stopping.rs` (stop, take back), `staying.rs` (two months at half price), `withdrawal.rs` (the 14 days, money back) and `deadline.rs` (pure: until when), `departure.rs` (the `departures` table), `acknowledgement.rs` (the e-mail that says it is done), `reason.rs` (why, counted by day), `renewal.rs` (the notice before a yearly renewal), `leaving_site.rs`, `leaving_link.rs` and `leaving_page.rs` (the same from the site, without the app), `night.rs` (all that is daily) |
 | `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `reply.rs` (an answer to a feedback, by e-mail, kept once sent), `stats.rs`, `newcomers.rs` (activation, and where the new accounts came from), `income.rs` (who pays, what each access costs), `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/windows/` | « Souffle sur Windows », the site's form (`POST /v1/windows`, outside the version gate): `phone.rs` (pure), `waitlist.rs` (the table, double opt-in, purge), `routes.rs` (every answer a 303 to the site; each link of the e-mail opens a page whose button posts) |
-| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs`, `reply.rs` (our answer to a feedback, theirs quoted, escaped), `windows.rs` (confirm, or leave) |
+| `src/email/` | `Mailer` trait, `brevo.rs`, `console.rs`, `sign_in.rs` and `templates/` (the French e-mail), `alert.rs`, `reply.rs` (our answer to a feedback, theirs quoted, escaped), `windows.rs` (confirm, or leave), `billing.rs` (stop, withdrawal, renewal, link to leave) on `letter.rs` (their common look) and `french.rs` (dates, amounts) |
 | `src/alert.rs` | One e-mail a day at most to the admins for each limit reached by everyone, and for the feedback of the day, never with its text |
 | `src/rate_limit.rs` | The in-memory limiter behind every « so many per minute, hour or day » |
 | `src/db/` | Pool and migrator |
@@ -25,7 +25,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
 | `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (api + postgres, local), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
-Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `admin → billing::offer` (prices only), `relay`, `feedback`, `windows` and `auth → alert → email` through the trait, `windows → auth` (address, secrets, the day's e-mails), `admin → windows` (a count). Nothing points back
+Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `billing → usage::access` (the free part, to say it), `admin → billing::offer` and `billing::reason` (prices, counts), `relay`, `feedback`, `windows`, `billing` and `auth → alert → email` through the trait, `windows → auth` (address, secrets, the day's e-mails), `admin → windows` (a count). Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
 
 ## Commands (from this folder)
@@ -73,6 +73,19 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   change of this code, decided as such.
 - Money taken for nothing is given back by `sync`: a lifetime payment past the last place, or a second one. An account is
   deleted once its subscription is cancelled at Stripe, or not at all.
+- Leaving acts at Stripe first, then reads it again (`sync`), never computes. A withdrawal is written in `departures` before any
+  money moves; each payment is read again before it goes back, without an amount and under one idempotency key
+  (`Stripe::refund`, the only refund). The next request or the night finishes one that began; one that moved nothing is
+  finished by its owner only.
+- The 14 days run from the first payment of a purchase, end with the last day in Paris, go on to the next working day, and no
+  renewal nor change of price opens them again (`billing::deadline`). Every purchase still open goes back together.
+- The half-price offer is an amount (4,50 € off), not a percentage. Its coupon, `souffle_stay_two_months`, is made by the
+  server the first time and checked each time; its trace is on the subscription, then in `customers.stay_taken_at`, for ever.
+- A reason for leaving is a count per day (`leaving_reasons`), tied to nobody, sent to nobody. `departures` carries no address
+  and goes after a year.
+- An e-mail the law wants (stop, withdrawal, yearly renewal) is claimed, then sent; a failure frees it for the next night
+  and undoes nothing. It counts among those of the day and is never refused for it.
+- A link to leave from the site lasts an hour, does one thing, opens no session; its page acts on a button, never on the GET.
 - Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
   a cap shared by many accounts is proved with many of them calling at once on a slow provider.
 - The cost is kept on each `usage_events` row, at the prices of the day of the call. Text counts whatever its status: an
@@ -110,7 +123,7 @@ characters; changed or lost, every deleted account gets a new trial). `brevo` al
 | Setting | Default |
 |---|---|
 | `SOUFFLE_BIND`, `SOUFFLE_PUBLIC_URL`, `SOUFFLE_MIN_APP_VERSION` | `0.0.0.0:8080`, `http://localhost:8080`, `0.1.0` |
-| `SOUFFLE_SITE_URL` (where the Windows form sends people back) | `https://trysouffle.com` |
+| `SOUFFLE_SITE_URL` (where the site's forms send people back, and where an e-mail says how to stop) | `https://trysouffle.com` |
 | `SOUFFLE_PROXY_SECRET` (or `_FILE`; at least 32 characters: what the proxy in front says in `X-Souffle-Proxy`) | none: the peer is the client |
 | `SOUFFLE_LINKS_PER_EMAIL_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_HOUR`, `SOUFFLE_LINKS_PER_IP_PER_DAY` | 5, 20, 40 |
 | `SOUFFLE_MAILS_PER_DAY` (everyone together, under Brevo's own limit) | 280 |
@@ -129,7 +142,7 @@ the free week too (`usage::access::FREE`). A restart applies a change. Providers
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
 `ANTHROPIC_BASE_URL` default to the real APIs. Payments: `STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET`, optional too
 (without them the app shows no offer), prepared by `deploy/stripe-setup.sh`; prices are found by lookup key (`souffle_month`,
-`souffle_year`, `souffle_lifetime`). Stripe's own settings (portal, retries, disputes) are made by hand: « Payments » in `deploy/RUNNING.md`.
+`souffle_year`, `souffle_lifetime`). Stripe's own settings (portal without its cancel button, retries, disputes) are made by hand: « Payments » in `deploy/RUNNING.md`.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
 

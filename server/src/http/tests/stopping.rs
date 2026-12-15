@@ -8,7 +8,7 @@ use time::{Duration, OffsetDateTime};
 use super::billing::{after_the_trial, plan, tell};
 use super::stripe::{lifetime, subscription};
 use super::withdrawal::billing;
-use super::{Answer, Api, count};
+use super::{Answer, Api, count, sql};
 
 pub async fn ask(api: &Api, session: &str, what: &str, body: Option<Value>) -> Answer {
     let path = format!("/v1/billing/{what}");
@@ -198,4 +198,42 @@ async fn the_reason_is_counted_and_tied_to_nobody(pool: PgPool) {
         ],
         "asked twice, counted once"
     );
+}
+
+#[sqlx::test]
+async fn the_back_office_counts_the_reasons_of_its_period(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", Some(json!({ "reason": "too_expensive" }))).await;
+    ask(&api, &session, "withdraw", None).await;
+    sql(
+        &pool,
+        "INSERT INTO leaving_reasons VALUES ('2026-01-31', 'stop', 'other', 9), ('2026-02-01', 'stop', 'other', 2),
+                ('2026-02-28', 'stop', 'other', 1), ('2026-02-28', 'withdraw', 'works_badly', 4)",
+    )
+    .await;
+    let today: String = sqlx::query_scalar("SELECT ((now() AT TIME ZONE 'Europe/Paris')::date)::text")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let cookie = super::back_office::cookie(&api).await;
+    for (from, to, leaving) in [
+        (
+            "2026-02-01",
+            "2026-02-28",
+            json!({ "stop": { "other": 3 }, "withdraw": { "works_badly": 4 } }),
+        ),
+        (
+            today.as_str(),
+            today.as_str(),
+            json!({ "stop": { "too_expensive": 1 }, "withdraw": { "unsaid": 1 } }),
+        ),
+        ("2025-01-01", "2025-01-02", json!({ "stop": {}, "withdraw": {} })),
+    ] {
+        let path = format!("/v1/admin/stats?from={from}&to={to}");
+        let stats = api
+            .call_with_headers(Method::GET, &path, None, &[("cookie", &cookie)], None)
+            .await;
+        assert_eq!(stats.body["leaving"], leaving, "{from}: {}", stats.body);
+    }
 }

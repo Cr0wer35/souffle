@@ -371,11 +371,7 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
                 .iter()
                 .filter(|(of, _)| of == id)
                 .map(|(_, invoice)| invoice);
-            let invoices: Vec<Value> = Some(last)
-                .filter(|_| is_paid)
-                .into_iter()
-                .chain(older.cloned())
-                .collect();
+            let invoices: Vec<Value> = is_paid.then_some(last).into_iter().chain(older.cloned()).collect();
             Some(json!({ "object": "list", "data": invoices }))
         }
         (&Method::GET, path) if path.starts_with("/v1/coupons/") => {

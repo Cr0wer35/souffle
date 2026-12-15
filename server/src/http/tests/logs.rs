@@ -195,9 +195,55 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         assert_eq!(api.send(pressed).await.status, StatusCode::SEE_OTHER);
     }
 
+    // « Résilier » from the site: the address as typed, the link, what it does.
+    super::billing::after_the_trial(&pool, &api).await;
+    api.stripe
+        .has_subscriptions(vec![super::stripe::subscription("cus_1", "active", "month")]);
+    super::billing::tell(&api, "cus_1").await;
+    let leaving = |path: &str, fields: String| {
+        axum::http::Request::builder()
+            .method(Method::POST)
+            .uri(format!("/v1/leaving{path}"))
+            .header("content-type", "application/x-www-form-urlencoded")
+            .body(axum::body::Body::from(fields))
+            .unwrap()
+    };
+    for asked in ["Camille%2BLemoine%40example.fr", "lemoine.inconnu%40example.fr"] {
+        let sent = api.send(leaving("", format!("email={asked}&website="))).await;
+        assert_eq!(sent.status, StatusCode::SEE_OTHER);
+    }
+    let link = || {
+        let sent = api.mailer.sent.lock().unwrap();
+        sent.iter().find_map(|email| {
+            email
+                .text
+                .split_once("/v1/leaving/open?token=")
+                .map(|(_, rest)| rest[..64].to_owned())
+        })
+    };
+    super::until("the link leaves", async || link().is_some()).await;
+    let leaving_token = link().unwrap();
+    let page = axum::http::Request::builder()
+        .uri(format!("/v1/leaving/open?token={leaving_token}"))
+        .body(axum::body::Body::empty())
+        .unwrap();
+    assert_eq!(api.send(page).await.status, StatusCode::OK);
+    api.mailer.down.store(true, std::sync::atomic::Ordering::Relaxed);
+    for fields in [
+        format!("token={leaving_token}&reason=Lemoine"),
+        format!("token={leaving_token}"),
+    ] {
+        api.send(leaving("/withdraw", fields)).await;
+    }
+    super::until("the acknowledgement fails", async || {
+        captured.text().contains("an acknowledgement was not sent")
+    })
+    .await;
+
     let logs = captured.text();
     assert!(logs.contains("route=/v1/windows"), "{logs}");
-    let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts")
+    assert!(logs.contains("route=/v1/leaving/withdraw"), "{logs}");
+    let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts ORDER BY created_at LIMIT 1")
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -225,6 +271,10 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         "6 98 76 54 3x",
         &windows_confirm,
         &windows_leave,
+        "lemoine.inconnu",
+        "Camille+",
+        "camille%",
+        &leaving_token,
         MINTED_TOKEN,
         ELEVENLABS_KEY,
         ANTHROPIC_KEY,
