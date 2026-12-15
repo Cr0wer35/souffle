@@ -112,6 +112,23 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
             .await;
         assert_eq!(answer.status, status);
     }
+    // « Comment avez-vous connu Souffle ? »: the words of « Autre », kept, then refused as too long, and an unknown code.
+    for (answer, status) in [
+        (
+            json!({ "source": "other", "detail": "Le docteur Lemoine" }),
+            StatusCode::NO_CONTENT,
+        ),
+        (
+            json!({ "source": "other", "detail": "Lemoine ".repeat(11) }),
+            StatusCode::BAD_REQUEST,
+        ),
+        (json!({ "source": "Lemoine" }), StatusCode::BAD_REQUEST),
+    ] {
+        let told = api
+            .call(Method::PUT, "/v1/me/source", Some(&session), Some(answer))
+            .await;
+        assert_eq!(told.status, status);
+    }
     let cookie = super::back_office::cookie(&api).await;
     let read = api
         .call_with_headers(Method::GET, "/v1/admin/feedback", None, &[("cookie", &cookie)], None)

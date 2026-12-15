@@ -1,5 +1,5 @@
 //! Read-only aggregates over `accounts`, `usage_events` and `customers`, per Europe/Paris day. Numbers only: no e-mail, no
-//! account id leaves this module.
+//! account id leaves this module (nor `newcomers`).
 
 use std::collections::BTreeMap;
 
@@ -12,6 +12,7 @@ use time::macros::format_description;
 
 use super::AdminState;
 use super::income::{self, CostByAccess, Paying};
+use super::newcomers::{self, Activation};
 use crate::usage::budget::{self, Budget};
 
 const DAY_FORMAT: &[BorrowedFormatItem<'_>] = format_description!("[year]-[month]-[day]");
@@ -53,6 +54,10 @@ pub struct Stats {
     pub trials_ended: i64,
     /// Accounts with at least one relayed call in the period, each counted once.
     pub active_accounts: i64,
+    /// Of the accounts created in the period whose first seven days are over.
+    pub activation: Activation,
+    /// Accounts created in the period, by answer to « Comment avez-vous connu Souffle ? » (`unsaid`: none).
+    pub sources: BTreeMap<String, i64>,
     pub budget_today: BudgetToday,
     pub paying: Paying,
     pub cost_microdollars: u64,
@@ -116,6 +121,8 @@ pub async fn read(state: &AdminState, period: &Period, now: OffsetDateTime) -> R
         trials_started: totals.accounts_created,
         trials_ended: totals.trials_ended,
         active_accounts: totals.active_accounts,
+        activation: newcomers::activation(pool, period, now).await?,
+        sources: newcomers::sources(pool, period).await?,
         budget_today: budget_today(state, now).await?,
         paying: income::paying(pool).await?,
         cost_microdollars,

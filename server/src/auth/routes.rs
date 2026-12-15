@@ -1,9 +1,10 @@
-//! `/v1/auth/*`, `/v1/session`, `GET /v1/me` (its `DELETE` is `billing::leaving`) and the `/auth/open` page.
+//! `/v1/auth/*`, `/v1/session`, `GET /v1/me` (its `DELETE` is `billing::leaving`), `PUT /v1/me/source` and the
+//! `/auth/open` page.
 
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Extension, Json, Router};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -15,6 +16,7 @@ use super::error::AuthError;
 use super::limits::{ClientIp, LinkRefusal};
 use super::magic_link::{self, Proof};
 use super::session::{self, NewSession, SignedIn};
+use super::source::{self, Source};
 use super::{AuthState, open_page, secret};
 use crate::alert::Alert;
 use crate::email::sign_in::sign_in_email;
@@ -25,6 +27,7 @@ pub fn api(state: AuthState) -> Router {
         .route("/auth/session", post(open_session))
         .route("/session", delete(sign_out))
         .route("/me", get(me))
+        .route("/me/source", put(tell_source))
         .with_state(state)
 }
 
@@ -169,5 +172,25 @@ async fn me(State(state): State<AuthState>, signed_in: SignedIn) -> Result<Json<
 
 async fn sign_out(State(state): State<AuthState>, signed_in: SignedIn) -> Result<StatusCode, AuthError> {
     session::close(&state.pool, &signed_in.token).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Deserialize)]
+struct SourceRequest {
+    source: String,
+    detail: Option<String>,
+}
+
+/// « Comment avez-vous connu Souffle ? »: 204, the last answer replaced.
+async fn tell_source(
+    State(state): State<AuthState>,
+    signed_in: SignedIn,
+    payload: Result<Json<SourceRequest>, JsonRejection>,
+) -> Result<StatusCode, AuthError> {
+    // Serde's own words could repeat what was sent.
+    let Json(request) =
+        payload.map_err(|_| AuthError::InvalidRequest("expected {source, detail?} as JSON".to_owned()))?;
+    let told = Source::parse(&request.source, request.detail.as_deref())?;
+    source::keep(&state.pool, signed_in.account_id, &told).await?;
     Ok(StatusCode::NO_CONTENT)
 }

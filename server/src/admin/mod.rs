@@ -5,6 +5,7 @@ pub mod access;
 pub mod error;
 mod feedback;
 mod income;
+mod newcomers;
 mod people;
 mod performance;
 mod reply;

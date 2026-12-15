@@ -2,6 +2,7 @@
 //! records what the relay sends it.
 
 mod abuse;
+mod activation;
 mod admin;
 mod auth;
 mod back_office;
@@ -19,6 +20,7 @@ mod people;
 mod performance;
 mod quota;
 mod reply;
+mod source;
 mod stream;
 mod stripe;
 mod transcription;

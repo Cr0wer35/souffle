@@ -10,6 +10,7 @@ pub mod open_page;
 pub mod routes;
 pub mod secret;
 pub mod session;
+pub mod source;
 pub mod trial_history;
 
 #[cfg(test)]
