@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-15, « Je valide tout le plan sinon on peux continuer »)
 branch: feature/souffle-complet
 services: macos, server, design
 track: full
