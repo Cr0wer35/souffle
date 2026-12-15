@@ -1,5 +1,6 @@
 //! `/v1/billing`: what the signed-in person can buy, has bought, and manages.
 
+use axum::body::Bytes;
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::StatusCode;
@@ -13,6 +14,8 @@ use super::BillingState;
 use super::customer::{self, SubscriptionShown};
 use super::error::BillingError;
 use super::offer::Offer;
+use super::reason::Reason;
+use super::request::{self, Request};
 use super::{checkout, leaving, return_page, webhook};
 use crate::auth::session::SignedIn;
 
@@ -21,6 +24,8 @@ pub fn api(state: BillingState) -> Router {
         .route("/billing", get(show))
         .route("/billing/checkout", post(open_checkout))
         .route("/billing/portal", post(open_portal))
+        .route("/billing/stop", post(stop))
+        .route("/billing/resume", post(resume))
         // Ici et pas dans `auth` : un abonnement s'arrête avant que son compte disparaisse.
         .route("/me", delete(delete_account))
         .with_state(state)
@@ -101,6 +106,41 @@ async fn open_portal(State(state): State<BillingState>, signed_in: SignedIn) -> 
     let back = format!("{}/billing/done", state.public_url);
     let url = state.stripe.portal(&stripe_id, &back).await?;
     Ok(Json(Opened { url }))
+}
+
+#[derive(Deserialize)]
+struct LeaveBody {
+    reason: Option<Reason>,
+}
+
+/// The reason is optional, and so is the body.
+fn reason(body: &Bytes) -> Result<Option<Reason>, BillingError> {
+    if body.is_empty() {
+        return Ok(None);
+    }
+    // Pas le texte de serde : il répéterait ce qui a été envoyé.
+    let body: LeaveBody = serde_json::from_slice(body)
+        .map_err(|_| BillingError::InvalidRequest("expected {reason?}, one of the five".to_owned()))?;
+    Ok(body.reason)
+}
+
+/// Answers what `GET /v1/billing` says once it is done.
+async fn stop(
+    State(state): State<BillingState>,
+    signed_in: SignedIn,
+    body: Bytes,
+) -> Result<Json<Billing>, BillingError> {
+    carry_out(&state, signed_in.account_id, Request::Stop(reason(&body)?)).await
+}
+
+async fn resume(State(state): State<BillingState>, signed_in: SignedIn) -> Result<Json<Billing>, BillingError> {
+    carry_out(&state, signed_in.account_id, Request::Resume).await
+}
+
+async fn carry_out(state: &BillingState, account_id: Uuid, request: Request) -> Result<Json<Billing>, BillingError> {
+    state.count_page(account_id)?;
+    request::carry_out(state, account_id, request).await?;
+    Ok(Json(Billing::of(state, account_id).await?))
 }
 
 async fn delete_account(State(state): State<BillingState>, signed_in: SignedIn) -> Result<StatusCode, BillingError> {

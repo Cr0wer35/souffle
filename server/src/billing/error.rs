@@ -48,6 +48,9 @@ pub enum BillingError {
     /// Never went to the payment page: there is nothing to manage.
     #[error("no customer for this account")]
     NotACustomer,
+    /// Nothing to stop, nor to take back: never subscribed, over, or bought for life.
+    #[error("no subscription runs for this account")]
+    NoSubscription,
     #[error("this account is blocked")]
     Blocked,
     #[error("too many payment pages for this account")]
@@ -57,6 +60,9 @@ pub enum BillingError {
     NotSigned,
     #[error("{0}")]
     Stripe(#[from] StripeFailure),
+    /// Our own code failed on the way. What was asked is read again at Stripe the next time.
+    #[error("the request stopped on its way")]
+    Interrupted,
     #[error("{0}")]
     Auth(#[from] AuthError),
     #[error("database error: {0}")]

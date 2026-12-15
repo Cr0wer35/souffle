@@ -22,6 +22,7 @@ mod proxy;
 mod quota;
 mod reply;
 mod source;
+mod stopping;
 mod stream;
 mod stripe;
 mod transcription;

@@ -6,13 +6,17 @@
 pub mod checkout;
 pub mod customer;
 mod deadline;
+mod departure;
 pub mod error;
 pub mod leaving;
 pub mod offer;
 pub mod paid;
+pub mod reason;
+mod request;
 pub mod return_page;
 pub mod routes;
 pub mod signature;
+mod stopping;
 pub mod stripe;
 pub mod sync;
 pub mod turns;

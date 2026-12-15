@@ -1,0 +1,201 @@
+//! Stopping a subscription at the end of what is paid, and taking it back.
+
+use axum::http::{Method, StatusCode};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::{Duration, OffsetDateTime};
+
+use super::billing::{after_the_trial, plan, tell};
+use super::stripe::{lifetime, subscription};
+use super::withdrawal::billing;
+use super::{Answer, Api, count};
+
+pub async fn ask(api: &Api, session: &str, what: &str, body: Option<Value>) -> Answer {
+    let path = format!("/v1/billing/{what}");
+    api.call(Method::POST, &path, Some(session), body).await
+}
+
+/// A subscriber by the month, bought ten days ago.
+pub async fn subscriber(pool: &PgPool, api: &Api) -> String {
+    let session = after_the_trial(pool, api).await;
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    assert_eq!(tell(api, "cus_1").await, StatusCode::OK);
+    session
+}
+
+fn changes(api: &Api) -> usize {
+    api.stripe.received(Method::POST, "/v1/subscriptions/sub_month").len()
+}
+
+#[sqlx::test]
+async fn a_stopped_subscription_runs_until_the_end_and_can_be_taken_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let ends_at = billing(&api, &session).await["subscription"]["ends_at"].clone();
+
+    for time in ["once", "twice"] {
+        let stopped = ask(&api, &session, "stop", None).await;
+        assert_eq!(stopped.status, StatusCode::OK, "{time}: {}", stopped.body);
+        assert_eq!(stopped.body["subscription"]["state"], "ending", "{time}");
+        assert_eq!(stopped.body["subscription"]["ends_at"], ends_at, "{time}");
+        assert_eq!(
+            stopped.body,
+            billing(&api, &session).await,
+            "the answer is the new state"
+        );
+    }
+    assert_eq!(changes(&api), 1, "already stopped: nothing to ask");
+    assert_eq!(plan(&api, &session).await, "subscriber", "what is paid is used");
+    let sent = &api.stripe.received(Method::POST, "/v1/subscriptions/sub_month")[0];
+    assert_eq!(sent.field("cancel_at_period_end"), Some("true"));
+
+    for time in ["once", "twice"] {
+        let back = ask(&api, &session, "resume", None).await;
+        assert_eq!(back.status, StatusCode::OK, "{time}: {}", back.body);
+        assert_eq!(back.body["subscription"]["state"], "active", "{time}");
+    }
+    assert_eq!(changes(&api), 2);
+    assert!(api.stripe.received(Method::POST, "/v1/refunds").is_empty());
+}
+
+/// Le portail écrit une date, sans « à la fin de la période » : la reprise doit l'effacer aussi.
+#[sqlx::test]
+async fn what_the_portal_stopped_is_taken_back_too(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let mut stopped = subscription("cus_1", "active", "month");
+    stopped["cancel_at"] = stopped["items"]["data"][0]["current_period_end"].clone();
+    api.stripe.has_subscriptions(vec![stopped]);
+
+    let back = ask(&api, &session, "resume", None).await;
+
+    assert_eq!(back.body["subscription"]["state"], "active", "{}", back.body);
+}
+
+/// Un changement de formule prévu pour plus tard tient l'abonnement : Stripe refuse tout autre changement.
+#[sqlx::test]
+async fn a_planned_change_of_price_does_not_hold_who_leaves(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let mut planned = subscription("cus_1", "active", "month");
+    planned["schedule"] = json!("sub_sched_1");
+    api.stripe.has_subscriptions(vec![planned]);
+
+    let stopped = ask(&api, &session, "stop", None).await;
+
+    assert_eq!(stopped.body["subscription"]["state"], "ending", "{}", stopped.body);
+}
+
+/// Rien n'est payé de la période en cours : attendre sa fin laisserait Stripe réessayer la carte.
+#[sqlx::test]
+async fn with_a_refused_card_it_stops_at_once(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    let mut refused = subscription("cus_1", "past_due", "month");
+    let yesterday = (OffsetDateTime::now_utc() - Duration::days(1)).unix_timestamp();
+    refused["items"]["data"][0]["current_period_start"] = json!(yesterday);
+    api.stripe.has_subscriptions(vec![refused]);
+    tell(&api, "cus_1").await;
+    assert_eq!(plan(&api, &session).await, "subscriber", "in its days of grace");
+
+    let back = ask(&api, &session, "resume", None).await;
+    assert_eq!(back.body["code"], "card_refused", "only a new card settles that");
+    for time in ["once", "twice"] {
+        let stopped = ask(&api, &session, "stop", None).await;
+        assert_eq!(stopped.status, StatusCode::OK, "{time}: {}", stopped.body);
+        assert_eq!(stopped.body["subscription"], json!(null), "{time}");
+    }
+
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    assert_eq!(plan(&api, &session).await, "free");
+    assert_eq!(
+        ask(&api, &session, "resume", None).await.body["code"],
+        "no_subscription"
+    );
+}
+
+#[sqlx::test]
+async fn without_a_subscription_there_is_nothing_to_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    for what in ["stop", "resume"] {
+        let answer = ask(&api, &session, what, None).await;
+        assert_eq!(
+            (answer.status, &answer.body["code"]),
+            (StatusCode::CONFLICT, &json!("no_subscription")),
+            "never a customer: {what}"
+        );
+        let nobody = api.call(Method::POST, &format!("/v1/billing/{what}"), None, None).await;
+        assert_eq!(nobody.status, StatusCode::UNAUTHORIZED);
+    }
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
+    tell(&api, "cus_1").await;
+    for what in ["stop", "resume"] {
+        assert_eq!(
+            ask(&api, &session, what, None).await.body["code"],
+            "no_subscription",
+            "for life: {what}"
+        );
+    }
+}
+
+#[sqlx::test]
+async fn stripe_away_stops_nothing_and_says_so(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.goes_down(true);
+
+    for what in ["stop", "resume"] {
+        let answer = ask(&api, &session, what, Some(json!({ "reason": "other" }))).await;
+        assert_eq!(answer.body["code"], "upstream_unavailable", "{what}");
+    }
+
+    assert_eq!(billing(&api, &session).await["subscription"]["state"], "active");
+    assert_eq!(count(&pool, "SELECT count(*) FROM leaving_reasons").await, 0);
+    assert_eq!(count(&pool, "SELECT count(*) FROM departures").await, 0);
+}
+
+/// Une raison parmi cinq, comptée une fois par départ, sans rien qui dise de qui.
+#[sqlx::test]
+async fn the_reason_is_counted_and_tied_to_nobody(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    for refused in [
+        json!({ "reason": "Trop cher, Lemoine" }),
+        json!("other"),
+        json!({ "reason": 3 }),
+    ] {
+        let answer = ask(&api, &session, "stop", Some(refused)).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+        assert!(
+            !answer.body.to_string().contains("Lemoine"),
+            "not repeated: {}",
+            answer.body
+        );
+    }
+    assert_eq!(changes(&api), 0);
+
+    for body in [
+        Some(json!({ "reason": "too_expensive" })),
+        Some(json!({ "reason": "other" })),
+    ] {
+        ask(&api, &session, "stop", body).await;
+    }
+    ask(&api, &session, "resume", None).await;
+    ask(&api, &session, "stop", Some(json!({ "reason": null }))).await;
+
+    let rows: Vec<Value> = sqlx::query_scalar("SELECT to_jsonb(r) - 'day' FROM leaving_reasons r ORDER BY reason")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        rows,
+        [
+            json!({ "action": "stop", "reason": "too_expensive", "times": 1 }),
+            json!({ "action": "stop", "reason": "unsaid", "times": 1 }),
+        ],
+        "asked twice, counted once"
+    );
+}

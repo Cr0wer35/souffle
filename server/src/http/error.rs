@@ -33,6 +33,8 @@ pub enum ErrorCode {
     AlreadyPaid,
     /// The card of its subscription was refused: the portal changes it.
     CardRefused,
+    /// Nothing runs: nothing to stop, nor to take back.
+    NoSubscription,
     /// Every place of the launch offer is taken.
     OfferClosed,
     /// A feedback sent without an account has no address to answer: the admin routes only.
@@ -68,6 +70,7 @@ impl ErrorCode {
             Self::AccountBlocked => "account_blocked",
             Self::AlreadyPaid => "already_paid",
             Self::CardRefused => "card_refused",
+            Self::NoSubscription => "no_subscription",
             Self::OfferClosed => "offer_closed",
             Self::NoAddress => "no_address",
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
@@ -84,7 +87,9 @@ impl ErrorCode {
                 StatusCode::TOO_MANY_REQUESTS
             }
             Self::WeeklyLimitReached { .. } => StatusCode::PAYMENT_REQUIRED,
-            Self::AlreadyPaid | Self::CardRefused | Self::OfferClosed | Self::NoAddress => StatusCode::CONFLICT,
+            Self::AlreadyPaid | Self::CardRefused | Self::NoSubscription | Self::OfferClosed | Self::NoAddress => {
+                StatusCode::CONFLICT
+            }
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -212,13 +217,14 @@ impl From<BillingError> for ApiError {
             BillingError::InvalidRequest(_) | BillingError::NotSigned => ErrorCode::InvalidRequest,
             BillingError::AlreadyPaid => ErrorCode::AlreadyPaid,
             BillingError::CardRefused => ErrorCode::CardRefused,
+            BillingError::NoSubscription => ErrorCode::NoSubscription,
             BillingError::OfferClosed => ErrorCode::OfferClosed,
             BillingError::NotACustomer => ErrorCode::NotFound,
             BillingError::Blocked => ErrorCode::AccountBlocked,
             BillingError::TooManyPages => ErrorCode::RateLimited,
             BillingError::Stripe(_) => ErrorCode::UpstreamUnavailable,
             BillingError::Auth(error) => auth_code(error),
-            BillingError::Database(_) => ErrorCode::Internal,
+            BillingError::Interrupted | BillingError::Database(_) => ErrorCode::Internal,
         };
         Self::logged(code, &error)
     }

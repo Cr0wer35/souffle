@@ -380,6 +380,11 @@ impl Subscription {
         matches!(self.status.as_str(), "canceled" | "incomplete_expired")
     }
 
+    /// Its period is paid: it can run to its end.
+    pub fn is_paid(&self) -> bool {
+        matches!(self.status.as_str(), "active" | "trialing")
+    }
+
     /// Ours has one item.
     pub fn item(&self) -> Option<&Item> {
         self.items.data.first()
