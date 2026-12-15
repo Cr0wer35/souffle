@@ -1,7 +1,8 @@
 # Souffle public site
 
-Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Two short scripts and
-no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`). Node
+Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Three short scripts and
+no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`), and
+let what is below the screen arrive piece by piece on the scroll (`components/Arrivals.astro`, Mathis 2026-12-15: « comme si c'était un film »). Node
 22.23 or later. Not published yet, and hidden from search engines when it is (`deploy/Caddyfile`).
 
 ## Commands

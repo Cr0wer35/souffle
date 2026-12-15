@@ -36,11 +36,17 @@ const VISIBLE = 40;
 
 const pageHeight = () => Math.round([...document.querySelectorAll("footer")].at(-1).getBoundingClientRect().bottom + scrollY);
 
-const freeze = (moment) =>
+const freeze = (moment) => {
+  // What waits for the scroll is shown, as if it had been reached (components/Arrivals.astro).
+  document.querySelectorAll("[data-arriving]").forEach((piece) => {
+    piece.style.removeProperty("opacity");
+    piece.style.removeProperty("translate");
+  });
   document.getAnimations().forEach((animation) => {
     animation.pause();
     animation.currentTime = moment;
   });
+};
 
 const readText = () => document.body.innerText.split("\n").map((line) => line.trim()).filter(Boolean);
 

@@ -1,0 +1,52 @@
+---
+// Ce qui est plus bas que l'écran arrive pièce par pièce quand on y descend, l'une après l'autre, comme les plans d'un film.
+// Sans script, ou pour qui a demandé moins de mouvement, tout est déjà là ; le haut de la page a son entrée en CSS (global.css).
+---
+
+<script>
+  const EASE = "cubic-bezier(0.16, 1, 0.3, 1)";
+  const GROUPS = new Set(["DIV", "UL", "OL", "ARTICLE", "SECTION", "HEADER", "FIGURE"]);
+
+  /** What arrives on its own: the inside of a group rather than the group, a few levels down at most. */
+  function pieces(element: Element, depth: number): Element[] {
+    const isGroup = GROUPS.has(element.tagName) && element.childElementCount >= 2;
+    if (!isGroup || depth === 0) return [element];
+    return [...element.children].flatMap((child) => pieces(child, depth - 1));
+  }
+
+  function hide(piece: HTMLElement) {
+    piece.dataset.arriving = "";
+    piece.style.opacity = "0";
+    piece.style.translate = "0 40px";
+  }
+
+  /** Pieces that come into view together follow each other, 90 ms apart. */
+  function show(piece: HTMLElement, order: number) {
+    const delay = Math.min(order, 6) * 90;
+    piece.style.transition = `opacity 0.9s ${EASE} ${delay}ms, translate 1.1s ${EASE} ${delay}ms`;
+    piece.style.opacity = "";
+    piece.style.translate = "";
+    delete piece.dataset.arriving;
+    setTimeout(() => (piece.style.transition = ""), 1200 + delay);
+  }
+
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    const below = [...document.querySelectorAll("main > *")]
+      .flatMap((block) => [...block.children].flatMap((child) => pieces(child, 3)))
+      .filter((piece): piece is HTMLElement => piece instanceof HTMLElement && piece.getBoundingClientRect().top > innerHeight);
+    const watch = new IntersectionObserver(
+      (entries) =>
+        entries
+          .filter((entry) => entry.isIntersecting)
+          .forEach((entry, order) => {
+            watch.unobserve(entry.target);
+            show(entry.target as HTMLElement, order);
+          }),
+      { rootMargin: "0px 0px -10% 0px" },
+    );
+    below.forEach((piece) => {
+      hide(piece);
+      watch.observe(piece);
+    });
+  }
+</script>
