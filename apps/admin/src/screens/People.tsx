@@ -23,14 +23,14 @@ export default function People() {
     <Office title="Personnes" here="people" state={reading.state} onRetry={reading.retry} beside={<Search value={asked} onChange={setAsked} />}>
       <Panel className="p-0 @min-[640px]/inset:p-0">
         <div role="region" aria-label="Personnes" tabIndex={0} className="overflow-x-auto rounded-xl focus-visible:ring-2 focus-visible:ring-lime-600 focus-visible:outline-none">
-          <Table className="min-w-[760px] text-[14px]">
+          <Table className="table-fixed text-[14px]">
             <TableHeader className="[&_tr]:border-b">
               <TableRow className="hover:bg-transparent">
-                <TableHead className="h-12 pl-6 font-medium text-muted-foreground">Adresse</TableHead>
-                <TableHead className="h-12 font-medium text-muted-foreground">Compte</TableHead>
-                <TableHead className="h-12 font-medium text-muted-foreground">Dernière fois</TableHead>
-                <TableHead className="h-12 text-right font-medium text-muted-foreground">Dictées, 30&nbsp;jours</TableHead>
-                <TableHead className="h-12 pr-6 text-right font-medium text-muted-foreground">Coût, 30&nbsp;jours</TableHead>
+                <TableHead className="h-12 w-auto pl-6 font-medium text-muted-foreground">Adresse</TableHead>
+                <TableHead className="hidden h-12 w-[136px] font-medium text-muted-foreground @min-[600px]/inset:table-cell">Compte</TableHead>
+                <TableHead className="hidden @min-[880px]/inset:table-cell h-12 w-[136px] font-medium text-muted-foreground">Dernière fois</TableHead>
+                <TableHead className="hidden @min-[600px]/inset:table-cell h-12 w-[150px] text-right font-medium text-muted-foreground">Dictées, 30&nbsp;jours</TableHead>
+                <TableHead className="h-12 w-[124px] pr-6 text-right font-medium text-muted-foreground">Coût, 30&nbsp;jours</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>{found ? found.map((person) => <Row key={person.email} person={person} />) : <Waiting />}</TableBody>
@@ -74,15 +74,20 @@ function Search({ value, onChange }: { value: string; onChange: (value: string) 
 
 function Row({ person }: { person: Person }) {
   return (
-    <TableRow className="h-[52px] hover:bg-surface/60">
-      <TableCell className="max-w-[320px] truncate pl-6 font-semibold" title={person.email}>
-        {person.email}
+    <TableRow className="h-[52px] hover:bg-surface/60 [&>td]:py-3">
+      <TableCell className="pl-6">
+        <span className="block truncate font-semibold" title={person.email}>
+          {person.email}
+        </span>
+        <span className="mt-1.5 block @min-[600px]/inset:hidden">
+          <Tag tone={PLAN_TONES[person.plan]}>{account(person)}</Tag>
+        </span>
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden @min-[600px]/inset:table-cell">
         <Tag tone={PLAN_TONES[person.plan]}>{account(person)}</Tag>
       </TableCell>
-      <TableCell className="text-muted-foreground">{person.last_used_at ? when(person.last_used_at) : "jamais"}</TableCell>
-      <TableCell className="text-right tabular-nums">{count(person.dictations)}</TableCell>
+      <TableCell className="hidden @min-[880px]/inset:table-cell text-muted-foreground">{person.last_used_at ? when(person.last_used_at) : "jamais"}</TableCell>
+      <TableCell className="hidden @min-[600px]/inset:table-cell text-right tabular-nums">{count(person.dictations)}</TableCell>
       <TableCell className="pr-6 text-right tabular-nums">{euros(person.estimated_cost_eur)}</TableCell>
     </TableRow>
   );
@@ -93,15 +98,15 @@ function Waiting() {
   return Array.from({ length: 8 }, (_, index) => (
     <TableRow key={index} className="h-[52px] hover:bg-transparent">
       <TableCell className="pl-6">
-        <Skeleton className="h-3.5 w-52" />
+        <Skeleton className="h-3.5 w-full max-w-52" />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden @min-[600px]/inset:table-cell">
         <Skeleton className="h-6 w-20 rounded-full" />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden @min-[880px]/inset:table-cell">
         <Skeleton className="h-3.5 w-16" />
       </TableCell>
-      <TableCell>
+      <TableCell className="hidden @min-[600px]/inset:table-cell">
         <Skeleton className="ml-auto h-3.5 w-10" />
       </TableCell>
       <TableCell className="pr-6">
