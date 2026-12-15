@@ -242,12 +242,12 @@ function Sources({ sources }: { sources: Stats["sources"] | undefined }) {
   return (
     <ul className="grid gap-1.5" aria-label={`${count(total)} comptes, par réponse`}>
       {rows.map((row) => (
-        <li key={row.code} className="relative flex h-8 items-center justify-between gap-4 px-2.5 text-[14px]">
+        <li key={row.code} className="relative flex h-8 min-w-0 items-center justify-between gap-4 px-2.5 text-[14px]">
           {row.code !== "unsaid" && row.value > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-[8px] bg-lime-100" style={{ width: `${(row.value / most) * 100}%` }} />}
-          <span className={cn("relative truncate", row.code === "unsaid" && "text-muted-foreground")} title={row.label}>
+          <span className={cn("relative min-w-0 truncate", row.code === "unsaid" && "text-muted-foreground")} title={row.label}>
             {row.label}
           </span>
-          <span className="relative whitespace-nowrap tabular-nums">
+          <span className="relative shrink-0 whitespace-nowrap tabular-nums">
             <b className="font-semibold">{count(row.value)}</b> <span className="text-muted-foreground">· {percent(row.value, total)}</span>
           </span>
         </li>
