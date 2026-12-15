@@ -36,19 +36,23 @@ const PAGES = [
 </nav>
 
 <style>
-  /* Stays at the top while the page scrolls, over the page and not in its flow; white to the window's edges once the page
-     has moved (the shadow carries the white past the page's 1440 px). */
+  /* Stays at the top while the page scrolls, over the page and not in its flow. */
   .nav {
     position: sticky; z-index: 9; top: 0; height: 84px; margin-bottom: -84px; padding: 0 48px;
     display: flex; align-items: center; gap: 36px; font-size: 16px; font-weight: 550;
-    background: rgb(255 255 255 / 0.9); box-shadow: 0 0 0 100vmax rgb(255 255 255 / 0.9); clip-path: inset(0 -100vmax);
+  }
+  /* Its frosted white, on a layer of its own: the shadow carries it past the page's 1440 px to the window's edges, and only
+     this layer is cut to the bar's height, never the sheets that open under it. It appears once the page has moved. */
+  .nav::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background: rgb(255 255 255 / 0.96); box-shadow: 0 0 0 100vmax rgb(255 255 255 / 0.96); clip-path: inset(0 -100vmax);
     backdrop-filter: blur(18px);
   }
   @supports (animation-timeline: scroll()) {
-    .nav { animation: souffle-menu-solid linear both; animation-timeline: scroll(root); animation-range: 0 80px; }
+    .nav::before { animation: souffle-menu-solid linear both; animation-timeline: scroll(root); animation-range: 0 80px; }
   }
   @keyframes souffle-menu-solid {
-    from { background: rgb(255 255 255 / 0); box-shadow: 0 0 0 100vmax rgb(255 255 255 / 0); }
+    from { opacity: 0; }
   }
   .home { display: flex; align-items: center; gap: 10px; margin-right: auto; font-family: var(--display); font-weight: 700; font-size: 32px; letter-spacing: -0.02em; }
   .nav .get { padding: 12px 20px; font-size: 16px; gap: 9px; }
