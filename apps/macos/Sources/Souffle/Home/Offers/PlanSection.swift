@@ -10,6 +10,11 @@ struct PlanSection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let refund = billing.billing?.refund {
+                RowGroup {
+                    SettingRow(title: refund.isPending ? "Rétractation en cours" : "Rétractation faite", detail: refund.said()) { EmptyView() }
+                }
+            }
             plan
             // Seulement pendant les 14 jours d'un achat : la loi veut ces mots et un accès facile, pas une ligne entière.
             if billing.billing?.withdrawUntil != nil { WithdrawLink { leaving.open(.withdraw) } }
@@ -50,7 +55,7 @@ struct PlanSection: View {
             if billing.billing?.offers.contains(.lifetime) == true {
                 RowDivider()
                 SettingRow(title: "Offre à vie, \(Offer.lifetime.price)",
-                           detail: "Une seule fois, pour toujours. Votre abonnement s’arrête aussitôt, sans remboursement des jours restants.") {
+                           detail: "Une seule fois, pour toujours. Votre abonnement ne se renouvelle plus et va jusqu’au bout de ce que vous avez payé.") {
                     Button("Prendre l’offre") { billing.pay(.lifetime) }
                         .buttonStyle(SecondaryButtonStyle(size: .row)).disabled(billing.isOpening)
                 }

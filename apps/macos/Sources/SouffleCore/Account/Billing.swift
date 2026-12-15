@@ -44,15 +44,46 @@ public struct Billing: Decodable, Equatable, Sendable {
     public let refundCents: Int?
     /// Deux mois à moitié prix pour rester, une seule fois.
     public let canTakeOffer: Bool
+    /// La dernière rétractation, tant que son argent n'est pas parti, puis un jour encore.
+    public let refund: Refund?
 
     public init(isOpen: Bool, lifetimeLeft: Int, subscription: Subscription? = nil, withdrawUntil: Date? = nil,
-                refundCents: Int? = nil, canTakeOffer: Bool = false) {
+                refundCents: Int? = nil, canTakeOffer: Bool = false, refund: Refund? = nil) {
         self.isOpen = isOpen
         self.lifetimeLeft = lifetimeLeft
         self.subscription = subscription
         self.withdrawUntil = withdrawUntil
         self.refundCents = refundCents
         self.canTakeOffer = canTakeOffer
+        self.refund = refund
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case isOpen, lifetimeLeft, subscription, withdrawUntil, refundCents, canTakeOffer
+        case refund = "withdrawal"
+    }
+
+    /// `withdrawal` du serveur : demandée à temps, elle va au bout sans rien refaire, au plus tard à `owedBy`.
+    public struct Refund: Decodable, Equatable, Sendable {
+        /// `pending` tant que l'argent n'est pas parti, `sent` ensuite ; en texte, pour lire une valeur ajoutée plus tard.
+        public let state: String
+        public let cents: Int
+        public let owedBy: Date
+
+        public init(state: String, cents: Int, owedBy: Date) {
+            self.state = state
+            self.cents = cents
+            self.owedBy = owedBy
+        }
+
+        public var isPending: Bool { state == "pending" }
+
+        /// Ce que la personne lit, une fois sa demande faite.
+        public func said(calendar: Calendar = .current) -> String {
+            isPending
+                ? "Le remboursement de \(Euros.text(cents: cents)) est en cours\u{00A0}: vous le recevez au plus tard le \(FrenchDay.text(owedBy, calendar: calendar)), sans rien refaire."
+                : "\(Euros.text(cents: cents)) remboursés, sous 5 à 10\u{00A0}jours ouvrés selon votre banque."
+        }
     }
 
     /// L'offre à vie disparaît avec sa dernière place. Avec un abonnement, même arrêté ou en attente d'une carte, elle

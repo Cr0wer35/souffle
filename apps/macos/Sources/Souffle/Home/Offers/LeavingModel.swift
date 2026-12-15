@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import SouffleCore
 
@@ -11,7 +12,7 @@ final class LeavingModel {
         case stopped
         case stayed
         case withdraw
-        case withdrawn(cents: Int)
+        case withdrawn(Billing.Refund)
     }
 
     /// nil quand rien n'est ouvert.
@@ -69,7 +70,9 @@ final class LeavingModel {
         let reason = reason
         work { client, session throws(SouffleAPIError) in
             let done = try await client.withdraw(reason, session: session)
-            return (done.billing, .withdrawn(cents: done.refundedCents))
+            // Une app face à un serveur d'avant ne lit pas `withdrawal` : l'argent y partait toujours aussitôt.
+            let refund = done.billing.refund ?? Billing.Refund(state: "sent", cents: done.refundedCents, owedBy: Date())
+            return (done.billing, .withdrawn(refund))
         }
     }
 

@@ -20,6 +20,17 @@ struct LeavingTests {
         #expect(billing.withdrawUntil.map { FrenchDay.text($0, calendar: paris) } == "29 décembre 2026")
     }
 
+    @Test("A withdrawal asked in time and not paid yet says when the money is owed")
+    func pendingRefund() throws {
+        let json = #"{"is_open":true,"lifetime_left":5,"subscription":null,"withdraw_until":null,"refund_cents":null,"can_take_offer":false,"withdrawal":{"state":"pending","cents":899,"asked_at":"2026-12-15T20:00:00Z","owed_by":"2026-12-29T20:00:00Z"}}"#
+        let billing = try SouffleAPIRequest.decode(Billing.self, from: Data(json.utf8))
+        let refund = try #require(billing.refund)
+        #expect(refund.isPending)
+        #expect(refund.said(calendar: paris) == "Le remboursement de 8,99\u{00A0}€ est en cours\u{00A0}: vous le recevez au plus tard le 29 décembre 2026, sans rien refaire.")
+        let sent = Billing.Refund(state: "sent", cents: 899, owedBy: end)
+        #expect(sent.said(calendar: paris) == "8,99\u{00A0}€ remboursés, sous 5 à 10\u{00A0}jours ouvrés selon votre banque.")
+    }
+
     @Test("A withdrawal says what went back, beside what is left")
     func withdrawn() throws {
         let json = #"{"refunded_cents":20798,"is_open":true,"lifetime_left":5,"subscription":null,"withdraw_until":null,"refund_cents":null,"can_take_offer":false}"#

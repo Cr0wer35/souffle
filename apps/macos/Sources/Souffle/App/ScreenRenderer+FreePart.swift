@@ -106,8 +106,10 @@ extension ScreenRenderer {
         try render("leaving-stopped")
         home.leaving.showForRendering(nil)
         try render("settings-account-ending-first-days")
-        home.leaving.showForRendering(.withdrawn(cents: 899))
+        home.leaving.showForRendering(.withdrawn(Billing.Refund(state: "sent", cents: 899, owedBy: Date())))
         try render("leaving-withdrawn")
+        home.leaving.showForRendering(.withdrawn(Billing.Refund(state: "pending", cents: 899, owedBy: Date().addingTimeInterval(14 * 86_400))))
+        try render("leaving-withdrawn-pending")
         home.leaving.showForRendering(nil)
     }
 

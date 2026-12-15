@@ -18,9 +18,9 @@ struct LeavingSheet: View {
         case .stayed:
             done(.mascotHappy, title: "Merci de rester\u{00A0}!",
                  text: "Vos deux prochains mois passent à \(HalfPrice.price), puis \(Offer.month.price) comme avant.")
-        case .withdrawn(let cents):
-            done(.mascotSleepy, title: "C’est fait",
-                 text: "\(Euros.text(cents: cents)) reviennent sur votre carte, sous 5 à 10\u{00A0}jours ouvrés. Un e-mail le confirme.")
+        case .withdrawn(let refund):
+            done(.mascotSleepy, title: refund.isPending ? "C’est enregistré" : "C’est fait",
+                 text: refund.said() + " Un e-mail le confirme.")
         }
     }
 
