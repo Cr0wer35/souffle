@@ -15,6 +15,9 @@ services:
       DATABASE_URL: !reset null
       DATABASE_URL_FILE: /run/secrets/database.url
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:?set it in .env}
+      # The visitor's address is the last X-Forwarded-For entry: the one the proxy in front wrote. Behind Coolify
+      # (compose.coolify.yaml) the api also answers on the `coolify` network, where a container can call it without
+      # Traefik and write that entry itself: see deploy/vps/README.md, « What this does not cover ».
       SOUFFLE_TRUST_FORWARDED_FOR: "true"
       SOUFFLE_MAILER: brevo
       SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:?set it in .env}

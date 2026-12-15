@@ -7,6 +7,14 @@ services:
   souffle-web:
     image: souffle-web:${SOUFFLE_WEB_TAG:?set it in .env}
     networks: [coolify]
+    # The image is a build's (npm ran to make its pages) and this network is other projects' too. No capability: Docker's
+    # usual set has NET_RAW, which is enough to answer for a neighbour's address and take what Traefik sends it. No
+    # way to gain one, and a bounded share of a VPS of less than 4 GB. Caddy needs none to listen on 8080 (its file
+    # capability is permitted only: seen with caddy 2.11.9, by deploy/vps/test.sh at each run).
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 256m
     labels:
       traefik.enable: "true"
       traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
