@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM withdrawable WHERE stripe_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a204abf51541caf708c1d02ff980ff08ec7b53acb47763d58ccb1a51b2db0fe7"
+}

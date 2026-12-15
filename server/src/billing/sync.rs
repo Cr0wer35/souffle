@@ -10,6 +10,7 @@ use super::customer::{self, Written};
 use super::error::{BillingError, StripeFailure};
 use super::paid::{Paid, Running};
 use super::stripe::{Money, Subscription};
+use super::withdrawal::{self, Purchase};
 use crate::alert::Alert;
 
 /// What a customer has after a reading.
@@ -17,6 +18,10 @@ use crate::alert::Alert;
 pub struct Has {
     pub subscription: Option<Running>,
     pub lifetime: bool,
+    /// What can still be given back.
+    pub purchases: Vec<Purchase>,
+    /// The subscription above, as Stripe has it.
+    pub kept: Option<Subscription>,
 }
 
 /// `None` for a customer that is not ours. What was paid for nothing is stopped and given back here: a lifetime payment
@@ -42,9 +47,17 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
         for bought in paid.for_life.iter().skip(usize::from(place)) {
             give_back(state, &bought.payment).await?;
         }
+        let purchases = match reading.has_account {
+            true => withdrawal::still_open(state, &subscriptions, &pages, reading.started_at).await?,
+            false => Vec::new(),
+        };
+        customer::write_withdrawable(&state.pool, stripe_id, &purchases, reading.started_at).await?;
+        let is_kept = |subscription: &Subscription| Some(&subscription.id) == paid.kept.as_ref() && !place;
         return Ok(Some(Has {
             subscription: paid.subscription,
             lifetime: place,
+            purchases,
+            kept: subscriptions.into_iter().find(is_kept),
         }));
     }
 }

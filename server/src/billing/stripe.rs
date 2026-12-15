@@ -494,6 +494,11 @@ impl CompletedPage {
         is_disputed.then(|| payment.id.clone())
     }
 
+    pub fn is_lifetime(&self) -> bool {
+        let offer = self.metadata.get("offer");
+        offer.is_some_and(|offer| offer == Offer::Lifetime.as_str()) && self.payment_status == "paid"
+    }
+
     /// `None` for a subscription, or one that took no money.
     pub fn payment(&self) -> Option<Payment> {
         self.payment_intent.as_ref()?.payment(self.taken_back)

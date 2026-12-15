@@ -7,6 +7,7 @@ use uuid::Uuid;
 
 use super::offer::LIFETIME_PLACES;
 use super::paid::Paid;
+use super::withdrawal::Purchase;
 
 /// What the app shows of a running subscription.
 #[derive(Debug, Serialize)]
@@ -90,7 +91,8 @@ pub async fn write(
     let running = paid.subscription;
     let written = sqlx::query!(
         "UPDATE customers SET offer = $2, state = $3, ends_at = $4, paid_until = $5, lifetime_at = $6, read_at = $7,
-                place_taken_at = COALESCE(place_taken_at, $6)
+                place_taken_at = COALESCE(place_taken_at, $6), is_discounted = $8,
+                stay_taken_at = COALESCE(stay_taken_at, CASE WHEN $9 THEN now() END)
          WHERE stripe_id = $1 AND read_at <= $7",
         stripe_id,
         running.map(|s| s.offer.as_str()),
@@ -98,7 +100,9 @@ pub async fn write(
         running.map(|s| s.ends_at),
         running.map(|s| s.paid_until),
         lifetime_at,
-        read_at
+        read_at,
+        paid.is_discounted,
+        paid.took_half_price
     )
     .execute(&mut *tx)
     .await?;
@@ -108,6 +112,76 @@ pub async fn write(
         (_, Some(_)) => Written::Place,
         (_, None) => Written::NoPlace,
     })
+}
+
+/// Written over whole too, after what was paid for nothing went back; nothing when a later reading wrote first.
+pub async fn write_withdrawable(
+    pool: &PgPool,
+    stripe_id: &str,
+    purchases: &[Purchase],
+    read_at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let is_last = sqlx::query_scalar!(
+        "SELECT stripe_id FROM customers WHERE stripe_id = $1 AND read_at = $2 FOR UPDATE",
+        stripe_id,
+        read_at
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if is_last.is_none() {
+        return Ok(());
+    }
+    sqlx::query!("DELETE FROM withdrawable WHERE stripe_id = $1", stripe_id)
+        .execute(&mut *tx)
+        .await?;
+    for purchase in purchases {
+        sqlx::query!(
+            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents) VALUES ($1, $2, $3, $4)",
+            purchase.id,
+            stripe_id,
+            purchase.closes_at,
+            purchase.cents
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await
+}
+
+/// What can still be given back, all of it together.
+pub struct Withdrawable {
+    /// The first instant that is too late for the last of it.
+    pub closes_at: OffsetDateTime,
+    pub cents: i64,
+}
+
+pub async fn withdrawable(
+    executor: impl PgExecutor<'_>,
+    account_id: Uuid,
+) -> Result<Option<Withdrawable>, sqlx::Error> {
+    let open = sqlx::query!(
+        r#"SELECT max(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS "cents!"
+           FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()"#,
+        account_id
+    )
+    .fetch_one(executor)
+    .await?;
+    Ok(open.closes_at.map(|closes_at| Withdrawable {
+        closes_at,
+        cents: open.cents,
+    }))
+}
+
+/// Two months at half price: for who pays by the month at the full price and has not stopped, once for ever.
+pub async fn can_take_offer(executor: impl PgExecutor<'_>, account_id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS(SELECT FROM customers WHERE account_id = $1 AND offer = 'month' AND state = 'active'
+               AND paid_until > now() AND lifetime_at IS NULL AND NOT is_discounted AND stay_taken_at IS NULL) AS "can!""#,
+        account_id
+    )
+    .fetch_one(executor)
+    .await
 }
 
 /// Its own place, or one that is left.

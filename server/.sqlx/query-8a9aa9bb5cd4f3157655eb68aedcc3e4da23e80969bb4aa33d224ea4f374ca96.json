@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ($1::date + 1)::timestamp AT TIME ZONE 'Europe/Paris' AS \"midnight!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "midnight!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8a9aa9bb5cd4f3157655eb68aedcc3e4da23e80969bb4aa33d224ea4f374ca96"
+}

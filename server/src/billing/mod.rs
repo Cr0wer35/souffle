@@ -17,6 +17,7 @@ pub mod stripe;
 pub mod sync;
 pub mod turns;
 pub mod webhook;
+pub mod withdrawal;
 
 use std::sync::Arc;
 

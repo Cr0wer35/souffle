@@ -16,6 +16,10 @@ pub struct Paid {
     pub subscription: Option<Running>,
     /// The id of that subscription at Stripe: any other one is too many.
     pub kept: Option<String>,
+    /// That one already has a discount.
+    pub is_discounted: bool,
+    /// The offer to stay was taken, on any of them.
+    pub took_half_price: bool,
     /// The lifetime offer, the oldest payment first. One is enough.
     pub for_life: Vec<Bought>,
 }
@@ -60,13 +64,15 @@ impl Paid {
     pub fn of(subscriptions: &[Subscription], pages: &[CompletedPage]) -> Self {
         let mut for_life: Vec<Bought> = pages.iter().filter_map(bought_for_life).collect();
         for_life.sort_by_key(|bought| bought.at);
-        let running = subscriptions.iter().filter_map(|s| Some((running(s)?, s.id.clone())));
+        let running = subscriptions.iter().filter_map(|s| Some((running(s)?, s)));
         let (subscription, kept) = running
-            .max_by(|(one, one_id), (two, two_id)| (one.paid_until, one_id).cmp(&(two.paid_until, two_id)))
+            .max_by(|(one, at_one), (two, at_two)| (one.paid_until, &at_one.id).cmp(&(two.paid_until, &at_two.id)))
             .unzip();
         Self {
             subscription,
-            kept,
+            kept: kept.map(|kept| kept.id.clone()),
+            is_discounted: kept.is_some_and(Subscription::is_discounted),
+            took_half_price: subscriptions.iter().any(Subscription::took_half_price),
             for_life,
         }
     }
@@ -102,18 +108,10 @@ fn running(subscription: &Subscription) -> Option<Running> {
 
 /// Paid, and still with us: neither given back nor taken back by the bank.
 fn bought_for_life(page: &CompletedPage) -> Option<Bought> {
-    let is_lifetime = page
-        .metadata
-        .get("offer")
-        .is_some_and(|offer| offer == Offer::Lifetime.as_str());
-    let payment = page.payment_intent.as_ref()?;
-    let refunded = payment.latest_charge.as_ref()?.refunded;
-    if !is_lifetime || page.payment_status != "paid" || refunded || page.taken_back {
-        return None;
-    }
+    let payment = page.payment().filter(|payment| payment.money == Money::Kept)?;
     Some(Bought {
-        at: at(page.created)?,
-        payment: payment.id.clone(),
+        at: at(page.created).filter(|_| page.is_lifetime())?,
+        payment: payment.id,
     })
 }
 
