@@ -61,10 +61,17 @@ def octal(number):
     return b"%011o\0" % number
 
 
-FILE, LINK, HARD, RAW = tarfile.REGTYPE, tarfile.SYMTYPE, tarfile.LNKTYPE, "raw"
+FILE, LINK, HARD, FOLDER, RAW = tarfile.REGTYPE, tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE, "raw"
 NEGATIVE = b"\xff" * 11 + b"\xfc"  # -4, as tar writes a size in base 256
 HUGE = 1 << 40
 layer = packed([("srv/index.html", FILE, b"<p>souffle</p>")])
+second = packed([("srv/second.html", FILE, b"<p>souffle</p>")])  # for the kinds that list two layers
+
+
+def folders(count):  # a layer of empty folders: 512 bytes of tar each, and a block of disk once written
+    return packed([("srv/%d" % number, FOLDER, b"") for number in range(count)])
+
+
 # What Docker would write for these layers is not what they weigh in image.tar. The config lists a layer by the sha256
 # of its plain tar, compressed or not in the archive.
 squeezed = kind in ("layers-gzip", "layer-heavy", "layer-twice-gzip", "layer-zstd")
@@ -83,7 +90,25 @@ elif kind == "layer-goes-on":  # the end of a tar, then more: tarfile stops ther
     layer = layer[:1024] + bytes(512) + b"more".ljust(512, b"\0") + bytes(1024)
 elif kind == "layers-heavier":  # one layer of 512 KiB, listed three times: Docker extracts it three times
     layer = packed([("srv/big.bin", FILE, os.urandom(512 * 1024))])
+elif kind == "layer-folders":  # 150 KiB of tar, more than 1 MiB of disk
+    layer = folders(300)
+elif kind == "layer-entries":  # one entry more than all the layers may hold
+    layer = folders(32769)
+elif kind == "layers-entries":  # under that bound, then listed twice: Docker writes them twice
+    layer = folders(20000)
 diff = hashlib.sha256(layer).hexdigest()
+# What the config says each layer is, in the order of the manifest.
+diffs = [diff]
+if kind == "diff-other":  # Docker may take a layer it has by this name, without reading the one sent
+    diffs = [hashlib.sha256(second).hexdigest()]
+elif kind == "diff-none":
+    diffs = []
+elif kind == "diff-order":
+    diffs = [hashlib.sha256(second).hexdigest(), diff]
+elif kind in ("layers-entries", "linked-layer"):
+    diffs *= 2
+elif kind == "layers-heavier":
+    diffs *= 3
 if squeezed:
     layer = gzip.compress(layer)
 if kind == "layer-twice-gzip":
@@ -94,6 +119,8 @@ if kind == "label-traefik":
     settings["Labels"].update(TRAEFIK)
 elif kind == "label-coolify":
     settings["Labels"]["coolify.managed"] = "true"
+elif kind == "label-log-command":  # GitHub's runner obeys « ##[…] » wherever it stands in a line of the log
+    settings["Labels"]["##[error]owned"] = "true"
 elif kind == "label-two-cases":
     settings = '{"Labels": %s, "labels": %s}' % (json.dumps(CADDY), json.dumps(TRAEFIK))
 elif kind == "label-twice":
@@ -110,8 +137,8 @@ elif kind == "container-config":
     beside = ', "container_config": {"Labels": %s}' % json.dumps(TRAEFIK)
 if not isinstance(settings, str):
     settings = json.dumps(settings)
-config = '{"architecture": "amd64", "os": "linux", "config": %s%s, "rootfs": {"type": "layers", "diff_ids": ["sha256:%s"]}}'
-config = (config % (settings, beside, diff)).encode()
+config = '{"architecture": "amd64", "os": "linux", "config": %s%s, "rootfs": {"type": "layers", "diff_ids": %s}}'
+config = (config % (settings, beside, json.dumps(["sha256:" + said for said in diffs]))).encode()
 config_name = hashlib.sha256(config).hexdigest()
 
 entry = {"Config": config_name + ".json", "RepoTags": [want], "Layers": ["aa/layer.tar"]}
@@ -166,6 +193,11 @@ elif kind == "negative-size":
     entries.append(("", RAW, header("bb/layer.tar", at124=NEGATIVE)))
 elif kind == "layers-heavier":
     entry["Layers"] *= 3
+elif kind == "layers-entries":
+    entry["Layers"] *= 2
+elif kind == "diff-order":
+    entry["Layers"].append("bb/layer.tar")
+    entries.append(("bb/layer.tar", FILE, second))
 elif kind == "log-command":  # a name that would write a workflow command on the public log
     entries.append(("../\n::error::owned", FILE, b"x"))
 if kind != "no-manifest":
@@ -204,20 +236,23 @@ print("manifest keys: " + " ".join(sorted(entry)))
 print("layers: " + " ".join(entry["Layers"]))
 EOF
 
-verdict() { # verdict <kind>: accepted or refused; the archive written in $work/out.tar, what was said in $work/said
+# verdict <kind> [MiB]: accepted or refused; the archive written in $work/out.tar, what was said in $work/said
+verdict() {
   local status=0
   python3 -I "$work/craft.py" "$1" "$work/in.tar" "$want"
-  # Its layers may weigh 1 MiB once opened: the forged ones are small.
-  python3 -I image.py archive souffle-api "$tag" "$work/in.tar" 1 >"$work/out.tar" 2>"$work/said" || status=$?
+  # Its layers may weigh 1 MiB once opened, unless said otherwise: the forged ones are small.
+  python3 -I image.py archive souffle-api "$tag" "$work/in.tar" "${2:-1}" >"$work/out.tar" 2>"$work/said" || status=$?
   case "$status" in 0) echo accepted ;; 3) echo refused ;; *) echo "status $status" ;; esac
 }
 says() { grep -q -- "$1" "$work/said" && echo yes || echo no; }
 written() { python3 -I "$work/read.py" "$work/out.tar" | sed -n "s/^$1: //p"; }
-refused() { # refused <kind> <what it must say>
-  check "refused: $1" refused "$(verdict "$1")"
+refused() { # refused <kind> <what it must say> [MiB]
+  check "refused: $1" refused "$(verdict "$1" "${3:-1}")"
   check "  says: $2" yes "$(says "$2")"
   check "  writes nothing for docker load" 0 "$(wc -c <"$work/out.tar" | tr -d ' ')"
   check "  in one line" 1 "$(wc -l <"$work/said" | tr -d ' ')"
+  # The log is public and GitHub's runner reads it: « ::command:: » at the start of a line, « ##[command] » anywhere.
+  check "  which GitHub's runner would not obey" no "$(grep -qE '^[[:space:]]*::|##\[' "$work/said" && echo yes || echo no)"
 }
 
 # --- What is accepted, and what Docker is then given ------------------------------------------------------------------
@@ -270,7 +305,7 @@ refused device "'null' is no file, folder nor link"
 refused gzip "unreadable (ReadError)"
 refused noise "unreadable (ReadError)"
 refused log-command "is absolute or goes up"
-check "  no workflow command on the public log" no "$(grep -q '^::' "$work/said" && echo yes || echo no)"
+refused label-log-command "label '???error?owned'"
 # An entry of negative size, in image.tar then in a layer: refused by name where Python reads such a header (3.11), and
 # where its tarfile stops there without a word (3.12), for what is then missing or left after the last entry.
 for kind in negative-size layer-negative; do
@@ -287,6 +322,18 @@ refused layer-zstd "the layer 'aa/layer.tar' is no tar, plain or in a gzip"
 refused layer-sparse "the layer 'aa/layer.tar' holds a sparse file"
 refused layer-sparse-records "the layer 'aa/layer.tar' holds a sparse file"
 refused layer-goes-on "the layer 'aa/layer.tar' goes on after its last entry"
+
+# --- What its layers hold, and whose they are (fourth review) ----------------------------------------------------------
+
+# An entry is a file or a folder on the VPS whatever the tar weighs: each is charged a block of disk, and all the
+# layers together hold no more than 32768 (the api's image: 4057).
+refused layer-folders "its layers weigh more than 1 MiB once opened"
+refused layer-entries "its layers hold more than 32768 entries" 1024
+refused layers-entries "its layers hold more than 32768 entries" 1024
+# Each layer is the one the config lists at its place, by the sha256 of its plain tar.
+refused diff-other "the layer 'aa/layer.tar' is not the one the image config lists there"
+refused diff-order "the layer 'aa/layer.tar' is not the one the image config lists there"
+refused diff-none "the image config does not list the layers of manifest.json"
 
 # --- What Docker says of an image it loaded -----------------------------------------------------------------------------
 

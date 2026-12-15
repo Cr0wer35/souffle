@@ -24,6 +24,7 @@ import io
 import json
 import os
 import posixpath
+import re
 import resource
 import struct
 import sys
@@ -40,6 +41,12 @@ LABELS = frozenset("org.opencontainers.image." + key for key in OCI_KEYS.split()
 # A saved image holds a few dozen entries.
 MEMBERS = 4096
 LAYERS = 200
+# The layers of the api's image hold 4057 entries (measured on 2026-12-15). Each
+# becomes a file or a folder on the VPS, whatever it weighs in the tar: 60 000 empty
+# folders are 30 MB of tar. So they are counted, over all the layers, and each is
+# charged a block of disk against the weight allowed.
+ENTRIES = 32768
+ENTRY_BYTES = 4096
 JSON_BYTES = 4 * 1024 * 1024
 MEMORY = 512 * 1024 * 1024
 # The most one deflate block holds when it is stored as it is.
@@ -51,9 +58,14 @@ class Refused(Exception):
     pass
 
 
+# GitHub's runner obeys « ##[command] » wherever it stands in a line, and « ::command:: »
+# at its start: what the archive says is shown in characters that write neither.
+UNSAFE = re.compile(r"[^A-Za-z0-9._/@+=, :-]")
+
+
 def shown(text):
-    """Something the archive says, safe on a public log: one line of ASCII, cut."""
-    return ascii(text)[:120]
+    """Something the archive says, safe on a public log: plain characters, cut."""
+    return "'%s'" % UNSAFE.sub("?", str(text))[:120]
 
 
 def strict_json(data):
@@ -146,6 +158,11 @@ def read_json(image, member):
 Layer = collections.namedtuple("Layer", "plain size")
 
 
+def pieces(plain):
+    """What is left to read of a file, a mebibyte at a time."""
+    return iter(lambda: plain.read(MIB), b"")
+
+
 def open_layer(image, member, room):
     """The layer `member` as a plain tar, of `room` bytes at most.
 
@@ -159,7 +176,7 @@ def open_layer(image, member, room):
     packed.seek(0)
     plain, size = tempfile.TemporaryFile(dir=os.path.dirname(image.name)), 0
     with gzip.GzipFile(fileobj=packed) as opened:
-        for piece in iter(lambda: opened.read(MIB), b""):
+        for piece in pieces(opened):
             size += len(piece)
             if size > room:
                 break
@@ -167,18 +184,26 @@ def open_layer(image, member, room):
     return Layer(plain, size)
 
 
+def few_enough(entries):
+    if entries > ENTRIES:
+        raise Refused("its layers hold more than %d entries" % ENTRIES)
+
+
 def check_layer(name, layer):
-    """Refuses a layer that Docker would not write as it weighs.
+    """Refuses a layer that Docker would not write as it weighs; how many entries.
 
     A plain tar, and nothing else: Docker would also open a compressed one. No sparse
     file, which is written at the size it says; refused by what announces one, read or
     not, since Docker reads « GNU.sparse » records that tarfile does not.
     """
     layer.plain.seek(0)
+    count = 0
     try:
         with tarfile.open(fileobj=layer.plain, mode="r:") as entries:
             for entry in iter(entries.next, None):
                 entries.members.clear()  # tarfile keeps every entry it has read
+                count += 1
+                few_enough(count)
                 if entry.size < 0:
                     raise Refused("the layer %s holds an entry of negative size" % name)
                 records = any(key.startswith("GNU.sparse.") for key in entry.pax_headers)
@@ -190,29 +215,53 @@ def check_layer(name, layer):
     # tarfile stops without a word at a header it cannot read. After the last entry
     # comes the end of a tar, which is zeros, or this was not one tar.
     layer.plain.seek(end)
-    for piece in iter(lambda: layer.plain.read(MIB), b""):
+    for piece in pieces(layer.plain):
         if piece.strip(b"\0"):
             raise Refused("the layer %s goes on after its last entry" % name)
+    return count
 
 
-def read_layers(image, members, room):
+def diff_id(layer):
+    """The name the image config gives a layer: the sha256 of its plain tar."""
+    layer.plain.seek(0)
+    digest = hashlib.sha256()
+    for piece in pieces(layer.plain):
+        digest.update(piece)
+    return "sha256:" + digest.hexdigest()
+
+
+def read_layers(image, members, diff_ids, room):
     """The layers `members` name, as listed, each opened and checked once.
 
-    `room` is what they may weigh together once opened, in bytes. Docker extracts a
-    layer each time it is listed: listed twice, it weighs twice.
+    `room` is what they may weigh together once opened, in bytes, each entry counted
+    for a block of disk. Docker extracts a layer each time it is listed: listed twice,
+    it weighs twice. `diff_ids` is what the config says each is, in the same order:
+    Docker may take a layer it already has by that name, without reading the one sent.
     """
-    listed, opened, weight = [], {}, 0
-    for member in members:
-        fresh = member.offset not in opened
-        if fresh:
-            opened[member.offset] = open_layer(image, member, room - weight)
-        layer = opened[member.offset]
-        weight += layer.size
+    listed, opened, checked, weight, entries = [], {}, {}, 0, 0
+
+    def charge(amount):
+        nonlocal weight
+        weight += amount
         if weight > room:
-            heavy = "its layers weigh more than %d MiB once opened"
-            raise Refused(heavy % (room // MIB))
-        if fresh:
-            check_layer(shown(member.name), layer)
+            heavy = "its layers weigh more than %d MiB once opened (%d bytes an entry)"
+            raise Refused(heavy % (room // MIB, ENTRY_BYTES))
+
+    for member, said in zip(members, diff_ids):
+        name, at = shown(member.name), member.offset
+        if at not in opened:
+            opened[at] = open_layer(image, member, room - weight)
+        layer = opened[at]
+        charge(layer.size)
+        if at not in checked:
+            checked[at] = check_layer(name, layer), diff_id(layer)
+        count, digest = checked[at]
+        entries += count
+        few_enough(entries)
+        charge(count * ENTRY_BYTES)
+        if said != digest:
+            other = "the layer %s is not the one the image config lists there"
+            raise Refused(other % name)
         listed.append(layer)
     return listed
 
@@ -262,7 +311,12 @@ def read_image(image, want, room):
     # wrote beside it, is held to the same rule.
     check_settings(field(described, "config"))
     check_settings(field(described, "container_config"))
-    return config, read_layers(image, [blob(path) for path in layers], room)
+    rootfs = field(described, "rootfs")
+    diff_ids = field(rootfs, "diff_ids") if isinstance(rootfs, dict) else None
+    if not isinstance(diff_ids, list) or len(diff_ids) != len(layers):
+        raise Refused("the image config does not list the layers of manifest.json")
+    members = [blob(path) for path in layers]
+    return config, read_layers(image, members, diff_ids, room)
 
 
 class Stored:
