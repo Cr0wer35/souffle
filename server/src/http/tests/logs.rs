@@ -35,7 +35,8 @@ impl<'a> MakeWriter<'a> for Captured {
 }
 
 /// One global subscriber for the whole test binary: a scoped one (`set_default`) misses events when parallel
-/// tests race on tracing's callsite cache. Other tests' lines land here too, which only makes the check stricter.
+/// tests race on tracing's callsite cache. Other tests' lines land here too: none may write
+/// `camille@example.fr` inside its SQL, sqlx says each statement.
 fn captured() -> &'static Captured {
     static CAPTURED: OnceLock<Captured> = OnceLock::new();
     CAPTURED.get_or_init(|| {

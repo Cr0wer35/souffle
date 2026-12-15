@@ -11,7 +11,7 @@ const PEOPLE: &str = "/v1/admin/people";
 #[sqlx::test]
 async fn each_person_has_their_count_and_nothing_they_said(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
-    for email in ["camille@example.fr", "karim@example.fr", "nadia@example.fr"] {
+    for email in ["claire@example.fr", "karim@example.fr", "nadia@example.fr"] {
         api.sign_in(email).await;
     }
     sql(
@@ -25,10 +25,10 @@ async fn each_person_has_their_count_and_nothing_they_said(pool: PgPool) {
         "INSERT INTO usage_events (account_id, kind, status, cost_microdollars, at)
          SELECT a.id, u.kind, u.status, u.cost, now() - u.ago
          FROM accounts a JOIN (VALUES
-             ('camille@example.fr', 'dictation', 'ok', 1000000, interval '1 day'),
-             ('camille@example.fr', 'dictation', 'ok', 500000, interval '2 days'),
-             ('camille@example.fr', 'messages', 'ok', 500000, interval '2 days'),
-             ('camille@example.fr', 'dictation', 'daily_limit_reached', 0, interval '3 days'),
+             ('claire@example.fr', 'dictation', 'ok', 1000000, interval '1 day'),
+             ('claire@example.fr', 'dictation', 'ok', 500000, interval '2 days'),
+             ('claire@example.fr', 'messages', 'ok', 500000, interval '2 days'),
+             ('claire@example.fr', 'dictation', 'daily_limit_reached', 0, interval '3 days'),
              ('karim@example.fr', 'dictation', 'ok', 9000000, interval '31 days')
          ) AS u (email, kind, status, cost, ago) ON u.email = a.email",
     )
@@ -53,7 +53,7 @@ async fn each_person_has_their_count_and_nothing_they_said(pool: PgPool) {
     assert_eq!(
         seen,
         [
-            [&json!("camille@example.fr"), &json!("trial"), &json!(2), &json!(1.0)],
+            [&json!("claire@example.fr"), &json!("trial"), &json!(2), &json!(1.0)],
             [&json!("karim@example.fr"), &json!("trial"), &json!(0), &json!(0.0)],
             [&json!("nadia@example.fr"), &json!("blocked"), &json!(0), &json!(0.0)],
         ]
