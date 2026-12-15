@@ -5,7 +5,7 @@ const DONE = ["Le compte rendu est écrit", "Chacun sait ce qu’il a à faire",
 ---
 
 <section class="sec">
-  <h2>18 h 02.<br />Vous fermez l’ordinateur.</h2>
+  <h2><span class="clause">18 h 02.</span> <span class="clause">Vous fermez l’ordinateur.</span></h2>
   <ul>{DONE.map((text, i) => <li><i style={`--rank:${i}`}><Check size={30} thickness={3.4} /></i>{text}</li>)}</ul>
 </section>
 

@@ -15,6 +15,11 @@
   initial-value: 0;
 }
 
+/* An anchored title stops below the menu bar (84 px drawn, scaled like the page), never under it. Lenis reads it too. */
+html {
+  scroll-padding-top: calc(84px * var(--zoom) + 24px);
+}
+
 body {
   margin: 0;
   overflow-x: clip;
@@ -30,9 +35,11 @@ a {
   text-decoration: none;
 }
 
+/* One ring for everything the keyboard reaches. A dark ground sets --focus to a light green so the ring stays seen. */
 a:focus-visible,
-button:focus-visible {
-  outline: 3px solid var(--lime-950);
+button:focus-visible,
+summary:focus-visible {
+  outline: 3px solid var(--focus, var(--lime-950));
   outline-offset: 3px;
 }
 
@@ -56,11 +63,17 @@ h2 {
 
 h3 {
   margin: 0;
+  text-wrap: balance;
   font-family: var(--display);
   font-weight: 750;
   font-size: 60px;
   line-height: 1.02;
   letter-spacing: -0.03em;
+}
+
+/* A title of two sentences: each on its own line and balanced on its own. A <br> would leave a word alone on a phone. */
+.clause {
+  display: block;
 }
 
 /* The name of a small card: a title for a screen reader, written as plain text. */
@@ -90,6 +103,7 @@ h3 {
   font-size: 168px;
   line-height: 0.94;
   letter-spacing: -0.042em;
+  text-wrap: balance;
 }
 
 .lead p {
@@ -124,6 +138,10 @@ h3 {
   h2 {
     font-size: 44px;
     line-height: 1.02;
+  }
+
+  html {
+    scroll-padding-top: calc(68px * var(--zoom) + 16px);
   }
 
   .top {
