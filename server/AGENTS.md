@@ -84,6 +84,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   route writes to someone else's account.
 - What a person writes to us is in the `feedback` table only: never in a log, nor in the e-mail that announces it. Our
   answers are in `feedback_replies`, gone with their feedback, never in a log; a reported dictation is never quoted in one.
+  The words of « Autre » (« Comment avez-vous connu Souffle ? ») live on the account alone (`accounts.source_detail`): never
+  in a log, never in the stats.
 - Sessions end after 90 days without use; `last_seen_at` is written at most once an hour.
 - `/v1/admin/*` is for the addresses of `SOUFFLE_ADMIN_EMAILS`, read again at every request. The back office has its own
   sessions (12 hours, a `__Host-` cookie, `admin_sessions`): its cookie opens nothing else, a session of the app opens only
