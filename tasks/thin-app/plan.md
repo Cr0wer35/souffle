@@ -29,11 +29,21 @@ that Claude exists. The voice still goes straight to ElevenLabs.
 | Home | Verdict | Why |
 |---|---|---|
 | **Server** | Everything that speaks to a text model | Written once for every app; a better instruction reaches everybody the same day, while updates are made by hand; the text model can change without a new app (`sovereign`, phase 2) |
-| **Rust library shared by the two apps** | Not now | It works: a Rust library linked into a Swift package with the Command Line Tools alone (tried 2026-12-16). The price is Rust in the Mac's build, CI and benches, `unsafeFlags`, a C boundary and its wrappers, to rewrite Swift that is written and tested. It would spare Windows about 220 lines in its first version. Looked at again when Windows gets live correction and meetings: about 1,500 lines of guards and transcript assembly would then be common |
+| **Rust library shared by the two apps** | Not in the Mac now | Windows writes the local rules of dictation once in Rust either way, about 900 lines (below); what the library would add is that the Mac drops its own. Those 900 lines of Swift are written and tested. Against: Rust in the Mac's build, CI and benches, a C boundary and its wrappers, and two of the pieces are awkward across it (`TranscriptionTokens` is an actor that calls the network, `SouffleAPIError` is mostly French sentences) |
 | **App** | What touches the machine, what must work without an answer, what must not leave the Mac | Each piece has its reason below |
 
-Until that library exists, the two apps share **test cases, not code**: the rules that stay local are written out as JSON cases
-that the Swift tests read now and the Windows tests will read.
+Until then the two apps share **test cases, not code**: the rules that stay local are written out as JSON cases in
+`packages/cases/`, read by the Swift tests now and by Windows later. Windows writes its rules in **a crate of its own,
+`apps/windows/core/`, without Tauri and without network**, tested on those cases. Linking it into the Mac later is then an
+adoption, not a rewrite: looked at when Windows gets live correction and meetings, some 1,500 more lines of guards and assembly.
+
+The 900 lines: the floor (`CutOffWord`, `SpokenCommands`, `Typography`, `Snippets`) 222, `TranscriptionTokens` and
+`TranscriptionToken` 243, `SouffleAPIError` 181, `FnStateMachine` 173, `ScribeEvent` 102.
+
+The trial of 2026-12-16 (Swift 6 tools, Command Line Tools alone, toolchain 1.100.1), which printed `5 é🙏 ok`, was: a crate
+`crate-type = ["staticlib"]` with `serde_json` and `unicode-segmentation`, one `#[unsafe(no_mangle)] pub extern "C" fn
+rules_fit(*const c_char) -> *mut c_char` and its `rules_free`; a SwiftPM target `CRules` with a header and an empty `shim.c`; an
+executable with `.unsafeFlags(["-L../rules/target/release", "-lrules"])`. It shows that it links, nothing on signing, Intel Macs or CI.
 
 ### What « light » buys, and what it does not
 - About 1,500 of the app's 34,794 lines of Swift go (4 %), and some 250 come (estimate). It is the 4 % that decides what is
@@ -59,10 +69,10 @@ in memory, never kept; **load**, building and reading a little JSON, held by the
 | Which app has which style | `C/AppStyle`, `C/AppCategory` | ~60 | App | Used without any call: statistics, terminals where ⌘C is never sent, apps never read. Windows names its apps otherwise |
 | Cut-off word, « nouvelle ligne », joining with the text before | `C/CutOffWord`, `SpokenCommands`, `Typography.fit` | ~115 | App | The floor when there is no answer: server unreachable, limit reached, or formatting turned off, where no text reaches us today. Moving them would paste « nouvelle ligne » in words, or send us texts that never leave |
 | Shortcuts' text | `C/Snippets` | 82 | App | The site promises it never leaves the Mac (confidentialite.md, « jamais le texte qu'ils écrivent ») |
-| « Does it sound like an instruction? », hidden selection read by ⌘C | `C/SelectionDictation`, `S/…/PasteInserter` | ~40 | App | Decides on a key press in somebody's app, before any call |
+| « Does it sound like an instruction? », hidden selection read by ⌘C, « paste it as said? » without an answer (`pastesAsSpoken`, dbf14d3) | `C/SelectionDictation`, `S/…/PasteInserter` | ~45 | App | The first two decide on a key press in somebody's app, before any call; the last one when no answer came |
 | Key, microphone, reading the field, password guard, paste | `S/Dictation/{Hotkey,Audio,Context,Insertion}`, `C/FnStateMachine` | ~1,450 | App | macOS itself, and the rules that never bend |
 | **Transcription** | | | | |
-| Address, model and settings of the session | `C/Notetaker/ElevenLabsRequest` | ~45 | **Server** | Comes with the token that is asked anyway: no added trip. The dictionary's words are added by the app: with formatting off they never reach us today |
+| Model and settings of the session | `C/Notetaker/ElevenLabsRequest` | ~35 | **Server** | Come with the token that is asked anyway: no added trip. The host stays written in the app: see « The voice ». The dictionary's words are added by the app: with formatting off they never reach us today |
 | Socket, reconnection, replay, tokens, reading events | `S/…/ScribeSocket`, `ScribeLiveSession`, `C/…/ScribeEvent`, `TranscriptionTokens`… | ~1,300 | App | See « The voice » below |
 | **Live correction** | | | | |
 | Instructions, model, reading the answer; the same for a selection | `C/LiveCorrection/CorrectionPrompt`, `CorrectionReply`, `Selection/`, `S/LiveCorrection/LiveCorrector` | ~220 | **Server** | Same round trip |
@@ -76,8 +86,8 @@ in memory, never kept; **load**, building and reading a little JSON, held by the
 | Recorder, capture, assembling the turns, echo, stored format, the person's notes | `S/Meetings/`, `C/Notetaker/` | ~5,100 | App | Follows the sound; the turns are shown while people speak |
 | **Common** | | | | |
 | Claude client: request, stream, errors, thinking retry, models and caps | `S/System/AnthropicClient`, `C/Anthropic*`, `C/FormattingModel` | ~475 | **Server** | Goes with the last job that uses it (phase 4) |
-| Own API keys | `S/Keys/`, `C/APIKeyKind`, `C/API/ServiceAccess`, branches | ~190 | **Gone** | Question 1 |
-| Prices of the offers, size of the free week | `C/Account/Billing`, `FreeWeek` | ~25 | **Server** | Written twice today |
+| Own API keys | `S/Keys/`, `C/APIKeyKind`, `C/API/ServiceAccess`, branches | ~190 | **Gone** | Question 1. Unused after phase 1, erased from the Keychain in phase 5 |
+| Prices of the offers, size of the free week | `C/Account/Billing`, `FreeWeek` | ~25 | **Server** | Written twice today, and a third time by hand on the site (phase 5) |
 | French text of each error | `C/API/SouffleAPIError` | 181 | App | It must speak when the server does not |
 | Account and payment screens | `S/Account`, `C/Account` | ~1,370 | App | The decisions are already the server's; this is interface |
 | History, meetings, search, progress | `SouffleStorage`, `S/History`, `C/Progress` | ~1,650 | App | The server keeps no text (Mathis, 2026-12-12) |
@@ -90,10 +100,15 @@ One stream is 32 KB/s of sound, 43 KB/s as ElevenLabs wants it; a meeting has tw
 « Votre voix n'y passe pas » false. And it would spare almost nothing: an app facing our server still needs the socket, the
 reconnection and the replay of the last 20 s, since it is the person's network that fails.
 
+For the same reason **the server never tells the app where to send the voice**: it gives settings, and the app connects to
+`api.elevenlabs.io`, written in its code. Otherwise « Votre voix n'y passe pas » would rest on our server's word alone.
+
 ### What changes in what we say
-Every text already goes through the server; nothing new goes there, nothing is kept.
-- Phase 1: the sentences on own keys leave the app, the site, the terms and `docs/`.
-- Phase 2, if question 3 is yes: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
+With an account, every text already goes through the server; nothing new goes there, nothing is kept.
+For those who use their own keys it is the opposite: **their texts start going through our server**, after the app told them
+« Rien de ce que vous dictez ne passe par nos serveurs ». They are told, and asked, before the first call (phase 1).
+- Phase 1: the sentences on own keys leave the app, the site and `docs/`; the one of the terms follows question 2.
+- Phase 2, if question 4 is yes: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
 - « sans y être gardés ni journalisés » stays true, with more care: the server now reads the texts, it no longer only passes
   them. Tests prove it in each phase.
 
@@ -107,31 +122,43 @@ Every text already goes through the server; nothing new goes there, nothing is k
      cannot have moved.
   2. *The bench*, once, against its score taken the same week with the old code. It catches what the first step forgot.
   3. *The speed*, below.
-- **The speed gate.** Baseline taken in phase 1 on the online server: the 0.7 to 1.1 s of 2026-12-16 are six dictations of one
-  sentence with a server on the same Mac. Then, for each job moved, before merging:
-  - server alone (`server/bench/load.mjs`, fake providers): the new route adds at most 3 ms more than `/v1/messages` at the 95th
-    percentile, at 5 and 50 a second, for at most 1 ms more of processor time a call;
-  - real (`server/bench/same-speed.mjs`, new): the same 40 texts, old route and new route in turn, from the Mac to the online
-    server: median at most +20 ms, 90th percentile at most +60 ms;
-  - whole (dictation): 20 real dictations, median release-to-paste at most 50 ms over the baseline.
-  - Over one of these: the phase is not merged.
+- **The speed gate measures what we add, not the providers.** The server says in each answer, in `Server-Timing`, the provider's
+  time and its own (numbers only, nothing more kept). The app's side does not change: one call before, one call after.
+  - *Blocks the app's PR*: `server/bench/load.mjs`, at 5 and 50 a second, three routes taking turns in the same run: the old one, the old
+    one again, the new one. The new one adds at most 2 ms to the old one's median. If the two old ones differ by more than 1 ms, the
+    run proves nothing and is done again on a quieter machine (whether the bench is that steady is not known: the baseline says, and
+    these two limits move with it, written here before phase 2). Processor time, one route at a time: at most 1 ms more a call.
+  - *Blocks too*: online, once the server's PR is deployed, 100 calls of each route in turn from a test account: the server's own
+    time (`Server-Timing`) has a median at most 5 ms over the old route's.
+  - *Reported, does not block*: the 95th percentiles; the whole time of 40 texts by each route; 20 real dictations before and after.
+    Two identical routes compared on 40 texts under the former limits (+20 ms median, +60 ms at the 90th percentile) were refused 21 to
+    45 % of the time in a simulation (550 ms, spread 15 to 35 %, assumed).
+  - The whole time blocks as well if the baseline allows it: to see 20 ms, each route needs about `2 × (1.25 × spread ÷ 10)²` calls,
+    200 for a spread of 80 ms, 1,100 for 190 ms. Up to 200 a route, it blocks, median at most +20 ms; above, it is only reported.
 - The benches stay in Swift and need no key: they go on through the `claude` command line. They ask `souffle-api write <job>` for
   the request and `souffle-api read <job>` for the reading: the server's own code, then the app's own guards.
 - A dictation bench is written in phase 2, **before** the move, on today's instructions. The move does not need it, step 1
   proves it; every later change does, since it will reach everybody the same day.
 - The instructions are constants in the code of the server, reviewed and dated by git. No table, no remote settings.
-- Server first, then the app: each phase deploys a server that answers the old and the new builds, then ships the app. Each build has its
-  own version number (both the app and the server's minimum are at 0.1.0 today).
+- **Two PRs a phase**, since `deploy.yml` deploys only `main`: the server's first, a route that no app calls yet; the measure online; then the
+  app's, the one the gate blocks. An exception to « one chantier = one PR » of `AGENTS.md`, taken with the validation of this plan.
+  The new route bothers nobody, **its deployment does**: the api stops before the new one starts (`deploy/vps/apply.sh`, `start_api`), up to 3
+  minutes for the answers under way, and no token is given meanwhile. Mathis approves each run: at a quiet hour, no meeting on.
+- Each build of the app has its own version number (both the app and the server's minimum are at 0.1.0 today).
+- **What an account can ask is ours in three ways: the model, the instructions, the size.** Not the subject: a voice command and a free question
+  still write what is asked, and that is their job. Each route has its own limits, above what the app sends.
 - `anthropic` 0.1.0 (Rust, official, public beta of 2026-12-16): not during the move, our client is 110 lines and its bytes must
   not change. Looked at once the beta ends, for the streamed answers of phase 4.
 
 ## Hypotheses
-- « complet » is merged, the server runs on the VPS at its final address, the app released carries it (`releaseBaseURL` is
-  `https://api.souffle.invalid` in this tree), and Mathis has dictated with it for a week — to validate
+- « complet » is merged, the server runs on the VPS at `https://api.trysouffle.com` (the app's address since 1e7ac3b, on that branch), and
+  Mathis has dictated with it for a week — to validate
 - What was read at 4c1418c is still the code after the merge of « complet »: the table is checked again before phase 1 — to validate
 - Through the online server, formatting costs under 80 ms more than straight to Anthropic, and the token under 150 ms: targets of
   `tasks/server/plan.md` never measured — to validate (first task of phase 1)
 - Nobody who uses their own keys today refuses an account — to validate (Mathis knows them)
+- `souffle-api` can run on a Mac without PostgreSQL, started by the app, signed inside its bundle, on the person's two keys: nothing like it
+  exists, and sessions, limits and counting all go through the database today — to validate (prototype of phase 1)
 - Rust can give the same results as Swift on accents, apostrophes and emojis in what moves (trimming, typography, reading of
   JSON) — to validate (fixtures of phases 2 to 4)
 - Reading a report while it is written and sending it in pieces costs the VPS under 50 ms of processor time a report — to
@@ -143,29 +170,45 @@ Every text already goes through the server; nothing new goes there, nothing is k
 ### Phase 1: one way in, the account; how to transcribe is decided by the server
 Services: server, macos, web
 Sensitive: yes
-Structure: server: `src/relay/scribe_session.rs` (pure: purpose, language and fillers → address), used by `transcription.rs`. macos:
-`S/Keys/` and `C/APIKeyKind` deleted; `ServiceAccess` becomes « a session or nothing ».
-Interfaces: `POST /v1/transcription/token` accepts `language?` and `removes_fillers?`, and answers also `url` (`wss://…`, all settings,
-token included; never logged). Absent from the answer of an old server: the app builds nothing, it says « service indisponible ».
-Old apps ignore `url`. The app adds only the `keyterms` of the dictionary and opens nothing but `wss://`.
-- [ ] Baseline, before any change, written here: 20 dictations through the online server and 20 with own keys (`mint_ms`, `relay_ms`,
-      `direct_ms`, release-to-paste: numbers only); `load.mjs` run on the VPS at night against its fake providers, in a throwaway
-      stack, at paces that leave the other project alone
-- [ ] Server: the address with its settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
-- [ ] `meeting-bench` and its fake servers give the address with the token (the script rewrites it in `ElevenLabsRequest` today)
-- [ ] App: opens the address it is given; `ElevenLabsRequest` keeps only the purpose and the audio message
-- [ ] App: own keys removed (Réglages › Avancé, onboarding, the branches, « ou continuez avec vos propres clés » of a blocked account).
-      Somebody who had keys and no session sees the sign-in step and one sentence saying why; their keys leave the Keychain
-      once they are signed in
+Structure: server: `src/relay/scribe_session.rs` (pure: purpose, language and fillers → settings), used by `transcription.rs`. macos: the
+form of `S/Keys/` deleted, `S/Keys/KeysRetired.swift` (the screen, and whether it was accepted); `ServiceAccess` becomes « a session or nothing »;
+`C/APIKeyBundle` still reads the keys, to know whom to tell.
+Interfaces: `POST /v1/transcription/token` accepts `language?` and `removes_fillers?`, and answers also `settings: [[name, value]]` (model,
+format, silence, language…, never a host). The app writes `wss://api.elevenlabs.io/v1/speech-to-text/realtime`, adds the settings, the token
+and the `keyterms` of the dictionary; the bench puts its own host in its copy of the file, as today. Old apps ignore `settings`.
+The address is first, the removal of the keys is last.
+- [ ] `load.mjs` made able to run on the VPS: a binary or an image given to it instead of `cargo build`; a database elsewhere than
+      localhost only with an explicit « throwaway » flag, still refused if not empty; processor time read as `[[DD-]HH:]MM:SS` (Linux
+      prints hours, read as minutes today); tenths of a millisecond (it rounds to one today); the three routes in turn
+- [ ] Server: `Server-Timing` on the two existing routes, deployed first: the baseline needs it
+- [ ] Baseline, before any other change, written here with its spread: 20 dictations through the online server and 20 with own keys; `Server-Timing`
+      of both existing routes; `load.mjs` on the VPS, run by Mathis at night, fake providers, throwaway database, at paces that leave the
+      other project alone
+- [ ] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
+- [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
+      `meeting-bench`'s fake server gives the settings with the token
+- [ ] **Prototype of the last version** (question 2), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
+      database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it
+      took and what is missing. Too costly: written here too, and the promise goes
+- [ ] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
+      correction, meetings): « Vos clés ne servent plus. Vos textes passent maintenant par notre serveur, puis par Anthropic, sans y
+      être gardés. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s'appliquent. »
+      « Continuer avec mon compte », « Pas maintenant »
+- [ ] Testers who had keys get a friend's account (`server/deploy/support.sh`) before the build is sent to them
+- [ ] Texts: `PrivacyPane`, `SignInStep`, « Ajoutez vos clés API » of `SouffleServer`, « Clés API » of `OnboardingModel`, the blocked account of
+      `SouffleAPIError`, confidentialite.md, `docs/install.md`, `docs/architecture.md` decisions 3 and 8, `docs/roadmap.md`; `conditions.md` as
+      question 2 is answered
 - [ ] `POST /v1/feedback` without an account stays (older apps, and someone not signed in yet); only its comments change
-- [ ] Testers who had keys get a friend's account (`server/deploy/support.sh`)
-- [ ] Texts: `PrivacyPane`, `SignInStep`, confidentialite.md (« Qui traite tout cela »), conditions.md (the lifetime offer,
-      question 1), `docs/install.md`, `docs/architecture.md` decisions 3 and 8, `docs/roadmap.md`
-States: sign-in step for a former key user: loading and errors as today's sign-in; success: back to the app, no word of the keys.
-Verification: `cd server && cargo test transcription`; `apps/macos/scripts/test.sh`; `apps/macos/scripts/meeting-bench/run.sh` (32 scenarios
-pass); `grep -rniE "propres clés|ownKeys" apps/macos/Sources apps/web/src docs` finds nothing; changing `model_id` on a local server
-changes it for an app not rebuilt; 20 dictations: median release-to-paste at most 50 ms over the baseline.
-Out of scope: another transcription provider.
+- [ ] Last: own keys removed (Réglages › Avancé, onboarding, the branches). The keys themselves stay in the Keychain, unused, until phase 5:
+      going back to the former app finds them again. « Effacer mes clés de ce Mac » under the screen, for who wants it now
+States: the screen: shown once, until accepted; « Pas maintenant »: nothing leaves, and the next dictation shows it again; without a session:
+accepted, then the sign-in step with its own loading and errors; accepted: back to the app, the keys are not mentioned again.
+Verification: `cd server && cargo test transcription`; `apps/macos/scripts/test.sh`, with a test that keys in the Keychain and no acceptance give no
+access, session or not; `apps/macos/scripts/meeting-bench/run.sh` (32 scenarios pass); `grep -rniE "propres clés|clés API|ownKeys"
+apps/macos/Sources apps/web/src docs` finds only `APIKeyBundle`, `Credentials`, `KeysRetired` and, if question 2 is yes, `conditions.md`;
+`grep -rn "wss://" apps/macos/Sources` finds one host; changing the model on a local server changes it for an app not rebuilt; by
+hand, with keys and a session: network watched, nothing reaches our server before « Continuer »; the speed gate on the token route.
+Out of scope: another transcription provider (`sovereign` phase 2 expects a `url` in the answer: it will be a name among hosts the app knows).
 
 ### Phase 2: your dictations are written by the server, as fast as before
 Services: server, macos, web
@@ -176,28 +219,36 @@ relay::{standing,text_call} → usage`, nothing points back. `prompt` and `answe
 Interfaces:
 - `POST /v1/dictations` `{transcript, as: dictation|over_selection|command, app: {name, id}, style, tone?, quality: fast|careful,
   dictionary, snippet_triggers, before, selection, after}` → `{outcome: text|rewrite|declined, text?}`; refusals keep their `{code}`.
-  Up to 128 KB; over it (a huge dictionary), `invalid_request`, and the words are pasted as said.
-- `usage_events.job`, nullable, additive (question 3). `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
+  Limits: transcript 20,000 characters (4,000 for a command), before and after 1,000 each (the app sends 500), selection 40,000, body
+  128 KB. Over one of them, `invalid_request`: the words are pasted as said, or nothing over a selection (`pastesAsSpoken`).
+- `X-Souffle-Platform: mac|windows`, optional, absent = Mac, kept as `sessions.platform` (nullable). One minimum version each:
+  `SOUFFLE_MIN_APP_VERSION` for the Mac as today, `SOUFFLE_MIN_APP_VERSION_WINDOWS`. Before Windows, so that closing old Macs never closes it.
+- `usage_events.job`, nullable, additive (question 4). `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
   statistics count any other kind as a transcription (`admin/stats.rs`).
 - `souffle-api write <job>` (JSON in, request out) and `read <job>` (answer in, result out): no secret, no network, no database.
 - `packages/cases/*.json`: the cases of the rules that stay local.
-- [ ] Bench first: `apps/macos/scripts/dictation-bench/`, 60 made-up dictations with what must and must not come out (hesitations,
+- [ ] First, text unchanged: the building of the request (instructions, styles, message) leaves the app's target for
+      `C/DictationRequest.swift`, with plain values in place of `FocusedTextContext`. Private in `ClaudeFormatter` today, where neither a test, a
+      fixture nor a bench can reach it
+- [ ] Then the bench: `apps/macos/scripts/dictation-bench/`, 60 made-up dictations with what must and must not come out (hesitations,
       « non, jeudi », a question not to answer, dictionary, shortcut left as said, middle of a sentence, list, terminal, mail and chat,
-      instruction or text over a selection, command), on today's `ClaudeFormatter`; its score written here, then it asks `souffle-api`
+      instruction or text over a selection, command), on `DictationRequest`; its score written here, then it asks `souffle-api`
 - [ ] Fixtures written by the Swift code: every style × tone × job, with and without selection; answers refused, empty, cut, with the
       marker
 - [ ] Server: the route; a body badly formed or an answer unreadable never shows its content in a log (serde's errors quote the
       value: `http::tests::logs` gets a dictated word in a field of the wrong type)
 - [ ] App: the new call. The floor, the shortcuts and the password checks do not move: no answer, the words are pasted as said, as
-      today. `ClaudeFormatter`, the marker and the words of styles and tones are deleted
-- [ ] Cases of `CutOffWord`, `SpokenCommands`, `Typography`, `Snippets` written as JSON and read by the Swift tests
-- [ ] Migration for `job`; confidentialite.md and `PrivacyPane` say it (question 3)
+      today, unless `pastesAsSpoken` says no. `ClaudeFormatter`, `DictationRequest`, the marker and the words of styles and tones are deleted
+- [ ] Cases of `CutOffWord`, `SpokenCommands`, `Typography`, `Snippets`, `SelectionDictation` (`soundsLikeInstruction`, `pastesAsSpoken`) and
+      `FnStateMachine` written as JSON and read by the Swift tests
+- [ ] `X-Souffle-Platform`: read, kept, one minimum each; tests: absent, `windows`, unknown (read as a Mac)
+- [ ] Migration for `job` and `platform`; confidentialite.md and `PrivacyPane` say the first (question 4)
 - [ ] `docs/architecture.md` decision 4 (it says « streaming », the code does not), `server/AGENTS.md`
 Verification: `cd server && cargo test writing` (fixtures equal); `apps/macos/scripts/test.sh`; the dictation bench within 2 of 60 of its score;
-the three speed gates, numbers written here; with the server stopped after the token, the text is pasted as said; one word
+the speed gate, numbers written here; with the server stopped after the token, the text is pasted as said, and « améliore ce texte » over a
+selection pastes nothing; one word
 changed in the instructions on a local server changes the dictation of an app not rebuilt.
-Out of scope: improving the instructions; streaming; the dictated instruction that replaces a selection when a limit is reached
-(`DictationPipeline`, an existing fault, to fix apart).
+Out of scope: improving the instructions; streaming.
 
 ### Phase 3: live correction and « corriger la sélection » are asked to the server
 Services: server, macos
@@ -205,7 +256,8 @@ Sensitive: yes
 Structure: server: `src/writing/correction/{prompt,answer,route}.rs`. macos: `LiveCorrector` keeps only the call; the guards do not move.
 Interfaces: `POST /v1/corrections` `{as: line|selection, lines: [text], register: written|casual, extras: [punctuation|negation],
 instructions?}` → `{outcome: right|corrected|unreadable, lines: [text], changes: [{from, to, category?}]}`. The app joins the lines to
-their place by itself, as today.
+their place by itself, as today. Limits: 8,000 characters in all (the app sends 200 words around
+the cursor, or a selection of 2,000 characters), instructions 600.
 - [ ] Scores of the four corpora with the old code, 3 runs each, written here
 - [ ] Fixtures: the 4 choices of « Ce que Souffle corrige » × line and selection × register, with and without instructions; answers
       with a code fence, a missing list, lines lost or doubled
@@ -214,7 +266,7 @@ their place by itself, as today.
 - [ ] `live-correction/bench` asks `souffle-api`; same corpora, same judge, same guards
 Verification: `cd server && cargo test correction`; `apps/macos/scripts/test.sh`; bench, 3 runs: on each corpus, right lines at most 3 points
 under the old code's, damaged lines not more than its worst run (reference 2026-12-13: `check` 154 right, 7 missed, 1 damaged of
-162); the first two speed gates; live, Mail and Slack: a mistake underlined, accepted with Tab.
+162); the speed gate; live, Mail and Slack: a mistake underlined, accepted with Tab.
 Out of scope: the guards (restraint, diff, filter), the automatic mode.
 
 ### Phase 4: reports and questions come ready to read
@@ -227,7 +279,7 @@ Interfaces:
   instructions?}}` → events `draft {report}` (4 a second at most), `again`, `done {report}`, `failed {code}`.
 - `POST /v1/meetings/answer` `{state: live|over, turns, notes, earlier: [{question, answer}], ask: {kind, text?}}` → events
   `text {piece}`, `done {ending: whole|cut|refused}`, `failed {code}`.
-- Bodies up to 512 KB, as `/v1/messages`. The second try of a report is a call of its own: allowed and counted as such.
+- Bodies up to 512 KB, as `/v1/messages`; a question 2,000 characters, instructions 600, earlier exchanges 6 (as the app does). The second try of a report is a call of its own: allowed and counted as such.
 - The stored format (`MeetingNotes`, version 4) does not move: old reports open as before.
 - [ ] Scores of the three recordings with the old code, 3 runs each, written here
 - [ ] Fixtures: four styles, with and without notes, named voices; whole, partial, cut, blank and refused answers; each shortcut
@@ -236,27 +288,38 @@ Interfaces:
       `Anthropic*` deleted; `FormattingModel` becomes « Rapide » or « Soignée », without a model's name
 - [ ] `meeting-claude` and `models/compare.sh` ask `souffle-api`
 Verification: `cd server && cargo test meeting`; `apps/macos/scripts/test.sh`; `meeting-claude/run.sh --check sonnet 3` on the three recordings: at
-least 123 facts of 129, none wrong (126 on 2026-12-14); first line shown and whole report no later than the old route by
-more than 5 % (median of 5 in turn); `grep -rnE "api\.anthropic\.com|claude-(haiku|sonnet|opus)|Anthropic(Client|Request|Response|Stream|Error)" apps/macos/Sources`
+least 123 facts of 129, none wrong (126 on 2026-12-14); the speed gate, on the time before the call leaves
+and on what each piece waits in our server; first line shown and whole report, 5 in turn, reported; `grep -rnE "api\.anthropic\.com|claude-(haiku|sonnet|opus)|Anthropic(Client|Request|Response|Stream|Error)" apps/macos/Sources`
 finds nothing (the name stays in Confidentialité: Anthropic still reads the texts); a question and its
 « Plus court » on a real meeting.
 Out of scope: synthesis over several meetings, a second listening of the recording.
 
-### Phase 5: nothing is written twice, and our key no longer answers just anything
-Services: server, macos
+### Phase 5: the app's prices come from the server, and our key only does Souffle's work
+Services: server, macos, web
 Sensitive: yes
 Structure: no new module; `relay/allowlist.rs` and `relay/messages.rs` deleted at the end. Ships in two times: the first two tasks at
 once, the closing after the wait.
 Interfaces: `GET /v1/billing` also gives `offers: [{offer, cents}]` and `lifetime_places`; `free_week` of `GET /v1/me` also gives `words` and
 `meeting_minutes`: added fields only. `POST /v1/messages` removed once `SOUFFLE_MIN_APP_VERSION` is past the builds that use it.
 - [ ] App: prices and free week read from the server; without them, the screen shows no amount rather than an old one
-- [ ] `tasks/windows/plan.md` rewritten on what exists: the routes, `packages/cases/`, what it no longer has to write
-- [ ] The wait: no build from before phase 4 seen for 30 days (`sessions.app_version` and `last_seen_at`), then Mathis moves the minimum
-      version. It closes **every** route to those builds, dictation included: they read « Installez la dernière version »
-- [ ] `/v1/messages` and its allow-list deleted: until then, any account can use our key as a free Claude within its limits
+- [ ] The site keeps its prices written in its pages (static, and the terms are a contract): `Offers.astro`, `Prices.astro`, `Meta.astro`,
+      `tarifs.astro`, `conditions.md`. `apps/web/scripts/prices.mjs`, in `bun run test`, fails when an amount or the number of places
+      differs from `server/src/billing/offer.rs`
+- [ ] `tasks/windows/plan.md` rewritten on what exists: the routes, `packages/cases/`, the crate `apps/windows/core/`, its own minimum version,
+      what it no longer has to write (done after phase 2 if question 3 is yes)
+- [ ] The keys of phase 1 erased from the Keychain, the last of `S/Keys/` deleted
+- [ ] The notice: `UpdateNotice` already asks the site once a day for the last version; `version.json` also gives `closes: {below, on}`, and the app
+      says « Cette version s'arrête le 3 mars. Installez la dernière. » It ships well before the closing: builds older than it read only the
+      e-mail, and today's line in the sidebar
+- [ ] The e-mail, 30 days then 7 days before, to each account whose session is under the minimum, with the download page; confidentialite.md
+      says this e-mail exists (its list of e-mails is closed today)
+- [ ] The closing: both e-mails gone and no build from before phase 4 seen for 30 days (`sessions.app_version`, `last_seen_at`), then Mathis
+      moves the Mac's minimum version. It closes **every** route to those builds, dictation included. Somebody away longer than that
+      comes back to « Installez la dernière version », the e-mail in their box
+- [ ] `/v1/messages` and its allow-list deleted: until then, any account chooses the model's instructions and up to 512 KB of text, at our expense
 - [ ] The scripts that wrote the fixtures deleted; the fixtures stay, as the tests of the server
-Verification: `cd server && cargo test` and `apps/macos/scripts/test.sh` pass; a price changed on a local server shows in an app not rebuilt;
-`curl -X POST …/v1/messages` answers 404; the app of phase 4 dictates, corrects and writes a report; an older one reads that
+Verification: `cd server && cargo test` and `apps/macos/scripts/test.sh` pass; a price changed on a local server shows in an app not rebuilt, and
+`cd apps/web && bun run test` then fails; an app under `closes` shows the date; `curl -X POST …/v1/messages` answers 404; the app of phase 4 dictates, corrects and writes a report; an older one reads that
 it must be updated.
 Out of scope: opening real payments.
 
@@ -273,19 +336,24 @@ Out of scope: opening real payments.
 - Phases 1 to 4: the previous app works, `/v1/messages` stays. A server taken back to before a phase leaves the new app without
   its route: dictations are pasted as said, corrections and reports fail. So the server goes back only after the app, or forward
   with a fix. An instruction that turns out bad is a commit undone and a deployment.
-- Phase 1: keys erased from the Keychain do not come back; their owner would paste them again.
+- Phase 1: the keys are still in the Keychain, so the former app works again by itself. After phase 5, their owner would paste them again.
 - Phase 5: once the minimum version has moved, going back means moving it down and deploying the former image.
-- The migration adds one nullable column; the former image ignores it.
+- The migration adds two nullable columns; the former image ignores them.
+- A server's PR whose measure fails stays online, unused, until it is fixed or removed: no app calls it.
 
 ## Open questions
 1. Remove « Utiliser mes propres clés »? — recommended: **yes** (Mathis). Kept, the Mac app keeps every instruction and every reading: nothing
    is deleted, each change is written and measured twice, and Windows has the option to write too, or none. Sending the
-   person's key through our server would be cheap, but breaks the only promise of that option. One consequence to settle with it:
-   the terms promise those who buy for life that, if Souffle stops, it « reste alors utilisable avec vos propres clés ».
-   Proposed: « avec votre propre serveur : le code de l'app et celui du serveur restent publics ». True, but much harder for most people. Nobody has
-   bought yet (test payments only): the sentence must change before the first real payment.
-2. Windows after phase 2 rather than after phase 5? — recommended: **yes** (Mathis). Its first version is dictation and the account: it needs phases 1
+   person's key through our server would be cheap, but breaks the only promise of that option.
+2. What do we promise those who buy « À vie » if Souffle stops? The terms say « Souffle reste alors utilisable avec vos propres clés »: true today,
+   false once phase 1 ships. — recommended: « Si Souffle s'arrête, nous publions avant l'arrêt une dernière version qui fonctionne
+   avec vos propres clés, sans compte » (Mathis), **on condition that the prototype of phase 1 works**. If he says yes after it, `souffle-api local`
+   is merged with one test per route, extended by phases 2 to 4: left aside, it would no longer work the day it is needed. If it
+   costs too much: the promise goes, and the pro rata refund goes from two years to three. The three months' notice stays in both
+   cases. The sentence is settled before the first real payment; if payments open before phase 1, today's sentence still holds, and
+   the new one keeps what it promised.
+3. Windows after phase 2 rather than after phase 5? — recommended: **yes** (Mathis). Its first version is dictation and the account: it needs phases 1
    and 2 and the shared cases, nothing of 3 to 5.
-3. Keep, with each text call, what it was for (dictation, correction, report, question)? — recommended: **yes** (Mathis). A word, never a text: without it,
+4. Keep, with each text call, what it was for (dictation, correction, report, question)? — recommended: **yes** (Mathis). A word, never a text: without it,
    the speed and the cost of each job cannot be told apart online. Confidentialité then says: « Pour chaque usage, des nombres : […]
    son genre (dictée, micro ou son d'une réunion, mise en forme, correction, compte rendu, question) ».
