@@ -22,7 +22,10 @@ services:
     security_opt: ["no-new-privileges:true"]
     # One process per connection, a hundred at most, and the server's own. A bounded share of a small VPS.
     pids_limit: 256
+    # memswap_limit is memory and swap together: equal, none of it is swapped. Without it Docker gives a container as
+    # much swap again as its memory, on the swap file the VPS has (deploy/vps/install.sh). The same for each service.
     mem_limit: 512m
+    memswap_limit: 512m
     # What one session may write aside to sort or join, beside the data: Souffle's filesystem has a fixed size on the
     # VPS (deploy/vps/install.sh), and no query of the api needs more. Said here and not on a role, which could not
     # keep it: only the superuser sets it.
@@ -64,6 +67,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 64
     mem_limit: 256m
+    memswap_limit: 256m
     environment:
       PGHOST: souffle-postgres
       PGUSER: souffle_owner

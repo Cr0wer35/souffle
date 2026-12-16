@@ -342,9 +342,10 @@ site_says() { # site_says <address>: the headers of the site's answer, in $work/
 }
 # On a network other projects share: no capability (NET_RAW is enough to answer for a neighbour's address), none to
 # gain, a bounded share of the VPS.
-held() { # held <compose folder> <service>: the capabilities its first process may ever have, whether it may gain any, its limits
+held() { # held <compose folder> <service>: the capabilities its first process may ever have, whether it may gain any, its
+  # limits: processes, memory, memory and swap together (the same number: none of it is swapped)
   vps "cd $1 && docker compose exec -T $2 grep -E '^(CapBnd|NoNewPrivs):' /proc/1/status | tr -d '\t' | tr '\n' ' ' &&
-    docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' \"\$(docker compose ps -q $2)\""
+    docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' \"\$(docker compose ps -q $2)\""
 }
 # Both tars are made here, with this machine's tar, as apps/web/deploy/pages.sh and ship.sh make them (on a Mac, bsdtar).
 site_tar() { COPYFILE_DISABLE=1 tar --no-xattrs -cf "$@"; } # site_tar <tar> <tar options and entries>
@@ -390,7 +391,7 @@ check "the site starts" 0 "$(send "site $site1 souffle.test" "$work/site1.tar")"
 check "  says what ran before" yes "$(holds "shows the site $site1, before it: none")"
 check "  on Docker Hub's Caddy, healthy" "caddy:2 healthy" "$(running /opt/souffle/web souffle-web)"
 check "  no image of the site is on the VPS" no "$(has_image souffle-web)"
-check "  with no capability, none to gain, 512 processes and 256 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 268435456" \
+check "  with no capability, none to gain, 512 processes and 256 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 268435456 268435456" \
   "$(held /opt/souffle/web souffle-web)"
 check "  its pages are served" "<p>accueil 1</p>" "$(site_served /)"
 check "  without their extension" yes "$(site_served /telecharger >"$work/out"; holds 'href="/installation/Souffle-0.1.0.dmg"')"
@@ -494,11 +495,11 @@ check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy sou
 check "  Postgres writes its data on Souffle's own disk: what Docker shows as its volume is that filesystem" "17 1" \
   "$(vps "cat /var/lib/souffle/postgres/postgres-data/PG_VERSION; df -P /var/lib/souffle /var/lib/docker/volumes/souffle_postgres-data/_data | awk 'NR > 1 { print \$1 }' | sort -u | wc -l" | tr '\n' ' ' | sed 's/ $//')"
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy souffle-admin)"
-check "  the api with no capability, none to gain, 1024 processes and 1 GiB" "CapBnd:0000000000000000 NoNewPrivs:1 1024 1073741824" \
+check "  the api with no capability, none to gain, 1024 processes and 1 GiB" "CapBnd:0000000000000000 NoNewPrivs:1 1024 1073741824 1073741824" \
   "$(held /opt/souffle/deploy souffle-api)"
-check "  the back office's Caddy too, 512 processes and 128 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 134217728" \
+check "  the back office's Caddy too, 512 processes and 128 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 512 134217728 134217728" \
   "$(held /opt/souffle/deploy souffle-admin)"
-check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 256 536870912" \
+check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNewPrivs:1 256 536870912 536870912" \
   "$(held /opt/souffle/deploy postgres)"
 check "  the api's files cannot be written, and it is healthy by compose.yaml's check" 'true ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
   "$(vps "docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .Config.Healthcheck.Test}}' \$(cd /opt/souffle/deploy && docker compose ps -q souffle-api)")"
