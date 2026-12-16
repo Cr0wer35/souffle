@@ -91,8 +91,8 @@ jobs:
 
   deploy-scripts:
     name: Deploy scripts
-    # What reads a build's image on the VPS before Docker does (deploy/vps/image.py), on archives forged by the test:
-    # no Docker, nothing installed, nothing run from outside.
+    # What reads a build's image on the VPS before Docker does (deploy/vps/image.py), on archives forged by the test, and
+    # the script of watch.yml against a server of the runner's own: no Docker, nothing installed, nothing run from outside.
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -102,6 +102,9 @@ jobs:
 
       - name: The image check, on forged archives
         run: deploy/vps/test-image.sh
+
+      - name: The check from outside, on a server of its own
+        run: deploy/vps/test-watch.sh
 
   web:
     # The public site and the back office: static pages. Each is skipped when nothing of it changed.
