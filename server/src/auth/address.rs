@@ -19,7 +19,8 @@ impl Address {
             && !domain.ends_with('.')
             && !domain.contains('@')
             && email.len() <= 254
-            && !email.chars().any(|c| c.is_whitespace() || c.is_control());
+            // Permis entre guillemets seulement, que personne n'utilise : ici, une autre écriture de la même boîte, donc un autre essai.
+            && !email.chars().any(|c| c.is_whitespace() || c.is_control() || r#"<>()[]\,;:""#.contains(c));
         plausible.then_some(Self { email, mailbox })
     }
 }
@@ -81,6 +82,12 @@ mod tests {
             "a@b.",
             "a@b@c.fr",
             "a b@example.fr",
+            "<a@example.fr>",
+            "a@example.fr>",
+            "a,c@example.fr",
+            "a;c@example.fr",
+            "\"a\"@example.fr",
+            "a(b)@example.fr",
         ] {
             assert_eq!(Address::parse(raw), None, "{raw:?}");
         }
