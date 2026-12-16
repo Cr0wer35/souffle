@@ -243,25 +243,29 @@ docker compose exec postgres psql -U postgres -d postgres --single-transaction \
 docker compose up -d --no-build --wait souffle-api
 ```
 
-**Who does what in Postgres.** The api and every script of this folder act as `souffle`, the role that owns Souffle's
-database and nothing else (`psql -U souffle -d souffle`, as the commands of this file do). The superuser makes, renames
-and removes databases, always from the database `postgres` (`psql -U postgres -d postgres`): **never connect to the
-database `souffle` as `postgres`**. A trigger, a function or a search path written there by the api's role would run
-with the superuser's rights, which is the one way that role has out of its database.
+**Who does what in Postgres.** The api and every script of this folder act as `souffle`, which reads and writes the
+rows and owns nothing (`psql -U souffle -d souffle`, as the commands of this file do). `souffle_owner` owns the database
+and every table: only the migrations connect as it (`souffle-migrate`, at each start), and `restore.sh` restores a dump
+as it. The superuser makes, renames and removes databases, always from the database `postgres` (`psql -U postgres -d
+postgres`), and puts both roles back as they must be at each deploy (`postgres-init.sh open`): **never connect to the
+database `souffle` as `postgres`**. A trigger, a function or a search path written there by the owner would run with the
+superuser's rights, which is the one way that role has out of its database.
 
-A dump holds everything the api's role defined, triggers and functions included. `restore.sh` is for a database lost or
+A dump holds everything the owner defined, triggers and functions included. `restore.sh` is for a database lost or
 corrupt, from a dump you trust; after a bad build of the api, the next section.
 
 ## After a bad build of the api
 
-A build that was tampered with (a crate, a base image) ran its code in the api's container. What that code held: the
-provider keys, `trial-history.key`, `SOUFFLE_PROXY_SECRET`, and the database as the role `souffle`, so every row, read
-and written. What it did not hold: Postgres's superuser, a program in Postgres's container, a file of the VPS, a file of
-its own container that outlives it (they cannot be written).
+A build that was tampered with (a crate, a base image) ran its code twice. In the migrations' container, once, as the
+role that owns the schema: it could change any table, add a trigger, a function, a policy. Then in the api's container:
+the provider keys, `trial-history.key`, `SOUFFLE_PROXY_SECRET`, and the database as the role `souffle`, so every row,
+read and written. What it did not hold: Postgres's superuser, a program in Postgres's container, a file of the VPS, a
+file of either container that outlives it (they cannot be written), a way out of the database's network for its
+migrations.
 
-**A clean deploy does not undo it.** It replaces the container; the database stays as that code left it. A trigger, a
-function, a rule or a setting written as `souffle` lives in the volume and runs again under the clean image, as
-`souffle`: it can go on changing rows, it cannot leave the database. So the volume is replaced, and of a dump only the
+**A clean deploy does not undo it.** It replaces the containers; the database stays as that code left it. A trigger, a
+function, a rule or a policy written as `souffle_owner` lives in the volume and runs again under the clean image: it can
+go on changing rows, it cannot leave the database. So the volume is replaced, and of a dump only the
 rows are taken. As root, in `/opt/souffle/deploy`, in this order:
 
 1. Stop the api, whatever image it runs: `docker compose stop souffle-api`.
@@ -273,14 +277,15 @@ rows are taken. As root, in `/opt/souffle/deploy`, in this order:
    `sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<that tag>/" .env`. `rebuild.sh` refuses a dump made under other
    migrations than the image's, and says which. If the image is gone, send it again (COOLIFY.md, « Update ») and stop
    the api again.
-4. A new password for the api's role: the bad build read the old one.
+4. A new password for each of the two roles: the bad build read the api's, and the owner's during its migrations.
 
    ```sh
-   password="$(openssl rand -hex 32)"
-   printf %s "$password" | install -m 400 -o 999 -g 999 /dev/stdin /etc/souffle/secrets/database.password
-   printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" |
-     install -m 400 -o 10001 -g 10001 /dev/stdin /etc/souffle/secrets/database.url
-   unset password
+   for role in souffle:database souffle_owner:owner; do
+     password="$(openssl rand -hex 32)"
+     printf %s "$password" | install -m 400 -o 999 -g 999 /dev/stdin "/etc/souffle/secrets/${role#*:}.password"
+     printf 'postgres://%s:%s@souffle-postgres:5432/souffle' "${role%%:*}" "$password" |
+       install -m 400 -o 10001 -g 10001 /dev/stdin "/etc/souffle/secrets/${role#*:}.url"
+   done; unset password
    ```
 
 5. Rebuild the database:
@@ -289,10 +294,10 @@ rows are taken. As root, in `/opt/souffle/deploy`, in this order:
    ./rebuild.sh /var/backups/souffle/<file>.dump
    ```
 
-   It starts Postgres on a new volume (the roles are made again, `souffle` with the new password), takes the schema
-   from the image's own migrations, then the rows of the dump and nothing else of it, signs everybody out (the
-   sessions were readable, and could be written), and starts the api. It refuses to begin while `database.password`
-   still opens the database of before. When it fails on the way, Postgres is back on the volume of before and the api
+   It starts Postgres on a new volume (the roles are made again, with the new passwords), takes the schema from the
+   image's own migrations, then the rows of the dump and nothing else of it, signs everybody out (the sessions were
+   readable, and could be written), and starts the api. It refuses to begin while `database.password` or
+   `owner.password` still opens the database of before. When it fails on the way, Postgres is back on the volume of before and the api
    stays stopped: correct what it names, and run it again.
    - **Check**: it ends with `rebuilt: N accounts`; `docker compose ps` shows `postgres` and `souffle-api` `healthy`;
      the app asks to sign in again.

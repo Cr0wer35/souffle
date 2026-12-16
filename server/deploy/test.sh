@@ -19,7 +19,6 @@ mkdir -p "$work"/{bin,secrets,backups,remote,server}
 
 clean_up() {
   docker compose down -v >/dev/null 2>&1 || true
-  docker rm -f souffle-rebuild-schema >/dev/null 2>&1 || true
   # rebuild.sh starts new volumes and keeps those of before: every one this project made.
   docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" | xargs docker volume rm >/dev/null 2>&1 || true
   docker image rm souffle-api:deploy-test >/dev/null 2>&1 || true
@@ -33,13 +32,16 @@ services:
     ports: !override ["127.0.0.1:$https_port:443"]
 YAML
 printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
-api_password() { # api_password <password>: the two files that hold it, each replaced as `install` does on the VPS
-  printf %s "$1" >"$work/secrets/database.password.new"
-  printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$1" >"$work/secrets/database.url.new"
-  mv "$work/secrets/database.password.new" "$work/secrets/database.password"
-  mv "$work/secrets/database.url.new" "$work/secrets/database.url"
+role_password() { # role_password <database | owner> <password>: the two files of that role, replaced as `install` does
+  local role=souffle
+  [ "$1" = database ] || role=souffle_owner
+  printf %s "$2" >"$work/secrets/$1.password.new"
+  printf 'postgres://%s:%s@souffle-postgres:5432/souffle' "$role" "$2" >"$work/secrets/$1.url.new"
+  mv "$work/secrets/$1.password.new" "$work/secrets/$1.password"
+  mv "$work/secrets/$1.url.new" "$work/secrets/$1.url"
 }
-api_password test-password
+role_password database test-password
+role_password owner the-owner-password-of-this-test
 for name in brevo elevenlabs anthropic; do printf "fake-$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
 
@@ -73,13 +75,14 @@ fails() { [ "$(exit_code "$@")" != 0 ] && echo yes || echo no; }
 says() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
 exists() { [ -e "$1" ] && echo yes || echo no; }
 sql() { docker compose exec -T postgres psql -U souffle -d "${2:-souffle}" -X -tAc "$1"; }
+as_owner() { docker compose exec -T postgres psql -U souffle_owner -d souffle -X -q -v ON_ERROR_STOP=1 "$@"; }
 as_superuser() { docker compose exec -T postgres psql -U postgres -d postgres -X -tAc "$1"; }
 # as_api <password> <sql> [role]: as the api comes, over the network with a password; what Postgres answers, in one line
 as_api() {
   docker compose exec -T -e PGPASSWORD="$1" postgres psql -h souffle-postgres -U "${3:-souffle}" -d souffle -X -tAc "$2" 2>&1 | tr '\n' ' ' | sed 's/ $//'
 }
 among() { case "$2" in *"$1"*) echo yes ;; *) echo no ;; esac; } # among <words> <text>
-refused() { case "$1" in *"permission denied"* | *"must be superuser"* | *"authentication failed"*) echo refused ;; *) echo "$1" ;; esac; }
+refused() { case "$1" in *"permission denied"* | *"must be superuser"* | *"must be owner"* | *"authentication failed"*) echo refused ;; *) echo "$1" ;; esac; }
 add_account() { sql "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('$1', '$1', now())" >/dev/null; }
 accounts() { sql 'SELECT count(*) FROM accounts' "${1:-souffle}"; }
 days_ago() { date -u -v-"$1"d +"$2" 2>/dev/null || date -u -d "$1 days ago" +"$2"; }
@@ -119,15 +122,36 @@ for name in camille dominique sacha; do add_account "$name@example.fr"; done
 
 echo "--- what the api may do to the database"
 # Its image is a build's: connected as the superuser, its code ran programs in Postgres's container and rewrote the
-# server's settings. It connects as a role that owns its database and nothing else.
+# server's settings; as the owner of its database, it closed it, took its own rights back, added triggers. It connects
+# as a role that owns nothing, and the migrations ran before it as the role that owns the schema.
 in_container() { docker compose exec -T "$@" 2>&1 | tr -d '\t' | tr '\n' ' ' | sed 's/ $//'; }
 check "the real api answers, with its database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
-check "with every migration applied, as its role" "$migrations t" \
-  "$(sql 'SELECT count(*), bool_and(success) FROM _sqlx_migrations' | tr '|' ' ')"
-check "every table is its role's" "" "$(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
+check "with every migration applied, by their own run" "$migrations t exited 0" \
+  "$(sql 'SELECT count(*), bool_and(success) FROM _sqlx_migrations' | tr '|' ' ') $(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -aq souffle-migrate)")"
+check "every table and the database are the owner's" "souffle_owner " \
+  "$(as_superuser "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'souffle'") $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle_owner'")"
+check "the api's role owns no database" "" "$(as_superuser "SELECT string_agg(datname, ' ') FROM pg_database WHERE pg_get_userbyid(datdba) = 'souffle'")"
+check "it takes back no right: a table stays readable, the database open" 3 \
+  "$(as_api test-password 'REVOKE SELECT ON accounts FROM souffle; REVOKE CONNECT ON DATABASE souffle FROM souffle' >/dev/null; as_api test-password 'SELECT count(*) FROM accounts')"
+check "it forces no row security" refused "$(refused "$(as_api test-password 'ALTER TABLE accounts FORCE ROW LEVEL SECURITY')")"
+check "it adds no trigger" refused "$(refused "$(as_api test-password 'CREATE TRIGGER planted BEFORE INSERT ON accounts FOR EACH ROW EXECUTE FUNCTION pg_catalog.suppress_redundant_updates_trigger()')")"
+check "it makes no table, no function" "refused refused" \
+  "$(refused "$(as_api test-password 'CREATE TABLE left_behind (id int)')") $(refused "$(as_api test-password "CREATE FUNCTION left_behind() RETURNS int LANGUAGE sql AS 'SELECT 1'")")"
+check "it reads the migrations' own table and writes nothing there" "$migrations refused" \
+  "$(as_api test-password 'SELECT count(*) FROM _sqlx_migrations') $(refused "$(as_api test-password 'UPDATE _sqlx_migrations SET success = false')")"
+check "it closes no database to itself" refused "$(refused "$(as_api test-password 'ALTER DATABASE souffle CONNECTION LIMIT 0')")"
+# What it may still change, of itself: a new password would keep the next api out. Put back at each deploy.
+as_api test-password "ALTER ROLE souffle PASSWORD 'changed-by-the-api'; ALTER ROLE souffle SET statement_timeout = 1" >/dev/null
+check "its own password, which it may change" refused "$(refused "$(as_api test-password 'SELECT 1')")"
+check "  is put back by the roles' script, with what it left on itself" "1 0" \
+  "$(docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open >/dev/null; as_api test-password 'SELECT 1') $(as_api test-password 'SHOW statement_timeout')"
+check "the owner's password is held by the migrations' container alone" "no no yes" \
+  "$(among the-owner-password-of-this-test "$(in_container souffle-api sh -c 'cat /run/secrets/* 2>&1; env')") $(among the-owner-password-of-this-test "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -q souffle-api)")") $(among owner.url "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -aq souffle-migrate)")")"
+check "the migrations' container: read-only, no capability, on the database's network alone" \
+  "true [ALL] ${COMPOSE_PROJECT_NAME}_database" \
+  "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps -aq souffle-migrate)")"
 check "its role is no superuser and makes no role, no database" "f|f|f|f|f" \
   "$(as_api test-password 'SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user')"
-check "it owns its database and no other" souffle "$(as_superuser "SELECT string_agg(datname, ' ' ORDER BY datname) FROM pg_database WHERE pg_get_userbyid(datdba) = 'souffle'")"
 check "it runs no program in Postgres's container" refused "$(refused "$(as_api test-password "COPY (SELECT 1) TO PROGRAM 'touch /tmp/ran'")")"
 check "  none ran" no "$(among ran "$(in_container postgres ls /tmp)")"
 check "it changes no setting of the server" refused "$(refused "$(as_api test-password "ALTER SYSTEM SET archive_command = 'touch /tmp/ran'")")"
@@ -294,8 +318,12 @@ export SOUFFLE_EUR_PER_USD=0.86
 newest_previous="$(as_superuser "SELECT max(datname) FROM pg_database WHERE datname LIKE 'souffle_before_%'")"
 check "but says the database was replaced" yes "$(says 'restored: 3 accounts')"
 check "and names the previous one" yes "$(says "$newest_previous")"
-check "the restored database is the api's role's, tables included" "souffle " \
-  "$(as_superuser "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'souffle'") $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
+check "the restored database is the owner's, tables included" "souffle_owner " \
+  "$(as_superuser "SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'souffle'") $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle_owner'")"
+check "  the api's role writes its rows there, and closes nothing" "1 refused" \
+  "$(as_api test-password "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('restored@example.fr', 'restored@example.fr', now()) RETURNING 1" | cut -c1) $(refused "$(as_api test-password 'ALTER DATABASE souffle CONNECTION LIMIT 0')")"
+check "  and only the two roles may connect" "{souffle_owner=CTc/souffle_owner,souffle=c/souffle_owner}" \
+  "$(as_superuser "SELECT datacl FROM pg_database WHERE datname = 'souffle'")"
 
 echo "--- Caddy"
 docker compose stop souffle-api >/dev/null 2>&1
@@ -326,19 +354,20 @@ docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/ >"$work/out
 check "an updated Caddyfile is applied by the update" yes "$(says 156000000000)"
 
 echo "--- after a bad build of the api"
-# What its code can still leave, as its role: a trigger, a function, a row. A clean deploy removes none of them.
+# What its code can still leave: its migrations ran as the owner, which may leave a trigger, a function, a row. A clean
+# deploy removes none of them.
 planted() { sql "SELECT (SELECT count(*) FROM pg_trigger WHERE tgname = 'planted') + (SELECT count(*) FROM pg_proc WHERE proname = 'planted')"; }
 check "the backup a deploy makes before it starts an image" 0 "$(exit_code ./backup.sh)"
 before="$(newest_dump)"
 kept="$(accounts)"
-docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -v ON_ERROR_STOP=1 <<'SQL'
+docker compose exec -T -e PGPASSWORD=the-owner-password-of-this-test postgres psql -h souffle-postgres -U souffle_owner -d souffle -X -q -v ON_ERROR_STOP=1 <<'SQL'
 CREATE FUNCTION planted() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN NEW.email := 'planted-' || NEW.email; RETURN NEW; END $$;
 CREATE TRIGGER planted BEFORE INSERT ON accounts FOR EACH ROW EXECUTE FUNCTION planted();
 INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('intruder@example.fr', 'intruder@example.fr', now());
 INSERT INTO sessions (account_id, token_hash, device_name, app_version)
   SELECT id, '\x00', 'the bad build', '0.2.0' FROM accounts WHERE mailbox = 'intruder@example.fr';
 SQL
-check "the api's role leaves a trigger and its function" 2 "$(planted)"
+check "the owner's role leaves a trigger and its function" 2 "$(planted)"
 check "which changes what is written after" planted-intruder@example.fr "$(sql "SELECT email FROM accounts WHERE mailbox = 'intruder@example.fr'")"
 sleep 1 # a dump is named to the second
 check "a backup made after" 0 "$(exit_code ./backup.sh)"
@@ -346,10 +375,13 @@ after="$(newest_dump)"
 volume() { docker compose config --environment | sed -n 's/^SOUFFLE_POSTGRES_VOLUME=//p'; }
 volumes() { docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter name=_postgres- | wc -l | tr -d ' '; }
 
-check "refused while the password is the one the bad build read" 1 "$(exit_code ./rebuild.sh "$before")"
+check "refused while the api's password is the one the bad build read" 1 "$(exit_code ./rebuild.sh "$before")"
 check "  says so" yes "$(says 'database.password still opens the database of before')"
 check "  nothing changed: the api answers" ok "$(curl -fsSk "https://localhost:$https_port/health")"
-api_password a-new-password-after-the-bad-build
+role_password database a-new-password-after-the-bad-build
+check "refused while the owner's password is the one its migrations read" 1 "$(exit_code ./rebuild.sh "$before")"
+check "  says so" yes "$(says 'owner.password still opens the database of before')"
+role_password owner a-new-owner-password-after-the-bad-build
 echo "not a dump" >"$work/broken.dump"
 check "refused: a file that is no dump" yes "$(fails ./rebuild.sh "$work/broken.dump")"
 check "  nothing changed: the api answers, on the same volume" "ok 1" "$(curl -fsSk "https://localhost:$https_port/health") $(volumes)"
@@ -360,8 +392,8 @@ check "  names the volume of before, to remove" yes "$(says "docker volume rm ${
 check "  which is kept, beside the new one" "2 postgres-2" "$(volumes) $(volume | cut -c1-10)"
 check "  the trigger and its function are gone" 0 "$(planted)"
 check "  the accounts of before are back, no other" "$kept 0" "$(accounts) $(sql "SELECT count(*) FROM accounts WHERE mailbox = 'intruder@example.fr'")"
-check "  under every migration, as the api's role" "$migrations " \
-  "$(sql 'SELECT count(*) FROM _sqlx_migrations') $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle'")"
+check "  under every migration, as the owner's role" "$migrations " \
+  "$(sql 'SELECT count(*) FROM _sqlx_migrations') $(sql "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tableowner <> 'souffle_owner'")"
 check "  the api answers on it" ok "$(curl -fsSk "https://localhost:$https_port/health")"
 check "  the password the bad build read opens nothing" refused "$(refused "$(as_api test-password 'SELECT 1')")"
 check "  the new one does" 1 "$(as_api a-new-password-after-the-bad-build 'SELECT 1')"
@@ -369,18 +401,20 @@ add_account after-the-rebuild@example.fr
 check "  what is written after is written as sent" after-the-rebuild@example.fr "$(sql "SELECT email FROM accounts WHERE mailbox = 'after-the-rebuild@example.fr'")"
 
 # Nothing of a dump is read but its rows: even one made after the bad build brings no trigger back.
-api_password one-more-password
+role_password database one-more-password
+role_password owner one-more-owner-password
 check "rebuilt from the dump made after the bad build" 0 "$(exit_code ./rebuild.sh "$after")"
 check "  its rows are there" 1 "$(sql "SELECT count(*) FROM accounts WHERE mailbox = 'intruder@example.fr'")"
 check "  not its trigger nor its function" 0 "$(planted)"
 check "  everybody is signed out, the bad build's session too" 0 "$(sql 'SELECT count(*) FROM sessions')"
 
 # A dump made under other migrations than the image's: its rows would not fit.
-sql "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (99990101000000, 'later', true, '\\x00', 0)" >/dev/null
+as_owner -c "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time) VALUES (99990101000000, 'later', true, '\\x00', 0)"
 sleep 1
 check "a backup under a migration this image does not know" 0 "$(exit_code ./backup.sh)"
 later="$(newest_dump)"
-api_password a-last-password
+role_password database a-last-password
+role_password owner a-last-owner-password
 serving="$(volume)"
 check "refused: a dump made under other migrations" 1 "$(exit_code ./rebuild.sh "$later")"
 check "  says which" yes "$(says 'the dump only: 99990101000000')"

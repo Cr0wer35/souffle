@@ -21,7 +21,8 @@ for _ in $(seq 60); do
   sleep 1
 done
 docker exec "$scratch" createdb -h 127.0.0.1 -U postgres souffle
-docker exec -i "$scratch" pg_restore -h 127.0.0.1 -U postgres -d souffle --no-owner --exit-on-error <"$dump"
+# Without the rights the dump gives Souffle's two roles, which this server does not have.
+docker exec -i "$scratch" pg_restore -h 127.0.0.1 -U postgres -d souffle --no-owner --no-privileges --exit-on-error <"$dump"
 
 status=0
 for table in accounts usage_events; do

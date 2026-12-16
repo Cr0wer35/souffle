@@ -7,7 +7,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 
 | Path | What |
 |---|---|
-| `src/main.rs` | Wiring only: config, pool, migrations, mailer, router, serve |
+| `src/main.rs` | Wiring only: config, pool, mailer, router, serve; `souffle-api migrate` applies the migrations and ends, the server never does |
 | `src/config.rs` | Environment; secrets from `NAME` or the file named by `NAME_FILE` |
 | `src/http/` | Router, `/health` (with the database), `/live` (without, for Docker), the `{code, message}` error with its closed list of codes, `X-Souffle-Version` gate, client IP, `request_log.rs` |
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `source.rs` (« Comment avez-vous connu Souffle ? », kept with the account), `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`), `site_form.rs` (what the site's forms share: limits, robots, 303) |
@@ -23,7 +23,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/db/` | Pool and migrator |
 | `migrations/` | sqlx migrations, append-only from the first deployment on |
 | `.sqlx/` | Offline query data, committed: the Docker image builds without a database |
-| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (`souffle-api` + `postgres`, local), `postgres-init.sh` (the role the api connects as, made when a volume is first started), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `rebuild.sh` (a new volume, the schema from the migrations and only the rows of a dump: after a bad build), `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
+| `deploy/` | `Dockerfile` (cargo-chef), `compose.yaml` (`souffle-api` + `postgres`, local), `souffle-migrate` (the migrations, before the api), `postgres-init.sh` (the two roles: `souffle_owner`, which owns the schema and runs the migrations, and `souffle`, the api's; made when a volume is first started, put back at each deploy), `compose.vps.yaml` (adds Caddy and secrets as files), `compose.payments.yaml` (Stripe's two secrets, once they exist), `Caddyfile`, `backup.sh`, `alert.sh` (tells the admins it failed), `restore-check.sh`, `restore.sh`, `rebuild.sh` (a new volume, the schema from the migrations and only the rows of a dump: after a bad build), `support.sh` (the only way to extend, free or block an account), `stripe-setup.sh` (product, prices and webhook, in test mode), `test.sh`, `README.md` (first install, what it can cost) and `RUNNING.md` (the rest of its life) |
 
 Dependencies go `http → relay → auth → usage → db`, `billing → auth`, `billing → usage::access` (the free part, to say it), `admin → billing::offer` and `billing::reason` (prices, counts), `relay`, `feedback`, `windows`, `billing` and `auth → alert → email` through the trait, `windows → auth` (address, secrets, the day's e-mails), `admin → windows` (a count). Nothing points back
 to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing` returns `BillingError`; `http::error` maps them to a code.
@@ -55,10 +55,14 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
 - `/v1` stays readable by old builds: a new field is optional, a removed one keeps being sent until
   `SOUFFLE_MIN_APP_VERSION` moves past the builds that need it.
 - No secret in the repo: Brevo key, database URL and passwords come from the environment or `_FILE`.
-- The api connects to Postgres as `souffle`, a role that owns its database and nothing else (`deploy/postgres-init.sh`):
-  no superuser, so migrations use nothing that asks for one (no untrusted extension, no `COPY … PROGRAM`). The
-  superuser never connects to the database `souffle`: it makes and renames databases from `postgres`, and the scripts
-  of `deploy/` act as `souffle`. The api's container is read-only: the api writes no file.
+- Two roles in Postgres (`deploy/postgres-init.sh`), neither a superuser. `souffle_owner` owns the database and every
+  table; only `souffle-api migrate` connects as it (the service `souffle-migrate`, before the api starts). `souffle`, the
+  api's, reads and writes rows (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, sequences) through default privileges and owns
+  nothing, so the server cannot run migrations and never does. Migrations use nothing that asks for a superuser (no
+  untrusted extension, no `COPY … PROGRAM`) and nothing the api's role must own; a table they make is the api's to
+  read and write without a `GRANT`. The superuser never connects to the database `souffle`: it makes and renames
+  databases from `postgres`, and the scripts of `deploy/` act as `souffle`. The api's container is read-only: the api
+  writes no file.
 - `SOUFFLE_MAILER=console` is for local runs only: it prints live sign-in links on stdout.
 - The relay never passes a provider's 401, 403 or 429 through: an upstream 400, 404, 413 or 422 is `invalid_request`,
   anything else `upstream_unavailable`, without the provider's body. Tests point `ELEVENLABS_BASE_URL` and `ANTHROPIC_BASE_URL` at a

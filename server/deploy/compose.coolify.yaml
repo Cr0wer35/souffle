@@ -9,12 +9,10 @@ services:
     networks:
       default:
       coolify:
-    # Its image is a build's (crates run their build scripts) and the `coolify` network is other projects' too. No
-    # capability: Docker's usual set has NET_RAW, which is enough to answer for a neighbour's address and take what
-    # Traefik sends it. No way to gain one, and a bounded share of a VPS of less than 4 GB. 1024 processes: the api's
+    # Its image is a build's (crates run their build scripts) and the `coolify` network is other projects' too: no
+    # capability (compose.yaml), since Docker's usual set has NET_RAW, which is enough to answer for a neighbour's
+    # address and take what Traefik sends it. A bounded share of a VPS of less than 4 GB. 1024 processes: the api's
     # runtime may start 512 threads of its own.
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
     pids_limit: 1024
     mem_limit: 1g
     labels:

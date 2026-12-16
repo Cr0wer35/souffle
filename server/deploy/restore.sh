@@ -10,18 +10,20 @@ previous="souffle_before_$(date -u +%Y%m%d%H%M%S)"
 
 in_postgres() { docker compose exec -T postgres "$@"; }
 # The superuser makes and renames databases, from the database `postgres`: it never connects to Souffle's, where what
-# the api's role wrote (a trigger, a function, a search path) would run with its rights. The rest is done as that role.
+# the owner's role wrote (a trigger, a function, a search path) would run with its rights. The dump is restored as that
+# role, which owns everything in it; the api's rights come with the dump.
 as_superuser() { in_postgres psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 "$@"; }
+new_database() { in_postgres /docker-entrypoint-initdb.d/souffle-roles.sh database "$1"; } # owned as postgres-init.sh says
 
 docker compose up -d --wait postgres
 in_postgres dropdb -U postgres --if-exists souffle_restoring
-in_postgres createdb -U postgres -O souffle souffle_restoring
-in_postgres pg_restore -U souffle -d souffle_restoring --no-owner --exit-on-error <"$dump"
+new_database souffle_restoring
+in_postgres pg_restore -U souffle_owner -d souffle_restoring --no-owner --exit-on-error <"$dump"
 accounts="$(in_postgres psql -U souffle -d souffle_restoring -X -tAc 'SELECT count(*) FROM accounts')"
 
 # La base vivante n'existe plus du tout : en créer une vide, que l'échange met de côté.
 live="$(as_superuser -tAc "SELECT 1 FROM pg_database WHERE datname = 'souffle'")"
-[ -n "$live" ] || in_postgres createdb -U postgres -O souffle souffle
+[ -n "$live" ] || new_database souffle
 
 # L'api tient des connexions : l'arrêter le temps du renommage, la relancer même s'il échoue.
 start_api() { docker compose up -d --no-build --wait souffle-api; }

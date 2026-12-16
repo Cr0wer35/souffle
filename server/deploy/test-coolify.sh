@@ -31,6 +31,8 @@ mkdir "$work/secrets"
 printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
 printf test-password >"$work/secrets/database.password"
 printf 'postgres://souffle:test-password@souffle-postgres:5432/souffle' >"$work/secrets/database.url"
+printf the-owner-password-of-this-test >"$work/secrets/owner.password"
+printf 'postgres://souffle_owner:the-owner-password-of-this-test@souffle-postgres:5432/souffle' >"$work/secrets/owner.url"
 for name in brevo elevenlabs anthropic; do printf "fake-%s" "$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
 printf 'sk_test_fake' >"$work/secrets/stripe.key"
@@ -103,9 +105,9 @@ check "a code is asked from the back office" 202 "$(code_for https://admin.souff
 check "never from another site" 403 "$(code_for https://api.souffle.test)"
 
 # The proxy's network is other projects' too: a neighbour that looks for its own « api », « admin » or « postgres »
-# must not find ours, which answer there to names of ours only; the database is not on that network at all.
+# must not find ours, which answer there to names of ours only; the database and the migrations are not on it at all.
 neighbour_finds() { docker run --rm --network "$SOUFFLE_PROXY_NETWORK" caddy:2 nslookup "$1" >/dev/null 2>&1 && echo yes || echo no; }
-for name in api admin postgres souffle-postgres; do
+for name in api admin postgres souffle-postgres souffle-migrate; do
   check "a neighbour of the proxy's network finds nothing of ours under « $name »" no "$(neighbour_finds "$name")"
 done
 check "it finds the api and the back office under names of ours" "yes yes" "$(neighbour_finds souffle-api) $(neighbour_finds souffle-admin)"

@@ -60,7 +60,7 @@ nothing.
 
 ## 4. The secrets and the settings, on the VPS
 
-As root, step 6 of README.md as it is: seven files, `database.password` among them. Copy `trial-history.key` to a
+As root, step 6 of README.md as it is: nine files, `database.password` and `owner.password` among them. Copy `trial-history.key` to a
 password manager, as it says. Then:
 
 ```sh

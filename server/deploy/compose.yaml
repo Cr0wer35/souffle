@@ -11,6 +11,18 @@ x-logging: &rotated-logs
     max-size: 10m
     max-file: "5"
 
+# The api's image, which the migrations run from too. Its files are a build's: none of them can be written, nothing can
+# be gained, and the share of the VPS is bounded.
+x-api: &api
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+  image: souffle-api:${SOUFFLE_API_TAG:-local}
+  logging: *rotated-logs
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   postgres:
     image: postgres:17
@@ -24,14 +36,15 @@ services:
     pids_limit: 256
     mem_limit: 512m
     environment:
-      # The superuser. The api never connects as it and never holds this password: the scripts beside this file reach
-      # it through the socket, from inside this container.
+      # The superuser. Nobody connects as it but the scripts beside this file, through the socket, from inside this
+      # container; no other container holds this password.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local-superuser}
-      # The role the api connects as, made by postgres-init.sh the first time the volume is initialised.
+      # The two roles of postgres-init.sh: the api's, and the one that owns the schema, which only the migrations use.
       SOUFFLE_DB_PASSWORD: ${SOUFFLE_DB_PASSWORD:-souffle-local}
+      SOUFFLE_OWNER_PASSWORD: ${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}
     volumes:
       - postgres-data:/var/lib/postgresql/data
-      - ./postgres-init.sh:/docker-entrypoint-initdb.d/souffle-role.sh:ro
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/souffle-roles.sh:ro
     # The database's network only, which leads nowhere. `souffle-postgres` and never `postgres` in DATABASE_URL: the
     # api may sit on a network where another project's database answers to that name (COOLIFY.md).
     networks:
@@ -45,16 +58,28 @@ services:
       retries: 10
     restart: unless-stopped
 
+  # The migrations, once, before the api starts: as the role that owns the schema, on the database's network alone,
+  # which leads nowhere. Its own health check is the server's, which this run never answers.
+  souffle-migrate:
+    <<: *api
+    command: ["migrate"]
+    restart: "no"
+    pids_limit: 256
+    mem_limit: 512m
+    healthcheck:
+      disable: true
+    environment:
+      DATABASE_URL: postgres://souffle_owner:${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}@souffle-postgres:5432/souffle
+      RUST_LOG: ${RUST_LOG:-info}
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   souffle-api:
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
-    image: souffle-api:${SOUFFLE_API_TAG:-local}
-    logging: *rotated-logs
+    <<: *api
     # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
     stop_grace_period: 3m
-    # Its files are a build's, and stay what was loaded and checked: the api writes none, and nothing can be left there.
-    read_only: true
     # Healthy is said here, not by the image: a deploy waits for it, and an image's own check could never conclude.
     # Without the database: Postgres away is not the api unhealthy.
     healthcheck:
@@ -65,7 +90,7 @@ services:
       start_period: 30s
       start_interval: 2s
     environment:
-      # The role of postgres-init.sh: no superuser, its own database and nothing else.
+      # The api's role of postgres-init.sh: the rows of the tables, nothing else.
       DATABASE_URL: postgres://souffle:${SOUFFLE_DB_PASSWORD:-souffle-local}@souffle-postgres:5432/souffle
       SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
       SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
@@ -118,8 +143,8 @@ services:
       default:
       database:
     depends_on:
-      postgres:
-        condition: service_healthy
+      souffle-migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
 
 networks:
