@@ -86,7 +86,7 @@ in memory, never kept; **load**, building and reading a little JSON, held by the
 | Recorder, capture, assembling the turns, echo, stored format, the person's notes | `S/Meetings/`, `C/Notetaker/` | ~5,100 | App | Follows the sound; the turns are shown while people speak |
 | **Common** | | | | |
 | Claude client: request, stream, errors, thinking retry, models and caps | `S/System/AnthropicClient`, `C/Anthropic*`, `C/FormattingModel` | ~475 | **Server** | Goes with the last job that uses it (phase 4) |
-| Own API keys | `S/Keys/`, `C/APIKeyKind`, `C/API/ServiceAccess`, branches | ~190 | **Gone** | Question 1. Unused after phase 1, erased from the Keychain in phase 5 |
+| Own API keys | `S/Keys/`, `C/APIKeyKind`, `C/API/ServiceAccess`, branches | ~190 | **Gone** | Decided by Mathis (2026-12-16). Unused after phase 1, erased from the Keychain in phase 5 |
 | Prices of the offers, size of the free week | `C/Account/Billing`, `FreeWeek` | ~25 | **Server** | Written twice today, and a third time by hand on the site (phase 5) |
 | French text of each error | `C/API/SouffleAPIError` | 181 | App | It must speak when the server does not |
 | Account and payment screens | `S/Account`, `C/Account` | ~1,370 | App | The decisions are already the server's; this is interface |
@@ -107,12 +107,14 @@ For the same reason **the server never tells the app where to send the voice**: 
 With an account, every text already goes through the server; nothing new goes there, nothing is kept.
 For those who use their own keys it is the opposite: **their texts start going through our server**, after the app told them
 « Rien de ce que vous dictez ne passe par nos serveurs ». They are told, and asked, before the first call (phase 1).
-- Phase 1: the sentences on own keys leave the app, the site and `docs/`; the one of the terms follows question 2.
-- Phase 2, if question 4 is yes: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
+- Phase 1: the sentences on own keys leave the app, the site and `docs/`; the one of the terms follows question 1.
+- Phase 2, if question 3 is yes: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
 - « sans y être gardés ni journalisés » stays true, with more care: the server now reads the texts, it no longer only passes
   them. Tests prove it in each phase.
 
 ## Decisions
+- « Utiliser mes propres clés » is removed (Mathis, 2026-12-16). Kept, the Mac app would keep every instruction and every reading, each change
+  would be written and measured twice, and Windows would have the option to write too.
 - Feature asked by Mathis (2026-12-16). Everything below is proposed by Claude and becomes a decision with the validation.
 - **Move, do not change.** No instruction, model or setting is improved while it moves. What leaves the server for Anthropic is
   the same, value for value, as what the Swift code sent. Improvements come after, one at a time, measured.
@@ -187,7 +189,7 @@ The address is first, the removal of the keys is last.
 - [ ] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
 - [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
       `meeting-bench`'s fake server gives the settings with the token
-- [ ] **Prototype of the last version** (question 2), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
+- [ ] **Prototype of the last version** (question 1), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
       database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it
       took and what is missing. Too costly: written here too, and the promise goes
 - [ ] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
@@ -197,7 +199,7 @@ The address is first, the removal of the keys is last.
 - [ ] Testers who had keys get a friend's account (`server/deploy/support.sh`) before the build is sent to them
 - [ ] Texts: `PrivacyPane`, `SignInStep`, « Ajoutez vos clés API » of `SouffleServer`, « Clés API » of `OnboardingModel`, the blocked account of
       `SouffleAPIError`, confidentialite.md, `docs/install.md`, `docs/architecture.md` decisions 3 and 8, `docs/roadmap.md`; `conditions.md` as
-      question 2 is answered
+      question 1 is answered
 - [ ] `POST /v1/feedback` without an account stays (older apps, and someone not signed in yet); only its comments change
 - [ ] Last: own keys removed (Réglages › Avancé, onboarding, the branches). The keys themselves stay in the Keychain, unused, until phase 5:
       going back to the former app finds them again. « Effacer mes clés de ce Mac » under the screen, for who wants it now
@@ -205,7 +207,7 @@ States: the screen: shown once, until accepted; « Pas maintenant »: nothing le
 accepted, then the sign-in step with its own loading and errors; accepted: back to the app, the keys are not mentioned again.
 Verification: `cd server && cargo test transcription`; `apps/macos/scripts/test.sh`, with a test that keys in the Keychain and no acceptance give no
 access, session or not; `apps/macos/scripts/meeting-bench/run.sh` (32 scenarios pass); `grep -rniE "propres clés|clés API|ownKeys"
-apps/macos/Sources apps/web/src docs` finds only `APIKeyBundle`, `Credentials`, `KeysRetired` and, if question 2 is yes, `conditions.md`;
+apps/macos/Sources apps/web/src docs` finds only `APIKeyBundle`, `Credentials`, `KeysRetired` and, if question 1 is yes, `conditions.md`;
 `grep -rn "wss://" apps/macos/Sources` finds one host; changing the model on a local server changes it for an app not rebuilt; by
 hand, with keys and a session: network watched, nothing reaches our server before « Continuer »; the speed gate on the token route.
 Out of scope: another transcription provider (`sovereign` phase 2 expects a `url` in the answer: it will be a name among hosts the app knows).
@@ -223,7 +225,7 @@ Interfaces:
   128 KB. Over one of them, `invalid_request`: the words are pasted as said, or nothing over a selection (`pastesAsSpoken`).
 - `X-Souffle-Platform: mac|windows`, optional, absent = Mac, kept as `sessions.platform` (nullable). One minimum version each:
   `SOUFFLE_MIN_APP_VERSION` for the Mac as today, `SOUFFLE_MIN_APP_VERSION_WINDOWS`. Before Windows, so that closing old Macs never closes it.
-- `usage_events.job`, nullable, additive (question 4). `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
+- `usage_events.job`, nullable, additive (question 3). `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
   statistics count any other kind as a transcription (`admin/stats.rs`).
 - `souffle-api write <job>` (JSON in, request out) and `read <job>` (answer in, result out): no secret, no network, no database.
 - `packages/cases/*.json`: the cases of the rules that stay local.
@@ -242,7 +244,7 @@ Interfaces:
 - [ ] Cases of `CutOffWord`, `SpokenCommands`, `Typography`, `Snippets`, `SelectionDictation` (`soundsLikeInstruction`, `pastesAsSpoken`) and
       `FnStateMachine` written as JSON and read by the Swift tests
 - [ ] `X-Souffle-Platform`: read, kept, one minimum each; tests: absent, `windows`, unknown (read as a Mac)
-- [ ] Migration for `job` and `platform`; confidentialite.md and `PrivacyPane` say the first (question 4)
+- [ ] Migration for `job` and `platform`; confidentialite.md and `PrivacyPane` say the first (question 3)
 - [ ] `docs/architecture.md` decision 4 (it says « streaming », the code does not), `server/AGENTS.md`
 Verification: `cd server && cargo test writing` (fixtures equal); `apps/macos/scripts/test.sh`; the dictation bench within 2 of 60 of its score;
 the speed gate, numbers written here; with the server stopped after the token, the text is pasted as said, and « améliore ce texte » over a
@@ -279,7 +281,7 @@ Interfaces:
   instructions?}}` → events `draft {report}` (4 a second at most), `again`, `done {report}`, `failed {code}`.
 - `POST /v1/meetings/answer` `{state: live|over, turns, notes, earlier: [{question, answer}], ask: {kind, text?}}` → events
   `text {piece}`, `done {ending: whole|cut|refused}`, `failed {code}`.
-- Bodies up to 512 KB, as `/v1/messages`; a question 2,000 characters, instructions 600, earlier exchanges 6 (as the app does). The second try of a report is a call of its own: allowed and counted as such.
+- Bodies up to 512 KB, as `/v1/messages`; a question 1,000 characters, instructions 600, earlier exchanges 6 (as the app does). The second try of a report is a call of its own: allowed and counted as such.
 - The stored format (`MeetingNotes`, version 4) does not move: old reports open as before.
 - [ ] Scores of the three recordings with the old code, 3 runs each, written here
 - [ ] Fixtures: four styles, with and without notes, named voices; whole, partial, cut, blank and refused answers; each shortcut
@@ -306,7 +308,7 @@ Interfaces: `GET /v1/billing` also gives `offers: [{offer, cents}]` and `lifetim
       `tarifs.astro`, `conditions.md`. `apps/web/scripts/prices.mjs`, in `bun run test`, fails when an amount or the number of places
       differs from `server/src/billing/offer.rs`
 - [ ] `tasks/windows/plan.md` rewritten on what exists: the routes, `packages/cases/`, the crate `apps/windows/core/`, its own minimum version,
-      what it no longer has to write (done after phase 2 if question 3 is yes)
+      what it no longer has to write (done after phase 2 if question 2 is yes)
 - [ ] The keys of phase 1 erased from the Keychain, the last of `S/Keys/` deleted
 - [ ] The notice: `UpdateNotice` already asks the site once a day for the last version; `version.json` also gives `closes: {below, on}`, and the app
       says « Cette version s'arrête le 3 mars. Installez la dernière. » It ships well before the closing: builds older than it read only the
@@ -342,18 +344,15 @@ Out of scope: opening real payments.
 - A server's PR whose measure fails stays online, unused, until it is fixed or removed: no app calls it.
 
 ## Open questions
-1. Remove « Utiliser mes propres clés »? — recommended: **yes** (Mathis). Kept, the Mac app keeps every instruction and every reading: nothing
-   is deleted, each change is written and measured twice, and Windows has the option to write too, or none. Sending the
-   person's key through our server would be cheap, but breaks the only promise of that option.
-2. What do we promise those who buy « À vie » if Souffle stops? The terms say « Souffle reste alors utilisable avec vos propres clés »: true today,
+1. What do we promise those who buy « À vie » if Souffle stops? The terms say « Souffle reste alors utilisable avec vos propres clés »: true today,
    false once phase 1 ships. — recommended: « Si Souffle s'arrête, nous publions avant l'arrêt une dernière version qui fonctionne
    avec vos propres clés, sans compte » (Mathis), **on condition that the prototype of phase 1 works**. If he says yes after it, `souffle-api local`
    is merged with one test per route, extended by phases 2 to 4: left aside, it would no longer work the day it is needed. If it
    costs too much: the promise goes, and the pro rata refund goes from two years to three. The three months' notice stays in both
    cases. The sentence is settled before the first real payment; if payments open before phase 1, today's sentence still holds, and
    the new one keeps what it promised.
-3. Windows after phase 2 rather than after phase 5? — recommended: **yes** (Mathis). Its first version is dictation and the account: it needs phases 1
+2. Windows after phase 2 rather than after phase 5? — recommended: **yes** (Mathis). Its first version is dictation and the account: it needs phases 1
    and 2 and the shared cases, nothing of 3 to 5.
-4. Keep, with each text call, what it was for (dictation, correction, report, question)? — recommended: **yes** (Mathis). A word, never a text: without it,
+3. Keep, with each text call, what it was for (dictation, correction, report, question)? — recommended: **yes** (Mathis). A word, never a text: without it,
    the speed and the cost of each job cannot be told apart online. Confidentialité then says: « Pour chaque usage, des nombres : […]
    son genre (dictée, micro ou son d'une réunion, mise en forme, correction, compte rendu, question) ».
