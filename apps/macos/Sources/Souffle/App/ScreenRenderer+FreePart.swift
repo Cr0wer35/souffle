@@ -117,7 +117,7 @@ extension ScreenRenderer {
         try render("settings-account-refund-pending")
     }
 
-    private static func sampleFreeAccount(wordsLeft: Int) -> Account {
+    static func sampleFreeAccount(wordsLeft: Int) -> Account {
         let week = FreeWeek(wordsLeft: wordsLeft, meetingSecondsLeft: 18 * 60, resetsAt: Date().addingTimeInterval(3 * 86_400))
         return Account(email: "claire@exemple.fr", trialEndsAt: Date().addingTimeInterval(-86_400), plan: "free", freeWeek: week)
     }

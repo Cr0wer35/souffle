@@ -162,6 +162,12 @@ enum ScreenRenderer {
         }
         UpdateNotice.shared.showForRendering(AppVersion("0.2.0"))
         try render("home-update")
+        home.account.showForRendering(.signedIn(sampleFreeAccount(wordsLeft: 420)))
+        home.billing.showForRendering(Billing(isOpen: true, lifetimeLeft: 12))
+        try render("home-update-free")
+        home.sidebarCollapsed = true
+        try render("home-update-collapsed")
+        home.sidebarCollapsed = false
         UpdateNotice.shared.showForRendering(nil)
         try renderFreePart(home, to: directory)
         home.account.showForRendering(.signedOut)

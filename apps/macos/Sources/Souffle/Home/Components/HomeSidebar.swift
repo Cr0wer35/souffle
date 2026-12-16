@@ -11,7 +11,10 @@ struct HomeSidebar: View {
 
     var body: some View {
         let collapsed = model.sidebarCollapsed
-        VStack(alignment: .leading, spacing: 24) {
+        // La carte de la semaine et la ligne de mise à jour ne tiennent pas ensemble dans la plus petite fenêtre : la carte
+        // laisse alors son bouton, qui reste dans Réglages, Compte.
+        let isCrowded = !collapsed && UpdateNotice.shared.version != nil && model.freeWeek != nil
+        VStack(alignment: .leading, spacing: !collapsed && model.freeWeek != nil ? 18 : 24) {
             HStack(spacing: 10) {
                 Image(nsImage: LogoImage.appIcon(size: 64)).resizable().frame(width: 34, height: 34)
                 if !collapsed {
@@ -30,9 +33,13 @@ struct HomeSidebar: View {
             if !collapsed, model.isCardRefused {
                 CardRefusedCard(billing: model.billing).transition(.opacity)
             } else if !collapsed, let week = model.freeWeek {
-                FreeWeekCard(week: week, seeOffers: model.billing.isOpen ? { model.offers.open(.asked) } : nil).transition(.opacity)
+                FreeWeekCard(week: week, seeOffers: model.billing.isOpen && !isCrowded ? { model.offers.open(.asked) } : nil).transition(.opacity)
             }
             VStack(alignment: .leading, spacing: 2) {
+                if let version = UpdateNotice.shared.version {
+                    UpdateRow(version: version, collapsed: collapsed, hoveredRow: $model.hoveredRow, open: UpdateNotice.shared.openPage)
+                        .padding(.bottom, 4).transition(.opacity)
+                }
                 row("Votre avis", selected: false, collapsed: collapsed, action: model.feedback.open) {
                     LineIconView(icon: .bubble, size: 20)
                 }
@@ -95,7 +102,7 @@ struct HomeSidebar: View {
 }
 
 /// Le nom d'un onglet, dans une bulle sombre, quand la barre est repliée.
-private struct TabBubble: View {
+struct TabBubble: View {
     let title: String
 
     var body: some View {
