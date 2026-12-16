@@ -14,8 +14,11 @@ usage: support.sh find <part of an address>
        support.sh block|unblock <deleted account id>  a deleted account, by the id « costs » shows
        support.sh costs [YYYY-MM-DD]                  the 20 most expensive accounts of a day in Paris, today by default
        support.sh refunds                             money owed back and not settled: each request, each payment
-       support.sh settle <request id|pi_…> <reason>   paid back outside Stripe (a bank transfer): what is left of what
-                                                      Stripe cannot give back; never a disputed payment
+       support.sh settle <request id|pi_…> <reason>   to pay back outside Stripe (a bank transfer): what is left of what
+                                                      Stripe cannot give back; never a disputed payment. Settle
+                                                      first, then make the transfer of the amount it prints
+       support.sh retry <request id|pi_…>             Stripe can give it back again: lift the block for one more ask,
+                                                      of what is left; never once a part was settled by hand
 USAGE
   exit 2
 }
@@ -115,7 +118,8 @@ SELECT COALESCE(d.id::text, 'paid for nothing') AS request,
   CASE WHEN s.is_settled THEN 'settled'
        WHEN s.is_disputed THEN 'DISPUTED: accept it at Stripe, never pay by hand'
        WHEN s.waits THEN 'a refund waits at Stripe'
-       WHEN s.can_settle THEN 'blocked: pay it another way, then settle'
+       WHEN s.can_retry THEN 'blocked: settle then pay it another way, or retry'
+       WHEN s.can_settle THEN 'blocked, a part settled by hand: settle then pay the rest'
        ELSE 'owed: Stripe may still give it back' END AS state,
   (SELECT count(*) FROM refunds r WHERE r.payment = o.payment AND r.status = 'failed') AS failed_refunds
 FROM payments_owed o JOIN payments_owed_standing s USING (payment) LEFT JOIN departures d ON d.id = o.departure_id
@@ -125,10 +129,12 @@ SQL
 }
 
 # settle <request id|pi_…> <reason>: what is left of each payment that Stripe cannot give back (two refunds failed, or it
-# refuses) was given back outside Stripe. Never a payment the bank disputes (it may give it back itself), nor one whose
-# refund waits or may still leave: the money would go twice. Added to what was settled by hand before, with the reason
-# and who did it, kept on the payment; its id is then kept for good (`settle_by_hand`, in the migrations). The api ends
-# the request the next night (or at its next start) and writes « parti » with the amount settled.
+# refuses) is given back outside Stripe. Run it before the transfer: it prints the amount, and from then on the api
+# counts it as given back; the api never asks Stripe for a blocked payment by itself, before or after. Never a payment
+# the bank disputes (it may give it back itself), nor one whose refund waits or may still leave: the money would go
+# twice. Added to what was settled by hand before, with the reason and who did it, kept on the payment; its id is then
+# kept for good (`settle_by_hand`, in the migrations). The api ends the request the next night (or at its next start)
+# and writes « parti » with the amount settled.
 settle() {
   local target="$1" reason="$2" settled held
   [[ "$reason" =~ [^[:space:]] ]] || { echo "ERROR: a reason is needed" >&2; exit 2; }
@@ -152,7 +158,26 @@ SQL
     [ -n "$held" ] || echo "ERROR: nothing owed under $target; try: support.sh refunds" >&2
     exit 1
   fi
-  echo "The request ends tonight, or at the api's next start (docker compose restart souffle-api), and « parti » leaves."
+  echo "Now make the transfer of exactly that amount. The request ends tonight, or at the api's next start"
+  echo "(docker compose restart souffle-api), and « parti » leaves."
+}
+
+# retry <request id|pi_…>: Stripe refused a refund for a cause that is gone, and can give it back again. The block of
+# each blocked payment is lifted: the api asks Stripe once more, for what is left, the next night or at its next start;
+# one more failure blocks it again. Never a payment a part of which was settled by hand: the card would give back what
+# the transfer already did. Nor a disputed one.
+retry() {
+  local target="$1" retried
+  retried="$(run_sql -At -F ' | ' -v target="$target" <<'SQL'
+SELECT retried_request, retried_payment, left_cents || ' cents asked of Stripe once more' FROM retry_by_hand(:'target');
+SQL
+  )"
+  if [ -z "$retried" ]; then
+    echo "ERROR: nothing to retry under $target: not blocked, disputed, or partly settled by hand; see: support.sh refunds" >&2
+    exit 1
+  fi
+  echo "$retried"
+  echo "Stripe is asked tonight, or at the api's next start (docker compose restart souffle-api)."
 }
 
 cd "$(dirname "$0")" # compose y lit .env, donc COMPOSE_FILE
@@ -174,5 +199,6 @@ case "${1:-}:$#" in
   costs:2) costs "$2" ;;
   refunds:1) refunds ;;
   settle:3) settle "$2" "$3" ;;
+  retry:2) retry "$2" ;;
   *) usage ;;
 esac
