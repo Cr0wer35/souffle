@@ -77,18 +77,17 @@ tell_when_it_fills() {
   fi
 }
 
-# Room for one more dump and for what Postgres must keep: twice the newest dump here (the database grows), or the
-# database's own size before the first one. Short of it, the oldest dumps go, never the keep_least newest, and only if
-# that is enough: otherwise nothing is removed, no dump is made, and the admins are told.
+# Room for one more dump and for what Postgres must keep: twice the newest dump here, or the database's own size when
+# that is more, since it may have grown a lot since that dump. Short of it, the oldest dumps go, never the keep_least
+# newest, and only if that is enough: otherwise nothing is removed, no dump is made, and the admins are told.
 make_room() {
   local needed free=0 name
   local -a oldest=()
+  # A database that does not answer (every connection held) ends as a dump that does not: status 75, below.
+  needed="$(docker compose exec -T postgres timeout -k 5 30 \
+    psql -U souffle_owner -d souffle -X -tAc "SELECT pg_database_size('souffle') / 1024")" || exit 75
   name="$(here | head -n 1)"
-  if [ -n "$name" ]; then
-    needed=$((2 * $(kib_of "$name")))
-  else
-    needed=$(($(docker compose exec -T postgres psql -U souffle_owner -d souffle -X -tAc "SELECT pg_database_size('souffle')") / 1024))
-  fi
+  if [ -n "$name" ] && [ "$(kib_of "$name")" -gt $((needed / 2)) ]; then needed=$((2 * $(kib_of "$name"))); fi
   needed=$((needed + reserve_mib * 1024))
   while read -r name; do
     [ -z "$name" ] || { oldest+=("$name") && free=$((free + $(kib_of "$name"))); }
@@ -123,8 +122,10 @@ partial="$target.partial"
 # in Postgres's container where pg_dump itself is stopped; then it fails rather than keep a deploy waiting, and those
 # after it. Status 75: the dump itself did not end; a deploy then stops the api and tries once more (apply.sh).
 # As the role that owns the schema: what the api's role leaves on itself (a setting, another password) changes
-# nothing to a dump.
-docker compose exec -T postgres timeout -k 10 300 pg_dump -U souffle_owner -d souffle -Fc --lock-wait-timeout=30000 >"$partial" ||
+# nothing to a dump. Without large objects: nothing of ours uses them, any role may make one, and only its owner may read
+# it, so that one left by the api's role would fail every dump, and with it every deploy.
+docker compose exec -T postgres timeout -k 10 300 \
+  pg_dump -U souffle_owner -d souffle -Fc --no-large-objects --lock-wait-timeout=30000 >"$partial" ||
   exit 75
 # Un dump illisible ne remplace rien : relu en entier, sans base (un dump tronqué échoue ici).
 docker compose exec -T postgres pg_restore -f /dev/null <"$partial"

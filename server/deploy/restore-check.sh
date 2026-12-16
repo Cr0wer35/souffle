@@ -11,7 +11,8 @@ remove_scratch() { docker rm -fv "$scratch" >/dev/null 2>&1 || true; }
 remove_scratch # laissé par un contrôle tué en route
 trap remove_scratch EXIT
 # A dump holds what the api's role defined (a function behind an index runs when it is restored): the scratch server
-# reaches nothing and holds no capability.
+# reaches nothing and holds no capability. Its data is an anonymous volume, so on the disk the VPS's projects share and
+# never on Souffle's own, where a restore short of room would stop the live Postgres: RUNNING.md says to look first.
 docker run -d --name "$scratch" --network none --user postgres --cap-drop ALL --security-opt no-new-privileges:true \
   -e POSTGRES_PASSWORD=restore-check postgres:17 >/dev/null
 

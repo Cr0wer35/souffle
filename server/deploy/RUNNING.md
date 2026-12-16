@@ -57,7 +57,8 @@ leaves a row in `admin_actions`, with who did it.
 ./support.sh block <id>                                     # a deleted account, by the id that costs shows
 ./support.sh costs 2026-12-14                               # the 20 most expensive accounts of a day
 ./support.sh refunds                                        # money owed back and not settled, request by request
-./support.sh settle <request id|pi_…> "virement du 18/12"   # paid back outside Stripe: what is left of it
+./support.sh settle <request id|pi_…> "virement du 18/12"   # to pay back outside Stripe: run it first, then the transfer
+./support.sh retry <request id|pi_…>                        # Stripe can give it back again: ask it once more
 ```
 
 Blocking somebody who pays does not stop their subscription: cancel it in Stripe's dashboard, and give the money back there.
@@ -107,7 +108,9 @@ Once, in this order:
    done
    ```
 
-4. `compose.payments.yaml` in `COMPOSE_FILE`, right after `compose.vps.yaml`, then `docker compose up -d --no-build --wait`.
+4. `SOUFFLE_ADMIN_EMAILS` filled in `.env`: with a Stripe key and nobody to alert, the server does not start
+   (`docker compose logs souffle-api` says so). Then `compose.payments.yaml` in `COMPOSE_FILE`, right after
+   `compose.vps.yaml`, then `docker compose up -d --no-build --wait`.
 
 - **Check**: `curl -si -d '{}' https://api.<domain>/stripe/webhook | head -1` answers `400` (an event nobody signed), not `503`;
   the app shows the offers.
@@ -136,7 +139,7 @@ Settings › Billing. Set on the test environment on 2026-12-14; **to set again 
 | Subscriptions, a payment left unconfirmed for 15 days | cancel the subscription | The same |
 | Subscriptions, a dispute is opened | cancel at the end of the period | Nothing more is taken; a dispute won leaves the days already paid |
 | E-mails to customers | expiring card, refused card, confirmation asked by the bank | They leave from Stripe, not from Brevo |
-| Customer portal | card, invoices, the two subscription prices to switch between (month to year at once, year to month at the end of the year paid), **no cancellation** (Mathis, 2026-12-15) | « Carte et factures » opens it. A stop is asked in the app or on `/resilier`, which acknowledge it by e-mail as the law wants |
+| Customer portal | card, invoices, the two subscription prices to switch between (month to year at once, year to month at the end of the year paid), **no cancellation** (Mathis, 2026-12-15) | « Carte et factures » opens it. A stop is asked in the app or on `/resilier`, which acknowledge it by e-mail as the law wants. The button stays off: a stop made there all the same is found at the next reading of Stripe, written and acknowledged, but not counted among the reasons |
 | Branding | icon of the app, `#9DE833`, buttons `#141414` | |
 
 Payment pages only take cards, with Apple Pay and Google Pay: that one is in the code (`billing::stripe`), whatever the dashboard says.
@@ -160,22 +163,48 @@ fails it), the customer's bank disputes the payment, or the request is more than
 request. Then:
 
 1. `./support.sh refunds` shows each request not settled, its customer (`cus_…`, the address is in Stripe's dashboard), each
-   payment, what was owed, what Stripe gave back, what was settled by hand, and its state.
-2. *A refund waits*: top up the Stripe balance; it leaves by itself and the request ends. `settle` refuses a payment whose
-   refund waits: it could still leave, and the money would go twice.
-3. *A dispute*: Stripe advises accepting it (the bank then gives the money back) rather than refunding, so as not to pay twice.
-   Nothing is refunded while it is open; lost, the payment counts as given back; won, the money is owed again and asked.
-4. *Refused, or failed twice*: give the money back another way (write to the person from Stripe's dashboard for a bank
-   transfer), then `./support.sh settle <request id> "virement du 18/12"`: what is left of each payment counts as given back,
-   with the reason and who did it. The reason is kept three years beside the request: a date and a means, never a name nor
-   an account number. A part refunded by hand in the dashboard counts too, for its amount only. The request ends
-   the next night, or at the api's next start (`docker compose restart souffle-api`), and the « parti » e-mail leaves with the
-   amount settled by hand (« par un autre moyen que celui de votre achat, comme convenu avec vous »).
+   payment, what was owed, what Stripe gave back, what was settled by hand, what is left, and its state, which says what
+   may be done:
+
+   | State | What to do |
+   |---|---|
+   | `owed: Stripe may still give it back` | Nothing: it is asked again every night. Never a transfer: the refund could still leave |
+   | `a refund waits at Stripe` | Top up the Stripe balance; it leaves by itself and the request ends |
+   | `DISPUTED: accept it at Stripe, never pay by hand` | Accept the dispute at Stripe: the bank gives the money back. Refunded or transferred meanwhile, it could be paid twice. Lost, the payment counts as given back; won, the money is owed again and asked |
+   | `blocked: settle then pay it another way, or retry` | Step 2, or step 3 if the cause of the refusal is gone |
+   | `blocked, a part settled by hand: settle then pay the rest` | Step 2 for the rest; `retry` is refused |
+   | `settled` | Nothing: the request ends with its other payments, or the next night |
+
+2. *Pay it another way*, **in this order**: agree on it with the person (write from Stripe's dashboard), then
+   `./support.sh settle <request id|pi_…> "virement du 18/12"`, which prints the amount, then the transfer **of exactly that
+   amount**. From `settle` on it counts as given back; the other way round, `settle` may refuse a payment
+   already transferred (the bank disputes it since).
+   - It takes blocked payments only, and names those of the request it leaves: disputed, waiting, or not refused yet. If it
+     takes none it ends with an error, and no transfer is to be made.
+   - It adds to what was settled before and never writes over it: if money comes back later, `settle` again gives the rest.
+   - The reason is kept three years beside the request: a date and a means, never a name nor an account number. That the
+     payment was given back outside Stripe is kept for good (its `pi_…` and the day), or it could be given back twice.
+   - A part refunded by hand in Stripe's dashboard counts too, for its amount only, from the next night. Never do it the same
+     day as a `settle`: both would count.
+   - The request ends the next night, or at the api's next start (`docker compose restart souffle-api`), and the « parti »
+     e-mail leaves with the amount settled by hand (« par un autre moyen que celui de votre achat, comme convenu avec vous »).
+3. *Ask Stripe once more*: `./support.sh retry <request id|pi_…>`, when what made Stripe refuse is gone. The next night, or at
+   the api's next start, Stripe is asked for what is left; one more failure blocks it again. Refused for a payment that is
+   disputed, or a part of which was settled by hand: the card would give back what the transfer already did.
+
+A block lasts: after a refusal by Stripe, or two failed refunds, the api never asks for that payment again by itself. It goes
+on reading what Stripe did, and the alert comes back every day until somebody runs one of the two commands.
 
 A subscription stopped after a refused card ends at once, and its unpaid invoice is voided at Stripe so that the
 acknowledgement's « vous ne devez rien » is true. When Stripe refuses to void it, the alert « une facture impayée n’a pas pu être
 annulée » names the stop, the acknowledgement waits, and the night tries again; by hand: the invoice in Stripe's dashboard,
 Change status › Void.
+
+**« un e-mail obligatoire n’est pas parti »**: the acknowledgement of a stop or of a withdrawal, or the notice before a yearly
+renewal, was refused by Brevo or got no answer. Nothing is lost: the api sends it again every night and at each start, and
+says so once a day while it lasts. Look at Brevo's status and at the day's quota, then
+`docker compose logs souffle-api | grep -e 'was not sent' -e 'was not announced'`, which give the request's id or the account's, never an address. Once
+Brevo answers, `docker compose restart souffle-api` sends it without waiting for the night.
 
 Stripe writes an invoice for each payment of a subscription, **none for the lifetime offer**: only a receipt. Invoices for single
 payments cost extra at Stripe; the accountant says whether one is needed.
@@ -204,7 +233,8 @@ docker compose restart souffle-api
 `backup.sh` writes `pg_dump -Fc` (files `chmod 600`), reads it back in full, copies it to `SOUFFLE_BACKUP_REMOTE`, then
 removes the old dumps on both sides. The dump waits 30 seconds for a table somebody holds and five minutes in all, then
 fails with status 75 rather than wait for ever: a deploy from the workflow then stops the api, which lets go of what it
-held, and makes the dump once more (`deploy/vps/README.md`, « What a deploy waits for »). A failed backup or a failed copy removes nothing, logs `ERROR: backup failed` and
+held, and makes the dump once more (`deploy/vps/README.md`, « What a deploy waits for »). A failed copy removes nothing, a failed backup only the oldest dumps
+that had to go to make room for it. Either logs `ERROR: backup failed` and
 e-mails the admins (`alert.sh`, through Brevo); a failed copy keeps the new local dump. What no e-mail can tell is a
 backup that never started (VPS stopped, cron gone): look at `journalctl -t souffle-backup` from time to time.
 
@@ -230,6 +260,8 @@ the copies off the VPS stay); or make the disk larger, below.
 
 `restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
 `usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
+That container is on the disk the VPS's projects share, not on Souffle's, where a restore short of room would stop the
+live Postgres: look at `df -h /` first, it takes about the size of the database, given back at the end.
 
 `test.sh` proves these scripts, `support.sh` and the Caddy setup on a throwaway copy of this configuration, on any machine with
 Docker.
@@ -276,7 +308,8 @@ To go back to the previous database instead:
 ```sh
 docker compose stop souffle-api
 docker compose exec postgres psql -U postgres -d postgres --single-transaction \
-  -c 'ALTER DATABASE souffle RENAME TO souffle_restored' -c 'ALTER DATABASE <previous> RENAME TO souffle'
+  -c 'ALTER DATABASE souffle RENAME TO souffle_restored' -c 'ALTER DATABASE <previous> RENAME TO souffle' \
+  -c 'REVOKE CONNECT ON DATABASE souffle_restored FROM souffle' -c 'GRANT CONNECT ON DATABASE souffle TO souffle'
 docker compose up -d --no-build --wait souffle-api
 ```
 
@@ -334,8 +367,8 @@ role, would have left (a trigger, a function, a policy). As root, in `/opt/souff
 
    It starts Postgres on a new volume (the roles are made again, the api's with its new password), takes the schema
    from the migrations in place, then the rows of the dump and nothing else of it, signs everybody out (the sessions
-   were readable, and could be written), and starts the api. It refuses to begin while `database.password` still
-   opens the database of before. When it fails on the way, Postgres is back on the volume of before and the api
+   were readable, and could be written), and starts the api. It refuses to begin while `database.password` is
+   one the api's role was ever given. When it fails on the way, Postgres is back on the volume of before and the api
    stays stopped: correct what it names, and run it again.
    - **Check**: it ends with `rebuilt: N accounts`; `docker compose ps` shows `postgres` and `souffle-api` `healthy`;
      the app asks to sign in again.

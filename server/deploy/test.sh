@@ -58,7 +58,13 @@ case "\$*" in
   *) exec "$(command -v curl)" "\$@" ;;
 esac
 CURL
-chmod +x "$work/bin/rclone" "$work/bin/curl"
+# A disk whose room this test says, when $work/free holds a number of KiB; the real one otherwise.
+cat >"$work/bin/df" <<DF
+#!/bin/sh
+[ -e "$work/free" ] || exec "$(command -v df)" "\$@"
+printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\nfake 99999999 1 %s 1%% /\\n' "\$(sed -n 1p "$work/free")"
+DF
+chmod +x "$work/bin/rclone" "$work/bin/curl" "$work/bin/df"
 export PATH="$work/bin:$PATH"
 
 passed=0
@@ -74,7 +80,7 @@ exit_code() { "$@" >"$work/out" 2>&1 && echo 0 || echo $?; }
 fails() { [ "$(exit_code "$@")" != 0 ] && echo yes || echo no; }
 says() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
 exists() { [ -e "$1" ] && echo yes || echo no; }
-sql() { docker compose exec -T postgres psql -U souffle -d "${2:-souffle}" -X -tAc "$1"; }
+sql() { docker compose exec -T postgres psql -U souffle -d souffle -X -tAc "$1"; }
 as_owner() { docker compose exec -T postgres psql -U souffle_owner -d souffle -X -q -v ON_ERROR_STOP=1 "$@"; }
 as_superuser() { docker compose exec -T postgres psql -U postgres -d postgres -X -tAc "$1"; }
 # as_api <password> <sql> [role]: as the api comes, over the network with a password; what Postgres answers, in one line
@@ -84,7 +90,7 @@ as_api() {
 among() { case "$2" in *"$1"*) echo yes ;; *) echo no ;; esac; } # among <words> <text>
 refused() { case "$1" in *"permission denied"* | *"must be superuser"* | *"must be owner"* | *"authentication failed"*) echo refused ;; *) echo "$1" ;; esac; }
 add_account() { sql "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('$1', '$1', now())" >/dev/null; }
-accounts() { sql 'SELECT count(*) FROM accounts' "${1:-souffle}"; }
+accounts() { docker compose exec -T postgres psql -U souffle_owner -d "${1:-souffle}" -X -tAc 'SELECT count(*) FROM accounts'; }
 days_ago() { date -u -v-"$1"d +"$2" 2>/dev/null || date -u -d "$1 days ago" +"$2"; }
 dump_name() { echo "souffle-$(days_ago "$1" %Y-%m-%dT%H%M%SZ).dump"; } # dump_name <age in days>
 aged_file() { # aged_file <path> <days>
@@ -219,8 +225,11 @@ check "healthy is what compose.yaml asks, not what the image says" 'healthy ["CM
   "$(docker inspect -f '{{.State.Health.Status}} {{json .Config.Healthcheck.Test}}' "$(docker compose ps -q souffle-api)")"
 check "Postgres holds no capability, can gain none, and is not root" "CapBnd:0000000000000000 NoNewPrivs:1 999" \
   "$(in_container postgres sh -c 'grep -E "^(CapBnd|NoNewPrivs):" /proc/1/status; id -u')"
-check "256 processes and 512 MiB at most" "256 536870912" \
-  "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' "$(docker compose ps -q postgres)")"
+# Memory and swap together are bounded by the same number: without it Docker lets a container swap as much again.
+check "256 processes and 512 MiB at most, none of it swapped beside" "256 536870912 536870912" \
+  "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$(docker compose ps -q postgres)")"
+check "  the migrations' container too" "268435456 268435456" \
+  "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' "$(docker compose ps -aq souffle-migrate)")"
 check "a session writes 1 GB aside at most, which the api's role cannot change" "1GB refused" \
   "$(sql 'SHOW temp_file_limit') $(refused "$(as_api test-password 'SET temp_file_limit = -1')")"
 check "it is on the database's network alone" "${COMPOSE_PROJECT_NAME}_database" \
@@ -321,6 +330,28 @@ check "  says what is missing" yes "$(says 'ERROR: no room for a dump')"
 check "  removes nothing: making room would not be enough" 8 "$(find "$SOUFFLE_BACKUP_DIR" -type f | wc -l | tr -d ' ')"
 check "  tells the admins" 4 "$(alerts)"
 unset SOUFFLE_BACKUP_RESERVE_MIB
+# The room a dump needs is also that of the database itself: rows written since the newest dump are not in its weight.
+needed_kib=$(($(sql "SELECT pg_database_size('souffle')") / 1024 + 2048 * 1024))
+echo $((needed_kib - 1024)) >"$work/free"
+check "room for twice the newest dump, not for what the database holds now: not made" "1 yes" \
+  "$(exit_code ./backup.sh) $(says 'ERROR: no room for a dump')"
+echo $((needed_kib + 4096)) >"$work/free"
+check "  with that room, it is" 0 "$(exit_code ./backup.sh)"
+rm "$work/free"
+# The api may hold every connection: what asks the database first must end as a dump that does not end, so that a deploy
+# stops the api and tries once more.
+as_owner -c 'ALTER DATABASE souffle CONNECTION LIMIT 0'
+check "a database that takes nobody in: the status a deploy reads" 75 "$(exit_code ./backup.sh)"
+docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open >/dev/null
+# All that a role without a table can still make in a database: a large object, which only its owner may read, and
+# privileges said in advance for what it would make, which only itself may say.
+as_api test-password "SELECT lo_from_bytea(0, 'left by the api')" >/dev/null
+as_api test-password 'ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC; ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC' >/dev/null
+left_by_api() { sql "SELECT (SELECT count(*) FROM pg_largeobject_metadata) || ' ' || (SELECT count(*) FROM pg_default_acl WHERE defaclrole = 'souffle'::regrole)"; }
+check "the api's role leaves a large object and default privileges" "1 2" "$(left_by_api)"
+sleep 1 # a dump is named to the second
+check "  neither stops a dump" 0 "$(exit_code ./backup.sh)"
+dump_after_the_api="$(newest_dump)"
 
 echo "--- support"
 reason="L'essai ; trop court" # ce qu'un shell ou du SQL mal protégés casseraient
@@ -369,6 +400,60 @@ check "the dearest comes first, whatever its app reported" 1 "$(grep -m1 example
 check "costs takes a day" 0 "$(exit_code ./support.sh costs 2026-01-01)"
 check "and only that day" yes "$(says '(0 rows)')"
 
+echo "--- money owed back outside Stripe"
+# One request whose four payments stand differently, and two payments given back for nothing. As the api's role, through
+# the real functions of the migrations; what the api and Stripe do with them is cargo test's.
+request=00000000-0000-4000-8000-00000000000a
+sql "INSERT INTO customers (stripe_id) VALUES ('cus_test')" >/dev/null
+sql "INSERT INTO departures (id, stripe_id, action, asked_at, offers) VALUES ('$request', 'cus_test', 'withdraw', now(), '{month}')" >/dev/null
+owed() { # owed <payment> <cents> <request or NULL> <blocked_at> <disputed_at>
+  sql "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, since, blocked_at, disputed_at)
+       VALUES ('$1', 'cus_test', $3, 'month', $2, now(), $4, $5)" >/dev/null
+}
+owed pi_blocked 899 "'$request'" 'now()' NULL
+owed pi_disputed 899 "'$request'" NULL 'now()'
+owed pi_waits 899 "'$request'" 'now()' NULL
+owed pi_owed 899 "'$request'" NULL NULL
+owed pi_part 1498 NULL 'now()' NULL
+owed pi_retry 1498 NULL 'now()' NULL
+refund() { sql "INSERT INTO refunds (refund, payment, offer, cents, status) VALUES ('$1', '$2', 'month', $3, '$4')" >/dev/null; }
+refund re_waits pi_waits 899 pending
+refund re_part pi_part 599 succeeded
+refund_state() { ./support.sh refunds | grep -F "$1" | cut -d '|' -f 11 | sed 's/^ *//; s/ *$//'; } # the column « state »
+by_hand() { sql "SELECT COALESCE(by_hand_cents, 0) FROM payments_owed WHERE payment = '$1'"; }
+check "refunds lists what is owed" 0 "$(exit_code ./support.sh refunds)"
+check "  blocked: by hand, or once more at Stripe" "blocked: settle then pay it another way, or retry" "$(refund_state pi_blocked)"
+check "  disputed: never by hand" "DISPUTED: accept it at Stripe, never pay by hand" "$(refund_state pi_disputed)"
+check "  a refund that waits, though the payment is blocked" "a refund waits at Stripe" "$(refund_state pi_waits)"
+check "  nothing to do yet" "owed: Stripe may still give it back" "$(refund_state pi_owed)"
+check "settle wants a reason" 2 "$(exit_code ./support.sh settle "$request" ' ')"
+check "settle takes the blocked payment of a request" 0 "$(exit_code ./support.sh settle "$request" 'virement du 18/12')"
+check "  says the amount of the transfer, to make after" "yes yes" \
+  "$(says 'pi_blocked | 899 cents settled by hand') $(says 'Now make the transfer of exactly that amount')"
+check "  and leaves the three others, which it names" "yes 0 0 0" \
+  "$(says 'NOT settled, and not to be paid by hand yet: .*pi_disputed (the bank disputes it') $(by_hand pi_disputed) $(by_hand pi_waits) $(by_hand pi_owed)"
+check "  the payment counts as given back" settled "$(refund_state pi_blocked)"
+for payment in pi_disputed pi_waits pi_owed pi_unknown; do
+  check "settle refuses $payment by its own name" 1 "$(exit_code ./support.sh settle "$payment" 'virement')"
+done
+check "a blocked payment, a part of which Stripe gave back: what is left is settled" "0 899" \
+  "$(exit_code ./support.sh settle pi_part 'virement du 18/12') $(by_hand pi_part)"
+sql "UPDATE refunds SET status = 'failed' WHERE refund = 're_part'" >/dev/null
+check "that part came back: the rest is for a hand, Stripe is not asked again" "blocked, a part settled by hand: settle then pay the rest" "$(refund_state pi_part)"
+check "  retry refuses it: the card would give back what the transfer did" 1 "$(exit_code ./support.sh retry pi_part)"
+check "  settle adds to what was settled, with both reasons" "0 1498 virement du 18/12 ; virement du 20/12" \
+  "$(exit_code ./support.sh settle pi_part 'virement du 20/12') $(by_hand pi_part) $(sql "SELECT by_hand_note FROM payments_owed WHERE payment = 'pi_part'")"
+check "retry refuses a disputed payment" 1 "$(exit_code ./support.sh retry pi_disputed)"
+check "retry lifts a block" 0 "$(exit_code ./support.sh retry pi_retry)"
+check "  for one more ask of what is left" yes "$(says 'pi_retry | 1498 cents asked of Stripe once more')"
+check "  under a new key, Stripe able to give it back again" "2 owed: Stripe may still give it back" \
+  "$(sql "SELECT refund_try FROM payments_owed WHERE payment = 'pi_retry'") $(refund_state pi_retry)"
+check "  so that it is not settled by hand meanwhile" "1 0" "$(exit_code ./support.sh settle pi_retry 'virement') $(by_hand pi_retry)"
+check "  nor lifted twice" 1 "$(exit_code ./support.sh retry pi_retry)"
+check "who settled is kept" "$(id -un)" "$(sql "SELECT by_hand_by FROM payments_owed WHERE payment = 'pi_blocked'")"
+check "what was paid by hand is remembered for good" "pi_blocked pi_part" \
+  "$(sql "SELECT string_agg(payment, ' ' ORDER BY payment) FROM payments_settled_by_hand")"
+
 echo "--- restore"
 echo "not a dump" >"$work/broken.dump"
 check "a broken dump is refused" yes "$(fails ./restore.sh "$work/broken.dump")"
@@ -377,6 +462,8 @@ check "restore succeeds" 0 "$(exit_code ./restore.sh "$dump")"
 check "the live database is the dump" 3 "$(accounts)"
 previous="$(as_superuser "SELECT datname FROM pg_database WHERE datname LIKE 'souffle_before_%'")"
 check "the previous database is kept" 4 "$(accounts "$previous")"
+check "  closed to the api's role, which enters the live one only" "refused {souffle_owner=CTc/souffle_owner,souffle=c/souffle_owner}" \
+  "$(refused "$(docker compose exec -T postgres psql -U souffle -d "$previous" -X -tAc 'SELECT 1' 2>&1)") $(as_superuser "SELECT datacl FROM pg_database WHERE datname = 'souffle'")"
 check "the api answers on the restored database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
 docker compose stop souffle-api >/dev/null 2>&1
 as_superuser 'ALTER DATABASE souffle RENAME TO souffle_gone' >/dev/null
@@ -393,6 +480,10 @@ check "  the api's role writes its rows there, and closes nothing" "1 refused" \
   "$(as_api test-password "INSERT INTO accounts (email, mailbox, trial_ends_at) VALUES ('restored@example.fr', 'restored@example.fr', now()) RETURNING 1" | cut -c1) $(refused "$(as_api test-password 'ALTER DATABASE souffle CONNECTION LIMIT 0')")"
 check "  and only the two roles may connect" "{souffle_owner=CTc/souffle_owner,souffle=c/souffle_owner}" \
   "$(as_superuser "SELECT datacl FROM pg_database WHERE datname = 'souffle'")"
+
+check "a dump made after the api's role left what it can restores" "0 yes" \
+  "$(exit_code ./restore.sh "$dump_after_the_api") $(says 'restored: 4 accounts')"
+check "  without any of it" "0 0" "$(left_by_api)"
 
 echo "--- Caddy"
 docker compose stop souffle-api >/dev/null 2>&1

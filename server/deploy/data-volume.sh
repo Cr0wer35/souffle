@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Postgres's data volume, as a folder of Souffle's own filesystem when this machine has one: /var/lib/souffle, which
 # deploy/vps/install.sh makes with a fixed size, so that Souffle's data can never fill the disk other projects share.
-# Run before Postgres first starts on a volume: by a deploy (apply.sh), by ship.sh, and by rebuild.sh for the volume it
-# starts. Where there is no such filesystem (a Mac) it does nothing, and compose makes a plain volume.
+# Run before Postgres first starts on a volume: by a deploy (apply.sh), and by rebuild.sh for the volume it starts.
+# Where there is no such filesystem (a Mac) it does nothing, and compose makes a plain volume.
 # Usage: data-volume.sh [volume: the one .env names (SOUFFLE_POSTGRES_VOLUME), postgres-data by default]
 set -euo pipefail
 cd "$(dirname "$0")" # compose y lit .env, donc COMPOSE_FILE
