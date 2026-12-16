@@ -5,11 +5,12 @@
 # (the site's, apps/web/deploy/ship.sh, calls this very script).
 # Nothing it prints may hold a secret or someone's data: the GitHub log that shows it is public. See README.md.
 #   version             what runs now, one line per target
-#   api <tag>           tar: image.tar (souffle-api:<tag>) and deploy/ (the files of server/deploy; never .env nor secrets)
+#   api <tag>           tar: image.tar (souffle-api:<tag>), deploy/ (the files of server/deploy; never .env nor secrets)
+#                       and migrations/ (the SQL files of server/migrations)
 #   admin <tag>         tar: the built pages of apps/admin
 #   site <tag> <domain> tar: pages.tar (the built pages of apps/web), compose.yaml and Caddyfile (those of apps/web/deploy)
 # image.tar and the pages come from jobs that run code from npm and crates.io: they are read as hostile. The rest of a
-# tar (compose files, Caddyfiles, scripts) is taken from git by the deploy job. Only the api runs an image from a build:
+# tar (compose files, Caddyfiles, scripts, the migrations) is taken from git by the deploy job. Only the api runs an image from a build:
 # the back office and the site are files, served by the VPS's own caddy:2.
 set -euo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -18,6 +19,8 @@ umask 022
 readonly config=/etc/souffle-deploy.conf
 readonly state=/var/lib/souffle-deploy
 readonly api_dir=/opt/souffle/deploy admin_dir=/opt/souffle/admin
+# The SQL files of server/migrations, beside deploy/ as in the repository: what souffle-migrate applies.
+readonly migrations_dir=/opt/souffle/migrations
 # The site: its compose.yaml, Caddyfile and .env; its pages; and the installers it gives, which no deploy writes.
 readonly web_dir=/opt/souffle/web site_dir=/opt/souffle/site installer_dir=/opt/souffle/installer
 readonly image_tool=/usr/local/sbin/souffle-deploy-image
@@ -104,6 +107,8 @@ allowed_api() {
   deploy/.env* | deploy/secrets | deploy/secrets/*) return 1 ;; # those of the VPS stay as they are
   deploy/*/*) return 1 ;;                                    # server/deploy has no folder
   deploy/?*) [ "$2" = - ] ;;
+  migrations/) return 0 ;;
+  migrations/*) [ "$2" = - ] && [[ "$1" =~ ^migrations/[0-9]+_[a-z0-9_]+\.sql$ ]] ;;
   *) return 1 ;;
   esac
 }
@@ -270,13 +275,17 @@ note_tag() { # note_tag <admin | site> <tag>: the tag of the pages now in place,
 # schema: RUNNING.md). The dump's own output stays on the VPS: it names the storage, and this output is public.
 deploy_api() {
   local tag="$1" image="souffle-api:$1" previous
-  check_entries "$payload" api image.tar deploy/compose.yaml
+  check_entries "$payload" api image.tar deploy/compose.yaml migrations/
   previous="$(value "$api_dir/.env" SOUFFLE_API_TAG)"
   load_image souffle-api "$tag" "$previous"
-  read_tar "$payload" -x -C "$work" --no-same-owner --no-same-permissions deploy
-  install -d -o root -g root -m 755 "$api_dir"
+  read_tar "$payload" -x -C "$work" --no-same-owner --no-same-permissions deploy migrations
+  install -d -o root -g root -m 755 "$api_dir" "$migrations_dir"
   tar -cf "$work/before.tar" -C "$api_dir" --exclude='./.env*' --exclude=./secrets .
+  tar -cf "$work/migrations.before.tar" -C "$migrations_dir" .
   cp -R "$work/deploy/." "$api_dir/"
+  # The migrations of this commit and no other: a file of a deploy before would be applied too.
+  find "$migrations_dir" -mindepth 1 -delete
+  cp -R "$work/migrations/." "$migrations_dir/"
   cd "$api_dir"
   if [ ! -f .env ]; then
     echo "first install: $image and the files are on the VPS, go on with server/deploy/COOLIFY.md"
@@ -358,6 +367,8 @@ roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what r
   # Le dossier tel qu'il était : ce que le nouveau a ajouté part aussi ; .env et secrets/ ne bougent pas.
   find "$api_dir" -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name secrets -exec rm -rf {} +
   tar -xf "$work/before.tar" -C "$api_dir" --no-same-owner
+  find "$migrations_dir" -mindepth 1 -delete
+  tar -xf "$work/migrations.before.tar" -C "$migrations_dir" --no-same-owner
   [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
   start_api || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
 }

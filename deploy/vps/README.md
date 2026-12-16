@@ -18,7 +18,7 @@ to `apply.sh` on the VPS, as a run does.
 ## Who can deploy
 
 **Whoever can deploy can run any container on the VPS, so is root there.** The tar sent carries the api's image, the
-compose files, and for the api the scripts that cron runs as root. Nothing in `gate.sh` or `apply.sh` changes that: they make
+compose files, the migrations, and for the api the scripts that cron runs as root. Nothing in `gate.sh` or `apply.sh` changes that: they make
 sure the key does only what a deploy does, and that a broken or hostile tar is refused: more than 1 GiB or compressed,
 links, devices, setuid bits, sparse files, `..` or absolute names, `//` or `/./` in a name (one file under two names),
 a name with a space or longer than 200 characters, more than 4096 entries, an entry there twice. A name that fails is
@@ -106,8 +106,10 @@ number of processes and share of memory. For the api, three more things:
 - **In Postgres it is `souffle`**, a role that reads and writes the rows and owns nothing: no superuser, so no program
   run in Postgres's container (`COPY … TO PROGRAM`), no setting of the server changed (`ALTER SYSTEM`), no file of it
   read; and no owner, so no table changed, no right taken back, no trigger, no row security forced, no database
-  closed. The migrations run before it, once per start, as `souffle_owner`, which owns the schema (`souffle-migrate`,
-  on the database's network alone); the api's container holds neither that password nor the superuser's. What the
+  closed. The migrations run before it, once per start, as `souffle_owner`, which owns the schema: the SQL files of
+  git (sent by the deploy job from its own checkout, never by a build), applied by `migrate.sh` with the psql of
+  `postgres:17`, on the database's network alone. Nothing of the build runs there, and the api's container holds
+  neither that password nor the superuser's. What the
   api's role may still change of itself, its password and its settings, is put back at each deploy. Postgres runs as
   its own user with no capability, bounded, on a network it shares with the api and the migrations only, which leads
   nowhere: it calls nobody. `server/deploy/test.sh` asks for each of these with the real api.
@@ -120,11 +122,6 @@ What stays open to code that runs in the api's container:
   on the ports they listen on, our api on `8080`. Nothing here filters that. What the api no longer takes from such a
   caller is a visitor's address (below).
 - **The database, as `souffle`.** Every row, read and written.
-- **The migrations run the build's code, as the owner.** They come from the image, as the api does: a build that was
-  tampered with also runs its code once per deploy as `souffle_owner`, on the database's network only. There it can
-  change any table, add a trigger, a function or a policy, which stay in the volume after the image is gone (« Back »),
-  or take the api's rights back, which keeps every later dump and start from happening until the database is rebuilt.
-  What it may say of the database itself is put back at each deploy (« What a deploy waits for »).
 - **The database can grow.** Nothing bounds what that role writes: rows can fill the VPS's disk, which other projects
   share. The images are bounded (the cap, the entries, the older ones removed at each deploy), the containers' logs are
   (50 MB each), the database's volume is not. `df -h /var/lib/docker` says where it stands.
@@ -181,9 +178,8 @@ superuser from the database `postgres` (`postgres-init.sh open`): the api's pass
 files say (it may change its own password, which would keep the next api out), connections to the database allowed
 again and their limit removed, its right to connect given back, every setting left on a role or on the database
 removed (`statement_timeout`, `default_transaction_read_only`; our migrations set none). The api is stopped, with
-every session of its role, before the migrations run: a lock it kept would keep them waiting. What the owner may do
-inside the database is not put back: a table whose rights it took from the api makes the dump fail, and the deploy is
-taken back; the way out is the one after a bad build (« Back »).
+every session of its role, before the migrations run: a lock it kept would keep them waiting. The owner's role is
+used by git's migrations alone: what they do inside the database is reviewed with them.
 
 At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 51 minutes
 (each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is the VPS that
@@ -321,18 +317,17 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
   that browser, clear the site data of the back office's address. The back office's Caddy answers 403 to a browser
   that fetches a service worker, so a bad page cannot install a new one; the site's does the same.
 - The site, to the pages of the deploy before, and what a bad build of it left: `apps/web/deploy/README.md`, « Back ».
-- A bad build of the api (a crate, a base image). Its code ran twice: once as the migrations, as `souffle_owner`, on
-  the database's network alone; then in the api's container, with the provider keys, the proxy's secret, and the
-  database as the role `souffle`, so every row, read and written. **A clean deploy replaces the containers and
-  nothing else.** It leaves no file of the bad build (neither container can write its own, the older images go), and
-  that code never held Postgres's superuser, a program in Postgres's container or a file of the VPS. But the
-  database stays as it left it: a trigger, a function or a policy written as `souffle_owner` lives in the volume and
-  runs again under the clean image; and what it read stays read. Getting back is `server/deploy/RUNNING.md`, « After
-  a bad build of the api », whose order matters: the api stopped first, a new password for each role, then
-  `rebuild.sh`, which starts Postgres on a new volume, takes the schema from the image's migrations and only the
-  rows of a dump made before the bad deploy, and signs everybody out; then the provider keys, the proxy's secret,
-  and what Mathis decides for `trial-history.key` and for telling people. `server/deploy/test.sh` plays it with a
-  planted trigger, which must be gone.
+- A bad build of the api (a crate, a base image). Its code ran in the api's container, with the provider keys, the
+  proxy's secret, and the database as the role `souffle`, so every row, read and written. It never ran as the owner:
+  the migrations are git's SQL, applied by psql. **A clean deploy replaces the container and nothing else.** It leaves
+  no file of the bad build (the container cannot write its own, the older images go), no table, trigger or function
+  (its role can make none), and what it changed of itself (its password, its settings) is put back. But the rows stay
+  as it left them, and what it read stays read. Getting back is `server/deploy/RUNNING.md`, « After a bad build of the
+  api », whose order matters: the api stopped first, a new password for its role, then `rebuild.sh`, which starts
+  Postgres on a new volume, takes the schema from the migrations and only the rows of a dump made before the bad
+  deploy, and signs everybody out; then the provider keys, the proxy's secret, and what Mathis decides for
+  `trial-history.key` and for telling people. `server/deploy/test.sh` plays it, with a trigger the owner's role
+  planted (what a bad migration could leave), which must be gone.
 - The whole thing: on the VPS, as root, `userdel souffle-deploy && rm -r /home/souffle-deploy /etc/sudoers.d/souffle-deploy
   /usr/local/sbin/souffle-deploy-* /etc/souffle-deploy.conf /var/lib/souffle-deploy`; in GitHub, delete the three secrets.
   Nothing else of Souffle changes.

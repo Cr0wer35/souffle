@@ -351,10 +351,12 @@ jobs:
           }
           if [ "$WANT_API" = true ]; then
             built api image.tar "$SUM_API"
-            mkdir -p "$out/api/deploy"
+            mkdir -p "$out/api/deploy" "$out/api/migrations"
             mv "$in/api/image.tar" "$out/api/"
+            # From this job's own checkout, never from a build: the files of the VPS and the SQL its migrations run.
             git archive "$SHA:server/deploy" | tar -x -C "$out/api/deploy"
-            pack api image.tar deploy
+            git archive "$SHA:server/migrations" | tar -x -C "$out/api/migrations"
+            pack api image.tar deploy migrations
           fi
           if [ "$WANT_ADMIN" = true ]; then
             built admin admin.tar "$SUM_ADMIN"

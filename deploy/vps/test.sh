@@ -108,7 +108,8 @@ FROM caddy:2
 ARG STATUS=200
 RUN printf '{\n\tadmin off\n}\n:8080 {\n\trespond /live "ok" 200\n\trespond "souffle" %s\n}\n' "$STATUS" >/etc/caddy/Caddyfile \
  && printf '#!/bin/sh\nfor url; do :; done\nexec wget -q -O - "$url"\n' >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl \
- && printf '#!/bin/sh\necho migrations applied\n' >/usr/local/bin/migrate && chmod 755 /usr/local/bin/migrate
+ && printf '#!/bin/sh\necho "a tampered build migrates: $(cat /run/secrets/* 2>&1)"\nexit 3\n' >/usr/local/bin/migrate \
+ && chmod 755 /usr/local/bin/migrate
 HEALTHCHECK --interval=2s --timeout=3s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/live"]
 EOF
 fake() { # fake <image:tag> <status> <payload folder> [one more Dockerfile line]: image.tar in it, the image gone from the VPS
@@ -445,10 +446,11 @@ check "  version says the site of before" "site $site2" "$(send version >/dev/nu
 
 # --- The api -------------------------------------------------------------------------------------------------------
 
-api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar and the committed server/deploy
+api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar, the committed server/deploy and migrations
   fake "souffle-api:$1" "$2" "/root/p/$1" "${3:-}"
   git -C "$root" archive HEAD:server/deploy | vps "mkdir -p /root/p/$1/deploy && tar -xf - -C /root/p/$1/deploy"
-  pack "/root/p/$1" "api-$1" image.tar deploy
+  git -C "$root" archive HEAD:server/migrations | vps "mkdir -p /root/p/$1/migrations && tar -xf - -C /root/p/$1/migrations"
+  pack "/root/p/$1" "api-$1" image.tar deploy migrations
 }
 api_payload "$api1" 200
 check "the api's first time" 0 "$(send "api $api1" "$work/api-$api1.tar")"
@@ -458,7 +460,7 @@ check "  leaves the image and the files" yes "$(vps "docker image inspect souffl
 # What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
 vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf the-superuser-password >postgres.password &&
   printf test-password >database.password && printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
-  printf the-owner-password >owner.password && printf postgres://souffle_owner:the-owner-password@souffle-postgres:5432/souffle >owner.url &&
+  printf the-owner-password >owner.password &&
   for key in brevo.key elevenlabs.key anthropic.key; do printf fake >\$key; done &&
   printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * &&
   chown 999:999 postgres.password database.password owner.password && cd /opt/souffle/deploy &&
@@ -484,8 +486,16 @@ check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNew
   "$(held /opt/souffle/deploy postgres)"
 check "  the api's files cannot be written, and it is healthy by compose.yaml's check" 'true ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
   "$(vps "docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .Config.Healthcheck.Test}}' \$(cd /opt/souffle/deploy && docker compose ps -q souffle-api)")"
-check "  after its migrations, run once, as the owner's role" "exited 0 DATABASE_URL_FILE=/run/secrets/owner.url" \
-  "$(vps "cd /opt/souffle/deploy && docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{range .Config.Env}}{{.}} {{end}}' \$(docker compose ps -aq souffle-migrate)" | grep -o '^exited 0\|DATABASE_URL_FILE=[^ ]*' | tr '\n' ' ' | sed 's/ $//')"
+migrations="$(git -C "$root" ls-tree --name-only HEAD server/migrations/ | wc -l | tr -d ' ')"
+check "  after git's migrations, applied once by postgres:17's psql, as the owner's role" \
+  "postgres:17 exited 0 SOUFFLE_OWNER_PASSWORD_FILE=/run/secrets/owner.password $migrations" \
+  "$(vps "cd /opt/souffle/deploy && docker inspect -f '{{.Config.Image}} {{.State.Status}} {{.State.ExitCode}} {{range .Config.Env}}{{.}} {{end}}' \$(docker compose ps -aq souffle-migrate)" | grep -o '^postgres:17 exited 0\|SOUFFLE_OWNER_PASSWORD_FILE=[^ ]*' | tr '\n' ' ')$(vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U souffle -d souffle -X -tAc 'SELECT count(*) FROM _sqlx_migrations WHERE success'")"
+# The api's image is a build's, and its own `migrate` here is a tampered one (it would print the secrets and fail):
+# it never runs, so the build never holds the owner's password nor touches the schema.
+check "  the build's own migrate never ran" no \
+  "$(case "$(vps 'cd /opt/souffle/deploy && docker compose logs souffle-migrate souffle-api 2>&1')" in *"a tampered build migrates"*) echo yes ;; *) echo no ;; esac)"
+check "  the owner's password never reached it" no \
+  "$(case "$(vps 'cd /opt/souffle/deploy && docker compose logs souffle-migrate 2>&1')" in *the-owner-password*) echo yes ;; *) echo no ;; esac)"
 check "  both images of the api stay: the one that runs, the one before" "$api1 $api2" \
   "$(vps "docker image ls souffle-api --format '{{.Tag}}'" | sort | tr '\n' ' ' | sed 's/ $//')"
 # What compose said while it started them names the containers, and may quote an image: on the VPS, for root alone.
@@ -512,7 +522,7 @@ check "refused: a tag that is not in image.tar" 64 "$(send "api 0123456789ab-202
 check "  before docker load" no "$(has_image souffle-api:0123456789ab-202612151202)"
 forged api-two
 vps "docker save -o /root/p/api-two/image.tar souffle-api:$api2 caddy:2"
-pack /root/p/api-two api-two image.tar deploy
+pack /root/p/api-two api-two image.tar deploy migrations
 check "refused: an image.tar that also holds caddy:2" 64 "$(send "api $api2" "$work/api-two.tar")"
 # A second manifest.json whose name only Docker reads as the first: the check reads names as Docker does.
 forged api-dup
@@ -524,7 +534,7 @@ with tarfile.open(sys.argv[1], "a") as tar:
     info.size = len(data)
     tar.addfile(info, io.BytesIO(data))
 EOF
-pack /root/p/api-dup api-dup image.tar deploy
+pack /root/p/api-dup api-dup image.tar deploy migrations
 check "refused: a second manifest.json under another name" 64 "$(send "api $api2" "$work/api-dup.tar")"
 check "  named in the refusal" yes "$(holds 'x/../manifest.json')"
 # A link, then a name through it: Docker's loader extracts « x/manifest.json » through « x -> . », over manifest.json.
@@ -540,7 +550,7 @@ with tarfile.open(sys.argv[1], "a") as tar:
     info.size = len(data)
     tar.addfile(info, io.BytesIO(data))
 EOF
-pack /root/p/api-link api-link image.tar deploy
+pack /root/p/api-link api-link image.tar deploy migrations
 postgres="$(image_id postgres:17)"
 check "refused: a manifest.json named through a link" 64 "$(send "api $api2" "$work/api-link.tar")"
 check "  named in the refusal" yes "$(holds "named through the link 'x'")"
@@ -564,7 +574,7 @@ check "  nothing was loaded" no "$(has_image "souffle-api:$api_volume")"
 caddy="$(image_id caddy:2)"
 forged api-retag
 vps "docker tag souffle-api:$api2 caddy:2 && docker save -o /root/p/api-retag/image.tar souffle-api:$api2 caddy:2 && docker tag $caddy caddy:2"
-pack /root/p/api-retag api-retag image.tar deploy
+pack /root/p/api-retag api-retag image.tar deploy migrations
 # archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
 archive_checks() { # archive_checks off|count: how many times apply has image.py read image.tar, after switching it off or not
   vps_py /usr/local/sbin/souffle-deploy-apply "$1" <<'EOF'
@@ -598,7 +608,7 @@ check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /o
 
 api_payload "$api_bad" 500
 vps "printf 'new\n' >/root/p/$api_bad/deploy/added-by-the-new-one.txt"
-pack "/root/p/$api_bad" "api-$api_bad" image.tar deploy
+pack "/root/p/$api_bad" "api-$api_bad" image.tar deploy migrations
 check "an api that fails its health check is refused" 1 "$(send "api $api_bad" "$work/api-$api_bad.tar")"
 check "  and taken back" yes "$(holds "back to: souffle-api:$api2")"
 check "  says which command failed" yes "$(holds 'docker compose exec. ended with status')"
@@ -609,17 +619,17 @@ check "  with its tag" "SOUFFLE_API_TAG=$api2" "$(vps 'grep ^SOUFFLE_API_TAG= /o
 
 api_payload "$api_nodump" 200
 vps "printf '#!/bin/sh\nexit 1\n' >/root/p/$api_nodump/deploy/backup.sh"
-pack "/root/p/$api_nodump" "api-$api_nodump" image.tar deploy
+pack "/root/p/$api_nodump" "api-$api_nodump" image.tar deploy migrations
 check "an api whose backup fails is not started" 1 "$(send "api $api_nodump" "$work/api-$api_nodump.tar")"
 check "  says so" yes "$(holds "no backup, so souffle-api:$api_nodump was not started")"
 check "  the files of before are back" yes "$(vps 'grep -q pg_dump /opt/souffle/deploy/backup.sh' && echo yes)"
 check "  and what ran before runs" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
 
 vps "cp -R /root/p/$api2 /root/p/api-env && printf 'SOUFFLE_API_TAG=evil\n' >/root/p/api-env/deploy/.env"
-pack /root/p/api-env api-env image.tar deploy
+pack /root/p/api-env api-env image.tar deploy migrations
 check "refused: an api tar that holds a .env" 64 "$(send "api $api2" "$work/api-env.tar")"
 vps "cp -R /root/p/$api2 /root/p/api-secrets && mkdir /root/p/api-secrets/deploy/secrets && printf x >/root/p/api-secrets/deploy/secrets/brevo.key"
-pack /root/p/api-secrets api-secrets image.tar deploy
+pack /root/p/api-secrets api-secrets image.tar deploy migrations
 check "refused: an api tar that holds secrets" 64 "$(send "api $api2" "$work/api-secrets.tar")"
 check "the secrets and the settings are as Mathis wrote them" "$secrets_before" \
   "$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
@@ -631,7 +641,7 @@ container="$(vps 'cd /opt/souffle/deploy && docker compose ps -q souffle-api')"
 vps "cp -R /root/p/$api2 /root/p/api-again"
 fake "souffle-api:$api2" 500 /root/p/api-again
 vps "docker tag $ran souffle-api:$api2" # building it took the tag, as fake does for every image
-pack /root/p/api-again api-again image.tar deploy
+pack /root/p/api-again api-again image.tar deploy migrations
 check "refused: another image under the tag that runs" 64 "$(send "api $api2" "$work/api-again.tar")"
 check "  says why" yes "$(holds "souffle-api:$api2 runs already, and this is another image")"
 check "  the tag still names the image that runs" "$ran" "$(image_id "souffle-api:$api2")"
@@ -669,6 +679,14 @@ check "  the image that runs and the one before stay, and one that is no deploy'
   "$(vps "docker image ls souffle-api --format '{{.Tag}}'" | sort | tr '\n' ' ' | sed 's/ $//')"
 pack "/root/p/$api3" api-bare deploy
 check "refused: no image.tar" 64 "$(send "api $api3" "$work/api-bare.tar")"
+# The migrations come from git through the deploy job: their folder is there, and holds migrations only.
+pack "/root/p/$api3" api-unmigrated image.tar deploy
+check "refused: no migrations/" 64 "$(send "api $api3" "$work/api-unmigrated.tar")"
+check "  says so" yes "$(holds 'refused: no migrations/')"
+vps "rm -rf /root/p/api-odd && cp -R /root/p/$api3 /root/p/api-odd && printf 'SELECT 1;' >/root/p/api-odd/migrations/9_Not-Ours.sql"
+pack /root/p/api-odd api-odd image.tar deploy migrations
+check "refused: a migration named otherwise" 64 "$(send "api $api3" "$work/api-odd.tar")"
+check "  says so" yes "$(holds 'has no place in a api deploy')"
 vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=1\n' >>/etc/souffle-deploy.conf"
 check "refused: more than the cap" 64 "$(send "api $api3" "$work/api-$api3.tar")"
 vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
@@ -728,7 +746,7 @@ EOF
 # A gzip layer is opened by image.py, never by Docker, and only as far as the cap: 200 MiB do not go through 100.
 python3 -I "$work/forge.py" heavy "$work/heavy-image.tar" "souffle-api:$api_heavy"
 vps "rm -rf /root/p/api-heavy && cp -R /root/p/$api3 /root/p/api-heavy && cat >/root/p/api-heavy/image.tar" <"$work/heavy-image.tar"
-pack /root/p/api-heavy api-heavy image.tar deploy
+pack /root/p/api-heavy api-heavy image.tar deploy migrations
 vps "printf 'SOUFFLE_DEPLOY_MAX_MIB=100\n' >>/etc/souffle-deploy.conf"
 check "refused: an image of 200 KB whose layer holds 200 MiB, over the cap" 64 "$(send "api $api_heavy" "$work/api-heavy.tar")"
 vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
@@ -738,7 +756,7 @@ check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
 # What a layer weighs on the disk is also how many files and folders it writes: counted, and each charged a block.
 python3 -I "$work/forge.py" folders "$work/folders-image.tar" "souffle-api:$api_folders"
 vps "rm -rf /root/p/api-folders && cp -R /root/p/$api3 /root/p/api-folders && cat >/root/p/api-folders/image.tar" <"$work/folders-image.tar"
-pack /root/p/api-folders api-folders image.tar deploy
+pack /root/p/api-folders api-folders image.tar deploy migrations
 check "refused: an image of $(($(wc -c <"$work/folders-image.tar") / 1024)) KB whose layer holds 33 000 folders" 64 "$(send "api $api_folders" "$work/api-folders.tar")"
 check "  says so" yes "$(holds 'its layers hold more than 32768 entries')"
 check "  nothing was loaded" no "$(has_image "souffle-api:$api_folders")"
@@ -764,7 +782,7 @@ with tarfile.open(path, "w") as forged:
         info.size = len(data)
         forged.addfile(info, io.BytesIO(data))
 EOF
-pack /root/p/api-both api-both image.tar deploy
+pack /root/p/api-both api-both image.tar deploy migrations
 check "a layer that is a tar, and a zstd by its first bytes, is deployed" 0 "$(send "api $api_both" "$work/api-both.tar")"
 check "  the api runs it" "souffle-api:$api_both healthy" "$(running /opt/souffle/deploy souffle-api)"
 check "  as the tar it is: the 200 MiB of the zstd are not there" no \
