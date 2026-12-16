@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# What support does to an account, by hand, on the VPS. Every change leaves a row in admin_actions, with its reason and
-# who did it. No HTTP route does this: it takes a shell on the server.
+# What support does by hand, on the VPS. A change to an account leaves a row in admin_actions, with its reason and who
+# did it; money settled outside Stripe leaves them on the payment itself (payments_owed: by_hand_note, by_hand_by,
+# by_hand_at), since a customer may have no account any more. No HTTP route does this: it takes a shell on the server.
 set -euo pipefail
 
 usage() {
@@ -13,7 +14,8 @@ usage: support.sh find <part of an address>
        support.sh block|unblock <deleted account id>  a deleted account, by the id « costs » shows
        support.sh costs [YYYY-MM-DD]                  the 20 most expensive accounts of a day in Paris, today by default
        support.sh refunds                             money owed back and not settled: each request, each payment
-       support.sh settle <request id|pi_…> <reason>   paid back outside Stripe (a bank transfer): what is left of it
+       support.sh settle <request id|pi_…> <reason>   paid back outside Stripe (a bank transfer): what is left of what
+                                                      Stripe cannot give back; never a disputed payment
 USAGE
   exit 2
 }
@@ -103,47 +105,53 @@ SQL
 }
 
 # What is owed back and not settled, withdrawal by withdrawal (or paid for nothing), payment by payment. No address:
-# the customer's is in Stripe's dashboard, under its cus_… id.
+# the customer's is in Stripe's dashboard, under its cus_… id. « state » says what may be done by hand.
 refunds() {
   run_sql <<'SQL'
 SELECT COALESCE(d.id::text, 'paid for nothing') AS request,
   to_char(COALESCE(d.asked_at, o.since) AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD HH24:MI') AS asked,
   o.stripe_id AS customer, o.payment, o.offer, o.cents AS owed, s.given_cents AS by_stripe, s.by_hand_cents AS by_hand,
-  CASE WHEN s.taken_back THEN 'taken back by the bank' WHEN s.is_settled THEN 'settled'
-       WHEN s.waits THEN 'a refund waits' ELSE 'owed' END AS state,
+  s.taken_back_cents AS by_the_bank, s.left_cents AS left_to_give,
+  CASE WHEN s.is_settled THEN 'settled'
+       WHEN s.is_disputed THEN 'DISPUTED: accept it at Stripe, never pay by hand'
+       WHEN s.waits THEN 'a refund waits at Stripe'
+       WHEN s.can_settle THEN 'blocked: pay it another way, then settle'
+       ELSE 'owed: Stripe may still give it back' END AS state,
   (SELECT count(*) FROM refunds r WHERE r.payment = o.payment AND r.status = 'failed') AS failed_refunds
 FROM payments_owed o JOIN payments_owed_standing s USING (payment) LEFT JOIN departures d ON d.id = o.departure_id
-WHERE NOT s.is_settled OR d.done_at IS NULL
+WHERE NOT s.is_settled OR (d.id IS NOT NULL AND d.done_at IS NULL)
 ORDER BY COALESCE(d.asked_at, o.since), o.payment;
 SQL
 }
 
-# settle <request id|pi_…> <reason>: what is left of each payment not settled, given back outside Stripe. Refused while a
-# refund of it waits at Stripe: it may still leave, and the money would go twice. The api ends the request the next
-# night (or at its next start) and writes « parti » with the amount settled.
+# settle <request id|pi_…> <reason>: what is left of each payment that Stripe cannot give back (two refunds failed, or it
+# refuses) was given back outside Stripe. Never a payment the bank disputes (it may give it back itself), nor one whose
+# refund waits or may still leave: the money would go twice. Added to what was settled by hand before, with the reason
+# and who did it, kept on the payment; its id is then kept for good (`settle_by_hand`, in the migrations). The api ends
+# the request the next night (or at its next start) and writes « parti » with the amount settled.
 settle() {
-  local target="$1" reason="$2" waiting settled
+  local target="$1" reason="$2" settled held
   [[ "$reason" =~ [^[:space:]] ]] || { echo "ERROR: a reason is needed" >&2; exit 2; }
-  waiting="$(run_sql -At -v target="$target" <<'SQL'
-SELECT string_agg(payment, ' ') FROM payments_owed_standing
-WHERE NOT is_settled AND waits AND (payment = :'target' OR departure_id::text = :'target');
-SQL
-  )"
-  if [ -n "$waiting" ]; then
-    echo "ERROR: a refund of $waiting waits at Stripe: top up the balance and it leaves, or settle once it failed" >&2
-    exit 1
-  fi
   settled="$(
     run_sql -At -F ' | ' -v target="$target" -v reason="$reason" -v done_by="${SUDO_USER:-$(id -un)}" <<'SQL'
-UPDATE payments_owed o SET by_hand_cents = o.cents - s.given_cents, by_hand_at = now(), by_hand_note = :'reason',
-  by_hand_by = :'done_by'
-FROM payments_owed_standing s
-WHERE s.payment = o.payment AND NOT s.is_settled AND (o.payment = :'target' OR o.departure_id::text = :'target')
-RETURNING COALESCE(o.departure_id::text, 'paid for nothing'), o.payment, o.by_hand_cents || ' cents settled by hand';
+SELECT settled_request, settled_payment, settled_cents || ' cents settled by hand'
+FROM settle_by_hand(:'target', :'reason', :'done_by');
 SQL
   )"
-  [ -n "$settled" ] || { echo "ERROR: nothing owed under $target; try: support.sh refunds" >&2; exit 1; }
-  echo "$settled"
+  held="$(run_sql -At -v target="$target" <<'SQL'
+SELECT string_agg(payment || CASE WHEN is_disputed THEN ' (the bank disputes it: accept the dispute at Stripe)'
+                                  WHEN waits THEN ' (a refund waits at Stripe: top up the balance)'
+                                  ELSE ' (Stripe may still give it back: see tomorrow''s alert)' END, ', ')
+FROM payments_owed_standing
+WHERE NOT is_settled AND (payment = :'target' OR departure_id::text = :'target');
+SQL
+  )"
+  [ -z "$settled" ] || echo "$settled"
+  [ -z "$held" ] || echo "NOT settled, and not to be paid by hand yet: $held" >&2
+  if [ -z "$settled" ]; then
+    [ -n "$held" ] || echo "ERROR: nothing owed under $target; try: support.sh refunds" >&2
+    exit 1
+  fi
   echo "The request ends tonight, or at the api's next start (docker compose restart souffle-api), and « parti » leaves."
 }
 
