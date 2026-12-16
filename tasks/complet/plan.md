@@ -448,6 +448,23 @@ neighbour.
   and the health check is the image's own. Shown failing before by a replay only, not by the test: the superuser
   (throwaway postgres:17). — retry only if: a review finds a way through.
 
+Phase 7, on one point: a withdrawal gives the money back exactly, ends what it covers, and tells the person and us what
+became of it. Two attempts on 2026-12-15; two rounds of two independent reviews (Opus and Fable) answered « ship: no »
+to both, the second round finding new defects in the model the first fix pass built.
+
+- **The server of phase 7** (f6d0c91..72bb92a): a withdrawal asked Stripe for the refunds, then cancelled, then wrote it
+  done. — showed (first round): a refund `pending` (our balance short) was taken as paid and acknowledged « parti »; a
+  request Stripe could not finish was forgotten after three nights; a stop whose answer was lost was never acknowledged;
+  the amounts said were not those given back. — retry only if: never.
+- **A refunds table and the night** (68ae3f4..ed53bc2): each refund kept with its status, the request finished by the
+  next request, Stripe's events or the night, money first and the cancel after. — showed (second round): a request
+  blocked on a refund absorbed every later purchase withdrawn (one row, one `asked_at`, one `owed_by`), so a new purchase
+  waited on an old failure; a refund pending for weeks alerted nobody before the legal deadline; a withdrawn
+  subscription kept its access and could renew while its refund waited (« money first »); an open dispute closed the
+  payment as taken back; a resume whose answer was lost left the earlier stop standing, which then swallowed the next
+  stop's acknowledgement. — retry only if: a design where access, money and acknowledgements are separate and each
+  request stands alone.
+
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
   approves them).
