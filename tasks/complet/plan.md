@@ -281,6 +281,26 @@ refuses is told to Mathis once a day. Left for Mathis: an open dispute still end
 `GET /v1/billing` (the rule of `RUNNING.md`, « a dispute opened or lost »); the server still starts with a Stripe key and
 no `SOUFFLE_ADMIN_EMAILS` (`main.rs` was another agent's).
 
+Closing reviews (2026-12-16, Opus and Fable at cf57f32, two majors; migration `20261216210000`). A block lasts: once
+Stripe cannot give a payment back, or a part of it was settled by hand, the api never asks Stripe for it again by itself
+(asked again without an amount, 14,98 € went back for 8,99 € owed, and a transfer made between the alert and `settle` was
+paid twice); it goes on reading what Stripe did and telling Mathis. By hand only: `support.sh settle` (first, then the
+transfer: the alert says the order), or the new `support.sh retry`, one more ask of what is left, refused once a part was
+settled by hand; after it one failure blocks again. Every refund asked says its amount, the smaller of what is still owed
+and what Stripe still has, and its key changes with it. `sync` writes no stop from a reading that began before a resume;
+one living stop for a customer and an end (a unique index); the end of a withdrawn subscription undoes its own stops
+only; `settle_by_hand` locks its payments first; a 4xx met while reading the refunds blocks too; « en entier » is not said
+when the bank gave a part back; `canceled_by_retention_policy` is not a request.
+
+Known and left as they are: an open dispute still ends the access and hides the subscription in `GET /v1/billing`; the
+server starts with a Stripe key and no admin address; a stop found at Stripe is not counted among the reasons, and who
+once bought for life is not covered by that net; a withdrawal Stripe never ended would be forgotten with its request
+after three years; a refund made in the dashboard and a `settle` the same day, before the night, count twice; a refusal
+with a passing cause blocks until `retry`; a « parti » written while Stripe had not stopped the subscription is not
+followed by a second one when it does. Not confirmed at Stripe: `cancellation_details.reason` and `canceled_at` of a stop
+made at the portal, `amount_refunded` after a failed refund or a lost dispute, what a refund asked after a dispute lost in
+part gives. The findings of the closing reviews that were not passed to this pass are not listed here.
+
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
 
@@ -544,7 +564,9 @@ to both, the second round finding new defects in the model the first fix pass bu
   inquiry of the bank holding a refund. All pass after, with the whole suite (377), five runs in a row. Then the two
   final reviews (see « Final reviews » in phase 7): 15 tests, the seven replays of the second among them, fail on the
   code of before (17f10fd, a copy with the new tests laid over it: exit 101, 377 pass) and pass after, with the whole
-  suite (393), three runs in a row. — retry only if: a
+  suite (393), three runs in a row. Then the closing reviews (see « Closing reviews »): 22 tests fail on the code of
+  before (14d564f, a copy with the tests laid over it: exit 101; 16 on behaviour, 6 for want of the new `retry`) and pass
+  after, with the whole suite (405), three runs in a row. — retry only if: a
   review finds a way through.
 
 ## Out of scope
