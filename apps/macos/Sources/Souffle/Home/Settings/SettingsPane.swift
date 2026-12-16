@@ -37,7 +37,8 @@ struct SettingsContent: View {
             case .account:
                 VStack(alignment: .leading, spacing: 16) {
                     PlanSection(model: model)
-                    AccountSection(model: model.account, withdrawable: withdrawable)
+                    AccountSection(model: model.account, withdrawable: withdrawable,
+                                   isRefundPending: model.billing.billing?.refund?.isPending == true)
                 }
             case .advanced: AdvancedSettings(model: model, keys: model.keys)
             }

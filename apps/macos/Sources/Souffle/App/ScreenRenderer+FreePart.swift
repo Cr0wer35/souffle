@@ -111,6 +111,10 @@ extension ScreenRenderer {
         home.leaving.showForRendering(.withdrawn(Billing.Refund(state: "pending", cents: 899, owedBy: Date().addingTimeInterval(14 * 86_400))))
         try render("leaving-withdrawn-pending")
         home.leaving.showForRendering(nil)
+        let refund = Billing.Refund(state: "pending", cents: 899, owedBy: Date().addingTimeInterval(14 * 86_400))
+        home.billing.showForRendering(Billing(isOpen: true, lifetimeLeft: 0, refund: refund))
+        home.account.showForRendering(.signedIn(sampleFreeAccount(wordsLeft: 1_000)))
+        try render("settings-account-refund-pending")
     }
 
     private static func sampleFreeAccount(wordsLeft: Int) -> Account {

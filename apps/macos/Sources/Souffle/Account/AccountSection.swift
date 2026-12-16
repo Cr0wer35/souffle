@@ -11,6 +11,8 @@ struct AccountSection: View {
 
     @Bindable var model: AccountModel
     var withdrawable: Withdrawable?
+    /// Un remboursement qui n'est pas encore parti : il ira au bout, mais plus aucun e-mail ne le dira.
+    var isRefundPending = false
 
     var body: some View {
         RowGroup {
@@ -41,7 +43,8 @@ struct AccountSection: View {
             Button("Supprimer mon compte", role: .destructive, action: model.deleteAccount)
             Button("Annuler", role: .cancel) {}
         } message: {
-            Text(withdrawable.map { "Acheté il y a moins de 14\u{00A0}jours\u{00A0}: supprimer votre compte ne rembourse rien. Renoncez d’abord pour récupérer \(Euros.text(cents: $0.cents)).\n\n" } ?? "")
+            Text(isRefundPending ? "Votre remboursement ira au bout, mais nous ne pourrons plus vous l’écrire.\n\n" : "")
+                + Text(withdrawable.map { "Acheté il y a moins de 14\u{00A0}jours\u{00A0}: supprimer votre compte ne rembourse rien. Renoncez d’abord pour récupérer \(Euros.text(cents: $0.cents)).\n\n" } ?? "")
                 + Text("Votre adresse et vos sessions sont effacées de nos serveurs, sans retour possible. Seules restent une empreinte de l’adresse, qui ne permet pas de la relire, et la date de fin de votre essai\u{00A0}: elles évitent d’en offrir un second. Un abonnement en cours est arrêté, et une offre à vie se retrouve en revenant avec la même adresse. Vos dictées restent sur ce Mac.")
         }
     }
