@@ -1,6 +1,7 @@
 ## Souffle, all together: live correction, meeting notes, accounts, payments, public site, back office, one interface
 
-**Draft until the live round is finished** (`tasks/complet/tests.md`); 5.6 decides for the meetings.
+Merging changes nothing online by itself: each deployment waits for Mathis's approval in GitHub. Mathis then uses the app every
+day for two to three weeks; `tasks/complet/tests.md` is the list of what only he can check.
 
 ### Context
 Four workstreams lived on four branches that touched the same files. They are brought together here, reviewed, and made
@@ -43,25 +44,36 @@ write to us and the back office were added on top, at Mathis's request: one merg
 - **macos, sound**: the Mac's sound is cut while dictating and comes back before the text is pasted, as it was. On by default.
 - **macos, account**: sign in with a link by e-mail, 15 days of trial, or your own keys under Réglages › Avancé. Confidentialité says
   what leaves the Mac and who handles it.
+- **macos, leaving**: « Résilier votre contrat » and, for 14 days, « Renoncer au contrat ici », on one sheet, two clicks; two months at
+  half price offered once; a refund under way says by when it is owed.
+- **macos, a newer version**: asked of the site once a day, one line in the sidebar and one in the menu (the site gives a number, never an address).
+- **macos, ElevenLabs busy**: said as such; a dictation asks again by itself, a meeting goes on.
 - **macos, interface**: the same cards, lists, labels, buttons and spacing on every page (`tasks/complet/ui-review.md`); each
   correction mode plays what it does instead of describing it; Réglages in tabs, a menu of seven lines at most, lime main buttons and white quiet ones, French
   typography held by a test. 50 icons drawn for Souffle, no macOS symbol left; dropdowns of its own; the first-run page is one
   e-mail field.
 - **server** (new, Rust and PostgreSQL): accounts, single-use tokens for the transcription, relay to Anthropic, daily limits,
-  statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet.
-- **server, payments**: 8,99 € a month, 84,99 € a year, 199 € for life (100 places), on Stripe's pages, test mode only: a live key is
-  refused. A refund or a lost dispute takes the access back.
+  statistics, and the files to run it on a VPS with nightly backups (`server/deploy/README.md`). Never deployed yet. `server/bench/`:
+  about 100 dictations a second held on a Mac.
+- **deployment** (new): a run of GitHub Actions, approved by Mathis alone, puts the api, the back office and the site on the VPS. What a
+  build hands over is never trusted: image rewritten, database roles apart, migrations played from git, 10 GB of disk of its own.
+- **server, payments**: 8,99 € a month, 84,99 € a year, 199 € for life (100 places), on Stripe's pages, **test mode only**: a live key is
+  refused, and opening real payments is a change of the code. Stopping, resuming, withdrawing within 14 days with the money followed
+  until it arrives, acknowledgements by e-mail, a link to leave without the app, the yearly renewal announced.
 - **server, what people write**: kept 12 months, 30 days at most for a dictation; a daily budget for the free part.
 - **admin** (new, Astro): four pages over `/v1/admin`: today, what people wrote, people, speed and cost. Opened by a code sent to our addresses.
 - **web** (new, Astro): the public site: home, three products, prices, « Pourquoi Souffle ? », a blog, the download page, the
-  legal pages. Two short scripts, no cookie, no counter. Hidden from search engines until Mathis says yes.
+  legal pages, `/resilier`, a film that starts without sound. Short scripts of its own, no cookie, no counter. Open to search engines.
 - **design**: one canvas drawn from the real app, site and back office (`make canvas`).
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 882 tests; `swift build --build-system native -c release` → 0;
+- Run: `apps/macos/scripts/test.sh` → 0, 896 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 218 tests against PostgreSQL; `server/deploy/test.sh` → 76 checks; `server/deploy/test-coolify.sh`
   behind a real Traefik → all pass.
-- Run: `npm test` in `apps/web` and `apps/admin`; `apps/web/scripts/compare.sh`, 13 pages at 8 widths → nothing leaves the screen, no block
+- Run: the real server with the real ElevenLabs and Anthropic keys, on a Mac (2026-12-16): sign-in by code, then six dictations of one
+  sentence, all right, 0.7 to 1.1 s after release; no dictated word and no key in its log. It found that ElevenLabs refuses a request
+  that does not say its length (411), which the fake provider let pass: both fixed.
+- Run: `bun run test` in `apps/web` and `apps/admin`; `apps/web/scripts/compare.sh`, 13 pages at 8 widths → nothing leaves the screen, no block
   changes height; `apps/web/deploy/test.sh` behind a real Traefik → all pass.
 - Not run: anything against the real Stripe, only a fake one; the site on a real iPhone.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
@@ -83,8 +95,7 @@ write to us and the back office were added on top, at Mathis's request: one merg
 - Not reviewed: the fixes made after the last review of the meeting window, and the style pass (tests, bench and the 108
   rendered screens only), the styles of the compte rendu, the new dropdowns,
   the notes editor and the compte rendu by subjects (tests, bench, renders, and a simulated typing for the editor).
-- Not run: the new dropdowns with a real mouse and VoiceOver, an answer streamed by the real Anthropic API, a call to its end on this build, the new window over a real call, the server on a real VPS, dictation through the server with real provider keys, most of the live
-  round.
+- Not run: the new dropdowns with a real mouse and VoiceOver, an answer streamed by the real Anthropic API, a call to its end on this build, the new window over a real call, the server on a real VPS, a dictation from the app itself through the server, most of the live round.
 
 ### Rollout
 Nothing special on the Mac: live correction and meetings stay off until they are turned on, and the account only shows
@@ -97,5 +108,6 @@ Turn the feature off in Réglages, or revert the merge. Going back to an older a
 `souffle.db`: it does not open format 7.
 
 ### Next
-Before the first sale: the passages marked in the three legal pages, and « Résilier votre contrat » and « Renoncer au contrat ici » on the site.
-A French transcription engine and Windows are plans, not code.
+Before the first real payment: a purchase, a stop and a withdrawal in Stripe's test mode, the mediator's name in the terms, and the live
+key allowed in the code. Before many people: ElevenLabs holds 15 to 45 live transcriptions at once depending on the plan, a meeting takes
+two. Apple's developer account, to open the app without a warning. A French transcription engine and Windows are plans, not code.
