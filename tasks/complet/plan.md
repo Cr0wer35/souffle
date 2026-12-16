@@ -407,11 +407,10 @@ Known and left after the last checks, each replayed on the code as it is (the re
   (replayed, holds).
 
 Known and left after « one answer of Stripe »:
-- Not tried against Stripe itself, read in its docs only (2026-12-16): `refunds` is « includable » on a charge and an
-  expansion goes four levels deep, so `expand[]=latest_charge.refunds` on a payment is what the docs describe. Every
-  reading of a payment asks for it, the one that gives an access too: to check with the test keys at the rehearsal,
-  before anything else. How many refunds Stripe says at once with a payment is not documented; when it says there
-  are more, their list is read right after (a second instant: at worst more is owed than Stripe has, blocked and told).
+- Tried against Stripe itself, test mode, version 2026-11-18.endive (2026-12-16): `expand[]=latest_charge.refunds` on a payment is
+  accepted; it gives 10 refunds at most, `has_more` true beyond, while `amount_refunded` counts them all; the list by payment gives
+  the 14 made; the same idempotency key with our name added is refused (400, `idempotency_error`). When there are more than 10, the
+  list is read right after (a second instant: at worst more is owed than Stripe has, blocked and told).
 - A refund asked before this change, without our name, and asked again within a day under its key would be refused
   (Stripe refuses another request under a key), blocked and told. Test data only.
 - A payment owed written before its refunds were kept (`refunds_before` absent, test data only) counts only our own
