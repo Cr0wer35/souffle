@@ -330,6 +330,19 @@ one living stop for a customer and an end (a unique index); the end of a withdra
 only; `settle_by_hand` locks its payments first; a 4xx met while reading the refunds blocks too; « en entier » is not said
 when the bank gave a part back; `canceled_by_retention_policy` is not a request.
 
+Last checks (2026-12-16, Opus and Fable at fd9d7df, two regressions of the closing pass; migration `20261216230000`).
+Only a turn that has read the payment at Stripe writes or lifts its dispute, right after that reading; a turn that could
+not read touches no mark, except the block for a final refusal (a night without Stripe lifted the dispute of a blocked
+payment, and `settle` was allowed while the bank held it). What Stripe had already given back of a payment when it is
+written owed is never counted as given by us: the payment is read, then the list of its refunds, and their ids are kept
+with the row (`refunds_before`), for a request, for the renewal of a withdrawn subscription and for a payment made for
+nothing (3 € given back in the dashboard half a minute before the request were counted twice: 5,99 € went back for
+8,99 € paid, told « en entier », no alert). When that list could not be read (a request written while Stripe was away),
+the refunds made before `since` are the ones left out, without the minute of margin there was: at worst more is owed
+than Stripe has left, the payment is blocked and Mathis is told, never less given back in silence. The fake Stripe of
+the tests loses the answer of the refund asked, not of the list; the alert after a night without answer no longer says
+what `settle` refuses, it sends to `support.sh refunds`.
+
 Known and left as they are: an open dispute still ends the access and hides the subscription in `GET /v1/billing`; the
 server starts with a Stripe key and no admin address; a stop found at Stripe is not counted among the reasons, and who
 once bought for life is not covered by that net; a withdrawal Stripe never ended would be forgotten with its request
@@ -337,7 +350,28 @@ after three years; a refund made in the dashboard and a `settle` the same day, b
 with a passing cause blocks until `retry`; a « parti » written while Stripe had not stopped the subscription is not
 followed by a second one when it does. Not confirmed at Stripe: `cancellation_details.reason` and `canceled_at` of a stop
 made at the portal, `amount_refunded` after a failed refund or a lost dispute, what a refund asked after a dispute lost in
-part gives. The findings of the closing reviews that were not passed to this pass are not listed here.
+part gives; what Stripe answers to an amount above what it has left.
+
+Known and left after the last checks, each replayed on the code as it is (the reviewers' replays, not kept as tests):
+- The answer of a refund is lost, then Stripe refuses the list of the refunds with a 4xx: the payment is blocked, so
+  `settle` is allowed while the refund left (8,99 € given back and a `settle` accepted). It follows from « a 4xx met
+  while reading the refunds blocks too »; `support.sh refunds` and the dashboard are to be read before any transfer.
+- Several events at once about a payment made for nothing: one refund leaves, once, but the others answer 503 to
+  Stripe (which sends them again) and the payment is blocked for nothing 5 to 12 times of 25 (the same before this
+  pass); `retry` or `settle` then.
+- Stopped at Stripe then resumed at Stripe, never through the api, the older reading written between the start and
+  the end of the newer: a stop is written and « Votre résiliation est enregistrée » leaves once; the night undoes the
+  stop, not the mail.
+- A stop found at Stripe after a resume made through the api is written and acknowledged again (a true stop made at
+  the portal looks the same); stop, resume, stop for the same end acknowledges each stop.
+- Migration `20261216210000` on tables that already held two living stops for one end keeps one whose acknowledgement
+  had not left, so it may leave again. Not known: whether a database holds such rows.
+- A refund made in the dashboard, still `pending` when its payment is written owed, that fails afterwards is not
+  followed: it was there before, it is not ours.
+- A payment settled by hand is forgotten with its request after three years: nothing is asked again, no access comes
+  back (replayed, holds).
+- A `retry` whose answer is lost, then everybody at once: nothing leaves twice, `settle` and `retry` stay refused
+  (replayed, holds).
 
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
@@ -613,7 +647,9 @@ to both, the second round finding new defects in the model the first fix pass bu
   code of before (17f10fd, a copy with the new tests laid over it: exit 101, 377 pass) and pass after, with the whole
   suite (393), three runs in a row. Then the closing reviews (see « Closing reviews »): 22 tests fail on the code of
   before (14d564f, a copy with the tests laid over it: exit 101; 16 on behaviour, 6 for want of the new `retry`) and pass
-  after, with the whole suite (405), three runs in a row. — retry only if: a
+  after, with the whole suite (405), three runs in a row. Then the last checks (see « Last checks »): 5 tests, the
+  reviewers' replays of the two regressions among them, fail on the code of before (79e6d97, a copy with the tests laid
+  over it: exit 101, 407 pass) and pass after, with the whole suite (412), three runs in a row. — retry only if: a
   review finds a way through.
 
 - **What a bad api does while it is replaced, and what it leaves in browsers and on the disk** (the commits of
