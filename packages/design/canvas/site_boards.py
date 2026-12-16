@@ -85,6 +85,9 @@ def body_of(html: str, width: int) -> str:
     body = re.search(r"<body[^>]*>(.*)</body>", html, flags=re.S)[1]
     body = re.sub(r"<script.*?</script>", "", body, flags=re.S)
     body = re.sub(r'\s(srcset|sizes|loading|decoding|fetchpriority)="[^"]*"', "", body)
+    # The film is too heavy for a board: its first picture stands for it, and the block's own buttons.
+    body = re.sub(r"<(?:source|track)[^>]*>", "", body)
+    body = re.sub(r'poster="(/[^"]+)"', lambda m: f'poster="{data_of(m[1])}"', body)
     body = re.sub(r'src="(/[^"]+)"', lambda m: f'src="{data_of(m[1])}"', body)
     return re.sub(r'href="(/[^"#]*)"', lambda m: f'href="{boards.get(m[1], "#")}"', body)
 

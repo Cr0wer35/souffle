@@ -123,6 +123,8 @@ class App:
         return [[self.window("Main.dc.html", "Accueil", "home-home", {"06-Historique.dc.html": (890, 342, 70, 26)}),
                  self.window("06-Historique.dc.html", "Historique", "home-history"), self.window("06-Progression.dc.html", "Progression", "home-progress"),
                  self.plain("06-Repliee.dc.html", "Barre latérale repliée", "home-collapsed")],
+                [self.window("06-Mise-a-jour.dc.html", "Une nouvelle version est sortie", "home-update"),
+                 self.window("06-Mise-a-jour-gratuit.dc.html", "Nouvelle version, en formule gratuite", "home-update-free")],
                 [self.plain("06-Accueil-grand.dc.html", "Accueil, grande fenêtre", "home-home-large"),
                  self.plain("06-Progression-entiere.dc.html", "Progression, page entière et jour survolé", "home-progress-hover")]]
 
@@ -199,7 +201,8 @@ class App:
                 [self.window("12-Quatorze-jours.dc.html", "Abonné depuis moins de 14 jours", "settings-account-first-days"), self.window("12-Resilier.dc.html", "Résilier", "leaving-stop"),
                  self.window("12-Resilie.dc.html", "Résilié", "leaving-stopped"), self.window("12-Reprendre.dc.html", "Résilié, on peut reprendre", "settings-account-ending")],
                 [self.window("12-Rester.dc.html", "Resté à moitié prix", "leaving-stayed"), self.window("12-Renoncer.dc.html", "Renoncer dans les 14 jours", "leaving-withdraw"),
-                 self.window("12-Rembourse.dc.html", "Remboursé", "leaving-withdrawn"), self.window("12-Resilier-echec.dc.html", "Résilier, pas abouti", "leaving-stop-failed")],
+                 self.window("12-Rembourse.dc.html", "Remboursé", "leaving-withdrawn"), self.window("12-Remboursement.dc.html", "Remboursement en cours", "leaving-withdrawn-pending"),
+                 self.window("12-Compte-remboursement.dc.html", "Compte, remboursement en cours", "settings-account-refund-pending"), self.window("12-Resilier-echec.dc.html", "Résilier, pas abouti", "leaving-stop-failed")],
                 [state("Deconnecte", "Déconnecté", "signed-out"), state("Lien", "Lien envoyé", "link-sent"), state("Code-faux", "Code faux", "link-sent-wrong-code"), state("Hors-ligne", "Hors ligne", "unreachable")],
                 [state("Connecte", "Connecté", "signed-in"), state("Ami", "Compte offert", "signed-in-friend"), state("Suppression", "Suppression en échec", "delete-failed"), state("Compte-gratuit", "Formule gratuite", "free")]]
 
