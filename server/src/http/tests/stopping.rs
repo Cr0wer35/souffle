@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
 use super::billing::{after_the_trial, plan, tell};
-use super::stripe::{lifetime, subscription, subscription_begun};
+use super::stripe::{last_invoice_status, lifetime, subscription, subscription_begun};
 use super::withdrawal::{billing, days_ago};
 use super::{Answer, Api, count, sql, until};
 use crate::billing::every_night;
@@ -109,11 +109,71 @@ async fn with_a_refused_card_it_stops_at_once(pool: PgPool) {
     }
 
     assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    assert_eq!(
+        last_invoice_status(&api.stripe, "sub_month"),
+        "void",
+        "« vous ne devez rien » is true, and Stripe stops asking"
+    );
     assert_eq!(plan(&api, &session).await, "free");
     assert_eq!(
         ask(&api, &session, "resume", None).await.body["code"],
         "no_subscription"
     );
+    acknowledged(&api, 1).await;
+}
+
+/// A subscriber by the month whose renewal was refused yesterday: its last invoice is open.
+async fn refused(pool: &PgPool, api: &Api) -> String {
+    let session = after_the_trial(pool, api).await;
+    let mut refused = subscription("cus_1", "past_due", "month");
+    let yesterday = (OffsetDateTime::now_utc() - Duration::days(1)).unix_timestamp();
+    refused["items"]["data"][0]["current_period_start"] = json!(yesterday);
+    api.stripe.has_subscriptions(vec![refused]);
+    tell(api, "cus_1").await;
+    session
+}
+
+/// La facture est annulée chez Stripe, sa réponse se perd : redemandé, c'est fait ; la nuit le constate et l'accuse.
+#[sqlx::test]
+async fn a_void_whose_answer_is_lost_is_finished_by_the_night(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = refused(&pool, &api).await;
+    api.stripe.loses_the_answer_of_the_next_void();
+
+    let lost = ask(&api, &session, "stop", None).await;
+    assert_eq!(lost.body["code"], "upstream_unavailable", "{}", lost.body);
+    let again = ask(&api, &session, "stop", None).await;
+    assert_eq!(again.status, StatusCode::OK, "{}", again.body);
+    assert_eq!(again.body["subscription"], json!(null));
+    every_night(&api.billing).await;
+
+    assert_eq!(last_invoice_status(&api.stripe, "sub_month"), "void");
+    acknowledged(&api, 1).await;
+}
+
+/// Stripe refuse d'annuler la facture : rien n'écrit « vous ne devez rien » tant que c'est faux, et nous le savons. Annulée
+/// à la main, la nuit suivante accuse la résiliation.
+#[sqlx::test]
+async fn a_void_refused_is_told_to_us_and_never_written_as_done(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = refused(&pool, &api).await;
+    api.stripe.refuses_to_void(true);
+
+    ask(&api, &session, "stop", None).await;
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    until("the alert", async || {
+        let sent = api.mailer.sent.lock().unwrap();
+        sent.iter().any(|email| email.subject.contains("facture"))
+    })
+    .await;
+    acknowledged(&api, 0).await;
+
+    api.stripe.refuses_to_void(false);
+    every_night(&api.billing).await;
+    assert_eq!(last_invoice_status(&api.stripe, "sub_month"), "void");
+    acknowledged(&api, 1).await;
 }
 
 #[sqlx::test]

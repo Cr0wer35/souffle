@@ -100,6 +100,24 @@ impl Stripe {
         Ok(bills)
     }
 
+    /// What a subscription billed and nobody paid, which Stripe could still ask for: open or uncollectible.
+    pub async fn unpaid_invoices(&self, subscription: &str) -> Result<Vec<String>, StripeFailure> {
+        let query = [("subscription", subscription), ("limit", MOST)];
+        let invoices: List<Invoice> = self.get("/v1/invoices", &query).await?;
+        let unpaid = invoices
+            .data
+            .into_iter()
+            .filter(|invoice| matches!(invoice.status.as_deref(), Some("open" | "uncollectible")));
+        Ok(unpaid.map(|invoice| invoice.id).collect())
+    }
+
+    /// Nobody owes it any more, for good: a voided invoice is not payable, and stays to be read.
+    pub async fn void(&self, invoice: &str) -> Result<(), StripeFailure> {
+        self.post::<Object>(&format!("/v1/invoices/{invoice}/void"), &[])
+            .await
+            .map(|_| ())
+    }
+
     /// `None` for one that took no money.
     pub async fn payment(&self, payment: &str) -> Result<Option<Payment>, StripeFailure> {
         let path = format!("/v1/payment_intents/{payment}");
@@ -521,6 +539,9 @@ impl Subscription {
 
 #[derive(Debug, Clone, Deserialize)]
 struct Invoice {
+    id: String,
+    /// draft, open, paid, uncollectible or void.
+    status: Option<String>,
     created: i64,
     payments: Option<List<InvoicePayment>>,
     /// `subscription_cycle` for a renewal; `subscription_create` and `subscription_update` for a purchase.

@@ -2,10 +2,11 @@
 //! is written before Stripe is asked: when its answer is lost, the night sees whether Stripe did it, and acknowledges it.
 
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use super::BillingState;
 use super::departure::{self, Stopping};
-use super::error::BillingError;
+use super::error::{BillingError, StripeFailure};
 use super::offer::{HalfPrice, Offer};
 use super::paid::State;
 use super::reason::{self, Departure, Reason};
@@ -54,18 +55,43 @@ pub async fn stop(
     if begun.is_new {
         reason::count(&state.pool, Departure::Stop, reason::code(reason)).await;
     }
-    for subscription in to_stop {
+    for subscription in &to_stop {
         match subscription.is_paid() {
             true => state.stripe.stop_at_period_end(subscription).await?,
             false => state.stripe.cancel(&subscription.id).await?,
         }
     }
     let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
+    let ended_now = to_stop.iter().filter(|subscription| !subscription.is_paid());
+    void_unpaid(state, begun.id, ended_now.map(|subscription| subscription.id.as_str())).await?;
     let ends_at = has
         .subscription
         .filter(|_| has.kept.is_some())
         .map(|running| running.ends_at);
     Ok(departure::confirm_stop(&state.pool, begun.id, ends_at.unwrap_or(asked_at)).await?)
+}
+
+/// Ended at once after a refused card: what it billed and nobody paid is voided, so that the acknowledgement's « vous ne
+/// devez rien » is true and Stripe stops asking (Mathis, 2026-12-16). Until then the stop is not confirmed, nor written
+/// about: an answer lost is read again (the invoice is no longer open), a refusal is told to us.
+async fn void_unpaid<'a>(
+    state: &BillingState,
+    stop: Uuid,
+    subscriptions: impl Iterator<Item = &'a str>,
+) -> Result<(), BillingError> {
+    for subscription in subscriptions {
+        for invoice in state.stripe.unpaid_invoices(subscription).await? {
+            if let Err(failure) = state.stripe.void(&invoice).await {
+                if let StripeFailure::Refused(status) = failure
+                    && StripeFailure::is_final(status)
+                {
+                    state.alerts.invoice_left_open(&stop.to_string());
+                }
+                return Err(failure.into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What it costs now: during the two months at half price, the price they pay.
@@ -133,6 +159,13 @@ async fn confirm_one(state: &BillingState, stop: &departure::Pending) -> Result<
     };
     if !asked.subscriptions.iter().all(is_stopped) {
         return Ok(departure::drop_stop(&state.pool, stop.id).await?);
+    }
+    let ended = subscriptions
+        .iter()
+        .filter(|s| s.is_over() && asked.subscriptions.contains(&s.id));
+    if let Err(error) = void_unpaid(state, stop.id, ended.map(|subscription| subscription.id.as_str())).await {
+        state.alerts.invoice_left_open(&stop.id.to_string());
+        return Err(error);
     }
     let has = sync::customer(state, &stop.stripe_id).await?.unwrap_or_default();
     let ends_at = has

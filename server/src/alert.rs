@@ -12,6 +12,20 @@ use crate::rate_limit::RateLimiter;
 use crate::usage::budget::Budget;
 
 const SUBJECT_REFUND_OWED: &str = "Souffle\u{a0}: un remboursement demandé n’est pas parti";
+const SUBJECT_INVOICE_LEFT_OPEN: &str = "Souffle\u{a0}: une facture impayée n’a pas pu être annulée";
+
+/// A subscription stopped after a refused card, whose unpaid invoice Stripe did not void (`billing::stopping`).
+const INVOICE_LEFT_OPEN: &str = "invoice_left_open";
+
+fn invoice_left_open_text(stop: &str) -> String {
+    format!(
+        "Quelqu’un a résilié après un paiement refusé\u{a0}: l’abonnement est arrêté, mais Stripe n’a pas annulé sa facture \
+         impayée (résiliation {stop}). Tant qu’elle reste ouverte, l’accusé de résiliation, qui dit «\u{a0}vous ne devez \
+         rien\u{a0}», ne part pas. Souffle réessaie chaque nuit. À la main\u{a0}: tableau de bord de Stripe, Factures, la \
+         facture ouverte de ce client, Changer le statut › Annuler (void)\u{a0}; la nuit suivante, ou au redémarrage de l’api, \
+         l’accusé part. L’adresse du client est chez Stripe, jamais ici."
+    )
+}
 
 /// One e-mail for each feedback, up to this many a day: Brevo's 300 are shared with the sign-in e-mails.
 pub const FEEDBACK_MAILS_PER_DAY: u32 = 20;
@@ -202,11 +216,27 @@ impl Alerts {
     }
 
     async fn tell_refund_owed(&self, kind: &str, text: &str) -> Result<(), AlertError> {
+        self.tell_once_a_day(kind, SUBJECT_REFUND_OWED, text).await
+    }
+
+    /// Once a day for each stop (its id) after a refused card whose unpaid invoice Stripe did not void. Returns at once.
+    pub fn invoice_left_open(&self, stop: &str) {
+        let alerts = self.clone();
+        let kind = format!("{INVOICE_LEFT_OPEN}:{stop}");
+        let text = invoice_left_open_text(stop);
+        tokio::spawn(async move {
+            if let Err(error) = alerts.tell_once_a_day(&kind, SUBJECT_INVOICE_LEFT_OPEN, &text).await {
+                tracing::error!(alert = INVOICE_LEFT_OPEN, error = %error, "alert not sent");
+            }
+        });
+    }
+
+    async fn tell_once_a_day(&self, kind: &str, subject: &str, text: &str) -> Result<(), AlertError> {
         if !self.first_today(kind).await? {
             return Ok(());
         }
-        tracing::error!(kind, "a refund is owed and did not leave");
-        self.deliver(kind, SUBJECT_REFUND_OWED, text).await
+        tracing::error!(kind, "alert");
+        self.deliver(kind, subject, text).await
     }
 
     /// Returns at once: the request that found the limit does not wait for the e-mail.

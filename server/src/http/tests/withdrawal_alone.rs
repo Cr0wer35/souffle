@@ -90,6 +90,8 @@ async fn a_new_purchase_withdrawn_opens_its_own_request(pool: PgPool) {
     api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
     tell(&api, "cus_1").await;
     withdraw(&api, &session).await;
+    // Its « parti » leaves in a task of its own: sent before the refund comes back.
+    sent(&api, DONE, 1).await;
     api.stripe.refund_fails("re_1");
     every_night(&api.billing).await;
     api.stripe.refund_fails("re_2");

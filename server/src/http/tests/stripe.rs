@@ -61,6 +61,10 @@ struct Shelf {
     failed_refunds_stay_counted: bool,
     /// The next change of a subscription is made, but its answer never arrives.
     loses_next_change: bool,
+    /// The next void of an invoice is made, but its answer never arrives.
+    loses_next_void: bool,
+    /// Invoices Stripe will not void.
+    refuses_to_void: bool,
     coupons: Vec<Value>,
     /// Subscriptions Stripe will not stop.
     refuses_to_cancel: bool,
@@ -232,6 +236,14 @@ impl FakeStripe {
         self.shelf.lock().unwrap().loses_next_change = true;
     }
 
+    pub fn loses_the_answer_of_the_next_void(&self) {
+        self.shelf.lock().unwrap().loses_next_void = true;
+    }
+
+    pub fn refuses_to_void(&self, refuses: bool) {
+        self.shelf.lock().unwrap().refuses_to_void = refuses;
+    }
+
     pub fn has_trouble_with(&self, customer: &str) {
         self.shelf.lock().unwrap().trouble_with = Some(customer.to_owned());
     }
@@ -383,6 +395,10 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         if shelf.refuses_to_cancel && method == Method::DELETE {
             return StatusCode::BAD_REQUEST.into_response();
         }
+        let is_void = method == Method::POST && request.path.ends_with("/void");
+        if is_void && shelf.refuses_to_void {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
         let delay = match request.path.as_str() {
             "/v1/subscriptions" => shelf.slow_reading.take(),
             "/v1/customers" => shelf.slow_customer,
@@ -411,6 +427,9 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         }
         let is_change = method == Method::POST && request.path.starts_with("/v1/subscriptions/");
         if is_change && std::mem::take(&mut shelf.loses_next_change) {
+            status = StatusCode::SERVICE_UNAVAILABLE;
+        }
+        if is_void && reply.is_some() && std::mem::take(&mut shelf.loses_next_void) {
             status = StatusCode::SERVICE_UNAVAILABLE;
         }
         if status == StatusCode::SERVICE_UNAVAILABLE {
@@ -490,17 +509,36 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         }
         (&Method::GET, "/v1/invoices") => {
             let id = request.field("subscription")?;
-            assert_eq!(request.field("status"), Some("paid"));
-            assert!(expands("data.payments"), "Stripe leaves the payments out otherwise");
+            let status = request.field("status");
+            if status == Some("paid") {
+                assert!(expands("data.payments"), "Stripe leaves the payments out otherwise");
+            }
             let last = shelf.subscriptions.iter().find(|s| s["id"] == id)?["latest_invoice"].clone();
-            let is_paid = last["payments"]["data"][0]["status"] == "paid";
             let older = shelf
                 .invoices
                 .iter()
                 .filter(|(of, _)| of == id)
                 .map(|(_, invoice)| invoice);
-            let invoices: Vec<Value> = is_paid.then_some(last).into_iter().chain(older.cloned()).collect();
+            let invoices: Vec<Value> = std::iter::once(&last)
+                .chain(older)
+                .map(with_status)
+                .filter(|invoice| status.is_none_or(|status| invoice["status"] == status))
+                .collect();
             Some(json!({ "object": "list", "data": invoices }))
+        }
+        (&Method::POST, path) if path.starts_with("/v1/invoices/") => {
+            let id = path.strip_prefix("/v1/invoices/")?.strip_suffix("/void")?;
+            let subscription = shelf
+                .subscriptions
+                .iter_mut()
+                .find(|s| s["latest_invoice"]["id"] == id)?;
+            let invoice = &mut subscription["latest_invoice"];
+            // Stripe only voids what is open or uncollectible.
+            if !matches!(with_status(invoice)["status"].as_str(), Some("open" | "uncollectible")) {
+                return None;
+            }
+            invoice["status"] = json!("void");
+            Some(invoice.clone())
         }
         (&Method::GET, "/v1/refunds") => {
             let payment = request.field("payment_intent")?;
@@ -657,6 +695,21 @@ fn charge_of(shelf: &Shelf, payment: &str) -> Option<(Value, Value)> {
         "disputed": shelf.disputes.iter().any(|dispute| dispute["payment_intent"] == payment),
     });
     Some((subscription["customer"].clone(), charge))
+}
+
+/// An invoice as Stripe lists it: paid or open as its payment went, unless it was voided.
+fn with_status(invoice: &Value) -> Value {
+    let mut invoice = invoice.clone();
+    if invoice["status"].is_null() {
+        let paid = invoice["payments"]["data"][0]["status"] == "paid";
+        invoice["status"] = json!(if paid { "paid" } else { "open" });
+    }
+    invoice
+}
+
+/// The status of the last invoice of that subscription.
+pub fn last_invoice_status(fake: &FakeStripe, subscription: &str) -> Value {
+    with_status(&fake.subscription(subscription)["latest_invoice"])["status"].clone()
 }
 
 fn each(list: &mut Value, change: impl Fn(&mut Value)) {

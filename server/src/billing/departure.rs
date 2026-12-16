@@ -146,11 +146,12 @@ pub async fn add_stop(pool: &PgPool, stopping: &Stopping<'_>) -> Result<(), sqlx
     Ok(())
 }
 
-/// A stop of today, done: asked again, the same answer.
+/// A stop of today, done, or ended at Stripe and waiting for the rest (an unpaid invoice to void): asked again, the
+/// same answer.
 pub async fn just_stopped(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT EXISTS(SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
-               AND done_at > now() - interval '1 day') AS "stopped!""#,
+               AND COALESCE(done_at, asked_at) > now() - interval '1 day') AS "stopped!""#,
         stripe_id,
         Departure::Stop.as_str()
     )
