@@ -91,23 +91,30 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   acknowledgement (« vous ne devez rien ») leaves. A subscription `sync` finds ending at Stripe by somebody's request, with
   no stop written here (Stripe's portal, which is set without its cancel button), is written and acknowledged all the same;
   not one Stripe ended by itself (a dispute, a refused card), nor for who once bought for life (that end may be ours). A
-  subscription already withdrawn is nothing to stop.
+  subscription already withdrawn is nothing to stop. One living stop for a customer and an end (a unique index): two
+  events at once write one row and one e-mail; a reading that began before a resume writes none; the end of a withdrawn
+  subscription undoes its own stops only.
 - A withdrawal is a request of its own: written when asked, with its own time and the payments it owes (`payments_owed`, one
   row per payment for ever, so none joins two requests), it never joins one asked before. What it covers gives nothing from
   that moment, Stripe away or not (`customer::withdrawn`, and `sync` leaves it out). Then three things apart, each tried every
   turn, none waiting on another: Stripe stops what it ends (`ended_at`), each payment goes back on its own (`done_at` once all
   are settled), and what the subscription billed since the request joins it. The request, Stripe's events and the night take
   every request under way further, the oldest first.
-- A payment goes back without an amount (Stripe gives back what is left), after keeping what Stripe already did since the
-  request (ours whose answer was lost, or one made by hand). A new idempotency key only after an error or a failed refund,
-  the try kept on the payment. Where it stands is read from `payments_owed_standing`, the refunds table being the truth, never
+- A payment goes back for an amount that is said, never « what is left »: the smaller of what is still owed (`left_cents`)
+  and what Stripe still has of it, after keeping what Stripe already did since the request (ours whose answer was lost, or
+  one made by hand). A new idempotency key after an error or a failed refund, the try kept on the payment, and for another
+  amount. Where it stands is read from `payments_owed_standing`, the refunds table being the truth, never
   the charge's `amount_refunded`. Settled when what went back reaches what was owed, each part for its amount only: refunds
   that succeeded, what was paid by hand (`deploy/support.sh settle`, which adds), what the bank gave back after disputes it
   won. So a refund that comes back after a settlement by hand is owed again. A dispute open holds the payment (a question of
   the bank, `warning_…`, does not: a full refund may answer it) and never closes the 14 days: the request is written and
   held; won, the money goes back. Each turn keeps what it found on the payment (`owed::Turn`): blocked when Stripe cannot
-  give it back, its refunds read first (two failed, nothing left there, or a refusal), and only then may it be settled by
-  hand; disputed, and then never, the bank may give it back itself.
+  give it back (two refunds failed, nothing left there, or a refusal, met while reading its refunds too), and only then may
+  it be settled by hand; disputed, and then never while it lasts, the bank may give it back itself.
+- A block lasts. Once a payment is blocked, or a part of it was settled by hand, the api never asks Stripe for it again by
+  itself, whatever the turn (request, event, night): it goes on reading what Stripe did and telling the admins. The only
+  ways on are by hand, in `deploy/support.sh`: `settle` (first, then the transfer), or `retry`, which lifts the block for
+  one more ask of what is left and is refused once a part was settled by hand; after a retry one failure blocks again.
 - What was given back outside Stripe is remembered for good (`payments_settled_by_hand`: the payment's id and the day,
   nothing else): nothing at Stripe says it, and without it a lifetime payment would give its access again once its request
   is forgotten, or a payment made for nothing would be refunded by card a second time.
@@ -124,7 +131,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   A stop Stripe then refuses is counted too. `departures` and `payments_owed` carry no address and go after three years.
 - An e-mail the law wants (stop, withdrawal received, withdrawal done, yearly renewal) is claimed, then sent, and marked sent
   only once it left; a failure frees it for the next night, undoes nothing, and is told to the admins once a day. It counts
-  among those of the day and is never refused for it. « parti » says that no payment will be taken any more only once Stripe
+  among those of the day and is never refused for it. « parti » says « en entier » only when no part came from the bank,
+  and says that no payment will be taken any more only once Stripe
   stopped what the withdrawal ends. A withdrawal gets « reçue » when asked, then « parti » from whatever settles it (the request, Stripe's
   event, the night); money owed again after it writes « parti » again once settled, never « reçue » again. A « parti » that
   was leaving while its money came back is not marked sent.
