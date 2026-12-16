@@ -40,6 +40,9 @@ pub enum Alert {
     FeedbackArrived,
     /// Customers of Stripe whose nightly reading failed (`billing::sync`).
     PaymentsNotRead,
+    /// An e-mail the law wants did not leave: the acknowledgement of a stop or of a withdrawal, the notice of a yearly
+    /// renewal (`billing::acknowledgement`, `billing::renewal`).
+    LawMailNotSent,
 }
 
 /// Somebody changed their mind in time, or paid for nothing, and the money did not leave (`billing::refund`,
@@ -102,11 +105,32 @@ fn refund_owed_text(about: &str, troubles: &[RefundTrouble]) -> String {
         "Un remboursement que Souffle doit n’est pas parti\u{a0}: {about}. Pourquoi\u{a0}: {}. La loi donne 14\u{a0}jours à \
          partir de la demande de rétractation pour rembourser. Souffle reprend la demande chaque nuit et à chaque nouvelle de \
          Stripe, et vous prévient chaque jour tant qu’elle n’est pas réglée. Ce qui est dû, demande par demande\u{a0}: \
-         «\u{a0}support.sh refunds\u{a0}» sur le VPS. Un remboursement fait à la main dans le tableau de bord de Stripe est \
-         reconnu la nuit suivante. Payé autrement (un virement, la carte étant fermée)\u{a0}: «\u{a0}support.sh settle {about} \
-         \"<raison>\"\u{a0}», puis l’e-mail «\u{a0}parti\u{a0}» part la nuit suivante, ou au redémarrage de l’api. \
-         L’adresse du client est chez Stripe, jamais ici.",
-        why.join("\u{a0}; ")
+         «\u{a0}support.sh refunds\u{a0}» sur le VPS. {} L’adresse du client est chez Stripe, jamais ici.",
+        why.join("\u{a0}; "),
+        by_hand(about, troubles)
+    )
+}
+
+/// What may be done by hand, and what may not: never a payment by hand while the bank holds the money, it could give it
+/// back itself.
+fn by_hand(about: &str, troubles: &[RefundTrouble]) -> String {
+    if troubles.contains(&RefundTrouble::Disputed) {
+        return "Ne payez rien à la main tant que le litige est ouvert\u{a0}: si la banque le rend ensuite, l’argent partirait \
+                deux fois, et le support le refuse. Acceptez le litige chez Stripe\u{a0}; une fois perdu, Souffle compte ce que \
+                la banque a rendu et termine la demande."
+            .to_owned();
+    }
+    let is_blocked = |trouble: &RefundTrouble| matches!(trouble, RefundTrouble::Stuck | RefundTrouble::Refused);
+    if !troubles.iter().any(is_blocked) {
+        return "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Payer \
+                autrement (un virement) n’est possible qu’une fois le paiement bloqué chez Stripe (deux échecs, ou un \
+                refus)\u{a0}: «\u{a0}support.sh settle\u{a0}» le refuse jusque-là, un remboursement pouvant encore partir."
+            .to_owned();
+    }
+    format!(
+        "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Payé autrement (un \
+         virement, la carte étant fermée)\u{a0}: «\u{a0}support.sh settle {about} \"<raison>\"\u{a0}», puis l’e-mail \
+         «\u{a0}parti\u{a0}» part la nuit suivante, ou au redémarrage de l’api."
     )
 }
 
@@ -119,6 +143,7 @@ impl Alert {
             Self::NoMailLeft => "no_mail_left",
             Self::FeedbackArrived => "feedback_arrived",
             Self::PaymentsNotRead => "payments_not_read",
+            Self::LawMailNotSent => "law_mail_not_sent",
         }
     }
 
@@ -130,6 +155,7 @@ impl Alert {
             Self::NoMailLeft => "Souffle\u{a0}: plus d’e-mail de connexion aujourd’hui",
             Self::FeedbackArrived => "Souffle\u{a0}: un nouvel avis",
             Self::PaymentsNotRead => "Souffle\u{a0}: des paiements n’ont pas été relus",
+            Self::LawMailNotSent => "Souffle\u{a0}: un e-mail obligatoire n’est pas parti",
         }
     }
 
@@ -163,6 +189,13 @@ impl Alert {
                 "La relecture de la nuit chez Stripe a échoué pour au moins un client\u{a0}: son accès peut s’arrêter alors qu’il \
                  paie. Lesquels\u{a0}: «\u{a0}customer not read again\u{a0}» dans les journaux de l’api. Redémarrer l’api relit \
                  tout le monde."
+            }
+            Self::LawMailNotSent => {
+                "Un e-mail que la loi demande n’est pas parti\u{a0}: l’accusé d’une résiliation ou d’une rétractation, ou \
+                 l’annonce d’un renouvellement annuel. Brevo l’a refusé, ou ne répond pas. Rien n’est perdu\u{a0}: Souffle le \
+                 renvoie chaque nuit et à chaque redémarrage de l’api, jusqu’à ce qu’il parte, et vous prévient une fois par jour \
+                 tant que cela dure. À regarder\u{a0}: l’état de Brevo et son quota du jour, puis «\u{a0}was not sent\u{a0}» et \
+                 «\u{a0}was not announced\u{a0}» dans les journaux de l’api, qui donnent le numéro de la demande, jamais une adresse."
             }
         }
     }
@@ -261,6 +294,7 @@ impl Alerts {
         }
         match alert {
             Alert::PaymentsNotRead => tracing::error!("payments not read again"),
+            Alert::LawMailNotSent => tracing::error!("an e-mail the law wants did not leave"),
             _ => tracing::error!(alert = alert.kind(), "limit reached for everyone"),
         }
         self.send_to_all(alert).await

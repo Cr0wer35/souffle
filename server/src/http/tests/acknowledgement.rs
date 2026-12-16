@@ -90,7 +90,8 @@ async fn an_e_mail_that_does_not_leave_undoes_nothing_and_goes_the_next_night(po
 
     let stopped = ask(&api, &session, "stop", None).await;
     assert_eq!(stopped.body["subscription"]["state"], "ending");
-    until("it was tried", async || api.mailer.refused.load(Ordering::Relaxed) == 1).await;
+    // L'accusé, puis l'alerte qui le dit : refusés tous les deux, la messagerie est en panne.
+    until("it was tried", async || api.mailer.refused.load(Ordering::Relaxed) >= 1).await;
     until("it is owed again", async || count(&pool, OWED).await == 1).await;
     api.mailer.down.store(false, Ordering::Relaxed);
 
@@ -106,7 +107,8 @@ async fn nothing_is_written_of_a_stop_taken_back_nor_of_an_unfinished_withdrawal
     let session = subscriber(&pool, &api).await;
     api.mailer.down.store(true, Ordering::Relaxed);
     ask(&api, &session, "stop", None).await;
-    until("it was tried", async || api.mailer.refused.load(Ordering::Relaxed) == 1).await;
+    // L'accusé, puis l'alerte qui le dit : refusés tous les deux, la messagerie est en panne.
+    until("it was tried", async || api.mailer.refused.load(Ordering::Relaxed) >= 1).await;
     ask(&api, &session, "resume", None).await;
     api.mailer.down.store(false, Ordering::Relaxed);
     api.stripe.refuses_refunds(true);

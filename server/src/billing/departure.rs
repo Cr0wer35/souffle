@@ -92,13 +92,18 @@ pub struct Pending {
     pub asked_at: OffsetDateTime,
 }
 
-/// Every stop asked and never confirmed, with the account whose turn it is.
-pub async fn pending_stops(executor: impl PgExecutor<'_>) -> Result<Vec<Pending>, sqlx::Error> {
+/// The stops asked and never confirmed, of one customer or of everybody (`None`), with the account whose turn it is.
+pub async fn pending_stops(
+    executor: impl PgExecutor<'_>,
+    stripe_id: Option<&str>,
+) -> Result<Vec<Pending>, sqlx::Error> {
     sqlx::query_as!(
         Pending,
         "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)
-         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL ORDER BY d.asked_at",
-        Departure::Stop.as_str()
+         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL AND ($2::text IS NULL OR d.stripe_id = $2)
+         ORDER BY d.asked_at",
+        Departure::Stop.as_str(),
+        stripe_id
     )
     .fetch_all(executor)
     .await
@@ -127,13 +132,16 @@ pub async fn drop_stop(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sq
     Ok(())
 }
 
-/// A subscription already ending, by the portal or a request whose answer was lost: acknowledged once for that end.
+/// A subscription found ending at Stripe that no stop written here explains: stopped there (Stripe's portal, which is
+/// set without its cancel button: `deploy/RUNNING.md`, so this is a safety net), or asked here while it was already
+/// ending. Written as done, to be acknowledged once for that end. Nothing while a stop of ours waits for Stripe's
+/// answer: that one is confirmed by its request, or by the night.
 pub async fn add_stop(pool: &PgPool, stopping: &Stopping<'_>) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "INSERT INTO departures (stripe_id, action, asked_at, offers, cents, ends_at, done_at)
          SELECT $1, $2, $3, ARRAY[$4::text], $5, $6, now()
-         WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND ends_at = $6
-                               AND done_at IS NOT NULL AND undone_at IS NULL)",
+         WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
+                               AND (done_at IS NULL OR ends_at = $6))",
         stopping.stripe_id,
         Departure::Stop.as_str(),
         stopping.asked_at,
@@ -347,7 +355,7 @@ pub async fn withdrawn_subscriptions(
 pub struct Shown {
     pub asked_at: OffsetDateTime,
     pub is_done: bool,
-    /// What its payments owed when asked.
+    /// What its payments owed when asked, less what the bank gave back itself.
     pub owed_cents: i64,
     /// What went back, by Stripe or by hand.
     pub settled_cents: i64,
@@ -356,7 +364,7 @@ pub struct Shown {
 pub async fn shown(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Vec<Shown>, sqlx::Error> {
     sqlx::query_as!(
         Shown,
-        r#"SELECT d.asked_at, d.done_at IS NOT NULL AS "is_done!", COALESCE(sum(s.cents), 0)::bigint AS "owed_cents!",
+        r#"SELECT d.asked_at, d.done_at IS NOT NULL AS "is_done!", COALESCE(sum(greatest(s.cents - s.taken_back_cents, 0)), 0)::bigint AS "owed_cents!",
                   COALESCE(sum(s.given_cents + s.by_hand_cents), 0)::bigint AS "settled_cents!"
            FROM departures d LEFT JOIN payments_owed_standing s ON s.departure_id = d.id
            WHERE d.stripe_id = $1 AND d.action = $2 AND (d.done_at IS NULL OR d.done_at > now() - interval '1 day')
@@ -380,6 +388,8 @@ pub struct Letter {
     pub cents: i64,
     /// A withdrawal's « reçue », written first whatever became of its money; otherwise, what is done.
     pub is_receipt: bool,
+    /// A withdrawal: Stripe stopped what it ends. Until then nothing says that no payment will be taken any more.
+    pub is_ended: bool,
 }
 
 /// A withdrawal whose « reçue » did not leave, or what is done and not acknowledged; still true.
@@ -410,7 +420,8 @@ pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Let
              AND c.stripe_id = d.stripe_id AND a.id = c.account_id
            RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS "asked_at!",
                      d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at,
-                     (d.action = $2 AND d.receipt_mailed_at IS NULL) AS "is_receipt!""#,
+                     (d.action = $2 AND d.receipt_mailed_at IS NULL) AS "is_receipt!",
+                     d.ended_at IS NOT NULL AS "is_ended!""#,
         id,
         Departure::Withdraw.as_str(),
         LAW_MAIL_TAKEN_FOR

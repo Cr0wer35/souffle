@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payment FROM payments_settled_by_hand WHERE payment = ANY($1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments_settled_by_hand",
+            "name": "payment"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "79d328ab7b10c84f5313e702bae891d9cc31c6bb5d36144261dbd2a01ba38cc6"
+}

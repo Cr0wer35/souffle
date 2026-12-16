@@ -94,6 +94,8 @@ struct RecordingMailer {
     let_go: tokio::sync::Notify,
     /// E-mails waiting while held.
     waiting: AtomicUsize,
+    /// The e-mails of that subject are refused, the others leave.
+    refused_subject: Mutex<Option<&'static str>>,
 }
 
 impl RecordingMailer {
@@ -109,6 +111,10 @@ impl RecordingMailer {
     fn is_held(&self, email: &Email) -> bool {
         *self.held.lock().unwrap() == Some(email.subject.as_str())
     }
+
+    fn refuses(&self, subject: Option<&'static str>) {
+        *self.refused_subject.lock().unwrap() = subject;
+    }
 }
 
 #[async_trait]
@@ -123,7 +129,8 @@ impl Mailer for RecordingMailer {
             let_go.await;
             self.waiting.fetch_sub(1, Ordering::SeqCst);
         }
-        if self.down.load(Ordering::Relaxed) {
+        let is_refused = *self.refused_subject.lock().unwrap() == Some(email.subject.as_str());
+        if self.down.load(Ordering::Relaxed) || is_refused {
             self.refused.fetch_add(1, Ordering::Relaxed);
             return Err(MailError::Unreachable);
         }

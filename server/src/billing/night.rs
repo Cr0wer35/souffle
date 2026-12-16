@@ -7,7 +7,7 @@ pub async fn every_night(state: &BillingState) {
     if state.stripe.is_open() {
         refund::follow(state, None).await;
         withdrawal::finish_all(state, None).await;
-        refund::settle_for_nothing(state).await;
+        refund::settle_for_nothing(state, None).await;
         stopping::confirm_all(state).await;
     }
     sync::everybody(state).await;

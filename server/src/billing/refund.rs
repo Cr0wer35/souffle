@@ -9,7 +9,7 @@ use super::BillingState;
 use super::departure;
 use super::error::{BillingError, StripeFailure};
 use super::offer::Offer;
-use super::owed::{self, Owed, Owing};
+use super::owed::{self, Owed, Owing, Turn};
 use super::stripe::{Disputed, Fate, Refund};
 use crate::alert::RefundTrouble;
 
@@ -36,26 +36,42 @@ pub enum Standing {
 }
 
 /// One turn for one payment: what Stripe already did is kept first, then a refund is asked if nothing is on its way.
+/// What the turn found is kept with the payment (`owed::Turn`): blocked, when Stripe cannot give it back and no refund
+/// of it can be on its way unseen, and only then may it be settled by hand; disputed, and then never.
 pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
     adopt(state, owed).await?;
+    let standing = once_read(state, owed).await;
+    let found = match standing.as_ref().map_err(|error| trouble_of(error, false)) {
+        Ok(Standing::Disputed) => Turn::Disputed,
+        Err(Some(RefundTrouble::Stuck | RefundTrouble::Refused)) => Turn::Blocked,
+        _ => Turn::Open,
+    };
+    owed::turned(&state.pool, &owed.payment, found).await?;
+    standing
+}
+
+/// The rest of a turn, once the refunds Stripe has of the payment are kept here.
+async fn once_read(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
     if let Some(standing) = known(&state.pool, owed).await? {
         return Ok(standing);
     }
     let Some(paid) = state.stripe.payment(&owed.payment).await? else {
         return Err(StripeFailure::RefundStuck.into());
     };
-    match paid.dispute {
-        Disputed::Lost => {
-            owed::taken_back(&state.pool, &owed.payment).await?;
-            return Ok(Standing::Settled);
+    if paid.disputes.lost_cents > 0 {
+        // Ce que la banque a rendu, pour son montant seulement : le reste est encore à nous de le rendre.
+        owed::taken_back(&state.pool, &owed.payment, paid.disputes.lost_cents).await?;
+        if let Some(standing) = known(&state.pool, owed).await? {
+            return Ok(standing);
         }
-        Disputed::Open => return Ok(Standing::Disputed),
-        // Une simple question de la banque : un remboursement entier y répond (Stripe, « How disputes work »).
-        Disputed::Asked | Disputed::No => {}
+    }
+    // Une simple question de la banque ne retient rien : un remboursement entier y répond (Stripe, « How disputes work »).
+    if paid.disputes.worst == Disputed::Open {
+        return Ok(Standing::Disputed);
     }
     let failed = owed::standing(&state.pool, &owed.payment).await?.failed;
-    // Rien de reste sur le paiement alors qu'une part est due : seule notre table dit ce qui est parti.
-    if failed >= MOST_FAILED || paid.left == 0 {
+    // Rien ne reste sur le paiement alors qu'une part est due : seule notre table dit ce qui est parti.
+    if failed >= MOST_FAILED || paid.left_to_give() <= 0 {
         return Err(StripeFailure::RefundStuck.into());
     }
     ask(state, owed).await
@@ -226,27 +242,35 @@ async fn owe_for_nothing(
     if let Some(owed) = owed::find(&state.pool, payment).await? {
         return Ok(Some(owed));
     }
-    let Some(paid) = state.stripe.payment(payment).await?.filter(|paid| paid.left > 0) else {
+    let Some(paid) = state
+        .stripe
+        .payment(payment)
+        .await?
+        .filter(|paid| paid.left_to_give() > 0)
+    else {
         return Ok(None);
     };
     let owing = Owing {
         payment,
         offer,
         cents: paid.left,
+        taken_back_cents: paid.disputes.lost_cents,
     };
     let mut conn = state.pool.acquire().await?;
     owed::add(&mut conn, None, stripe_id, &[owing], time::OffsetDateTime::now_utc()).await?;
     Ok(owed::find(&state.pool, payment).await?)
 }
 
-/// Every night: those given back for nothing that are not settled yet, told to us as a withdrawal's.
-pub async fn settle_for_nothing(state: &BillingState) {
-    let unsettled = match owed::unsettled(&state.pool, None).await {
+/// Those given back for nothing that are not settled yet, told to us as a withdrawal's: every night for everybody
+/// (`None`), and for one customer after Stripe's word (a dispute opened is then known at once).
+pub async fn settle_for_nothing(state: &BillingState, only: Option<&str>) {
+    let unsettled = match owed::unsettled_for_nothing(&state.pool, only).await {
         Ok(unsettled) => unsettled,
         Err(error) => return tracing::error!(%error, "payments owed for nothing not read"),
     };
+    let at_night = only.is_none();
     for owed in unsettled {
-        let waits_too_long = time::OffsetDateTime::now_utc() - owed.since > WAITS_TOO_LONG;
+        let waits_too_long = at_night && time::OffsetDateTime::now_utc() - owed.since > WAITS_TOO_LONG;
         let troubles = match give_back(state, &owed).await {
             Ok(Standing::Settled) => continue,
             Ok(Standing::Waiting) if !waits_too_long => continue,
@@ -254,10 +278,12 @@ pub async fn settle_for_nothing(state: &BillingState) {
             Ok(Standing::Disputed) => vec![RefundTrouble::Disputed],
             Err(error) => {
                 tracing::error!(payment = owed.payment, %error, "a payment for nothing was not given back");
-                trouble_of(&error, true).into_iter().collect()
+                trouble_of(&error, at_night).into_iter().collect()
             }
         };
-        state.alerts.refund_owed(&owed.payment, &troubles);
+        if !troubles.is_empty() {
+            state.alerts.refund_owed(&owed.payment, &troubles);
+        }
     }
 }
 

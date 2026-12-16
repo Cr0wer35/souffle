@@ -145,12 +145,13 @@ pub async fn write_withdrawable(
         .await?;
     for purchase in purchases {
         sqlx::query!(
-            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents, offer, subscription)
-             VALUES ($1, $2, $3, $4, $5, $6)",
+            "INSERT INTO withdrawable (purchase, stripe_id, closes_at, cents, lost_cents, offer, subscription)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
             purchase.id,
             stripe_id,
             purchase.closes_at,
             purchase.cents,
+            purchase.lost_cents,
             purchase.offer.as_str(),
             purchase.subscription
         )
@@ -194,7 +195,8 @@ pub async fn open_at(
     at: OffsetDateTime,
 ) -> Result<Vec<Purchase>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT purchase, subscription, offer, closes_at, cents FROM withdrawable w WHERE stripe_id = $1 AND closes_at > $2
+        "SELECT purchase, subscription, offer, closes_at, cents, lost_cents FROM withdrawable w
+         WHERE stripe_id = $1 AND closes_at > $2
              AND NOT EXISTS (SELECT FROM payments_owed o WHERE o.payment = w.purchase)",
         stripe_id,
         at
@@ -208,6 +210,7 @@ pub async fn open_at(
             offer: Offer::from_code(&row.offer)?,
             closes_at: row.closes_at,
             cents: row.cents,
+            lost_cents: row.lost_cents,
         })
     });
     Ok(purchases.collect())

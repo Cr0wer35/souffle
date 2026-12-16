@@ -123,8 +123,13 @@ impl FakeStripe {
 
     /// The bank took that payment back, or tries to.
     pub fn has_dispute(&self, payment: &str, status: &str) {
+        self.has_dispute_of(payment, status, price_of(payment));
+    }
+
+    /// The same, for a part of the payment only.
+    pub fn has_dispute_of(&self, payment: &str, status: &str, cents: i64) {
         self.shelf.lock().unwrap().disputes =
-            vec![json!({ "id": "du_1", "payment_intent": payment, "status": status })];
+            vec![json!({ "id": "du_1", "payment_intent": payment, "status": status, "amount": cents })];
     }
 
     /// Given back by hand, in the dashboard.
@@ -316,6 +321,15 @@ fn lines(begun: OffsetDateTime, interval: &str) -> Value {
     } }] })
 }
 
+/// The same subscription, stopped at Stripe at that time for the end of its period, and why Stripe says it was:
+/// `cancellation_requested` (the portal, the dashboard, the API), `payment_disputed` or `payment_failed` (Stripe's own).
+pub fn stopped_at_stripe(mut subscription: Value, at: OffsetDateTime, reason: &str) -> Value {
+    subscription["cancel_at"] = subscription["items"]["data"][0]["current_period_end"].clone();
+    subscription["canceled_at"] = json!(at.unix_timestamp());
+    subscription["cancellation_details"] = json!({ "reason": reason });
+    subscription
+}
+
 /// The same subscription, made long before: its last invoice is a plain renewal.
 pub fn renewed(mut subscription: Value, made: OffsetDateTime) -> Value {
     subscription["created"] = json!(made.unix_timestamp());
@@ -338,7 +352,8 @@ pub fn subscription_begun(customer: &str, status: &str, interval: &str, begun: O
     let days = if interval == "year" { 365 } else { 30 };
     json!({
         "id": format!("sub_{interval}"), "object": "subscription", "customer": customer, "status": status,
-        "cancel_at": null, "cancel_at_period_end": false, "created": begun.unix_timestamp(),
+        "cancel_at": null, "cancel_at_period_end": false, "canceled_at": null, "cancellation_details": null,
+        "created": begun.unix_timestamp(),
         "discounts": [], "metadata": {}, "schedule": null,
         "latest_invoice": { "id": format!("in_{interval}"), "created": begun.unix_timestamp(),
             "billing_reason": "subscription_create", "lines": lines(begun, interval),
@@ -591,8 +606,16 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         (&Method::POST, "/v1/refunds") => {
             let payment = request.field("payment_intent")?;
             let (_, charge) = charge_of(shelf, payment)?;
-            let left = charge["amount_captured"].as_i64()? - charge["amount_refunded"].as_i64()?;
-            if shelf.refuses_refunds || shelf.refuses_refund_of.as_deref() == Some(payment) || left == 0 {
+            // What the bank gave back after a dispute is not ours to give a second time.
+            let is_lost = |dispute: &&Value| dispute["payment_intent"] == payment && dispute["status"] == "lost";
+            let lost: i64 = shelf
+                .disputes
+                .iter()
+                .filter(is_lost)
+                .filter_map(|d| d["amount"].as_i64())
+                .sum();
+            let left = charge["amount_captured"].as_i64()? - charge["amount_refunded"].as_i64()? - lost;
+            if shelf.refuses_refunds || shelf.refuses_refund_of.as_deref() == Some(payment) || left <= 0 {
                 return None;
             }
             match shelf
@@ -602,8 +625,9 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
             {
                 Some(page) => {
                     let charge = &mut page["payment_intent"]["latest_charge"];
-                    charge["refunded"] = json!(true);
-                    charge["amount_refunded"] = charge["amount_captured"].clone();
+                    let given = charge["amount_refunded"].as_i64()? + left;
+                    charge["refunded"] = json!(given == charge["amount_captured"].as_i64()?);
+                    charge["amount_refunded"] = json!(given);
                 }
                 None => *shelf.refunded.entry(payment.to_owned()).or_default() += left,
             }
@@ -672,6 +696,8 @@ fn change(subscription: &mut Value, coupons: &[Value], request: &Received) -> Op
         Some("true") => {
             subscription["cancel_at"] = subscription["items"]["data"][0]["current_period_end"].clone();
             subscription["cancel_at_period_end"] = json!(true);
+            subscription["canceled_at"] = json!(OffsetDateTime::now_utc().unix_timestamp());
+            subscription["cancellation_details"] = json!({ "reason": "cancellation_requested" });
         }
         // Only undoes what it did: a date set by the portal stays.
         Some("false") if subscription["cancel_at_period_end"] == true => {

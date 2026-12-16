@@ -17,13 +17,11 @@ use super::error::BillingError;
 use super::offer::Offer;
 use super::owed::{self, Owing};
 use super::reason::{self, Departure, Reason};
-use super::refund::{self, Standing};
-use super::stripe::{Bill, CompletedPage, Money, Payment, Subscription};
+use super::refund::{self, Standing, WAITS_TOO_LONG};
+use super::stripe::{Bill, CompletedPage, Payment, Subscription};
 use super::sync;
 use crate::alert::RefundTrouble;
 
-/// A refund waiting this long is told to us: Stripe keeps one waiting for our balance up to 45 days, then it fails.
-const WAITS_TOO_LONG: Duration = Duration::days(3);
 /// A request not finished this long after it was asked is told to us, whatever holds it: the law gives 14 days.
 const LATE: Duration = Duration::days(10);
 
@@ -35,7 +33,10 @@ pub struct Purchase {
     /// The subscription it paid for, ended with it; none for life.
     pub subscription: Option<String>,
     pub offer: Offer,
+    /// What goes back to the card.
     pub cents: i64,
+    /// What the bank already gave back of it, after a dispute it won: not ours to give a second time.
+    pub lost_cents: i64,
     /// The first instant that is too late.
     pub closes_at: OffsetDateTime,
 }
@@ -49,7 +50,8 @@ impl Purchase {
         Owing {
             payment: &self.id,
             offer: self.offer,
-            cents: self.cents,
+            cents: self.cents + self.lost_cents,
+            taken_back_cents: self.lost_cents,
         }
     }
 }
@@ -99,7 +101,7 @@ fn bought(bills: &[Bill]) -> impl Iterator<Item = &Bill> {
         .map(|(bill, _)| bill)
 }
 
-/// `None` when nothing is left to give back, or when the bank already took it.
+/// `None` when nothing is left to give back: given back already, or by the bank after a dispute it won.
 async fn purchase(
     state: &BillingState,
     subscription: Option<String>,
@@ -109,14 +111,16 @@ async fn purchase(
     let Ok(bought_at) = OffsetDateTime::from_unix_timestamp(payment.paid_at) else {
         return Ok(None);
     };
-    if payment.left == 0 || payment.money == Money::TakenBack {
+    // Un litige ouvert ne ferme pas les 14 jours : la demande est écrite, et retenue tant que la banque a l'argent.
+    if payment.left_to_give() <= 0 {
         return Ok(None);
     }
     Ok(Some(Purchase {
         id: payment.id.clone(),
         subscription,
         offer,
-        cents: payment.left,
+        cents: payment.left_to_give(),
+        lost_cents: payment.disputes.lost_cents,
         closes_at: deadline::closes_at(&state.pool, bought_at).await?,
     }))
 }
@@ -296,7 +300,7 @@ async fn owe_what_it_billed(
 
 /// Each payment on its own: one that fails holds none of the others.
 async fn give_back(state: &BillingState, request: &Withdrawal, progress: &mut Progress) {
-    let unsettled = match owed::unsettled(&state.pool, Some(request.id)).await {
+    let unsettled = match owed::unsettled(&state.pool, request.id).await {
         Ok(unsettled) => unsettled,
         Err(error) => return progress.errors.push(error.into()),
     };
@@ -390,6 +394,7 @@ mod tests {
             subscription: None,
             offer: Offer::Month,
             cents: 899,
+            lost_cents: 0,
             closes_at,
         };
         assert!(purchase.is_open_at(closes_at - Duration::seconds(2)));

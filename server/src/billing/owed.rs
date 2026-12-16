@@ -27,11 +27,13 @@ impl Owed {
     }
 }
 
-/// A payment to owe: what it bought and what is left of it.
+/// A payment to owe: what it bought and what is left of it, what the bank already took back of it included.
 pub struct Owing<'a> {
     pub payment: &'a str,
     pub offer: Offer,
     pub cents: i64,
+    /// After disputes it won, before it was owed.
+    pub taken_back_cents: i64,
 }
 
 /// Those not owed by anybody yet. The ones added.
@@ -45,13 +47,14 @@ pub async fn add(
     let mut added = Vec::new();
     for one in owing {
         let inserted = sqlx::query_scalar!(
-            "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, since)
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (payment) DO NOTHING RETURNING payment",
+            "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, taken_back_cents, since)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (payment) DO NOTHING RETURNING payment",
             one.payment,
             stripe_id,
             departure,
             one.offer.as_str(),
             one.cents,
+            one.taken_back_cents,
             since
         )
         .fetch_optional(&mut *conn)
@@ -61,14 +64,31 @@ pub async fn add(
     Ok(added)
 }
 
-/// Not settled yet: of one withdrawal, or (`None`) every one given back for nothing.
-pub async fn unsettled(executor: impl PgExecutor<'_>, departure: Option<Uuid>) -> Result<Vec<Owed>, sqlx::Error> {
+/// Not settled yet, of one withdrawal.
+pub async fn unsettled(executor: impl PgExecutor<'_>, departure: Uuid) -> Result<Vec<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
         r#"SELECT o.payment, o.departure_id, o.offer, o.since
            FROM payments_owed o JOIN payments_owed_standing s USING (payment)
-           WHERE NOT s.is_settled AND o.departure_id IS NOT DISTINCT FROM $1 ORDER BY o.created_at"#,
+           WHERE NOT s.is_settled AND o.departure_id = $1 ORDER BY o.created_at"#,
         departure
+    )
+    .fetch_all(executor)
+    .await
+}
+
+/// Not settled yet, among those given back for nothing: of one customer, or of everybody (`None`).
+pub async fn unsettled_for_nothing(
+    executor: impl PgExecutor<'_>,
+    stripe_id: Option<&str>,
+) -> Result<Vec<Owed>, sqlx::Error> {
+    sqlx::query_as!(
+        Owed,
+        r#"SELECT o.payment, o.departure_id, o.offer, o.since
+           FROM payments_owed o JOIN payments_owed_standing s USING (payment)
+           WHERE NOT s.is_settled AND o.departure_id IS NULL AND ($1::text IS NULL OR o.stripe_id = $1)
+           ORDER BY o.created_at"#,
+        stripe_id
     )
     .fetch_all(executor)
     .await
@@ -81,6 +101,17 @@ pub async fn find(executor: impl PgExecutor<'_>, payment: &str) -> Result<Option
         payment
     )
     .fetch_optional(executor)
+    .await
+}
+
+/// Among these payments, those given back outside Stripe, for good: nothing at Stripe says it, and the request that did
+/// is forgotten after three years. They give nothing, and are never given back again.
+pub async fn settled_by_hand(executor: impl PgExecutor<'_>, payments: &[String]) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT payment FROM payments_settled_by_hand WHERE payment = ANY($1)",
+        payments
+    )
+    .fetch_all(executor)
     .await
 }
 
@@ -110,11 +141,40 @@ pub async fn next_try(executor: impl PgExecutor<'_>, payment: &str) -> Result<()
     Ok(())
 }
 
-/// A dispute lost: the bank gave it back, nothing of ours to give.
-pub async fn taken_back(executor: impl PgExecutor<'_>, payment: &str) -> Result<(), sqlx::Error> {
+/// What the bank gave back after the disputes it won, as Stripe says now: that much is not ours to give, no more.
+pub async fn taken_back(executor: impl PgExecutor<'_>, payment: &str, cents: i64) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE payments_owed SET taken_back_at = COALESCE(taken_back_at, now()) WHERE payment = $1",
-        payment
+        "UPDATE payments_owed SET taken_back_cents = greatest(taken_back_cents, $2) WHERE payment = $1",
+        payment,
+        cents
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// What a turn at Stripe found of a payment owed, its refunds read first. It decides what may be done by hand
+/// (`settle_by_hand`, `deploy/support.sh`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Turn {
+    /// Stripe may still give it back: asked, waiting, or it did not answer.
+    Open,
+    /// Stripe cannot: two refunds failed, nothing is left of it there, or it refuses. Ours to settle by hand.
+    Blocked,
+    /// The bank holds it: never settled by hand, the bank may give it back itself.
+    Disputed,
+}
+
+/// Kept from the first turn that found it so, until one finds otherwise.
+pub async fn turned(executor: impl PgExecutor<'_>, payment: &str, turn: Turn) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE payments_owed SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) END,
+             disputed_at = CASE WHEN $3 THEN COALESCE(disputed_at, now()) END
+         WHERE payment = $1 AND ((blocked_at IS NOT NULL) IS DISTINCT FROM $2
+             OR (disputed_at IS NOT NULL) IS DISTINCT FROM $3)",
+        payment,
+        turn == Turn::Blocked,
+        turn == Turn::Disputed
     )
     .execute(executor)
     .await?;
@@ -158,7 +218,7 @@ pub struct Settled {
 pub async fn settled(executor: impl PgExecutor<'_>, departure: Uuid) -> Result<Settled, sqlx::Error> {
     let rows = sqlx::query!(
         r#"SELECT s.offer AS "offer!", s.given_cents AS "given!", s.by_hand_cents AS "by_hand!",
-                  s.taken_back AS "taken_back!"
+                  s.taken_back_cents > 0 AS "taken_back!"
            FROM payments_owed_standing s JOIN payments_owed o USING (payment)
            WHERE s.departure_id = $1 ORDER BY o.created_at"#,
         departure

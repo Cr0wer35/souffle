@@ -83,10 +83,13 @@ async fn a_notice_that_did_not_leave_goes_the_next_night(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     after_the_trial(&pool, &api).await;
     api.stripe.has_subscriptions(vec![renewing("year", 45)]);
-    api.mailer.down.store(true, Ordering::Relaxed);
+    api.mailer
+        .refuses(Some("Votre abonnement annuel se renouvelle bientôt"));
     every_night(&api.billing).await;
     assert_eq!(api.mailer.refused.load(Ordering::Relaxed), 1);
-    api.mailer.down.store(false, Ordering::Relaxed);
+    // La loi veut cet avis : nous savons le jour même qu'il n'est pas parti.
+    super::refunds::sent(&api, "Souffle\u{a0}: un e-mail obligatoire n’est pas parti", 1).await;
+    api.mailer.refuses(None);
 
     every_night(&api.billing).await;
     every_night(&api.billing).await;

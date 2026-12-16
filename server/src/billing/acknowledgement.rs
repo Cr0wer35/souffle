@@ -11,8 +11,9 @@ use super::offer::Offer;
 use super::owed;
 use super::reason::Departure;
 use super::refund;
+use crate::alert::Alert;
 use crate::email::Email;
-use crate::email::billing::{GivenBack, stop_email, withdrawal_email, withdrawal_received_email};
+use crate::email::billing::{End, GivenBack, stop_email, withdrawal_email, withdrawal_received_email};
 use crate::email::french::euros;
 
 /// To one customer, or to everybody (`None`).
@@ -40,6 +41,8 @@ async fn send(state: &BillingState, id: Uuid) -> Result<(), Box<dyn std::error::
         let email = email(state, id, &letter).await?;
         if let Err(failure) = state.mailer.send(&email).await {
             departure::still_owed(&state.pool, id).await?;
+            // Pas seulement dans les journaux : la loi veut cet écrit, et personne ne les lit chaque jour.
+            state.alerts.raise(Alert::LawMailNotSent);
             return Err(failure.into());
         }
         departure::sent(&state.pool, id, letter.is_receipt).await?;
@@ -74,10 +77,15 @@ async fn email(state: &BillingState, id: Uuid, owed: &Letter) -> Result<Email, s
         by_hand: settled.by_hand,
         bank_took_some: settled.taken_back,
     };
+    let end = match owed.is_ended {
+        true => End::Made,
+        false => End::UnderWay,
+    };
     Ok(withdrawal_email(
         &owed.email,
         &ended.join(" et "),
         owed.asked_at,
         &given,
+        end,
     ))
 }

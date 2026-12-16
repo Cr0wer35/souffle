@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.asked_at, d.done_at IS NOT NULL AS \"is_done!\", COALESCE(sum(s.cents), 0)::bigint AS \"owed_cents!\",\n                  COALESCE(sum(s.given_cents + s.by_hand_cents), 0)::bigint AS \"settled_cents!\"\n           FROM departures d LEFT JOIN payments_owed_standing s ON s.departure_id = d.id\n           WHERE d.stripe_id = $1 AND d.action = $2 AND (d.done_at IS NULL OR d.done_at > now() - interval '1 day')\n           GROUP BY d.id ORDER BY d.asked_at",
+  "query": "SELECT d.asked_at, d.done_at IS NOT NULL AS \"is_done!\", COALESCE(sum(greatest(s.cents - s.taken_back_cents, 0)), 0)::bigint AS \"owed_cents!\",\n                  COALESCE(sum(s.given_cents + s.by_hand_cents), 0)::bigint AS \"settled_cents!\"\n           FROM departures d LEFT JOIN payments_owed_standing s ON s.departure_id = d.id\n           WHERE d.stripe_id = $1 AND d.action = $2 AND (d.done_at IS NULL OR d.done_at > now() - interval '1 day')\n           GROUP BY d.id ORDER BY d.asked_at",
   "describe": {
     "columns": [
       {
@@ -46,5 +46,5 @@
       null
     ]
   },
-  "hash": "55d1c3cbff7bad7fbe71d74ffba31a308662f15d46133b589e3642577f904683"
+  "hash": "df6926ea2aa306967685511da986d108611d244ebaac3f123880b417113efc63"
 }

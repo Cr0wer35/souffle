@@ -7,7 +7,6 @@ use uuid::Uuid;
 use super::BillingState;
 use super::departure::{self, Stopping};
 use super::error::{BillingError, StripeFailure};
-use super::offer::{HalfPrice, Offer};
 use super::paid::State;
 use super::reason::{self, Departure, Reason};
 use super::stripe::Subscription;
@@ -22,7 +21,10 @@ pub async fn stop(
     asked_at: OffsetDateTime,
 ) -> Result<(), BillingError> {
     let subscriptions = state.stripe.subscriptions(stripe_id).await?;
-    let running: Vec<&Subscription> = subscriptions.iter().filter(|s| !s.is_over()).collect();
+    // Renoncé : déjà fini ici, même si Stripe ne l'a pas encore arrêté ; rien à résilier, la nuit l'arrête.
+    let withdrawn = departure::withdrawn_subscriptions(&state.pool, stripe_id).await?;
+    let runs = |s: &&Subscription| !s.is_over() && !withdrawn.contains(&s.id);
+    let running: Vec<&Subscription> = subscriptions.iter().filter(runs).collect();
     let Some(offer) = running.iter().find_map(|subscription| subscription.offer()) else {
         // Arrêté aussitôt tout à l'heure : la même réponse.
         return match departure::just_stopped(&state.pool, stripe_id).await? {
@@ -45,7 +47,7 @@ pub async fn stop(
     let stopping = Stopping {
         stripe_id,
         offer,
-        cents: price(offer, to_stop.iter().any(|subscription| subscription.is_discounted())),
+        cents: offer.cents_now(to_stop.iter().any(|subscription| subscription.is_discounted())),
         subscriptions: to_stop.iter().map(|subscription| subscription.id.clone()).collect(),
         asked_at,
         ends_at: to_stop.iter().map(|s| ends_at(s, asked_at)).max().unwrap_or(asked_at),
@@ -94,14 +96,6 @@ async fn void_unpaid<'a>(
     Ok(())
 }
 
-/// What it costs now: during the two months at half price, the price they pay.
-fn price(offer: Offer, is_discounted: bool) -> i64 {
-    match is_discounted {
-        true => offer.cents() - HalfPrice::CENTS_OFF,
-        false => offer.cents(),
-    }
-}
-
 /// The end of what is paid; at once for what was not paid.
 fn ends_at(subscription: &Subscription, asked_at: OffsetDateTime) -> OffsetDateTime {
     let period_end = subscription.item().map(|item| item.current_period_end);
@@ -111,8 +105,13 @@ fn ends_at(subscription: &Subscription, asked_at: OffsetDateTime) -> OffsetDateT
         .unwrap_or(asked_at)
 }
 
-/// Stopped already, by the portal or a request whose answer was lost: acknowledged if it was not, nothing counted.
+/// Asked while it is already ending. A stop of ours whose answer was lost is confirmed first; one made at Stripe
+/// (its portal) was written by the reading (`sync`). What is left: an end nothing here explains, acknowledged for this
+/// request. Nothing more is counted.
 async fn already_ending(state: &BillingState, stripe_id: &str, asked_at: OffsetDateTime) -> Result<(), BillingError> {
+    for stop in departure::pending_stops(&state.pool, Some(stripe_id)).await? {
+        confirm_one(state, &stop).await?;
+    }
     let has = sync::customer(state, stripe_id).await?.unwrap_or_default();
     let Some(running) = has.subscription.filter(|_| has.kept.is_some()) else {
         return Ok(());
@@ -120,10 +119,9 @@ async fn already_ending(state: &BillingState, stripe_id: &str, asked_at: OffsetD
     let stopping = Stopping {
         stripe_id,
         offer: running.offer,
-        cents: price(
-            running.offer,
-            has.kept.as_ref().is_some_and(Subscription::is_discounted),
-        ),
+        cents: running
+            .offer
+            .cents_now(has.kept.as_ref().is_some_and(Subscription::is_discounted)),
         subscriptions: Vec::new(),
         asked_at,
         ends_at: running.ends_at,
@@ -135,7 +133,7 @@ async fn already_ending(state: &BillingState, stripe_id: &str, asked_at: OffsetD
 /// Every night: a stop whose answer was lost is confirmed when Stripe did it, forgotten when it did not (the person read
 /// that it was not done).
 pub async fn confirm_all(state: &BillingState) {
-    let pending = match departure::pending_stops(&state.pool).await {
+    let pending = match departure::pending_stops(&state.pool, None).await {
         Ok(pending) => pending,
         Err(error) => return tracing::error!(%error, "stops under way not read"),
     };

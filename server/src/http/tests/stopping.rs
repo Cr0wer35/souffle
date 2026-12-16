@@ -6,7 +6,7 @@ use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 
 use super::billing::{after_the_trial, plan, tell};
-use super::stripe::{last_invoice_status, lifetime, subscription, subscription_begun};
+use super::stripe::{last_invoice_status, lifetime, stopped_at_stripe, subscription, subscription_begun};
 use super::withdrawal::{billing, days_ago};
 use super::{Answer, Api, count, sql, until};
 use crate::billing::every_night;
@@ -403,4 +403,91 @@ async fn acknowledged(api: &Api, how_many: usize) {
     until("the acknowledgement leaves", async || stopped() >= how_many).await;
     tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     assert_eq!(stopped(), how_many);
+}
+
+/// Résilié sur le portail de Stripe, qui ne devrait pas le permettre : écrit quand même, et accusé une seule fois, avec
+/// l'heure que Stripe donne à la demande.
+#[sqlx::test]
+async fn a_stop_made_at_the_portal_is_written_and_acknowledged_once(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let asked = OffsetDateTime::now_utc() - Duration::hours(2);
+    let stopped = stopped_at_stripe(
+        subscription("cus_1", "active", "month"),
+        asked,
+        "cancellation_requested",
+    );
+    api.stripe.has_subscriptions(vec![stopped]);
+
+    tell(&api, "cus_1").await;
+    tell(&api, "cus_1").await;
+    every_night(&api.billing).await;
+
+    acknowledged(&api, 1).await;
+    let written = "SELECT count(*) FROM departures WHERE action = 'stop' AND done_at IS NOT NULL
+                   AND abs(extract(epoch FROM asked_at - (now() - interval '2 hours'))) < 60";
+    assert_eq!(count(&pool, written).await, 1, "one row, asked when Stripe says");
+    assert_eq!(billing(&api, &session).await["subscription"]["state"], "ending");
+
+    // Demandé ensuite dans l'app : déjà résilié, déjà accusé.
+    assert_eq!(ask(&api, &session, "stop", None).await.status, StatusCode::OK);
+    acknowledged(&api, 1).await;
+}
+
+/// Stripe l'arrête de lui-même (un litige, une carte refusée) : personne n'a résilié, rien n'accuse une résiliation.
+#[sqlx::test]
+async fn a_stop_stripe_made_by_itself_is_not_acknowledged_as_asked(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    for reason in ["payment_disputed", "payment_failed"] {
+        let at = OffsetDateTime::now_utc() - Duration::hours(2);
+        let stopped = stopped_at_stripe(subscription("cus_1", "active", "month"), at, reason);
+        api.stripe.has_subscriptions(vec![stopped]);
+        tell(&api, "cus_1").await;
+        every_night(&api.billing).await;
+    }
+
+    assert_eq!(billing(&api, &session).await["subscription"]["state"], "ending");
+    assert_eq!(count(&pool, "SELECT count(*) FROM departures").await, 0);
+    acknowledged(&api, 0).await;
+}
+
+/// Renoncé, et Stripe refuse encore de l'arrêter : il n'y a plus rien à résilier, et rien n'accuse une résiliation.
+#[sqlx::test]
+async fn a_withdrawn_subscription_is_nothing_to_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_to_cancel(true);
+    ask(&api, &session, "withdraw", None).await;
+
+    let answer = ask(&api, &session, "stop", None).await;
+
+    assert_eq!(
+        (answer.status, &answer.body["code"]),
+        (StatusCode::CONFLICT, &json!("no_subscription")),
+        "{}",
+        answer.body
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM departures WHERE action = 'stop'").await,
+        0
+    );
+    assert_eq!(changes(&api), 0, "nothing asked of Stripe");
+}
+
+/// Le portail écrit une date de fin, et Stripe ne dit pas quand elle a été demandée : l'arrêt est écrit à l'heure où nous
+/// l'apprenons, et accusé.
+#[sqlx::test]
+async fn a_stop_stripe_gives_no_time_to_is_written_when_we_learn_of_it(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    subscriber(&pool, &api).await;
+    let mut stopped = subscription("cus_1", "active", "month");
+    stopped["cancel_at"] = stopped["items"]["data"][0]["current_period_end"].clone();
+    api.stripe.has_subscriptions(vec![stopped]);
+
+    tell(&api, "cus_1").await;
+
+    acknowledged(&api, 1).await;
+    let written = "SELECT count(*) FROM departures WHERE action = 'stop' AND asked_at > now() - interval '1 minute'";
+    assert_eq!(count(&pool, written).await, 1);
 }

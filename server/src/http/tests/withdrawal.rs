@@ -92,8 +92,9 @@ async fn only_what_is_still_ours_is_given_back(pool: PgPool) {
     api.stripe.was_refunded_in_part("pi_month", 300);
     assert_eq!(refund(&api, &session).await, 599);
 
+    // Ouvert, la banque a l'argent pour l'instant : la demande reste possible, elle sera retenue. Perdu, il est rendu.
     for (status, cents) in [
-        ("needs_response", json!(null)),
+        ("needs_response", json!(599)),
         ("won", json!(599)),
         ("lost", json!(null)),
     ] {
@@ -327,8 +328,8 @@ async fn past_the_days_or_with_nothing_left_it_is_refused(pool: PgPool) {
     }
     api.stripe
         .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
-    api.stripe.has_dispute("pi_month", "needs_response");
-    assert_eq!(refused(&session).await, closed, "the bank has the money");
+    api.stripe.has_dispute("pi_month", "lost");
+    assert_eq!(refused(&session).await, closed, "the bank gave the money back");
     api.stripe.has_dispute("pi_month", "won");
     api.stripe.was_refunded("pi_month");
     assert_eq!(refused(&session).await, closed, "given back by hand");
@@ -487,4 +488,11 @@ async fn withdrawing_the_lifetime_offer_leaves_the_paid_period(pool: PgPool) {
         (&json!("active"), false)
     );
     assert_eq!(plan(&api, &session).await, "subscriber", "its paid days run");
+    every_night(&api.billing).await;
+    let stops = "SELECT count(*) FROM departures WHERE action = 'stop'";
+    assert_eq!(
+        count(&pool, stops).await,
+        0,
+        "we stopped it, nobody asked: no stop is acknowledged"
+    );
 }

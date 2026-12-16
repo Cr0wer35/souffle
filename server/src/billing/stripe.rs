@@ -125,11 +125,11 @@ impl Stripe {
         let Some(charge) = &payment.latest_charge else {
             return Ok(None);
         };
-        let dispute = match charge.disputed {
-            true => self.dispute_of(&payment.id).await?,
-            false => Disputed::No,
+        let disputes = match charge.disputed {
+            true => self.disputes_of(&payment.id).await?,
+            false => Disputes::default(),
         };
-        Ok(payment.payment(dispute))
+        Ok(payment.payment(disputes))
     }
 
     /// The payment pages that went to their end, with what became of the money.
@@ -143,18 +143,25 @@ impl Stripe {
         let mut list: List<CompletedPage> = self.get("/v1/checkout/sessions", &query).await?;
         for page in &mut list.data {
             if let Some(payment) = page.disputed_payment() {
-                page.dispute = self.dispute_of(&payment).await?;
+                page.disputes = self.disputes_of(&payment).await?;
             }
         }
         Ok(list.data)
     }
 
-    /// The worst of the payment's disputes.
-    async fn dispute_of(&self, payment: &str) -> Result<Disputed, StripeFailure> {
+    /// What the bank's disputes of the payment did, all of them together.
+    async fn disputes_of(&self, payment: &str) -> Result<Disputes, StripeFailure> {
         let query = [("payment_intent", payment), ("limit", MOST)];
         let list: List<Dispute> = self.get("/v1/disputes", &query).await?;
-        let worst = list.data.iter().map(|dispute| Disputed::of(&dispute.status)).max();
-        Ok(worst.unwrap_or_default())
+        let states = list.data.iter().map(|dispute| Disputed::of(&dispute.status));
+        let lost = list
+            .data
+            .iter()
+            .filter(|dispute| Disputed::of(&dispute.status) == Disputed::Lost);
+        Ok(Disputes {
+            worst: states.max().unwrap_or_default(),
+            lost_cents: lost.map(|dispute| dispute.amount).sum(),
+        })
     }
 
     /// Whose payment it is: a dispute only names the payment.
@@ -409,9 +416,20 @@ struct Payer {
 #[derive(Deserialize)]
 struct Dispute {
     status: String,
+    /// What is disputed, in cents: the whole payment, or a part of it.
+    amount: i64,
 }
 
-/// What a bank's dispute does to a payment (`status` of a dispute at Stripe).
+/// What the disputes of a payment did, all of them together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Disputes {
+    /// The one that holds the payment most.
+    pub worst: Disputed,
+    /// What the bank gave back to the customer, over those it won.
+    pub lost_cents: i64,
+}
+
+/// What a bank's dispute does to a payment (`status` of a dispute at Stripe), the one that holds it most last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Disputed {
     /// None, won, prevented, or a question of the bank that closed without moving money.
@@ -419,10 +437,10 @@ pub enum Disputed {
     No,
     /// A question of the bank that moved no money yet: it may become a dispute. A full refund may answer it (Stripe).
     Asked,
+    /// The bank gave its amount back to the customer: for good, and nothing more of it is held.
+    Lost,
     /// The bank holds the money until it decides. Stripe advises accepting it rather than refunding.
     Open,
-    /// The bank gave the money back to the customer.
-    Lost,
 }
 
 impl Disputed {
@@ -452,6 +470,9 @@ pub struct Subscription {
     /// How it was asked: true through us, false for a date set by the portal.
     #[serde(default)]
     cancel_at_period_end: bool,
+    /// When its end was last asked, while it runs to it.
+    canceled_at: Option<i64>,
+    cancellation_details: Option<CancellationDetails>,
     pub created: i64,
     schedule: Option<String>,
     discounts: Option<Vec<IgnoredAny>>,
@@ -462,6 +483,12 @@ pub struct Subscription {
     /// Known after `Stripe::subscriptions_and_money`.
     #[serde(skip)]
     pub money: Money,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct CancellationDetails {
+    /// `cancellation_requested` (the API, the dashboard), `payment_disputed`, `payment_failed`; text, Stripe may add some.
+    reason: Option<String>,
 }
 
 /// Where the last payment of a subscription is.
@@ -479,6 +506,21 @@ impl Subscription {
     /// Nothing will be taken any more.
     pub fn is_over(&self) -> bool {
         matches!(self.status.as_str(), "canceled" | "incomplete_expired")
+    }
+
+    /// Its end was asked by somebody (the API, the dashboard, the portal): not one Stripe ended by itself after a dispute
+    /// or a refused card, as its billing settings say.
+    pub fn is_stopped_by_request(&self) -> bool {
+        let reason = self
+            .cancellation_details
+            .as_ref()
+            .and_then(|details| details.reason.as_deref());
+        self.cancel_at.is_some() && !matches!(reason, Some("payment_disputed" | "payment_failed"))
+    }
+
+    /// When its end was last asked, if Stripe says.
+    pub fn stop_asked_at(&self) -> Option<i64> {
+        self.canceled_at
     }
 
     /// Its period is paid: it can run to its end.
@@ -526,6 +568,8 @@ impl Subscription {
             status: status.to_owned(),
             cancel_at,
             cancel_at_period_end: false,
+            canceled_at: None,
+            cancellation_details: None,
             created: item.current_period_start,
             schedule: None,
             discounts: None,
@@ -636,7 +680,7 @@ pub struct CompletedPage {
     pub payment_intent: Option<PaymentIntent>,
     /// What the bank did, after a dispute (`Stripe::completed_pages`).
     #[serde(skip)]
-    pub dispute: Disputed,
+    pub disputes: Disputes,
 }
 
 impl CompletedPage {
@@ -653,7 +697,7 @@ impl CompletedPage {
 
     /// `None` for a subscription, or one that took no money.
     pub fn payment(&self) -> Option<Payment> {
-        self.payment_intent.as_ref()?.payment(self.dispute)
+        self.payment_intent.as_ref()?.payment(self.disputes)
     }
 }
 
@@ -665,7 +709,14 @@ pub struct Payment {
     /// What is still ours, in cents, as the charge says: a part may have been given back by hand.
     pub left: i64,
     pub money: Money,
-    pub dispute: Disputed,
+    pub disputes: Disputes,
+}
+
+impl Payment {
+    /// What Stripe can still give back of it: not what the bank already did.
+    pub fn left_to_give(&self) -> i64 {
+        self.left - self.disputes.lost_cents
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -675,18 +726,18 @@ pub struct PaymentIntent {
 }
 
 impl PaymentIntent {
-    fn payment(&self, dispute: Disputed) -> Option<Payment> {
+    fn payment(&self, disputes: Disputes) -> Option<Payment> {
         let charge = self.latest_charge.as_ref()?;
         Some(Payment {
             id: self.id.clone(),
             paid_at: charge.created,
             left: charge.amount_captured - charge.amount_refunded,
-            money: match (charge.refunded, dispute.takes_back()) {
+            money: match (charge.refunded, disputes.worst.takes_back()) {
                 (true, _) => Money::GivenBack,
                 (_, true) => Money::TakenBack,
                 _ => Money::Kept,
             },
-            dispute,
+            disputes,
         })
     }
 }

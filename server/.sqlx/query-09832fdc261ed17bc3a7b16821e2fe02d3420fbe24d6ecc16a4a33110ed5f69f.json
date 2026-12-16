@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)\n         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL ORDER BY d.asked_at",
+  "query": "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)\n         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL AND ($2::text IS NULL OR d.stripe_id = $2)\n         ORDER BY d.asked_at",
   "describe": {
     "columns": [
       {
@@ -50,6 +50,7 @@
     ],
     "parameters": {
       "Left": [
+        "Text",
         "Text"
       ]
     },
@@ -60,5 +61,5 @@
       false
     ]
   },
-  "hash": "678adfbe3e7f43ded88bd2191092f1185e83c7e52422dd2782bfae8d5bebcca4"
+  "hash": "09832fdc261ed17bc3a7b16821e2fe02d3420fbe24d6ecc16a4a33110ed5f69f"
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments_owed SET taken_back_cents = greatest(taken_back_cents, $2) WHERE payment = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "369489ed06706603b16e76235fee817653906c93ab47f99251d7f90039c69e88"
+}

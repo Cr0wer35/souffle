@@ -7,13 +7,13 @@ use time::OffsetDateTime;
 
 use super::BillingState;
 use super::customer::{self, Written};
-use super::departure;
+use super::departure::{self, Stopping};
 use super::error::BillingError;
 use super::offer::Offer;
 use super::owed;
 use super::paid::{Paid, Running, State};
 use super::refund;
-use super::stripe::{Money, Subscription};
+use super::stripe::{CompletedPage, Money, Subscription};
 use super::withdrawal::{self, Purchase};
 use crate::alert::Alert;
 
@@ -42,9 +42,17 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
             state.stripe.completed_pages(stripe_id)
         )?;
         // Renoncé, ou rendu pour rien : ne donne plus rien, quoi que devienne le remboursement ou l'arrêt chez Stripe.
-        let owed = owed::payments(&state.pool, stripe_id).await?;
+        let mut owed = owed::payments(&state.pool, stripe_id).await?;
+        // Rendu hors de Stripe, il y a plus de trois ans peut-être : rien chez Stripe ne le dit, et il ne donne plus rien.
+        let paid_on_pages: Vec<String> = pages
+            .iter()
+            .filter_map(CompletedPage::payment)
+            .map(|paid| paid.id)
+            .collect();
+        owed.extend(owed::settled_by_hand(&state.pool, &paid_on_pages).await?);
         let withdrawn = departure::withdrawn_subscriptions(&state.pool, stripe_id).await?;
         subscriptions.retain(|subscription| !withdrawn.contains(&subscription.id));
+        let bought_for_life_once = pages.iter().any(CompletedPage::is_lifetime);
         pages.retain(|page| page.payment().is_none_or(|paid| !owed.contains(&paid.id)));
         let paid = Paid::of(&subscriptions, &pages);
         let place = match customer::write(&state.pool, stripe_id, &paid, reading.started_at).await? {
@@ -56,6 +64,9 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
         if paid.subscription.is_some_and(|running| running.state == State::Active) {
             // Repris ailleurs (le portail) : un arrêt d'avant ne dit plus vrai, le suivant aura son accusé.
             departure::undo_stops_before(&state.pool, stripe_id, reading.started_at).await?;
+        }
+        if reading.has_account && !bought_for_life_once {
+            note_stop_found(state, stripe_id, &paid, &subscriptions, reading.started_at).await?;
         }
         stop_extra(state, stripe_id, &paid, &subscriptions, place, reading.has_account).await?;
         for bought in paid.for_life.iter().skip(usize::from(place)) {
@@ -74,6 +85,43 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
             kept: subscriptions.into_iter().find(is_kept),
         }));
     }
+}
+
+/// The subscription that gives access is ending at Stripe, by somebody's request, and no stop written here says so: it
+/// was stopped at Stripe's portal, which should not let them (`deploy/RUNNING.md`). Written all the same, with the time
+/// Stripe gives to the request (or the time of this reading), so that the acknowledgement the law wants leaves. Not when
+/// Stripe ended it by itself (a dispute, a refused card), nor for who once bought for life: that end may be ours
+/// (`stop_extra`), nobody asked for it.
+async fn note_stop_found(
+    state: &BillingState,
+    stripe_id: &str,
+    paid: &Paid,
+    subscriptions: &[Subscription],
+    read_at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    let Some(running) = paid.subscription.filter(|running| running.state == State::Ending) else {
+        return Ok(());
+    };
+    let is_kept = |subscription: &&Subscription| Some(&subscription.id) == paid.kept.as_ref();
+    let Some(kept) = subscriptions
+        .iter()
+        .find(is_kept)
+        .filter(|kept| kept.is_stopped_by_request())
+    else {
+        return Ok(());
+    };
+    let asked_at = kept
+        .stop_asked_at()
+        .and_then(|at| OffsetDateTime::from_unix_timestamp(at).ok());
+    let stopping = Stopping {
+        stripe_id,
+        offer: running.offer,
+        cents: running.offer.cents_now(paid.is_discounted),
+        subscriptions: Vec::new(),
+        asked_at: asked_at.unwrap_or(read_at),
+        ends_at: running.ends_at,
+    };
+    departure::add_stop(&state.pool, &stopping).await
 }
 
 /// Leaves one subscription at most: none without an account, none that was given back by hand, which would take money

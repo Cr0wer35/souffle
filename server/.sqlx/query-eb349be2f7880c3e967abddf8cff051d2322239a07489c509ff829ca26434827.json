@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments_owed SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) END,\n             disputed_at = CASE WHEN $3 THEN COALESCE(disputed_at, now()) END\n         WHERE payment = $1 AND ((blocked_at IS NOT NULL) IS DISTINCT FROM $2\n             OR (disputed_at IS NOT NULL) IS DISTINCT FROM $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb349be2f7880c3e967abddf8cff051d2322239a07489c509ff829ca26434827"
+}

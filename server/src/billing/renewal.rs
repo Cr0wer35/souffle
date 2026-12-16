@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 use super::offer::Offer;
 use super::{BillingState, LAW_MAIL_TAKEN_FOR};
+use crate::alert::Alert;
 use crate::email::billing::renewal_email;
 
 /// Every night, after Stripe was read again: whoever stopped is not told.
@@ -59,5 +60,8 @@ async fn announce_to(state: &BillingState, account_id: Uuid) -> Result<(), Box<d
     )
     .execute(&state.pool)
     .await?;
+    if sent.is_err() {
+        state.alerts.raise(Alert::LawMailNotSent);
+    }
     Ok(sent?)
 }

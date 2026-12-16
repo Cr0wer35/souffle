@@ -69,6 +69,14 @@ impl Offer {
         }
     }
 
+    /// What it costs now: during the two months at half price, the price they pay.
+    pub fn cents_now(self, is_discounted: bool) -> i64 {
+        match is_discounted {
+            true => self.cents() - HalfPrice::CENTS_OFF,
+            false => self.cents(),
+        }
+    }
+
     /// Stripe's `mode` of the payment page.
     pub fn mode(self) -> &'static str {
         match self {

@@ -53,10 +53,26 @@ pub struct GivenBack {
     pub bank_took_some: bool,
 }
 
+/// Whether Stripe stopped what a withdrawal ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum End {
+    /// Nothing will be taken any more.
+    Made,
+    /// Stripe has not stopped it yet: we keep asking, and what it would take meanwhile goes back.
+    UnderWay,
+}
+
 /// Once every payment is settled. `to_what`: « à votre abonnement mensuel et à votre accès à vie ».
-pub fn withdrawal_email(to: &str, to_what: &str, asked_at: PrimitiveDateTime, given: &GivenBack) -> Email {
+pub fn withdrawal_email(to: &str, to_what: &str, asked_at: PrimitiveDateTime, given: &GivenBack, end: End) -> Email {
+    let ends = match end {
+        End::Made => format!("Elle met fin {to_what}\u{a0}: aucun paiement ne sera plus prélevé."),
+        End::UnderWay => format!(
+            "Elle met fin {to_what}. L’arrêt des prélèvements est en cours\u{a0}: si un paiement était encore prélevé d’ici \
+             là, il vous serait remboursé en entier."
+        ),
+    };
     let mut lines = vec![Line::Text(format!(
-        "Nous avons bien reçu votre rétractation le {}. Elle met fin {to_what}\u{a0}: aucun paiement ne sera plus prélevé.",
+        "Nous avons bien reçu votre rétractation le {}. {ends}",
         moment(asked_at)
     ))];
     lines.extend(how_it_went_back(given));
@@ -181,10 +197,41 @@ mod tests {
         for email in [
             stop_email("a@example.fr", "abonnement mensuel (8,99\u{a0}€)", at, Some(at)),
             stop_email("a@example.fr", "abonnement mensuel (8,99\u{a0}€)", at, None),
-            withdrawal_email("a@example.fr", "à votre accès à vie", at, &given(19_900, 0, false)),
-            withdrawal_email("a@example.fr", "à votre abonnement mensuel", at, &given(0, 0, true)),
-            withdrawal_email("a@example.fr", "à votre accès à vie", at, &given(0, 19_900, false)),
-            withdrawal_email("a@example.fr", "à votre accès à vie", at, &given(300, 599, false)),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre accès à vie",
+                at,
+                &given(19_900, 0, false),
+                End::Made,
+            ),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre abonnement mensuel",
+                at,
+                &given(0, 0, true),
+                End::Made,
+            ),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre accès à vie",
+                at,
+                &given(0, 19_900, false),
+                End::Made,
+            ),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre accès à vie",
+                at,
+                &given(300, 599, false),
+                End::Made,
+            ),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre abonnement mensuel",
+                at,
+                &given(899, 0, false),
+                End::UnderWay,
+            ),
             withdrawal_received_email("a@example.fr", at, at.date()),
             renewal_email("a@example.fr", 8_499, at, "https://site.test"),
             leaving_link_email("a@example.fr", "https://api.test/v1/leaving/open?token=ab"),

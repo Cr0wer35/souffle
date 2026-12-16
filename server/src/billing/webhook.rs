@@ -56,6 +56,8 @@ pub async fn receive(
     let Some(stripe_id) = stripe_id else {
         return Ok(StatusCode::OK);
     };
+    // Ce qui était déjà dû pour rien, avant la lecture qui en ajoute : un litige ouvert dessus se sait aussitôt.
+    refund::settle_for_nothing(&state, Some(&stripe_id)).await;
     if sync::customer(&state, &stripe_id).await?.is_none() {
         // Après une restauration, il faut le rattacher à la main (`deploy/RUNNING.md`).
         tracing::warn!(customer = stripe_id, "an event for a customer we do not know");

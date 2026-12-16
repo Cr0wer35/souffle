@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT s.offer AS \"offer!\", s.given_cents AS \"given!\", s.by_hand_cents AS \"by_hand!\",\n                  s.taken_back AS \"taken_back!\"\n           FROM payments_owed_standing s JOIN payments_owed o USING (payment)\n           WHERE s.departure_id = $1 ORDER BY o.created_at",
+  "query": "SELECT s.offer AS \"offer!\", s.given_cents AS \"given!\", s.by_hand_cents AS \"by_hand!\",\n                  s.taken_back_cents > 0 AS \"taken_back!\"\n           FROM payments_owed_standing s JOIN payments_owed o USING (payment)\n           WHERE s.departure_id = $1 ORDER BY o.created_at",
   "describe": {
     "columns": [
       {
@@ -40,12 +40,7 @@
         "ordinal": 3,
         "name": "taken_back!",
         "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "payments_owed_standing",
-            "name": "taken_back"
-          }
-        }
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -57,8 +52,8 @@
       true,
       true,
       true,
-      true
+      null
     ]
   },
-  "hash": "4100aae1df925ab6d40a6694289275054dc5cfd36734c3daaa064ad47a97488a"
+  "hash": "d9028fe29048b8965395954414312aa2b83b2daa541a30e108b26f92634860e3"
 }

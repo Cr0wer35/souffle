@@ -20,18 +20,23 @@ pub async fn withdraw(api: &Api, session: &str) -> Answer {
     ask(api, session, "withdraw", None).await
 }
 
-/// What `deploy/support.sh settle` writes: paid back outside Stripe, what is left of the payment.
-pub async fn settle_by_hand(pool: &PgPool, payment: &str) {
-    sqlx::query(
-        "UPDATE payments_owed o SET by_hand_cents = o.cents - s.given_cents, by_hand_at = now(),
-             by_hand_note = 'virement', by_hand_by = 'test'
-         FROM payments_owed_standing s
-         WHERE s.payment = o.payment AND NOT s.is_settled AND NOT s.waits AND o.payment = $1",
-    )
-    .bind(payment)
-    .execute(pool)
-    .await
-    .unwrap();
+/// What `deploy/support.sh settle` runs, for a payment (`pi_…`) or a request (its id): paid back outside Stripe, what
+/// is left of each. How many payments it settled.
+pub async fn settle_by_hand(pool: &PgPool, target: &str) -> usize {
+    let settled = sqlx::query("SELECT settled_payment FROM settle_by_hand($1, 'virement', 'test')")
+        .bind(target)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+    settled.len()
+}
+
+/// The id of the only withdrawal asked.
+pub async fn request_id(pool: &PgPool) -> String {
+    sqlx::query_scalar("SELECT id::text FROM departures WHERE action = 'withdraw'")
+        .fetch_one(pool)
+        .await
+        .unwrap()
 }
 
 /// The requests were asked that many days ago, and their payments owed since then.
@@ -709,4 +714,362 @@ async fn a_question_of_the_bank_does_not_hold_the_refund(pool: PgPool) {
     every_night(&api.billing).await;
 
     assert_eq!(api.stripe.given_back("pi_month"), 899);
+}
+
+/// 8,99 € : 3 € rendus dans le tableau de bord, le nôtre refusé, 5,99 € réglés à la main ; puis les 3 € reviennent. Rien
+/// n'est dit réglé : ils sont dus de nouveau, nous le savons, et « settle » ne propose qu'eux.
+#[sqlx::test]
+async fn a_payment_settled_by_hand_is_owed_again_when_stripe_s_part_comes_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    sent(&api, OWED, 1).await;
+    api.stripe
+        .refunded_by_hand("pi_month", 300, time::OffsetDateTime::now_utc());
+    every_night(&api.billing).await;
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+    every_night(&api.billing).await;
+    let parti = &sent(&api, DONE, 1).await[0];
+    assert!(
+        parti.text.contains("3\u{a0}€ par le moyen de paiement"),
+        "{}",
+        parti.text
+    );
+    assert!(parti.text.contains("5,99\u{a0}€ par un autre moyen"), "{}", parti.text);
+    next_day(&pool).await;
+
+    api.stripe.refund_fails("re_1");
+    refund_changed(&api, "refund.failed", "pi_month").await;
+    every_night(&api.billing).await;
+
+    assert_eq!(billing_of(&api, &session).await["withdrawal"]["state"], "pending");
+    let owed = "SELECT left_cents FROM payments_owed_standing WHERE payment = 'pi_month' AND NOT is_settled";
+    assert_eq!(count(&pool, owed).await, 300, "the 3 € are owed again");
+    sent(&api, OWED, 2).await;
+    sent(&api, DONE, 1).await;
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+    let by_hand = "SELECT by_hand_cents FROM payments_owed WHERE payment = 'pi_month'";
+    assert_eq!(count(&pool, by_hand).await, 899, "3 € more, not all of it again");
+    every_night(&api.billing).await;
+    let parti = &sent(&api, DONE, 2).await[1];
+    assert!(
+        parti.text.contains("8,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        parti.text
+    );
+    assert!(parti.text.contains("autre moyen"), "{}", parti.text);
+}
+
+/// Régler à la main n'est possible que pour un paiement bloqué : jamais tant qu'un remboursement a pu partir sans que nous
+/// le sachions, ni tant qu'il attend.
+#[sqlx::test]
+async fn settling_by_hand_is_only_for_a_payment_that_is_blocked(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.loses_the_answer_of_the_next_refund();
+    withdraw(&api, &session).await;
+    assert_eq!(
+        settle_by_hand(&pool, "pi_month").await,
+        0,
+        "Stripe made the refund and its answer was lost: nothing to settle twice"
+    );
+    every_night(&api.billing).await;
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 0, "given back meanwhile");
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM payments_owed WHERE by_hand_at IS NOT NULL").await,
+        0
+    );
+}
+
+/// Stripe ne répond pas : rien ne dit que le remboursement est impossible, donc rien à régler à la main. Refusé pour de
+/// bon : bloqué, à régler.
+#[sqlx::test]
+async fn a_payment_stripe_refuses_is_blocked_and_one_it_does_not_answer_for_is_not(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.goes_down(true);
+    withdraw(&api, &session).await;
+    every_night(&api.billing).await;
+    assert_eq!(
+        settle_by_hand(&pool, "pi_month").await,
+        0,
+        "Stripe is away: not blocked"
+    );
+
+    api.stripe.goes_down(false);
+    api.stripe.refuses_refunds(true);
+    every_night(&api.billing).await;
+    assert_eq!(
+        settle_by_hand(&pool, "pi_month").await,
+        1,
+        "refused for good: ours to settle"
+    );
+}
+
+/// Un litige ouvert avant la demande ne ferme pas les 14 jours : la demande est écrite, retenue tant que la banque a
+/// l'argent, et nous le savons. Perdu, la banque a rendu : rien n'est rendu une seconde fois.
+#[sqlx::test]
+async fn a_dispute_open_before_the_request_does_not_close_the_fourteen_days(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.has_dispute("pi_month", "needs_response");
+    tell(&api, "cus_1").await;
+    assert_eq!(billing_of(&api, &session).await["refund_cents"], 899);
+
+    let asked = withdraw(&api, &session).await;
+
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    assert_eq!(asked.body["withdrawal"]["state"], "pending", "{}", asked.body);
+    assert!(api.stripe.refunds_of("pi_month").is_empty(), "the bank has it for now");
+    let told = &sent(&api, OWED, 1).await[0];
+    assert!(told.text.contains("conteste"), "{}", told.text);
+
+    api.stripe.has_dispute("pi_month", "lost");
+    every_night(&api.billing).await;
+    assert!(api.stripe.refunds_of("pi_month").is_empty());
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(written.text.contains("repris par elle"), "{}", written.text);
+    assert!(!written.text.contains("remboursés"), "{}", written.text);
+}
+
+/// Un litige perdu pour 3 € sur 8,99 € : la banque n'a repris que 3 €, les 5,99 € restants sont à rendre et rendus.
+#[sqlx::test]
+async fn a_dispute_lost_in_part_takes_back_only_its_amount(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe.has_dispute_of("pi_month", "lost", 300);
+
+    every_night(&api.billing).await;
+
+    assert_eq!(billing_of(&api, &session).await["withdrawal"]["state"], "pending");
+    assert_eq!(billing_of(&api, &session).await["withdrawal"]["cents"], 599);
+    api.stripe.refuses_refunds(false);
+    every_night(&api.billing).await;
+    assert_eq!(api.stripe.given_back("pi_month"), 599);
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    assert_eq!(asked.last().unwrap().field("amount"), None);
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(
+        written.text.contains("5,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        written.text
+    );
+    assert!(written.text.contains("repris par elle"), "{}", written.text);
+}
+
+/// Brevo refuse un e-mail que la loi veut : nous le savons le jour même, il repart la nuit suivante.
+#[sqlx::test]
+async fn a_law_e_mail_that_does_not_leave_is_told_to_us(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.mailer.refuses(Some(RECEIVED));
+
+    withdraw(&api, &session).await;
+
+    let told = &sent(&api, "Souffle\u{a0}: un e-mail obligatoire n’est pas parti", 1).await[0];
+    assert_eq!(told.to, "mathis@example.fr");
+    assert!(!told.text.contains("camille"), "never an address: {}", told.text);
+    api.mailer.refuses(None);
+    every_night(&api.billing).await;
+    sent(&api, RECEIVED, 1).await;
+    sent(&api, DONE, 1).await;
+}
+
+/// L'argent est parti, mais Stripe refuse encore d'arrêter l'abonnement : « parti » ne promet pas qu'aucun paiement ne
+/// sera plus prélevé.
+#[sqlx::test]
+async fn parti_does_not_promise_the_end_stripe_has_not_made(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_to_cancel(true);
+
+    withdraw(&api, &session).await;
+
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(
+        written.text.contains("8,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        written.text
+    );
+    assert!(
+        !written.text.contains("aucun paiement ne sera plus prélevé"),
+        "{}",
+        written.text
+    );
+    assert!(written.text.contains("il vous serait remboursé"), "{}", written.text);
+}
+
+/// Refusé par Stripe, donc à régler à la main ; puis la banque ouvre un litige. Plus rien ne se règle à la main, ni le
+/// paiement ni la demande entière : la banque peut le rendre elle-même. L'alerte ne donne pas la commande.
+#[sqlx::test]
+async fn a_payment_the_bank_disputes_is_never_settled_by_hand(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    sent(&api, OWED, 1).await;
+    api.stripe.refuses_refunds(false);
+    api.stripe.has_dispute("pi_month", "needs_response");
+    next_day(&pool).await;
+    every_night(&api.billing).await;
+    let id = request_id(&pool).await;
+
+    assert_eq!(settle_by_hand(&pool, &id).await, 0, "the whole request");
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 0, "the payment alone");
+
+    let told = &sent(&api, OWED, 2).await[1];
+    assert!(told.text.contains("Ne payez rien à la main"), "{}", told.text);
+    assert!(!told.text.contains(&format!("settle {id}")), "{}", told.text);
+    let disputed = "SELECT count(*) FROM payments_owed_standing WHERE is_disputed AND NOT can_settle";
+    assert_eq!(count(&pool, disputed).await, 1, "what « support.sh refunds » shows");
+    api.stripe.has_dispute("pi_month", "lost");
+    every_night(&api.billing).await;
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(written.text.contains("repris par elle"), "{}", written.text);
+    assert!(
+        !written.text.contains("autre moyen"),
+        "paid once, by the bank: {}",
+        written.text
+    );
+}
+
+/// Demandé à temps pendant un litige ouvert, que nous gagnons le 25ᵉ jour : la demande a été écrite à son heure, et
+/// l'argent repart sans que la personne ait à redemander, passé le délai.
+#[sqlx::test]
+async fn a_withdrawal_asked_under_a_dispute_is_given_back_once_the_bank_lets_go(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.has_dispute("pi_month", "needs_response");
+
+    let asked = withdraw(&api, &session).await;
+
+    assert_eq!(asked.status, StatusCode::OK, "{}", asked.body);
+    sent(&api, RECEIVED, 1).await;
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM departures WHERE action = 'withdraw'").await,
+        1
+    );
+    api.stripe
+        .has_subscriptions(vec![subscription_begun("cus_1", "canceled", "month", days_ago(25))]);
+    api.stripe.has_dispute("pi_month", "won");
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(
+        written.text.contains("8,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        written.text
+    );
+}
+
+/// Un accès à vie rendu par virement : trois ans après, la demande est oubliée, et l'accès ne revient pas.
+#[sqlx::test]
+async fn a_lifetime_purchase_settled_by_hand_stays_given_back_after_three_years(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
+    tell(&api, "cus_1").await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    assert_eq!(settle_by_hand(&pool, "pi_cus_1").await, 1);
+    every_night(&api.billing).await;
+    sent(&api, DONE, 1).await;
+    assert_eq!(plan(&api, &session).await, "free");
+
+    api.stripe.has_pages(vec![super::stripe::lifetime_paid(
+        "cus_1",
+        "paid",
+        false,
+        days_ago(1200),
+    )]);
+    sql(&pool, "UPDATE departures SET done_at = done_at - interval '1200 days'").await;
+    every_night(&api.billing).await;
+    every_night(&api.billing).await;
+
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM departures").await,
+        0,
+        "forgotten after three years"
+    );
+    assert_eq!(
+        plan(&api, &session).await,
+        "free",
+        "given back by transfer: nothing at Stripe says so"
+    );
+    let kept: Vec<serde_json::Value> =
+        sqlx::query_scalar("SELECT to_jsonb(p) - 'settled_at' FROM payments_settled_by_hand p")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        kept,
+        [json!({ "payment": "pi_cus_1" })],
+        "what stays for good, and nothing more"
+    );
+}
+
+/// Un second paiement à vie, pour rien, rendu par virement : trois ans après, il n'est pas remboursé par carte en plus.
+#[sqlx::test]
+async fn a_payment_for_nothing_settled_by_hand_is_not_given_back_again_after_three_years(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let first = super::stripe::lifetime_paid("cus_1", "paid", false, days_ago(1210));
+    let mut second = super::stripe::lifetime_paid("cus_1", "paid", false, days_ago(1200));
+    second["id"] = json!("cs_second");
+    second["payment_intent"]["id"] = json!("pi_second");
+    api.stripe.has_pages(vec![first, second]);
+    api.stripe.refuses_refunds(true);
+    tell(&api, "cus_1").await;
+    assert_eq!(settle_by_hand(&pool, "pi_second").await, 1);
+    api.stripe.refuses_refunds(false);
+    every_night(&api.billing).await;
+    assert!(api.stripe.refunds_of("pi_second").is_empty());
+
+    sql(
+        &pool,
+        "UPDATE payments_owed SET created_at = created_at - interval '1200 days'",
+    )
+    .await;
+    for _ in 0..3 {
+        every_night(&api.billing).await;
+    }
+
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM payments_owed").await,
+        0,
+        "forgotten after three years"
+    );
+    assert!(
+        api.stripe.refunds_of("pi_second").is_empty(),
+        "never by card on top of the transfer"
+    );
+}
+
+/// Un litige ouvert sur un paiement rendu pour rien se sait dès que Stripe le dit, sans attendre la nuit : plus rien ne se
+/// règle à la main.
+#[sqlx::test]
+async fn a_dispute_on_a_payment_for_nothing_is_known_at_stripe_s_word(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut second = lifetime("cus_1", "paid", false);
+    second["id"] = json!("cs_second");
+    second["payment_intent"]["id"] = json!("pi_second");
+    api.stripe
+        .has_pages(vec![lifetime("cus_1", "paid", false), second.clone()]);
+    api.stripe.refuses_refunds(true);
+    tell(&api, "cus_1").await;
+    let blocked = "SELECT count(*) FROM payments_owed_standing WHERE payment = 'pi_second' AND can_settle";
+    assert_eq!(count(&pool, blocked).await, 1, "refused: ours to settle");
+
+    api.stripe.has_dispute("pi_second", "needs_response");
+    api.stripe
+        .has_pages(vec![lifetime("cus_1", "paid", false), super::stripe::disputed(second)]);
+    refund_changed(&api, "charge.dispute.created", "pi_second").await;
+
+    assert_eq!(settle_by_hand(&pool, "pi_second").await, 0);
 }
