@@ -50,7 +50,9 @@ struct ScribeEventTests {
     @Test func failuresMatchTheDictationMapping() {
         #expect(decode(#"{"message_type":"auth_error","error":"bad key"}"#) == .failure(.keyRejected))
         #expect(decode(#"{"message_type":"quota_exceeded"}"#) == .failure(.quotaReached))
-        #expect(decode(#"{"message_type":"rate_limited"}"#) == .failure(.quotaReached))
+        for type in ["rate_limited", "queue_overflow", "resource_exhausted"] {
+            #expect(decode(#"{"message_type":"\#(type)","error":"too many"}"#) == .failure(.busy), "\(type)")
+        }
         #expect(decode(#"{"message_type":"input_error","error":"bad audio"}"#) == .failure(.server(type: "input_error", message: "bad audio")))
         #expect(decode(#"{"message_type":"session_time_limit_exceeded","message":"too long"}"#) == .failure(.server(type: "session_time_limit_exceeded", message: "too long")))
         #expect(decode(#"{"message_type":"unaccepted_terms"}"#) == .failure(.server(type: "unaccepted_terms", message: "unaccepted_terms")))

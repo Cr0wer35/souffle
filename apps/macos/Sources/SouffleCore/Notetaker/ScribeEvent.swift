@@ -20,6 +20,8 @@ public struct ScribeWord: Equatable, Sendable {
 public enum ScribeFailure: Equatable, Sendable {
     case keyRejected
     case quotaReached
+    /// Trop de transcriptions en même temps pour le compte, ou service saturé : cela passe en quelques secondes.
+    case busy
     case server(type: String, message: String)
 }
 
@@ -67,8 +69,10 @@ public enum ScribeEventDecoder {
         switch type {
         case "auth_error":
             return .keyRejected
-        case "quota_exceeded", "rate_limited":
+        case "quota_exceeded":
             return .quotaReached
+        case "rate_limited", "queue_overflow", "resource_exhausted":
+            return .busy
         case _ where type.hasSuffix("_error") || type == "unaccepted_terms" || type.hasSuffix("_limit_exceeded"):
             let message = (object["error"] as? String) ?? (object["message"] as? String) ?? type
             return .server(type: type, message: message)

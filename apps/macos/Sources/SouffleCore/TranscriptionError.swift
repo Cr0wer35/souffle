@@ -6,6 +6,8 @@ public enum TranscriptionError: LocalizedError, Equatable {
     /// Avec les clés de l'utilisateur seulement.
     case keyRejected
     case quotaReached
+    /// Trop de monde en même temps chez ElevenLabs : rien n'est perdu, il faut attendre un instant.
+    case busy
     case connectionRefused(status: Int?)
     case server(String)
     case timedOut
@@ -17,6 +19,7 @@ public enum TranscriptionError: LocalizedError, Equatable {
         switch self {
         case .keyRejected: "Clé ElevenLabs refusée"
         case .quotaReached: "Quota ElevenLabs atteint"
+        case .busy: "Trop de monde, réessayez"
         case .connectionRefused: "Transcription injoignable"
         case .server: "Erreur de transcription"
         case .timedOut: "Transcription trop lente"
@@ -30,6 +33,7 @@ public enum TranscriptionError: LocalizedError, Equatable {
         switch failure {
         case .keyRejected: self = access.isRelayed ? .souffle(.upstreamUnavailable) : .keyRejected
         case .quotaReached: self = access.isRelayed ? .souffle(.upstreamUnavailable) : .quotaReached
+        case .busy: self = .busy
         case .server(let type, _): self = .server(type)
         }
     }
@@ -38,7 +42,7 @@ public enum TranscriptionError: LocalizedError, Equatable {
     public static func connection(status: Int?, access: ServiceAccess) -> TranscriptionError {
         switch status {
         case 401, 403: TranscriptionError(.keyRejected, access: access)
-        case 429: TranscriptionError(.quotaReached, access: access)
+        case 429: .busy
         default: .connectionRefused(status: status)
         }
     }
@@ -66,8 +70,15 @@ public enum TranscriptionError: LocalizedError, Equatable {
         switch self {
         case .keyRejected, .quotaReached: true
         case .souffle(let error): !error.mayPassOnRetry
-        case .connectionRefused, .server, .timedOut, .unexpectedClose: false
+        case .busy, .connectionRefused, .server, .timedOut, .unexpectedClose: false
         }
+    }
+
+    /// Une dictée dont la session n'a pas commencé peut la redemander sans rien perdre : l'audio attend. Nil quand
+    /// insister ne sert à rien, ou a déjà assez duré (un peu moins de trois secondes en tout).
+    public func retryDelay(after tries: Int) -> Duration? {
+        guard self == .busy, tries < 3 else { return nil }
+        return .milliseconds(400 << tries)
     }
 }
 

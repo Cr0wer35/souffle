@@ -21,7 +21,23 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
     func transcribe(audio: AsyncStream<Data>) async throws -> String {
         let request = ElevenLabsRequest(purpose: .dictation, languageCode: languageCode, keyterms: keyterms,
                                         removesFillers: removesFillers, modelID: modelID)
-        return try await connector.withSocket(request) { socket in
+        for tries in 0... {
+            let hasStarted = OSAllocatedUnfairLock(initialState: false)
+            do {
+                return try await transcribe(audio, request, onStart: { hasStarted.withLock { $0 = true } })
+            } catch let error as TranscriptionError {
+                // Rien n'a encore été lu de l'audio : la session suivante l'aura en entier.
+                guard !hasStarted.withLock({ $0 }), let delay = error.retryDelay(after: tries) else { throw error }
+                Log.dictation.notice("Transcription busy, asked again in \(delay / .milliseconds(1), privacy: .public) ms")
+                try await Task.sleep(for: delay)
+            }
+        }
+        throw TranscriptionError.busy
+    }
+
+    private func transcribe(_ audio: AsyncStream<Data>, _ request: ElevenLabsRequest, onStart: @Sendable () -> Void) async throws -> String {
+        try await connector.withSocket(request) { socket in
+            onStart()
             // Une coupure réseau en pleine dictée remonte en erreur système brute : on la ramène à un message court.
             do {
                 return try await transcribe(audio, through: socket)
