@@ -3,8 +3,8 @@
 A merge to `main` puts the API, the back office and the site online once CI has passed and **Mathis has approved the run**.
 `.github/workflows/deploy.yml` builds without any secret, then one job, in the GitHub environment `production`, sends what
 changed to the VPS over SSH. On the VPS that key opens one script, and nothing else. The Mac scripts
-(`server/deploy/ship.sh`, `ship-admin.sh`, `apps/web/deploy/ship.sh`) stay as the fallback; the site's hands its pages
-to `apply.sh` on the VPS, as a run does.
+(`server/deploy/ship.sh`, `ship-admin.sh`, `apps/web/deploy/ship.sh`) stay as the fallback: they build here and hand
+what they built to `apply.sh` on the VPS, as a run does.
 
 | File | What |
 |---|---|
@@ -200,7 +200,7 @@ an ext4 filesystem, mounted in `/var/lib/souffle`. Past it a write fails, there 
 
 | What | Where | Bound |
 |---|---|---|
-| Postgres's data | `/var/lib/souffle/postgres/<volume>`, which Docker knows as the volume `souffle_<volume>` (`server/deploy/data-volume.sh`, run by each deploy before Postgres starts, by `ship.sh` and by `rebuild.sh`) | the filesystem; `temp_file_limit=1GB` for what one session writes aside (`compose.yaml`) |
+| Postgres's data | `/var/lib/souffle/postgres/<volume>`, which Docker knows as the volume `souffle_<volume>` (`server/deploy/data-volume.sh`, run by each deploy before Postgres starts and by `rebuild.sh`) | the filesystem; `temp_file_limit=1GB` for what one session writes aside (`compose.yaml`) |
 | The dumps | `/var/lib/souffle/backups`, which `/var/backups/souffle` shows (a bind mount) | `backup.sh` makes a dump only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB` (2048 by default) free for Postgres |
 
 **Why a file and not a quota.** A quota needs the VPS's own filesystem to have been made or mounted for it (ext4's
@@ -211,9 +211,9 @@ of it, and the other projects see it gone from the start. `install.sh` refuses w
 **What counts in it.** Everything of that filesystem: Postgres's data, its WAL (`max_wal_size`, 1 GB by default, which
 Postgres keeps between two checkpoints), and the dumps (14 nights; the copies off the VPS do not count). A row of
 `usage_events` weighs about 350 bytes with its index (measured). Taking a dump for a third of the data (not measured:
-the first real dumps will say), 14 dumps and the 2 GB kept free for Postgres leave room for about 1.4 GB of data, some
-4 million calls; past that the dumps kept here become fewer, never less than three, which leaves room for about 3.8 GB
-of data, some 11 million calls. Each backup says how many dumps are there and how many more of that size would fit.
+the first real dumps will say), 14 dumps, the room `backup.sh` wants before each (the size of the database) and the 2 GB
+kept free for Postgres leave room for about 1.2 GB of data, some 3.5 million calls; past that the dumps kept here become
+fewer, never less than three, which leaves room for about 2.6 GB of data, some 7 million calls. Each backup says how many dumps are there and how many more of that size would fit.
 
 **When it fills.** From 70 % full the admins get one e-mail a day (`alert.sh`, sent by the nightly backup or by the
 day's first deploy), well before anything is refused. A dump is made only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB`
@@ -245,7 +245,8 @@ says of every answer is a Caddyfile from git, mounted read-only (`server/deploy/
   entry twice, no more bytes said than held, its first page there (`connexion.html`, `index.html`). `pages.tar` goes
   through them on its own, after the tar that holds it.
 - **The swap.** The pages are extracted beside (`<folder>.new`, removed when `apply.sh` ends, however it ends), set to
-  `0644` and `0755`, then exchanged inside the folder Caddy holds: `/opt/souffle/admin`, `/opt/souffle/site`. Those of
+  `0644` and `0755`, dated now (Caddy's `ETag` is a file's date and size: with the build's dates, a browser that holds
+  a bad file of the same name, size and date would be told it did not change), then exchanged inside the folder Caddy holds: `/opt/souffle/admin`, `/opt/souffle/site`. Those of
   the deploy before wait in `<folder>.before`, which nothing serves. A folder is never renamed nor replaced: a bind
   mount follows the folder, not its name.
 - **The site's Caddy starts again at each deploy**, since it reads its Caddyfile when it starts; the back office's
@@ -290,7 +291,10 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
      /var/backups/souffle` shows the same filesystem of 10 GB twice (« Souffle's own disk »).
    - **If** it stops on `Souffle's disk takes 10240 MiB and leaves 1024`: the VPS has not that much free; free some, or
      Mathis decides another size.
-   - **If** it stops on `ERROR`, nothing was installed. `timeout is missing`: `apply.sh` cuts with it what waits for a
+   - **If** it stops on `findmnt refuses it with this line`: `/etc/fstab` is as it was. `findmnt --verify` says what it
+     reads of it.
+   - **If** it stops on another `ERROR`: neither the user, nor its key, nor the scripts are installed (a run again keeps
+     those of before); Souffle's disk may be, and the next run finds it. `timeout is missing`: `apply.sh` cuts with it what waits for a
      build's container (coreutils). `GNU tar is missing`: `apply.sh` counts on GNU tar refusing a
      compressed tar on stdin. `sshd also reads keys from …`: `AuthorizedKeysFile` names another file than
      `.ssh/authorized_keys`, where a key would open a shell instead of the gate; put the default back for this user
@@ -353,23 +357,25 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
 - One deploy: by hand on the VPS, as `server/deploy/RUNNING.md` « Rollback » and `apps/web/deploy/README.md` « Back » say,
   or with the Mac scripts from the older commit. The workflow never sends a commit older than what runs.
 - The back office, to the pages of the deploy before, as root on the VPS. The folder is emptied, never replaced: Caddy's
-  container holds the folder itself, and would go on serving one that was renamed.
+  container holds the folder itself, and would go on serving one that was renamed. `cp -r`, never `cp -a`: the files
+  must get the date of now, or a browser may keep the bad ones (« What pages may be »).
 
   ```sh
-  cd /opt/souffle && find admin -mindepth 1 -delete && cp -a admin.before/. admin/ \
+  cd /opt/souffle && find admin -mindepth 1 -delete && cp -r admin.before/. admin/ \
     && cp /var/lib/souffle-deploy/admin.before.tag /var/lib/souffle-deploy/admin.tag
   ```
 
 - What a bad build of the back office left. On the VPS, nothing to do after the next deploy from the workflow: the
   folder then holds its pages only. The pages of the bad build stay in `/opt/souffle/admin.before`, served by nothing,
-  until the deploy after: `rm -rf /opt/souffle/admin.before` removes them now. The Mac's `ship-admin.sh` only adds files:
-  before using it after a bad build, `find /opt/souffle/admin -mindepth 1 -delete`. None of this reaches a browser that
+  until the deploy after: `rm -rf /opt/souffle/admin.before` removes them now. The Mac's `ship-admin.sh` goes
+  the same way. None of this reaches a browser that
   opened the bad pages: they ran there as the signed-in admin, and may have left a service worker or stored data. In
   that browser, clear the site data of the back office's address. A browser that fetches a service worker gets 403
   on every address of Souffle, so a bad page cannot install one: the back office's Caddy and the site's say it, and
-  for the api, whose image is a build's, the proxy in front does (Traefik brings such a request to the back
-  office's Caddy; `server/deploy/Caddyfile` says it where our own Caddy is the entry). Nothing a build makes is kept
-  by a browser without asking either: every file is served `no-cache`, `/_astro` included.
+  for the api, whose image is a build's, the proxy in front does (Traefik itself, by labels of the api's own container;
+  `server/deploy/Caddyfile` says it where our own Caddy is the entry). Nothing a build makes is kept
+  by a browser without asking either: every file is served `no-cache`, `/_astro` included, with a date that is the
+  deploy's, not the build's.
 - The site, to the pages of the deploy before, and what a bad build of it left: `apps/web/deploy/README.md`, « Back ».
 - A bad build of the api (a crate, a base image). Its code ran in the api's container, with the provider keys, the
   proxy's secret, and the database as the role `souffle`, so every row, read and written. It never ran as the owner:

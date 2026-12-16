@@ -31,7 +31,7 @@ die() {
 [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+=*(\ [A-Za-z0-9@._+-]+)?$ ]] || die "expected one 'ssh-ed25519 AAAA… [comment]' line"
 [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "not a domain: $domain"
 [[ "$store_mib" =~ ^[1-9][0-9]{1,5}$ ]] || die "SOUFFLE_STORE_MIB is not a number of MiB: $store_mib"
-for tool in sshd sudo visudo docker python3 flock timeout fallocate mkfs.ext4 mountpoint; do
+for tool in sshd sudo visudo docker python3 flock timeout fallocate mkfs.ext4 mountpoint findmnt; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
 docker compose version >/dev/null 2>&1 || die "docker compose is missing"
@@ -52,6 +52,56 @@ for file in $(setting authorizedkeysfile); do
   esac
 done
 [ "$keys_read" = yes ] || die "sshd does not read ~/.ssh/authorized_keys (AuthorizedKeysFile): the key would open nothing"
+
+# Souffle's own disk. A file and not a quota: a quota needs the VPS's own filesystem to have been made or mounted for
+# it (ext4's project quota is set on an unmounted filesystem, XFS's at mount), and this VPS is other projects' too; a
+# file works on any of them, and its bound is the kernel's: past it a write fails, here and nowhere else. The space is
+# taken now (fallocate), not as it fills: Souffle is sure of it, and the other projects see it gone from the start.
+#
+# First of all that is installed: an apply.sh in place without this disk would put Postgres's data on the shared one.
+
+# add_to_fstab <line>: once, for the next start. The file is every project's: the line is added to a copy, on a line of
+# its own even when the last one has no end, and the copy takes the file's place once findmnt has read it.
+add_to_fstab() {
+  local next
+  if grep -qxF -e "$1" /etc/fstab; then return; fi
+  next="$(mktemp /etc/fstab.souffle.XXXXXX)"
+  cp -p /etc/fstab "$next"
+  [ -z "$(tail -c 1 "$next")" ] || echo >>"$next"
+  printf '%s\n' "$1" >>"$next"
+  if ! findmnt --verify --tab-file "$next" >/dev/null 2>&1; then
+    if findmnt --verify --tab-file /etc/fstab >/dev/null 2>&1; then
+      rm -f "$next"
+      die "/etc/fstab was left as it is: findmnt refuses it with this line: $1"
+    fi
+    echo "WARNING: /etc/fstab already had a fault, left as it was: findmnt --verify says which" >&2
+  fi
+  mv "$next" /etc/fstab
+}
+if ! mountpoint -q "$store"; then
+  if [ ! -e "$store_image" ]; then
+    # Under another name until it holds a filesystem: what was cut on the way is begun again, never mounted.
+    rm -f "$store_image.new"
+    free_mib="$(df -Pm "$(dirname "$store_image")" | awk 'NR == 2 { print $4 }')"
+    [ "$free_mib" -gt "$((store_mib + 1024))" ] || die "Souffle's disk takes $store_mib MiB and leaves 1024: $free_mib are free"
+    fallocate -l "${store_mib}M" "$store_image.new" || { rm -f "$store_image.new"; die "$store_mib MiB could not be set aside in $store_image"; }
+    chmod 600 "$store_image.new"
+    mkfs.ext4 -q -F -m 0 -L souffle "$store_image.new"
+    mv "$store_image.new" "$store_image"
+  fi
+  install -d -o root -g root -m 755 "$store"
+  # Before Docker at each start: Postgres's volume is a folder of it. « nofail »: a VPS that starts without it stays
+  # reachable, and nothing of Souffle writes then (data-volume.sh and backup.sh both check where they write).
+  add_to_fstab "$store_image $store ext4 loop,nofail,x-systemd.before=docker.service 0 2"
+  mount "$store"
+fi
+install -d -o root -g root -m 755 "$store/postgres"
+install -d -o root -g root -m 700 "$store/backups" "$backups"
+if ! mountpoint -q "$backups"; then
+  [ -z "$(ls -A "$backups")" ] || die "$backups holds files: move them to $store/backups, then run this again"
+  add_to_fstab "$store/backups $backups none bind,nofail,x-systemd.requires-mounts-for=$store 0 0"
+  mount "$backups"
+fi
 
 # The user: no password (« * », not a locked « ! »: sshd refuses a locked account when PAM is off), no group of its own
 # beyond its primary one (never docker, which is root), /bin/sh because sshd runs the forced command through it.
@@ -78,33 +128,6 @@ install -d -o root -g root -m 755 /var/lib/souffle-deploy
   printf 'SOUFFLE_WEB_DOMAIN=%s\n' "$domain"
 } >"$tmp"
 install -o root -g root -m 644 "$tmp" "$config"
-
-# Souffle's own disk. A file and not a quota: a quota needs the VPS's own filesystem to have been made or mounted for
-# it (ext4's project quota is set on an unmounted filesystem, XFS's at mount), and this VPS is other projects' too; a
-# file works on any of them, and its bound is the kernel's: past it a write fails, here and nowhere else. The space is
-# taken now (fallocate), not as it fills: Souffle is sure of it, and the other projects see it gone from the start.
-fstab_line() { grep -qxF -e "$1" /etc/fstab || printf '%s\n' "$1" >>/etc/fstab; } # once, for the next start
-if ! mountpoint -q "$store"; then
-  if [ ! -e "$store_image" ]; then
-    free_mib="$(df -Pm "$(dirname "$store_image")" | awk 'NR == 2 { print $4 }')"
-    [ "$free_mib" -gt "$((store_mib + 1024))" ] || die "Souffle's disk takes $store_mib MiB and leaves 1024: $free_mib are free"
-    fallocate -l "${store_mib}M" "$store_image" || { rm -f "$store_image"; die "$store_mib MiB could not be set aside in $store_image"; }
-    chmod 600 "$store_image"
-    mkfs.ext4 -q -F -m 0 -L souffle "$store_image"
-  fi
-  install -d -o root -g root -m 755 "$store"
-  # Before Docker at each start: Postgres's volume is a folder of it. « nofail »: a VPS that starts without it stays
-  # reachable, and nothing of Souffle writes then (data-volume.sh and backup.sh both check where they write).
-  fstab_line "$store_image $store ext4 loop,nofail,x-systemd.before=docker.service 0 2"
-  mount "$store"
-fi
-install -d -o root -g root -m 755 "$store/postgres"
-install -d -o root -g root -m 700 "$store/backups" "$backups"
-if ! mountpoint -q "$backups"; then
-  [ -z "$(ls -A "$backups")" ] || die "$backups holds files: move them to $store/backups, then run this again"
-  fstab_line "$store/backups $backups none bind,nofail,x-systemd.requires-mounts-for=$store 0 0"
-  mount "$backups"
-fi
 
 # One command as root, with any of the four first words; apply checks the rest.
 apply=/usr/local/sbin/souffle-deploy-apply

@@ -19,7 +19,7 @@ api_traefik=1abe10000000 api_volume=0701000000aa api3=123456789abc api_heavy=0be
 api_both=b0700000000b-202612151207 api_loud=10ad0000000d api_folders=f01de7500000 api_stuck=57000000000c
 api_mute=0000000d0c0e api_freed=f7eed0000000 api_closed=c105ed000000 api_changing=c4a9e0000001 api_flood=f100d0000000
 api_room=d15c00000001 api_full=d15c00000002
-site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 site_first=0f1e2d3c4b5a-202612151201
+site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 admin_bad=0bad0000000a site_first=0f1e2d3c4b5a-202612151201
 
 clean_up() {
   docker rm -f -v "$name" >/dev/null 2>&1 || true
@@ -38,6 +38,7 @@ check() { # check <what> <expected> <actual>
   fi
   echo "ok: $1"
 }
+is() { if test "$1" "$2" "$3"; then echo yes; else echo "$1"; fi; } # is <number> <-le | -gt | -lt> <number>: yes, or the number
 holds() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
 # The log of a deploy is public, and GitHub's runner reads it: « ::command:: » at the start of a line, « ##[command] »
 # wherever it stands. Nothing a build wrote may come out as either.
@@ -147,7 +148,22 @@ vps 'rm /etc/ssh/sshd_config.d/00-keys-elsewhere.conf && printf "#!/bin/sh\necho
 check "install.sh refuses a tar that is not GNU's" 1 "$(installs)"
 check "  says so" yes "$(holds 'GNU tar is missing')"
 vps 'rm /usr/local/sbin/tar'
-check "  and none of the three installed anything" no "$(vps 'id souffle-deploy; ls /usr/local/sbin/souffle-deploy-gate' >"$work/out" 2>/dev/null || true; holds souffle-deploy)"
+# Nor without the room for Souffle's disk: an apply.sh in place without it would put Postgres's data on the shared one.
+vps 'printf "#!/bin/sh\necho header\necho disk 9 9 1000 9 /\n" >/usr/local/sbin/df && chmod 755 /usr/local/sbin/df'
+check "install.sh refuses a VPS without the room for Souffle's disk" 1 "$(installs)"
+check "  says so" yes "$(holds "Souffle's disk takes 512 MiB and leaves 1024: 1000 are free")"
+vps 'rm /usr/local/sbin/df'
+# /etc/fstab is every project's. Its last line here has no end, as an editor may leave it: what is added goes below it.
+# A line findmnt refuses (here a stand-in refuses Souffle's) changes nothing.
+others='tmpfs /mnt/other tmpfs noauto 0 0'
+vps "mkdir -p /mnt/other && printf '%s' '$others' >/etc/fstab"
+# shellcheck disable=SC2016 # for the VPS's shell
+vps 'printf "#!/bin/sh\nfor file; do :; done\n! grep -q souffle \"\$file\"\n" >/usr/local/sbin/findmnt && chmod 755 /usr/local/sbin/findmnt'
+check "install.sh refuses to leave an fstab that findmnt refuses" 1 "$(installs)"
+# shellcheck disable=SC2016 # for the VPS's shell
+check "  which stays as it was, alone" "$others /etc/fstab" "$(vps 'cat /etc/fstab; echo " $(ls /etc/fstab*)"')"
+vps 'rm /usr/local/sbin/findmnt'
+check "  and none of the five installed anything" no "$(vps 'id souffle-deploy; ls /usr/local/sbin/souffle-deploy-gate' >"$work/out" 2>/dev/null || true; holds souffle-deploy)"
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
 tail -n 1 "$work/out" >"$work/known_hosts"
 check "install.sh prints the host key to pin" yes "$(grep -c '^souffle-vps ssh-ed25519 ' "$work/known_hosts" | sed 's/^1$/yes/')"
@@ -157,6 +173,8 @@ check "install.sh runs twice" "$(cat "$work/known_hosts")" "$(tail -n 1 "$work/o
 check "install.sh makes Souffle's own disk, of the size it was told" yes \
   "$(vps "df -Pm /var/lib/souffle | awk 'NR == 2 { print (\$2 > 440 && \$2 <= 512) ? \"yes\" : \$2 }'")"
 check "  once: run again, it is the same one" 1 "$(vps 'grep -c " /var/lib/souffle ext4 " /etc/fstab')"
+check "  the other projects' line of fstab is as it was, and the whole file is read" "1 1 0" \
+  "$(vps "grep -cxF '$others' /etc/fstab; findmnt --fstab -n /mnt/other | wc -l; findmnt --verify >/dev/null; echo \$?" | tr '\n' ' ' | sed 's/ $//')"
 check "  the folder of the dumps is on it" 1 \
   "$(vps "df -P /var/lib/souffle /var/backups/souffle | awk 'NR > 1 { print \$1 }' | sort -u | wc -l")"
 check "  and it says so" yes "$(holds "Souffle's disk: ")"
@@ -363,8 +381,11 @@ pages() { # pages <name> <what the home page says>: a few pages, one of which gi
   echo '<p>perdu</p>' >"$work/pages/$1/404.html"
   echo '<a href="/installation/Souffle-0.1.0.dmg">Souffle</a>' >"$work/pages/$1/telecharger.html"
   echo x >"$work/pages/$1/_astro/site.abc123.css"
+  find "$work/pages/$1" -type f -exec touch -t 202612010000 {} + # a build says the dates it wants
   site_tar "$work/$1.pages.tar" -C "$work/pages/$1" .
 }
+# Caddy says whether a browser's copy is still good by the date and the size of the file: both are the build's to choose.
+version_of() { sed -n 's/^ *[Ee][Tt]ag: *//p' "$work/out" | tr -d '\r'; } # the ETag of the answer in $work/out
 site_left() { vps 'ls -A /opt/souffle /opt/souffle/site /opt/souffle/web 2>/dev/null | grep -c -e site.new -e index.html -e compose.yaml || true'; }
 pages site1 'accueil 1'
 pages site2 'accueil 2'
@@ -402,10 +423,13 @@ site_says /
 check "  read again at every visit, as git's Caddyfile says" yes "$(holds 'Cache-Control: no-cache')"
 check "  with its content policy" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
 check "  not hidden from search engines" no "$(holds 'X-Robots-Tag')"
+check "  it has a version a browser can keep" yes "$([ -n "$(version_of)" ] && echo yes || echo no)"
 check "  the installer is served from its own folder" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
 check "  which is not among the pages" no "$(vps 'ls -A /opt/souffle/site' >"$work/out"; holds installation)"
 check "  .env holds the address, nothing else" "SOUFFLE_WEB_DOMAIN=souffle.test" "$(vps 'cat /opt/souffle/web/.env')"
 site_folder="$(vps 'stat -c %i /opt/souffle/site')"
+held_by_a_browser="$(version_of)"
+check "  a browser that holds this page keeps it" gone "$(site_served / "--header 'If-None-Match: $held_by_a_browser'")"
 
 # What the pages may hold: the checks of the back office's, on the tar inside the tar. The forged tars of above.
 for kind in up absolute symlink hardlink device setuid sparse compressed; do
@@ -434,6 +458,9 @@ check "the site of before is served, by the same container" "<p>accueil 1</p> ca
 check "a later deploy of the site" 0 "$(send "site $site2 souffle.test" "$work/site2.tar")"
 check "  says what ran before" yes "$(holds "shows the site $site2, before it: $site1")"
 check "  is served" "<p>accueil 2</p>" "$(site_served /)"
+check "  also to a browser that holds the page of before, of the same size and date" "<p>accueil 2</p>" \
+  "$(site_served / "--header 'If-None-Match: $held_by_a_browser'")"
+dated="$(vps 'stat -c %Y /opt/souffle/site/index.html')"
 check "  the pages of before wait beside" "<p>accueil 1</p>" "$(vps 'cat /opt/souffle/site.before/index.html')"
 check "  with their tag" "$site1" "$(vps 'cat /var/lib/souffle-deploy/site.before.tag')"
 check "  the folder is the one Caddy holds, not another under its name" "$site_folder" "$(vps 'stat -c %i /opt/souffle/site')"
@@ -450,6 +477,7 @@ check "  for root alone" "600 yes" "$(vps 'stat -c %a /var/lib/souffle-deploy/si
 check "  the pages of before are served again" "<p>accueil 2</p> caddy:2 healthy" "$(site_served /) $(running /opt/souffle/web souffle-web)"
 check "  exactly them" "404.html _astro _astro/site.abc123.css index.html telecharger.html" \
   "$(vps 'cd /opt/souffle/site && find . -mindepth 1 | sed "s|^\./||" | sort' | tr '\n' ' ' | sed 's/ $//')"
+check "  dated anew: a browser that saw the others asks again" yes "$(is "$(vps 'stat -c %Y /opt/souffle/site/index.html')" -gt "$dated")"
 site_says /
 check "  with git's Caddyfile again" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
 check "  the installer is still there" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
@@ -526,6 +554,15 @@ check "the back office serves what a build once left" x "$(admin_served /_astro/
 check "a later deploy of the back office" 0 "$(send "admin $admin1" "$work/admin.tar")"
 check "  is served at once, by the same container" "<p>accueil</p>" "$(admin_served /index)"
 check "  what the build before left is no longer served" gone "$(admin_served /_astro/run.js)"
+# A bad build's page, of the same name, size and date as the good one: the browser that holds it is given the good one.
+vps 'cp -R -p /root/p/admin /root/p/admin-bad && echo "<p>mauvais</p>" >/root/p/admin-bad/index.html &&
+  touch -r /root/p/admin/index.html /root/p/admin-bad/index.html'
+pack /root/p/admin-bad admin-bad .
+check "a bad back office" "0 <p>mauvais</p>" "$(send "admin $admin_bad" "$work/admin-bad.tar") $(admin_served /index)"
+vps 'cd /opt/souffle/deploy && docker compose exec -T souffle-admin wget -q -S -O /dev/null http://127.0.0.1:8080/index' >"$work/out" 2>&1
+held_by_a_browser="$(version_of)"
+check "  the good one again" 0 "$(send "admin $admin1" "$work/admin.tar")"
+check "  is given to the browser that holds the bad page" "<p>accueil</p>" "$(admin_served /index "--header 'If-None-Match: $held_by_a_browser'")"
 # A bad build's page could ask for a service worker, which would outlive the pages in the admin's browser.
 check "  a script is served" x "$(admin_served /_astro/app.abc123.js)"
 check "  never as a service worker" gone "$(admin_served /_astro/app.abc123.js "--header 'Service-Worker: script'")"
@@ -853,6 +890,8 @@ check "  and runs" "souffle-api:$api_freed healthy" "$(running /opt/souffle/depl
 check "the api's role cannot close its database" refused \
   "$(case "$(as_api_role 'ALTER DATABASE souffle CONNECTION LIMIT 0' 2>&1)" in *"must be owner"*) echo refused ;; *) echo closed ;; esac)"
 as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'; ALTER ROLE souffle SET statement_timeout = 1" >/dev/null
+# What a role without a table may still make in a database, and its dump meets: a large object, rights said in advance.
+as_api_role "SELECT lo_from_bytea(0, 'x'); ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC" >/dev/null
 as_role souffle_owner "ALTER DATABASE souffle CONNECTION LIMIT 0; REVOKE CONNECT ON DATABASE souffle FROM PUBLIC, souffle" >/dev/null
 check "the api's role can no longer reach its database" refused \
   "$(as_api_role 'SELECT 1' >/dev/null 2>&1 && echo open || echo refused)"
@@ -885,16 +924,33 @@ EOF
 # shellcheck disable=SC2016 # for the VPS's shell
 vps 'cd /opt/souffle/deploy && docker run -d --name souffle-test-bad-api --network "container:$(docker compose ps -q souffle-api)" \
   -v /root/bad-api.sh:/bad-api.sh:ro postgres:17 bash /bad-api.sh >/dev/null'
+# A session of it in another database too, as restore.sh may leave one: ending those of the live one is not enough.
+vps 'cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -q -c "CREATE DATABASE souffle_before_test" &&
+  cat >/root/elsewhere.sql && setsid docker compose exec -T postgres psql -U souffle -d souffle_before_test -X -q </root/elsewhere.sql >/dev/null 2>&1 &' <<'EOF'
+DO $$ BEGIN
+  LOOP
+    BEGIN
+      ALTER ROLE souffle PASSWORD 'changed-from-elsewhere';
+    EXCEPTION WHEN internal_error THEN NULL; -- changed by two at once: this one tries again
+    END;
+    COMMIT;
+    PERFORM pg_sleep(0.1);
+  END LOOP;
+END $$;
+EOF
+elsewhere() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc \"SELECT count(*) FROM pg_stat_activity WHERE datname = 'souffle_before_test'\""; }
 with_password() { vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -tA -c \"$1\" 2>&1" || true; }
 for _ in $(seq 20); do
   case "$(with_password 'SELECT 1')" in *"authentication failed"*) break ;; esac
   sleep 1
 done
+check "a session of the role in another database does too" 1 "$(elsewhere)"
 check "the api that runs keeps its role's password changed" refused \
   "$(case "$(with_password 'SELECT 1')" in *"authentication failed"*) echo refused ;; *) echo open ;; esac)"
 api_payload "$api_changing" 200
 check "a deploy while the api keeps changing its role goes through" 0 "$(send "api $api_changing" "$work/api-$api_changing.tar")"
 check "  and runs" "souffle-api:$api_changing healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  no session of the role is left in another database" 0 "$(elsewhere)"
 check "  its role signs in with the password of database.url, and writes" 1 "$(with_password 'INSERT INTO held VALUES (1) RETURNING 1')"
 check "  with nothing left on it" 0 "$(vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc 'SELECT count(*) FROM pg_db_role_setting'")"
 vps 'docker rm -f souffle-test-bad-api >/dev/null'
@@ -928,7 +984,6 @@ check "  they stay on the VPS, for root alone" "600 yes" \
 # The dumps share it with Postgres's data: a dump is made only if it leaves Postgres its reserve (50 MiB here). Short
 # of room, the oldest dumps go first, never the three newest.
 store_free() { vps "df -Pm /var/lib/souffle | awk 'NR == 2 { print \$4 }'"; }
-is() { if test "$1" "$2" "$3"; then echo yes; else echo "$1"; fi; } # is <number> <-le | -gt | -lt> <number>: yes, or the number
 old_dumps() { # old_dumps <year> <how many>: files that weigh, named as dumps of that year, leaving 20 MiB free
   vps "size=\$(((\$(df -Pm /var/lib/souffle | awk 'NR == 2 { print \$4 }') - 20) / $2)) &&
     for day in \$(seq $2); do fallocate -l \${size}M /var/backups/souffle/souffle-$1-01-0\${day}T000000Z.dump; done"
@@ -974,4 +1029,46 @@ check "  what failed is taken back: the room is there again, and Postgres answer
 
 check "version says what runs" 0 "$(send version)"
 check "  each tag" "api $api_room admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+
+# --- From the Mac, when GitHub cannot ------------------------------------------------------------------------------
+
+# server/deploy/ship.sh and ship-admin.sh, from a clean clone. What they call is stood in for: ssh enters the VPS as a
+# user with sudo, the build of the api is the fake image's, the back office's is two pages. The rest is theirs.
+git clone -q --shared --no-checkout "$root" "$work/clone" 2>/dev/null
+git -C "$work/clone" sparse-checkout set server apps/admin packages/design
+git -C "$work/clone" checkout -q
+mkdir "$work/bin" "$work/fake"
+vps 'cat /root/fake/Dockerfile' >"$work/fake/Dockerfile"
+cat >"$work/bin/ssh" <<EOF
+#!/bin/bash
+while [[ "\$1" = -* ]]; do if [ "\$1" = -o ]; then shift 2; else shift; fi; done
+shift
+exec docker exec -i $name sh -c "\$*"
+EOF
+cat >"$work/bin/docker" <<EOF
+#!/bin/bash
+[ "\$1" = build ] || exec $(command -v docker) "\$@"
+while [ "\$1" != -t ]; do shift; done
+exec $(command -v docker) build -q --provenance=false -t "\$2" "$work/fake"
+EOF
+cat >"$work/bin/bun" <<'EOF'
+#!/bin/bash
+[ "$1" = run ] || exit 0
+mkdir dist && echo '<p>connexion</p>' >dist/connexion.html && echo '<p>du Mac</p>' >dist/index.html
+EOF
+chmod 755 "$work/bin/ssh" "$work/bin/docker" "$work/bin/bun"
+ships() { # ships <script>: its status; what it said in $work/out
+  local status=0
+  PATH="$work/bin:$PATH" "$work/clone/server/deploy/$1" vps >"$work/out" 2>&1 || status=$?
+  echo "$status"
+}
+as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'" >/dev/null
+check "the api is put online from the Mac" 0 "$(ships ship.sh)"
+check "  as any deploy: after a backup, the one before named" "yes yes" "$(holds 'backup done') $(holds "before it: souffle-api:$api_room")"
+shipped="souffle-api:$(git -C "$root" log -1 --format=%h HEAD -- server)"
+check "  it runs, healthy" "$shipped healthy" "$(running /opt/souffle/deploy souffle-api | sed 's/-[0-9]\{12\} / /')"
+check "  its role signs in with the password of database.url, changed by the api before" 1 "$(with_password 'SELECT 1')"
+check "  no image is left on the Mac" "" "$(docker image ls -q "$shipped-*")"
+check "the back office is put online from the Mac" 0 "$(ships ship-admin.sh)"
+check "  its pages and no other" "<p>du Mac</p> connexion.html index.html" "$(admin_served /index) $(vps 'ls /opt/souffle/admin' | tr '\n' ' ' | sed 's/ $//')"
 echo "all good"

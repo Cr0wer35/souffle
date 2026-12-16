@@ -441,8 +441,6 @@ Seen while closing phase 5 on 2026-12-15, outside what was asked, left as they a
 
 Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was asked, left as they are:
 
-- `server/deploy/ship.sh` and `ship-admin.sh` (the way from the Mac, when GitHub is down) wait without a limit, and
-  `ship.sh` does not check the image as `image.py` does: the limits of finding 2 are `apply.sh`'s only.
 - `migrate.sh` does not take sqlx's advisory lock: on the VPS deploys take turns, and two runs at once apply nothing
   twice (the second row clashes and takes its transaction back). It refuses what sqlx accepts and we do not use:
   reversible migrations, `-- no-transaction`, names other than `<version>_<lowercase words>.sql`.
@@ -455,8 +453,10 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
 - What the api's pages may leave in a browser besides a service worker: data stored under the api's address, and a
   page it told the browser to keep (`Cache-Control`). Neither runs by itself; nothing in front of the api rewrites
   what it says of its own answers. Written in RUNNING.md, « After a bad build of the api », step 11.
-- The rule that refuses a service worker is written for Traefik 3 (`HeaderRegexp`): on a Coolify whose proxy is
-  Traefik 2 the router is not taken, and nothing says so but the check of COOLIFY.md, step 5.
+- The rules of the api are written for Traefik 3 (`HeaderRegexp`, `ipAllowList`): on a Coolify whose proxy is Traefik 2
+  the api's address answers 404 to everything (COOLIFY.md, step 5). To look at on the VPS at the install.
+- A large object a bad build of the api leaves in the database is in no dump, and stays there until `rebuild.sh`: it takes
+  room on Souffle's disk, nothing reads it. Removing them at each deploy could itself be made to fail by their number.
 - Souffle's disk is 10 GB whatever the VPS has: `install.sh` refuses when 11 are not free. Postgres's WAL (1 GB by
   default) and the volume of before after a `rebuild.sh` share it; a table that fills it while it writes its WAL
   stops Postgres until room is made (a dump removed, the volume of before removed).
@@ -466,11 +466,9 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
   (`souffle-api-1`) are orphans at the next `docker compose up` (`--remove-orphans` once, the volume is the same). The
   local volume was initialised with `souffle` as superuser: a new one is needed for the two roles to exist
   (`docker compose down -v` in `server/deploy`, local data lost; Mathis runs it).
-- `server/deploy/RUNNING.md`, « If Postgres itself no longer starts », still copies the volume aside by hand:
-  `SOUFFLE_POSTGRES_VOLUME` would do it without removing anything.
 - An SSH connection cut in the middle of `apply.sh` leaves what was done: the next deploy starts from there. The
   limits bound each command, not the connection.
-- shellcheck, there before: SC2059 in `server/deploy/test.sh`, SC2029 in `ship.sh` and `ship-admin.sh`, SC2015 in
+- shellcheck, there before: SC2059 in `server/deploy/test.sh`, SC2015 in
   `test-coolify.sh`.
 
 ## Tried and failed
