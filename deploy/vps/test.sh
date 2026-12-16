@@ -423,12 +423,11 @@ site_says /
 check "  read again at every visit, as git's Caddyfile says" yes "$(holds 'Cache-Control: no-cache')"
 check "  with its content policy" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
 check "  not hidden from search engines" no "$(holds 'X-Robots-Tag')"
-check "  it has a version a browser can keep" yes "$([ -n "$(version_of)" ] && echo yes || echo no)"
+held_by_a_browser="$(version_of)"
 check "  the installer is served from its own folder" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
 check "  which is not among the pages" no "$(vps 'ls -A /opt/souffle/site' >"$work/out"; holds installation)"
 check "  .env holds the address, nothing else" "SOUFFLE_WEB_DOMAIN=souffle.test" "$(vps 'cat /opt/souffle/web/.env')"
 site_folder="$(vps 'stat -c %i /opt/souffle/site')"
-held_by_a_browser="$(version_of)"
 check "  a browser that holds this page keeps it" gone "$(site_served / "--header 'If-None-Match: $held_by_a_browser'")"
 
 # What the pages may hold: the checks of the back office's, on the tar inside the tar. The forged tars of above.
