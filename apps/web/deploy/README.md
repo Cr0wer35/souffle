@@ -80,7 +80,7 @@ it opened. Every address below changes in the same chantier, until `git grep` fi
 | `apps/web/astro.config.mjs` (`site`), `apps/web/scripts/links.mjs` (`SITE`, `ADDRESS`) | The site's address: canonical links, sitemap, feed, sharing pictures | Done (2026-12-15) |
 | `apps/web/deploy/Caddyfile`, `apps/web/deploy/compose.yaml` | Traefik brings `trysouffle.com` and `www.trysouffle.com` and certifies both; Caddy sends `www.` to the bare address (301) | Done (2026-12-15) |
 | `apps/macos/Sources/Souffle/System/SouffleSite.swift` | The links to the conditions and privacy pages |  |
-| `apps/macos/Sources/SouffleCore/API/SouffleAPIRequest.swift` (`releaseBaseURL`) | The API the app calls, `api.<domain>` |  |
+| `apps/macos/Sources/SouffleCore/API/SouffleAPIRequest.swift` (`releaseBaseURL`) | The API the app calls, `api.<domain>` | Done (2026-12-16) |
 | `server/deploy/.env` on the VPS | `SOUFFLE_PUBLIC_URL`, `SOUFFLE_ADMIN_URL`, `SOUFFLE_MAIL_FROM` |  |
 | DNS | A/AAAA for the site, `api.` and `admin.`; SPF, DKIM and DMARC for the sending address |  |
 | Stripe | The return addresses of the checkout and the customer portal |  |

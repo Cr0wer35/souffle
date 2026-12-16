@@ -28,7 +28,7 @@ enum ScreenRenderer {
                                      seed: history.records)
         // Adresse qui ne se résout jamais : le rendu ne fait aucun appel, il pose les états à la main.
         let account = AccountModel(client: AccountClient(
-            server: SouffleAPIClient(api: SouffleAPIRequest(baseURL: SouffleAPIRequest.releaseBaseURL, appVersion: "0.0.0")),
+            server: SouffleAPIClient(api: SouffleAPIRequest(baseURL: URL(string: "https://api.souffle.invalid")!, appVersion: "0.0.0")),
             deviceName: "Mac"
         ))
         let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
