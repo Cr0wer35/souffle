@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves install.sh, gate.sh and apply.sh on a throwaway Ubuntu that plays the VPS: its own Docker (privileged, Docker in
 # Docker, so that compose's folders are its own), its own sshd, Coolify's `coolify` network, real SSH from this Mac with a
-# throwaway key. A fake image stands in for the api (Caddy answering /live and /health), a few pages for the site and the
+# throwaway key, its own systemd. A fake image stands in for the api (Caddy answering /live and /health), a few pages for the site and the
 # back office, served by the compose files and Caddyfiles of git: what is proved is the deploy, not Souffle. Calls
 # nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
 # Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac). Run it twice after a change to image.py or to
@@ -74,16 +74,26 @@ mkdir "$work/vps"
 cat >"$work/vps/Dockerfile" <<'EOF'
 FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-      docker.io docker-compose-v2 openssh-server sudo python3 ca-certificates \
-    && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
-# Souffle's own disk is 10 GB on the VPS: here install.sh makes one of 512 MiB.
-ENV SOUFFLE_STORE_MIB=512
-# Docker inside Docker gives its containers limits (pids_limit, mem_limit) only if no process stays at the root of
-# the cgroups: they all move to one of their own first, as the docker:dind image does.
-CMD mkdir -p /sys/fs/cgroup/init && xargs -rn1 </sys/fs/cgroup/cgroup.procs >/sys/fs/cgroup/init/cgroup.procs; \
-    sed -e 's/ / +/g' -e 's/^/+/' </sys/fs/cgroup/cgroup.controllers >/sys/fs/cgroup/cgroup.subtree_control; \
-    dockerd >/var/log/dockerd.log 2>&1 & ssh-keygen -A && exec /usr/sbin/sshd -D -e
+      docker.io docker-compose-v2 openssh-server sudo python3 ca-certificates systemd systemd-sysv dbus procps \
+    && rm -rf /var/lib/apt/lists/*
+# Souffle's own disk is 10 GB on the VPS, and its swap file 2 GB: here install.sh makes them of 512 and 64 MiB.
+ENV SOUFFLE_STORE_MIB=512 SOUFFLE_SWAP_MIB=64
+# The kernel is this Mac's Docker's, shared with whatever else runs there: nothing here may change its swap nor its
+# settings. Both commands are stand-ins, which keep what they were told, and systemd sets nothing when it starts.
+COPY swapon sysctl /usr/sbin/
+RUN systemctl mask systemd-sysctl.service systemd-modules-load.service systemd-udevd.service swap.target
+CMD ["/sbin/init"]
 EOF
+cat >"$work/vps/swapon" <<'EOF'
+#!/bin/sh
+case "$1" in --show*) cat /root/swap 2>/dev/null ;; *) echo "$1" >>/root/swap ;; esac
+true
+EOF
+cat >"$work/vps/sysctl" <<'EOF'
+#!/bin/sh
+echo "$*" >>/root/sysctl
+EOF
+chmod 755 "$work/vps/swapon" "$work/vps/sysctl"
 # Where the VPS's Docker keeps its images, said here whatever Ubuntu's default is: its own store (classic), or
 # containerd's, the default of a Docker installed since 29, where `docker load` and `docker save` are containerd's.
 case "$store" in
@@ -95,11 +105,13 @@ echo "RUN mkdir -p /etc/docker && echo '{\"features\": {\"containerd-snapshotter
 echo "building the VPS (Ubuntu 24.04, Docker with its $store image store, sshd)"
 docker build -q -t "$name:vps" "$work/vps" >/dev/null
 for image in caddy:2 postgres:17; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null; done
-docker run -d --privileged --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
+docker run -d --privileged --cgroupns=private --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
 for _ in $(seq 60); do
-  if vps 'docker info' >/dev/null 2>&1; then break; fi
+  if vps 'docker info && systemctl start ssh' >/dev/null 2>&1; then break; fi
   sleep 1
 done
+check "the VPS runs under systemd" running "$(vps 'systemctl is-system-running --wait' || true)"
+check "its Docker caps memory and swap together, as the compose files ask" "" "$(vps 'docker info 2>&1 | grep -i "no swap limit" || true')"
 echo "the VPS runs Docker $(vps 'docker version -f "{{.Server.Version}}"')"
 check "the VPS keeps its images in the $store store" "$store" \
   "$(case "$(vps 'docker info -f "{{.DriverStatus}}"')" in *io.containerd.snapshotter*) echo containerd ;; *) echo classic ;; esac)"
