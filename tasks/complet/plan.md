@@ -241,7 +241,8 @@ joins it; an error on one stops nothing else. Where a payment stands is read fro
 it. A refund waiting more than three days, a request more than ten days old, a refusal, a dispute, a refund that came back:
 told to Mathis once a day per request, by its id. `support.sh refunds` lists what is owed, `support.sh settle` records money
 given back outside Stripe, and « parti » then leaves with that amount. A payment given back for nothing is followed the
-same way. A resume whose answer was lost, or one made at the portal, undoes the earlier stop. A subscription stopped after a
+same way. Every request gets « reçue » when asked, then « parti » once settled, sent by whatever settles it. A resume
+whose answer was lost, or one made at the portal, undoes the earlier stop. A subscription stopped after a
 refused card has its unpaid invoices voided before « vous ne devez rien » is written (Mathis, 2026-12-16). Reasons are
 counted at the request and never kept on it: a stop Stripe then refuses is counted too (a request retried the same day is
 not counted twice; one asked again after the night dropped it is).
@@ -482,14 +483,19 @@ to both, the second round finding new defects in the model the first fix pass bu
   payment as taken back; a resume whose answer was lost left the earlier stop standing, which then swallowed the next
   stop's acknowledgement. — retry only if: a design where access, money and acknowledgements are separate and each
   request stands alone.
-- **Access, money and acknowledgements apart, each request alone** (c4d0d25, 8aef1f8, 567718a; « Redone » in phase 7):
+- **Access, money and acknowledgements apart, each request alone** (c4d0d25, 8aef1f8, 567718a, 977d1ac; « Redone » in
+  phase 7):
   the design asked above. — showed: 23 tests, new or changed for each finding, fail on the code of before (ed53bc2's flow,
   the new migration set aside, so that they fail on behaviour: a withdrawn subscription still `subscriber` while Stripe is
   away or a refund is refused, one refused payment holding the other, an open dispute closing the request, a partial
   refund by hand taken as all of it, a refund that came back taken as given from the charge, the night silent about a
   refund waiting four days, a new purchase joining a blocked request, « reçue » marked sent unsent, « parti » waiting for
-  the night after Stripe's event, the next stop's acknowledgement swallowed); four also need the new schema. All pass
-  after, with the whole suite (373), three runs in a row. — retry only if: a review finds a way through.
+  the night after Stripe's event, the next stop's acknowledgement swallowed); four also need the new schema. A review
+  of that state (Fable, as advisor) found four more, each shown by a test failing before its fix: a « parti » leaving
+  while its money came back marked the request sent, so the next « parti » never left; a payment for nothing not written
+  owed when its reading failed, its subscription stopped anyway; a bill that could not be read holding a cancel; an
+  inquiry of the bank holding a refund. All pass after, with the whole suite (377), five runs in a row. — retry only if: a
+  review finds a way through.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and

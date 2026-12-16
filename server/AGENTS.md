@@ -96,7 +96,8 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   request (ours whose answer was lost, or one made by hand). A new idempotency key only after an error or a failed refund,
   the try kept on the payment. Where it stands is read from `payments_owed_standing`, the refunds table being the truth, never
   the charge's `amount_refunded`. Settled: refunds succeeded for what was owed, paid by hand (`deploy/support.sh settle`), or a
-  dispute lost. A dispute open holds it; won, it is owed again. Two failed refunds, or nothing left on the payment while some
+  dispute lost. A dispute open holds it (a question of the bank, `warning_…`, does not: a full refund may answer it); won,
+  it is owed again. Two failed refunds, or nothing left on the payment while some
   is owed: ours to settle by hand.
 - Nothing owed waits in silence: a refund that comes back, a refusal, a dispute, and at night a refund waiting more than three
   days or a request more than ten days old, are told to the admins once a day for each request, by its id, never an address.
@@ -110,8 +111,9 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   A stop Stripe then refuses is counted too. `departures` and `payments_owed` carry no address and go after three years.
 - An e-mail the law wants (stop, withdrawal received, withdrawal done, yearly renewal) is claimed, then sent, and marked sent
   only once it left; a failure frees it for the next night and undoes nothing. It counts among those of the day and is never
-  refused for it. « parti » leaves from whatever settles a request (the request, Stripe's event, the night); money owed again
-  after it writes « parti » again once settled, never « reçue » after it.
+  refused for it. A withdrawal gets « reçue » when asked, then « parti » from whatever settles it (the request, Stripe's
+  event, the night); money owed again after it writes « parti » again once settled, never « reçue » again. A « parti » that
+  was leaving while its money came back is not marked sent.
 - A link to leave from the site lasts an hour, does one thing, opens no session; its page acts on a button, never on the GET.
 - Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
   a cap shared by many accounts is proved with many of them calling at once on a slow provider.

@@ -167,7 +167,8 @@ request. Then:
    Nothing is refunded while it is open; lost, the payment counts as given back; won, the money is owed again and asked.
 4. *Refused, or failed twice*: give the money back another way (write to the person from Stripe's dashboard for a bank
    transfer), then `./support.sh settle <request id> "virement du 18/12"`: what is left of each payment counts as given back,
-   with the reason and who did it. A part refunded by hand in the dashboard counts too, for its amount only. The request ends
+   with the reason and who did it. The reason is kept three years beside the request: a date and a means, never a name nor
+   an account number. A part refunded by hand in the dashboard counts too, for its amount only. The request ends
    the next night, or at the api's next start (`docker compose restart souffle-api`), and the « parti » e-mail leaves with the
    amount settled by hand (« par un autre moyen que celui de votre achat, comme convenu avec vous »).
 
