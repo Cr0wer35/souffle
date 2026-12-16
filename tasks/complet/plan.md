@@ -48,6 +48,15 @@ Notetaker (#32) and the server; their own plans stay the reference for their rul
   sqlx 0.9.1 records it (version, description, success, SHA-384 checksum, execution_time), those already applied
   skipped, the run refused when an applied one's checksum differs or one failed. `souffle-api migrate` stays for local
   runs; `cargo test` is unchanged.
+- Phase 5, the disk (Mathis, 2026-12-16): Souffle is capped at 10 GB. Postgres's data and `/var/backups/souffle` live
+  on a filesystem of that fixed size which `install.sh` makes once, so that Souffle can never fill the disk other
+  projects share: a file set aside with `fallocate`, holding ext4, mounted in `/var/lib/souffle` (a file and not a
+  quota: a quota needs the VPS's own filesystem made or mounted for it). `temp_file_limit=1GB` in Postgres's command
+  in the compose, not on a role, which `open` resets. Before each dump `backup.sh` checks the room: the oldest dumps
+  go first, never the three newest; without room it removes nothing, makes no dump and the admins are told. When the
+  cap is reached Souffle's writes fail; nothing outside is touched. From 70 % full the admins get one e-mail a
+  day (`alert.sh`); RUNNING.md, « A larger disk », says how the file and its filesystem grow while everything runs.
+  Mathis keeps 10 GB: the VPS has 38 GB of disk, 30 free (read on 2026-12-16).
 - Phase 7, the points the two reviews of its server part left open, decided by Mathis on 2026-12-15:
   - A payment that changes the plan (by the month to by the year at the portal, or any new subscription) opens 14 days
     on that payment's amount; only a plain renewal of the same plan opens nothing. `withdraw_until` and `refund_cents`
@@ -139,8 +148,9 @@ Sensitive: yes
 Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `image.py`, `test.sh`,
 `test-image.sh`, `README.md`), `apps/web/deploy/` (`pages.sh`, `ship.sh`, `compose.yaml`, `Caddyfile`, `test.sh`),
 `server/src/http/client_ip.rs`, `server/src/main.rs` and `config.rs` (the `migrate` mode, local runs), `server/deploy/`
-(`compose.yaml`, `compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `postgres-init.sh`, `migrate.sh`, `backup.sh`,
-`restore.sh`, `restore-check.sh`, `rebuild.sh`, `ship.sh`, `test.sh`, `test-coolify.sh`)
+(`compose.yaml`, `compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `Caddyfile.admin`, `postgres-init.sh`,
+`migrate.sh`, `data-volume.sh`, `backup.sh`, `restore.sh`, `restore-check.sh`, `rebuild.sh`, `ship.sh`, `test.sh`,
+`test-coolify.sh`)
 Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin (for the site:
 `pages.tar`, `compose.yaml`, `Caddyfile`; for the api: `image.tar`, `deploy/`, `migrations/`); `SOUFFLE_PROXY_SECRET` (or `_FILE`, at least 32 characters) in place of
 `SOUFFLE_TRUST_FORWARDED_FOR`; header `X-Souffle-Proxy` between our proxy and the api; compose services `souffle-api`
@@ -150,7 +160,10 @@ and `souffle-admin`, `souffle-migrate` (`postgres:17` running `migrate.sh` on `.
 alone, `owner.password`; locally `SOUFFLE_OWNER_PASSWORD`) and `souffle` (the api's, rows only,
 `database.password`, the one `database.url` holds; locally `SOUFFLE_DB_PASSWORD`); `postgres-init.sh [open | database
 <name>]`; `SOUFFLE_POSTGRES_VOLUME` in `.env`,
-written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did not end
+written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did not end; Souffle's own disk
+(`/var/lib/souffle.img` mounted in `/var/lib/souffle`, 10 GB; `postgres/<volume>` for the data, `backups` shown by
+`/var/backups/souffle`); `data-volume.sh [volume]`; `SOUFFLE_BACKUP_RESERVE_MIB` in `.env` (2048 by default); the
+Traefik router `souffle-no-service-worker`; `/var/lib/souffle-deploy/*.log` hold 1 MiB a command at most
 - [x] `deploy.yml`: after CI passed on main of this repository, or by hand from main on a commit where CI passed; builds
       without any secret; one job in the environment `production` (Mathis approves each run) sends what the VPS lacks
 - [x] On the VPS, a user whose key runs `gate.sh` only, and `apply.sh` as root through one sudo rule: no shell, no other
@@ -163,7 +176,8 @@ written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did no
       `.github/dependabot.yml`, `SECURITY.md`
 - [x] The api believes a visitor's address from our proxy alone, which proves itself with a secret of the VPS's `.env`
 - [x] The site is files served by the VPS's own Caddy with git's Caddyfile; the installer in a folder no deploy writes
-- [ ] Mathis: the first install, in this order. `deploy/vps/install.sh` on the VPS (it asks for `timeout` and GNU tar),
+- [ ] Mathis: the first install, in this order. `deploy/vps/install.sh` on the VPS (it asks for `timeout` and GNU tar,
+      and takes 10 GB for Souffle's own disk: 11 GB must be free),
       the three secrets of `production`, a first run by hand, which leaves the image and the files and starts nothing;
       then `server/deploy/COOLIFY.md` from step 2: the secrets as README.md « 6. The secrets » says (eight files, among
       them `postgres.password` for the superuser, `owner.password` for the role of the migrations,
@@ -182,6 +196,23 @@ cab8669, 4b6dfe3, 9afc7a0; the roles separated on 2026-12-16: 27cf5c6, d3e593b, 
 - 3, entries: 32 768 at most, 4 KiB each against the cap; the api read-only; older api images removed.
 - 4, the site's service worker: 403. 5, `##[`: names checked before printed, `shown()`, `::stop-commands::`.
 - 6, `rootfs.diff_ids`. 7, `souffle-api`, `souffle-admin`. 8, `//` and `/./` refused, README and this plan corrected.
+Final review (2026-12-16, two reviewers at f11b6ba, both « ship: no »), every finding fixed and tested (« Tried and
+failed », sixth entry):
+- 1, the roles were put back while the api that could undo it still ran: now once it is stopped and its sessions
+  ended, so before the migrations, the new api, the image before when a deploy is taken back and a second dump; the
+  dump is the owner's.
+- 2, a build's container filled the shared disk through `apply.sh`'s logs: 1 MiB a command, the answer of `/health`
+  not kept, a target's logs emptied when its next deploy begins.
+- 3, nothing refused a service worker in front of the api: Traefik (a router of git) and our Caddy answer 403.
+- 4, `/_astro` kept for a year under names nothing checks: `no-cache` with its ETag, the site and the back office.
+- 5, minors: psql reads a migration itself, a version no BIGINT holds is refused, the rotation check of `rebuild.sh`
+  is true, sessions are ended at once, two stale comments.
+- The disk (« Decisions »): Souffle's own filesystem of 10 GB, `temp_file_limit`, the room checked before each dump.
+Approved by Mathis on 2026-12-16 and not started (to be handed to another agent, in separate commits): a check from
+outside the VPS (a scheduled GitHub workflow: the api's health, the site's home page, the certificate), an hourly guard
+on the VPS (a systemd timer: disks, memory, containers, the age of the last dump and of its copy, through `alert.sh`),
+`status.sh` (read-only), a swap file of 2 GB made by `install.sh`, the money agent's notes for RUNNING.md, and
+`main.rs` refusing to start with a Stripe key and no `SOUFFLE_ADMIN_EMAILS`.
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
@@ -380,7 +411,16 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
   stay off for the rest of the step (fail-safe: only the group and the last line are lost).
 - A deploy that has to stop the api ends every session of the role, the nightly dump's too if it runs at that moment
   (it fails and tells the admins).
-- Nothing bounds what that role writes: the database's volume can fill the VPS's disk (said in `deploy/vps/README.md`).
+- What the api's pages may leave in a browser besides a service worker: data stored under the api's address, and a
+  page it told the browser to keep (`Cache-Control`). Neither runs by itself; nothing in front of the api rewrites
+  what it says of its own answers. Written in RUNNING.md, « After a bad build of the api », step 11.
+- The rule that refuses a service worker is written for Traefik 3 (`HeaderRegexp`): on a Coolify whose proxy is
+  Traefik 2 the router is not taken, and nothing says so but the check of COOLIFY.md, step 5.
+- Souffle's disk is 10 GB whatever the VPS has: `install.sh` refuses when 11 are not free. Postgres's WAL (1 GB by
+  default) and the volume of before after a `rebuild.sh` share it; a table that fills it while it writes its WAL
+  stops Postgres until room is made (a dump removed, the volume of before removed).
+- Without `deploy/vps/install.sh` (the README's own Caddy variant, a Mac) there is no such disk: `data-volume.sh` does
+  nothing and Postgres's volume is Docker's own.
 - The services are `souffle-api` and `souffle-admin` now: on this Mac, the containers of the stack started before
   (`souffle-api-1`) are orphans at the next `docker compose up` (`--remove-orphans` once, the volume is the same). The
   local volume was initialised with `souffle` as superuser: a new one is needed for the two roles to exist
@@ -568,6 +608,34 @@ to both, the second round finding new defects in the model the first fix pass bu
   before (14d564f, a copy with the tests laid over it: exit 101; 16 on behaviour, 6 for want of the new `retry`) and pass
   after, with the whole suite (405), three runs in a row. — retry only if: a
   review finds a way through.
+
+- **What a bad api does while it is replaced, and what it leaves in browsers and on the disk** (the commits of
+  2026-12-16 after f11b6ba; final review, two reviewers, both « ship: no »). What each finding showed, and what was
+  changed:
+  - *Critical, the roles.* `postgres-init.sh open` ran before the first dump only, while the api that runs could undo
+    it at once: an api that goes on changing its password or a setting of its role made the clean api fail, and the
+    deploy taken back brought the bad one back, for ever. Replayed on a throwaway postgres:17: a session that sets
+    `default_transaction_read_only` on its role after the reset finds it set again. Changed: `stop_api` ends every
+    session of the database at once (15 s to be gone, instead of 5 s a session under one cut of 30), then runs
+    `open`; it is called before the migrations and the new api, before the image before when a deploy is taken back,
+    and before a second dump. The dump is made as `souffle_owner`.
+  - *Critical, the logs.* `kept` wrote all a build's container printed to `/var/lib/souffle-deploy`, on the shared
+    disk (18 GB in 40 s, replayed by the reviewer). Changed: the first mebibyte of each command, the command ended
+    there (status 141, a command that failed), `/health`'s answer not kept, the logs of a target emptied when its
+    next deploy begins, before anything is received.
+  - *Critical, the api's address had no refusal of a service worker.* Changed outside the build: a Traefik router of
+    git, ahead of every other, brings a request that says `Service-Worker` to the back office's Caddy on both
+    addresses (403); `server/deploy/Caddyfile` says it where our Caddy is the entry.
+  - *Major, `/_astro`.* Changed: `no-cache` on every answer of the site and of the back office, asked again with its
+    ETag (304 when unchanged).
+  - *Minors.* `migrate.sh` passed the file as an argument (128 KiB at most): psql reads it (`\set` from `cat`,
+    `\gexec`), still sent whole in one transaction with its row; a version beyond a BIGINT is refused. `rebuild.sh`
+    tried the file's password on the old database, which proved nothing once a bad build had changed its role's
+    password: `postgres-init.sh` keeps the fingerprint of every password the role was given, and the new one must be
+    none of them.
+  - *The disk (Mathis, 2026-12-16).* A filesystem of 10 GB for Postgres's data and the dumps, `temp_file_limit=1GB`,
+    the room checked before each dump.
+  — showed: on the code of before (f11b6ba for the scripts, the new tests not stopping at a failure): `deploy/vps/test.sh`, 16 checks fail (after a deploy under an api that keeps changing its role, the role cannot sign in with the password of `database.url` and keeps a setting; 67 MiB of a container's words are kept and its deploy goes through, the endless print bounded to 64 MiB there for the Mac's disk; a table of 2 GB is written whole, 2 000 408 KiB outside any disk of Souffle's; no disk at install); `server/deploy/test.sh`, 16 (a service worker reaches the api, 200; a migration of 200 KB is not applied; a version beyond a BIGINT is taken; `temp_file_limit` is -1; a dump without room is made; `rebuild.sh` runs with the password the bad build read); `test-coolify.sh`, 4 (a service worker gets 200 on the api's address and 401 on `/v1/admin`; `/_astro` is immutable); `apps/web/deploy/test.sh`, 1 then 1 (`/_astro` immutable; no `media-src`). Found by the tests on the way: `pg_stat_activity` is read once a statement, so the wait for the sessions to end saw the first ones for ever (`pg_stat_clear_snapshot`), which would have failed every deploy of a real api; `docker compose exec` ends with 255, not 141, when nobody reads it, so the overflow is told by what is left to read. The check that a setting the api's role left on itself does not stop a dump passes before too: `pg_dump` sets its own. After: `deploy/vps/test.sh` 351 checks with the classic store, 351 with containerd, `server/deploy/test.sh` 171 (the real api, every migration to 20261216120000), `test-coolify.sh` 40, `apps/web/deploy/test.sh` 57, `test-image.sh` 232; growing the disk played on a throwaway (200 MB to 400 MB mounted, files intact, `e2fsck` clean). — retry only if: a review finds a way through.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
