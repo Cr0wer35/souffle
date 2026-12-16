@@ -281,7 +281,7 @@ Interfaces:
   instructions?}}` → events `draft {report}` (4 a second at most), `again`, `done {report}`, `failed {code}`.
 - `POST /v1/meetings/answer` `{state: live|over, turns, notes, earlier: [{question, answer}], ask: {kind, text?}}` → events
   `text {piece}`, `done {ending: whole|cut|refused}`, `failed {code}`.
-- Bodies up to 512 KB, as `/v1/messages`; a question 1,000 characters, instructions 600, earlier exchanges 6 (as the app does). The second try of a report is a call of its own: allowed and counted as such.
+- Bodies up to 512 KB, as `/v1/messages`; a question 2,000 characters, instructions 600, earlier exchanges 6 (as the app does). The second try of a report is a call of its own: allowed and counted as such.
 - The stored format (`MeetingNotes`, version 4) does not move: old reports open as before.
 - [ ] Scores of the three recordings with the old code, 3 runs each, written here
 - [ ] Fixtures: four styles, with and without notes, named voices; whole, partial, cut, blank and refused answers; each shortcut
