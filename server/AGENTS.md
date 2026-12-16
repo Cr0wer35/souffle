@@ -13,7 +13,7 @@ link, sessions, the relay to ElevenLabs and Anthropic paid with Souffle's keys, 
 | `src/auth/` | `address.rs` (an address and the mailbox behind it), `magic_link.rs` (sign-in rules), `limits.rs` (who may ask how often), `session.rs` (opaque sessions, `SignedIn` extractor), `account.rs`, `source.rs` (« Comment avez-vous connu Souffle ? », kept with the account), `trial_history.rs` (what outlives a deleted account), `routes.rs`, `open_page.rs` (`/auth/open`), `site_form.rs` (what the site's forms share: limits, robots, 303) |
 | `src/relay/` | `caller.rs` (the signed-in account, at most 120 calls a minute), `standing.rs` (may it make one more call), `transcription.rs` and `elevenlabs.rs` (single-use tokens), `messages.rs`, `allowlist.rs` and `anthropic.rs` (`/v1/messages`), `text_call.rs` (one text call, in its own task, read and counted to its end even when the app leaves), `answer_usage.rs` (what it cost), `routes.rs` |
 | `src/usage/` | `record.rs` (one `usage_events` row per relayed call, numbers only), `access.rs` (pure: what an account may use, the only place that decides), `quota.rs` (pure: the allowances, over a day or a week), `budget.rs` (the day's budget shared by the accounts that do not pay), `price.rs` (the providers' prices), `used.rs` (what an account used over its span), `free_week.rs` (what `/v1/me` shows of the free part) |
-| `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `shown.rs` (what `GET /v1/billing` says), `routes.rs`. Leaving: `request.rs` (what an account asks, one at a time, to its end), `stopping.rs` (stop, take back), `staying.rs` (two months at half price), `withdrawal.rs` (the 14 days, money back) and `deadline.rs` (pure: until when), `departure.rs` (the `departures` table), `acknowledgement.rs` (the e-mail that says it is done), `reason.rs` (why, counted by day), `renewal.rs` (the notice before a yearly renewal), `leaving_site.rs`, `leaving_link.rs` and `leaving_page.rs` (the same from the site, without the app), `night.rs` (all that is daily) |
+| `src/billing/` | Paying through Stripe: `offer.rs` (what is for sale), `stripe.rs` (the calls), `signature.rs` (proof of an event), `paid.rs` (pure: what Stripe's lists give), `sync.rs` (reads Stripe, writes `customers`, the only writer of a paid access), `customer.rs` (that table), `checkout.rs`, `webhook.rs`, `leaving.rs` (`DELETE /v1/me`), `return_page.rs`, `shown.rs` (what `GET /v1/billing` says), `routes.rs`. Leaving: `request.rs` (what an account asks, one at a time, to its end), `stopping.rs` (stop, take back, void what a refused card left unpaid), `staying.rs` (two months at half price), `withdrawal.rs` (the 14 days: each request on its own, its access, Stripe's end of it, its money) and `deadline.rs` (pure: until when), `departure.rs` (the `departures` table: stops, withdrawal requests, their e-mails), `owed.rs` (`payments_owed`: each payment owed back, and where it stands), `refund.rs` (the only place that asks Stripe for money back, and follows it), `acknowledgement.rs` (the e-mails that say it is received, then done), `reason.rs` (why, counted by month), `renewal.rs` (the notice before a yearly renewal), `leaving_site.rs`, `leaving_link.rs` and `leaving_page.rs` (the same from the site, without the app), `night.rs` (all that is daily) |
 | `src/admin/` | The back office: `sign_in.rs` (a code by e-mail, for `SOUFFLE_ADMIN_EMAILS`), `web_session.rs` (its cookie, where a write may come from), `access.rs` (who is an admin), `feedback.rs`, `reply.rs` (an answer to a feedback, by e-mail, kept once sent), `stats.rs`, `newcomers.rs` (activation, and where the new accounts came from), `income.rs` (who pays, what each access costs), `routes.rs` |
 | `src/feedback/` | `record.rs` (what people write to us: ten a day each, gone with the account and after 12 months), `routes.rs` (`POST /v1/feedback`) |
 | `src/windows/` | « Souffle sur Windows », the site's form (`POST /v1/windows`, outside the version gate): `phone.rs` (pure), `waitlist.rs` (the table, double opt-in, purge), `routes.rs` (every answer a 303 to the site; each link of the e-mail opens a page whose button posts) |
@@ -75,20 +75,39 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   signature is checked on the raw body; the app and the pages people come back to are believed for nothing.
 - Test keys only: the server does not start with a live one (`billing::stripe::SecretKey`). Opening real payments is a
   change of this code, decided as such.
-- Money taken for nothing is given back by `sync`: a lifetime payment past the last place, or a second one. An account is
-  deleted once its subscription is cancelled at Stripe, or not at all.
-- Leaving acts at Stripe first, then reads it again (`sync`), never computes. A withdrawal is written in `departures` before any
-  money moves; each payment is read again before it goes back, without an amount and under one idempotency key
-  (`Stripe::refund`, the only refund). The next request or the night finishes one that began; one that moved nothing is
-  finished by its owner only.
-- The 14 days run from the first payment of a purchase, end with the last day in Paris, go on to the next working day, and no
-  renewal nor change of price opens them again (`billing::deadline`). Every purchase still open goes back together.
+- Money taken for nothing is given back by `sync`: a lifetime payment past the last place, or a second one, or a second
+  subscription; owed in `payments_owed` and followed as a withdrawal's. An account is deleted once its subscription is
+  cancelled at Stripe, or not at all; what it is owed back is still followed after.
+- Stopping and resuming act at Stripe first, then read it again (`sync`), never compute. A stop is written before Stripe is
+  asked; the night confirms or drops one whose answer was lost. A resume whose answer was lost, or one made at the portal,
+  undoes the earlier stop. A subscription ended at once after a refused card has its unpaid invoices voided before its
+  acknowledgement (« vous ne devez rien ») leaves.
+- A withdrawal is a request of its own: written when asked, with its own time and the payments it owes (`payments_owed`, one
+  row per payment for ever, so none joins two requests), it never joins one asked before. What it covers gives nothing from
+  that moment, Stripe away or not (`customer::withdrawn`, and `sync` leaves it out). Then three things apart, each tried every
+  turn, none waiting on another: Stripe stops what it ends (`ended_at`), each payment goes back on its own (`done_at` once all
+  are settled), and what the subscription billed since the request joins it. The request, Stripe's events and the night take
+  every request under way further, the oldest first.
+- A payment goes back without an amount (Stripe gives back what is left), after keeping what Stripe already did since the
+  request (ours whose answer was lost, or one made by hand). A new idempotency key only after an error or a failed refund,
+  the try kept on the payment. Where it stands is read from `payments_owed_standing`, the refunds table being the truth, never
+  the charge's `amount_refunded`. Settled: refunds succeeded for what was owed, paid by hand (`deploy/support.sh settle`), or a
+  dispute lost. A dispute open holds it; won, it is owed again. Two failed refunds, or nothing left on the payment while some
+  is owed: ours to settle by hand.
+- Nothing owed waits in silence: a refund that comes back, a refusal, a dispute, and at night a refund waiting more than three
+  days or a request more than ten days old, are told to the admins once a day for each request, by its id, never an address.
+- The 14 days run from the payment of a purchase, end with the last day in Paris, go on to the next working day, and are judged
+  at the time asked (`billing::deadline`). A change of plan is a purchase and opens its own; a plain renewal of the same plan
+  opens nothing.
 - The half-price offer is an amount (4,50 € off), not a percentage. Its coupon, `souffle_stay_two_months`, is made by the
   server the first time and checked each time; its trace is on the subscription, then in `customers.stay_taken_at`, for ever.
-- A reason for leaving is a count per day (`leaving_reasons`), tied to nobody, sent to nobody. `departures` carries no address
-  and goes after a year.
-- An e-mail the law wants (stop, withdrawal, yearly renewal) is claimed, then sent; a failure frees it for the next night
-  and undoes nothing. It counts among those of the day and is never refused for it.
+- A reason for leaving is counted by month when it is asked (`leaving_reasons`), never kept on a request, tied to nobody, sent
+  to nobody; its rows are written again every night, so that no row's version (`xmin`) points to the request that counted it.
+  A stop Stripe then refuses is counted too. `departures` and `payments_owed` carry no address and go after three years.
+- An e-mail the law wants (stop, withdrawal received, withdrawal done, yearly renewal) is claimed, then sent, and marked sent
+  only once it left; a failure frees it for the next night and undoes nothing. It counts among those of the day and is never
+  refused for it. « parti » leaves from whatever settles a request (the request, Stripe's event, the night); money owed again
+  after it writes « parti » again once settled, never « reçue » after it.
 - A link to leave from the site lasts an hour, does one thing, opens no session; its page acts on a button, never on the GET.
 - Every call is written before it leaves, at the most it can cost, under one lock for all decisions (`Standing::read`);
   a cap shared by many accounts is proved with many of them calling at once on a slow provider.
