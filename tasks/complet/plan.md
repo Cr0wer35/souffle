@@ -266,6 +266,21 @@ refused card has its unpaid invoices voided before « vous ne devez rien » is w
 counted at the request and never kept on it: a stop Stripe then refuses is counted too (a request retried the same day is
 not counted twice; one asked again after the night dropped it is).
 
+Final reviews of the money part (2026-12-16, Fable then Opus, both « ship: no », no critical; migrations
+`20261216180000` and `20261216190000`, two files because the first was already applied to the shared test database when
+the second review came). A payment is settled when what went back reaches what was owed, each part for its amount: card,
+hand, bank; settled by hand no longer settles it for good, and `settle` adds. A dispute open never closes the 14 days: the
+request is written, held, and told to Mathis; only what the bank gave back (a dispute lost, for its amount) is left out.
+Each turn keeps on the payment whether Stripe cannot give it back (blocked: the only state `settle` accepts) or the bank
+holds it (disputed: never by hand); the alert gives the command for the first only. What was given back outside Stripe is
+kept for good in `payments_settled_by_hand` (the payment's id and the day): the three-year purge used to bring a lifetime
+access back, or a second refund by card. A stop made at Stripe's portal, which is set without its cancel button, is
+written and acknowledged by `sync` all the same (not counted among the reasons); a withdrawn subscription is nothing to
+stop. « parti » promises that no payment will be taken only once Stripe stopped the subscription. A law e-mail the mailer
+refuses is told to Mathis once a day. Left for Mathis: an open dispute still ends the access and hides the subscription in
+`GET /v1/billing` (the rule of `RUNNING.md`, « a dispute opened or lost »); the server still starts with a Stripe key and
+no `SOUFFLE_ADMIN_EMAILS` (`main.rs` was another agent's).
+
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
 
@@ -289,7 +304,8 @@ account, payment pages included.
 - `POST /v1/billing/stay`, no body → 200, the object above, `can_take_offer: false`. 409 `offer_unavailable`.
 - `POST /v1/billing/withdraw`, body as `stop` → 200 as soon as the request is written, the object above and
   `refunded_cents: int` beside its fields (flat, equal to `withdrawal.cents`, kept for the builds that read it);
-  `withdrawal.state` says whether the money left. Asked again within a day: the same answer. 409 `withdraw_closed`. 503
+  `withdrawal.state` says whether the money left. Asked again within a day: the same answer. A purchase whose payment the
+  bank disputes is not closed: 200, `pending` until the bank decides. 409 `withdraw_closed`. 503
   only when nothing could be written (Stripe away and nothing known open).
 - For all: 400 `invalid_request` (unknown reason), 401 `signed_out`, 429 `rate_limited`, 503 `upstream_unavailable`
   (stop, resume, stay: Stripe did not do it, or not all of it; ask again; a stop Stripe did whose answer was lost is
@@ -525,7 +541,10 @@ to both, the second round finding new defects in the model the first fix pass bu
   of that state (Fable, as advisor) found four more, each shown by a test failing before its fix: a « parti » leaving
   while its money came back marked the request sent, so the next « parti » never left; a payment for nothing not written
   owed when its reading failed, its subscription stopped anyway; a bill that could not be read holding a cancel; an
-  inquiry of the bank holding a refund. All pass after, with the whole suite (377), five runs in a row. — retry only if: a
+  inquiry of the bank holding a refund. All pass after, with the whole suite (377), five runs in a row. Then the two
+  final reviews (see « Final reviews » in phase 7): 15 tests, the seven replays of the second among them, fail on the
+  code of before (17f10fd, a copy with the new tests laid over it: exit 101, 377 pass) and pass after, with the whole
+  suite (393), three runs in a row. — retry only if: a
   review finds a way through.
 
 ## Out of scope
