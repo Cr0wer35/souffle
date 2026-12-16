@@ -107,14 +107,21 @@ For the same reason **the server never tells the app where to send the voice**: 
 With an account, every text already goes through the server; nothing new goes there, nothing is kept.
 For those who use their own keys it is the opposite: **their texts start going through our server**, after the app told them
 « Rien de ce que vous dictez ne passe par nos serveurs ». They are told, and asked, before the first call (phase 1).
-- Phase 1: the sentences on own keys leave the app, the site and `docs/`; the one of the terms follows question 1.
-- Phase 2, if question 3 is yes: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
+- Phase 1: the sentences on own keys leave the app, the site and `docs/`; the one of the terms becomes the one decided below.
+- Phase 2: « son genre (dictée, micro ou son d'une réunion, texte) » also names what the text was for.
 - « sans y être gardés ni journalisés » stays true, with more care: the server now reads the texts, it no longer only passes
   them. Tests prove it in each phase.
 
 ## Decisions
 - « Utiliser mes propres clés » is removed (Mathis, 2026-12-16). Kept, the Mac app would keep every instruction and every reading, each change
   would be written and measured twice, and Windows would have the option to write too.
+- « À vie », if Souffle stops (Mathis, 2026-12-16): « Si Souffle s'arrête, nous publions avant l'arrêt une dernière version qui fonctionne avec
+  vos propres clés, sans compte », on condition that the prototype of phase 1 works. It then goes into the terms, and `souffle-api local` is
+  merged with one test per route, extended by phases 2 to 4: left aside, it would no longer work the day it is needed. The sentence is settled
+  before the first real payment; if payments open before phase 1, today's sentence still holds, and the new one keeps what it promised.
+- Windows starts after phase 2 (Mathis, 2026-12-16): its first version needs phases 1 and 2 and the shared cases, nothing of 3 to 5.
+- Each text call keeps what it was for, one word, never a text (Mathis, 2026-12-16). Confidentialité then says: « Pour chaque usage, des
+  nombres : […] son genre (dictée, micro ou son d'une réunion, mise en forme, correction, compte rendu, question) ».
 - Feature asked by Mathis (2026-12-16). Everything below is proposed by Claude and becomes a decision with the validation.
 - **Move, do not change.** No instruction, model or setting is improved while it moves. What leaves the server for Anthropic is
   the same, value for value, as what the Swift code sent. Improvements come after, one at a time, measured.
@@ -189,7 +196,7 @@ The address is first, the removal of the keys is last.
 - [ ] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
 - [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
       `meeting-bench`'s fake server gives the settings with the token
-- [ ] **Prototype of the last version** (question 1), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
+- [ ] **Prototype of the last version** (« À vie », decided below), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
       database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it
       took and what is missing. Too costly: written here too, and the promise goes
 - [ ] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
@@ -207,7 +214,7 @@ States: the screen: shown once, until accepted; « Pas maintenant »: nothing le
 accepted, then the sign-in step with its own loading and errors; accepted: back to the app, the keys are not mentioned again.
 Verification: `cd server && cargo test transcription`; `apps/macos/scripts/test.sh`, with a test that keys in the Keychain and no acceptance give no
 access, session or not; `apps/macos/scripts/meeting-bench/run.sh` (32 scenarios pass); `grep -rniE "propres clés|clés API|ownKeys"
-apps/macos/Sources apps/web/src docs` finds only `APIKeyBundle`, `Credentials`, `KeysRetired` and, if question 1 is yes, `conditions.md`;
+apps/macos/Sources apps/web/src docs` finds only `APIKeyBundle`, `Credentials`, `KeysRetired` and, once the prototype works, `conditions.md`;
 `grep -rn "wss://" apps/macos/Sources` finds one host; changing the model on a local server changes it for an app not rebuilt; by
 hand, with keys and a session: network watched, nothing reaches our server before « Continuer »; the speed gate on the token route.
 Out of scope: another transcription provider (`sovereign` phase 2 expects a `url` in the answer: it will be a name among hosts the app knows).
@@ -225,7 +232,7 @@ Interfaces:
   128 KB. Over one of them, `invalid_request`: the words are pasted as said, or nothing over a selection (`pastesAsSpoken`).
 - `X-Souffle-Platform: mac|windows`, optional, absent = Mac, kept as `sessions.platform` (nullable). One minimum version each:
   `SOUFFLE_MIN_APP_VERSION` for the Mac as today, `SOUFFLE_MIN_APP_VERSION_WINDOWS`. Before Windows, so that closing old Macs never closes it.
-- `usage_events.job`, nullable, additive (question 3). `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
+- `usage_events.job`, nullable, additive. `kind` stays `messages`: the quota sums it by name (`usage/used.rs`), and the
   statistics count any other kind as a transcription (`admin/stats.rs`).
 - `souffle-api write <job>` (JSON in, request out) and `read <job>` (answer in, result out): no secret, no network, no database.
 - `packages/cases/*.json`: the cases of the rules that stay local.
@@ -244,7 +251,7 @@ Interfaces:
 - [ ] Cases of `CutOffWord`, `SpokenCommands`, `Typography`, `Snippets`, `SelectionDictation` (`soundsLikeInstruction`, `pastesAsSpoken`) and
       `FnStateMachine` written as JSON and read by the Swift tests
 - [ ] `X-Souffle-Platform`: read, kept, one minimum each; tests: absent, `windows`, unknown (read as a Mac)
-- [ ] Migration for `job` and `platform`; confidentialite.md and `PrivacyPane` say the first (question 3)
+- [ ] Migration for `job` and `platform`; confidentialite.md and `PrivacyPane` say the first
 - [ ] `docs/architecture.md` decision 4 (it says « streaming », the code does not), `server/AGENTS.md`
 Verification: `cd server && cargo test writing` (fixtures equal); `apps/macos/scripts/test.sh`; the dictation bench within 2 of 60 of its score;
 the speed gate, numbers written here; with the server stopped after the token, the text is pasted as said, and « améliore ce texte » over a
@@ -308,7 +315,7 @@ Interfaces: `GET /v1/billing` also gives `offers: [{offer, cents}]` and `lifetim
       `tarifs.astro`, `conditions.md`. `apps/web/scripts/prices.mjs`, in `bun run test`, fails when an amount or the number of places
       differs from `server/src/billing/offer.rs`
 - [ ] `tasks/windows/plan.md` rewritten on what exists: the routes, `packages/cases/`, the crate `apps/windows/core/`, its own minimum version,
-      what it no longer has to write (done after phase 2 if question 2 is yes)
+      what it no longer has to write (done after phase 2)
 - [ ] The keys of phase 1 erased from the Keychain, the last of `S/Keys/` deleted
 - [ ] The notice: `UpdateNotice` already asks the site once a day for the last version; `version.json` also gives `closes: {below, on}`, and the app
       says « Cette version s'arrête le 3 mars. Installez la dernière. » It ships well before the closing: builds older than it read only the
@@ -344,15 +351,5 @@ Out of scope: opening real payments.
 - A server's PR whose measure fails stays online, unused, until it is fixed or removed: no app calls it.
 
 ## Open questions
-1. What do we promise those who buy « À vie » if Souffle stops? The terms say « Souffle reste alors utilisable avec vos propres clés »: true today,
-   false once phase 1 ships. — recommended: « Si Souffle s'arrête, nous publions avant l'arrêt une dernière version qui fonctionne
-   avec vos propres clés, sans compte » (Mathis), **on condition that the prototype of phase 1 works**. If he says yes after it, `souffle-api local`
-   is merged with one test per route, extended by phases 2 to 4: left aside, it would no longer work the day it is needed. If it
-   costs too much: the promise goes, and the pro rata refund goes from two years to three. The three months' notice stays in both
-   cases. The sentence is settled before the first real payment; if payments open before phase 1, today's sentence still holds, and
-   the new one keeps what it promised.
-2. Windows after phase 2 rather than after phase 5? — recommended: **yes** (Mathis). Its first version is dictation and the account: it needs phases 1
-   and 2 and the shared cases, nothing of 3 to 5.
-3. Keep, with each text call, what it was for (dictation, correction, report, question)? — recommended: **yes** (Mathis). A word, never a text: without it,
-   the speed and the cost of each job cannot be told apart online. Confidentialité then says: « Pour chaque usage, des nombres : […]
-   son genre (dictée, micro ou son d'une réunion, mise en forme, correction, compte rendu, question) ».
+1. Only if the prototype of phase 1 costs too much: the promise « À vie » goes, and how long does the pro rata refund last? — recommended: three
+   years instead of two (Mathis). The three months' notice stays in both cases.
