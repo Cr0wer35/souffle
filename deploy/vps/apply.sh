@@ -26,9 +26,9 @@ readonly max_entries=4096 max_name=200
 readonly tag_re='^[0-9a-f]{7,12}(-[0-9]{12})?$'
 # A build decides when its own container is healthy, stops or lets go of a table: every command that waits for one is
 # cut after a time, and a command cut is a command that failed. In seconds. The api may take three minutes to stop
-# (compose.yaml: the text calls already sent), then has five to be healthy; a dump has ten (backup.sh gives pg_dump
-# five). At the very worst (two dumps, a start, then the start of the one before) the api's deploy ends within 47
-# minutes: the deploy job of deploy.yml waits longer than that.
+# (compose.yaml: the text calls already sent), then has five for its migrations and to be healthy; a dump has ten
+# (backup.sh gives pg_dump five). At the very worst (two dumps, a start, then the start of the one before) the api's
+# deploy ends within 51 minutes: the deploy job of deploy.yml waits longer than that.
 readonly start_seconds=300 stop_seconds=210 backup_seconds=600 answer_seconds=30
 
 refuse() {
@@ -305,15 +305,28 @@ deploy_api() {
   exit 1
 }
 
-start_api() { # everything of compose, as .env says now. The image before may take stop_seconds to leave.
-  kept api.log "$((stop_seconds + start_seconds))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"
+# Everything of compose, as .env says now: the migrations (souffle-migrate, as the role that owns the schema), then
+# the api. The api that runs first goes, with every session of its role: a session it left holding a table, or the lock
+# the migrations take, would keep them waiting. The api is away from then until the new one is healthy.
+start_api() {
+  stop_api || return
+  kept api.log "$((start_seconds + 60))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"
 }
 
-# The dump is made while the api runs: a deploy then costs the few seconds between two containers, not the time of a
+# The api's container, which may take stop_seconds to leave (the text calls already sent), and every session in its
+# database: a session goes on after its client is gone, as long as its statement runs (`SELECT pg_sleep(…)` behind a
+# lock), so stopping the container is not enough.
+stop_api() {
+  kept api.log "$stop_seconds" docker compose stop souffle-api || true
+  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid, 5000)) FROM pg_catalog.pg_stat_activity
+    WHERE datname = 'souffle'"
+}
+
+# The dump is made while the api runs: a deploy then costs the time of the migrations and of a start, not that of a
 # dump. But a dump waits for every table, and the api that runs is a build's too: holding one table for ever, it would
 # keep every later deploy from its backup, the clean one included. So when the dump itself does not end (backup.sh
-# says it with status 75: a lock it waited 30 s for, or its time), the api is stopped and every session of its role
-# ended, which lets go of everything they held, and the dump made once more. The api is then away until the new image
+# says it with status 75: a lock it waited 30 s for, or its time), the api is stopped with every session of its role,
+# which lets go of everything they held, and the dump made once more. The api is then away until the new image
 # starts: the time of one dump, only on a VPS whose api blocks them.
 dump_before_start() {
   local dumped=0
@@ -321,25 +334,19 @@ dump_before_start() {
   kept backup.log "$backup_seconds" ./backup.sh || dumped=$?
   [ "$dumped" = 75 ] || return "$dumped"
   echo "the dump did not end while the api ran: the api is stopped, and the dump made once more" >&2
-  kept api.log "$stop_seconds" docker compose stop souffle-api || true
-  # A session goes on after its client is gone, as long as its statement runs (`SELECT pg_sleep(…)` behind a lock):
-  # stopping the api's container is not enough.
-  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid, 5000)) FROM pg_catalog.pg_stat_activity
-    WHERE datname = 'souffle'" || return
+  stop_api || return
   kept backup.log "$backup_seconds" ./backup.sh
 }
 
-# What the api's role may say of its own database and of itself, and which would keep every later dump or start from
-# happening: no connection allowed, its own right to connect taken back, a setting each of its sessions gets
-# (`statement_timeout`, `default_transaction_read_only`). Our migrations say none of it: put back before each dump.
+# Both roles as they must be (their attributes, the passwords of the secret files, no setting left on them), and the
+# database open to them: what the api's role (its own password) or the owner's (its database) may change to keep every
+# later dump or start from happening. server/deploy/postgres-init.sh, from git.
 open_database() {
-  as_superuser "ALTER DATABASE souffle WITH ALLOW_CONNECTIONS true CONNECTION LIMIT -1 IS_TEMPLATE false;
-    GRANT ALL ON DATABASE souffle TO souffle; ALTER DATABASE souffle RESET ALL; ALTER ROLE souffle RESET ALL;
-    ALTER ROLE souffle IN DATABASE souffle RESET ALL"
+  kept backup.log "$answer_seconds" docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open
 }
 
-# Postgres's superuser, from the database postgres and never from Souffle's, where what the api's role wrote would run
-# with its rights (server/deploy/RUNNING.md, « Who does what in Postgres »).
+# Postgres's superuser, from the database postgres and never from Souffle's, where what the owner wrote would run with
+# its rights (server/deploy/RUNNING.md, « Who does what in Postgres »).
 as_superuser() { # as_superuser <SQL>
   kept backup.log "$answer_seconds" docker compose exec -T postgres psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "$1"
 }

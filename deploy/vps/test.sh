@@ -107,7 +107,8 @@ vps 'mkdir -p /root/fake && cat >/root/fake/Dockerfile' <<'EOF'
 FROM caddy:2
 ARG STATUS=200
 RUN printf '{\n\tadmin off\n}\n:8080 {\n\trespond /live "ok" 200\n\trespond "souffle" %s\n}\n' "$STATUS" >/etc/caddy/Caddyfile \
- && printf '#!/bin/sh\nfor url; do :; done\nexec wget -q -O - "$url"\n' >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl
+ && printf '#!/bin/sh\nfor url; do :; done\nexec wget -q -O - "$url"\n' >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl \
+ && printf '#!/bin/sh\necho migrations applied\n' >/usr/local/bin/migrate && chmod 755 /usr/local/bin/migrate
 HEALTHCHECK --interval=2s --timeout=3s CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/live"]
 EOF
 fake() { # fake <image:tag> <status> <payload folder> [one more Dockerfile line]: image.tar in it, the image gone from the VPS
@@ -457,9 +458,10 @@ check "  leaves the image and the files" yes "$(vps "docker image inspect souffl
 # What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
 vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf the-superuser-password >postgres.password &&
   printf test-password >database.password && printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
+  printf the-owner-password >owner.password && printf postgres://souffle_owner:the-owner-password@souffle-postgres:5432/souffle >owner.url &&
   for key in brevo.key elevenlabs.key anthropic.key; do printf fake >\$key; done &&
   printf a-trial-history-key-for-this-test-only >trial-history.key && chmod 400 * &&
-  chown 999:999 postgres.password database.password && cd /opt/souffle/deploy &&
+  chown 999:999 postgres.password database.password owner.password && cd /opt/souffle/deploy &&
   printf '%s\n' COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml SOUFFLE_API_TAG=$api1 \
     SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test \
     SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr \
@@ -482,6 +484,8 @@ check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNew
   "$(held /opt/souffle/deploy postgres)"
 check "  the api's files cannot be written, and it is healthy by compose.yaml's check" 'true ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
   "$(vps "docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .Config.Healthcheck.Test}}' \$(cd /opt/souffle/deploy && docker compose ps -q souffle-api)")"
+check "  after its migrations, run once, as the owner's role" "exited 0 DATABASE_URL_FILE=/run/secrets/owner.url" \
+  "$(vps "cd /opt/souffle/deploy && docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{range .Config.Env}}{{.}} {{end}}' \$(docker compose ps -aq souffle-migrate)" | grep -o '^exited 0\|DATABASE_URL_FILE=[^ ]*' | tr '\n' ' ' | sed 's/ $//')"
 check "  both images of the api stay: the one that runs, the one before" "$api1 $api2" \
   "$(vps "docker image ls souffle-api --format '{{.Tag}}'" | sort | tr '\n' ' ' | sed 's/ $//')"
 # What compose said while it started them names the containers, and may quote an image: on the VPS, for root alone.
@@ -789,10 +793,11 @@ check "  to the one before, healthy" "souffle-api:$running_api healthy" "$(runni
 # Then an api that holds a table: the dump waits 30 s for it, and no longer. The api is then stopped and every session
 # of its role ended, and the dump made once more. The fake api speaks no SQL: a session of its role holds the table,
 # whose statement runs on after its client is gone, as one of the api's would (Postgres does not see it leave).
+as_role() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U $1 -d souffle -X -tAq -c \"$2\""; }
+as_api_role() { as_role souffle "$1"; }
+as_role souffle_owner 'CREATE TABLE held (id int)' # a table of the migrations, whose rows the api writes
 vps 'cd /opt/souffle/deploy && setsid docker compose exec -T postgres psql -U souffle -d souffle -X -q \
-  -c "CREATE TABLE held (id int)" -c "BEGIN" -c "LOCK TABLE held IN ACCESS EXCLUSIVE MODE" -c "SELECT pg_sleep(900)" \
-  </dev/null >/dev/null 2>&1 &'
-as_api_role() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U souffle -d souffle -X -tAq -c \"$1\""; }
+  -c "BEGIN" -c "LOCK TABLE held IN ACCESS EXCLUSIVE MODE" -c "SELECT pg_sleep(900)" </dev/null >/dev/null 2>&1 &'
 table_held() { as_api_role "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted AND relation = 'held'::regclass"; }
 for _ in $(seq 20); do
   if [ "$(table_held 2>/dev/null)" = 1 ]; then break; fi
@@ -807,22 +812,29 @@ check "  after the 30 s a dump waits for a table, not for ever" yes "$([ $((SECO
 check "  with its backup" yes "$(holds 'backup done')"
 check "  the session that held the table is gone" 0 "$(table_held)"
 check "  and runs" "souffle-api:$api_freed healthy" "$(running /opt/souffle/deploy souffle-api)"
-# Last, a role that closes its own database: no connection allowed, its own right to connect taken back, and a setting
-# each of its sessions would get. Our migrations say none of it, and the next deploy puts it back before its dump.
-as_api_role "ALTER ROLE souffle SET statement_timeout = 1; ALTER DATABASE souffle CONNECTION LIMIT 0;
-  REVOKE CONNECT ON DATABASE souffle FROM PUBLIC, souffle" >/dev/null
-check "the api's role has closed its database to itself" refused \
+# Last, what the api's role may still change of itself, its password and a setting each of its sessions gets, and what
+# the owner's (a bad build's migrations) may say of its database: no connection allowed, the api's right to connect
+# taken back. Our migrations say none of it, and the next deploy puts it back before its dump.
+check "the api's role cannot close its database" refused \
+  "$(case "$(as_api_role 'ALTER DATABASE souffle CONNECTION LIMIT 0' 2>&1)" in *"must be owner"*) echo refused ;; *) echo closed ;; esac)"
+as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'; ALTER ROLE souffle SET statement_timeout = 1" >/dev/null
+as_role souffle_owner "ALTER DATABASE souffle CONNECTION LIMIT 0; REVOKE CONNECT ON DATABASE souffle FROM PUBLIC, souffle" >/dev/null
+check "the api's role can no longer reach its database" refused \
   "$(as_api_role 'SELECT 1' >/dev/null 2>&1 && echo open || echo refused)"
 api_payload "$api_closed" 200
-check "a deploy after the api's role closed its database goes through" 0 "$(send "api $api_closed" "$work/api-$api_closed.tar")"
+check "a deploy after that goes through" 0 "$(send "api $api_closed" "$work/api-$api_closed.tar")"
 check "  with its backup" yes "$(holds 'backup done')"
 check "  the database open to the role again, without the setting it left" 0 "$(as_api_role 'SHOW statement_timeout')"
+check "  its password the one of database.url again" 1 \
+  "$(vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -tAc 'SELECT 1'")"
 check "  and runs" "souffle-api:$api_closed healthy" "$(running /opt/souffle/deploy souffle-api)"
 
 # The health check runs the image's own curl, beside the secrets: here it prints them, and lines GitHub would obey.
 api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\necho \"##[error]owned\" >&2\\n' >/usr/local/bin/curl"
 check "an api whose own curl prints the secrets is deployed" 0 "$(send "api $api_loud" "$work/api-$api_loud.tar")"
 check "  none is in the output" no "$(holds test-password)"
+check "  the owner's password is not among them: the api's container does not hold it" no \
+  "$(vps 'grep -q the-owner-password /var/lib/souffle-deploy/api.log' && echo yes || echo no)"
 check "  nor a line GitHub would obey" no "$(obeyed)"
 check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q test-password /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
