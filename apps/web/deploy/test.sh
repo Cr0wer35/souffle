@@ -55,6 +55,7 @@ check "the home page answers" 200 "$(ask / --compressed)"
 check "compressed" yes "$(holds '^content-encoding:' headers)"
 check "hidden from search engines" yes "$(holds '^x-robots-tag: noindex' headers)"
 check "with its content policy" yes "$(holds "script-src 'self';" headers)"
+check "  which lets our own films and captions play, no others" yes "$(holds "media-src 'self';" headers)"
 check "its one form posts to the API alone" yes "$(holds "form-action 'self' https://api.trysouffle.com;" headers)"
 check "read again at every visit" yes "$(holds '^cache-control: no-cache' headers)"
 check "no script is written in a page" no "$(holds '<script type="module">' body)"
@@ -64,6 +65,14 @@ check "a style answers" 200 "$(ask "$style")"
 check "asked again at every visit, never kept for a year" "yes no" "$(holds '^cache-control: no-cache' headers) $(holds 'immutable' headers)"
 etag="$(grep -i '^etag:' "$work/headers" | cut -d ' ' -f 2- | tr -d '\r')"
 check "  unchanged, it is not sent again" 304 "$(ask "$style" -H "If-None-Match: $etag")"
+# The home page shows a film of ours: the policy lets a page play files of this address and no other, and a player
+# asks for a film by parts. A small file of this test's own stands for it.
+mkdir -p "$work/site/film"
+head -c 4096 /dev/urandom >"$work/site/film/of-this-test.mp4"
+chmod -R a+rX "$work/site/film"
+check "a part of a film is given when a part is asked" 206 "$(ask /film/of-this-test.mp4 -H 'Range: bytes=1024-2047')"
+check "  that part and no more, as a film" "1024 yes yes" \
+  "$(wc -c <"$work/body" | tr -d ' ') $(holds '^content-range: bytes 1024-2047/4096' headers) $(holds '^content-type: video/mp4' headers)"
 # A page of a bad build could ask for a service worker, which would outlive the pages in a visitor's browser. Browsers
 # say this header when they fetch one: no script and no page is given.
 script="$(cd "$work/site" && find _astro -name '*.js' | head -1)"

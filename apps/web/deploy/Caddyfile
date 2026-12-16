@@ -10,9 +10,10 @@
 	header {
 		# Hides every page and file from search engines. Delete this line the day Mathis opens the site.
 		X-Robots-Tag "noindex, nofollow"
+		# The film of the home page and its captions are files of ours too (media-src): nothing from elsewhere plays.
 		# Scripts are files of ours only; styles are also written in the pages, where the animations set their delays. The one
 		# form (/windows) posts to the API, which sends the visitor back here: browsers check that way back too, hence 'self'.
-		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; base-uri 'none'; form-action 'self' https://api.trysouffle.com; frame-ancestors 'none'"
+		Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self' https://api.trysouffle.com; frame-ancestors 'none'"
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
