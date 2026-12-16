@@ -67,6 +67,8 @@ struct Shelf {
     refuses_to_void: bool,
     /// The invoices of a subscription cannot be listed.
     fails_to_list_invoices: bool,
+    /// The refunds of a payment are refused when listed: 400, for good.
+    refuses_to_list_refunds: bool,
     /// That payment can be read that many times more, then no more.
     payment_reads_left: Option<(String, usize)>,
     coupons: Vec<Value>,
@@ -253,6 +255,10 @@ impl FakeStripe {
         self.shelf.lock().unwrap().refuses_to_void = refuses;
     }
 
+    pub fn refuses_to_list_refunds(&self, refuses: bool) {
+        self.shelf.lock().unwrap().refuses_to_list_refunds = refuses;
+    }
+
     pub fn fails_to_list_invoices(&self, fails: bool) {
         self.shelf.lock().unwrap().fails_to_list_invoices = fails;
     }
@@ -421,6 +427,9 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
         if shelf.refuses_to_cancel && method == Method::DELETE {
+            return StatusCode::BAD_REQUEST.into_response();
+        }
+        if shelf.refuses_to_list_refunds && method == Method::GET && request.path == "/v1/refunds" {
             return StatusCode::BAD_REQUEST.into_response();
         }
         if shelf.fails_to_list_invoices && request.path == "/v1/invoices" {
@@ -615,9 +624,15 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
                 .filter_map(|d| d["amount"].as_i64())
                 .sum();
             let left = charge["amount_captured"].as_i64()? - charge["amount_refunded"].as_i64()? - lost;
+            // What is asked, or what is left; never more than what is left.
+            let asked = request.field("amount").map(|amount| amount.parse::<i64>().unwrap());
             if shelf.refuses_refunds || shelf.refuses_refund_of.as_deref() == Some(payment) || left <= 0 {
                 return None;
             }
+            if asked.is_some_and(|asked| asked > left || asked <= 0) {
+                return None;
+            }
+            let left = asked.unwrap_or(left);
             match shelf
                 .pages
                 .iter_mut()

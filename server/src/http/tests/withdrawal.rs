@@ -234,6 +234,10 @@ async fn the_night_ends_what_was_begun(pool: PgPool) {
         "one refused does not hold the other"
     );
     api.stripe.refuses_refund_of(None);
+    // Refusé pour de bon : la nuit ne redemande rien à Stripe d'elle-même (`support.sh retry`).
+    every_night(&api.billing).await;
+    assert_eq!(api.stripe.given_back("pi_month"), 0);
+    assert_eq!(super::refunds::retry_by_hand(&pool, "pi_month").await, 1);
 
     every_night(&api.billing).await;
 
@@ -370,10 +374,15 @@ async fn what_was_really_paid_goes_back(pool: PgPool) {
     assert_eq!(done.body["refunded_cents"], 599, "{}", done.body);
     assert_eq!(api.stripe.given_back("pi_month"), 899, "all of it, and no more");
     let asked = &api.stripe.received(Method::POST, "/v1/refunds")[0];
-    assert_eq!(asked.field("amount"), None);
+    assert_eq!(
+        asked.field("amount"),
+        Some("599"),
+        "what is left, said: never more by mistake"
+    );
 }
 
-/// Une demande restée sans effet, puis un autre achat : la suivante rend les deux.
+/// Une demande restée sans effet (refusée, donc bloquée), puis un autre achat : la suivante rend le sien, et la première
+/// repart une fois débloquée.
 #[sqlx::test]
 async fn what_is_bought_after_a_failed_try_goes_back_too(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
@@ -387,6 +396,14 @@ async fn what_is_bought_after_a_failed_try_goes_back_too(pool: PgPool) {
 
     assert_eq!(done.body["refunded_cents"], 19_900 + 899, "{}", done.body);
     assert_eq!(plan(&api, &session).await, "free");
+    assert_eq!(
+        api.stripe.refunds_of("pi_cus_1").len(),
+        1,
+        "its own request, not held by the first"
+    );
+    assert_eq!(super::refunds::retry_by_hand(&pool, "pi_month").await, 1);
+    every_night(&api.billing).await;
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
 }
 
 /// Stripe refuse pour de bon : rien n'est dit fait, et nous sommes prévenus.

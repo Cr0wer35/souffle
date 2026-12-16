@@ -1,6 +1,7 @@
 //! Money given back, the only place that asks Stripe for it: payment by payment (`owed`), each refund kept (`refunds`)
 //! and followed until the money arrives. A refund that left can come back weeks later, when the card was closed; one that
-//! waits on our balance can wait 45 days, then fail. A payment whose refunds failed twice is ours to settle by hand.
+//! waits on our balance can wait 45 days, then fail. A payment whose refunds failed twice, or that Stripe refuses to give
+//! back, is blocked: ours to settle by hand, and never asked of Stripe again unless we say so.
 
 use sqlx::PgPool;
 use time::Duration;
@@ -35,12 +36,15 @@ pub enum Standing {
     Disputed,
 }
 
-/// One turn for one payment: what Stripe already did is kept first, then a refund is asked if nothing is on its way.
-/// What the turn found is kept with the payment (`owed::Turn`): blocked, when Stripe cannot give it back and no refund
-/// of it can be on its way unseen, and only then may it be settled by hand; disputed, and then never.
+/// One turn for one payment: what Stripe already did is kept first, then a refund is asked if nothing is on its way
+/// and the payment is not blocked. What the turn found is kept with the payment (`owed::Turn`): blocked, when Stripe
+/// cannot give it back, and from then on the api never asks Stripe for it again by itself, it only reads and tells;
+/// disputed, while the bank holds it.
 pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
-    adopt(state, owed).await?;
-    let standing = once_read(state, owed).await;
+    let standing = match adopt(state, owed).await {
+        Ok(()) => once_read(state, owed).await,
+        Err(unread) => Err(unread),
+    };
     let found = match standing.as_ref().map_err(|error| trouble_of(error, false)) {
         Ok(Standing::Disputed) => Turn::Disputed,
         Err(Some(RefundTrouble::Stuck | RefundTrouble::Refused)) => Turn::Blocked,
@@ -69,12 +73,15 @@ async fn once_read(state: &BillingState, owed: &Owed) -> Result<Standing, Billin
     if paid.disputes.worst == Disputed::Open {
         return Ok(Standing::Disputed);
     }
-    let failed = owed::standing(&state.pool, &owed.payment).await?.failed;
-    // Rien ne reste sur le paiement alors qu'une part est due : seule notre table dit ce qui est parti.
-    if failed >= MOST_FAILED || paid.left_to_give() <= 0 {
+    let stands = owed::standing(&state.pool, &owed.payment).await?;
+    let most_failed = if stands.was_retried { 1 } else { MOST_FAILED };
+    // Ce qui reste dû d'après notre table, jamais plus que ce que Stripe a encore du paiement.
+    let cents = stands.left_cents.min(paid.left_to_give());
+    // Bloqué ou réglé en partie à la main : plus rien n'est demandé à Stripe sans nous (`deploy/support.sh`).
+    if stands.asks_no_more || stands.failed >= most_failed || cents <= 0 {
         return Err(StripeFailure::RefundStuck.into());
     }
-    ask(state, owed).await
+    ask(state, owed, cents).await
 }
 
 /// Settled or waiting, from what is kept here; `None` when nothing is on its way.
@@ -99,15 +106,15 @@ async fn adopt(state: &BillingState, owed: &Owed) -> Result<(), BillingError> {
     Ok(())
 }
 
-/// Without an amount: Stripe gives back what is left of the payment, never more. A new key only after an error or a
-/// failure, the try kept with the payment.
-async fn ask(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
+/// For that amount, said: what is still owed, never all that Stripe has left of the payment. A new key after an error
+/// or a failure, the try kept with the payment, and for another amount.
+async fn ask(state: &BillingState, owed: &Owed, cents: i64) -> Result<Standing, BillingError> {
     let key = format!(
-        "refund-{}-{}",
+        "refund-{}-{}-{cents}",
         owed.payment,
         owed::refund_try(&state.pool, &owed.payment).await?
     );
-    match state.stripe.refund(&owed.payment, &key).await {
+    match state.stripe.refund(&owed.payment, cents, &key).await {
         Ok(refund) => match keep(state, owed, &refund).await? {
             Fate::Failed => Err(StripeFailure::RefundFailed.into()),
             Fate::Pending => Ok(Standing::Waiting),

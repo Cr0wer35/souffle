@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.is_settled AS \"is_settled!\", s.waits AS \"waits!\", s.left_cents AS \"left_cents!\",\n                  (o.blocked_at IS NOT NULL OR s.by_hand_cents > 0) AS \"asks_no_more!\",\n                  o.retried_at IS NOT NULL AS \"was_retried!\",\n                  (SELECT count(*) FROM refunds r WHERE r.payment = o.payment AND r.status = 'failed'\n                       AND r.created_at > COALESCE(o.retried_at, '-infinity')) AS \"failed!\"\n           FROM payments_owed_standing s JOIN payments_owed o USING (payment) WHERE o.payment = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "is_settled!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "is_settled"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "waits!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "waits"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "left_cents!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "left_cents"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "asks_no_more!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "was_retried!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "failed!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "166f1523fd118a36dd683208170a390479e863a51f7e3bff178974936435da7e"
+}

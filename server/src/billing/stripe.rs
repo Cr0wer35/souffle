@@ -194,12 +194,14 @@ impl Stripe {
         }
     }
 
-    /// What is left of the payment. Never with an amount: Stripe gives back no more than what is left. Asked again under
-    /// the same key, Stripe answers what it answered the first time, for a day at least, an error included.
-    pub async fn refund(&self, payment: &str, key: &str) -> Result<Refund, StripeFailure> {
+    /// That much of the payment, said: without an amount Stripe gives back all that is left of it, which may be more
+    /// than what is owed once a part went back another way. Asked again under the same key, Stripe answers what it
+    /// answered the first time, for a day at least, an error included.
+    pub async fn refund(&self, payment: &str, cents: i64, key: &str) -> Result<Refund, StripeFailure> {
         let request = self.client.post(format!("{}/v1/refunds", self.base_url));
         let request = request.header("Idempotency-Key", key);
-        self.answer(request.form(&[("payment_intent", payment)])).await
+        let form = [("payment_intent", payment), ("amount", &cents.to_string())];
+        self.answer(request.form(&form)).await
     }
 
     /// Every refund of a payment, ours or made by hand, the last one first.
@@ -509,13 +511,17 @@ impl Subscription {
     }
 
     /// Its end was asked by somebody (the API, the dashboard, the portal): not one Stripe ended by itself after a dispute
-    /// or a refused card, as its billing settings say.
+    /// or a refused card, as its billing settings say, nor one of the test mode that Stripe lets expire.
     pub fn is_stopped_by_request(&self) -> bool {
         let reason = self
             .cancellation_details
             .as_ref()
             .and_then(|details| details.reason.as_deref());
-        self.cancel_at.is_some() && !matches!(reason, Some("payment_disputed" | "payment_failed"))
+        let by_stripe = matches!(
+            reason,
+            Some("payment_disputed" | "payment_failed" | "canceled_by_retention_policy")
+        );
+        self.cancel_at.is_some() && !by_stripe
     }
 
     /// When its end was last asked, if Stripe says.

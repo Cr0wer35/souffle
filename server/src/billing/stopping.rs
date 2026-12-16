@@ -122,11 +122,11 @@ async fn already_ending(state: &BillingState, stripe_id: &str, asked_at: OffsetD
         cents: running
             .offer
             .cents_now(has.kept.as_ref().is_some_and(Subscription::is_discounted)),
-        subscriptions: Vec::new(),
+        subscriptions: has.kept.iter().map(|kept| kept.id.clone()).collect(),
         asked_at,
         ends_at: running.ends_at,
     };
-    departure::add_stop(&state.pool, &stopping).await?;
+    departure::add_stop(&state.pool, &stopping, asked_at).await?;
     Ok(())
 }
 

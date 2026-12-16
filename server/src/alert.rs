@@ -78,8 +78,9 @@ impl RefundTrouble {
             }
             Self::Refused => "Stripe refuse le remboursement",
             Self::Stuck => {
-                "le remboursement a échoué deux fois, ou Stripe n’a plus rien à rembourser sur ce paiement alors qu’une part \
-                 reste due\u{a0}: c’est à nous de le régler"
+                "ce paiement est bloqué\u{a0}: le remboursement a échoué deux fois, Stripe l’a refusé, Stripe n’a plus rien à \
+                 rembourser dessus alors qu’une part reste due, ou une part a été réglée à la main. Souffle ne le redemande \
+                 plus à Stripe de lui-même\u{a0}: c’est à nous de régler ce qui reste"
             }
             Self::Unanswered => "Stripe n’a pas répondu cette nuit",
             Self::Disputed => {
@@ -123,14 +124,18 @@ fn by_hand(about: &str, troubles: &[RefundTrouble]) -> String {
     let is_blocked = |trouble: &RefundTrouble| matches!(trouble, RefundTrouble::Stuck | RefundTrouble::Refused);
     if !troubles.iter().any(is_blocked) {
         return "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Payer \
-                autrement (un virement) n’est possible qu’une fois le paiement bloqué chez Stripe (deux échecs, ou un \
-                refus)\u{a0}: «\u{a0}support.sh settle\u{a0}» le refuse jusque-là, un remboursement pouvant encore partir."
+                autrement n’est possible qu’une fois le paiement bloqué chez Stripe (deux échecs, ou un refus)\u{a0}: \
+                «\u{a0}support.sh settle\u{a0}» le refuse jusque-là, un remboursement pouvant encore partir. Ne faites \
+                aucun virement avant."
             .to_owned();
     }
     format!(
-        "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Payé autrement (un \
-         virement, la carte étant fermée)\u{a0}: «\u{a0}support.sh settle {about} \"<raison>\"\u{a0}», puis l’e-mail \
-         «\u{a0}parti\u{a0}» part la nuit suivante, ou au redémarrage de l’api."
+        "Souffle ne redemandera plus rien à Stripe pour ce paiement sans vous. Un remboursement fait à la main dans le \
+         tableau de bord de Stripe est reconnu la nuit suivante. Pour payer autrement, dans cet ordre\u{a0}: d’abord \
+         «\u{a0}support.sh settle {about} \"<raison>\"\u{a0}», qui affiche ce qui reste et le compte comme rendu\u{a0}; \
+         ensuite seulement le virement, de ce montant. L’e-mail «\u{a0}parti\u{a0}» part la nuit suivante, ou au \
+         redémarrage de l’api. Si Stripe peut de nouveau rembourser (la cause du refus a disparu)\u{a0}: \
+         «\u{a0}support.sh retry {about}\u{a0}» lui redemande une fois ce qui reste, tant que rien n’a été réglé à la main."
     )
 }
 

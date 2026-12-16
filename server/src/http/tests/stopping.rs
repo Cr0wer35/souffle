@@ -439,7 +439,7 @@ async fn a_stop_made_at_the_portal_is_written_and_acknowledged_once(pool: PgPool
 async fn a_stop_stripe_made_by_itself_is_not_acknowledged_as_asked(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = subscriber(&pool, &api).await;
-    for reason in ["payment_disputed", "payment_failed"] {
+    for reason in ["payment_disputed", "payment_failed", "canceled_by_retention_policy"] {
         let at = OffsetDateTime::now_utc() - Duration::hours(2);
         let stopped = stopped_at_stripe(subscription("cus_1", "active", "month"), at, reason);
         api.stripe.has_subscriptions(vec![stopped]);
@@ -490,4 +490,103 @@ async fn a_stop_stripe_gives_no_time_to_is_written_when_we_learn_of_it(pool: PgP
     acknowledged(&api, 1).await;
     let written = "SELECT count(*) FROM departures WHERE action = 'stop' AND asked_at > now() - interval '1 minute'";
     assert_eq!(count(&pool, written).await, 1);
+}
+
+/// Arrêté, puis repris. Un événement de Stripe lit « en fin de période » juste avant que la reprise soit faite, et finit
+/// après elle : il n'écrit pas un arrêt que la personne vient de reprendre.
+#[sqlx::test]
+async fn a_reading_begun_before_a_resume_writes_no_stop(pool: PgPool) {
+    use std::time::Duration as Wait;
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", None).await;
+    acknowledged(&api, 1).await;
+
+    // B, la première lecture de la reprise, dure 800 ms : la reprise attend avant de demander à Stripe.
+    api.stripe.next_reading_takes(Wait::from_millis(800));
+    let resume = ask(&api, &session, "resume", None);
+    let event = async {
+        tokio::time::sleep(Wait::from_millis(50)).await;
+        until("B is being read", async || api.stripe.is_being_read()).await;
+        // A, un événement de Stripe : commencé après B, il lit « ending », et sa réponse arrive après la reprise.
+        api.stripe.next_reading_takes(Wait::from_millis(1300));
+        let told = tell(&api, "cus_1");
+        let then = async {
+            tokio::time::sleep(Wait::from_millis(50)).await;
+            until("A is being read", async || api.stripe.is_being_read()).await;
+            // C, la dernière lecture de la reprise, écrit après A.
+            api.stripe.next_reading_takes(Wait::from_millis(1200));
+        };
+        tokio::join!(told, then).0
+    };
+    let (back, told) = tokio::join!(resume, event);
+    assert_eq!(told, StatusCode::OK);
+    assert_eq!(back.body["subscription"]["state"], "active", "{}", back.body);
+
+    let living = "SELECT count(*) FROM departures WHERE action = 'stop' AND undone_at IS NULL";
+    assert_eq!(count(&pool, living).await, 0, "resumed: no stop stands");
+    acknowledged(&api, 1).await;
+}
+
+/// Deux événements de Stripe en même temps pour le même arrêt fait au portail : une ligne, un e-mail.
+#[sqlx::test]
+async fn two_events_at_once_write_one_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    subscriber(&pool, &api).await;
+    let asked = OffsetDateTime::now_utc() - Duration::hours(2);
+    let stopped = stopped_at_stripe(
+        subscription("cus_1", "active", "month"),
+        asked,
+        "cancellation_requested",
+    );
+    let living = "SELECT count(*) FROM departures WHERE action = 'stop' AND undone_at IS NULL";
+    for _ in 0..20 {
+        sql(&pool, "UPDATE departures SET undone_at = now() WHERE undone_at IS NULL").await;
+        api.stripe.has_subscriptions(vec![stopped.clone()]);
+        let told = tokio::join!(tell(&api, "cus_1"), tell(&api, "cus_1"), tell(&api, "cus_1"));
+        assert_eq!(told, (StatusCode::OK, StatusCode::OK, StatusCode::OK));
+        assert_eq!(count(&pool, living).await, 1);
+    }
+}
+
+/// Renoncé, et Stripe refuse de l'arrêter ; un autre abonnement est pris, puis résilié. Quand le premier s'arrête enfin,
+/// la résiliation du second tient toujours : elle n'est pas accusée une seconde fois.
+#[sqlx::test]
+async fn the_end_of_a_withdrawn_subscription_leaves_the_stop_of_another(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_to_cancel(true);
+    ask(&api, &session, "withdraw", None).await;
+    let first = api.stripe.subscription("sub_month");
+    api.stripe
+        .has_subscriptions(vec![first, subscription("cus_1", "active", "year")]);
+    tell(&api, "cus_1").await;
+    assert_eq!(ask(&api, &session, "stop", None).await.status, StatusCode::OK);
+    acknowledged(&api, 1).await;
+
+    api.stripe.refuses_to_cancel(false);
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    let living = "SELECT count(*) FROM departures WHERE action = 'stop' AND undone_at IS NULL";
+    assert_eq!(count(&pool, living).await, 1, "the stop of the other one stands");
+    acknowledged(&api, 1).await;
+}
+
+/// Un arrêt demandé ici, relu ensuite par les événements et les nuits : une ligne, un accusé.
+#[sqlx::test]
+async fn a_stop_asked_here_is_not_acknowledged_again_by_the_reading(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", None).await;
+    tell(&api, "cus_1").await;
+    every_night(&api.billing).await;
+    every_night(&api.billing).await;
+    tell(&api, "cus_1").await;
+
+    acknowledged(&api, 1).await;
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM departures WHERE action = 'stop'").await,
+        1
+    );
 }

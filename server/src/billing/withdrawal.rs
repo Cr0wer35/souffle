@@ -246,10 +246,8 @@ async fn end(state: &BillingState, request: &Withdrawal, progress: &mut Progress
 }
 
 async fn end_here(state: &BillingState, request: &Withdrawal) -> Result<(), sqlx::Error> {
-    if !request.subscriptions.is_empty() {
-        // Un arrêt demandé avant ne dit plus vrai : l'abonnement est fini maintenant.
-        departure::undo_stops(&state.pool, &request.stripe_id).await?;
-    }
+    // Un arrêt de ces abonnements, demandé avant, ne dit plus vrai : ils sont finis. Celui d'un autre tient.
+    departure::undo_stops_of(&state.pool, &request.stripe_id, &request.subscriptions).await?;
     departure::ended(&state.pool, request.id).await
 }
 

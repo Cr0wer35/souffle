@@ -153,25 +153,26 @@ pub async fn taken_back(executor: impl PgExecutor<'_>, payment: &str, cents: i64
     Ok(())
 }
 
-/// What a turn at Stripe found of a payment owed, its refunds read first. It decides what may be done by hand
-/// (`settle_by_hand`, `deploy/support.sh`).
+/// What a turn at Stripe found of a payment owed. It decides what may be done by hand (`settle_by_hand`,
+/// `retry_by_hand`, `deploy/support.sh`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Turn {
     /// Stripe may still give it back: asked, waiting, or it did not answer.
     Open,
-    /// Stripe cannot: two refunds failed, nothing is left of it there, or it refuses. Ours to settle by hand.
+    /// Stripe cannot: two refunds failed, nothing is left of it there, or it refuses. Ours to settle by hand, and for
+    /// good: the api asks Stripe no more by itself. Only `retry_by_hand` lifts it.
     Blocked,
-    /// The bank holds it: never settled by hand, the bank may give it back itself.
+    /// The bank holds it: never settled by hand while it does, the bank may give it back itself.
     Disputed,
 }
 
-/// Kept from the first turn that found it so, until one finds otherwise.
+/// The block is kept from the first turn that found it, whatever the later ones find; the dispute, until a turn finds
+/// none.
 pub async fn turned(executor: impl PgExecutor<'_>, payment: &str, turn: Turn) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE payments_owed SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) END,
+        "UPDATE payments_owed SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) ELSE blocked_at END,
              disputed_at = CASE WHEN $3 THEN COALESCE(disputed_at, now()) END
-         WHERE payment = $1 AND ((blocked_at IS NOT NULL) IS DISTINCT FROM $2
-             OR (disputed_at IS NOT NULL) IS DISTINCT FROM $3)",
+         WHERE payment = $1 AND (($2 AND blocked_at IS NULL) OR (disputed_at IS NOT NULL) IS DISTINCT FROM $3)",
         payment,
         turn == Turn::Blocked,
         turn == Turn::Disputed
@@ -187,16 +188,25 @@ pub struct Standing {
     pub is_settled: bool,
     /// A refund of it waits.
     pub waits: bool,
-    /// Its refunds that failed.
+    /// What is still to give back, in cents.
+    pub left_cents: i64,
+    /// Blocked, or a part of it was settled by hand: the api asks Stripe for it no more by itself.
+    pub asks_no_more: bool,
+    /// Its block was lifted by hand, for one more ask.
+    pub was_retried: bool,
+    /// Its refunds that failed, since the block was last lifted.
     pub failed: i64,
 }
 
 pub async fn standing(executor: impl PgExecutor<'_>, payment: &str) -> Result<Standing, sqlx::Error> {
     sqlx::query_as!(
         Standing,
-        r#"SELECT s.is_settled AS "is_settled!", s.waits AS "waits!",
-                  (SELECT count(*) FROM refunds r WHERE r.payment = s.payment AND r.status = 'failed') AS "failed!"
-           FROM payments_owed_standing s WHERE s.payment = $1"#,
+        r#"SELECT s.is_settled AS "is_settled!", s.waits AS "waits!", s.left_cents AS "left_cents!",
+                  (o.blocked_at IS NOT NULL OR s.by_hand_cents > 0) AS "asks_no_more!",
+                  o.retried_at IS NOT NULL AS "was_retried!",
+                  (SELECT count(*) FROM refunds r WHERE r.payment = o.payment AND r.status = 'failed'
+                       AND r.created_at > COALESCE(o.retried_at, '-infinity')) AS "failed!"
+           FROM payments_owed_standing s JOIN payments_owed o USING (payment) WHERE o.payment = $1"#,
         payment
     )
     .fetch_one(executor)

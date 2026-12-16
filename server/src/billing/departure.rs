@@ -136,18 +136,26 @@ pub async fn drop_stop(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sq
 /// set without its cancel button: `deploy/RUNNING.md`, so this is a safety net), or asked here while it was already
 /// ending. Written as done, to be acknowledged once for that end. Nothing while a stop of ours waits for Stripe's
 /// answer: that one is confirmed by its request, or by the night.
-pub async fn add_stop(pool: &PgPool, stopping: &Stopping<'_>) -> Result<(), sqlx::Error> {
+///
+/// Nothing either when a stop of this customer was undone since `read_at`, when what is written here was read at
+/// Stripe: the subscription was resumed meanwhile, and what was read is no longer true. One living stop for an end
+/// (`departures_one_living_stop`): two readings at once write one row.
+pub async fn add_stop(pool: &PgPool, stopping: &Stopping<'_>, read_at: OffsetDateTime) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO departures (stripe_id, action, asked_at, offers, cents, ends_at, done_at)
-         SELECT $1, $2, $3, ARRAY[$4::text], $5, $6, now()
-         WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
-                               AND (done_at IS NULL OR ends_at = $6))",
+        "INSERT INTO departures (stripe_id, action, asked_at, offers, cents, subscriptions, ends_at, done_at)
+         SELECT $1, $2, $3, ARRAY[$4::text], $5, $6, $7, now()
+         WHERE NOT EXISTS (SELECT FROM departures WHERE stripe_id = $1 AND action = $2
+                               AND ((undone_at IS NULL AND (done_at IS NULL OR ends_at = $7)) OR undone_at >= $8))
+         ON CONFLICT (stripe_id, ends_at) WHERE action = 'stop' AND done_at IS NOT NULL AND undone_at IS NULL
+         DO NOTHING",
         stopping.stripe_id,
         Departure::Stop.as_str(),
         stopping.asked_at,
         stopping.offer.as_str(),
         stopping.cents,
-        stopping.ends_at
+        &stopping.subscriptions,
+        stopping.ends_at,
+        read_at
     )
     .execute(pool)
     .await?;
@@ -171,6 +179,25 @@ pub async fn just_stopped(executor: impl PgExecutor<'_>, stripe_id: &str) -> Res
 /// next stop is a new one.
 pub async fn undo_stops(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<(), sqlx::Error> {
     undo_stops_but(executor, stripe_id, None).await
+}
+
+/// These subscriptions are over (a withdrawal ended them): what was said of their end by a stop is not true any more.
+/// The stop of another subscription stands.
+pub async fn undo_stops_of(
+    executor: impl PgExecutor<'_>,
+    stripe_id: &str,
+    subscriptions: &[String],
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE departures SET undone_at = now() WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
+             AND subscriptions && $3",
+        stripe_id,
+        Departure::Stop.as_str(),
+        subscriptions
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
 }
 
 /// Stripe renews it again (resumed at its portal): the stops done before that reading began are not true any more. A

@@ -90,23 +90,28 @@ pub fn withdrawal_email(to: &str, to_what: &str, asked_at: PrimitiveDateTime, gi
 fn how_it_went_back(given: &GivenBack) -> Vec<Line> {
     let card_left =
         Line::Text("Le remboursement est parti. Selon votre banque, il arrive sous 5 à 10 jours ouvrés.".to_owned());
+    // « En entier » ne se dit pas de ce que nous rendons quand la banque en a rendu une part elle-même.
+    let (whole, whole_of_both) = match given.bank_took_some {
+        true => ("", ""),
+        false => (", en entier,", ", en entier"),
+    };
     match (given.by_card, given.by_hand) {
         (0, 0) => Vec::new(),
         (card, 0) => vec![
             Line::Framed(format!(
-                "{} vous sont remboursés, en entier, par le moyen de paiement de votre achat.",
+                "{} vous sont remboursés{whole} par le moyen de paiement de votre achat.",
                 euros(card)
             )),
             card_left,
         ],
         (0, hand) => vec![Line::Framed(format!(
-            "{} vous sont remboursés, en entier, par un autre moyen que celui de votre achat, comme convenu avec vous.",
+            "{} vous sont remboursés{whole} par un autre moyen que celui de votre achat, comme convenu avec vous.",
             euros(hand)
         ))],
         (card, hand) => vec![
             Line::Framed(format!(
-                "{} vous sont remboursés, en entier\u{a0}: {} par le moyen de paiement de votre achat, {} par un autre moyen, \
-                 comme convenu avec vous.",
+                "{} vous sont remboursés{whole_of_both}\u{a0}: {} par le moyen de paiement de votre achat, {} par un autre \
+                 moyen, comme convenu avec vous.",
                 euros(card + hand),
                 euros(card),
                 euros(hand)
@@ -231,6 +236,13 @@ mod tests {
                 at,
                 &given(899, 0, false),
                 End::UnderWay,
+            ),
+            withdrawal_email(
+                "a@example.fr",
+                "à votre abonnement mensuel",
+                at,
+                &given(599, 0, true),
+                End::Made,
             ),
             withdrawal_received_email("a@example.fr", at, at.date()),
             renewal_email("a@example.fr", 8_499, at, "https://site.test"),

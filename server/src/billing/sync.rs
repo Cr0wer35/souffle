@@ -117,11 +117,11 @@ async fn note_stop_found(
         stripe_id,
         offer: running.offer,
         cents: running.offer.cents_now(paid.is_discounted),
-        subscriptions: Vec::new(),
+        subscriptions: vec![kept.id.clone()],
         asked_at: asked_at.unwrap_or(read_at),
         ends_at: running.ends_at,
     };
-    departure::add_stop(&state.pool, &stopping).await
+    departure::add_stop(&state.pool, &stopping, read_at).await
 }
 
 /// Leaves one subscription at most: none without an account, none that was given back by hand, which would take money
