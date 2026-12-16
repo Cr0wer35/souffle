@@ -1,7 +1,8 @@
 # Souffle public site
 
-Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Three short scripts and
-no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`), and
+Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Four short scripts and
+no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`), play the film
+of the home page (`sections/home/Film.astro`: by itself without sound once it is on screen, never with sound unasked), and
 stage the scroll like a film with GSAP, ScrollTrigger, SplitText and Lenis (`components/Scenes.astro`, Mathis 2026-12-15), only on
 the home page and the app's pages (`/dictee`, `/correction`, `/reunions`, `/tarifs`); the top of those pages opens in CSS, its title
 painted from the first frame. The blog, the articles and the other pages load no animation script. Bun
@@ -69,6 +70,8 @@ Apple checks the app.
 - An `animation` shorthand without a name is dropped by the CSS minifier: write the name in it.
 - The non-breaking spaces of French (inside « », before ? ! ; : €) are real U+00A0 characters in the sources; editors show them.
 - A space at the end of a line between two pieces of a sentence is lost: write `{" "}`.
+- The film (`public/film/`, one wide and one square version, its captions) shows only what the app does. Its sources are not in the
+  repository: Remotion, in `dist/film-lancement/` on Mathis's Mac.
 - Nothing is loaded from another host: fonts are in `packages/design/fonts/`, pictures in `src/assets/`. No cookie, no counter.
 - No script written in a page (`is:inline`): the server refuses it (`deploy/Caddyfile`). Data for search engines is not a script.
 - Two forms, `/windows` and `/resilier`, post to the API (`components/MailForm.astro`, `components/api.ts`; `SOUFFLE_SITE_API=http://localhost:8090` at build for a local
