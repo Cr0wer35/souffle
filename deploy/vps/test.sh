@@ -1017,8 +1017,9 @@ old_dumps() { # old_dumps <year> <how many>: files that weigh, named as dumps of
 }
 dumps_of() { vps "ls /var/backups/souffle | grep -c '^souffle-$1-' || true"; }
 # What alert.sh sends to Brevo is kept on the VPS instead: nothing leaves this test.
-vps 'cat >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl' <<'CURL'
+vps 'cat >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl && touch /root/alerts' <<'CURL'
 #!/bin/sh
+cat >/dev/null # the key, on its input, as the real one reads it
 echo "$*" >>/root/alerts
 CURL
 alerts() { vps "grep -c '$1' /root/alerts 2>/dev/null || true"; }
