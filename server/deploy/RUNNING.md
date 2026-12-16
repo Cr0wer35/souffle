@@ -56,6 +56,8 @@ leaves a row in `admin_actions`, with who did it.
 ./support.sh unblock <address> "erreur de notre part"
 ./support.sh block <id>                                     # a deleted account, by the id that costs shows
 ./support.sh costs 2026-12-14                               # the 20 most expensive accounts of a day
+./support.sh refunds                                        # money owed back and not settled, request by request
+./support.sh settle <request id|pi_…> "virement du 18/12"   # paid back outside Stripe: what is left of it
 ```
 
 Blocking somebody who pays does not stop their subscription: cancel it in Stripe's dashboard, and give the money back there.
@@ -146,6 +148,33 @@ A payment taken back by the bank ends its access at the next event: a dispute op
 A whole refund made by hand in the dashboard ends the access too, and **stops the subscription**: otherwise its next month would be
 taken. To offer a month and keep the subscription, give a credit or a discount on it, or refund a part only. A lifetime place given
 back is not for sale again.
+
+### Money owed back that does not leave
+
+A withdrawal (« Renoncer », within 14 days) is written when it is asked, and ends what it covers at once; its money goes back
+payment by payment, followed until it arrives. A payment given back for nothing (a 101st lifetime place, a second subscription)
+is followed the same way. When money does not leave, the alert « un remboursement demandé n’est pas parti » names the request
+(or the `pi_…` given back for nothing) and why, once a day while it lasts: a refund failed twice or came back (card closed), Stripe
+refuses it, a refund has waited more than three days (our Stripe balance is short: Stripe keeps it waiting up to 45 days, then
+fails it), the customer's bank disputes the payment, or the request is more than ten days old. The law gives 14 days from the
+request. Then:
+
+1. `./support.sh refunds` shows each request not settled, its customer (`cus_…`, the address is in Stripe's dashboard), each
+   payment, what was owed, what Stripe gave back, what was settled by hand, and its state.
+2. *A refund waits*: top up the Stripe balance; it leaves by itself and the request ends. `settle` refuses a payment whose
+   refund waits: it could still leave, and the money would go twice.
+3. *A dispute*: Stripe advises accepting it (the bank then gives the money back) rather than refunding, so as not to pay twice.
+   Nothing is refunded while it is open; lost, the payment counts as given back; won, the money is owed again and asked.
+4. *Refused, or failed twice*: give the money back another way (write to the person from Stripe's dashboard for a bank
+   transfer), then `./support.sh settle <request id> "virement du 18/12"`: what is left of each payment counts as given back,
+   with the reason and who did it. A part refunded by hand in the dashboard counts too, for its amount only. The request ends
+   the next night, or at the api's next start (`docker compose restart souffle-api`), and the « parti » e-mail leaves with the
+   amount settled by hand (« par un autre moyen que celui de votre achat, comme convenu avec vous »).
+
+A subscription stopped after a refused card ends at once, and its unpaid invoice is voided at Stripe so that the
+acknowledgement's « vous ne devez rien » is true. When Stripe refuses to void it, the alert « une facture impayée n’a pas pu être
+annulée » names the stop, the acknowledgement waits, and the night tries again; by hand: the invoice in Stripe's dashboard,
+Change status › Void.
 
 Stripe writes an invoice for each payment of a subscription, **none for the lifetime offer**: only a receipt. Invoices for single
 payments cost extra at Stripe; the accountant says whether one is needed.
