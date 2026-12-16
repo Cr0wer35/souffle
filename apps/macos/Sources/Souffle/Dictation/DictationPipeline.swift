@@ -62,7 +62,8 @@ struct DictationPipeline {
 
     /// Dictée : commandes vocales, mise en forme par Claude au style de l'app (sauf si l'utilisateur l'a coupée),
     /// snippets, raccord avec le texte avant le curseur. Sur un texte sélectionné, une consigne le réécrit. Refusée par le serveur de Souffle (budget du jour, essai, panne),
-    /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu.
+    /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu ;
+    /// une consigne dite sur une sélection, elle, ne colle rien : elle effacerait le texte à réécrire.
     private func dictation(_ transcript: String, context original: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
         let spoken = SpokenCommands.apply(transcript)
         let context = await withHiddenSelection(original, transcript: transcript)
@@ -88,7 +89,8 @@ struct DictationPipeline {
                     formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
                 }
             } catch {
-                guard let refused = SouffleAPIError(in: error) else { throw error }
+                guard let refused = SouffleAPIError(in: error),
+                      SelectionDictation.pastesAsSpoken(spoken, over: context.selectionCanBeRewritten) else { throw error }
                 Log.dictation.error("Formatting refused, pasted as spoken: \(refused.rawValue, privacy: .public)")
                 refusal = refused
             }

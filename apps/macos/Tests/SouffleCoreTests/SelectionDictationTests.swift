@@ -51,4 +51,12 @@ struct SelectionDictationTests {
     func emptyRewrite() {
         #expect(SelectionDictation.Reply("[REWRITE]\n") == nil)
     }
+
+    @Test("Mise en forme refusée : une consigne ne s’écrit pas à la place du texte sélectionné, une dictée si")
+    func refusedFormattingKeepsTheSelection() {
+        #expect(!SelectionDictation.pastesAsSpoken("Améliore ce texte.", over: true))
+        #expect(!SelectionDictation.pastesAsSpoken("Est-ce que tu peux raccourcir ?", over: true))
+        #expect(SelectionDictation.pastesAsSpoken("On se voit jeudi matin.", over: true))
+        #expect(SelectionDictation.pastesAsSpoken("Améliore ce texte.", over: false))
+    }
 }

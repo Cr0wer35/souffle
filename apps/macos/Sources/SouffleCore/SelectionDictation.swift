@@ -22,6 +22,12 @@ public enum SelectionDictation {
         return changeVerbs.contains { first.hasPrefix($0) }
     }
 
+    /// La mise en forme a été refusée : le texte dit est collé tel quel, sauf une consigne dite sur une sélection, qui
+    /// prendrait la place du texte à réécrire.
+    public static func pastesAsSpoken(_ transcript: String, over selectionCanBeRewritten: Bool) -> Bool {
+        !(selectionCanBeRewritten && soundsLikeInstruction(transcript))
+    }
+
     private static let maxInstructionWords = 15
     private static let politeWords: Set<String> = [
         "euh", "alors", "bon", "ok", "est", "ce", "que", "tu", "vous", "peux", "pourrais", "pouvez", "pourriez", "me", "le", "la",
