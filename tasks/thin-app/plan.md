@@ -47,6 +47,10 @@ that the Swift tests read now and the Windows tests will read.
 ## Piece by piece
 Lines counted with `wc`; « ~ » when only a part of a file is concerned. `C/` = `SouffleCore`, `S/` = `Souffle`.
 
+The same cost for every « Server » row, not repeated there: **delay**, the same single round trip as today; **offline**, nothing works, but
+nothing did, since these jobs already go through the server with an account; **privacy**, the same texts reach it, now read
+in memory, never kept; **load**, building and reading a little JSON, held by the speed gate. Only meetings cost more: their stream is read.
+
 | Piece | Today | Lines | Home | Why, and what it costs |
 |---|---|---|---|---|
 | **Dictation** | | | | |
@@ -153,7 +157,8 @@ Old apps ignore `url`. The app adds only the `keyterms` of the dictionary and op
 - [ ] App: own keys removed (Réglages › Avancé, onboarding, the branches, « ou continuez avec vos propres clés » of a blocked account).
       Somebody who had keys and no session sees the sign-in step and one sentence saying why; their keys leave the Keychain
       once they are signed in
-- [ ] Testers who had keys get a friend's account (`deploy/support.sh`)
+- [ ] `POST /v1/feedback` without an account stays (older apps, and someone not signed in yet); only its comments change
+- [ ] Testers who had keys get a friend's account (`server/deploy/support.sh`)
 - [ ] Texts: `PrivacyPane`, `SignInStep`, confidentialite.md (« Qui traite tout cela »), conditions.md (the lifetime offer,
       question 1), `docs/install.md`, `docs/architecture.md` decisions 3 and 8, `docs/roadmap.md`
 States: sign-in step for a former key user: loading and errors as today's sign-in; success: back to the app, no word of the keys.
