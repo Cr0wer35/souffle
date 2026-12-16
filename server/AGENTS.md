@@ -101,16 +101,21 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
   are settled), and what the subscription billed since the request joins it. The request, Stripe's events and the night take
   every request under way further, the oldest first.
 - A payment goes back for an amount that is said, never « what is left »: the smaller of what is still owed (`left_cents`)
-  and what Stripe still has of it, after keeping what Stripe already did since the request (ours whose answer was lost, or
-  one made by hand). A new idempotency key after an error or a failed refund, the try kept on the payment, and for another
-  amount. Where it stands is read from `payments_owed_standing`, the refunds table being the truth, never
+  and what Stripe still has of it, after keeping what Stripe did since the payment was written owed (ours whose answer was
+  lost, or one made by hand). What Stripe had already given back by then is never counted as given by us: its refunds are
+  listed right after the payment is read and kept with it (`payments_owed.refunds_before`); when they could not be read,
+  those made before the request are left out. If more is owed than Stripe has left, the payment ends blocked and told. A
+  new idempotency key after an error or a failed refund, the try kept on the payment, and for another amount. Where it
+  stands is read from `payments_owed_standing`, the refunds table being the truth, never
   the charge's `amount_refunded`. Settled when what went back reaches what was owed, each part for its amount only: refunds
   that succeeded, what was paid by hand (`deploy/support.sh settle`, which adds), what the bank gave back after disputes it
   won. So a refund that comes back after a settlement by hand is owed again. A dispute open holds the payment (a question of
   the bank, `warning_…`, does not: a full refund may answer it) and never closes the 14 days: the request is written and
-  held; won, the money goes back. Each turn keeps what it found on the payment (`owed::Turn`): blocked when Stripe cannot
+  held; won, the money goes back. Each turn keeps what it found on the payment: blocked when Stripe cannot
   give it back (two refunds failed, nothing left there, or a refusal, met while reading its refunds too), and only then may
-  it be settled by hand; disputed, and then never while it lasts, the bank may give it back itself.
+  it be settled by hand; disputed, and then never while it lasts, the bank may give it back itself. Only a turn that read
+  the payment at Stripe writes or clears the dispute: one that could not read it touches no mark but the block, for a final
+  refusal.
 - A block lasts. Once a payment is blocked, or a part of it was settled by hand, the api never asks Stripe for it again by
   itself, whatever the turn (request, event, night): it goes on reading what Stripe did and telling the admins. The only
   ways on are by hand, in `deploy/support.sh`: `settle` (first, then the transfer), or `retry`, which lifts the block for
