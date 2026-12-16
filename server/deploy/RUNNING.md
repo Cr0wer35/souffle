@@ -136,7 +136,7 @@ Settings › Billing. Set on the test environment on 2026-12-14; **to set again 
 | Subscriptions, a payment left unconfirmed for 15 days | cancel the subscription | The same |
 | Subscriptions, a dispute is opened | cancel at the end of the period | Nothing more is taken; a dispute won leaves the days already paid |
 | E-mails to customers | expiring card, refused card, confirmation asked by the bank | They leave from Stripe, not from Brevo |
-| Customer portal | card, invoices, the two subscription prices to switch between (month to year at once, year to month at the end of the year paid), cancel **at the end of the period** | « Gérer mon abonnement » opens it |
+| Customer portal | card, invoices, the two subscription prices to switch between (month to year at once, year to month at the end of the year paid), **no cancellation** (Mathis, 2026-12-15) | « Carte et factures » opens it. A stop is asked in the app or on `/resilier`, which acknowledge it by e-mail as the law wants |
 | Branding | icon of the app, `#9DE833`, buttons `#141414` | |
 
 Payment pages only take cards, with Apple Pay and Google Pay: that one is in the code (`billing::stripe`), whatever the dashboard says.
