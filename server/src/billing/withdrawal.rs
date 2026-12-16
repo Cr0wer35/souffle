@@ -188,7 +188,10 @@ async fn take_further(state: &BillingState, stripe_id: &str, when: When) {
 
 /// What a turn of a request did.
 struct Progress {
+    /// Of the money.
     errors: Vec<BillingError>,
+    /// Of Stripe's end of what it covers.
+    end_errors: Vec<BillingError>,
     /// A refund waits.
     waits: bool,
     /// The bank holds a payment.
@@ -202,6 +205,7 @@ struct Progress {
 async fn finish(state: &BillingState, request: &Withdrawal) -> Progress {
     let mut progress = Progress {
         errors: Vec::new(),
+        end_errors: Vec::new(),
         waits: false,
         disputed: false,
         is_done: request.is_done,
@@ -221,34 +225,39 @@ async fn end(state: &BillingState, request: &Withdrawal, progress: &mut Progress
     if !request.subscriptions.is_empty() {
         let listed = match state.stripe.subscriptions(&request.stripe_id).await {
             Ok(listed) => listed,
-            Err(error) => return progress.errors.push(error.into()),
+            Err(error) => return progress.end_errors.push(error.into()),
         };
-        let mut is_ended = true;
+        let before = progress.end_errors.len();
         for subscription in listed.iter().filter(|s| request.subscriptions.contains(&s.id)) {
-            if let Err(error) = end_one(state, request, subscription).await {
-                is_ended = false;
-                progress.errors.push(error);
-            }
+            progress.end_errors.extend(end_one(state, request, subscription).await);
         }
-        if !is_ended {
+        if progress.end_errors.len() > before {
             return;
         }
     }
-    let ended = departure::ended(&state.pool, request.id).await;
-    // Un arrêt demandé avant ne dit plus vrai : tout est fini maintenant.
-    let undone = departure::undo_stops(&state.pool, &request.stripe_id).await;
-    match ended.and(undone) {
+    match end_here(state, request).await {
         Ok(()) => progress.is_ended = true,
-        Err(error) => progress.errors.push(error.into()),
+        Err(error) => progress.end_errors.push(error.into()),
     }
 }
 
-async fn end_one(state: &BillingState, request: &Withdrawal, subscription: &Subscription) -> Result<(), BillingError> {
-    owe_what_it_billed(state, request, subscription).await?;
-    if !subscription.is_over() {
-        state.stripe.cancel(&subscription.id).await?;
+async fn end_here(state: &BillingState, request: &Withdrawal) -> Result<(), sqlx::Error> {
+    if !request.subscriptions.is_empty() {
+        // Un arrêt demandé avant ne dit plus vrai : l'abonnement est fini maintenant.
+        departure::undo_stops(&state.pool, &request.stripe_id).await?;
     }
-    Ok(())
+    departure::ended(&state.pool, request.id).await
+}
+
+/// Stopped first, whatever its bills say: they are still listed once it is over, and read again until they are.
+async fn end_one(state: &BillingState, request: &Withdrawal, subscription: &Subscription) -> Vec<BillingError> {
+    let cancelled = match subscription.is_over() {
+        true => Ok(()),
+        false => state.stripe.cancel(&subscription.id).await,
+    };
+    let billed = owe_what_it_billed(state, request, subscription).await;
+    let errors = [cancelled.err().map(BillingError::from), billed.err()];
+    errors.into_iter().flatten().collect()
 }
 
 /// What the subscription billed that its request owes and does not know of: a purchase open when it was asked that the
@@ -310,7 +319,7 @@ async fn give_back(state: &BillingState, request: &Withdrawal, progress: &mut Pr
 
 /// What holds a request, told to us once a day with its id, never an address.
 fn tell_us(state: &BillingState, request: &Withdrawal, progress: &Progress, when: When) {
-    for error in &progress.errors {
+    for error in progress.errors.iter().chain(&progress.end_errors) {
         tracing::error!(customer = request.stripe_id, departure = %request.id, %error, "a withdrawal is not finished");
     }
     let troubles = progress.troubles(request.asked_at, OffsetDateTime::now_utc(), when);
@@ -330,6 +339,10 @@ impl Progress {
         }
         if self.disputed {
             troubles.push(RefundTrouble::Disputed);
+        }
+        let is_final = |error: &BillingError| refund::trouble_of(error, false).is_some();
+        if when == When::Night && !self.end_errors.is_empty() || self.end_errors.iter().any(is_final) {
+            troubles.push(RefundTrouble::NotEnded);
         }
         let age = now - asked_at;
         if self.waits && age > WAITS_TOO_LONG && when == When::Night {

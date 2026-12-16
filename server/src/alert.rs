@@ -59,6 +59,8 @@ pub enum RefundTrouble {
     Unanswered,
     /// The customer's bank disputes the payment.
     Disputed,
+    /// Stripe did not stop a withdrawn subscription: it could renew.
+    NotEnded,
     /// A refund has waited for more than three days.
     Waits,
     /// Asked more than ten days ago and not finished.
@@ -84,6 +86,10 @@ impl RefundTrouble {
             Self::Waits => {
                 "un remboursement attend depuis plus de 3\u{a0}jours, sans doute parce que le solde Stripe ne suffit pas\u{a0}: \
                  Stripe le garde en attente jusqu’à 45\u{a0}jours, puis il échoue. Recharger le solde le fait partir"
+            }
+            Self::NotEnded => {
+                "Stripe n’a pas arrêté l’abonnement auquel la personne a renoncé (ou n’a pas dit ce qu’il a facturé)\u{a0}: il \
+                 pourrait se renouveler, et ce qu’il prélèverait serait à rendre. L’accès, lui, est déjà coupé"
             }
             Self::Late => "la demande a plus de 10\u{a0}jours et n’est pas terminée",
         }

@@ -5,7 +5,7 @@ use serde_json::json;
 use sqlx::PgPool;
 
 use super::billing::{after_the_trial, plan, tell};
-use super::refunds::{DONE, OWED, RECEIVED, days_pass, mails, sent, settle_by_hand, withdraw};
+use super::refunds::{DONE, OWED, RECEIVED, days_pass, sent, settle_by_hand, withdraw};
 use super::stopping::subscriber;
 use super::stripe::{lifetime, subscription, subscription_begun};
 use super::withdrawal::{billing, days_ago};
@@ -90,7 +90,8 @@ async fn a_new_purchase_withdrawn_opens_its_own_request(pool: PgPool) {
     api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
     tell(&api, "cus_1").await;
     withdraw(&api, &session).await;
-    // Its « parti » leaves in a task of its own: sent before the refund comes back.
+    // Parti avant de revenir : une course entre l'e-mail et le retour a son propre test
+    // (`a_parti_sent_while_the_money_came_back_does_not_swallow_the_next`).
     sent(&api, DONE, 1).await;
     api.stripe.refund_fails("re_1");
     every_night(&api.billing).await;
@@ -120,7 +121,8 @@ async fn a_new_purchase_withdrawn_opens_its_own_request(pool: PgPool) {
     assert!(monthly.text.contains("8,99\u{a0}€"), "{}", monthly.text);
     assert!(monthly.text.contains("abonnement mensuel"), "{}", monthly.text);
     assert!(!monthly.text.contains("199"), "{}", monthly.text);
-    assert!(mails(&api, RECEIVED).is_empty());
+    // Chaque demande a son « reçue » : celle à vie, puis celle du mois.
+    sent(&api, RECEIVED, 2).await;
 }
 
 /// Deux demandes en cours en même temps, l'une bloquée : la plus récente n'attend pas l'autre, et ce qui est montré les
@@ -154,4 +156,24 @@ async fn two_requests_under_way_are_each_taken_to_their_end(pool: PgPool) {
         1,
         "the blocked one is still ours"
     );
+}
+
+/// Stripe ne répond plus à la lecture des factures : l'abonnement est arrêté quand même ; ce qu'il a facturé est relu
+/// ensuite, et la demande n'est dite terminée qu'une fois relu.
+#[sqlx::test]
+async fn a_bill_that_cannot_be_read_does_not_hold_the_cancel(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.fails_to_list_invoices(true);
+    withdraw(&api, &session).await;
+
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    let ended = "SELECT count(*) FROM departures WHERE ended_at IS NOT NULL";
+    assert_eq!(count(&pool, ended).await, 0, "what it billed is not read yet");
+    api.stripe.fails_to_list_invoices(false);
+    every_night(&api.billing).await;
+    assert_eq!(count(&pool, ended).await, 1);
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
 }

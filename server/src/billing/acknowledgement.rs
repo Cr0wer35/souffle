@@ -28,21 +28,23 @@ pub async fn send_owed(state: &BillingState, stripe_id: Option<&str>) {
     }
 }
 
-/// Taken before it leaves: two tasks never write the same one.
+/// Taken before it leaves: two tasks never write the same one. A withdrawal settled at once gets its « reçue », then its
+/// « parti »; and a « parti » again when its money came back and was settled again while the first was leaving.
 async fn send(state: &BillingState, id: Uuid) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let Some(owed) = departure::claim(&state.pool, id).await? else {
-        return Ok(());
-    };
-    // Compté parmi ceux du jour, jamais refusé : la loi le veut.
-    let _ = state.limits.mail();
-    let email = email(state, id, &owed).await?;
-    match state.mailer.send(&email).await {
-        Ok(()) => Ok(departure::sent(&state.pool, id, owed.is_done).await?),
-        Err(failure) => {
+    for _ in 0..3 {
+        let Some(letter) = departure::claim(&state.pool, id).await? else {
+            return Ok(());
+        };
+        // Compté parmi ceux du jour, jamais refusé : la loi le veut.
+        let _ = state.limits.mail();
+        let email = email(state, id, &letter).await?;
+        if let Err(failure) = state.mailer.send(&email).await {
             departure::still_owed(&state.pool, id).await?;
-            Err(failure.into())
+            return Err(failure.into());
         }
+        departure::sent(&state.pool, id, letter.is_receipt).await?;
     }
+    Ok(())
 }
 
 async fn email(state: &BillingState, id: Uuid, owed: &Letter) -> Result<Email, sqlx::Error> {
@@ -56,7 +58,7 @@ async fn email(state: &BillingState, id: Uuid, owed: &Letter) -> Result<Email, s
         let ends_at = owed.ends_at.filter(|ends_at| *ends_at > owed.asked_at);
         return Ok(stop_email(&owed.email, &what.join(" et "), owed.asked_at, ends_at));
     }
-    if !owed.is_done {
+    if owed.is_receipt {
         let owed_by = (owed.asked_at + refund::OWED_WITHIN).date();
         return Ok(withdrawal_received_email(&owed.email, owed.asked_at, owed_by));
     }

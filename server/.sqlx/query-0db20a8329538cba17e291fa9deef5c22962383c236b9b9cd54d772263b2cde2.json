@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id FROM departures d JOIN customers c USING (stripe_id)\n         WHERE d.undone_at IS NULL AND c.account_id IS NOT NULL\n           AND ((d.action = $2 AND d.receipt_mailed_at IS NULL) OR (d.done_at IS NOT NULL AND d.mailed_at IS NULL))\n           AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)\n           AND ($1::text IS NULL OR d.stripe_id = $1)\n         ORDER BY d.asked_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0db20a8329538cba17e291fa9deef5c22962383c236b9b9cd54d772263b2cde2"
+}

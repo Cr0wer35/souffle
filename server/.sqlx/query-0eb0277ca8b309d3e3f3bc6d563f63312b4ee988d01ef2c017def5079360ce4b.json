@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a\n           WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL\n             AND (d.done_at IS NOT NULL OR (d.action = $2 AND d.receipt_mailed_at IS NULL))\n             AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)\n             AND c.stripe_id = d.stripe_id AND a.id = c.account_id\n           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS \"asked_at!\",\n                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at, d.done_at IS NOT NULL AS \"is_done!\"",
+  "query": "UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a\n           WHERE d.id = $1 AND d.undone_at IS NULL\n             AND ((d.action = $2 AND d.receipt_mailed_at IS NULL) OR (d.done_at IS NOT NULL AND d.mailed_at IS NULL))\n             AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)\n             AND c.stripe_id = d.stripe_id AND a.id = c.account_id\n           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS \"asked_at!\",\n                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at,\n                     (d.action = $2 AND d.receipt_mailed_at IS NULL) AS \"is_receipt!\"",
   "describe": {
     "columns": [
       {
@@ -61,7 +61,7 @@
       },
       {
         "ordinal": 6,
-        "name": "is_done!",
+        "name": "is_receipt!",
         "type_info": "Bool",
         "origin": "Expression"
       }
@@ -83,5 +83,5 @@
       null
     ]
   },
-  "hash": "285b7d0a7697271cc9f1eb61114d998f5b63adb9c73176bb5572ab535fd55e75"
+  "hash": "0eb0277ca8b309d3e3f3bc6d563f63312b4ee988d01ef2c017def5079360ce4b"
 }

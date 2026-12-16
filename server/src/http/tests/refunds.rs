@@ -168,10 +168,7 @@ async fn a_refund_that_fails_later_is_tried_again_once_and_told_to_us(pool: PgPo
     assert_eq!(count(&pool, failed).await, 2);
     assert_eq!(api.stripe.refunds_of("pi_cus_1").len(), 2);
     sent(&api, DONE, 2).await;
-    assert!(
-        mails(&api, RECEIVED).is_empty(),
-        "« parti » was said: no « reçue » after it"
-    );
+    sent(&api, RECEIVED, 1).await;
     next_day(&pool).await;
     every_night(&api.billing).await;
     sent(&api, OWED, 3).await;
@@ -454,6 +451,8 @@ async fn an_open_dispute_keeps_the_request_open(pool: PgPool) {
     api.stripe.refuses_refunds(true);
     withdraw(&api, &session).await;
     api.stripe.refuses_refunds(false);
+    // Celle du refus, écrite avant que le jour change.
+    sent(&api, OWED, 1).await;
     next_day(&pool).await;
     api.stripe.has_dispute("pi_month", "needs_response");
 
@@ -640,4 +639,74 @@ async fn a_reason_is_counted_when_asked_and_tied_to_nobody(pool: PgPool) {
 
 async fn billing_of(api: &Api, session: &str) -> serde_json::Value {
     super::withdrawal::billing(api, session).await
+}
+
+/// L'e-mail « parti » part pendant qu'un remboursement revient : il n'est pas marqué comme si la demande était encore
+/// réglée, et le « parti » de son règlement suivant part.
+#[sqlx::test]
+async fn a_parti_sent_while_the_money_came_back_does_not_swallow_the_next(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = after_the_trial(&pool, &api).await;
+    api.stripe.has_pages(vec![lifetime("cus_1", "paid", false)]);
+    tell(&api, "cus_1").await;
+    api.mailer.hold(DONE);
+    withdraw(&api, &session).await;
+    sent(&api, RECEIVED, 1).await;
+    until("« parti » is taken", async || {
+        api.mailer.waiting.load(std::sync::atomic::Ordering::SeqCst) == 1
+    })
+    .await;
+    api.stripe.refund_fails("re_1");
+    api.stripe.refuses_refunds(true);
+    every_night(&api.billing).await;
+    api.mailer.let_go();
+    sent(&api, DONE, 1).await;
+
+    api.stripe.refuses_refunds(false);
+    every_night(&api.billing).await;
+
+    sent(&api, DONE, 2).await;
+}
+
+/// La lecture du paiement à rendre pour rien échoue : rien n'est arrêté tant qu'il n'est pas écrit dû ; relu, il est
+/// écrit, rendu, puis l'abonnement arrêté.
+#[sqlx::test]
+async fn a_payment_for_nothing_is_owed_before_its_subscription_ends(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut bought = lifetime("cus_1", "paid", false);
+    bought["created"] = json!(days_ago(30).unix_timestamp());
+    api.stripe.has_pages(vec![bought]);
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    api.stripe.stops_answering_for_payment_after(Some(("pi_month", 1)));
+
+    tell(&api, "cus_1").await;
+
+    assert_eq!(
+        api.stripe.subscription("sub_month")["status"],
+        "active",
+        "not ended before it is owed"
+    );
+    api.stripe.stops_answering_for_payment_after(None);
+    tell(&api, "cus_1").await;
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    let owed = "SELECT count(*) FROM payments_owed WHERE payment = 'pi_month'";
+    assert_eq!(count(&pool, owed).await, 1);
+}
+
+/// Une simple question de la banque (`warning_…`) ne retient rien : un remboursement entier y répond (Stripe).
+#[sqlx::test]
+async fn a_question_of_the_bank_does_not_hold_the_refund(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe.refuses_refunds(false);
+    api.stripe.has_dispute("pi_month", "warning_needs_response");
+
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
 }

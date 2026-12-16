@@ -65,6 +65,10 @@ struct Shelf {
     loses_next_void: bool,
     /// Invoices Stripe will not void.
     refuses_to_void: bool,
+    /// The invoices of a subscription cannot be listed.
+    fails_to_list_invoices: bool,
+    /// That payment can be read that many times more, then no more.
+    payment_reads_left: Option<(String, usize)>,
     coupons: Vec<Value>,
     /// Subscriptions Stripe will not stop.
     refuses_to_cancel: bool,
@@ -244,6 +248,15 @@ impl FakeStripe {
         self.shelf.lock().unwrap().refuses_to_void = refuses;
     }
 
+    pub fn fails_to_list_invoices(&self, fails: bool) {
+        self.shelf.lock().unwrap().fails_to_list_invoices = fails;
+    }
+
+    /// That payment is read `reads` times more, then Stripe stops answering for it; `None` mends it.
+    pub fn stops_answering_for_payment_after(&self, payment: Option<(&str, usize)>) {
+        self.shelf.lock().unwrap().payment_reads_left = payment.map(|(id, reads)| (id.to_owned(), reads));
+    }
+
     pub fn has_trouble_with(&self, customer: &str) {
         self.shelf.lock().unwrap().trouble_with = Some(customer.to_owned());
     }
@@ -394,6 +407,17 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         }
         if shelf.refuses_to_cancel && method == Method::DELETE {
             return StatusCode::BAD_REQUEST.into_response();
+        }
+        if shelf.fails_to_list_invoices && request.path == "/v1/invoices" {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        if let Some((payment, left)) = shelf.payment_reads_left.as_mut()
+            && request.path == format!("/v1/payment_intents/{payment}")
+        {
+            if *left == 0 {
+                return StatusCode::SERVICE_UNAVAILABLE.into_response();
+            }
+            *left -= 1;
         }
         let is_void = method == Method::POST && request.path.ends_with("/void");
         if is_void && shelf.refuses_to_void {

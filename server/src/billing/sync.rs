@@ -59,7 +59,7 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
         }
         stop_extra(state, stripe_id, &paid, &subscriptions, place, reading.has_account).await?;
         for bought in paid.for_life.iter().skip(usize::from(place)) {
-            refund::paid_for_nothing(state, stripe_id, &bought.payment, Offer::Lifetime).await;
+            refund::paid_for_nothing(state, stripe_id, &bought.payment, Offer::Lifetime).await?;
         }
         let purchases = match reading.has_account {
             true => withdrawal::still_open(state, stripe_id, &subscriptions, &pages, reading.started_at).await?,
@@ -112,7 +112,7 @@ async fn stop_extra(
         // Dû d'abord : une fois arrêté, plus rien ne dirait qu'il reste à rendre.
         if let Some(payment) = payment {
             let offer = subscription.offer().unwrap_or(Offer::Month);
-            refund::paid_for_nothing(state, stripe_id, payment, offer).await;
+            refund::paid_for_nothing(state, stripe_id, payment, offer).await?;
         }
         state.stripe.cancel(&subscription.id).await?;
         tracing::warn!(

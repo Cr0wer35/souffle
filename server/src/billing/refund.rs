@@ -20,6 +20,8 @@ const CLOCKS: Duration = Duration::minutes(1);
 
 /// The time the law gives to pay a withdrawal back, from the request (code de la consommation, L. 221-24).
 pub const OWED_WITHIN: Duration = Duration::days(14);
+/// A refund waiting this long is told to us: Stripe keeps one waiting for our balance up to 45 days, then it fails.
+pub const WAITS_TOO_LONG: Duration = Duration::days(3);
 
 /// Where a payment owed stands after its turn. What is not one of these is an error: Stripe did not answer, refused,
 /// or the refund is stuck.
@@ -47,8 +49,9 @@ pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, Bi
             owed::taken_back(&state.pool, &owed.payment).await?;
             return Ok(Standing::Settled);
         }
-        Disputed::Open | Disputed::Asked => return Ok(Standing::Disputed),
-        Disputed::No => {}
+        Disputed::Open => return Ok(Standing::Disputed),
+        // Une simple question de la banque : un remboursement entier y répond (Stripe, « How disputes work »).
+        Disputed::Asked | Disputed::No => {}
     }
     let failed = owed::standing(&state.pool, &owed.payment).await?.failed;
     // Rien de reste sur le paiement alors qu'une part est due : seule notre table dit ce qui est parti.
@@ -187,18 +190,30 @@ async fn to_follow(pool: &PgPool, stripe_id: Option<&str>) -> Result<Vec<(String
 }
 
 /// Paid for nothing (`sync`): a lifetime payment past the last place, a second subscription. Owed from now on, followed
-/// as a withdrawal's, and we hear of what does not leave. Never holds the reading: the night asks again.
-pub async fn paid_for_nothing(state: &BillingState, stripe_id: &str, payment: &str, offer: Offer) {
-    match owe_for_nothing(state, stripe_id, payment, offer).await {
-        Ok(None | Some(Standing::Settled | Standing::Waiting)) => {}
-        Ok(Some(Standing::Disputed)) => state.alerts.refund_owed(payment, &[RefundTrouble::Disputed]),
+/// as a withdrawal's, and we hear of what does not leave. `Err` only when it could not be written owed: then nothing
+/// else may be done to it (its subscription stopped, nothing would say it is owed). Its refund never holds the reading:
+/// the night asks again.
+pub async fn paid_for_nothing(
+    state: &BillingState,
+    stripe_id: &str,
+    payment: &str,
+    offer: Offer,
+) -> Result<(), BillingError> {
+    let Some(owed) = owe_for_nothing(state, stripe_id, payment, offer).await? else {
+        return Ok(());
+    };
+    let troubles: Vec<RefundTrouble> = match give_back(state, &owed).await {
+        Ok(Standing::Settled | Standing::Waiting) => Vec::new(),
+        Ok(Standing::Disputed) => vec![RefundTrouble::Disputed],
         Err(error) => {
             tracing::error!(payment, %error, "a payment for nothing was not given back: asked again tonight");
-            if let Some(trouble) = trouble_of(&error, false) {
-                state.alerts.refund_owed(payment, &[trouble]);
-            }
+            trouble_of(&error, false).into_iter().collect()
         }
+    };
+    if !troubles.is_empty() {
+        state.alerts.refund_owed(payment, &troubles);
     }
+    Ok(())
 }
 
 /// `None` when nothing is left of it to give.
@@ -207,38 +222,35 @@ async fn owe_for_nothing(
     stripe_id: &str,
     payment: &str,
     offer: Offer,
-) -> Result<Option<Standing>, BillingError> {
-    let owed = match owed::find(&state.pool, payment).await? {
-        Some(owed) => owed,
-        None => {
-            let Some(paid) = state.stripe.payment(payment).await?.filter(|paid| paid.left > 0) else {
-                return Ok(None);
-            };
-            let owing = Owing {
-                payment,
-                offer,
-                cents: paid.left,
-            };
-            let mut conn = state.pool.acquire().await?;
-            let since = time::OffsetDateTime::now_utc();
-            owed::add(&mut conn, None, stripe_id, &[owing], since).await?;
-            owed::find(&state.pool, payment)
-                .await?
-                .ok_or(sqlx::Error::RowNotFound)?
-        }
+) -> Result<Option<Owed>, BillingError> {
+    if let Some(owed) = owed::find(&state.pool, payment).await? {
+        return Ok(Some(owed));
+    }
+    let Some(paid) = state.stripe.payment(payment).await?.filter(|paid| paid.left > 0) else {
+        return Ok(None);
     };
-    give_back(state, &owed).await.map(Some)
+    let owing = Owing {
+        payment,
+        offer,
+        cents: paid.left,
+    };
+    let mut conn = state.pool.acquire().await?;
+    owed::add(&mut conn, None, stripe_id, &[owing], time::OffsetDateTime::now_utc()).await?;
+    Ok(owed::find(&state.pool, payment).await?)
 }
 
-/// Every night: those given back for nothing that are not settled yet.
+/// Every night: those given back for nothing that are not settled yet, told to us as a withdrawal's.
 pub async fn settle_for_nothing(state: &BillingState) {
     let unsettled = match owed::unsettled(&state.pool, None).await {
         Ok(unsettled) => unsettled,
         Err(error) => return tracing::error!(%error, "payments owed for nothing not read"),
     };
     for owed in unsettled {
+        let waits_too_long = time::OffsetDateTime::now_utc() - owed.since > WAITS_TOO_LONG;
         let troubles = match give_back(state, &owed).await {
-            Ok(Standing::Settled | Standing::Waiting) => continue,
+            Ok(Standing::Settled) => continue,
+            Ok(Standing::Waiting) if !waits_too_long => continue,
+            Ok(Standing::Waiting) => vec![RefundTrouble::Waits],
             Ok(Standing::Disputed) => vec![RefundTrouble::Disputed],
             Err(error) => {
                 tracing::error!(payment = owed.payment, %error, "a payment for nothing was not given back");

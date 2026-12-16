@@ -378,16 +378,16 @@ pub struct Letter {
     pub ends_at: Option<PrimitiveDateTime>,
     /// A stop: what it costs.
     pub cents: i64,
-    /// A withdrawal not done is told as received and under way.
-    pub is_done: bool,
+    /// A withdrawal's « reçue », written first whatever became of its money; otherwise, what is done.
+    pub is_receipt: bool,
 }
 
-/// Done and not acknowledged, or a withdrawal under way whose receipt did not leave; still true.
+/// A withdrawal whose « reçue » did not leave, or what is done and not acknowledged; still true.
 pub async fn owed(executor: impl PgExecutor<'_>, stripe_id: Option<&str>) -> Result<Vec<Uuid>, sqlx::Error> {
     sqlx::query_scalar!(
         "SELECT d.id FROM departures d JOIN customers c USING (stripe_id)
-         WHERE d.undone_at IS NULL AND d.mailed_at IS NULL AND c.account_id IS NOT NULL
-           AND (d.done_at IS NOT NULL OR (d.action = $2 AND d.receipt_mailed_at IS NULL))
+         WHERE d.undone_at IS NULL AND c.account_id IS NOT NULL
+           AND ((d.action = $2 AND d.receipt_mailed_at IS NULL) OR (d.done_at IS NOT NULL AND d.mailed_at IS NULL))
            AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)
            AND ($1::text IS NULL OR d.stripe_id = $1)
          ORDER BY d.asked_at",
@@ -404,12 +404,13 @@ pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Let
     sqlx::query_as!(
         Letter,
         r#"UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a
-           WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL
-             AND (d.done_at IS NOT NULL OR (d.action = $2 AND d.receipt_mailed_at IS NULL))
+           WHERE d.id = $1 AND d.undone_at IS NULL
+             AND ((d.action = $2 AND d.receipt_mailed_at IS NULL) OR (d.done_at IS NOT NULL AND d.mailed_at IS NULL))
              AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)
              AND c.stripe_id = d.stripe_id AND a.id = c.account_id
            RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS "asked_at!",
-                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at, d.done_at IS NOT NULL AS "is_done!""#,
+                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at,
+                     (d.action = $2 AND d.receipt_mailed_at IS NULL) AS "is_receipt!""#,
         id,
         Departure::Withdraw.as_str(),
         LAW_MAIL_TAKEN_FOR
@@ -418,14 +419,16 @@ pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Let
     .await
 }
 
-/// It left: the acknowledgement of what is done, or the receipt of what is under way.
-pub async fn sent(executor: impl PgExecutor<'_>, id: Uuid, was_done: bool) -> Result<(), sqlx::Error> {
+/// It left: the receipt, or the acknowledgement of what is done. Not marked done when its money came back, or came back
+/// and was settled again, after it was taken: what it said is no longer the end, and the next « parti » leaves.
+pub async fn sent(executor: impl PgExecutor<'_>, id: Uuid, is_receipt: bool) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE departures SET mail_taken_at = NULL, mailed_at = CASE WHEN $2 THEN now() END,
-             receipt_mailed_at = CASE WHEN $2 THEN receipt_mailed_at ELSE now() END
+        "UPDATE departures SET mail_taken_at = NULL,
+             receipt_mailed_at = CASE WHEN $2 THEN now() ELSE receipt_mailed_at END,
+             mailed_at = CASE WHEN NOT $2 AND done_at <= mail_taken_at THEN now() ELSE mailed_at END
          WHERE id = $1",
         id,
-        was_done
+        is_receipt
     )
     .execute(executor)
     .await?;

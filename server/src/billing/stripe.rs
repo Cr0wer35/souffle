@@ -417,7 +417,7 @@ pub enum Disputed {
     /// None, won, prevented, or a question of the bank that closed without moving money.
     #[default]
     No,
-    /// A question of the bank that moved no money yet: it may become a dispute.
+    /// A question of the bank that moved no money yet: it may become a dispute. A full refund may answer it (Stripe).
     Asked,
     /// The bank holds the money until it decides. Stripe advises accepting it rather than refunding.
     Open,
