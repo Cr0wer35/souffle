@@ -164,7 +164,8 @@ request. Then:
 
 1. `./support.sh refunds` shows each request not settled, its customer (`cus_…`, the address is in Stripe's dashboard), each
    payment, what was owed, what Stripe gave back, what was settled by hand, what is left, and its state, which says what
-   may be done:
+   may be done. `at_stripe_before` names the refunds Stripe had already made, already out of what is owed; where it says
+   `not known`, look at the payment in Stripe's dashboard before any transfer:
 
    | State | What to do |
    |---|---|
