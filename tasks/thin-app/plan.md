@@ -232,7 +232,8 @@ Interfaces:
 - [ ] `meeting-claude` and `models/compare.sh` ask `souffle-api`
 Verification: `cd server && cargo test meeting`; `apps/macos/scripts/test.sh`; `meeting-claude/run.sh --check sonnet 3` on the three recordings: at
 least 123 facts of 129, none wrong (126 on 2026-12-14); first line shown and whole report no later than the old route by
-more than 5 % (median of 5 in turn); `grep -rni "anthropic\|claude-" apps/macos/Sources` finds nothing; a question and its
+more than 5 % (median of 5 in turn); `grep -rnE "api\.anthropic\.com|claude-(haiku|sonnet|opus)|Anthropic(Client|Request|Response|Stream|Error)" apps/macos/Sources`
+finds nothing (the name stays in Confidentialité: Anthropic still reads the texts); a question and its
 « Plus court » on a real meeting.
 Out of scope: synthesis over several meetings, a second listening of the recording.
 
