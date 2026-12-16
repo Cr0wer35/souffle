@@ -27,7 +27,7 @@ readonly tag_re='^[0-9a-f]{7,12}(-[0-9]{12})?$'
 # A build decides when its own container is healthy, stops or lets go of a table: every command that waits for one is
 # cut after a time, and a command cut is a command that failed. In seconds. The api may take three minutes to stop
 # (compose.yaml: the text calls already sent), then has five to be healthy; a dump has ten (backup.sh gives pg_dump
-# five). At the very worst (two dumps, a start, then the start of the one before) the api's deploy ends within 45
+# five). At the very worst (two dumps, a start, then the start of the one before) the api's deploy ends within 47
 # minutes: the deploy job of deploy.yml waits longer than that.
 readonly start_seconds=300 stop_seconds=210 backup_seconds=600 answer_seconds=30
 

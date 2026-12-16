@@ -176,8 +176,9 @@ back, every setting it left on itself or on the database removed (`statement_tim
 our migrations set none). What it may do inside the database is not put back: a table whose rights it took from itself
 makes the dump fail, and the deploy is taken back; the way out is the one after a bad build (« Back »).
 
-At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 45 minutes; the
-deploy job waits 75, so that it is the VPS that takes a deploy back, never a job cut half-way.
+At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 47 minutes
+(each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is the VPS that
+takes a deploy back, never a job cut half-way.
 
 ## What pages may be
 
