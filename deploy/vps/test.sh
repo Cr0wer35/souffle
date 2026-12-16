@@ -936,8 +936,7 @@ EOF
 vps 'cd /opt/souffle/deploy && docker run -d --name souffle-test-bad-api --network "container:$(docker compose ps -q souffle-api)" \
   -v /root/bad-api.sh:/bad-api.sh:ro postgres:17 bash /bad-api.sh >/dev/null'
 # A session of it in another database too, as restore.sh may leave one: ending those of the live one is not enough.
-vps 'cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -q -c "CREATE DATABASE souffle_before_test" &&
-  cat >/root/elsewhere.sql && setsid docker compose exec -T postgres psql -U souffle -d souffle_before_test -X -q </root/elsewhere.sql >/dev/null 2>&1 &' <<'EOF'
+vps 'cat >/root/elsewhere.sql' <<'EOF'
 DO $$ BEGIN
   LOOP
     BEGIN
@@ -949,6 +948,10 @@ DO $$ BEGIN
   END LOOP;
 END $$;
 EOF
+vps 'cd /opt/souffle/deploy &&
+  docker compose exec -T postgres psql -U postgres -d postgres -X -q -c "CREATE DATABASE souffle_before_test" </dev/null'
+vps 'cd /opt/souffle/deploy && setsid docker compose exec -T postgres psql -U souffle -d souffle_before_test -X -q \
+  </root/elsewhere.sql >/dev/null 2>&1 &'
 elsewhere() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc \"SELECT count(*) FROM pg_stat_activity WHERE datname = 'souffle_before_test'\""; }
 with_password() { vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -tA -c \"$1\" 2>&1" || true; }
 for _ in $(seq 20); do
