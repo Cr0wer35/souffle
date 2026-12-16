@@ -466,7 +466,9 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
             Some(_) => StatusCode::OK,
             None => StatusCode::BAD_REQUEST,
         };
-        if request.path == "/v1/refunds" && std::mem::take(&mut shelf.loses_next_refund) {
+        // The refund asked, not the list of refunds: the money left and nobody was told.
+        let is_refund = method == Method::POST && request.path == "/v1/refunds";
+        if is_refund && std::mem::take(&mut shelf.loses_next_refund) {
             status = StatusCode::SERVICE_UNAVAILABLE;
         }
         // Gardée même en erreur, 500 compris : la même clé redonne la même réponse.

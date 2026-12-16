@@ -15,8 +15,11 @@ pub struct Owed {
     pub departure_id: Option<Uuid>,
     /// `Offer::as_str`.
     pub offer: String,
-    /// Its refunds from then on are ours.
+    /// Its refunds from then on are ours, when `refunds_before` is not known.
     pub since: OffsetDateTime,
+    /// The refunds Stripe had of it when it was written owed: not given back for it. `None` when Stripe could not be
+    /// read then.
+    pub refunds_before: Option<Vec<String>>,
 }
 
 impl Owed {
@@ -34,6 +37,9 @@ pub struct Owing<'a> {
     pub cents: i64,
     /// After disputes it won, before it was owed.
     pub taken_back_cents: i64,
+    /// The refunds Stripe lists of it, read right after `cents`: already counted in it, never given back for it.
+    /// `None` when they could not be read.
+    pub refunds_before: Option<&'a [String]>,
 }
 
 /// Those not owed by anybody yet. The ones added.
@@ -47,15 +53,17 @@ pub async fn add(
     let mut added = Vec::new();
     for one in owing {
         let inserted = sqlx::query_scalar!(
-            "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, taken_back_cents, since)
-             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (payment) DO NOTHING RETURNING payment",
+            "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, taken_back_cents, since,
+                                        refunds_before)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (payment) DO NOTHING RETURNING payment",
             one.payment,
             stripe_id,
             departure,
             one.offer.as_str(),
             one.cents,
             one.taken_back_cents,
-            since
+            since,
+            one.refunds_before
         )
         .fetch_optional(&mut *conn)
         .await?;
@@ -68,7 +76,7 @@ pub async fn add(
 pub async fn unsettled(executor: impl PgExecutor<'_>, departure: Uuid) -> Result<Vec<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        r#"SELECT o.payment, o.departure_id, o.offer, o.since
+        r#"SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before
            FROM payments_owed o JOIN payments_owed_standing s USING (payment)
            WHERE NOT s.is_settled AND o.departure_id = $1 ORDER BY o.created_at"#,
         departure
@@ -84,7 +92,7 @@ pub async fn unsettled_for_nothing(
 ) -> Result<Vec<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        r#"SELECT o.payment, o.departure_id, o.offer, o.since
+        r#"SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before
            FROM payments_owed o JOIN payments_owed_standing s USING (payment)
            WHERE NOT s.is_settled AND o.departure_id IS NULL AND ($1::text IS NULL OR o.stripe_id = $1)
            ORDER BY o.created_at"#,
@@ -97,7 +105,7 @@ pub async fn unsettled_for_nothing(
 pub async fn find(executor: impl PgExecutor<'_>, payment: &str) -> Result<Option<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        "SELECT payment, departure_id, offer, since FROM payments_owed WHERE payment = $1",
+        "SELECT payment, departure_id, offer, since, refunds_before FROM payments_owed WHERE payment = $1",
         payment
     )
     .fetch_optional(executor)
@@ -153,29 +161,28 @@ pub async fn taken_back(executor: impl PgExecutor<'_>, payment: &str, cents: i64
     Ok(())
 }
 
-/// What a turn at Stripe found of a payment owed. It decides what may be done by hand (`settle_by_hand`,
-/// `retry_by_hand`, `deploy/support.sh`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Turn {
-    /// Stripe may still give it back: asked, waiting, or it did not answer.
-    Open,
-    /// Stripe cannot: two refunds failed, nothing is left of it there, or it refuses. Ours to settle by hand, and for
-    /// good: the api asks Stripe no more by itself. Only `retry_by_hand` lifts it.
-    Blocked,
-    /// The bank holds it: never settled by hand while it does, the bank may give it back itself.
-    Disputed,
+/// Stripe cannot give it back: two refunds failed, nothing is left of it there, or it refuses. Ours to settle by hand
+/// (`settle_by_hand`), and for good: the api asks Stripe for it no more by itself. Kept from the first turn that found
+/// it; only `retry_by_hand` lifts it.
+pub async fn blocked(executor: impl PgExecutor<'_>, payment: &str) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE payments_owed SET blocked_at = now() WHERE payment = $1 AND blocked_at IS NULL",
+        payment
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
 }
 
-/// The block is kept from the first turn that found it, whatever the later ones find; the dispute, until a turn finds
-/// none.
-pub async fn turned(executor: impl PgExecutor<'_>, payment: &str, turn: Turn) -> Result<(), sqlx::Error> {
+/// Whether the bank holds it, as Stripe says of the payment just read. Written and cleared by a turn that read the
+/// payment, and by no other: one that could not read it knows nothing of its dispute. While it holds, nothing is settled
+/// by hand: the bank may give it back itself.
+pub async fn disputed(executor: impl PgExecutor<'_>, payment: &str, is_open: bool) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE payments_owed SET blocked_at = CASE WHEN $2 THEN COALESCE(blocked_at, now()) ELSE blocked_at END,
-             disputed_at = CASE WHEN $3 THEN COALESCE(disputed_at, now()) END
-         WHERE payment = $1 AND (($2 AND blocked_at IS NULL) OR (disputed_at IS NOT NULL) IS DISTINCT FROM $3)",
+        "UPDATE payments_owed SET disputed_at = CASE WHEN $2 THEN now() END
+         WHERE payment = $1 AND (disputed_at IS NOT NULL) IS DISTINCT FROM $2",
         payment,
-        turn == Turn::Blocked,
-        turn == Turn::Disputed
+        is_open
     )
     .execute(executor)
     .await?;

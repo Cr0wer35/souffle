@@ -211,6 +211,7 @@ pub async fn open_at(
             closes_at: row.closes_at,
             cents: row.cents,
             lost_cents: row.lost_cents,
+            refunds_before: None,
         })
     });
     Ok(purchases.collect())

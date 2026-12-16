@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, taken_back_cents, since)\n             VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (payment) DO NOTHING RETURNING payment",
+  "query": "INSERT INTO payments_owed (payment, stripe_id, departure_id, offer, cents, taken_back_cents, since,\n                                        refunds_before)\n             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (payment) DO NOTHING RETURNING payment",
   "describe": {
     "columns": [
       {
@@ -23,12 +23,13 @@
         "Text",
         "Int8",
         "Int8",
-        "Timestamptz"
+        "Timestamptz",
+        "TextArray"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "3d0f4e05ab26975ae598394c49ddae42e67c702c1ad6453a8ff5c43efd63546d"
+  "hash": "1ccbe86087fdd9c478ef103b996e41970fd41fe55a21b25c2e83c9964b2ff547"
 }

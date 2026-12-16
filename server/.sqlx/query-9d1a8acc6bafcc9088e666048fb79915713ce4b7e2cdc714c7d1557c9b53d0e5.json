@@ -1,21 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT r.refund, o.payment, o.departure_id, o.offer, o.since\n         FROM refunds r JOIN payments_owed o USING (payment)\n         WHERE r.status <> 'failed' AND r.created_at > now() - interval '60 days'\n           AND ($1::text IS NULL OR o.stripe_id = $1)",
+  "query": "SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before\n           FROM payments_owed o JOIN payments_owed_standing s USING (payment)\n           WHERE NOT s.is_settled AND o.departure_id IS NULL AND ($1::text IS NULL OR o.stripe_id = $1)\n           ORDER BY o.created_at",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "refund",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "refunds",
-            "name": "refund"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "payment",
         "type_info": "Text",
         "origin": {
@@ -26,7 +15,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "departure_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "offer",
         "type_info": "Text",
         "origin": {
@@ -48,13 +37,24 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 3,
         "name": "since",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "payments_owed",
             "name": "since"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "refunds_before",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "refunds_before"
           }
         }
       }
@@ -66,11 +66,11 @@
     },
     "nullable": [
       false,
-      false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "ef870f47c84ecd94e82565c823d92c8e93368531810146a92f5b51b277a7879c"
+  "hash": "9d1a8acc6bafcc9088e666048fb79915713ce4b7e2cdc714c7d1557c9b53d0e5"
 }

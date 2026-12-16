@@ -1330,3 +1330,142 @@ async fn a_refusal_met_while_reading_the_refunds_blocks_too(pool: PgPool) {
     sent(&api, OWED, 1).await;
     assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
 }
+
+/// Bloqué, puis contesté. Un tour qui n'a pas pu lire le paiement chez Stripe (Stripe absent, le paiement illisible, la
+/// liste des remboursements refusée) ne lève pas le litige : rien ne se règle à la main tant que la banque le tient.
+#[sqlx::test]
+async fn a_turn_that_read_nothing_at_stripe_does_not_lift_the_dispute(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe.has_dispute("pi_month", "needs_response");
+    refund_changed(&api, "charge.dispute.created", "pi_month").await;
+    let held = "SELECT count(*) FROM payments_owed_standing WHERE is_disputed AND NOT can_settle AND NOT can_retry";
+    assert_eq!(count(&pool, held).await, 1, "held by the bank");
+
+    api.stripe.goes_down(true);
+    every_night(&api.billing).await;
+    api.stripe.goes_down(false);
+    assert_eq!(count(&pool, held).await, 1, "Stripe was away: nothing was read");
+    api.stripe.stops_answering_for_payment_after(Some(("pi_month", 0)));
+    every_night(&api.billing).await;
+    api.stripe.stops_answering_for_payment_after(None);
+    assert_eq!(count(&pool, held).await, 1, "the payment was not read");
+    api.stripe.refuses_to_list_refunds(true);
+    every_night(&api.billing).await;
+    api.stripe.refuses_to_list_refunds(false);
+    assert_eq!(
+        count(&pool, held).await,
+        1,
+        "its refunds were refused: blocked it stays, disputed too"
+    );
+
+    assert_eq!(
+        settle_by_hand(&pool, "pi_month").await,
+        0,
+        "the bank may give it back itself"
+    );
+    assert_eq!(retry_by_hand(&pool, "pi_month").await, 0);
+    api.stripe.has_dispute("pi_month", "won");
+    every_night(&api.billing).await;
+    assert_eq!(count(&pool, held).await, 0, "read, and the bank let go");
+}
+
+/// 3 € rendus dans le tableau de bord trente secondes avant la demande : ils ne comptent pas comme rendus par nous. Le
+/// reste part en entier, et ce qui est dit est ce qui est parti.
+#[sqlx::test]
+async fn a_part_given_back_just_before_the_request_is_not_counted_as_ours(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    let before = time::OffsetDateTime::now_utc() - time::Duration::seconds(30);
+    api.stripe.refunded_by_hand("pi_month", 300, before);
+
+    let done = withdraw(&api, &session).await;
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899, "all that was paid went back");
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    let amounts: Vec<Option<&str>> = asked.iter().map(|asked| asked.field("amount")).collect();
+    assert_eq!(amounts, [Some("599")]);
+    assert_eq!(done.body["refunded_cents"], 599, "{}", done.body);
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(
+        written.text.contains("5,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        written.text
+    );
+}
+
+/// Renoncé, et Stripe n'arrête pas l'abonnement : il se renouvelle, et une part de ce renouvellement est rendue dans le
+/// tableau de bord avant la nuit. Le reste est rendu en entier.
+#[sqlx::test]
+async fn a_part_of_a_renewal_given_back_before_the_night_is_not_counted_as_ours(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_to_cancel(true);
+    withdraw(&api, &session).await;
+    days_pass(&pool, 1).await;
+    let now = time::OffsetDateTime::now_utc();
+    api.stripe
+        .has_invoice("sub_month", "pi_month_2", now - time::Duration::hours(3));
+    api.stripe
+        .refunded_by_hand("pi_month_2", 300, now - time::Duration::hours(1));
+
+    every_night(&api.billing).await;
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month_2"), 899);
+    let unsettled = "SELECT count(*) FROM payments_owed_standing WHERE NOT is_settled";
+    assert_eq!(count(&pool, unsettled).await, 0);
+}
+
+/// Un second paiement à vie, pour rien, dont une part a été rendue à la main juste avant que nous le voyions : le reste
+/// est rendu en entier.
+#[sqlx::test]
+async fn a_part_of_a_payment_for_nothing_given_back_before_we_saw_it_is_not_counted_as_ours(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut second = lifetime("cus_1", "paid", false);
+    second["id"] = json!("cs_second");
+    second["payment_intent"]["id"] = json!("pi_second");
+    second["payment_intent"]["latest_charge"]["amount_refunded"] = json!(5_000);
+    api.stripe.has_pages(vec![lifetime("cus_1", "paid", false), second]);
+    api.stripe
+        .refunded_by_hand("pi_second", 5_000, time::OffsetDateTime::now_utc());
+
+    tell(&api, "cus_1").await;
+
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    assert_eq!(
+        asked.last().unwrap().field("amount"),
+        Some("14900"),
+        "what Stripe still has of it"
+    );
+    let unsettled = "SELECT count(*) FROM payments_owed_standing WHERE NOT is_settled";
+    assert_eq!(count(&pool, unsettled).await, 0);
+}
+
+/// Une nuit sans réponse de Stripe pour un paiement déjà bloqué : l'alerte ne dit pas que « settle » le refuse.
+#[sqlx::test]
+async fn a_night_without_an_answer_does_not_say_what_settle_refuses(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    sent(&api, OWED, 1).await;
+    next_day(&pool).await;
+
+    api.stripe.goes_down(true);
+    every_night(&api.billing).await;
+
+    let told = &sent(&api, OWED, 2).await[1];
+    assert!(told.text.contains("Stripe n’a pas répondu"), "{}", told.text);
+    assert!(
+        !told.text.contains("le refuse jusque-là"),
+        "it is blocked: settle takes it: {}",
+        told.text
+    );
+    assert!(told.text.contains("support.sh refunds"), "{}", told.text);
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+}

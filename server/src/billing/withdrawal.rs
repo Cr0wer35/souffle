@@ -39,6 +39,9 @@ pub struct Purchase {
     pub lost_cents: i64,
     /// The first instant that is too late.
     pub closes_at: OffsetDateTime,
+    /// The refunds Stripe lists of it, read right after it when it is about to be owed (`refunds_listed`): already out
+    /// of `cents`. `None` as a plain reading leaves it, or when they could not be read.
+    pub refunds_before: Option<Vec<String>>,
 }
 
 impl Purchase {
@@ -52,6 +55,7 @@ impl Purchase {
             offer: self.offer,
             cents: self.cents + self.lost_cents,
             taken_back_cents: self.lost_cents,
+            refunds_before: self.refunds_before.as_deref(),
         }
     }
 }
@@ -122,6 +126,7 @@ async fn purchase(
         cents: payment.left_to_give(),
         lost_cents: payment.disputes.lost_cents,
         closes_at: deadline::closes_at(&state.pool, bought_at).await?,
+        refunds_before: None,
     }))
 }
 
@@ -135,7 +140,10 @@ pub async fn withdraw(
     asked_at: OffsetDateTime,
 ) -> Result<(), BillingError> {
     let (open, unread) = match sync::customer(state, stripe_id).await {
-        Ok(has) => (has.unwrap_or_default().purchases, None),
+        Ok(has) => (
+            refunds_listed(state, has.unwrap_or_default().purchases, asked_at).await,
+            None,
+        ),
         // Stripe ne répond pas, mais la demande est faite : elle garde son heure, même si le délai finit ce soir.
         Err(failure) => (
             customer::open_at(&state.pool, stripe_id, asked_at).await?,
@@ -152,6 +160,19 @@ pub async fn withdraw(
         take_further(state, stripe_id, When::Asked).await;
     }
     Ok(())
+}
+
+/// What Stripe already gave back of each purchase about to be owed, read right after the purchases themselves: it is out
+/// of their `cents`, and never counted as given back for the request. One whose list cannot be read stays unknown: its
+/// refunds made before the request are then the ones left out (`refund::adopt`).
+async fn refunds_listed(state: &BillingState, mut open: Vec<Purchase>, asked_at: OffsetDateTime) -> Vec<Purchase> {
+    for purchase in open.iter_mut().filter(|purchase| purchase.is_open_at(asked_at)) {
+        match refund::listed(state, &purchase.id).await {
+            Ok(before) => purchase.refunds_before = Some(before),
+            Err(error) => tracing::warn!(%error, "the refunds of a purchase withdrawn were not read"),
+        }
+    }
+    open
 }
 
 /// Asked again: the same answer while a request is under way or was done today; otherwise why nothing was written.
@@ -287,7 +308,11 @@ async fn owe_what_it_billed(
         };
         let of = Some(subscription.id.clone());
         let open = purchase(state, of, offer, &payment).await?;
-        owing.extend(open.filter(|purchase| is_since || purchase.is_open_at(request.asked_at)));
+        if let Some(mut open) = open.filter(|purchase| is_since || purchase.is_open_at(request.asked_at)) {
+            // Lus juste après le paiement : ce qu'ils ont rendu n'est déjà plus dans ce qui reste dû.
+            open.refunds_before = Some(refund::listed(state, &open.id).await?);
+            owing.push(open);
+        }
     }
     if !owing.is_empty() {
         let owing: Vec<Owing> = owing.iter().map(Purchase::owing).collect();
@@ -394,6 +419,7 @@ mod tests {
             cents: 899,
             lost_cents: 0,
             closes_at,
+            refunds_before: None,
         };
         assert!(purchase.is_open_at(closes_at - Duration::seconds(2)));
         assert!(!purchase.is_open_at(closes_at + Duration::seconds(1)));

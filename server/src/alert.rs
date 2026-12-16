@@ -123,10 +123,11 @@ fn by_hand(about: &str, troubles: &[RefundTrouble]) -> String {
     }
     let is_blocked = |trouble: &RefundTrouble| matches!(trouble, RefundTrouble::Stuck | RefundTrouble::Refused);
     if !troubles.iter().any(is_blocked) {
-        return "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Payer \
-                autrement n’est possible qu’une fois le paiement bloqué chez Stripe (deux échecs, ou un refus)\u{a0}: \
-                «\u{a0}support.sh settle\u{a0}» le refuse jusque-là, un remboursement pouvant encore partir. Ne faites \
-                aucun virement avant."
+        return "Un remboursement fait à la main dans le tableau de bord de Stripe est reconnu la nuit suivante. Ce qui peut \
+                se faire d’autre à la main dépend de l’état de chaque paiement, que «\u{a0}support.sh refunds\u{a0}» \
+                affiche\u{a0}: «\u{a0}support.sh settle\u{a0}» n’accepte qu’un paiement bloqué chez Stripe (deux échecs, ou \
+                un refus), jamais un paiement contesté ni un remboursement qui peut encore partir. Ne faites aucun virement \
+                avant que «\u{a0}settle\u{a0}» l’ait accepté."
             .to_owned();
     }
     format!(

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments_owed SET blocked_at = now() WHERE payment = $1 AND blocked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdea3b209029c20475050e45fbf834e2a3d290a377e3f43276c2bffb6e3f7266"
+}
