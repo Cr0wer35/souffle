@@ -20,11 +20,12 @@
 		-Server
 	}
 	# Nothing is kept without asking, the scripts and styles of /_astro included (« no-cache » above, with the ETag
-	# Caddy gives each file): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
+	# Caddy gives each file, its date and its size: apply.sh dates the files itself at each deploy, never as the build
+	# says): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
 	# file of a bad build would go on running under clean pages whose build gives it the same name.
 	# The back office has no service worker, and neither has the api. A page of a bad build could ask for one, which
 	# would stay in a browser after the pages are replaced: browsers say this header when they fetch one, and get no
-	# script. Traefik brings here every such request, the api's too (compose.coolify.yaml), whatever its address.
+	# script. In front of it and of the api, Traefik already refuses such a request (compose.coolify.yaml).
 	@service_worker header Service-Worker *
 	respond @service_worker 403
 	try_files {path} {path}.html

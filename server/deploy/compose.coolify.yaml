@@ -30,7 +30,7 @@ services:
       traefik.http.routers.souffle-http.middlewares: souffle-to-https,souffle-proxy
       traefik.http.routers.souffle-http.service: souffle
       traefik.http.routers.souffle-https.entryPoints: https
-      traefik.http.routers.souffle-https.rule: Host(`${SOUFFLE_DOMAIN}`)
+      traefik.http.routers.souffle-https.rule: Host(`${SOUFFLE_DOMAIN}`) && !HeaderRegexp(`Service-Worker`, `.*`)
       traefik.http.routers.souffle-https.middlewares: souffle-proxy
       traefik.http.routers.souffle-https.service: souffle
       traefik.http.routers.souffle-https.tls: "true"
@@ -39,12 +39,26 @@ services:
       # The back office reads the api on its own address. Straight from Traefik: through the files' Caddy, the api would
       # take Traefik's address for the visitor's.
       traefik.http.routers.souffle-admin-api.entryPoints: https
-      traefik.http.routers.souffle-admin-api.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`) && PathPrefix(`/v1/admin`)
+      traefik.http.routers.souffle-admin-api.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`) && PathPrefix(`/v1/admin`) && !HeaderRegexp(`Service-Worker`, `.*`)
       traefik.http.routers.souffle-admin-api.priority: "1000"
       traefik.http.routers.souffle-admin-api.middlewares: souffle-proxy
       traefik.http.routers.souffle-admin-api.service: souffle
       traefik.http.routers.souffle-admin-api.tls: "true"
       traefik.http.routers.souffle-admin-api.tls.certresolver: letsencrypt
+      # A browser that fetches a service worker says so (« Service-Worker: script »), and neither the api nor the back
+      # office has one. A page of a bad build could otherwise leave a worker that reads sign-in links after a clean
+      # deploy. The api's two routers above never take such a request. This one does, on both addresses and ahead of
+      # every other, and Traefik answers 403 itself: the only address allowed is one nobody comes from, and behind it is
+      # Traefik's own service that does nothing. On this container and no other: Traefik forgets the routers of one that
+      # stops or is unhealthy, and these must come and go with those they protect.
+      traefik.http.middlewares.souffle-nobody.ipallowlist.sourcerange: 0.0.0.0/32
+      traefik.http.routers.souffle-no-service-worker.entryPoints: https
+      traefik.http.routers.souffle-no-service-worker.rule: (Host(`${SOUFFLE_DOMAIN}`) || Host(`${SOUFFLE_ADMIN_DOMAIN}`)) && HeaderRegexp(`Service-Worker`, `.*`)
+      traefik.http.routers.souffle-no-service-worker.priority: "2000"
+      traefik.http.routers.souffle-no-service-worker.middlewares: souffle-nobody
+      traefik.http.routers.souffle-no-service-worker.service: noop@internal
+      traefik.http.routers.souffle-no-service-worker.tls: "true"
+      traefik.http.routers.souffle-no-service-worker.tls.certresolver: letsencrypt
 
   # The pages of the back office, sent by ship-admin.sh.
   souffle-admin:
@@ -70,16 +84,6 @@ services:
       traefik.http.routers.souffle-admin.tls: "true"
       traefik.http.routers.souffle-admin.tls.certresolver: letsencrypt
       traefik.http.services.souffle-admin.loadbalancer.server.port: "8080"
-      # A browser that fetches a service worker says so (« Service-Worker: script »), and neither the api nor the back
-      # office has one. On both addresses such a request comes here, ahead of every other router (the api's /v1/admin
-      # has priority 1000), and Caddyfile.admin answers 403: it never reaches the api, whose image is a build's. A page
-      # of a bad build could otherwise leave a worker that reads sign-in links after a clean deploy.
-      traefik.http.routers.souffle-no-service-worker.entryPoints: https
-      traefik.http.routers.souffle-no-service-worker.rule: (Host(`${SOUFFLE_DOMAIN}`) || Host(`${SOUFFLE_ADMIN_DOMAIN}`)) && HeaderRegexp(`Service-Worker`, `.*`)
-      traefik.http.routers.souffle-no-service-worker.priority: "2000"
-      traefik.http.routers.souffle-no-service-worker.service: souffle-admin
-      traefik.http.routers.souffle-no-service-worker.tls: "true"
-      traefik.http.routers.souffle-no-service-worker.tls.certresolver: letsencrypt
     volumes:
       - ./Caddyfile.admin:/etc/caddy/Caddyfile:ro
       - ${SOUFFLE_ADMIN_DIR:-/opt/souffle/admin}:/srv:ro

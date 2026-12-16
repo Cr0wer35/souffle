@@ -100,12 +100,12 @@ check "and is asked again at every visit, never kept for a year" "yes no" "$(hol
 etag="$(grep -i '^etag:' "$work/headers" | cut -d ' ' -f 2- | tr -d '\r')"
 check "  unchanged, it is not sent again" 304 "$(ask admin.souffle.test "$named" -H "If-None-Match: $etag")"
 # Neither the api nor the back office has a service worker, and the api's image is a build's: a browser that fetches
-# one says so, and Traefik brings it to the back office's Caddy, which answers 403. Nothing of it reaches the api.
+# one says so, and Traefik answers 403 itself. Nothing of it reaches the api.
 check "a sign-in link opens on the api's address" 200 "$(ask api.souffle.test '/auth/open?token=abababababababababababababababababababababababababababababababab')"
 for asked in "api.souffle.test /auth/open?token=abababababababababababababababababababababababababababababababab" "api.souffle.test /health" "admin.souffle.test /v1/admin/feedback" "admin.souffle.test /"; do
   check "a service worker is refused on ${asked/ /}" 403 "$(ask "${asked%% *}" "${asked#* }" -H 'Service-Worker: script')"
 done
-check "  by Caddy, before the api: none of the api's words" no "$(holds 'signed_out\|upgrade_required\|Souffle' body)"
+check "  before the api: none of the api's words" no "$(holds 'signed_out\|upgrade_required\|Souffle' body)"
 check "the api answers the back office beside its pages" 401 "$(ask admin.souffle.test /v1/admin/feedback)"
 check "with its own words" yes "$(holds signed_out body)"
 check "nothing else of the api is there" 404 "$(ask admin.souffle.test /v1/me)"
@@ -151,6 +151,16 @@ check "on the back office's address too, where Traefik says the same" 429 "$(ask
 check "another visitor still signs in, through the same Traefik" 400 "$(docker compose exec -T souffle-api curl -sk -o /dev/null \
   -w '%{http_code}' --connect-to api.souffle.test:443:souffle-coolify-test-traefik:443 -H 'Content-Type: application/json' \
   -H 'X-Souffle-Version: 0.2.0' -H 'X-Souffle-Proxy: made-up' -d "$attempt" https://api.souffle.test/v1/auth/session)"
+# Traefik forgets the routers of a container that stops or is unhealthy, and the api's can make the back office's Caddy
+# restart (they share a network): what refuses a service worker must come and go with the api's own routers.
+docker compose stop souffle-admin >/dev/null 2>&1
+for _ in $(seq 30); do
+  [ "$(ask admin.souffle.test /)" != 404 ] || break
+  sleep 1
+done
+check "the back office stopped, the api still answers" "200 401" "$(ask api.souffle.test /health) $(ask admin.souffle.test /v1/admin/feedback)"
+check "  and a service worker is refused still, on either address" "403 403" \
+  "$(ask api.souffle.test /health -H 'Service-Worker: script') $(ask admin.souffle.test /v1/admin/feedback -H 'Service-Worker: script')"
 if [ -n "${SOUFFLE_TEST_WAIT:-}" ]; then
   echo "up until Enter is pressed: https://admin.souffle.test:$port"
   read -r
