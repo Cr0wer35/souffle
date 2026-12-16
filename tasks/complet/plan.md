@@ -39,8 +39,15 @@ Notetaker (#32) and the server; their own plans stay the reference for their rul
   starts (`souffle-api migrate`, the compose service `souffle-migrate`, in the local, VPS and Coolify variants alike);
   the api's role `souffle` gets `SELECT`, `INSERT`, `UPDATE`, `DELETE` and sequences through default privileges and
   owns nothing, so it can neither take a right back, add a trigger, force row security nor alter the database. The
-  server no longer migrates at start. The owner's password is a secret file (`owner.password`, `owner.url`) the api's
-  container never sees.
+  server no longer migrates at start. The owner's password is a secret file (`owner.password`) the api's container
+  never sees.
+- Phase 5, the migrations (Mathis, 2026-12-16): they are no longer applied by the build's binary. The migration task is
+  the official `postgres:17` with its `psql`, running `server/deploy/migrate.sh` on the SQL files of `server/migrations`
+  as they are in git (on the VPS, `/opt/souffle/migrations`, sent by the deploy job from its own checkout or by
+  `ship.sh`, never by a build job): each in its own transaction, in version order, recorded in `_sqlx_migrations` as
+  sqlx 0.9.1 records it (version, description, success, SHA-384 checksum, execution_time), those already applied
+  skipped, the run refused when an applied one's checksum differs or one failed. `souffle-api migrate` stays for local
+  runs; `cargo test` is unchanged.
 - Phase 7, the points the two reviews of its server part left open, decided by Mathis on 2026-12-15:
   - A payment that changes the plan (by the month to by the year at the portal, or any new subscription) opens 14 days
     on that payment's amount; only a plain renewal of the same plan opens nothing. `withdraw_until` and `refund_cents`
@@ -131,16 +138,16 @@ Services: server, web, admin, ci
 Sensitive: yes
 Structure: `.github/workflows/deploy.yml`, `deploy/vps/` (`install.sh`, `gate.sh`, `apply.sh`, `image.py`, `test.sh`,
 `test-image.sh`, `README.md`), `apps/web/deploy/` (`pages.sh`, `ship.sh`, `compose.yaml`, `Caddyfile`, `test.sh`),
-`server/src/http/client_ip.rs`, `server/src/main.rs` and `config.rs` (the `migrate` mode), `server/deploy/`
-(`compose.yaml`, `compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `postgres-init.sh`, `backup.sh`, `restore.sh`,
-`restore-check.sh`, `rebuild.sh`, `test.sh`, `test-coolify.sh`)
+`server/src/http/client_ip.rs`, `server/src/main.rs` and `config.rs` (the `migrate` mode, local runs), `server/deploy/`
+(`compose.yaml`, `compose.coolify.yaml`, `compose.vps.yaml`, `Caddyfile`, `postgres-init.sh`, `migrate.sh`, `backup.sh`,
+`restore.sh`, `restore-check.sh`, `rebuild.sh`, `ship.sh`, `test.sh`, `test-coolify.sh`)
 Interfaces: SSH command `version | api <tag> | admin <tag> | site <tag> <domain>`, one tar on stdin (for the site:
-`pages.tar`, `compose.yaml`, `Caddyfile`); `SOUFFLE_PROXY_SECRET` (or `_FILE`, at least 32 characters) in place of
+`pages.tar`, `compose.yaml`, `Caddyfile`; for the api: `image.tar`, `deploy/`, `migrations/`); `SOUFFLE_PROXY_SECRET` (or `_FILE`, at least 32 characters) in place of
 `SOUFFLE_TRUST_FORWARDED_FOR`; header `X-Souffle-Proxy` between our proxy and the api; compose services `souffle-api`
-and `souffle-admin`, `souffle-migrate` (`souffle-api migrate`, before the api; with `postgres` on the network
-`database` alone, under the alias `souffle-postgres`); three roles in Postgres, `postgres` (superuser,
+and `souffle-admin`, `souffle-migrate` (`postgres:17` running `migrate.sh` on `../migrations`, before the api; with
+`postgres` on the network `database` alone, under the alias `souffle-postgres`); three roles in Postgres, `postgres` (superuser,
 `postgres.password`, given to Postgres's container alone), `souffle_owner` (owns the schema, used by the migrations
-alone, `owner.password` and `owner.url`; locally `SOUFFLE_OWNER_PASSWORD`) and `souffle` (the api's, rows only,
+alone, `owner.password`; locally `SOUFFLE_OWNER_PASSWORD`) and `souffle` (the api's, rows only,
 `database.password`, the one `database.url` holds; locally `SOUFFLE_DB_PASSWORD`); `postgres-init.sh [open | database
 <name>]`; `SOUFFLE_POSTGRES_VOLUME` in `.env`,
 written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did not end
@@ -158,20 +165,20 @@ written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did no
 - [x] The site is files served by the VPS's own Caddy with git's Caddyfile; the installer in a folder no deploy writes
 - [ ] Mathis: the first install, in this order. `deploy/vps/install.sh` on the VPS (it asks for `timeout` and GNU tar),
       the three secrets of `production`, a first run by hand, which leaves the image and the files and starts nothing;
-      then `server/deploy/COOLIFY.md` from step 2: the secrets as README.md « 6. The secrets » says (nine files, among
-      them `postgres.password` for the superuser, `owner.password` and `owner.url` for the role of the migrations,
+      then `server/deploy/COOLIFY.md` from step 2: the secrets as README.md « 6. The secrets » says (eight files, among
+      them `postgres.password` for the superuser, `owner.password` for the role of the migrations,
       `database.password` and `database.url` for the api's), `.env` with `SOUFFLE_PROXY_SECRET`, the first `docker compose up`; the installer sent once with
       `apps/web/deploy/ship.sh`
 Fourth review (2026-12-15), two reviewers, every finding fixed and tested (474fdc0, 6cec739, c04d15e, 98a6959, 2cda678,
-cab8669, 4b6dfe3, 9afc7a0; the roles separated on 2026-12-16: 27cf5c6, d3e593b, d702db4; results in « Tried and
-failed », fifth entry):
+cab8669, 4b6dfe3, 9afc7a0; the roles separated on 2026-12-16: 27cf5c6, d3e593b, d702db4; the migrations by psql:
+6d6d30f and the VPS side after it; results in « Tried and failed », fifth entry):
 - 1, the api as Postgres's superuser: the role `souffle` (`postgres-init.sh`), Postgres held and on an internal network,
   `rebuild.sh` and RUNNING.md « After a bad build of the api », played with a planted trigger.
 - 2, no time limit: every wait on a build's container cut (`apply.sh`, `backup.sh`, compose's own health check); a dump
   that does not end stops the api and ends its role's sessions; what the role may say of its database is put back
   before each dump. A block from inside the database by the api's role (its own rights on a table taken back, row
-  security forced) is closed by the separate roles Mathis decided on 2026-12-16 (« Decisions »); what stays is the
-  migrations' own run, the build's code as the owner (below).
+  security forced) is closed by the separate roles Mathis decided on 2026-12-16 (« Decisions »), and the owner's role
+  never reaches a build: the migrations are git's SQL, applied by `postgres:17`'s psql.
 - 3, entries: 32 768 at most, 4 KiB each against the cap; the api read-only; older api images removed.
 - 4, the site's service worker: 403. 5, `##[`: names checked before printed, `shown()`, `::stop-commands::`.
 - 6, `rootfs.diff_ids`. 7, `souffle-api`, `souffle-admin`. 8, `//` and `/./` refused, README and this plan corrected.
@@ -328,11 +335,10 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
 
 - `server/deploy/ship.sh` and `ship-admin.sh` (the way from the Mac, when GitHub is down) wait without a limit, and
   `ship.sh` does not check the image as `image.py` does: the limits of finding 2 are `apply.sh`'s only.
-- The migrations run the build's code (`souffle-api migrate` is the build's binary), as `souffle_owner`, once per
-  deploy, on the database's network alone. A tampered build can there change a table, leave a trigger or a policy,
-  take the api's rights back: every later dump or start then fails until `rebuild.sh`. Closing it means migrations
-  applied by something that is not the build (the SQL files of git, through `psql` of `postgres:17`, recorded as sqlx
-  records them): not what was decided, Mathis decides.
+- `migrate.sh` does not take sqlx's advisory lock: on the VPS deploys take turns, and two runs at once apply nothing
+  twice (the second row clashes and takes its transaction back). It refuses what sqlx accepts and we do not use:
+  reversible migrations, `-- no-transaction`, names other than `<version>_<lowercase words>.sql`.
+- `postgres:17` is taken by tag, as everywhere in this phase: its psql is trusted as Postgres itself is.
 - A failed api image stays on the VPS until the next deploy that goes through (the cap each time); the older ones go then.
 - `deploy.yml`: if what the VPS says ends without a newline, `::<token>::` lands inside a line and the runner's commands
   stay off for the rest of the step (fail-safe: only the group and the last line are lost).
@@ -482,7 +488,15 @@ neighbour.
   may do: 9 checks fail (it takes its own right to read a table back, forces row security, adds a trigger, makes a table
   and a function, writes the migrations' own table, closes the database); after, 150 checks pass with the real api and
   every migration to 20261216120000, `test-coolify.sh` 33, `deploy/vps/test.sh` 314 with each image store, `cargo test`
-  377. — retry only if: a review finds a way through.
+  377. The migrations by psql (Mathis, 2026-12-16, « Decisions »): on a throwaway postgres:17, `migrate.sh` and the real
+  binary record the same 18 rows (version, description, success, checksum) and the same schema, the binary finds
+  nothing to apply on the database `migrate.sh` made, `sqlx migrate info` (sqlx-cli 0.9.1) shows all 18 installed, a
+  file changed after it was applied and a migration recorded as failed are refused, a file that fails leaves neither
+  its table nor its row. On the code of before (d702db4), the fake api's own `migrate`, made to print the secrets it can
+  read and fail, runs at the first start, prints the owner's password and keeps the api from starting (8 checks
+  fail); after, it never runs. `server/deploy/test.sh` 157 (the same comparisons with the real image),
+  `test-coolify.sh` 33, `deploy/vps/test.sh` 320 with each image store, `test-image.sh` 232, `apps/web/deploy/test.sh`
+  53, `cargo test` 377. — retry only if: a review finds a way through.
 
 Phase 7, on one point: a withdrawal gives the money back exactly, ends what it covers, and tells the person and us what
 became of it. Two attempts on 2026-12-15; two rounds of two independent reviews (Opus and Fable) answered « ship: no »
