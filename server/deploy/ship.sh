@@ -4,7 +4,7 @@
 set -euo pipefail
 
 host="${1:?usage: ship.sh <ssh host>}"
-remote=/opt/souffle/deploy
+remote=/opt/souffle/deploy migrations=/opt/souffle/migrations
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 if [ -n "$(git -C "$root" status --porcelain -- server)" ]; then
   echo "ERROR: server/ holds changes that are not committed" >&2
@@ -19,6 +19,9 @@ docker save "$image" | gzip | ssh "$host" 'gunzip | sudo -n docker load'
 # Only committed files travel: no local secret, and the .env of the VPS stays as it is.
 git -C "$root" archive "HEAD:server/deploy" |
   ssh "$host" "sudo -n sh -c 'mkdir -p $remote && tar -xf - --no-same-owner -C $remote'"
+# The migrations souffle-migrate applies, beside deploy/ as in the repository: those of this commit and no other.
+git -C "$root" archive "HEAD:server/migrations" |
+  ssh "$host" "sudo -n sh -c 'mkdir -p $migrations && find $migrations -mindepth 1 -delete && tar -xf - --no-same-owner -C $migrations'"
 
 ssh "$host" sudo -n bash -s -- "$remote" "$tag" <<'REMOTE'
 set -euo pipefail

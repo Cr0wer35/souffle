@@ -3,12 +3,13 @@
 # Usage: rebuild.sh <dump>, a dump made BEFORE the bad deploy (the one a deploy makes before it starts an image).
 # Everything since that dump is lost. See RUNNING.md, « After a bad build of the api », for what comes before and after.
 #
-# The api's role owns nothing (postgres-init.sh), but a bad build also ran its migrations, as the role that owns the
-# schema: a trigger, a function, a rule or a policy it left there outlives its image, and a clean deploy removes none.
+# The api's role owns nothing (postgres-init.sh), and the migrations are git's, applied by psql: a bad build leaves rows
+# only. But a bad migration, or anybody who held the owner's role, may have left a trigger, a function, a rule or a
+# policy, and a clean deploy removes none.
 # So nothing of the old volume is kept, and nothing of a dump but its rows:
 #   1. the api stops;
 #   2. Postgres starts on a new volume: the roles are made again, with the passwords of today's secret files;
-#   3. the schema comes from the migrations of the image named in .env (souffle-migrate, as the owner's role);
+#   3. the schema comes from the migrations in ../migrations (souffle-migrate: git's files, psql, the owner's role);
 #   4. the rows come from the dump, data only: no function, no trigger, no rule of the dump is read;
 #   5. everybody is signed out, and the api starts.
 # The old volume is not removed: the last lines say how, once the service is checked.
@@ -50,18 +51,16 @@ give_up() {
 started="" # the new volume, once Postgres has been started on it
 trap give_up EXIT
 
-# The passwords the new volume gives both roles must not be those the bad build read (the api's, and the owner's during
-# its migrations): each is tried on the database of before, over the network as the api comes. On stdin: as an
-# argument, `ps` would show it.
+# The password the new volume gives the api's role must not be the one the bad build read: it is tried on the database
+# of before, over the network as the api comes. On stdin: as an argument, `ps` would show it. The owner's password
+# never reached a build: the migrations are git's, applied by psql.
 docker compose up -d --wait postgres
-for role in souffle:database.password souffle_owner:owner.password; do
-  # shellcheck disable=SC2016 # expanded in the container
-  if in_postgres sh -c 'PGPASSWORD="$(cat)" psql -h souffle-postgres -U "$1" -d souffle -X -tAc "SELECT 1"' sh "${role%%:*}" \
-    <"${secrets:-/etc/souffle/secrets}/${role#*:}" >/dev/null 2>&1; then
-    echo "ERROR: ${role#*:} still opens the database of before: write a new one first (RUNNING.md)" >&2
-    exit 1
-  fi
-done
+# shellcheck disable=SC2016 # expanded in the container
+if in_postgres sh -c 'PGPASSWORD="$(cat)" psql -h souffle-postgres -U souffle -d souffle -X -tAc "SELECT 1"' \
+  <"${secrets:-/etc/souffle/secrets}/database.password" >/dev/null 2>&1; then
+  echo "ERROR: database.password still opens the database of before: write a new one first (RUNNING.md)" >&2
+  exit 1
+fi
 # The dump is read whole before anything stops: a file that is no dump changes nothing.
 in_postgres pg_restore -l <"$dump" >"$toc"
 
@@ -70,20 +69,20 @@ use_volume "$new_volume"
 started="$new_volume"
 docker compose up -d --wait postgres
 
-# The schema: the migrations of the image named in .env, as at every deploy.
+# The schema: the migrations in place, as at every deploy.
 docker compose run --rm --no-deps souffle-migrate >/dev/null
 
 # Rows written under other migrations than these would not fit, or would miss what a later migration did to them.
 here="$(as_api_role -tAc 'SELECT version FROM _sqlx_migrations ORDER BY 1')"
 there="$(migrations_of_dump)"
 if [ "$here" != "$there" ]; then
-  echo "ERROR: the dump was made under other migrations than this image's:" >&2
-  diff <(echo "$there") <(echo "$here") | sed -n 's/^</  the dump only:/p; s/^>/  this image only:/p' >&2
-  echo "Set SOUFFLE_API_TAG to the image that ran when the dump was made, run this again, then deploy the new one." >&2
+  echo "ERROR: the dump was made under other migrations than those in place:" >&2
+  diff <(echo "$there") <(echo "$here") | sed -n 's/^</  the dump only:/p; s/^>/  these files only:/p' >&2
+  echo "Put the migrations and the image of the commit that ran when the dump was made (RUNNING.md), run this again." >&2
   exit 1
 fi
 
-# The rows and where each sequence stands, nothing else of the dump; not _sqlx_migrations, which this image just wrote.
+# The rows and where each sequence stands, nothing else of the dump; not _sqlx_migrations, which the migrations just wrote.
 # As the superuser, the only time it connects to Souffle's database: a volume the bad build never saw, whose every
 # object the migrations made. It takes the superuser to load tables in any order (--disable-triggers: the foreign keys).
 grep -E '^[0-9]+; [0-9]+ [0-9]+ (TABLE DATA|SEQUENCE SET) ' "$toc" | grep -v ' TABLE DATA public _sqlx_migrations ' >"$toc.rows"

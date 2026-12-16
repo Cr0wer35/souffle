@@ -52,15 +52,15 @@ docker run -d --rm --name souffle-whoami --network coolify --label traefik.enabl
 ./ship-admin.sh <host>   # the pages of the back office
 ```
 
-They refuse changes that are not committed. Without a `.env` on the VPS `ship.sh` sends the image and the files, and starts
-nothing.
+They refuse changes that are not committed. `ship.sh` sends the image, the files of this folder and the migrations
+(`/opt/souffle/migrations`, those of the commit and no other); without a `.env` on the VPS it starts nothing.
 
 - **Check**: the last line of the first starts with `first install:` and names the tag.
 - **Back**: on the VPS, `docker image rm souffle-api:<tag>` and `rm -r /opt/souffle`.
 
 ## 4. The secrets and the settings, on the VPS
 
-As root, step 6 of README.md as it is: nine files, `database.password` and `owner.password` among them. Copy `trial-history.key` to a
+As root, step 6 of README.md as it is: eight files, `database.password` and `owner.password` among them. Copy `trial-history.key` to a
 password manager, as it says. Then:
 
 ```sh

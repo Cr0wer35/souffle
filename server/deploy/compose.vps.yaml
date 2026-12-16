@@ -13,16 +13,16 @@ services:
       SOUFFLE_DB_PASSWORD_FILE: /run/secrets/database.password
       SOUFFLE_OWNER_PASSWORD: !reset null
       SOUFFLE_OWNER_PASSWORD_FILE: /run/secrets/owner.password
-    # The superuser's password, which no other container is given, and those of the two roles, which database.url and
-    # owner.url hold too.
+    # The superuser's password, which no other container is given, and those of the two roles (database.url holds the
+    # api's too).
     secrets: [postgres.password, database.password, owner.password]
 
   # The migrations, as the role that owns the schema: the api's container never holds its password.
   souffle-migrate:
     environment:
-      DATABASE_URL: !reset null
-      DATABASE_URL_FILE: /run/secrets/owner.url
-    secrets: [owner.url]
+      SOUFFLE_OWNER_PASSWORD: !reset null
+      SOUFFLE_OWNER_PASSWORD_FILE: /run/secrets/owner.password
+    secrets: [owner.password]
 
   souffle-api:
     environment:
@@ -82,8 +82,6 @@ secrets:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.url
   owner.password:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/owner.password
-  owner.url:
-    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/owner.url
   brevo.key:
     file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/brevo.key
   elevenlabs.key:

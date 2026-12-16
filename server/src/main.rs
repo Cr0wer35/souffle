@@ -39,8 +39,9 @@ use relay::elevenlabs::ElevenLabs;
 use relay::in_flight::InFlight;
 use windows::WindowsState;
 
-/// `souffle-api` serves; `souffle-api migrate` applies the migrations and ends. The server never migrates: in
-/// production the migrations run as the role that owns the schema, which the server's role is not (deploy/compose.yaml).
+/// `souffle-api` serves; `souffle-api migrate` applies the migrations and ends, for local runs and tests. The server
+/// never migrates, and in production neither does this binary: deploy/migrate.sh applies git's SQL files with psql, as
+/// the role that owns the schema, which the server's role is not (deploy/compose.yaml).
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()

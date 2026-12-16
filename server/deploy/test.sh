@@ -32,13 +32,13 @@ services:
     ports: !override ["127.0.0.1:$https_port:443"]
 YAML
 printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
-role_password() { # role_password <database | owner> <password>: the two files of that role, replaced as `install` does
-  local role=souffle
-  [ "$1" = database ] || role=souffle_owner
+role_password() { # role_password <database | owner> <password>: the files of that role, replaced as `install` does
   printf %s "$2" >"$work/secrets/$1.password.new"
-  printf 'postgres://%s:%s@souffle-postgres:5432/souffle' "$role" "$2" >"$work/secrets/$1.url.new"
   mv "$work/secrets/$1.password.new" "$work/secrets/$1.password"
-  mv "$work/secrets/$1.url.new" "$work/secrets/$1.url"
+  if [ "$1" = database ]; then # the api's address, which holds it too
+    printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$2" >"$work/secrets/database.url.new"
+    mv "$work/secrets/database.url.new" "$work/secrets/database.url"
+  fi
 }
 role_password database test-password
 role_password owner the-owner-password-of-this-test
@@ -116,6 +116,7 @@ migrations="$(find ../migrations -name '*.sql' | wc -l | tr -d ' ')"
 docker compose build souffle-api
 # La suite tourne sur une copie : un scénario modifie le Caddyfile.
 cp -R . "$work/server/deploy"
+cp -R ../migrations "$work/server/migrations" # beside deploy/, as on the VPS: what souffle-migrate applies
 cd "$work/server/deploy"
 docker compose up -d --no-build --wait
 for name in camille dominique sacha; do add_account "$name@example.fr"; done
@@ -146,10 +147,38 @@ check "its own password, which it may change" refused "$(refused "$(as_api test-
 check "  is put back by the roles' script, with what it left on itself" "1 0" \
   "$(docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open >/dev/null; as_api test-password 'SELECT 1') $(as_api test-password 'SHOW statement_timeout')"
 check "the owner's password is held by the migrations' container alone" "no no yes" \
-  "$(among the-owner-password-of-this-test "$(in_container souffle-api sh -c 'cat /run/secrets/* 2>&1; env')") $(among the-owner-password-of-this-test "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -q souffle-api)")") $(among owner.url "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -aq souffle-migrate)")")"
+  "$(among the-owner-password-of-this-test "$(in_container souffle-api sh -c 'cat /run/secrets/* 2>&1; env')") $(among the-owner-password-of-this-test "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -q souffle-api)")") $(among owner.password "$(docker inspect -f '{{json .Config.Env}}' "$(docker compose ps -aq souffle-migrate)")")"
 check "the migrations' container: read-only, no capability, on the database's network alone" \
   "true [ALL] ${COMPOSE_PROJECT_NAME}_database" \
   "$(docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{.HostConfig.CapDrop}} {{range $name, $_ := .NetworkSettings.Networks}}{{$name}}{{end}}' "$(docker compose ps -aq souffle-migrate)")"
+# The migrations are git's SQL files, applied by migrate.sh with postgres:17's psql: nothing of the build runs there.
+check "the migrations' container is postgres:17, running migrate.sh of git" "postgres:17 [/usr/local/bin/souffle-migrate]" \
+  "$(docker inspect -f '{{.Config.Image}} {{.Config.Entrypoint}}' "$(docker compose ps -aq souffle-migrate)")"
+# What it recorded is what sqlx records: the same rows as a database the real binary migrated (`souffle-api migrate`),
+# checksums included, and the real binary finds nothing to apply on ours, which it checks against its own files.
+owner_url() { echo "postgres://souffle_owner:the-owner-password-of-this-test@souffle-postgres:5432/$1"; }
+binary_migrate() { docker compose run --rm --no-deps -e DATABASE_URL="$(owner_url "$1")" souffle-api migrate; }
+recorded() { docker compose exec -T postgres psql -U souffle_owner -d "$1" -X -tAc "SELECT version, description, success, encode(checksum, 'hex') FROM _sqlx_migrations ORDER BY version"; }
+docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh database souffle_by_sqlx
+check "the real binary migrates a database of its own" 0 "$(exit_code binary_migrate souffle_by_sqlx)"
+check "  and records each migration as migrate.sh did: version, description, checksum" "$migrations same" \
+  "$(recorded souffle_by_sqlx | wc -l | tr -d ' ') $([ "$(recorded souffle)" = "$(recorded souffle_by_sqlx)" ] && echo same || echo different)"
+check "the real binary takes the database migrate.sh made as its own, and applies nothing" "0 $migrations" \
+  "$(exit_code binary_migrate souffle) $(recorded souffle | wc -l | tr -d ' ')"
+# As sqlx does: a file changed after it was applied, or a migration recorded as failed, stops everything.
+cp -R ../migrations "$work/changed"
+first="$(find "$work/changed" -name '*.sql' | sort | head -1)"
+printf '\n-- changed after it was applied\n' >>"$first"
+check "a migration changed after it was applied is refused" 1 \
+  "$(SOUFFLE_MIGRATIONS_DIR="$work/changed" exit_code docker compose run --rm --no-deps souffle-migrate)"
+check "  named, and nothing is applied" "yes $migrations" \
+  "$(says "$(basename "$first") was applied with another content") $(recorded souffle | wc -l | tr -d ' ')"
+as_owner -c 'UPDATE _sqlx_migrations SET success = false WHERE version = (SELECT min(version) FROM _sqlx_migrations)'
+check "a migration recorded as failed stops the next run" 1 "$(exit_code docker compose run --rm --no-deps souffle-migrate)"
+check "  and says which" yes "$(says 'is recorded as failed')"
+as_owner -c 'UPDATE _sqlx_migrations SET success = true'
+check "  then, put back, nothing is left to apply" "0 yes" \
+  "$(exit_code docker compose run --rm --no-deps souffle-migrate) $(says "0 applied, $migrations already there")"
 check "its role is no superuser and makes no role, no database" "f|f|f|f|f" \
   "$(as_api test-password 'SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user')"
 check "it runs no program in Postgres's container" refused "$(refused "$(as_api test-password "COPY (SELECT 1) TO PROGRAM 'touch /tmp/ran'")")"
@@ -354,8 +383,8 @@ docker compose exec -T caddy wget -qO- http://127.0.0.1:2019/config/ >"$work/out
 check "an updated Caddyfile is applied by the update" yes "$(says 156000000000)"
 
 echo "--- after a bad build of the api"
-# What its code can still leave: its migrations ran as the owner, which may leave a trigger, a function, a row. A clean
-# deploy removes none of them.
+# Its code ran in the api's container and leaves rows only; but a bad migration of git, or anybody who held the
+# owner's role, may leave a trigger or a function as well. A clean deploy removes none of them.
 planted() { sql "SELECT (SELECT count(*) FROM pg_trigger WHERE tgname = 'planted') + (SELECT count(*) FROM pg_proc WHERE proname = 'planted')"; }
 check "the backup a deploy makes before it starts an image" 0 "$(exit_code ./backup.sh)"
 before="$(newest_dump)"
@@ -379,9 +408,6 @@ check "refused while the api's password is the one the bad build read" 1 "$(exit
 check "  says so" yes "$(says 'database.password still opens the database of before')"
 check "  nothing changed: the api answers" ok "$(curl -fsSk "https://localhost:$https_port/health")"
 role_password database a-new-password-after-the-bad-build
-check "refused while the owner's password is the one its migrations read" 1 "$(exit_code ./rebuild.sh "$before")"
-check "  says so" yes "$(says 'owner.password still opens the database of before')"
-role_password owner a-new-owner-password-after-the-bad-build
 echo "not a dump" >"$work/broken.dump"
 check "refused: a file that is no dump" yes "$(fails ./rebuild.sh "$work/broken.dump")"
 check "  nothing changed: the api answers, on the same volume" "ok 1" "$(curl -fsSk "https://localhost:$https_port/health") $(volumes)"
@@ -402,7 +428,6 @@ check "  what is written after is written as sent" after-the-rebuild@example.fr 
 
 # Nothing of a dump is read but its rows: even one made after the bad build brings no trigger back.
 role_password database one-more-password
-role_password owner one-more-owner-password
 check "rebuilt from the dump made after the bad build" 0 "$(exit_code ./rebuild.sh "$after")"
 check "  its rows are there" 1 "$(sql "SELECT count(*) FROM accounts WHERE mailbox = 'intruder@example.fr'")"
 check "  not its trigger nor its function" 0 "$(planted)"
@@ -414,7 +439,6 @@ sleep 1
 check "a backup under a migration this image does not know" 0 "$(exit_code ./backup.sh)"
 later="$(newest_dump)"
 role_password database a-last-password
-role_password owner a-last-owner-password
 serving="$(volume)"
 check "refused: a dump made under other migrations" 1 "$(exit_code ./rebuild.sh "$later")"
 check "  says which" yes "$(says 'the dump only: 99990101000000')"

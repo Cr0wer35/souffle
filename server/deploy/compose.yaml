@@ -11,18 +11,6 @@ x-logging: &rotated-logs
     max-size: 10m
     max-file: "5"
 
-# The api's image, which the migrations run from too. Its files are a build's: none of them can be written, nothing can
-# be gained, and the share of the VPS is bounded.
-x-api: &api
-  build:
-    context: ..
-    dockerfile: deploy/Dockerfile
-  image: souffle-api:${SOUFFLE_API_TAG:-local}
-  logging: *rotated-logs
-  read_only: true
-  cap_drop: [ALL]
-  security_opt: ["no-new-privileges:true"]
-
 services:
   postgres:
     image: postgres:17
@@ -60,24 +48,43 @@ services:
 
   # The migrations, once, before the api starts: as the role that owns the schema, on the database's network alone,
   # which leads nowhere. Its own health check is the server's, which this run never answers.
+  # The migrations, once, before the api starts: the SQL files of git (server/migrations, beside this folder on the VPS
+  # as in the repository) applied by migrate.sh with the psql of postgres:17, as the role that owns the schema. Nothing
+  # of a build runs there. On the database's network alone, which leads nowhere.
   souffle-migrate:
-    <<: *api
-    command: ["migrate"]
+    image: postgres:17
+    logging: *rotated-logs
+    user: postgres
+    entrypoint: ["/usr/local/bin/souffle-migrate"]
     restart: "no"
-    pids_limit: 256
-    mem_limit: 512m
-    healthcheck:
-      disable: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
     environment:
-      DATABASE_URL: postgres://souffle_owner:${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}@souffle-postgres:5432/souffle
-      RUST_LOG: ${RUST_LOG:-info}
+      PGHOST: souffle-postgres
+      PGUSER: souffle_owner
+      PGDATABASE: souffle
+      SOUFFLE_OWNER_PASSWORD: ${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}
+    volumes:
+      - ./migrate.sh:/usr/local/bin/souffle-migrate:ro
+      - ${SOUFFLE_MIGRATIONS_DIR:-../migrations}:/migrations:ro
     networks: [database]
     depends_on:
       postgres:
         condition: service_healthy
 
   souffle-api:
-    <<: *api
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: souffle-api:${SOUFFLE_API_TAG:-local}
+    logging: *rotated-logs
+    # Its files are a build's: none of them can be written, nothing can be gained.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
     stop_grace_period: 3m
     # Healthy is said here, not by the image: a deploy waits for it, and an image's own check could never conclude.

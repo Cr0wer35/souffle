@@ -32,7 +32,6 @@ printf the-superuser-password-of-this-test >"$work/secrets/postgres.password"
 printf test-password >"$work/secrets/database.password"
 printf 'postgres://souffle:test-password@souffle-postgres:5432/souffle' >"$work/secrets/database.url"
 printf the-owner-password-of-this-test >"$work/secrets/owner.password"
-printf 'postgres://souffle_owner:the-owner-password-of-this-test@souffle-postgres:5432/souffle' >"$work/secrets/owner.url"
 for name in brevo elevenlabs anthropic; do printf "fake-%s" "$name" >"$work/secrets/$name.key"; done
 printf 'a-trial-history-key-for-this-test-only' >"$work/secrets/trial-history.key"
 printf 'sk_test_fake' >"$work/secrets/stripe.key"

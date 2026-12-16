@@ -3,9 +3,11 @@
 On a VPS that already runs Coolify (the beta's), follow [COOLIFY.md](COOLIFY.md) instead: its proxy serves the site, and
 `ship.sh` sends the image from the Mac.
 
-Four containers run from `server/deploy/` with Docker Compose: `postgres`, `souffle-migrate` (the api's image, once
-at each start: its migrations, as the role that owns the schema, then it ends), `souffle-api` (which starts only once
-they are applied, and never migrates) and `caddy` (TLS, the only public entry). `compose.yaml` alone is the local run; on the VPS `.env` adds
+Four containers run from `server/deploy/` with Docker Compose: `postgres`, `souffle-migrate` (`postgres:17`, once at
+each start: `migrate.sh` applies the SQL files of `server/migrations` with psql, as the role that owns the schema,
+then it ends; nothing of the api's image runs there), `souffle-api` (which starts only once they are applied, and
+never migrates) and `caddy` (TLS, the only public entry). On the VPS the migrations sit beside this folder, in
+`/opt/souffle/migrations`, as in the repository. `compose.yaml` alone is the local run; on the VPS `.env` adds
 `compose.vps.yaml` to it, so every command below is a plain `docker compose …` from that folder.
 
 **`<domain>` is the product's domain**, everywhere below: the API answers on `api.<domain>` and the e-mails come from
@@ -135,8 +137,8 @@ the api runs as uid 10001 and Postgres as 999, and a file they cannot read stops
 Postgres has three roles, the last two made the first time it starts on an empty volume (`postgres-init.sh`). Its
 superuser, `postgres`, whose password only Postgres's container is given: the scripts of this folder reach it from
 inside that container, nothing else does. `souffle_owner`, which owns the database `souffle` and every table in it, and
-which only the migrations use (the service `souffle-migrate`, once at each start, before the api): `owner.password` is
-its password, `owner.url` holds the same one. And `souffle`, the role the api connects as: it reads and writes the rows
+which only the migrations use (the service `souffle-migrate`, once at each start, before the api: git's SQL files
+through psql, never a build's code): `owner.password` is its password. And `souffle`, the role the api connects as: it reads and writes the rows
 and owns nothing, so that code running in the api's container cannot run a program in Postgres's, change its settings,
 change a table, take a right back or close the database. `database.password` is that role's password; `database.url`
 holds the same one. Neither of the first two passwords is given to the api's container.
@@ -148,14 +150,12 @@ openssl rand -hex 32 | tr -d '\n' | secret postgres.password 999
 password="$(openssl rand -hex 32)"
 printf %s "$password" | secret database.password 999
 printf 'postgres://souffle:%s@souffle-postgres:5432/souffle' "$password" | secret database.url 10001
-password="$(openssl rand -hex 32)"
-printf %s "$password" | secret owner.password 999
-printf 'postgres://souffle_owner:%s@souffle-postgres:5432/souffle' "$password" | secret owner.url 10001
 unset password
+openssl rand -hex 32 | tr -d '\n' | secret owner.password 999
 openssl rand -hex 32 | tr -d '\n' | secret trial-history.key 10001
 ```
 
-`souffle-postgres`, never `postgres`, in `database.url` and `owner.url`: it is the name Postgres answers to on the network it shares with
+`souffle-postgres`, never `postgres`, in `database.url`: it is the name Postgres answers to on the network it shares with
 the api alone.
 
 **Copy `trial-history.key` to a password manager now** (`cat` it once): it turns the address of a deleted account into the
@@ -171,9 +171,9 @@ for name in brevo elevenlabs anthropic; do
 done; unset key
 ```
 
-- **Check**: `ls -ln /etc/souffle/secrets` lists nine files in `-r--------`, `postgres.password`,
+- **Check**: `ls -ln /etc/souffle/secrets` lists eight files in `-r--------`, `postgres.password`,
   `database.password` and `owner.password` owned by 999, the others by 10001, none empty;
-  `cat /etc/souffle/secrets/{database,owner}.url | grep -c @souffle-postgres:` prints `2`. Each key is in its own file:
+  `grep -c @souffle-postgres: /etc/souffle/secrets/database.url` prints `1`. Each key is in its own file:
   `for f in /etc/souffle/secrets/{brevo,elevenlabs,anthropic}.key; do echo "$f: $(head -c 8 "$f")…"; done` shows the first characters each console
   shows for its key.
 - **Back**: to change one provider's key later:
