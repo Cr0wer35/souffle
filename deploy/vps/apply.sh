@@ -1,8 +1,8 @@
 #!/bin/bash
 # Puts one deploy in place, as root, called by sudo from souffle-deploy-gate and from nothing else. Installed root-owned as
 # /usr/local/sbin/souffle-deploy-apply by install.sh; CI never changes it. It checks its arguments again (sudo lets any
-# through), reads one tar on stdin into a fresh folder, then does what the remote half of the Mac's ship scripts does
-# (the site's, apps/web/deploy/ship.sh, calls this very script).
+# through), reads one tar on stdin into a fresh folder, then puts it in place. The Mac's ship scripts are its other way in
+# (which call this very script: server/deploy/ship.sh, ship-admin.sh, apps/web/deploy/ship.sh).
 # Nothing it prints may hold a secret or someone's data: the GitHub log that shows it is public. See README.md.
 #   version             what runs now, one line per target
 #   api <tag>           tar: image.tar (souffle-api:<tag>), deploy/ (the files of server/deploy; never .env nor secrets)
@@ -255,7 +255,8 @@ extract_pages() { # extract_pages <tar> <folder> <a page it must hold>: checked,
   rm -rf "$fresh"
   install -d -o root -g root -m 755 "$fresh"
   # Stopped half-way (a file where a later entry wants a folder), nothing is put in place, and $fresh goes at exit.
-  read_tar "$tar" -x -C "$fresh" --no-same-owner --no-same-permissions 2>/dev/null || refuse "the pages could not be extracted"
+  # --touch: dated now, never as the tar says. Caddy tells a browser whether a file changed by its date and size alone.
+  read_tar "$tar" -x -C "$fresh" --touch --no-same-owner --no-same-permissions 2>/dev/null || refuse "the pages could not be extracted"
   # Built output, read by Caddy only: plain files and folders, whatever modes the tar said.
   find "$fresh" -type d -exec chmod 0755 {} +
   find "$fresh" -type f -exec chmod 0644 {} +
@@ -275,6 +276,7 @@ swap_pages() { # swap_pages <folder>: the pages of <folder>.new in the folder, t
 take_back_pages() { # take_back_pages <folder>: the pages just put in place go, those of <folder>.before come back
   local folder="$1" before="$1.before"
   find "$folder" -mindepth 1 -delete
+  find "$before" -type f -exec touch {} + # changed again, for a browser that saw those in between
   find "$before" -mindepth 1 -maxdepth 1 -exec mv -t "$folder" {} +
 }
 
@@ -285,7 +287,7 @@ note_tag() { # note_tag <admin | site> <tag>: the tag of the pages now in place,
 
 # --- The three targets --------------------------------------------------------------------------------------------
 
-# The api: as server/deploy/ship.sh. The database is dumped before any migration; when the dump or the health check
+# The api. The database is dumped before any migration; when the dump or the health check
 # fails, the files and the image that ran before come back (migrations only add, and the image before starts on a newer
 # schema: RUNNING.md). The dump's own output stays on the VPS: it names the storage, and this output is public.
 deploy_api() {
@@ -344,22 +346,24 @@ start_api() {
   kept api.log "$((start_seconds + 60))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"
 }
 
-# The api's container, which may take stop_seconds to leave (the text calls already sent), and every session in its
-# database: a session goes on after its client is gone, as long as its statement runs (`SELECT pg_sleep(…)` behind a
-# lock), so stopping the container is not enough. All are told to end at once, then given 15 s to be gone. Only then,
-# with nobody left to change them again, are the roles put back: whatever starts next (the new api, the one before
-# when a deploy is taken back, a second dump) finds them as the secret files say.
+# The api's container, which may take stop_seconds to leave (the text calls already sent), and every session of its two
+# roles, whatever the database (restore.sh leaves others they may enter): a session goes on after its client is gone, as
+# long as its statement runs (`SELECT pg_sleep(…)` behind a lock), so stopping the container is not enough. All are told
+# to end at once, then given 15 s to be gone. Only then, with nobody left to change them again, are the roles put back:
+# whatever starts next (the new api, the one before when a deploy is taken back, a second dump) finds them as the secret
+# files say.
 stop_api() {
   kept api.log "$stop_seconds" docker compose stop souffle-api || true
-  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid)) FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle';
+  local theirs="FROM pg_catalog.pg_stat_activity WHERE usename IN ('souffle', 'souffle_owner')"
+  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid)) $theirs;
     DO \$\$ BEGIN
       FOR tenth IN 1..150 LOOP
         PERFORM pg_catalog.pg_stat_clear_snapshot(); -- or the sessions seen first are seen for the whole statement
-        EXIT WHEN NOT EXISTS (SELECT FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle');
+        EXIT WHEN NOT EXISTS (SELECT $theirs);
         PERFORM pg_catalog.pg_sleep(0.1);
       END LOOP;
-      IF EXISTS (SELECT FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle') THEN
-        RAISE EXCEPTION 'a session of the database souffle does not end';
+      IF EXISTS (SELECT $theirs) THEN
+        RAISE EXCEPTION 'a session of the api or of the migrations does not end';
       END IF;
     END \$\$" || return
   open_database

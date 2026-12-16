@@ -48,10 +48,10 @@ page goes back to « the app is coming » (the file stays on the VPS).
 
 A deploy whose Caddy does not start is taken back on the VPS itself: the pages, the `compose.yaml` and the `Caddyfile` of
 before. To go back later, to the pages of the deploy before, as root on the VPS (the folder is emptied, never replaced:
-Caddy holds the folder itself):
+Caddy holds the folder itself; `cp -r`, never `cp -a`: the files must get the date of now, below):
 
 ```sh
-cd /opt/souffle && [ -n "$(ls -A site.before)" ] && find site -mindepth 1 -delete && cp -a site.before/. site/ \
+cd /opt/souffle && [ -n "$(ls -A site.before)" ] && find site -mindepth 1 -delete && cp -r site.before/. site/ \
   && cp /var/lib/souffle-deploy/site.before.tag /var/lib/souffle-deploy/site.tag
 ```
 
@@ -65,7 +65,9 @@ removes them now). A browser that opened them keeps the data they stored there, 
 worker, since the `Caddyfile` answers 403 to a browser that fetches one (`Service-Worker: script`); and no cached
 file, since every answer is `no-cache`, the scripts and styles of `/_astro` included (their names hold a hash, which
 nothing checks: kept for a year, a file of a bad build would run again under clean pages whose build gives it the same
-name). A browser asks again at each visit, and gets the file only when it changed (`ETag`).
+name). A browser asks again at each visit, and gets the file only when it changed. What tells it is
+Caddy's `ETag`, the file's date and size, never its content: so `apply.sh` dates every file itself when it puts pages in place
+or takes them back. With the dates of the build, a bad file of the same name, size and date would have been kept.
 
 ## Moving to Souffle's own domain
 

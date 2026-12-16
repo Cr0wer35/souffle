@@ -29,7 +29,8 @@
 	@www header_regexp bare Host ^www\.(.+)$
 	redir @www https://{re.bare.1}{uri} permanent
 	# Nothing is kept without asking, the scripts and styles of /_astro included (« no-cache » above, with the ETag
-	# Caddy gives each file): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
+	# Caddy gives each file, its date and its size: apply.sh dates the files itself at each deploy, never as the build
+	# says): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
 	# file of a bad build would go on running under clean pages whose build gives it the same name.
 	# The site has no service worker. A page of a bad build could ask for one, which would stay in a visitor's browser
 	# after the pages are replaced: browsers say this header when they fetch one, and get no script.

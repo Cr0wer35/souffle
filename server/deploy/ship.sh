@@ -1,43 +1,30 @@
 #!/usr/bin/env bash
-# Sends the committed server/ from this Mac to a VPS too small to compile it, then starts it there. See COOLIFY.md.
+# Puts the committed server/ online from this Mac, when GitHub cannot: the image is built here (the VPS is too small to
+# compile it) and goes through the VPS's own souffle-deploy-apply (deploy/vps, installed once by install.sh), as a deploy
+# from GitHub does: the image checked, the dump, the api stopped with its sessions ended, the roles put back, each wait
+# bounded, and the image before back if the new one fails. See COOLIFY.md.
 # Usage: ship.sh <ssh host>, whose user runs sudo without a password.
 set -euo pipefail
 
 host="${1:?usage: ship.sh <ssh host>}"
-remote=/opt/souffle/deploy migrations=/opt/souffle/migrations
 root="$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 if [ -n "$(git -C "$root" status --porcelain -- server)" ]; then
   echo "ERROR: server/ holds changes that are not committed" >&2
   exit 1
 fi
-tag="$(git -C "$root" log -1 --format=%h -- server)"
+# The minute too, as a deploy started by hand on GitHub: the VPS never replaces the image that runs under its own tag.
+tag="$(git -C "$root" log -1 --format=%h -- server)-$(date -u +%Y%m%d%H%M)"
 image="souffle-api:$tag"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"; docker image rm "$image" >/dev/null 2>&1 || true' EXIT
 
-docker build --platform linux/amd64 -f "$root/server/deploy/Dockerfile" -t "$image" "$root/server"
-echo "sending $image to $host"
-docker save "$image" | gzip | ssh "$host" 'gunzip | sudo -n docker load'
+docker build --platform linux/amd64 --provenance=false -f "$root/server/deploy/Dockerfile" -t "$image" "$root/server"
+docker save -o "$work/image.tar" "$image"
 # Only committed files travel: no local secret, and the .env of the VPS stays as it is.
-git -C "$root" archive "HEAD:server/deploy" |
-  ssh "$host" "sudo -n sh -c 'mkdir -p $remote && tar -xf - --no-same-owner -C $remote'"
-# The migrations souffle-migrate applies, beside deploy/ as in the repository: those of this commit and no other.
-git -C "$root" archive "HEAD:server/migrations" |
-  ssh "$host" "sudo -n sh -c 'mkdir -p $migrations && find $migrations -mindepth 1 -delete && tar -xf - --no-same-owner -C $migrations'"
-
-ssh "$host" sudo -n bash -s -- "$remote" "$tag" <<'REMOTE'
-set -euo pipefail
-cd "$1"
-./data-volume.sh # Postgres's data on Souffle's own filesystem, before Postgres first starts
-if [ ! -f .env ]; then
-  echo "first install: souffle-api:$2 and the files are on the VPS, go on with COOLIFY.md"
-  exit 0
-fi
-# Une migration ne se défait pas : la base est copiée avant, quitte à la démarrer.
-docker compose up -d --wait postgres </dev/null
-./backup.sh </dev/null
-previous="$(sed -n 's/^SOUFFLE_API_TAG=//p' .env)"
-echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
-sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$2/" .env
-docker compose up -d --no-build --wait </dev/null
-docker compose exec -T souffle-api curl -fsS http://127.0.0.1:8080/health </dev/null >/dev/null # avec la base
-echo "running souffle-api:$2, before it: ${previous:-none}"
-REMOTE
+for folder in deploy migrations; do
+  mkdir "$work/$folder"
+  git -C "$root" archive "HEAD:server/$folder" | tar -xf - -C "$work/$folder"
+done
+COPYFILE_DISABLE=1 tar --no-xattrs -cf "$work/api.tar" -C "$work" image.tar deploy migrations
+echo "sending $image to $host"
+ssh -C -o ConnectTimeout=20 -o ServerAliveInterval=30 "$host" sudo -n /usr/local/sbin/souffle-deploy-apply api "$tag" <"$work/api.tar"
