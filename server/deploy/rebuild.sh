@@ -30,6 +30,12 @@ new_volume="postgres-$(date -u +%Y%m%dT%H%M%SZ)"
 
 in_postgres() { docker compose exec -T postgres "$@"; }
 as_api_role() { in_postgres psql -U souffle -d souffle -X -q -v ON_ERROR_STOP=1 "$@"; }
+# How to remove a volume: Docker's own, and the folder it is when it lives on Souffle's filesystem (data-volume.sh).
+removal() { # removal <volume>
+  local folder
+  folder="$(docker volume inspect -f '{{with .Options}}{{index . "device"}}{{end}}' "${project}_$1" 2>/dev/null || true)"
+  echo "docker volume rm ${project}_$1${folder:+ && rm -rf $folder}"
+}
 use_volume() { # use_volume <name>: the volume Postgres starts on from now, written in .env
   { grep -v '^SOUFFLE_POSTGRES_VOLUME=' .env 2>/dev/null || true; echo "SOUFFLE_POSTGRES_VOLUME=$1"; } >.env.rebuild
   mv .env.rebuild .env
@@ -46,19 +52,23 @@ give_up() {
   use_volume "$old_volume"
   docker compose up -d --wait postgres || true
   echo "ERROR: not rebuilt. Postgres is back on ${project}_$old_volume and the api is stopped;" >&2
-  echo "the volume that was started, to remove: docker volume rm ${project}_$started" >&2
+  echo "the volume that was started, to remove: $(removal "$started")" >&2
 }
 started="" # the new volume, once Postgres has been started on it
 trap give_up EXIT
 
-# The password the new volume gives the api's role must not be the one the bad build read: it is tried on the database
-# of before, over the network as the api comes. On stdin: as an argument, `ps` would show it. The owner's password
-# never reached a build: the migrations are git's, applied by psql.
+# The password the new volume gives the api's role must be none of those a build could read: the volume of before
+# keeps the fingerprint of each one that role was given (postgres-init.sh). Trying it on that database would prove
+# nothing: a bad build may have changed its role's password, and the one it read would then open nothing while
+# still being the one in the file. On stdin: as an argument, `ps` would show it. The owner's password never reached a
+# build: the migrations are git's, applied by psql.
 docker compose up -d --wait postgres
 # shellcheck disable=SC2016 # expanded in the container
-if in_postgres sh -c 'PGPASSWORD="$(cat)" psql -h souffle-postgres -U souffle -d souffle -X -tAc "SELECT 1"' \
-  <"${secrets:-/etc/souffle/secrets}/database.password" >/dev/null 2>&1; then
-  echo "ERROR: database.password still opens the database of before: write a new one first (RUNNING.md)" >&2
+fingerprint="$(in_postgres sh -c 'printf %s "$(cat)" | sha256sum | cut -d " " -f 1' <"${secrets:-/etc/souffle/secrets}/database.password")"
+[[ "$fingerprint" =~ ^[0-9a-f]{64}$ ]]
+given="$(in_postgres psql -U postgres -d postgres -X -tAc "SELECT count(*) FROM souffle_api_passwords WHERE sha256 = '$fingerprint'")"
+if [ "$given" != 0 ]; then
+  echo "ERROR: database.password is one the api's role already had: write a new one first (RUNNING.md)" >&2
   exit 1
 fi
 # The dump is read whole before anything stops: a file that is no dump changes nothing.
@@ -67,6 +77,7 @@ in_postgres pg_restore -l <"$dump" >"$toc"
 docker compose stop --timeout 10 souffle-api
 use_volume "$new_volume"
 started="$new_volume"
+./data-volume.sh "$new_volume" # on Souffle's own filesystem, where there is one
 docker compose up -d --wait postgres
 
 # The schema: the migrations in place, as at every deploy.
@@ -100,7 +111,7 @@ trap - EXIT
 rm -f "$toc"
 echo "rebuilt: $accounts accounts from $dump, on the new volume ${project}_$new_volume; everybody is signed out"
 echo "the volume of before is kept; once the service is checked, remove it, it holds personal data:"
-echo "  docker volume rm ${project}_$old_volume"
+echo "  $(removal "$old_volume")"
 docker compose up -d --no-build --wait souffle-api || {
   echo "ERROR: the database WAS rebuilt, but the api does not start: docker compose logs --tail 50 souffle-api" >&2
   exit 1

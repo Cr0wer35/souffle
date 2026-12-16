@@ -19,7 +19,7 @@ rollback, support, backups, restore.
 | The clone | `/opt/souffle`; commands run in `/opt/souffle/server/deploy`, as root |
 | Secrets, one file each | `/etc/souffle/secrets/`, each mounted only in the container that reads it |
 | Settings, no secret | `server/deploy/.env`, untracked |
-| Dumps | `/var/backups/souffle/` |
+| Dumps | `/var/backups/souffle/`, on Souffle's own disk where `deploy/vps/install.sh` made one (`deploy/vps/README.md`, « Souffle's own disk ») |
 | Backup log | `journalctl -t souffle-backup` |
 
 # First install

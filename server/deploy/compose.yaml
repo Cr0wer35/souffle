@@ -23,6 +23,10 @@ services:
     # One process per connection, a hundred at most, and the server's own. A bounded share of a small VPS.
     pids_limit: 256
     mem_limit: 512m
+    # What one session may write aside to sort or join, beside the data: Souffle's filesystem has a fixed size on the
+    # VPS (deploy/vps/install.sh), and no query of the api needs more. Said here and not on a role, which could not
+    # keep it: only the superuser sets it.
+    command: ["postgres", "-c", "temp_file_limit=1GB"]
     environment:
       # The superuser. Nobody connects as it but the scripts beside this file, through the socket, from inside this
       # container; no other container holds this password.
@@ -46,8 +50,6 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # The migrations, once, before the api starts: as the role that owns the schema, on the database's network alone,
-  # which leads nowhere. Its own health check is the server's, which this run never answers.
   # The migrations, once, before the api starts: the SQL files of git (server/migrations, beside this folder on the VPS
   # as in the repository) applied by migrate.sh with the psql of postgres:17, as the role that owns the schema. Nothing
   # of a build runs there. On the database's network alone, which leads nowhere.

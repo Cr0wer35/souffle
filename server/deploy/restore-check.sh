@@ -27,7 +27,7 @@ docker exec -i "$scratch" pg_restore -h 127.0.0.1 -U postgres -d souffle --no-ow
 status=0
 for table in accounts usage_events; do
   restored="$(docker exec "$scratch" psql -h 127.0.0.1 -U postgres -d souffle -tAc "SELECT count(*) FROM $table")"
-  live="$(docker compose exec -T postgres psql -U souffle -d souffle -tAc "SELECT count(*) FROM $table")"
+  live="$(docker compose exec -T postgres psql -U souffle_owner -d souffle -tAc "SELECT count(*) FROM $table")"
   echo "$table: restored $restored, live $live"
   # Une écriture entre le dump et ce contrôle fait échouer : le lancer juste après le dump.
   [ "$restored" = "$live" ] || status=1

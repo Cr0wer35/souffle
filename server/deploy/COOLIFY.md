@@ -53,7 +53,11 @@ docker run -d --rm --name souffle-whoami --network coolify --label traefik.enabl
 ```
 
 They refuse changes that are not committed. `ship.sh` sends the image, the files of this folder and the migrations
-(`/opt/souffle/migrations`, those of the commit and no other); without a `.env` on the VPS it starts nothing.
+(`/opt/souffle/migrations`, those of the commit and no other), and makes Postgres's volume on Souffle's own disk
+(`data-volume.sh`); without a `.env` on the VPS it starts nothing.
+
+Before this step, `deploy/vps/install.sh` has run (`deploy/vps/README.md`, « Once, on the VPS »): it makes Souffle's
+own disk of 10 GB, where Postgres's data and the dumps live. Without it they would go to the disk other projects share.
 
 - **Check**: the last line of the first starts with `first install:` and names the tag.
 - **Back**: on the VPS, `docker image rm souffle-api:<tag>` and `rm -r /opt/souffle`.
@@ -108,6 +112,12 @@ docker compose up -d --no-build --wait
   - `curl -i https://api.<domain>/health`: `200` and `ok`, without a certificate warning.
   - `https://admin.<domain>` asks for an address; one of `SOUFFLE_ADMIN_EMAILS` receives a code, which opens « Aujourd'hui ».
   - `curl -i https://admin.<domain>/v1/me` answers the page « not found » of Caddy, never the API.
+  - `curl -s -o /dev/null -w '%{http_code}\n' -H 'Service-Worker: script' https://api.<domain>/health` prints `403`, and
+    the same on `https://admin.<domain>/v1/admin/feedback`: a browser that fetches a service worker never reaches the
+    api. If it prints `200` or `401`, Traefik did not take the rule: it is written for Traefik 3 (`HeaderRegexp`);
+    `docker inspect coolify-proxy --format '{{.Config.Image}}'` says which one runs.
+  - `docker volume inspect -f '{{index .Options "device"}}' souffle_postgres-data` prints
+    `/var/lib/souffle/postgres/postgres-data`: Postgres's data is on Souffle's own disk.
   - The other sites of the VPS still answer.
 - **If not**: `docker compose logs --tail 50 souffle-api`; for the certificate, `docker logs --tail 50 coolify-proxy`.
 - **Back**: `docker compose down` keeps the data and leaves Coolify as it was.

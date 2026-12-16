@@ -214,6 +214,14 @@ run counts, so an empty server left running pushes them out after 14 backups: re
 `souffle-<date>.dump` at the top of the folder or of the remote are removed; to keep a dump for good, put it in a
 subfolder or rename it.
 
+**Room.** On the VPS the dumps share Souffle's own disk with Postgres's data (10 GB, `deploy/vps/README.md`,
+« Souffle's own disk »). `backup.sh` makes a dump only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB` free for Postgres
+(2048 by default, a line of `.env` to change it): it counts twice the newest dump, or the database's size before the
+first one. Short of room it removes the oldest dumps here, never the three newest, and only when that is enough;
+otherwise it removes nothing, makes no dump, and the admins get the alert of a failed backup. Its last line says how
+many dumps are here and how many more of that size would fit. The copies off the VPS are not counted: they stay as
+`SOUFFLE_BACKUP_KEEP_DAYS` says. The dump is made as `souffle_owner`: nothing the api's role does to itself stops it.
+
 `restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
 `usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
 
@@ -262,7 +270,7 @@ A build that was tampered with (a crate, a base image) ran its code in the api's
 What it did not hold: Postgres's superuser, the owner's role (the migrations are git's SQL, applied by psql), a
 program in Postgres's container, a file of the VPS, a file of its container that outlives it (they cannot be written).
 It could not change a table, add a trigger or a function; what it changed of itself, its password and its settings,
-the next deploy puts back.
+the next deploy puts back once that api is stopped, before anything else starts.
 
 **A clean deploy does not undo it.** It replaces the container; the rows stay as that code left them: a session it
 wrote opens an account, an address it changed receives the next sign-in link. So the rows are taken from a dump made
@@ -309,10 +317,18 @@ role, would have left (a trigger, a function, a policy). As root, in `/opt/souff
 8. `trial-history.key` was readable too. Changing it forgets who already had a trial (« What a deleted account
    leaves »): Mathis decides.
 9. Deploy the corrected build through the workflow: its commit's migrations run on the rebuilt database.
-10. Once the service is checked, remove the volume of before with the command `rebuild.sh` printed, and put aside the
+10. Once the service is checked, remove the volume of before with the command `rebuild.sh` printed (Docker's volume
+    and, on Souffle's own disk, its folder: both volumes share its 10 GB until then), and put aside the
     dumps made since the bad deploy (a subfolder of `/var/backups/souffle`, and of the storage off the VPS): they carry
     what the bad build left. `rebuild.sh` reads only their rows; `restore.sh` would bring everything back.
-11. What it read stays read: the accounts' addresses, what people wrote to support. Whether people and the CNIL must be
+11. Browsers. The api's address opens pages too (the sign-in link, the pages for leaving): a bad build served its own
+    there. None could install a service worker, which would have gone on reading sign-in links after the clean
+    deploy: the proxy in front of the api answers 403 to a browser that fetches one, and that is git's, not the
+    build's. What such a page could still leave in a browser that opened it is data stored under the api's address,
+    and a page it told the browser to keep; neither runs by itself. For the admins: clear the site data of
+    `api.<domain>` and of `admin.<domain>`, then sign in again. Nobody else can be asked, and everybody is signed out
+    by step 5.
+12. What it read stays read: the accounts' addresses, what people wrote to support. Whether people and the CNIL must be
     told is Mathis's call, within 72 hours of knowing. What it may have changed before the dump was made cannot be told
     from the dump alone: compare with an older one.
 
@@ -321,25 +337,26 @@ planted.
 
 ### If Postgres itself no longer starts
 
-Once only, set its volume aside, as a copy:
+Once only, set its volume aside: Postgres starts on a new, empty one, and the one before stays where it is.
 
 ```sh
-aside="souffle_postgres-aside-$(date -u +%Y%m%d%H%M%S)"
 docker compose down
-docker run --rm -v souffle_postgres-data:/from:ro -v "$aside:/to" postgres:17 cp -a /from/. /to/ &&
-  docker volume rm souffle_postgres-data && echo "set aside as $aside"
+volume="postgres-$(date -u +%Y%m%dT%H%M%SZ)"
+{ grep -v '^SOUFFLE_POSTGRES_VOLUME=' .env; echo "SOUFFLE_POSTGRES_VOLUME=$volume"; } >.env.new && mv .env.new .env
+./data-volume.sh && docker compose up -d --wait postgres
 ```
 
-The volume is removed only if the copy succeeded; a full disk stops there. The name is dated: run again by mistake, it
-never writes over the first copy. Then restore into a new volume, as many times as it takes (wrong file name, bad dump);
-the server opens only after a restore that worked:
+Nothing is copied nor removed: `.env` names another volume, which `data-volume.sh` makes on Souffle's own disk. Then
+restore into it, as many times as it takes (wrong file name, bad dump); the server opens only after a restore that
+worked:
 
 ```sh
 ./restore.sh /var/backups/souffle/<file>.dump && docker compose up -d --wait
 ```
 
-Once the service is checked, `docker volume ls -q -f name=souffle_postgres-aside` gives the copies to remove with
-`docker volume rm`: they hold personal data.
+Once the service is checked, remove the volume of before, which holds personal data and shares the 10 GB of Souffle's
+disk with the new one: `docker volume rm souffle_postgres-data && rm -rf /var/lib/souffle/postgres/postgres-data` (the
+name it had: `postgres-data` the first time, or the one `.env` named before).
 
 ### On a new VPS
 

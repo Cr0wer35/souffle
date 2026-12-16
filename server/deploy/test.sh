@@ -127,6 +127,10 @@ echo "--- what the api may do to the database"
 # as a role that owns nothing, and the migrations ran before it as the role that owns the schema.
 in_container() { docker compose exec -T "$@" 2>&1 | tr -d '\t' | tr '\n' ' ' | sed 's/ $//'; }
 check "the real api answers, with its database" ok "$(curl -fsSk "https://localhost:$https_port/health")"
+# The api has no service worker and its image is a build's: Caddy refuses a browser that fetches one, before the api.
+check "a sign-in link opens a page" 200 "$(curl -sk -o /dev/null -w '%{http_code}' "https://localhost:$https_port/auth/open?token=abababababababababababababababababababababababababababababababab")"
+check "  never as a service worker" 403 \
+  "$(curl -sk -o /dev/null -w '%{http_code}' -H 'Service-Worker: script' "https://localhost:$https_port/auth/open?token=abababababababababababababababababababababababababababababababab")"
 check "with every migration applied, by their own run" "$migrations t exited 0" \
   "$(sql 'SELECT count(*), bool_and(success) FROM _sqlx_migrations' | tr '|' ' ') $(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' "$(docker compose ps -aq souffle-migrate)")"
 check "every table and the database are the owner's" "souffle_owner " \
@@ -179,6 +183,23 @@ check "  and says which" yes "$(says 'is recorded as failed')"
 as_owner -c 'UPDATE _sqlx_migrations SET success = true'
 check "  then, put back, nothing is left to apply" "0 yes" \
   "$(exit_code docker compose run --rm --no-deps souffle-migrate) $(says "0 applied, $migrations already there")"
+# psql reads a file itself, whatever its length (one argument holds 128 KiB on Linux), and sends it whole; a version
+# no BIGINT holds is refused, as sqlx refuses it. On a database of their own.
+docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh database souffle_long
+mkdir "$work/long" "$work/beyond"
+{
+  echo 'CREATE TABLE long_one (id int);'
+  printf -- '-- %s\n' "$(head -c 200000 /dev/zero | tr '\0' '-')"
+  echo 'CREATE TABLE long_two (id int);'
+} >"$work/long/1_long_one.sql"
+migrate_long() { SOUFFLE_MIGRATIONS_DIR="$1" exit_code docker compose run --rm --no-deps -e PGDATABASE=souffle_long souffle-migrate; }
+check "a migration of 200 KB is applied" 0 "$(migrate_long "$work/long")"
+check "  whole, and recorded with the checksum of its file" \
+  "2 $(docker compose exec -T postgres sha384sum <"$work/long/1_long_one.sql" | cut -d ' ' -f 1)" \
+  "$(docker compose exec -T postgres psql -U souffle_owner -d souffle_long -X -tAc "SELECT (SELECT count(*) FROM pg_tables WHERE tablename LIKE 'long\_%') || ' ' || encode(checksum, 'hex') FROM _sqlx_migrations")"
+echo 'SELECT 1;' >"$work/beyond/9223372036854775808_beyond.sql"
+check "a version no BIGINT holds is refused" 1 "$(migrate_long "$work/beyond")"
+check "  and says so" yes "$(says 'larger than a BIGINT holds')"
 check "its role is no superuser and makes no role, no database" "f|f|f|f|f" \
   "$(as_api test-password 'SELECT rolsuper, rolcreaterole, rolcreatedb, rolreplication, rolbypassrls FROM pg_roles WHERE rolname = current_user')"
 check "it runs no program in Postgres's container" refused "$(refused "$(as_api test-password "COPY (SELECT 1) TO PROGRAM 'touch /tmp/ran'")")"
@@ -200,6 +221,8 @@ check "Postgres holds no capability, can gain none, and is not root" "CapBnd:000
   "$(in_container postgres sh -c 'grep -E "^(CapBnd|NoNewPrivs):" /proc/1/status; id -u')"
 check "256 processes and 512 MiB at most" "256 536870912" \
   "$(docker inspect -f '{{.HostConfig.PidsLimit}} {{.HostConfig.Memory}}' "$(docker compose ps -q postgres)")"
+check "a session writes 1 GB aside at most, which the api's role cannot change" "1GB refused" \
+  "$(sql 'SHOW temp_file_limit') $(refused "$(as_api test-password 'SET temp_file_limit = -1')")"
 check "it is on the database's network alone" "${COMPOSE_PROJECT_NAME}_database" \
   "$(docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{$name}} {{end}}' "$(docker compose ps -q postgres)" | sed 's/ $//')"
 # A default route is a line whose destination is 00000000.
@@ -281,6 +304,23 @@ check "  tells the admins" 3 "$(alerts)"
 check "  leaves nothing half-written" 0 "$(find "$SOUFFLE_BACKUP_DIR" -type f | wc -l | tr -d ' ')"
 sql "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE query LIKE 'LOCK TABLE accounts%' AND pid <> pg_backend_pid()" >/dev/null
 check "once the table is let go, the dump is made" 0 "$(exit_code ./backup.sh)"
+
+echo "--- what the api's role cannot do to a dump, and the room a dump needs"
+# The dump is made as the role that owns the schema: what the api's role leaves on itself changes nothing to it.
+sleep 1 # a dump is named to the second
+as_api test-password 'ALTER ROLE souffle SET statement_timeout = 1' >/dev/null
+check "a setting the api's role left on itself does not stop a dump" 0 "$(exit_code ./backup.sh)"
+check "  which says how many are here and how many more would fit" yes "$(says '2 dumps here, room for [0-9][0-9]* more of this size')"
+docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open >/dev/null
+# The dumps share Souffle's filesystem with Postgres's data: a dump is made only if it leaves Postgres its reserve.
+# Here a reserve no disk has: nothing is written, nothing is removed, and the admins are told.
+nightly_dumps "$SOUFFLE_BACKUP_DIR" 20 25
+export SOUFFLE_BACKUP_RESERVE_MIB=999999999
+check "a dump there is no room for is not made" 1 "$(exit_code ./backup.sh)"
+check "  says what is missing" yes "$(says 'ERROR: no room for a dump')"
+check "  removes nothing: making room would not be enough" 8 "$(find "$SOUFFLE_BACKUP_DIR" -type f | wc -l | tr -d ' ')"
+check "  tells the admins" 4 "$(alerts)"
+unset SOUFFLE_BACKUP_RESERVE_MIB
 
 echo "--- support"
 reason="L'essai ; trop court" # ce qu'un shell ou du SQL mal protégés casseraient
@@ -404,8 +444,11 @@ after="$(newest_dump)"
 volume() { docker compose config --environment | sed -n 's/^SOUFFLE_POSTGRES_VOLUME=//p'; }
 volumes() { docker volume ls -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME" --filter name=_postgres- | wc -l | tr -d ' '; }
 
+# The bad build may have changed its role's password: the one it read then opens nothing, and is still the file's.
+as_api test-password "ALTER ROLE souffle PASSWORD 'moved-by-the-bad-build'" >/dev/null
+check "the password the bad build read no longer opens the database it left" refused "$(refused "$(as_api test-password 'SELECT 1')")"
 check "refused while the api's password is the one the bad build read" 1 "$(exit_code ./rebuild.sh "$before")"
-check "  says so" yes "$(says 'database.password still opens the database of before')"
+check "  says so" yes "$(says "database.password is one the api's role already had")"
 check "  nothing changed: the api answers" ok "$(curl -fsSk "https://localhost:$https_port/health")"
 role_password database a-new-password-after-the-bad-build
 echo "not a dump" >"$work/broken.dump"

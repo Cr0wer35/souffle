@@ -61,9 +61,11 @@ cd /opt/souffle && [ -n "$(ls -A site.before)" ] && find site -mindepth 1 -delet
 Further back: `git switch --detach <old commit>`, then `./ship.sh`. `docker compose down` in `/opt/souffle/web` takes the site
 off and touches nothing else. After a bad build of the site, the next deploy leaves none of its pages in
 `/opt/souffle/site`; they wait in `site.before`, served by nothing, until the deploy after (`rm -rf /opt/souffle/site.before`
-removes them now). A browser that opened them keeps what they left there (stored data, a cached file), but no service
-worker: the `Caddyfile` answers 403 to a browser that fetches one (`Service-Worker: script`), so a bad page cannot
-install a script that would go on running in visitors' browsers after the pages are replaced.
+removes them now). A browser that opened them keeps the data they stored there, and nothing that runs: no service
+worker, since the `Caddyfile` answers 403 to a browser that fetches one (`Service-Worker: script`); and no cached
+file, since every answer is `no-cache`, the scripts and styles of `/_astro` included (their names hold a hash, which
+nothing checks: kept for a year, a file of a bad build would run again under clean pages whose build gives it the same
+name). A browser asks again at each visit, and gets the file only when it changed (`ETag`).
 
 ## Moving to Souffle's own domain
 

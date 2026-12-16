@@ -26,6 +26,7 @@ git -C "$root" archive "HEAD:server/migrations" |
 ssh "$host" sudo -n bash -s -- "$remote" "$tag" <<'REMOTE'
 set -euo pipefail
 cd "$1"
+./data-volume.sh # Postgres's data on Souffle's own filesystem, before Postgres first starts
 if [ ! -f .env ]; then
   echo "first install: souffle-api:$2 and the files are on the VPS, go on with COOLIFY.md"
   exit 0

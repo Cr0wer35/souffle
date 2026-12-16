@@ -15,6 +15,11 @@
 
 {$SOUFFLE_DOMAIN} {
 	encode zstd gzip
+	# The api has no service worker, and its image is a build's: a page of a bad build (the sign-in link opens one)
+	# could ask for a worker, which would go on reading sign-in links in that browser after a clean deploy. Browsers
+	# say this header when they fetch one: the request stops here, and never reaches the api.
+	@service_worker header Service-Worker *
+	respond @service_worker 403
 	# The relay waits up to 150 s for Anthropic (meeting notes); Caddy waits a little longer so the app gets
 	# our `upstream_unavailable`, not a bare 502.
 	reverse_proxy souffle-api:8080 {

@@ -16,8 +16,7 @@
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
-		# « ? »: unless a line below says otherwise.
-		?Cache-Control no-cache
+		Cache-Control no-cache
 		-Server
 	}
 }
@@ -29,15 +28,12 @@
 	# Traefik brings trysouffle.com and www.trysouffle.com here (compose.yaml); the site has one address, without www.
 	@www header_regexp bare Host ^www\.(.+)$
 	redir @www https://{re.bare.1}{uri} permanent
-	# « file »: a lost address keeps none of this, it gets the lost page.
-	@named_by_content {
-		path /_astro/*
-		file
-	}
-	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
+	# Nothing is kept without asking, the scripts and styles of /_astro included (« no-cache » above, with the ETag
+	# Caddy gives each file): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
+	# file of a bad build would go on running under clean pages whose build gives it the same name.
 	# The site has no service worker. A page of a bad build could ask for one, which would stay in a visitor's browser
 	# after the pages are replaced: browsers say this header when they fetch one, and get no script.
-	@service_worker header Service-Worker script
+	@service_worker header Service-Worker *
 	respond @service_worker 403
 	# The installers are not among the pages: they have a folder of their own (compose.yaml), which a deploy of the pages
 	# never writes. « /installation/Souffle-0.1.0.dmg » is read in /installer/installation.

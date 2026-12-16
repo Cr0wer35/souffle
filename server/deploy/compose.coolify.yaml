@@ -68,6 +68,16 @@ services:
       traefik.http.routers.souffle-admin.tls: "true"
       traefik.http.routers.souffle-admin.tls.certresolver: letsencrypt
       traefik.http.services.souffle-admin.loadbalancer.server.port: "8080"
+      # A browser that fetches a service worker says so (« Service-Worker: script »), and neither the api nor the back
+      # office has one. On both addresses such a request comes here, ahead of every other router (the api's /v1/admin
+      # has priority 1000), and Caddyfile.admin answers 403: it never reaches the api, whose image is a build's. A page
+      # of a bad build could otherwise leave a worker that reads sign-in links after a clean deploy.
+      traefik.http.routers.souffle-no-service-worker.entryPoints: https
+      traefik.http.routers.souffle-no-service-worker.rule: (Host(`${SOUFFLE_DOMAIN}`) || Host(`${SOUFFLE_ADMIN_DOMAIN}`)) && HeaderRegexp(`Service-Worker`, `.*`)
+      traefik.http.routers.souffle-no-service-worker.priority: "2000"
+      traefik.http.routers.souffle-no-service-worker.service: souffle-admin
+      traefik.http.routers.souffle-no-service-worker.tls: "true"
+      traefik.http.routers.souffle-no-service-worker.tls.certresolver: letsencrypt
     volumes:
       - ./Caddyfile.admin:/etc/caddy/Caddyfile:ro
       - ${SOUFFLE_ADMIN_DIR:-/opt/souffle/admin}:/srv:ro

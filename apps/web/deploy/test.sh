@@ -60,7 +60,10 @@ check "read again at every visit" yes "$(holds '^cache-control: no-cache' header
 check "no script is written in a page" no "$(holds '<script type="module">' body)"
 style="$(grep -o '/_astro/[^"]*\.css' "$work/body" | head -1)"
 check "a style answers" 200 "$(ask "$style")"
-check "kept for a year" yes "$(holds 'immutable' headers)"
+# Its name holds a hash nothing checks: kept for a year, a bad build's file would run under the next build's pages.
+check "asked again at every visit, never kept for a year" "yes no" "$(holds '^cache-control: no-cache' headers) $(holds 'immutable' headers)"
+etag="$(grep -i '^etag:' "$work/headers" | cut -d ' ' -f 2- | tr -d '\r')"
+check "  unchanged, it is not sent again" 304 "$(ask "$style" -H "If-None-Match: $etag")"
 # A page of a bad build could ask for a service worker, which would outlive the pages in a visitor's browser. Browsers
 # say this header when they fetch one: no script and no page is given.
 script="$(cd "$work/site" && find _astro -name '*.js' | head -1)"

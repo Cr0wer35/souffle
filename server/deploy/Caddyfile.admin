@@ -16,19 +16,16 @@
 		X-Content-Type-Options nosniff
 		X-Robots-Tag "noindex, nofollow"
 		Referrer-Policy no-referrer
-		# « ? »: unless the line below already said otherwise.
-		?Cache-Control no-cache
+		Cache-Control no-cache
 		-Server
 	}
-	# « file »: a lost address is not kept for a year.
-	@named_by_content {
-		path /_astro/*
-		file
-	}
-	header @named_by_content Cache-Control "public, max-age=31536000, immutable"
-	# The back office has no service worker. A page of a bad build could ask for one, which would stay in the admin's
-	# browser after the pages are replaced: browsers say this header when they fetch one, and get no script.
-	@service_worker header Service-Worker script
+	# Nothing is kept without asking, the scripts and styles of /_astro included (« no-cache » above, with the ETag
+	# Caddy gives each file): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
+	# file of a bad build would go on running under clean pages whose build gives it the same name.
+	# The back office has no service worker, and neither has the api. A page of a bad build could ask for one, which
+	# would stay in a browser after the pages are replaced: browsers say this header when they fetch one, and get no
+	# script. Traefik brings here every such request, the api's too (compose.coolify.yaml), whatever its address.
+	@service_worker header Service-Worker *
 	respond @service_worker 403
 	try_files {path} {path}.html
 	file_server

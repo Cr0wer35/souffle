@@ -34,20 +34,24 @@ fail() {
   echo "ERROR: $1; nothing more is applied" >&2
   exit 1
 }
-# A file goes to the server as it is, as sqlx sends it: one -c, which psql neither splits nor reads for variables.
 query() { psql -X -q -t -A -v ON_ERROR_STOP=1 "$@"; }
 
 # The files, in version order: « version description checksum file ».
 files() {
-  local path name version
+  local path name version words
   for path in "$folder"/*; do
     [ -e "$path" ] || continue
     name="${path##*/}"
-    [[ "$name" =~ ^([0-9]+)_([a-z0-9_]+)\.sql$ ]] || fail "$name is not <version>_<lowercase words>.sql"
+    [[ "$name" =~ ^0*([0-9]+)_([a-z0-9_]+)\.sql$ ]] || fail "$name is not <version>_<lowercase words>.sql"
     [ -f "$path" ] || fail "$name is not a file"
-    version="$((10#${BASH_REMATCH[1]}))"
+    version="${BASH_REMATCH[1]}" words="${BASH_REMATCH[2]}"
+    # A version is a BIGINT, as sqlx reads it: 19 digits at most, and no more than the largest. Compared as text,
+    # digit by digit: bash counts no further than a BIGINT itself.
+    # shellcheck disable=SC2071
+    [ "${#version}" -lt 19 ] || { [ "${#version}" = 19 ] && [[ ! "$version" > "9223372036854775807" ]]; } ||
+      fail "$name: its version is larger than a BIGINT holds"
     [ "$(head -c 17 "$path")" != "-- no-transaction" ] || fail "$name asks to run outside a transaction"
-    printf '%s %s %s %s\n' "$version" "${BASH_REMATCH[2]}" "$(sha384sum "$path" | cut -d ' ' -f 1)" "$name"
+    printf '%s %s %s %s\n' "$version" "$words" "$(sha384sum "$path" | cut -d ' ' -f 1)" "$name"
   done | sort -n -k 1,1
 }
 
@@ -67,16 +71,20 @@ listing="$(files)"
 
 ran=0
 while read -r version words checksum name; do
-  recorded="$(awk -v version="$version" '$1 == version { print $2 }' <<<"$applied")"
+  recorded="$(awk -v version="$version" '$1 "" == version "" { print $2 }' <<<"$applied")" # as text: awk counts in floats
   if [ -n "$recorded" ]; then
     [ "$recorded" = "$checksum" ] || fail "$name was applied with another content than the file's (checksum)"
     continue
   fi
   started="$(date +%s%N)"
-  # One transaction: the file, then its row. A failure takes both back.
-  query -1 -c "$(cat "$folder/$name")" -c "INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
-    VALUES ($version, '${words//_/ }', TRUE, decode('$checksum', 'hex'), -1)" >/dev/null ||
-    fail "$name did not apply"
+  # One transaction: the file, then its row. A failure takes both back. psql reads the file itself, whatever its
+  # length, and \gexec sends it whole, as sqlx does: neither split into statements nor read for psql's variables.
+  query -1 -v file="$folder/$name" -f - >/dev/null <<SQL || fail "$name did not apply"
+\\set migration \`cat :'file'\`
+SELECT :'migration' \\gexec
+INSERT INTO _sqlx_migrations (version, description, success, checksum, execution_time)
+  VALUES ($version, '${words//_/ }', TRUE, decode('$checksum', 'hex'), -1);
+SQL
   query -c "UPDATE _sqlx_migrations SET execution_time = $(($(date +%s%N) - started)) WHERE version = $version"
   echo "applied: $name"
   ran=$((ran + 1))
