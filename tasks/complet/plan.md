@@ -444,8 +444,9 @@ neighbour.
   `REVOKE CONNECT` (status 1) and goes through once the superuser puts it back; the site's check fails on
   c04d15e^ (200 for a service worker); `test-coolify.sh` on the compose files of 2cda678^ (its
   service names put back in the test alone): a neighbour finds ours under « api » and « admin », 3 checks fail.
-  Shown failing before by a replay only, not by the test: the superuser (throwaway postgres:17); `read_only` and
-  compose's own health check, already in place in every run of before. — retry only if: a review finds a way through.
+  `server/deploy/test.sh` up to its checks of the api's container, on the same compose files: `ReadonlyRootfs` false,
+  and the health check is the image's own. Shown failing before by a replay only, not by the test: the superuser
+  (throwaway postgres:17). — retry only if: a review finds a way through.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
