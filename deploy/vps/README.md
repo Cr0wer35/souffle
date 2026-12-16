@@ -110,7 +110,8 @@ number of processes and share of memory. For the api, three more things:
   git (sent by the deploy job from its own checkout, never by a build), applied by `migrate.sh` with the psql of
   `postgres:17`, on the database's network alone. Nothing of the build runs there, and the api's container holds
   neither that password nor the superuser's. What the
-  api's role may still change of itself, its password and its settings, is put back at each deploy. Postgres runs as
+  api's role may still change of itself, its password and its settings, is put back at each deploy once the api that
+  runs is stopped and its sessions ended: whatever starts next finds the role as the secret files say. Postgres runs as
   its own user with no capability, bounded, on a network it shares with the api and the migrations only, which leads
   nowhere: it calls nobody. `server/deploy/test.sh` asks for each of these with the real api.
 - **On Coolify's network it answers to `souffle-api`, the back office to `souffle-admin`**, never to `api` nor
@@ -122,9 +123,11 @@ What stays open to code that runs in the api's container:
   on the ports they listen on, our api on `8080`. Nothing here filters that. What the api no longer takes from such a
   caller is a visitor's address (below).
 - **The database, as `souffle`.** Every row, read and written.
-- **The database can grow.** Nothing bounds what that role writes: rows can fill the VPS's disk, which other projects
-  share. The images are bounded (the cap, the entries, the older ones removed at each deploy), the containers' logs are
-  (50 MB each), the database's volume is not. `df -h /var/lib/docker` says where it stands.
+- **Souffle's own disk can fill, and nothing else with it.** Nothing bounds the rows that role writes, but they land
+  on a filesystem of 10 GB that is Souffle's alone (« Souffle's own disk », below): full, Souffle's writes fail and
+  the admins are told; the disk other projects share is left as it was. The images are bounded too (the cap, the
+  entries, the older ones removed at each deploy), the containers' logs (50 MB each), and what a deploy keeps of a
+  container's words (1 MiB a command).
 - **A layer is read twice**, here by Python and on load by Docker. An entry only Docker would read as a sparse file
   would be written at the size it says. The known ways are refused (the `S` type, any `GNU.sparse` record); none other
   is known.
@@ -173,17 +176,59 @@ gone, and keeps what it holds), and the dump is made once more. The api is then 
 starts: the time of one dump, and only on a VPS whose api blocks them. A second failure takes the deploy back, and the
 image before starts again.
 
-**What the two roles may say to keep a dump or a start from happening** is put back before each dump, by Postgres's
-superuser from the database `postgres` (`postgres-init.sh open`): the api's password and attributes as the secret
-files say (it may change its own password, which would keep the next api out), connections to the database allowed
-again and their limit removed, its right to connect given back, every setting left on a role or on the database
-removed (`statement_timeout`, `default_transaction_read_only`; our migrations set none). The api is stopped, with
-every session of its role, before the migrations run: a lock it kept would keep them waiting. The owner's role is
-used by git's migrations alone: what they do inside the database is reviewed with them.
+**What the two roles may say to keep a dump or a start from happening** is put back by Postgres's superuser from the
+database `postgres` (`postgres-init.sh open`): the api's password and attributes as the secret files say (it may
+change its own password, which would keep the next api out), connections to the database allowed again and their limit
+removed, its right to connect given back, every setting left on a role or on the database removed
+(`statement_timeout`, `default_transaction_read_only`; our migrations set none). Twice: before the first dump, for the
+database; and, which is the one that counts for the roles, **once the api that runs is stopped and every session of
+its database ended**. An api that goes on changing its role while the deploy runs would undo anything done earlier;
+stopped, it changes nothing more, so the migrations, the new api, the image before when a deploy is taken back and a
+second dump all find the roles as the secret files say. The dump itself is made as the role that owns the schema,
+which the api cannot change. The owner's role is used by git's migrations alone: what they do inside the database is
+reviewed with them.
 
-At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 51 minutes
+At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 53 minutes
 (each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is the VPS that
 takes a deploy back, never a job cut half-way.
+
+## Souffle's own disk
+
+The VPS's disk is other projects' too. Everything of Souffle that grows with its use lives on a filesystem of **10 GB**
+that `install.sh` makes once: a file of that size (`/var/lib/souffle.img`, set aside at once with `fallocate`) holding
+an ext4 filesystem, mounted in `/var/lib/souffle`. Past it a write fails, there and nowhere else.
+
+| What | Where | Bound |
+|---|---|---|
+| Postgres's data | `/var/lib/souffle/postgres/<volume>`, which Docker knows as the volume `souffle_<volume>` (`server/deploy/data-volume.sh`, run by each deploy before Postgres starts, by `ship.sh` and by `rebuild.sh`) | the filesystem; `temp_file_limit=1GB` for what one session writes aside (`compose.yaml`) |
+| The dumps | `/var/lib/souffle/backups`, which `/var/backups/souffle` shows (a bind mount) | `backup.sh` makes a dump only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB` (2048 by default) free for Postgres |
+
+**Why a file and not a quota.** A quota needs the VPS's own filesystem to have been made or mounted for it (ext4's
+project quota is set on an unmounted filesystem, XFS's at mount), on a VPS that is other projects' too. A file works
+on any of them, and its bound is the kernel's. The space is taken when it is made, not as it fills: Souffle is sure
+of it, and the other projects see it gone from the start. `install.sh` refuses when 10 GB and 1 GB more are not free.
+
+**What counts in it.** Everything of that filesystem: Postgres's data, its WAL (`max_wal_size`, 1 GB by default, which
+Postgres keeps between two checkpoints), and the dumps (14 nights; the copies off the VPS do not count). A row of
+`usage_events` weighs about 350 bytes with its index (measured). Taking a dump for a third of the data (not measured:
+the first real dumps will say), 14 dumps and the 2 GB kept free for Postgres leave room for about 1.4 GB of data, some
+4 million calls; past that the dumps kept here become fewer, never less than three, which leaves room for about 3.8 GB
+of data, some 11 million calls. Each backup says how many dumps are there and how many more of that size would fit.
+
+**When it fills.** From 70 % full the admins get one e-mail a day (`alert.sh`, sent by the nightly backup or by the
+day's first deploy), well before anything is refused. A dump is made only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB`
+free for Postgres: short of room the oldest dumps are removed, never the three newest, and when that is not enough no
+dump is made, nothing is removed and the admins are told (« la sauvegarde a échoué »); a deploy without its dump is
+taken back. Full, Postgres refuses the write that has no room: the api answers an error, nothing already written is
+lost, and nothing outside this filesystem is touched. `df -h /var/lib/souffle` says where it stands; making it larger
+is `server/deploy/RUNNING.md`, « A larger disk ».
+
+**If it is not mounted** (a start of the VPS where it failed): Postgres does not start, its volume being a folder of
+it, `data-volume.sh` refuses to make another one elsewhere, and `backup.sh` writes no dump on another filesystem than
+the data's. `mount /var/lib/souffle && mount /var/backups/souffle`, then `docker compose up -d` in
+`/opt/souffle/deploy`.
+
+**Not bounded by it:** the api's images (the cap above), the pages, the containers' logs (50 MB each, Docker's).
 
 ## What pages may be
 
@@ -241,6 +286,10 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
    - **Check**: no `WARNING` line, and the last line starts with `souffle-vps ssh-ed25519 `.
    - **If** a warning says `AllowUsers` does not name `souffle-deploy`: add it in `/etc/ssh/sshd_config`, then
      `sshd -t && systemctl reload ssh`.
+   - **Check**: one line says `Souffle's disk: … MiB in /var/lib/souffle`, and `df -h /var/lib/souffle
+     /var/backups/souffle` shows the same filesystem of 10 GB twice (« Souffle's own disk »).
+   - **If** it stops on `Souffle's disk takes 10240 MiB and leaves 1024`: the VPS has not that much free; free some, or
+     Mathis decides another size.
    - **If** it stops on `ERROR`, nothing was installed. `timeout is missing`: `apply.sh` cuts with it what waits for a
      build's container (coreutils). `GNU tar is missing`: `apply.sh` counts on GNU tar refusing a
      compressed tar on stdin. `sshd also reads keys from …`: `AuthorizedKeysFile` names another file than
@@ -288,7 +337,9 @@ Run again with another key, it replaces the one before.
   before stay, and only images named `souffle-api` under a deploy's tag are touched; the site comes back to the pages
   and the files of before if its Caddy does not start. What compose and the health check say stays on the VPS, in
   `/var/lib/souffle-deploy/api.log` and `site.log`, which root alone reads: it may quote an image's config or what its
-  container prints, a secret or a line GitHub would obey; the run's log says which command failed and its status. What
+  container prints, a secret or a line GitHub would obey; the run's log says which command failed and its status. Of
+  what one command says the first mebibyte is kept, and a command that says more is ended there (a build's container
+  decides how much it prints); the logs of a target are emptied when its next deploy begins. What
 the VPS does say is printed by the workflow with the runner's commands off (`::stop-commands::`, with a token drawn
 for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. The
   folders of the back office and of the site (`/opt/souffle/admin`, `/opt/souffle/site`) end with exactly the pages
@@ -314,14 +365,18 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
   until the deploy after: `rm -rf /opt/souffle/admin.before` removes them now. The Mac's `ship-admin.sh` only adds files:
   before using it after a bad build, `find /opt/souffle/admin -mindepth 1 -delete`. None of this reaches a browser that
   opened the bad pages: they ran there as the signed-in admin, and may have left a service worker or stored data. In
-  that browser, clear the site data of the back office's address. The back office's Caddy answers 403 to a browser
-  that fetches a service worker, so a bad page cannot install a new one; the site's does the same.
+  that browser, clear the site data of the back office's address. A browser that fetches a service worker gets 403
+  on every address of Souffle, so a bad page cannot install one: the back office's Caddy and the site's say it, and
+  for the api, whose image is a build's, the proxy in front does (Traefik brings such a request to the back
+  office's Caddy; `server/deploy/Caddyfile` says it where our own Caddy is the entry). Nothing a build makes is kept
+  by a browser without asking either: every file is served `no-cache`, `/_astro` included.
 - The site, to the pages of the deploy before, and what a bad build of it left: `apps/web/deploy/README.md`, « Back ».
 - A bad build of the api (a crate, a base image). Its code ran in the api's container, with the provider keys, the
   proxy's secret, and the database as the role `souffle`, so every row, read and written. It never ran as the owner:
   the migrations are git's SQL, applied by psql. **A clean deploy replaces the container and nothing else.** It leaves
   no file of the bad build (the container cannot write its own, the older images go), no table, trigger or function
-  (its role can make none), and what it changed of itself (its password, its settings) is put back. But the rows stay
+  (its role can make none), and what it changed of itself (its password, its settings) is put back once it is
+  stopped, before anything else starts. But the rows stay
   as it left them, and what it read stays read. Getting back is `server/deploy/RUNNING.md`, « After a bad build of the
   api », whose order matters: the api stopped first, a new password for its role, then `rebuild.sh`, which starts
   Postgres on a new volume, takes the schema from the migrations and only the rows of a dump made before the bad

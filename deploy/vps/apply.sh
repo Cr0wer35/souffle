@@ -31,8 +31,9 @@ readonly tag_re='^[0-9a-f]{7,12}(-[0-9]{12})?$'
 # cut after a time, and a command cut is a command that failed. In seconds. The api may take three minutes to stop
 # (compose.yaml: the text calls already sent), then has five for its migrations and to be healthy; a dump has ten
 # (backup.sh gives pg_dump five). At the very worst (two dumps, a start, then the start of the one before) the api's
-# deploy ends within 51 minutes: the deploy job of deploy.yml waits longer than that.
+# deploy ends within 53 minutes: the deploy job of deploy.yml waits longer than that.
 readonly start_seconds=300 stop_seconds=210 backup_seconds=600 answer_seconds=30
+readonly kept_bytes=1048576 # of what one command says, in the logs of $state
 
 refuse() {
   echo "refused: $1" >&2
@@ -70,6 +71,13 @@ fi
 exec 9>/run/souffle-deploy.lock
 flock -w 900 9 || refuse "another deploy is still running"
 install -d -o root -g root -m 755 "$state"
+# What the deploy before said of this target goes before anything is received: its room is this deploy's. For root alone.
+case "$1" in
+api) logs=(api.log backup.log) ;;
+site) logs=(site.log) ;;
+*) logs=() ;;
+esac
+for log in "${logs[@]}"; do install -m 600 /dev/null "$state/$log"; done
 work="$(mktemp -d /var/tmp/souffle-deploy.XXXXXXXX)"
 # <folder>.new is where pages are extracted before they take the place of those served: gone with a deploy that stops.
 trap 'rm -rf "$work" "$admin_dir.new" "$site_dir.new"' EXIT
@@ -166,13 +174,20 @@ put_back() { # put_back <name:tag> <the tags before>: that tag where it was befo
 # What Docker and compose say may quote an image's config or what its container prints, and both are the build's: a
 # secret the container can read, a line GitHub would take for a command (« ::error:: »). It stays on the VPS, in a file
 # root alone reads; the public log gets which command it was and its status.
+# Its first mebibyte only: a build's container decides how much it prints, and the VPS's disk is other projects' too.
+# A command that says more is ended there (it writes to nobody), which is a command that failed: status 141, whatever
+# the command itself then says of its end.
 kept() { # kept <log> <seconds> <command>...: what the command says goes to $state/<log>; its status, 124 when cut
   local log="$state/$1" limit="$2" status=0
   shift 2
-  (umask 077 && timeout -k 10 "$limit" "$@" </dev/null >>"$log" 2>&1) || status=$?
+  (umask 077 && timeout -k 10 "$limit" "$@" </dev/null 2>&1 | {
+    head -c "$kept_bytes" >>"$log"
+    [ "$(head -c 1 | wc -c)" -eq 0 ] || exit 141
+  }) || status=$?
   case "$status" in
   0) ;;
   124 | 137) echo "\`${*:1:3}\` was cut after $limit s; what it said: $log on the VPS" >&2 ;;
+  141) echo "\`${*:1:3}\` said more than $kept_bytes bytes and was ended there; their start: $log on the VPS" >&2 ;;
   *) echo "\`${*:1:3}\` ended with status $status; what it said: $log on the VPS" >&2 ;;
   esac
   return "$status"
@@ -287,13 +302,18 @@ deploy_api() {
   find "$migrations_dir" -mindepth 1 -delete
   cp -R "$work/migrations/." "$migrations_dir/"
   cd "$api_dir"
+  # Postgres's data is a folder of Souffle's own filesystem (install.sh), made here before Postgres first starts: a
+  # volume of Docker's own would fill the disk other projects share. Checked at each deploy.
+  if ! kept api.log "$answer_seconds" ./data-volume.sh; then
+    put_files_back
+    echo "ERROR: Postgres's data is not on Souffle's own filesystem; nothing was started ($state/api.log on the VPS)" >&2
+    exit 1
+  fi
   if [ ! -f .env ]; then
     echo "first install: $image and the files are on the VPS, go on with server/deploy/COOLIFY.md"
     return 0
   fi
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
-  install -m 600 /dev/null "$state/api.log"
-  install -m 600 /dev/null "$state/backup.log"
   if ! kept api.log 150 docker compose up -d --wait --wait-timeout 120 postgres || ! dump_before_start; then
     roll_back_api "$previous"
     echo "ERROR: no backup, so $image was not started; back to: souffle-api:${previous:-none} ($state/backup.log on the VPS)" >&2
@@ -302,8 +322,9 @@ deploy_api() {
   echo "backup done ($state/backup.log on the VPS)"
   sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$tag/" .env
   # Healthy is what compose.yaml asks, not what the image says. curl is the image's own, beside the secrets the
-  # container holds: what it prints is kept on the VPS as well, and it is cut if it does not end.
-  if start_api && kept api.log "$answer_seconds" docker compose exec -T souffle-api curl -fsS http://127.0.0.1:8080/health; then
+  # container holds: the answer is not kept, what it prints all the same is kept on the VPS as well, within kept's
+  # bound, and it is cut if it does not end.
+  if start_api && kept api.log "$answer_seconds" docker compose exec -T souffle-api curl -fsS -o /dev/null http://127.0.0.1:8080/health; then
     echo "running $image, before it: souffle-api:${previous:-none}"
     # The same tag sent again changes nothing: the image before it is still the way back.
     [ "$tag" = "$previous" ] || forget_older_images "$tag" "$previous"
@@ -315,8 +336,9 @@ deploy_api() {
 }
 
 # Everything of compose, as .env says now: the migrations (souffle-migrate, as the role that owns the schema), then
-# the api. The api that runs first goes, with every session of its role: a session it left holding a table, or the lock
-# the migrations take, would keep them waiting. The api is away from then until the new one is healthy.
+# the api. The api that runs first goes, with every session of its role: a session it left holding a table would keep
+# the migrations waiting, and one that goes on changing its role (its password, a setting) would keep the next api out.
+# The api is away from then until the new one is healthy.
 start_api() {
   stop_api || return
   kept api.log "$((start_seconds + 60))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"
@@ -324,11 +346,23 @@ start_api() {
 
 # The api's container, which may take stop_seconds to leave (the text calls already sent), and every session in its
 # database: a session goes on after its client is gone, as long as its statement runs (`SELECT pg_sleep(…)` behind a
-# lock), so stopping the container is not enough.
+# lock), so stopping the container is not enough. All are told to end at once, then given 15 s to be gone. Only then,
+# with nobody left to change them again, are the roles put back: whatever starts next (the new api, the one before
+# when a deploy is taken back, a second dump) finds them as the secret files say.
 stop_api() {
   kept api.log "$stop_seconds" docker compose stop souffle-api || true
-  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid, 5000)) FROM pg_catalog.pg_stat_activity
-    WHERE datname = 'souffle'"
+  as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid)) FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle';
+    DO \$\$ BEGIN
+      FOR tenth IN 1..150 LOOP
+        PERFORM pg_catalog.pg_stat_clear_snapshot(); -- or the sessions seen first are seen for the whole statement
+        EXIT WHEN NOT EXISTS (SELECT FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle');
+        PERFORM pg_catalog.pg_sleep(0.1);
+      END LOOP;
+      IF EXISTS (SELECT FROM pg_catalog.pg_stat_activity WHERE datname = 'souffle') THEN
+        RAISE EXCEPTION 'a session of the database souffle does not end';
+      END IF;
+    END \$\$" || return
+  open_database
 }
 
 # The dump is made while the api runs: a deploy then costs the time of the migrations and of a start, not that of a
@@ -349,7 +383,8 @@ dump_before_start() {
 
 # Both roles as they must be (their attributes, the passwords of the secret files, no setting left on them), and the
 # database open to them: what the api's role (its own password) or the owner's (its database) may change to keep every
-# later dump or start from happening. server/deploy/postgres-init.sh, from git.
+# later dump or start from happening. server/deploy/postgres-init.sh, from git. Before the first dump, for the
+# database; then by stop_api, once the api that could undo it is gone.
 open_database() {
   kept backup.log "$answer_seconds" docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open
 }
@@ -360,15 +395,19 @@ as_superuser() { # as_superuser <SQL>
   kept backup.log "$answer_seconds" docker compose exec -T postgres psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "$1"
 }
 
-roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back
-  # L'état seulement, et sur le VPS lui aussi : il cite la commande de l'image. Les journaux de l'api y restent de
-  # toute façon (`docker compose logs souffle-api`), jamais dans un log public.
-  kept api.log "$answer_seconds" docker compose ps -a || true
+put_files_back() { # the api's folder and the migrations as they were before this deploy
   # Le dossier tel qu'il était : ce que le nouveau a ajouté part aussi ; .env et secrets/ ne bougent pas.
   find "$api_dir" -mindepth 1 -maxdepth 1 ! -name '.env*' ! -name secrets -exec rm -rf {} +
   tar -xf "$work/before.tar" -C "$api_dir" --no-same-owner
   find "$migrations_dir" -mindepth 1 -delete
   tar -xf "$work/migrations.before.tar" -C "$migrations_dir" --no-same-owner
+}
+
+roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back
+  # L'état seulement, et sur le VPS lui aussi : il cite la commande de l'image. Les journaux de l'api y restent de
+  # toute façon (`docker compose logs souffle-api`), jamais dans un log public.
+  kept api.log "$answer_seconds" docker compose ps -a || true
+  put_files_back
   [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
   start_api || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
 }
@@ -423,7 +462,6 @@ deploy_site() {
   for file in compose.yaml Caddyfile; do read_tar "$payload" -xO "$file" >"$web_dir/$file"; done
   printf 'SOUFFLE_WEB_DOMAIN=%s\n' "$domain" >"$web_dir/.env"
   cd "$web_dir"
-  install -m 600 /dev/null "$state/site.log"
   # Caddy reads its Caddyfile when it starts: a new container at each deploy, as when the site was an image. Healthy
   # is the home page answered (compose.yaml).
   if start_site; then

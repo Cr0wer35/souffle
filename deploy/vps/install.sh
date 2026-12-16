@@ -3,6 +3,8 @@
 # souffle-deploy-gate, which runs souffle-deploy-apply through sudo. Run as root from a clone or a copy of this folder,
 # once, then again after any change to gate.sh, apply.sh or image.py (CI never changes them):
 #   ./install.sh '<the ssh-ed25519 public key of DEPLOY_SSH_KEY>' [site domain, trysouffle.com by default]
+# It also makes Souffle's own disk, once: a filesystem of a fixed size (10 GB), where Postgres's data and the dumps
+# live, so that Souffle can never fill the disk other projects share.
 # Run again, it puts everything back as below. Its last line is the value of DEPLOY_KNOWN_HOSTS. See README.md.
 set -euo pipefail
 export LC_ALL=C
@@ -14,6 +16,10 @@ home="/home/$user"
 key="${1:?$usage}"
 domain="${2:-trysouffle.com}"
 config=/etc/souffle-deploy.conf
+# Souffle's own disk: a file of a fixed size holding a filesystem, mounted in $store, whose folder of dumps is also
+# what /var/backups/souffle shows. SOUFFLE_STORE_MIB is for test.sh, which makes a small one.
+store=/var/lib/souffle store_image=/var/lib/souffle.img store_mib="${SOUFFLE_STORE_MIB:-10240}"
+backups=/var/backups/souffle
 
 die() {
   echo "ERROR: $1" >&2
@@ -24,7 +30,8 @@ die() {
 # One key, no option of its own: the options are written here.
 [[ "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/]+=*(\ [A-Za-z0-9@._+-]+)?$ ]] || die "expected one 'ssh-ed25519 AAAA… [comment]' line"
 [[ "$domain" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "not a domain: $domain"
-for tool in sshd sudo visudo docker python3 flock timeout; do
+[[ "$store_mib" =~ ^[1-9][0-9]{1,5}$ ]] || die "SOUFFLE_STORE_MIB is not a number of MiB: $store_mib"
+for tool in sshd sudo visudo docker python3 flock timeout fallocate mkfs.ext4 mountpoint; do
   command -v "$tool" >/dev/null || die "$tool is missing"
 done
 docker compose version >/dev/null 2>&1 || die "docker compose is missing"
@@ -72,6 +79,33 @@ install -d -o root -g root -m 755 /var/lib/souffle-deploy
 } >"$tmp"
 install -o root -g root -m 644 "$tmp" "$config"
 
+# Souffle's own disk. A file and not a quota: a quota needs the VPS's own filesystem to have been made or mounted for
+# it (ext4's project quota is set on an unmounted filesystem, XFS's at mount), and this VPS is other projects' too; a
+# file works on any of them, and its bound is the kernel's: past it a write fails, here and nowhere else. The space is
+# taken now (fallocate), not as it fills: Souffle is sure of it, and the other projects see it gone from the start.
+fstab_line() { grep -qxF -e "$1" /etc/fstab || printf '%s\n' "$1" >>/etc/fstab; } # once, for the next start
+if ! mountpoint -q "$store"; then
+  if [ ! -e "$store_image" ]; then
+    free_mib="$(df -Pm "$(dirname "$store_image")" | awk 'NR == 2 { print $4 }')"
+    [ "$free_mib" -gt "$((store_mib + 1024))" ] || die "Souffle's disk takes $store_mib MiB and leaves 1024: $free_mib are free"
+    fallocate -l "${store_mib}M" "$store_image" || { rm -f "$store_image"; die "$store_mib MiB could not be set aside in $store_image"; }
+    chmod 600 "$store_image"
+    mkfs.ext4 -q -F -m 0 -L souffle "$store_image"
+  fi
+  install -d -o root -g root -m 755 "$store"
+  # Before Docker at each start: Postgres's volume is a folder of it. « nofail »: a VPS that starts without it stays
+  # reachable, and nothing of Souffle writes then (data-volume.sh and backup.sh both check where they write).
+  fstab_line "$store_image $store ext4 loop,nofail,x-systemd.before=docker.service 0 2"
+  mount "$store"
+fi
+install -d -o root -g root -m 755 "$store/postgres"
+install -d -o root -g root -m 700 "$store/backups" "$backups"
+if ! mountpoint -q "$backups"; then
+  [ -z "$(ls -A "$backups")" ] || die "$backups holds files: move them to $store/backups, then run this again"
+  fstab_line "$store/backups $backups none bind,nofail,x-systemd.requires-mounts-for=$store 0 0"
+  mount "$backups"
+fi
+
 # One command as root, with any of the four first words; apply checks the rest.
 apply=/usr/local/sbin/souffle-deploy-apply
 cat >"$tmp" <<EOF
@@ -94,5 +128,6 @@ done
 ! grep -qw -e "$user" <<<"$(setting denyusers)" || echo "WARNING: sshd's DenyUsers names $user" >&2
 
 echo "installed: $user may run souffle-deploy-gate, and through it souffle-deploy-apply; site domain $domain"
+echo "Souffle's disk: $(df -Pm "$store" | awk 'NR == 2 { print $2 }') MiB in $store, for Postgres's data and the dumps ($backups)"
 echo "DEPLOY_KNOWN_HOSTS (the whole line below):"
 printf 'souffle-vps %s\n' "$(cut -d ' ' -f 1,2 /etc/ssh/ssh_host_ed25519_key.pub)"

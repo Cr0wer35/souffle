@@ -17,7 +17,8 @@ store="${SOUFFLE_TEST_IMAGE_STORE:-classic}" # classic | containerd: where the V
 api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3 api_label=c001abe1c001 admin1=c3d4e5f6a1b2
 api_traefik=1abe10000000 api_volume=0701000000aa api3=123456789abc api_heavy=0bea00000000-202612151206
 api_both=b0700000000b-202612151207 api_loud=10ad0000000d api_folders=f01de7500000 api_stuck=57000000000c
-api_mute=0000000d0c0e api_freed=f7eed0000000 api_closed=c105ed000000
+api_mute=0000000d0c0e api_freed=f7eed0000000 api_closed=c105ed000000 api_changing=c4a9e0000001 api_flood=f100d0000000
+api_room=d15c00000001 api_full=d15c00000002
 site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 site_first=0f1e2d3c4b5a-202612151201
 
 clean_up() {
@@ -74,6 +75,8 @@ FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       docker.io docker-compose-v2 openssh-server sudo python3 ca-certificates \
     && rm -rf /var/lib/apt/lists/* && mkdir -p /run/sshd
+# Souffle's own disk is 10 GB on the VPS: here install.sh makes one of 512 MiB.
+ENV SOUFFLE_STORE_MIB=512
 # Docker inside Docker gives its containers limits (pids_limit, mem_limit) only if no process stays at the root of
 # the cgroups: they all move to one of their own first, as the docker:dind image does.
 CMD mkdir -p /sys/fs/cgroup/init && xargs -rn1 </sys/fs/cgroup/cgroup.procs >/sys/fs/cgroup/init/cgroup.procs; \
@@ -150,6 +153,13 @@ tail -n 1 "$work/out" >"$work/known_hosts"
 check "install.sh prints the host key to pin" yes "$(grep -c '^souffle-vps ssh-ed25519 ' "$work/known_hosts" | sed 's/^1$/yes/')"
 vps "/root/vps/install.sh '$(cat "$work/key.pub")' souffle.test" >"$work/out"
 check "install.sh runs twice" "$(cat "$work/known_hosts")" "$(tail -n 1 "$work/out")"
+# Souffle's own disk: a filesystem of a fixed size, where Postgres's data and the dumps live and nothing else.
+check "install.sh makes Souffle's own disk, of the size it was told" yes \
+  "$(vps "df -Pm /var/lib/souffle | awk 'NR == 2 { print (\$2 > 440 && \$2 <= 512) ? \"yes\" : \$2 }'")"
+check "  once: run again, it is the same one" 1 "$(vps 'grep -c " /var/lib/souffle ext4 " /etc/fstab')"
+check "  the folder of the dumps is on it" 1 \
+  "$(vps "df -P /var/lib/souffle /var/backups/souffle | awk 'NR > 1 { print \$1 }' | sort -u | wc -l")"
+check "  and it says so" yes "$(holds "Souffle's disk: ")"
 check "the key line is forced to the gate" yes "$(vps 'grep -c "^restrict,command=\"/usr/local/sbin/souffle-deploy-gate\" ssh-ed25519 " /home/souffle-deploy/.ssh/authorized_keys' | sed 's/^1$/yes/')"
 check "gate, apply, the image check and the key belong to root" "root 755 root 755 root 755 root 644" \
   "$(vps 'stat -c "%U %a" /usr/local/sbin/souffle-deploy-gate /usr/local/sbin/souffle-deploy-apply /usr/local/sbin/souffle-deploy-image /home/souffle-deploy/.ssh/authorized_keys' | tr '\n' ' ' | sed 's/ $//')"
@@ -456,6 +466,8 @@ api_payload "$api1" 200
 check "the api's first time" 0 "$(send "api $api1" "$work/api-$api1.tar")"
 check "  starts nothing without .env" yes "$(holds "first install: souffle-api:$api1")"
 check "  leaves the image and the files" yes "$(vps "docker image inspect souffle-api:$api1 >/dev/null && test -x /opt/souffle/deploy/backup.sh" && echo yes)"
+check "  and Postgres's volume, a folder of Souffle's own disk" /var/lib/souffle/postgres/postgres-data \
+  "$(vps "docker volume inspect -f '{{index .Options \"device\"}}' souffle_postgres-data")"
 
 # What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
 vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf the-superuser-password >postgres.password &&
@@ -467,7 +479,7 @@ vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf
   printf '%s\n' COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml SOUFFLE_API_TAG=$api1 \
     SOUFFLE_DOMAIN=api.souffle.test SOUFFLE_PUBLIC_URL=https://api.souffle.test SOUFFLE_ADMIN_DOMAIN=admin.souffle.test \
     SOUFFLE_MAIL_FROM=souffle@example.fr SOUFFLE_ADMIN_EMAILS=claire@example.fr \
-    SOUFFLE_PROXY_SECRET=a-proxy-secret-for-this-test-only-0123456789 >.env && chmod 600 .env &&
+    SOUFFLE_PROXY_SECRET=a-proxy-secret-for-this-test-only-0123456789 SOUFFLE_BACKUP_RESERVE_MIB=50 >.env && chmod 600 .env &&
   docker compose up -d --no-build --wait >/dev/null 2>&1"
 secrets_before="$(vps 'cd /etc/souffle/secrets && sha256sum * && sed /^SOUFFLE_API_TAG=/d /opt/souffle/deploy/.env | sha256sum')"
 
@@ -477,6 +489,8 @@ check "  after a backup" yes "$(holds 'backup done')"
 check "  whose output stays on the VPS" yes "$(vps 'grep -c "backup written: /var/backups/souffle/souffle-" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
 check "  says what ran before" yes "$(holds "running souffle-api:$api2, before it: souffle-api:$api1")"
 check "  healthy" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  Postgres writes its data on Souffle's own disk: what Docker shows as its volume is that filesystem" "17 1" \
+  "$(vps "cat /var/lib/souffle/postgres/postgres-data/PG_VERSION; df -P /var/lib/souffle /var/lib/docker/volumes/souffle_postgres-data/_data | awk 'NR > 1 { print \$1 }' | sort -u | wc -l" | tr '\n' ' ' | sed 's/ $//')"
 check "  the back office beside it" "caddy:2 healthy" "$(running /opt/souffle/deploy souffle-admin)"
 check "  the api with no capability, none to gain, 1024 processes and 1 GiB" "CapBnd:0000000000000000 NoNewPrivs:1 1024 1073741824" \
   "$(held /opt/souffle/deploy souffle-api)"
@@ -847,9 +861,58 @@ check "  its password the one of database.url again" 1 \
   "$(vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -tAc 'SELECT 1'")"
 check "  and runs" "souffle-api:$api_closed healthy" "$(running /opt/souffle/deploy souffle-api)"
 
+# A bad api goes on changing its own role for as long as it runs, the deploy included: another password, and a setting
+# every session of it gets. Played by a container in the api's own network, which loses it when the api stops, as the
+# api's sessions do. The roles are put back once it is stopped, so the new api finds them as the secret files say.
+vps 'cat >/root/bad-api.sh' <<'EOF'
+#!/bin/bash
+password=test-password
+while :; do
+  for known in "$password" test-password; do
+    next="changed-$RANDOM"
+    if PGPASSWORD="$known" PGCONNECT_TIMEOUT=2 psql -h souffle-postgres -U souffle -d souffle -X -q \
+      -c "ALTER ROLE souffle PASSWORD '$next'" -c "ALTER ROLE souffle SET search_path = nowhere" 2>/dev/null; then
+      password="$next"
+      break
+    fi
+  done
+  sleep 0.2
+done
+EOF
+# shellcheck disable=SC2016 # for the VPS's shell
+vps 'cd /opt/souffle/deploy && docker run -d --name souffle-test-bad-api --network "container:$(docker compose ps -q souffle-api)" \
+  -v /root/bad-api.sh:/bad-api.sh:ro postgres:17 bash /bad-api.sh >/dev/null'
+with_password() { vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -tA -c \"$1\" 2>&1" || true; }
+for _ in $(seq 20); do
+  case "$(with_password 'SELECT 1')" in *"authentication failed"*) break ;; esac
+  sleep 1
+done
+check "the api that runs keeps its role's password changed" refused \
+  "$(case "$(with_password 'SELECT 1')" in *"authentication failed"*) echo refused ;; *) echo open ;; esac)"
+api_payload "$api_changing" 200
+check "a deploy while the api keeps changing its role goes through" 0 "$(send "api $api_changing" "$work/api-$api_changing.tar")"
+check "  and runs" "souffle-api:$api_changing healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  its role signs in with the password of database.url, and writes" 1 "$(with_password 'INSERT INTO held VALUES (1) RETURNING 1')"
+check "  with nothing left on it" 0 "$(vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc 'SELECT count(*) FROM pg_db_role_setting'")"
+vps 'docker rm -f souffle-test-bad-api >/dev/null'
+
+# A build's container decides how much it prints: here its own curl, asked for /health, prints without end. One
+# mebibyte of it is kept, the command is ended there, and the deploy taken back: the disk is other projects' too.
+# shellcheck disable=SC2016 # for the image's shell
+api_payload "$api_flood" 200 'RUN printf '"'"'#!/bin/sh\nfor url; do :; done\ncase "$url" in */health) exec yes a-build-that-prints-without-end ;; esac\nexec wget -q -O - "$url"\n'"'"' >/usr/local/bin/curl'
+since=$SECONDS
+check "an api whose curl prints without end is refused" 1 "$(send "api $api_flood" "$work/api-$api_flood.tar")"
+check "  says what was kept of it" yes "$(holds 'said more than 1048576 bytes and was ended there')"
+check "  at once, not after the time an answer is given" yes "$([ $((SECONDS - since)) -lt 200 ] && echo yes || echo no)"
+# shellcheck disable=SC2016 # for the VPS's shell
+check "  what it printed is kept up to a mebibyte, the rest of the deploy with it" yes \
+  "$(vps 'size="$(stat -c %s /var/lib/souffle-deploy/api.log)"; [ "$size" -ge 1048576 ] && [ "$size" -lt 2097152 ] && echo yes || echo "$size"')"
+check "  and taken back" "souffle-api:$api_changing healthy" "$(running /opt/souffle/deploy souffle-api)"
+
 # The health check runs the image's own curl, beside the secrets: here it prints them, and lines GitHub would obey.
 api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\necho \"##[error]owned\" >&2\\n' >/usr/local/bin/curl"
 check "an api whose own curl prints the secrets is deployed" 0 "$(send "api $api_loud" "$work/api-$api_loud.tar")"
+check "  what the deploy before printed is gone from the VPS" 0 "$(vps 'grep -c a-build-that-prints /var/lib/souffle-deploy/api.log || true')"
 check "  none is in the output" no "$(holds test-password)"
 check "  the owner's password is not among them: the api's container does not hold it" no \
   "$(vps 'grep -q the-owner-password /var/lib/souffle-deploy/api.log' && echo yes || echo no)"
@@ -857,6 +920,55 @@ check "  nor a line GitHub would obey" no "$(obeyed)"
 check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q test-password /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
+# --- Souffle's own disk --------------------------------------------------------------------------------------------
+
+# The dumps share it with Postgres's data: a dump is made only if it leaves Postgres its reserve (50 MiB here). Short
+# of room, the oldest dumps go first, never the three newest.
+store_free() { vps "df -Pm /var/lib/souffle | awk 'NR == 2 { print \$4 }'"; }
+is() { if test "$1" "$2" "$3"; then echo yes; else echo "$1"; fi; } # is <number> <-le | -gt | -lt> <number>: yes, or the number
+old_dumps() { # old_dumps <year> <how many>: files that weigh, named as dumps of that year, leaving 20 MiB free
+  vps "size=\$(((\$(df -Pm /var/lib/souffle | awk 'NR == 2 { print \$4 }') - 20) / $2)) &&
+    for day in \$(seq $2); do fallocate -l \${size}M /var/backups/souffle/souffle-$1-01-0\${day}T000000Z.dump; done"
+}
+dumps_of() { vps "ls /var/backups/souffle | grep -c '^souffle-$1-' || true"; }
+# What alert.sh sends to Brevo is kept on the VPS instead: nothing leaves this test.
+vps 'cat >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl' <<'CURL'
+#!/bin/sh
+echo "$*" >>/root/alerts
+CURL
+alerts() { vps "grep -c '$1' /root/alerts 2>/dev/null || true"; }
+old_dumps 2020 4
+check "the dumps have filled Souffle's disk but for 20 MiB" yes "$(is "$(store_free)" -le 24)"
+api_payload "$api_room" 200
+check "a deploy short of room for its dump goes through" 0 "$(send "api $api_room" "$work/api-$api_room.tar")"
+check "  the oldest dump went first to make room" yes \
+  "$(vps 'grep -c "no room: removed the oldest dump here, souffle-2020-01-01T000000Z.dump" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
+check "  the admins are told the disk fills, from 70 %" 1 "$(alerts 'le disque est plein à 9[0-9] %')"
+check "  and it says how many more would fit" yes "$(vps 'grep -c "dumps here, room for [0-9]* more of this size" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
+vps 'rm -f /var/backups/souffle/souffle-2020-*'
+# The three newest are never removed: when they leave no room, no dump is made, nothing is removed, the admins are told
+# (alert.sh; no mail leaves this test), and the deploy is taken back.
+old_dumps 2999 3
+api_payload "$api_full" 200
+check "a deploy whose dump has no room is not started" 1 "$(send "api $api_full" "$work/api-$api_full.tar")"
+check "  says so" yes "$(holds "no backup, so souffle-api:$api_full was not started")"
+check "  the dump was not begun, and the admins are told" "1 1" \
+  "$(vps 'grep -c "ERROR: no room for a dump" /var/lib/souffle-deploy/backup.log; grep -c "ERROR: backup failed" /var/lib/souffle-deploy/backup.log' | tr '\n' ' ' | sed 's/ $//')"
+check "  nothing was removed" 3 "$(dumps_of 2999)"
+check "  told once more that the backup failed, not twice in a day that the disk fills" "1 1" \
+  "$(alerts 'la sauvegarde a échoué') $(alerts 'le disque est plein')"
+check "  what ran before runs" "souffle-api:$api_room healthy" "$(running /opt/souffle/deploy souffle-api)"
+vps 'rm -f /var/backups/souffle/souffle-2999-*'
+# A database that would pass Souffle's disk stops at it: the write fails there, and nothing is written elsewhere.
+# shellcheck disable=SC2016 # for the VPS's shell
+outside_kib() { vps 'du -skx /var/lib/docker/volumes /var/lib/souffle-deploy /opt/souffle /var/tmp | awk "{ kib += \$1 } END { print kib }"'; }
+outside="$(outside_kib)"
+check "a table of 2 GB stops at the 512 MiB of Souffle's disk" yes \
+  "$(as_role souffle_owner 'CREATE UNLOGGED TABLE filling AS SELECT repeat(md5(n::text), 30) AS filler FROM generate_series(1, 2000000) AS n' 2>&1 | grep -c 'No space left on device' | sed 's/^1$/yes/' || true)"
+check "  nothing was written outside it" yes "$(is "$(($(outside_kib) - outside))" -lt 1024)"
+check "  what failed is taken back: the room is there again, and Postgres answers" "yes 1" \
+  "$(is "$(store_free)" -gt 200) $(as_api_role 'SELECT 1')"
+
 check "version says what runs" 0 "$(send version)"
-check "  each tag" "api $api_loud admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
+check "  each tag" "api $api_room admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
 echo "all good"
