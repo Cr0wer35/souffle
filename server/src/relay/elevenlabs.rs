@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use reqwest::header::CONTENT_LENGTH;
 use serde::Deserialize;
 
 use super::error::UpstreamFailure;
@@ -36,6 +37,8 @@ impl ElevenLabs {
             .client
             .post(url)
             .header("xi-api-key", api_key)
+            // Rien à envoyer, mais il faut le dire : sans longueur, ElevenLabs répond 411.
+            .header(CONTENT_LENGTH, 0)
             .send()
             .await
             .map_err(|_| UpstreamFailure::Unreachable(PROVIDER))?;

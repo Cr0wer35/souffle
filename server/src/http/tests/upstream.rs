@@ -121,6 +121,10 @@ fn stream(model: &str, delay: std::time::Duration, cut_after: Option<usize>) -> 
 }
 
 async fn answer(State(shared): State<Shared>, uri: Uri, headers: HeaderMap, body: Bytes) -> Response {
+    // As ElevenLabs does (seen on 2026-12-16): a POST that does not say its length is refused, even an empty one.
+    if !headers.contains_key(axum::http::header::CONTENT_LENGTH) {
+        return StatusCode::LENGTH_REQUIRED.into_response();
+    }
     let path_and_query = uri.path_and_query().map(|p| p.as_str().to_owned()).unwrap_or_default();
     let body = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let request = Received {

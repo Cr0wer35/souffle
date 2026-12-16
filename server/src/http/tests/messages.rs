@@ -222,7 +222,7 @@ async fn an_answer_already_paid_for_is_returned_even_if_its_usage_row_fails(pool
 async fn a_third_text_call_in_flight_is_refused(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
-    api.upstream.answer_after(std::time::Duration::from_millis(300));
+    api.upstream.answer_after(std::time::Duration::from_secs(2));
 
     let mut calls = tokio::task::JoinSet::new();
     for _ in 0..3 {
