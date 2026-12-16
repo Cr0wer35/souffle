@@ -33,6 +33,7 @@ reserve_mib="$(setting SOUFFLE_BACKUP_RESERVE_MIB)"
 reserve_mib="${reserve_mib:-2048}"
 keep_newest=14
 keep_least=3 # the newest dumps here that making room never removes
+full_from=70 # percent of Souffle's own filesystem from which the admins are told, once a day
 
 # Our dumps among the names on stdin, newest first. The date is the one in the name, the same here and on any storage;
 # a file named otherwise is never ours to remove.
@@ -50,14 +51,30 @@ filesystem() { df -Pk "$1" | awk 'NR == 2 { print $1 }'; }
 free_kib() { df -Pk "$backup_dir" | awk 'NR == 2 { print $4 }'; }
 kib_of() { echo $((($(wc -c <"$backup_dir/$1") + 1023) / 1024)); } # kib_of <dump here>
 
-# On the VPS Postgres's data is a folder of Souffle's own filesystem, of a fixed size: the dumps go there too, or they
-# would fill the disk other projects share (a filesystem that did not come back after a restart).
-on_souffle_filesystem() {
-  local volume data
+# Where Postgres keeps its data when that is a folder of Souffle's own filesystem, of a fixed size (the VPS:
+# data-volume.sh); nothing elsewhere.
+data_folder() {
+  local volume
   volume="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' \
     "$(docker compose ps -aq postgres)")"
-  data="$(docker volume inspect -f '{{with .Options}}{{index . "device"}}{{end}}' "$volume")"
-  [ -z "$data" ] || [ "$(filesystem "$data")" = "$(filesystem "$backup_dir")" ]
+  docker volume inspect -f '{{with .Options}}{{index . "device"}}{{end}}' "$volume"
+}
+
+# From full_from percent the admins are told, once a day (the nightly run, or the day's first deploy): well before a
+# dump is refused, and before Postgres itself has no room. What is counted is all of that filesystem: the data, its
+# WAL, the dumps.
+tell_when_it_fills() {
+  local used today told="$backup_dir/.told-it-fills"
+  used="$(df -Pk "$backup_dir" | awk 'NR == 2 { sub("%", "", $5); print $5 }')"
+  today="$(date -u +%Y-%m-%d)"
+  if [ "$used" -lt "$full_from" ] || [ "$(cat "$told" 2>/dev/null || true)" = "$today" ]; then return 0; fi
+  echo "WARNING: Souffle's disk is $used % full" >&2
+  if ./alert.sh "Souffle : le disque est plein à $used %" \
+    "Le disque de Souffle sur le VPS est plein à $used %. Plein, plus rien ne peut y être écrit. Que faire : server/deploy/RUNNING.md, Backups."; then
+    echo "$today" >"$told"
+  else
+    echo "ERROR: and nobody could be told" >&2
+  fi
 }
 
 # Room for one more dump and for what Postgres must keep: twice the newest dump here (the database grows), or the
@@ -88,10 +105,16 @@ make_room() {
 }
 
 mkdir -p "$backup_dir"
-on_souffle_filesystem || {
-  echo "ERROR: $backup_dir is not on the filesystem of Postgres's data: no dump is written outside it" >&2
-  exit 1
-}
+data="$(data_folder || true)"
+if [ -n "$data" ]; then
+  # The dumps go where the data is, or they would fill the disk other projects share (a filesystem that did not come
+  # back after a restart).
+  [ "$(filesystem "$data")" = "$(filesystem "$backup_dir")" ] || {
+    echo "ERROR: $backup_dir is not on the filesystem of Postgres's data: no dump is written outside it" >&2
+    exit 1
+  }
+  tell_when_it_fills
+fi
 make_room
 target="$backup_dir/souffle-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
 partial="$target.partial"
@@ -117,8 +140,8 @@ fi
 
 # Only now that the new dump is safe: a failed backup or a failed copy removes nothing.
 here | expired | while read -r name; do rm -f "$backup_dir/$name"; done
-kept_here="$(here | wc -l | tr -d ' ')"
-echo "$kept_here dumps here, room for $((($(free_kib) - reserve_mib * 1024) / $(kib_of "$(basename "$target")"))) more of this size"
+more=$((($(free_kib) - reserve_mib * 1024) / $(kib_of "$(basename "$target")")))
+echo "$(here | wc -l | tr -d ' ') dumps here, room for $((more > 0 ? more : 0)) more of this size"
 if [ -n "$remote" ]; then
   # « / » ancre le nom à la racine de la cible : ses sous-dossiers ne sont jamais touchés.
   rclone lsf --files-only "$remote" | expired |

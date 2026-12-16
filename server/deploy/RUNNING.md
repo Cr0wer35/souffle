@@ -222,11 +222,39 @@ otherwise it removes nothing, makes no dump, and the admins get the alert of a f
 many dumps are here and how many more of that size would fit. The copies off the VPS are not counted: they stay as
 `SOUFFLE_BACKUP_KEEP_DAYS` says. The dump is made as `souffle_owner`: nothing the api's role does to itself stops it.
 
+From 70 % full the admins get one e-mail a day, « le disque est plein à N % », from the nightly run or the day's first
+deploy: the data, Postgres's WAL (1 GB at most between two checkpoints) and the dumps all count. What to do then, in
+this order: look at what grows (`df -h /var/lib/souffle`, `du -sh /var/lib/souffle/*`); remove a volume of before left
+by a `rebuild.sh` or by « If Postgres itself no longer starts »; keep fewer nights here (`SOUFFLE_BACKUP_KEEP_DAYS`,
+the copies off the VPS stay); or make the disk larger, below.
+
 `restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
 `usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
 
 `test.sh` proves these scripts, `support.sh` and the Caddy setup on a throwaway copy of this configuration, on any machine with
 Docker.
+
+### A larger disk
+
+Souffle's disk is a file holding a filesystem: both grow while everything runs, without stopping Postgres (played on a
+throwaway: 200 MB to 400 MB under a mounted filesystem, the files intact, `e2fsck` clean afterwards). As root, for
+20 GB instead of 10, once the VPS has that much free (`df -h /var/lib`):
+
+```sh
+fallocate -l 20G /var/lib/souffle.img             # the file, larger: what it holds stays
+device="$(findmnt -no SOURCE /var/lib/souffle)"   # the loop device it is mounted from
+losetup -c "$device"                              # which reads the file's new size
+resize2fs "$device"                               # and the filesystem takes it
+```
+
+- **Check**: `df -h /var/lib/souffle /var/backups/souffle` shows the new size twice; `docker compose ps` still shows
+  `postgres` and `souffle-api` `healthy`.
+- **If** `resize2fs` refuses to grow it mounted: `docker compose down` in `/opt/souffle/deploy`, `umount
+  /var/backups/souffle /var/lib/souffle`, `e2fsck -f /var/lib/souffle.img && resize2fs /var/lib/souffle.img`, `mount
+  /var/lib/souffle && mount /var/backups/souffle`, `docker compose up -d --wait`: a few minutes without the service.
+- **Back**: a filesystem does not shrink while mounted, and shrinking it is not worth the risk: leave it.
+
+Nothing else changes: `/etc/fstab` names the file, not its size, and `install.sh` run again leaves a disk it finds.
 
 ## Restore
 
