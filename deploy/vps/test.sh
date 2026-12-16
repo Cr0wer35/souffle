@@ -817,7 +817,7 @@ check "refused: an image of 200 KB whose layer holds 200 MiB, over the cap" 64 "
 vps "sed -i '/^SOUFFLE_DEPLOY_MAX_MIB=/d' /etc/souffle-deploy.conf"
 check "  says so" yes "$(holds 'its layers weigh more than 100 MiB once opened')"
 check "  nothing was loaded" no "$(has_image "souffle-api:$api_heavy")"
-check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp')"
+check "  what was opened of it is gone" "" "$(vps 'ls /var/tmp | grep -v "^systemd-private-" || true')"
 # What a layer weighs on the disk is also how many files and folders it writes: counted, and each charged a block.
 python3 -I "$work/forge.py" folders "$work/folders-image.tar" "souffle-api:$api_folders"
 vps "rm -rf /root/p/api-folders && cp -R /root/p/$api3 /root/p/api-folders && cat >/root/p/api-folders/image.tar" <"$work/folders-image.tar"
