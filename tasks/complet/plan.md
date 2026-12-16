@@ -345,6 +345,24 @@ than Stripe has left, the payment is blocked and Mathis is told, never less give
 the tests loses the answer of the refund asked, not of the list; the alert after a night without answer no longer says
 what `settle` refuses, it sends to `support.sh refunds`.
 
+One answer of Stripe for what is owed and what was given back before (2026-12-16, after the two closing checks of
+3034d86, both « ship: yes » with one same root left; migration `20261216235000`). The point had been patched twice (a
+minute of margin, then none): both told our refunds from the others by a clock, and took what is owed and what is
+taken off it from two readings. Redone at the root, with no clock at all. A payment is read with its refunds in one
+answer (`expand[]=latest_charge.refunds`): what is left of it and the refunds already out of it are of the same instant,
+for a request, a renewal, a payment made for nothing, and for the last reading of a customer, which keeps them
+(`withdrawable.refunds_before`) so that a request written while Stripe is away owes an amount and leaves refunds out
+that are of that one reading. Every other refund of the payment counts as given back, once. Ours carry our name
+(`metadata[souffle_owed]`), under the same idempotency key as before. The list is never read apart, so the turn has
+nothing to block on before it knows the payment: it reads the payment first, notes the dispute, then keeps the
+refunds. A turn that could not read the payment writes nothing, no block either, even when Stripe refuses for good to
+show it: told as such (« Stripe refuse de montrer ce paiement »), never settled by hand, and it leaves by itself once
+read again. This takes back « a 4xx met while reading the refunds blocks too » of the closing reviews: a block now
+always comes from a turn that read the dispute. Simpler than keeping the instant of the reading with the row, which
+was asked: an instant still compares two clocks, Stripe's and ours, in whole seconds. The alert of a blocked payment
+says first to look at Stripe for what was already given back in all, and to transfer nothing if it reaches what was
+paid; `support.sh refunds` shows the refunds Stripe had made before (`at_stripe_before`).
+
 Known and left as they are: an open dispute still ends the access and hides the subscription in `GET /v1/billing`; the
 server starts with a Stripe key and no admin address; a stop found at Stripe is not counted among the reasons, and who
 once bought for life is not covered by that net; a withdrawal Stripe never ended would be forgotten with its request
@@ -355,9 +373,9 @@ made at the portal, `amount_refunded` after a failed refund or a lost dispute, w
 part gives; what Stripe answers to an amount above what it has left.
 
 Known and left after the last checks, each replayed on the code as it is (the reviewers' replays, not kept as tests):
-- The answer of a refund is lost, then Stripe refuses the list of the refunds with a 4xx: the payment is blocked, so
-  `settle` is allowed while the refund left (8,99 € given back and a `settle` accepted). It follows from « a 4xx met
-  while reading the refunds blocks too »; `support.sh refunds` and the dashboard are to be read before any transfer.
+- (Closed since: the list of the refunds is no longer read apart, and a payment Stripe refuses to show is not
+  blocked.) The answer of a refund is lost, then Stripe refuses the list of the refunds with a 4xx: the payment was
+  blocked, so `settle` was allowed while the refund left.
 - Several events at once about a payment made for nothing: one refund leaves, once, but the others answer 503 to
   Stripe (which sends them again) and the payment is blocked for nothing 5 to 12 times of 25 (the same before this
   pass); `retry` or `settle` then.
@@ -374,6 +392,26 @@ Known and left after the last checks, each replayed on the code as it is (the re
   back (replayed, holds).
 - A `retry` whose answer is lost, then everybody at once: nothing leaves twice, `settle` and `retry` stay refused
   (replayed, holds).
+
+Known and left after « one answer of Stripe »:
+- Not tried against Stripe itself, read in its docs only (2026-12-16): `refunds` is « includable » on a charge and an
+  expansion goes four levels deep, so `expand[]=latest_charge.refunds` on a payment is what the docs describe. Every
+  reading of a payment asks for it, the one that gives an access too: to check with the test keys at the rehearsal,
+  before anything else. How many refunds Stripe says at once with a payment is not documented; when it says there
+  are more, their list is read right after (a second instant: at worst more is owed than Stripe has, blocked and told).
+- A refund asked before this change, without our name, and asked again within a day under its key would be refused
+  (Stripe refuses another request under a key), blocked and told. Test data only.
+- A payment owed written before its refunds were kept (`refunds_before` absent, test data only) counts only our own
+  refunds: one made in the dashboard since is not recognised, the payment ends blocked and told.
+- A payment Stripe refuses for good to show is told every day and has no way out by hand: `settle` wants a block, and
+  a block wants a reading. It is a matter of key or of account, to mend there.
+- A payment blocked while Stripe gave everything back (the alert says to transfer nothing) has no clean end: `settle`
+  would write « par un autre moyen » in the acknowledgement. For Mathis to decide.
+- `support.sh refunds` shows the ids of the refunds made before, not their amounts: the amounts are not kept.
+- Several events at once about a payment made for nothing: the wrong block is not seen any more (the reviewer's
+  replay, 7 runs of 25, none blocked: the refund of another turn now comes in the same answer as what is left), the
+  503 answered to Stripe for the others stays, and Stripe sends them again. No test kept: it would be the test of a
+  race.
 
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
@@ -474,6 +512,16 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
   `test-coolify.sh`.
 
 ## Tried and failed
+
+- **Telling what Stripe gave back before a payment is owed from what it gave back since, by a clock** (phase 7,
+  2026-12-16, two attempts). First: every refund made since the request minus a minute counted as given back for it —
+  showed: a part given back in the dashboard the minute before was counted twice, the person got that much less, told
+  « en entier », no alert. Second: the list of the refunds read right after the payment and kept, and when that list
+  could not be read, the refunds made since the request, without the minute — showed: Stripe counts in whole seconds,
+  so a refund of the same second was still counted twice when the list got no answer; and a request written while
+  Stripe was away owed what an older reading said while leaving out what was made since, so the alert ordered a
+  transfer the person had already received. Redone without a clock: one answer for both (see « One answer of
+  Stripe » in phase 7). — retry only if: never; two readings or two clocks cannot say what one answer says.
 
 Phase 5, on one point: what a build job hands over is refused on the VPS when it is hostile. Three attempts on
 2026-12-15; an independent review answered « ship: no » to the first two, and two reviews of the third (« ship: no »,
@@ -649,7 +697,10 @@ to both, the second round finding new defects in the model the first fix pass bu
   before (14d564f, a copy with the tests laid over it: exit 101; 16 on behaviour, 6 for want of the new `retry`) and pass
   after, with the whole suite (405), three runs in a row. Then the last checks (see « Last checks »): 5 tests, the
   reviewers' replays of the two regressions among them, fail on the code of before (79e6d97, a copy with the tests laid
-  over it: exit 101, 407 pass) and pass after, with the whole suite (412), three runs in a row. — retry only if: a
+  over it: exit 101, 407 pass) and pass after, with the whole suite (412), three runs in a row. Then « one answer of
+  Stripe » (see phase 7): 7 tests fail on the code of before (40dc733, a copy with the tests laid over it: exit 101; 6 on
+  behaviour, 1 for want of the new column), the reviewer's three replays with them, and pass after; nine mutations of
+  the new lines each make a test fail; the whole suite (419), three runs in a row. — retry only if: a
   review finds a way through.
 
 - **What a bad api does while it is replaced, and what it leaves in browsers and on the disk** (the commits of
