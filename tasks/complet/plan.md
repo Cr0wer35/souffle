@@ -208,11 +208,18 @@ failed », sixth entry):
 - 5, minors: psql reads a migration itself, a version no BIGINT holds is refused, the rotation check of `rebuild.sh`
   is true, sessions are ended at once, two stale comments.
 - The disk (« Decisions »): Souffle's own filesystem of 10 GB, `temp_file_limit`, the room checked before each dump.
-Approved by Mathis on 2026-12-16 and not started (to be handed to another agent, in separate commits): a check from
-outside the VPS (a scheduled GitHub workflow: the api's health, the site's home page, the certificate), an hourly guard
-on the VPS (a systemd timer: disks, memory, containers, the age of the last dump and of its copy, through `alert.sh`),
-`status.sh` (read-only), a swap file of 2 GB made by `install.sh`, the money agent's notes for RUNNING.md, and
-`main.rs` refusing to start with a Stripe key and no `SOUFFLE_ADMIN_EMAILS`.
+What watches it (approved by Mathis on 2026-12-16; layout fixed here before the code): no Grafana, no Prometheus, no
+Docker socket given to anything.
+Structure: `.github/workflows/watch.yml` (inline, no checkout) and `deploy/vps/test-watch.sh`; `deploy/vps/facts.sh` (what is
+read: disks, containers, dumps; sourced by `apply.sh`, `guard.sh` and `status.sh`), `guard.sh` with `souffle-guard.service`
+and `.timer`, `status.sh`, `test-guard.sh`; the swap in `install.sh`; `memswap_limit` in the compose files;
+`server/src/billing/mod.rs` and `main.rs`; `server/deploy/{RUNNING.md,test.sh,backup.sh}`
+- [ ] From outside: a scheduled workflow asks the api's health, the site's home page and how long their certificates last
+- [ ] On the VPS: an hourly guard (disks, memory, containers, the last dump and its copy), one e-mail a day per problem
+- [ ] `status.sh`, read-only
+- [ ] A swap file of 2 GB, and the containers' memory caps still true
+- [ ] The server does not start with a Stripe key and nobody to alert
+- [ ] RUNNING.md for the money part; `refunds`, `settle` and `retry` run in `server/deploy/test.sh`
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
