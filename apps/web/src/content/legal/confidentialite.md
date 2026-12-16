@@ -62,6 +62,8 @@ Si vous nous dites pourquoi, votre raison est ajoutée à un compteur du mois, s
 
 Nous gardons trois ans la date de votre demande, la formule, le montant remboursé s’il y en a un, la date et le moyen d’un remboursement fait autrement que par Stripe, et votre numéro de client Stripe, jamais votre adresse : c’est la preuve de ce que vous avez demandé. Un e-mail vous confirme chaque demande.
 
+Si nous vous remboursons autrement que par votre carte, par virement par exemple, nous gardons sans limite de durée l’identifiant Stripe de ce paiement et la date du remboursement, sans votre nom, votre adresse ni vos coordonnées bancaires. C’est ce qui évite de vous rembourser deux fois.
+
 Si vous passez par ce site, nous envoyons un lien valable une heure à l’adresse de votre compte. Nous n’en gardons qu’une empreinte, effacée dans la journée qui suit.
 
 ## Ce qui reste sur votre Mac
