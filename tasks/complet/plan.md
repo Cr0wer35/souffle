@@ -222,6 +222,19 @@ and `.timer`, `status.sh`, `test-guard.sh`; the swap in `install.sh`; `memswap_l
 - [x] RUNNING.md for the money part; `refunds`, `settle` and `retry` run in `server/deploy/test.sh`
 - [ ] Mathis, once the addresses answer: the repository's variable `SOUFFLE_LIVE_DOMAIN` (the domain alone), and his own GitHub
       setting that sends an e-mail when a workflow fails (`deploy/vps/README.md`, « What watches it »)
+Last reviews of the deployment (2026-12-16, Opus and Fable at ca94c21, both « ship: no »), every finding fixed, test first:
+- 1, critical: a large object made by the api's role failed every dump, so every deploy. `--no-large-objects`; a restore skips
+  what that role owns (its `ALTER DEFAULT PRIVILEGES` stopped it). Nothing else a role without a table may make was found.
+- 2, critical: the refusal of a service worker went away with the back office's container. Now labels of the api's own
+  container, answered by Traefik itself (`ipAllowList`, seen on 3.6), and the api's routers exclude such requests.
+- 3: `ship.sh` and `ship-admin.sh` go through `apply.sh` (roles put back, waits bounded, pages swapped). 4: sessions end by
+  role, whatever the database, and `restore.sh` closes the old base. 5: pages are dated by the VPS, not the build. 6: the
+  disk before any script, `/etc/fstab` changed on a copy `findmnt` reads, the image formatted under another name.
+  — showed: the checks of `deploy/vps/test.sh` run on ca94c21 without stopping: 33 fail, four of them the swap caps and several
+  the consequence of the first large object; `test-coolify.sh` there answers 200 to a service worker, the back office stopped.
+  At fc60c50: 387 checks with each image store, `server/deploy/test.sh` 206, `test-coolify.sh` 42, the site's 57,
+  `test-guard.sh` 44, `cargo test` 412. Without a test: the image formatted under another name.
+
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
