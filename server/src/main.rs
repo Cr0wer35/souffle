@@ -39,17 +39,35 @@ use relay::elevenlabs::ElevenLabs;
 use relay::in_flight::InFlight;
 use windows::WindowsState;
 
+/// `souffle-api` serves; `souffle-api migrate` applies the migrations and ends. The server never migrates: in
+/// production the migrations run as the role that owns the schema, which the server's role is not (deploy/compose.yaml).
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
+    match std::env::args().nth(1).as_deref() {
+        None => serve().await,
+        Some("migrate") => migrate().await,
+        Some(other) => {
+            Err(format!("unknown command {other:?}: none to serve, `migrate` to apply the migrations").into())
+        }
+    }
+}
+
+async fn migrate() -> Result<(), Box<dyn std::error::Error>> {
+    let pool = db::connect(&config::database_url()?).await?;
+    db::migrate(&pool).await?;
+    tracing::info!("migrations applied");
+    Ok(())
+}
+
+async fn serve() -> Result<(), Box<dyn std::error::Error>> {
     let config = Config::from_env()?;
     let minimum_version = AppVersion::parse(&config.min_app_version)
         .ok_or_else(|| format!("SOUFFLE_MIN_APP_VERSION is not a version: {}", config.min_app_version))?;
     let pool = db::connect(&config.database_url).await?;
-    db::migrate(&pool).await?;
 
     let admins = Admins::parse(&config.admin_emails)
         .map_err(|entry| format!("SOUFFLE_ADMIN_EMAILS: not an address: {entry}"))?;

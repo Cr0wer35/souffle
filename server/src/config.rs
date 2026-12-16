@@ -76,7 +76,7 @@ impl Config {
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             bind_addr: parsed("SOUFFLE_BIND", "0.0.0.0:8080")?,
-            database_url: secret("DATABASE_URL")?,
+            database_url: database_url()?,
             public_url: optional("SOUFFLE_PUBLIC_URL")
                 .unwrap_or_else(|| "http://localhost:8080".to_owned())
                 .trim_end_matches('/')
@@ -176,6 +176,11 @@ fn upstream(prefix: &'static str, default_base_url: &str) -> Result<UpstreamConf
         base_url: base_url.trim_end_matches('/').to_owned(),
         api_key: optional_secret(&format!("{prefix}_API_KEY"))?,
     })
+}
+
+/// `DATABASE_URL` or `DATABASE_URL_FILE`: all `souffle-api migrate` reads, and the first thing the server does.
+pub fn database_url() -> Result<String, ConfigError> {
+    secret("DATABASE_URL")
 }
 
 fn secret(name: &'static str) -> Result<String, ConfigError> {
