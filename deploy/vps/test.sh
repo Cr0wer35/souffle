@@ -888,9 +888,9 @@ check "  and runs" "souffle-api:$api_freed healthy" "$(running /opt/souffle/depl
 # taken back. Our migrations say none of it, and the next deploy puts it back before its dump.
 check "the api's role cannot close its database" refused \
   "$(case "$(as_api_role 'ALTER DATABASE souffle CONNECTION LIMIT 0' 2>&1)" in *"must be owner"*) echo refused ;; *) echo closed ;; esac)"
-as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'; ALTER ROLE souffle SET statement_timeout = 1" >/dev/null
 # What a role without a table may still make in a database, and its dump meets: a large object, rights said in advance.
 as_api_role "SELECT lo_from_bytea(0, 'x'); ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC" >/dev/null
+as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'; ALTER ROLE souffle SET statement_timeout = 1" >/dev/null
 as_role souffle_owner "ALTER DATABASE souffle CONNECTION LIMIT 0; REVOKE CONNECT ON DATABASE souffle FROM PUBLIC, souffle" >/dev/null
 check "the api's role can no longer reach its database" refused \
   "$(as_api_role 'SELECT 1' >/dev/null 2>&1 && echo open || echo refused)"
