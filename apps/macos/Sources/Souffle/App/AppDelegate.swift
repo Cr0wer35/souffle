@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     /// « Terminer la configuration… » : visible seulement tant qu'il manque une permission ou un compte.
     private weak var setupItem: NSMenuItem?
+    /// « Mettre à jour Souffle… » : visible seulement quand une version plus récente est sortie.
+    private weak var updateItem: NSMenuItem?
     private var controller: DictationController?
     private let history = HistoryStore()
     private lazy var progress = ProgressStore(seed: history.records)
@@ -98,6 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.isMeetingRecording = { [weak self] in self?.notetaker?.isRecording ?? false }
         controller.start()
         self.controller = controller
+        UpdateNotice.shared.watch()
 
         // L'onboarding demande lui-même les permissions, au bon moment et avec une explication.
         if OnboardingModel.isNeeded {
@@ -191,6 +194,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let setup = menu.addItem(withTitle: "Terminer la configuration…", action: #selector(openOnboarding), keyEquivalent: "")
         setup.target = self
         setupItem = setup
+        let update = menu.addItem(withTitle: "Mettre à jour Souffle…", action: #selector(openUpdatePage), keyEquivalent: "")
+        update.target = self
+        updateItem = update
         menu.addItem(withTitle: "Réglages…", action: #selector(openSettingsFromMenu), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Quitter Souffle", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         connectLiveCorrectionMenu()
@@ -254,6 +260,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func openSettingsFromMenu() {
         openSettings()
+    }
+
+    @objc private func openUpdatePage() {
+        UpdateNotice.shared.openPage()
     }
 
     // MARK: - Correction en direct
@@ -431,6 +441,7 @@ extension AppDelegate: NSMenuDelegate {
     /// guidée n'est plus proposée.
     func menuNeedsUpdate(_ menu: NSMenu) {
         setupItem?.isHidden = !OnboardingModel.isNeeded
+        updateItem?.isHidden = UpdateNotice.shared.version == nil
         updateLiveCorrectionMenu()
         notetaker?.refreshMenu()
     }

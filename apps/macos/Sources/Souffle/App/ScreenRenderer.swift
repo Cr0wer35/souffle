@@ -160,6 +160,9 @@ enum ScreenRenderer {
             try write(AccountSection(model: home.account).frame(width: 640).padding(40).background(Color.white),
                       name: "account-\(name)", to: directory)
         }
+        UpdateNotice.shared.showForRendering(AppVersion("0.2.0"))
+        try render("home-update")
+        UpdateNotice.shared.showForRendering(nil)
         try renderFreePart(home, to: directory)
         home.account.showForRendering(.signedOut)
 

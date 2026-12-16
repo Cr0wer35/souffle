@@ -7,7 +7,7 @@ SwiftPM package. Swift 6, macOS 14+, built with the Command Line Tools alone: no
 | Folder | What |
 |---|---|
 | `Sources/SouffleCore/` | Pure logic, no AppKit, tested: fn state machine, typography, snippets, styles, progress |
-| `Sources/Souffle/` | The app: `Dictation/` (hotkey, audio, transcription, formatting, insertion), `Home/` (main window), `Feedback/` (« Votre avis »), `Onboarding/`, `Pill/`, `Brand/`, `DesignSystem/`, `System/` |
+| `Sources/Souffle/` | The app: `Dictation/` (hotkey, audio, transcription, formatting, insertion), `Home/` (main window), `Feedback/` (« Votre avis »), `Updates/` (a newer version is out), `Onboarding/`, `Pill/`, `Brand/`, `DesignSystem/`, `System/` |
 | `Tests/SouffleCoreTests/` | Swift Testing suites for `SouffleCore` |
 | `Resources/` | Info.plist, entitlements, fonts (Inter, OFL), Lottie animations |
 | `scripts/` | `bundle.sh` (app), `make-dmg.sh`, `test.sh`, `create-dev-certificate.sh` |

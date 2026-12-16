@@ -17,6 +17,7 @@ Souffle est édité par Mathis Fumel, entrepreneur individuel, que vous pouvez j
 - **Le texte sélectionné**, quand vous dictez par-dessus : c’est ce qui permet de dire « améliore ce texte ». Ou quand vous le faites corriger avec la touche de correction, avec vos consignes de correction s’il y en a.
 - **Le paragraphe que vous tapez**, seulement si la correction en direct est allumée, après une pause ou quand vous le demandez.
 - **Vos réunions**, seulement pendant un enregistrement que vous avez lancé : votre micro et le son du Mac. Puis la transcription et vos notes, pour écrire le compte rendu et répondre à vos questions.
+- **Une question par jour**, posée à ce site : « quelle est la dernière version ? » Elle ne dit rien de vous, ni de votre Mac.
 
 Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
