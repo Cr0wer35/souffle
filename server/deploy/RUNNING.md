@@ -252,8 +252,7 @@ otherwise it removes nothing, makes no dump, and the admins get the alert of a f
 many dumps are here and how many more of that size would fit. The copies off the VPS are not counted: they stay as
 `SOUFFLE_BACKUP_KEEP_DAYS` says. The dump is made as `souffle_owner`: nothing the api's role does to itself stops it.
 
-From 70 % full the admins get one e-mail a day, « le disque est plein à N % », from the nightly run or the day's first
-deploy: the data, Postgres's WAL (1 GB at most between two checkpoints) and the dumps all count. What to do then, in
+From 70 % full the guard writes to the admins once a day (« What the guard says »): the data, Postgres's WAL (1 GB at most between two checkpoints) and the dumps all count. What to do then, in
 this order: look at what grows (`df -h /var/lib/souffle`, `du -sh /var/lib/souffle/*`); remove a volume of before left
 by a `rebuild.sh` or by « If Postgres itself no longer starts »; keep fewer nights here (`SOUFFLE_BACKUP_KEEP_DAYS`,
 the copies off the VPS stay); or make the disk larger, below.
@@ -265,6 +264,25 @@ live Postgres: look at `df -h /` first, it takes about the size of the database,
 
 `test.sh` proves these scripts, `support.sh` and the Caddy setup on a throwaway copy of this configuration, on any machine with
 Docker.
+
+### What the guard says
+
+`souffle-guard` looks every hour and writes once a day per problem (`deploy/vps/README.md`, « What watches it »). First, as root:
+`souffle-status`. Commands below run in `/opt/souffle/deploy`.
+
+| Subject of the e-mail | What to do |
+|---|---|
+| « le disque de Souffle est plein à plus de 70 % » | The list just above |
+| « le disque de Souffle n’est pas monté » | `mount /var/lib/souffle && mount /var/backups/souffle`, then `docker compose up -d --no-build --wait`. If it refuses: `journalctl -k` and `findmnt --verify` |
+| « le disque du VPS est plein à plus de 85 % » | `docker system df`, `du -xh -d 2 / \| sort -h \| tail -20`: look first, it is every project's, so remove only what you know. Never a `docker system prune` here: it would take what other projects have stopped |
+| « le VPS manque de mémoire » | `docker stats --no-stream` says who holds it. Souffle's own containers are capped |
+| « … ne tourne pas », « … ne répond plus à son contrôle » | `docker compose logs --tail 50 <service>`, then `docker compose up -d --no-build --wait`. If it began with a deploy: « Rollback » |
+| « … redémarre sans cesse » | Same logs: the last lines before each start say why |
+| « Docker ne répond pas sur le VPS » | `systemctl status docker`: every project of the VPS is down with it |
+| « aucune sauvegarde », « la dernière sauvegarde a plus de 26 heures » | `journalctl -t souffle-backup --since yesterday`, then `./backup.sh` by hand |
+| « la copie des sauvegardes hors du VPS ne répond pas », « aucune copie récente » | `rclone lsf <SOUFFLE_BACKUP_REMOTE>` says why; `./backup.sh` makes a dump and copies it |
+
+« c’est fini, … » means two looks in a row no longer found it.
 
 ### A larger disk
 

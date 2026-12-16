@@ -177,7 +177,7 @@ Traefik router `souffle-no-service-worker`; `/var/lib/souffle-deploy/*.log` hold
 - [x] The api believes a visitor's address from our proxy alone, which proves itself with a secret of the VPS's `.env`
 - [x] The site is files served by the VPS's own Caddy with git's Caddyfile; the installer in a folder no deploy writes
 - [ ] Mathis: the first install, in this order. `deploy/vps/install.sh` on the VPS (it asks for `timeout` and GNU tar,
-      and takes 10 GB for Souffle's own disk: 11 GB must be free),
+      and takes 10 GB for Souffle's own disk and 2 for a swap file: 13 GB must be free),
       the three secrets of `production`, a first run by hand, which leaves the image and the files and starts nothing;
       then `server/deploy/COOLIFY.md` from step 2: the secrets as README.md « 6. The secrets » says (eight files, among
       them `postgres.password` for the superuser, `owner.password` for the role of the migrations,
@@ -214,12 +214,14 @@ Structure: `.github/workflows/watch.yml` (inline, no checkout) and `deploy/vps/t
 read: disks, containers, dumps; sourced by `apply.sh`, `guard.sh` and `status.sh`), `guard.sh` with `souffle-guard.service`
 and `.timer`, `status.sh`, `test-guard.sh`; the swap in `install.sh`; `memswap_limit` in the compose files;
 `server/src/billing/mod.rs` and `main.rs`; `server/deploy/{RUNNING.md,test.sh,backup.sh}`
-- [ ] From outside: a scheduled workflow asks the api's health, the site's home page and how long their certificates last
-- [ ] On the VPS: an hourly guard (disks, memory, containers, the last dump and its copy), one e-mail a day per problem
-- [ ] `status.sh`, read-only
-- [ ] A swap file of 2 GB, and the containers' memory caps still true
-- [ ] The server does not start with a Stripe key and nobody to alert
-- [ ] RUNNING.md for the money part; `refunds`, `settle` and `retry` run in `server/deploy/test.sh`
+- [x] From outside: a scheduled workflow asks the api's health, the site's home page and how long their certificates last
+- [x] On the VPS: an hourly guard (disks, memory, containers, the last dump and its copy), one e-mail a day per problem
+- [x] `status.sh`, read-only
+- [x] A swap file of 2 GB, and the containers' memory caps still true
+- [x] The server does not start with a Stripe key and nobody to alert
+- [x] RUNNING.md for the money part; `refunds`, `settle` and `retry` run in `server/deploy/test.sh`
+- [ ] Mathis, once the addresses answer: the repository's variable `SOUFFLE_LIVE_DOMAIN` (the domain alone), and his own GitHub
+      setting that sends an e-mail when a workflow fails (`deploy/vps/README.md`, « What watches it »)
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
 `zizmor` find nothing; `shellcheck` on the new scripts; `cargo test`, `server/deploy/test-coolify.sh` (whose address a
@@ -316,8 +318,8 @@ access back, or a second refund by card. A stop made at Stripe's portal, which i
 written and acknowledged by `sync` all the same (not counted among the reasons); a withdrawn subscription is nothing to
 stop. « parti » promises that no payment will be taken only once Stripe stopped the subscription. A law e-mail the mailer
 refuses is told to Mathis once a day. Left for Mathis: an open dispute still ends the access and hides the subscription in
-`GET /v1/billing` (the rule of `RUNNING.md`, « a dispute opened or lost »); the server still starts with a Stripe key and
-no `SOUFFLE_ADMIN_EMAILS` (`main.rs` was another agent's).
+`GET /v1/billing` (the rule of `RUNNING.md`, « a dispute opened or lost »). Since da47463 the server does not start with a
+Stripe key and no `SOUFFLE_ADMIN_EMAILS`.
 
 Closing reviews (2026-12-16, Opus and Fable at cf57f32, two majors; migration `20261216210000`). A block lasts: once
 Stripe cannot give a payment back, or a part of it was settled by hand, the api never asks Stripe for it again by itself
@@ -457,7 +459,7 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
   the api's address answers 404 to everything (COOLIFY.md, step 5). To look at on the VPS at the install.
 - A large object a bad build of the api leaves in the database is in no dump, and stays there until `rebuild.sh`: it takes
   room on Souffle's disk, nothing reads it. Removing them at each deploy could itself be made to fail by their number.
-- Souffle's disk is 10 GB whatever the VPS has: `install.sh` refuses when 11 are not free. Postgres's WAL (1 GB by
+- Souffle's disk is 10 GB whatever the VPS has: `install.sh` refuses when 13 are not free, the swap file and 1 GB of margin with it. Postgres's WAL (1 GB by
   default) and the volume of before after a `rebuild.sh` share it; a table that fills it while it writes its WAL
   stops Postgres until room is made (a dump removed, the volume of before removed).
 - Without `deploy/vps/install.sh` (the README's own Caddy variant, a Mac) there is no such disk: `data-volume.sh` does

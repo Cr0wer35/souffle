@@ -8,12 +8,17 @@ what they built to `apply.sh` on the VPS, as a run does.
 
 | File | What |
 |---|---|
-| `install.sh` | Run once by Mathis, as root on the VPS: the user, its key, the two scripts below, sudo's rule. Prints the line for `DEPLOY_KNOWN_HOSTS` |
+| `install.sh` | Run once by Mathis, as root on the VPS: Souffle's own disk, a swap file, the user, its key, the scripts below, sudo's rule, the guard's timer. Prints the line for `DEPLOY_KNOWN_HOSTS` |
 | `gate.sh` → `/usr/local/sbin/souffle-deploy-gate` | Forced by the key: accepts `version`, `api <tag>`, `admin <tag>`, `site <tag> <domain>`, nothing else |
 | `apply.sh` → `/usr/local/sbin/souffle-deploy-apply` | Run as root by sudo: checks the tar on stdin, loads the api's image, puts the pages of the back office and of the site in place, starts what must be, takes back what fails |
 | `image.py` → `/usr/local/sbin/souffle-deploy-image` | Run by `apply.sh` only: reads a build's `image.tar`, refuses what it may not say or weigh, writes the archive `docker load` is given |
+| `facts.sh` → `/usr/local/lib/souffle/facts.sh` | What the VPS says of Souffle (disks, containers, dumps), read only: shared by `apply.sh` and the two below |
+| `guard.sh` → `/usr/local/sbin/souffle-guard` | Run every hour by `souffle-guard.timer`: looks, and e-mails the admins (« What watches it ») |
+| `status.sh` → `/usr/local/sbin/souffle-status` | Where Souffle stands, in one screen, for whoever asks: `sudo souffle-status` |
 | `test.sh` | All of it on a throwaway Ubuntu on this Mac, over real SSH. Run it after any change here; after a change to `image.py` or to `load_image`, a second time with `SOUFFLE_TEST_IMAGE_STORE=containerd` |
 | `test-image.sh` | `image.py` alone on forged archives, without Docker: `test.sh` starts with it, CI runs it |
+| `test-guard.sh` | `guard.sh` and `status.sh` alone, each thing they look at made to fail in turn |
+| `test-watch.sh` | The script of `.github/workflows/watch.yml` against a real HTTPS server on this Mac; CI runs it |
 
 ## Who can deploy
 
@@ -206,7 +211,8 @@ an ext4 filesystem, mounted in `/var/lib/souffle`. Past it a write fails, there 
 **Why a file and not a quota.** A quota needs the VPS's own filesystem to have been made or mounted for it (ext4's
 project quota is set on an unmounted filesystem, XFS's at mount), on a VPS that is other projects' too. A file works
 on any of them, and its bound is the kernel's. The space is taken when it is made, not as it fills: Souffle is sure
-of it, and the other projects see it gone from the start. `install.sh` refuses when 10 GB and 1 GB more are not free.
+of it, and the other projects see it gone from the start. `install.sh` refuses when there is not room for it, for the swap file (2 GB) and for 1 GB more: 13 GB
+the first time.
 
 **What counts in it.** Everything of that filesystem: Postgres's data, its WAL (`max_wal_size`, 1 GB by default, which
 Postgres keeps between two checkpoints), and the dumps (14 nights; the copies off the VPS do not count). A row of
@@ -215,8 +221,8 @@ the first real dumps will say), 14 dumps, the room `backup.sh` wants before each
 kept free for Postgres leave room for about 1.2 GB of data, some 3.5 million calls; past that the dumps kept here become
 fewer, never less than three, which leaves room for about 2.6 GB of data, some 7 million calls. Each backup says how many dumps are there and how many more of that size would fit.
 
-**When it fills.** From 70 % full the admins get one e-mail a day (`alert.sh`, sent by the nightly backup or by the
-day's first deploy), well before anything is refused. A dump is made only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB`
+**When it fills.** From 70 % full the admins get one e-mail a day from the guard (« What watches it »), well before
+anything is refused. A dump is made only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB`
 free for Postgres: short of room the oldest dumps are removed, never the three newest, and when that is not enough no
 dump is made, nothing is removed and the admins are told (« la sauvegarde a échoué »); a deploy without its dump is
 taken back. Full, Postgres refuses the write that has no room: the api answers an error, nothing already written is
@@ -229,6 +235,53 @@ the data's. `mount /var/lib/souffle && mount /var/backups/souffle`, then `docker
 `/opt/souffle/deploy`.
 
 **Not bounded by it:** the api's images (the cap above), the pages, the containers' logs (50 MB each, Docker's).
+
+## What watches it
+
+Two things, kept small: GitHub asks from outside, the VPS looks at itself. No dashboard, and Docker's socket is given to
+nothing.
+
+**From outside**, `.github/workflows/watch.yml`: every ten minutes, the api's `/health` (with its database) and the site's
+home page over HTTPS, and their certificates, which must last 14 days more. A failure is tried again for five minutes,
+longer than a deploy stops the api; then the run fails, and GitHub writes. It holds no right, no secret, no action of
+somebody else, and nobody's pull request starts it.
+
+- **To turn it on**, once the addresses answer: Settings › Secrets and variables › Actions › Variables, `SOUFFLE_LIVE_DOMAIN` =
+  the bare domain (it asks `https://<domain>` and `https://api.<domain>`). Without it nothing runs. Removing it is the
+  switch for a planned stop.
+- **Who gets the e-mail**: the person who made the schedule, then whoever last changed its `cron` line, or turned the workflow
+  back on; if their GitHub settings ask for it (Settings › Notifications › Actions, « Failed workflows only »). Check that
+  setting. A run that fails every ten minutes may write every ten minutes.
+- **What GitHub does not promise** (its documentation, read on 2026-12-16): a scheduled run may start late, most of all at the
+  start of an hour, and some are dropped when it is busy. So an outage may be told after twenty minutes rather than ten.
+- **It stops by itself**: in a public repository GitHub disables a schedule after 60 days without activity in it. To turn it back
+  on: Actions › Watch › Enable workflow, or `gh workflow enable watch.yml`. Look at it when a month went by without a commit.
+
+**On the VPS**, `souffle-guard`, every hour at 17 minutes past (and once after a start, if it missed one):
+
+| What | Told when |
+|---|---|
+| Souffle's own disk | 70 % full, or not mounted |
+| The VPS's disk, every project in it | 85 % full (`SOUFFLE_GUARD_ROOT_PERCENT` in `/etc/souffle-deploy.conf`) |
+| The memory the kernel can still give | under 300 MiB (`SOUFFLE_GUARD_MEMORY_MIB`, same file) |
+| Souffle's containers, and no other | one does not run, fails its health check, or restarted three times since the last look; or Docker does not answer |
+| The last dump here, and its copy off the VPS when `SOUFFLE_BACKUP_REMOTE` is set | older than 26 hours, or none |
+
+One e-mail a day per problem, through `server/deploy/alert.sh`, to `SOUFFLE_ADMIN_EMAILS`; one more when two looks in a row no
+longer find it. If Brevo does not answer, nothing is noted as said and the next look tries again. It deletes and restarts
+nothing: it writes, and somebody decides. A deploy in progress is not a problem: its containers are left for
+the next look. What to do for each e-mail: `server/deploy/RUNNING.md`, « What the guard says ». It starts looking once `.env`
+exists, and looks at the site once it has been put in place.
+
+- `sudo souffle-status`: what is online, the last deploy, the containers, the disks, the dumps, what the guard found, the hour and
+  the module of the api's last errors. It shows no secret, no address and nobody's words, so it can be pasted anywhere.
+- `journalctl -u souffle-guard`: what each look found. `systemctl list-timers souffle-guard.timer`: the next one.
+- A VPS that is down writes nothing: that is what the first half is for.
+
+**Swap.** When the VPS has none, `install.sh` makes a file of 2 GB (`/var/lib/souffle.swap`), so that a peak of memory slows the
+VPS down instead of having the kernel kill a container, whoever's. `vm.swappiness = 10`: used when memory is short, not by
+habit; that setting is the whole VPS's. Souffle's containers have no part of it, their cap being the same with and
+without swap. A VPS that already has some is left as it is.
 
 ## What pages may be
 
@@ -289,7 +342,9 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
      `sshd -t && systemctl reload ssh`.
    - **Check**: one line says `Souffle's disk: … MiB in /var/lib/souffle`, and `df -h /var/lib/souffle
      /var/backups/souffle` shows the same filesystem of 10 GB twice (« Souffle's own disk »).
-   - **If** it stops on `Souffle's disk takes 10240 MiB and leaves 1024`: the VPS has not that much free; free some, or
+   - **Check**: `swapon --show` names one swap, `cat /proc/sys/vm/swappiness` prints 10 if the line `Swap:` says
+     `/var/lib/souffle.swap`, and `systemctl list-timers souffle-guard.timer` shows its next look.
+   - **If** it stops on `Souffle's disk and the swap file take 12288 MiB and leave 1024`: the VPS has not that much free; free some, or
      Mathis decides another size.
    - **If** it stops on `findmnt refuses it with this line`: `/etc/fstab` is as it was. `findmnt --verify` says what it
      reads of it.
@@ -313,7 +368,7 @@ After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souff
 4. **Check**: Actions › Deploy › Run workflow, target `all`, approve. Its log starts with `on the VPS before:`. On a VPS where
    nothing of Souffle runs yet, the api ends with `first install:`: go on with COOLIFY.md step 4.
 
-`install.sh` is run again, the same way, after any change to `gate.sh`, `apply.sh` or `image.py`: CI never changes them.
+`install.sh` is run again, the same way, after any change to a script of this folder that it installs: CI never changes them.
 Run again with another key, it replaces the one before.
 
 ## What a run does

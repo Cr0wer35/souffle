@@ -33,7 +33,6 @@ reserve_mib="$(setting SOUFFLE_BACKUP_RESERVE_MIB)"
 reserve_mib="${reserve_mib:-2048}"
 keep_newest=14
 keep_least=3 # the newest dumps here that making room never removes
-full_from=70 # percent of Souffle's own filesystem from which the admins are told, once a day
 
 # Our dumps among the names on stdin, newest first. The date is the one in the name, the same here and on any storage;
 # a file named otherwise is never ours to remove.
@@ -58,23 +57,6 @@ data_folder() {
   volume="$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' \
     "$(docker compose ps -aq postgres)")"
   docker volume inspect -f '{{with .Options}}{{index . "device"}}{{end}}' "$volume"
-}
-
-# From full_from percent the admins are told, once a day (the nightly run, or the day's first deploy): well before a
-# dump is refused, and before Postgres itself has no room. What is counted is all of that filesystem: the data, its
-# WAL, the dumps.
-tell_when_it_fills() {
-  local used today told="$backup_dir/.told-it-fills"
-  used="$(df -Pk "$backup_dir" | awk 'NR == 2 { sub("%", "", $5); print $5 }')"
-  today="$(date -u +%Y-%m-%d)"
-  if [ "$used" -lt "$full_from" ] || [ "$(cat "$told" 2>/dev/null || true)" = "$today" ]; then return 0; fi
-  echo "WARNING: Souffle's disk is $used % full" >&2
-  if ./alert.sh "Souffle : le disque est plein à $used %" \
-    "Le disque de Souffle sur le VPS est plein à $used %. Plein, plus rien ne peut y être écrit. Que faire : server/deploy/RUNNING.md, Backups."; then
-    echo "$today" >"$told"
-  else
-    echo "ERROR: and nobody could be told" >&2
-  fi
 }
 
 # Room for one more dump and for what Postgres must keep: twice the newest dump here, or the database's own size when
@@ -112,7 +94,6 @@ if [ -n "$data" ]; then
     echo "ERROR: $backup_dir is not on the filesystem of Postgres's data: no dump is written outside it" >&2
     exit 1
   }
-  tell_when_it_fills
 fi
 make_room
 target="$backup_dir/souffle-$(date -u +%Y-%m-%dT%H%M%SZ).dump"

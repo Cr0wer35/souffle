@@ -1,0 +1,10 @@
+# Installed by deploy/vps/install.sh. When it looks next: systemctl list-timers souffle-guard.timer
+[Unit]
+Description=Souffle's guard, once an hour
+
+[Timer]
+OnCalendar=*:17
+Persistent=true
+
+[Install]
+WantedBy=timers.target

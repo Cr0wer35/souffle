@@ -16,13 +16,13 @@ set -euo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 022
 
-readonly config=/etc/souffle-deploy.conf
-readonly state=/var/lib/souffle-deploy
-readonly api_dir=/opt/souffle/deploy admin_dir=/opt/souffle/admin
+# shellcheck source-path=SCRIPTDIR source=facts.sh
+. /usr/local/lib/souffle/facts.sh # config, state, api_dir, web_dir, value(), shown()
+readonly admin_dir=/opt/souffle/admin
 # The SQL files of server/migrations, beside deploy/ as in the repository: what souffle-migrate applies.
 readonly migrations_dir=/opt/souffle/migrations
 # The site: its compose.yaml, Caddyfile and .env; its pages; and the installers it gives, which no deploy writes.
-readonly web_dir=/opt/souffle/web site_dir=/opt/souffle/site installer_dir=/opt/souffle/installer
+readonly site_dir=/opt/souffle/site installer_dir=/opt/souffle/installer
 readonly image_tool=/usr/local/sbin/souffle-deploy-image
 # A deploy holds a few hundred files with short names: more, or longer, is not one.
 readonly max_entries=4096 max_name=200
@@ -38,12 +38,6 @@ readonly kept_bytes=1048576 # of what one command says, in the logs of $state
 refuse() {
   echo "refused: $1" >&2
   exit 64
-}
-value() { # value <file> <name>: the last NAME= of a file, empty without it or without the file
-  { sed -n "s/^$2=//p" "$1" 2>/dev/null || true; } | tail -n 1
-}
-shown() { # what runs, printed only if it looks like a tag
-  if [ -z "$1" ]; then echo none; elif [[ "$1" =~ ^[A-Za-z0-9._-]{1,40}$ ]]; then echo "$1"; else echo unreadable; fi
 }
 pages_tag() { cat "$state/$1.tag" 2>/dev/null || true; } # pages_tag <admin | site>: the tag of the pages in place, or nothing
 
@@ -80,7 +74,11 @@ esac
 for log in "${logs[@]}"; do install -m 600 /dev/null "$state/$log"; done
 work="$(mktemp -d /var/tmp/souffle-deploy.XXXXXXXX)"
 # <folder>.new is where pages are extracted before they take the place of those served: gone with a deploy that stops.
-trap 'rm -rf "$work" "$admin_dir.new" "$site_dir.new"' EXIT
+# How it ended, for souffle-status: « <when> <target> <tag> <status> ».
+readonly target="$1" tag_sent="$2"
+ended=0
+trap 'ended=$?; rm -rf "$work" "$admin_dir.new" "$site_dir.new"
+  echo "$(date -u +%Y-%m-%dT%H:%MZ) $target $tag_sent $ended" >"$state/last"' EXIT
 payload="$work/payload.tar"
 
 # --- What arrives -------------------------------------------------------------------------------------------------
