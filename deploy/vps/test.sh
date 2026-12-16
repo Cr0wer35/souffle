@@ -395,10 +395,12 @@ check "  with no capability, none to gain, 512 processes and 256 MiB" "CapBnd:00
 check "  its pages are served" "<p>accueil 1</p>" "$(site_served /)"
 check "  without their extension" yes "$(site_served /telecharger >"$work/out"; holds 'href="/installation/Souffle-0.1.0.dmg"')"
 check "  readable by Caddy" 644 "$(vps 'stat -c %a /opt/souffle/site/_astro/site.abc123.css')"
-# What is said of every answer is git's Caddyfile, not the build's: hidden from search engines, scripts from our files only.
+# What is said of every answer is git's Caddyfile, not the build's: scripts from our files only, nothing kept without
+# asking. The site is open: nothing hides it from search engines.
 site_says /
-check "  hidden from search engines, as git's Caddyfile says" yes "$(holds 'X-Robots-Tag: noindex, nofollow')"
+check "  read again at every visit, as git's Caddyfile says" yes "$(holds 'Cache-Control: no-cache')"
 check "  with its content policy" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
+check "  not hidden from search engines" no "$(holds 'X-Robots-Tag')"
 check "  the installer is served from its own folder" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
 check "  which is not among the pages" no "$(vps 'ls -A /opt/souffle/site' >"$work/out"; holds installation)"
 check "  .env holds the address, nothing else" "SOUFFLE_WEB_DOMAIN=souffle.test" "$(vps 'cat /opt/souffle/web/.env')"
@@ -448,7 +450,7 @@ check "  the pages of before are served again" "<p>accueil 2</p> caddy:2 healthy
 check "  exactly them" "404.html _astro _astro/site.abc123.css index.html telecharger.html" \
   "$(vps 'cd /opt/souffle/site && find . -mindepth 1 | sed "s|^\./||" | sort' | tr '\n' ' ' | sed 's/ $//')"
 site_says /
-check "  with git's Caddyfile again" yes "$(holds 'X-Robots-Tag: noindex, nofollow')"
+check "  with git's Caddyfile again" yes "$(holds "Content-Security-Policy: default-src 'none'; script-src 'self';")"
 check "  the installer is still there" "an installer, for this test" "$(site_served /installation/Souffle-0.1.0.dmg)"
 check "  the folder is still the one Caddy holds" "$site_folder" "$(vps 'stat -c %i /opt/souffle/site')"
 check "  nothing waits beside any more, and its tag says so" " " "$(vps 'ls -A /opt/souffle/site.before; cat /var/lib/souffle-deploy/site.before.tag' | tr '\n' ' ')"

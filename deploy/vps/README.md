@@ -235,7 +235,7 @@ the data's. `mount /var/lib/souffle && mount /var/backups/souffle`, then `docker
 The back office and the site are pages a build made, and nothing else of a build: no image, no Caddyfile, no compose
 file. `caddy:2` comes from Docker Hub, the same image for both, started with no capability and none to gain; what it
 says of every answer is a Caddyfile from git, mounted read-only (`server/deploy/Caddyfile.admin`,
-`apps/web/deploy/Caddyfile`: for the site, hidden from search engines and scripts from our files only).
+`apps/web/deploy/Caddyfile`: for the site, scripts from our files only and nothing kept without asking).
 
 - **What arrives.** For the back office, the tar of its built pages. For the site, a tar of three files: `pages.tar`
   (the build's tar, byte for byte: the deploy job never opens it), `compose.yaml` and `Caddyfile` (git's). Anything

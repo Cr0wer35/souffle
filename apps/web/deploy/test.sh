@@ -53,7 +53,8 @@ holds() { grep -qi -- "$1" "$work/$2" && echo yes || echo no; }
 for _ in $(seq 30); do [ "$(ask /)" = 200 ] && break || sleep 1; done
 check "the home page answers" 200 "$(ask / --compressed)"
 check "compressed" yes "$(holds '^content-encoding:' headers)"
-check "hidden from search engines" yes "$(holds '^x-robots-tag: noindex' headers)"
+# The site is open (Mathis, 2026-12-16): nothing says to a search engine that a page is not to be read.
+check "not hidden from search engines" no "$(holds '^x-robots-tag' headers)"
 check "with its content policy" yes "$(holds "script-src 'self';" headers)"
 check "  which lets our own films and captions play, no others" yes "$(holds "media-src 'self';" headers)"
 check "its one form posts to the API alone" yes "$(holds "form-action 'self' https://api.trysouffle.com;" headers)"
@@ -92,7 +93,7 @@ check "the lost page is no page" 404 "$(ask /404)"
 www="$(curl -sk --resolve "www.$SOUFFLE_WEB_DOMAIN:$port:127.0.0.1" -D "$work/headers" -o /dev/null -w '%{http_code}' "https://www.$SOUFFLE_WEB_DOMAIN:$port/dictee")"
 check "www leads to the site" 301 "$www"
 check "without www, same page" yes "$(holds "^location: https://$SOUFFLE_WEB_DOMAIN[:/].*dictee" headers)"
-check "hidden too, on the way" yes "$(holds '^x-robots-tag: noindex' headers)"
+check "not hidden either, on the way" no "$(holds '^x-robots-tag' headers)"
 # Les navigateurs lisent « /\ » et « /<tabulation>/ » comme « // » : le lien partirait chez quelqu'un d'autre.
 for elsewhere in '/%5Cevil.example/' '/%09/evil.example/' '/%0D/evil.example.html' '//evil.example/' '/%2F%2Fevil.example/'; do
   ask "$elsewhere" --path-as-is >/dev/null
@@ -104,14 +105,14 @@ check "which is not among the pages" no "$([ -e "$work/site/installation" ] && e
 check "the installer is there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
 check "whole" "an installer, for this test" "$(cat "$work/body")"
 check "as a disk image" yes "$(holds '^content-type: application/x-apple-diskimage' headers)"
-check "hidden from search engines too" yes "$(holds '^x-robots-tag: noindex' headers)"
+check "not hidden from search engines either" no "$(holds '^x-robots-tag' headers)"
 lay_pages
 check "after the pages are replaced, the home page answers" 200 "$(ask /)"
 check "and the installer is still there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
 check "whole" "an installer, for this test" "$(cat "$work/body")"
 check "a lost address answers 404" 404 "$(ask /nulle-part)"
 check "with the lost page" yes "$(holds 'Envolée' body)"
-check "hidden too" yes "$(holds '^x-robots-tag: noindex' headers)"
+check "not hidden either" no "$(holds '^x-robots-tag' headers)"
 check "a lost style answers 404" 404 "$(ask /_astro/gone.css)"
 check "and is not kept for a year" no "$(holds 'immutable' headers)"
 check "a lost installer answers 404" 404 "$(ask /installation/Souffle-0.0.9.dmg)"

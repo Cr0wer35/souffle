@@ -8,7 +8,7 @@ The site is files, as the back office: no image is built for it. On the VPS, Doc
 
 | File | What |
 |---|---|
-| `Caddyfile` | What every answer says: hidden from search engines, scripts from our files only, no service worker, what is kept and for how long. Sent from git at each deploy, never by a build |
+| `Caddyfile` | What every answer says: scripts from our files only, no service worker, what is kept and for how long. Sent from git at each deploy, never by a build |
 | `pages.sh` | Runs `bun run test`, then writes the pages as one tar; the download page gives the installer whose version it is told |
 | `compose.yaml` | The container (`caddy:2`, no capability), its three folders and its address for Traefik |
 | `ship.sh` | Sends the installer to its folder, then `pages.sh` and the pages to the VPS's `souffle-deploy-apply`, which checks them, puts them in place and takes them back if Caddy does not start |
@@ -23,7 +23,7 @@ The site is files, as the back office: no image is built for it. On the VPS, Doc
    VPS »): `ship.sh` hands the pages to the script it installs.
 4. `./ship.sh <host> none`, or with the installer: `make dmg` at the root, then `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg`.
 
-- **Check**: `curl -sI https://trysouffle.com` gives `200`, `x-robots-tag: noindex, nofollow`, without a certificate warning;
+- **Check**: `curl -sI https://trysouffle.com` gives `200`, a `content-security-policy` and no `x-robots-tag`, without a certificate warning;
   the API and the other sites of the VPS answer as before.
 - **If not**: on the VPS, as root, `docker logs --tail 50 coolify-proxy` for the certificate, and in `/opt/souffle/web`,
   `docker compose logs --tail 50`; what a refused deploy said is in `/var/lib/souffle-deploy/site.log`.
@@ -70,8 +70,8 @@ name). A browser asks again at each visit, and gets the file only when it change
 ## Moving to Souffle's own domain
 
 Decided by Mathis on 2026-12-15: Souffle gets its own domain before the site opens to all. Chosen: **`trysouffle.com`**,
-bought by Mathis on 2026-12-15. Google learns an address once: the switch happens while the site still answers `noindex`, never
-after. Every address below changes in the same chantier, until `git grep` finds the old beta host name nowhere.
+bought by Mathis on 2026-12-15. Google learns an address once: the switch happened while the site still answered `noindex`, before
+it opened. Every address below changes in the same chantier, until `git grep` finds the old beta host name nowhere.
 
 | Where | What | State |
 |---|---|---|
@@ -94,5 +94,6 @@ Then, the same day:
 
 ## The day the site opens to all
 
-Mathis's decision, and his alone. Every `<mark>` of `src/content/legal/` is filled in and a lawyer has read the three pages; then the
-`X-Robots-Tag` line of the `Caddyfile` is deleted and the site shipped. `bun run test` refuses that line gone while a passage is missing.
+Decided by Mathis on 2026-12-16: nothing is hidden any more. The `X-Robots-Tag` line of the `Caddyfile` is gone; the
+site is read by search engines from its next deploy. `bun run test` still refuses a passage left to fill in (`<mark>`)
+in `src/content/legal/` while that line is gone.

@@ -1,4 +1,5 @@
 # The pages of the public site, behind Coolify's Traefik, which holds the certificate. No access log: the site counts nobody.
+# Nothing hides it from search engines: the site is open (Mathis, 2026-12-16).
 # Read by the VPS's own caddy:2 (compose.yaml), from git: a build makes the pages, never what is said of them here.
 {
 	admin off
@@ -8,8 +9,6 @@
 
 (said_of_every_answer) {
 	header {
-		# Hides every page and file from search engines. Delete this line the day Mathis opens the site.
-		X-Robots-Tag "noindex, nofollow"
 		# The film of the home page and its captions are files of ours too (media-src): nothing from elsewhere plays.
 		# Scripts are files of ours only; styles are also written in the pages, where the animations set their delays. The one
 		# form (/windows) posts to the API, which sends the visitor back here: browsers check that way back too, hence 'self'.

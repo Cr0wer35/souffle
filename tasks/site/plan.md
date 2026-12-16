@@ -26,7 +26,8 @@ visited, read by a search engine, or written to by someone who is not a programm
   (discontinued); Wispr Flow's French typography is tested before any claim (Mathis, 2026-12-15; replaces « no
   comparison with competitors »).
 - « Offre limitée, 100 places » stays because the server caps it at 100; no countdown is shown (Mathis, 2026-12-15).
-- Nothing is public without Mathis's yes: the beta address answers `noindex` until then.
+- Nothing is public without Mathis's yes: the beta address answered `noindex` until then. Mathis said yes on 2026-12-16:
+  nothing is hidden any more, the `X-Robots-Tag` line of `apps/web/deploy/Caddyfile` is gone.
 - The public site opens on the day anybody can install the app; until then only people with the beta address see it.
 - Windows: a short form takes an e-mail (required) and a phone number (optional) to write the day Windows is ready
   (Mathis, 2026-12-15; replaces « no waiting list »).
@@ -109,7 +110,7 @@ Sensitive: yes
 Structure: `apps/web/deploy/`: image with the static files, compose file for Coolify's network, same `ship.sh` as the server
 Interfaces: `souffle.<beta domain>` → the site; `api.souffle.<beta domain>` unchanged
 - [x] Image, compose, deployment notes; strict content policy, cache, compression
-- [x] `noindex` by a header, removed by one setting on the day Mathis says yes
+- [x] `noindex` by a header, removed by one setting on the day Mathis says yes (removed on 2026-12-16)
 - [ ] Online on the VPS: waits for Mathis's yes
 Verification: the address answers 200 with a valid certificate and `X-Robots-Tag: noindex`; the API and the other sites of
   the VPS answer as before
