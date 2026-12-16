@@ -95,4 +95,4 @@ Nous vous prévenons par e-mail un mois avant. Si elles ne vous vont plus, vous 
 
 ## En cas de désaccord
 
-Écrivez-nous d’abord. Si nous ne trouvons pas d’accord, vous pouvez saisir gratuitement un médiateur de la consommation : <mark>à compléter : nom et adresse du médiateur choisi</mark>. La loi française s’applique, et vous pouvez saisir le tribunal de votre domicile.
+Écrivez-nous d’abord. Si nous ne trouvons pas d’accord, vous pourrez saisir gratuitement un médiateur de la consommation. Son nom et son adresse seront écrits ici avant l’ouverture des paiements : d’ici là, Souffle ne vend rien. La loi française s’applique, et vous pouvez saisir le tribunal de votre domicile.
