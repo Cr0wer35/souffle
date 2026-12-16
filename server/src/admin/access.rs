@@ -55,3 +55,16 @@ impl FromRequestParts<AdminState> for Admin {
         Ok(Self)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::Admins;
+
+    /// Payments do not start without an admin to alert (`billing::secrets`): commas alone name nobody.
+    #[test]
+    fn a_list_without_an_address_names_nobody() {
+        let emails = |list: &str| Admins::parse(list).map(|admins| admins.emails());
+        assert_eq!(emails(" , "), Ok(Vec::new()));
+        assert_eq!(emails(" claire@example.fr ,"), Ok(vec!["claire@example.fr".to_owned()]));
+    }
+}

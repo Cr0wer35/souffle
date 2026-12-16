@@ -79,7 +79,11 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         None => None,
     };
     let mailer = mailer(config.mailer)?;
-    let alerts = Alerts::new(pool.clone(), mailer.clone(), admins.emails());
+    let admin_emails = admins.emails();
+    let stripe_key = upstream_key("Stripe", config.stripe.api_key);
+    let (stripe_key, webhook_secret) =
+        billing::secrets(stripe_key, config.stripe_webhook_secret, &admin_emails)?.unzip();
+    let alerts = Alerts::new(pool.clone(), mailer.clone(), admin_emails);
     let allowances = Arc::new(config.allowances);
     let limits = Arc::new(SignInLimits::new(&config.sign_in_caps));
     let admin = AdminState {
@@ -114,8 +118,6 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
             Patience::default(),
         )?),
     };
-    let stripe_key = upstream_key("Stripe", config.stripe.api_key);
-    let (stripe_key, webhook_secret) = billing::secrets(stripe_key, config.stripe_webhook_secret)?.unzip();
     let billing = BillingState {
         pool: pool.clone(),
         stripe: Arc::new(Stripe::new(config.stripe.base_url, stripe_key)?),

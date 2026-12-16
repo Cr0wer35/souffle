@@ -82,13 +82,18 @@ pub struct BillingState {
     pub turns: Arc<Turns>,
 }
 
-/// Both or none: a key alone would take money and never hear about it. `Err` says what to change.
+/// Both or none: a key alone would take money and never hear about it. And never without an admin to alert: what a
+/// refund or a dispute waits for would be told to nobody. `Err` says what to change.
 pub fn secrets(
     api_key: Option<String>,
     webhook_secret: Option<String>,
+    admin_emails: &[String],
 ) -> Result<Option<(SecretKey, WebhookSecret)>, &'static str> {
     match (api_key, webhook_secret) {
         (None, None) => Ok(None),
+        (Some(_), Some(_)) if admin_emails.is_empty() => {
+            Err("SOUFFLE_ADMIN_EMAILS is empty: with payments open, the alerts about money owed would reach nobody")
+        }
         (Some(api_key), Some(webhook_secret)) => {
             let api_key =
                 SecretKey::for_tests(api_key).ok_or("STRIPE_API_KEY: only a test key (sk_test_, rk_test_)")?;
@@ -111,13 +116,28 @@ mod tests {
     #[test]
     fn a_key_without_its_webhook_secret_does_not_start() {
         let given = |key: &str, secret: &str| {
-            let some = |value: &str| (!value.is_empty()).then(|| value.to_owned());
-            secrets(some(key), some(secret)).map(|both| both.is_some())
+            secrets(some(key), some(secret), &["claire@example.fr".to_owned()]).map(|both| both.is_some())
         };
         assert_eq!(given("", ""), Ok(false));
         assert_eq!(given("sk_test_1", "whsec_1"), Ok(true));
         assert!(given("sk_test_1", "").is_err());
         assert!(given("", "whsec_1").is_err());
         assert!(given("sk_live_1", "whsec_1").is_err());
+    }
+
+    /// Money owed back, a dispute, an e-mail the law wants: each alert would reach nobody.
+    #[test]
+    fn payments_without_an_admin_to_alert_do_not_start() {
+        let given = |key: &str, secret: &str| secrets(some(key), some(secret), &[]).map(|both| both.is_some());
+        assert!(given("sk_test_1", "whsec_1").is_err_and(|error| error.contains("SOUFFLE_ADMIN_EMAILS")));
+        assert_eq!(
+            given("", ""),
+            Ok(false),
+            "without payments, nobody to alert is no reason to stop"
+        );
+    }
+
+    fn some(value: &str) -> Option<String> {
+        (!value.is_empty()).then(|| value.to_owned())
     }
 }

@@ -192,7 +192,8 @@ The daily allowances are those of a trial; a friend's account has its own (`usag
 the free week too (`usage::access::FREE`). A restart applies a change. Providers: `ELEVENLABS_API_KEY` and `ANTHROPIC_API_KEY`, optional: without
 one the server starts and its relay routes answer `upstream_unavailable`; `ELEVENLABS_BASE_URL` and
 `ANTHROPIC_BASE_URL` default to the real APIs. Payments: `STRIPE_API_KEY` and `STRIPE_WEBHOOK_SECRET`, optional too
-(without them the app shows no offer), prepared by `deploy/stripe-setup.sh`; prices are found by lookup key (`souffle_month`,
+(without them the app shows no offer), prepared by `deploy/stripe-setup.sh`; with them the server does not start while
+`SOUFFLE_ADMIN_EMAILS` names nobody, since every alert about money owed would be lost; prices are found by lookup key (`souffle_month`,
 `souffle_year`, `souffle_lifetime`). Stripe's own settings (portal without its cancel button, retries, disputes) are made by hand: « Payments » in `deploy/RUNNING.md`.
 
 ## Sensitive paths (tests mandatory, see `.claude/socle.json`)
