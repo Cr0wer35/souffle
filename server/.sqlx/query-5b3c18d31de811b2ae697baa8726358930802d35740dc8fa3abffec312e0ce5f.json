@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, asked_at, purchases, offers, subscriptions, refund_try FROM departures\n         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
+  "query": "SELECT id, stripe_id, asked_at, subscriptions, done_at IS NOT NULL AS \"is_done!\",\n                  ended_at IS NOT NULL AS \"is_ended!\"\n           FROM departures WHERE stripe_id = $1 AND action = $2 AND (done_at IS NULL OR ended_at IS NULL)\n           ORDER BY asked_at",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "stripe_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "stripe_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "asked_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -26,29 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
-        "name": "purchases",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "departures",
-            "name": "purchases"
-          }
-        }
-      },
-      {
         "ordinal": 3,
-        "name": "offers",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "departures",
-            "name": "offers"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
         "name": "subscriptions",
         "type_info": "TextArray",
         "origin": {
@@ -59,15 +48,16 @@
         }
       },
       {
+        "ordinal": 4,
+        "name": "is_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
         "ordinal": 5,
-        "name": "refund_try",
-        "type_info": "Int4",
-        "origin": {
-          "Table": {
-            "table": "departures",
-            "name": "refund_try"
-          }
-        }
+        "name": "is_ended!",
+        "type_info": "Bool",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -81,9 +71,9 @@
       false,
       false,
       false,
-      false,
-      false
+      null,
+      null
     ]
   },
-  "hash": "187b1cb9e52a0a4c2a4b8ddf50914131e257c8c13fe97cd98d77a237e6b3bcfb"
+  "hash": "5b3c18d31de811b2ae697baa8726358930802d35740dc8fa3abffec312e0ce5f"
 }

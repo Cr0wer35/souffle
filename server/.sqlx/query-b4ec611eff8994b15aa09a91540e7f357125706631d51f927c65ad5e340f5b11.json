@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payment FROM payments_owed WHERE stripe_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "payment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "payment"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b4ec611eff8994b15aa09a91540e7f357125706631d51f927c65ad5e340f5b11"
+}

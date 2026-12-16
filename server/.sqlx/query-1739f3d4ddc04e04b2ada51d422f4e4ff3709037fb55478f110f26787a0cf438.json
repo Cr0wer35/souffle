@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT unnest(purchases) AS \"payment!\" FROM departures WHERE stripe_id = $1 AND action = $2",
+  "query": "SELECT DISTINCT unnest(subscriptions) AS \"subscription!\" FROM departures WHERE stripe_id = $1 AND action = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "payment!",
+        "name": "subscription!",
         "type_info": "Text",
         "origin": "Expression"
       }
@@ -20,5 +20,5 @@
       null
     ]
   },
-  "hash": "5ebc827913653dff36bd4d9509703b4c07d784c44c1b5e698edd49d32f65a10a"
+  "hash": "1739f3d4ddc04e04b2ada51d422f4e4ff3709037fb55478f110f26787a0cf438"
 }

@@ -1,6 +1,6 @@
-//! Why people leave: optional, one of five, never their words. Kept with the request only until it is done, then counted by
-//! month, never tied to an account, a customer or a day: nothing here says who answered. A month with a single departure
-//! still says that its departure gave that reason.
+//! Why people leave: optional, one of five, never their words. Counted by month when it is asked, never kept on the
+//! request, never tied to an account, a customer or a day: nothing here says who answered. A month with a single departure
+//! still says that its departure gave that reason, as the privacy notice says.
 
 use std::collections::BTreeMap;
 
@@ -61,8 +61,8 @@ impl Reason {
     }
 }
 
-/// Once per departure done, with what its request kept (`code`): in the month of Paris, on its first day. A failure here
-/// undoes nothing: the count is ours, the departure is theirs.
+/// Once per request, when it is written (`code`): in the month of Paris, on its first day. A stop Stripe then refuses is
+/// counted too. A failure here undoes nothing: the count is ours, the departure is theirs.
 pub async fn count(executor: impl PgExecutor<'_>, departure: Departure, code: &str) {
     let counted = sqlx::query!(
         "INSERT INTO leaving_reasons (day, action, reason, times)
@@ -76,6 +76,15 @@ pub async fn count(executor: impl PgExecutor<'_>, departure: Departure, code: &s
     if let Err(error) = counted {
         tracing::error!(%error, "a reason for leaving was not counted");
     }
+}
+
+/// Daily: every count written again, so that the version Postgres keeps on each row (`xmin`) no longer names the
+/// transaction that counted the last request, which could be matched with that request's row.
+pub async fn blur(executor: impl PgExecutor<'_>) -> Result<u64, sqlx::Error> {
+    let rewritten = sqlx::query!("UPDATE leaving_reasons SET times = times")
+        .execute(executor)
+        .await?;
+    Ok(rewritten.rows_affected())
 }
 
 /// For the back office, over the months the period touches, in Europe/Paris: by departure, then by reason (`unsaid`: none

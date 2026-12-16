@@ -3,12 +3,9 @@
 
 use uuid::Uuid;
 
-use super::BillingState;
 use super::offer::Offer;
+use super::{BillingState, LAW_MAIL_TAKEN_FOR};
 use crate::email::billing::renewal_email;
-
-/// Taken by a task this long ago and not sent: the task is gone with the api.
-const TAKEN_FOR: &str = "10 minutes";
 
 /// Every night, after Stripe was read again: whoever stopped is not told.
 pub async fn announce(state: &BillingState) {
@@ -41,7 +38,7 @@ async fn announce_to(state: &BillingState, account_id: Uuid) -> Result<(), Box<d
              AND (c.renewal_notice_taken_at IS NULL OR c.renewal_notice_taken_at < now() - $2::text::interval)
            RETURNING a.email, c.ends_at AS "ends_at!", c.ends_at AT TIME ZONE 'Europe/Paris' AS "renews_at!""#,
         account_id,
-        TAKEN_FOR
+        LAW_MAIL_TAKEN_FOR
     )
     .fetch_optional(&state.pool)
     .await?;

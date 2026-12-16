@@ -99,7 +99,7 @@ pub async fn write(
     let written = sqlx::query!(
         "UPDATE customers SET offer = $2, state = $3, ends_at = $4, paid_until = $5, lifetime_at = $6, read_at = $7,
                 place_taken_at = COALESCE(place_taken_at, $6), is_discounted = $8,
-                stay_taken_at = COALESCE(stay_taken_at, CASE WHEN $9 THEN now() END)
+                stay_taken_at = COALESCE(stay_taken_at, CASE WHEN $9 THEN now() END), subscription = $10
          WHERE stripe_id = $1 AND read_at <= $7",
         stripe_id,
         running.map(|s| s.offer.as_str()),
@@ -109,7 +109,8 @@ pub async fn write(
         lifetime_at,
         read_at,
         paid.is_discounted,
-        paid.took_half_price
+        paid.took_half_price,
+        paid.kept
     )
     .execute(&mut *tx)
     .await?;
@@ -159,14 +160,42 @@ pub async fn write_withdrawable(
     tx.commit().await
 }
 
-/// What was still open at that time, as Stripe said last.
+/// A withdrawal is written: what it covers gives nothing from now on, Stripe or not (`sync` leaves it out from then on).
+/// A reading begun before it is too late to write.
+pub async fn withdrawn(
+    executor: impl PgExecutor<'_>,
+    stripe_id: &str,
+    subscriptions: &[String],
+    for_life: bool,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE customers SET read_at = clock_timestamp(),
+                lifetime_at = CASE WHEN $3 THEN NULL ELSE lifetime_at END,
+                offer = CASE WHEN subscription = ANY($2) THEN NULL ELSE offer END,
+                state = CASE WHEN subscription = ANY($2) THEN NULL ELSE state END,
+                ends_at = CASE WHEN subscription = ANY($2) THEN NULL ELSE ends_at END,
+                paid_until = CASE WHEN subscription = ANY($2) THEN NULL ELSE paid_until END,
+                is_discounted = is_discounted AND NOT COALESCE(subscription = ANY($2), false),
+                subscription = CASE WHEN subscription = ANY($2) THEN NULL ELSE subscription END
+         WHERE stripe_id = $1",
+        stripe_id,
+        subscriptions,
+        for_life
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// What was still open at that time, as Stripe said last, and not owed back already.
 pub async fn open_at(
     executor: impl PgExecutor<'_>,
     stripe_id: &str,
     at: OffsetDateTime,
 ) -> Result<Vec<Purchase>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT purchase, subscription, offer, closes_at, cents FROM withdrawable WHERE stripe_id = $1 AND closes_at > $2",
+        "SELECT purchase, subscription, offer, closes_at, cents FROM withdrawable w WHERE stripe_id = $1 AND closes_at > $2
+             AND NOT EXISTS (SELECT FROM payments_owed o WHERE o.payment = w.purchase)",
         stripe_id,
         at
     )
@@ -184,7 +213,7 @@ pub async fn open_at(
     Ok(purchases.collect())
 }
 
-/// What can still be given back, all of it together.
+/// What can still be given back, all of it together: never what a request already owes, Stripe read again or not.
 pub struct Withdrawable {
     /// The first instant that is too late for the first of it: past it, less goes back.
     pub closes_at: OffsetDateTime,
@@ -197,7 +226,8 @@ pub async fn withdrawable(
 ) -> Result<Option<Withdrawable>, sqlx::Error> {
     let open = sqlx::query!(
         r#"SELECT min(w.closes_at) AS closes_at, COALESCE(sum(w.cents), 0)::bigint AS "cents!"
-           FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()"#,
+           FROM withdrawable w JOIN customers c USING (stripe_id) WHERE c.account_id = $1 AND w.closes_at > now()
+             AND NOT EXISTS (SELECT FROM payments_owed o WHERE o.payment = w.purchase)"#,
         account_id
     )
     .fetch_one(executor)

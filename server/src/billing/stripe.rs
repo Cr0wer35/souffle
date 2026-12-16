@@ -107,8 +107,11 @@ impl Stripe {
         let Some(charge) = &payment.latest_charge else {
             return Ok(None);
         };
-        let taken_back = charge.disputed && !charge.refunded && self.bank_took_back(&payment.id).await?;
-        Ok(payment.payment(taken_back))
+        let dispute = match charge.disputed {
+            true => self.dispute_of(&payment.id).await?,
+            false => Disputed::No,
+        };
+        Ok(payment.payment(dispute))
     }
 
     /// The payment pages that went to their end, with what became of the money.
@@ -122,18 +125,18 @@ impl Stripe {
         let mut list: List<CompletedPage> = self.get("/v1/checkout/sessions", &query).await?;
         for page in &mut list.data {
             if let Some(payment) = page.disputed_payment() {
-                page.taken_back = self.bank_took_back(&payment).await?;
+                page.dispute = self.dispute_of(&payment).await?;
             }
         }
         Ok(list.data)
     }
 
-    /// Open or lost. Won, or a question from the bank that moved no money, leaves what was bought.
-    async fn bank_took_back(&self, payment: &str) -> Result<bool, StripeFailure> {
+    /// The worst of the payment's disputes.
+    async fn dispute_of(&self, payment: &str) -> Result<Disputed, StripeFailure> {
         let query = [("payment_intent", payment), ("limit", MOST)];
         let list: List<Dispute> = self.get("/v1/disputes", &query).await?;
-        let left = |status: &str| matches!(status, "won" | "prevented") || status.starts_with("warning_");
-        Ok(list.data.iter().any(|dispute| !left(&dispute.status)))
+        let worst = list.data.iter().map(|dispute| Disputed::of(&dispute.status)).max();
+        Ok(worst.unwrap_or_default())
     }
 
     /// Whose payment it is: a dispute only names the payment.
@@ -390,6 +393,37 @@ struct Dispute {
     status: String,
 }
 
+/// What a bank's dispute does to a payment (`status` of a dispute at Stripe).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+pub enum Disputed {
+    /// None, won, prevented, or a question of the bank that closed without moving money.
+    #[default]
+    No,
+    /// A question of the bank that moved no money yet: it may become a dispute.
+    Asked,
+    /// The bank holds the money until it decides. Stripe advises accepting it rather than refunding.
+    Open,
+    /// The bank gave the money back to the customer.
+    Lost,
+}
+
+impl Disputed {
+    fn of(status: &str) -> Self {
+        match status {
+            "won" | "prevented" | "warning_closed" => Self::No,
+            _ if status.starts_with("warning_") => Self::Asked,
+            "lost" => Self::Lost,
+            // needs_response, under_review, appeal_…, and what Stripe may add.
+            _ => Self::Open,
+        }
+    }
+
+    /// What it bought is no longer the customer's: the bank has the money, for now or for good.
+    fn takes_back(self) -> bool {
+        matches!(self, Self::Open | Self::Lost)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct Subscription {
     pub id: String,
@@ -579,9 +613,9 @@ pub struct CompletedPage {
     pub metadata: HashMap<String, String>,
     /// `None` for a subscription.
     pub payment_intent: Option<PaymentIntent>,
-    /// By the bank, after a dispute (`Stripe::completed_pages`).
+    /// What the bank did, after a dispute (`Stripe::completed_pages`).
     #[serde(skip)]
-    pub taken_back: bool,
+    pub dispute: Disputed,
 }
 
 impl CompletedPage {
@@ -598,7 +632,7 @@ impl CompletedPage {
 
     /// `None` for a subscription, or one that took no money.
     pub fn payment(&self) -> Option<Payment> {
-        self.payment_intent.as_ref()?.payment(self.taken_back)
+        self.payment_intent.as_ref()?.payment(self.dispute)
     }
 }
 
@@ -607,9 +641,10 @@ impl CompletedPage {
 pub struct Payment {
     pub id: String,
     pub paid_at: i64,
-    /// What is still ours, in cents: a part may have been given back by hand.
+    /// What is still ours, in cents, as the charge says: a part may have been given back by hand.
     pub left: i64,
     pub money: Money,
+    pub dispute: Disputed,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -619,17 +654,18 @@ pub struct PaymentIntent {
 }
 
 impl PaymentIntent {
-    fn payment(&self, taken_back: bool) -> Option<Payment> {
+    fn payment(&self, dispute: Disputed) -> Option<Payment> {
         let charge = self.latest_charge.as_ref()?;
         Some(Payment {
             id: self.id.clone(),
             paid_at: charge.created,
             left: charge.amount_captured - charge.amount_refunded,
-            money: match (charge.refunded, taken_back) {
+            money: match (charge.refunded, dispute.takes_back()) {
                 (true, _) => Money::GivenBack,
                 (_, true) => Money::TakenBack,
                 _ => Money::Kept,
             },
+            dispute,
         })
     }
 }
@@ -647,7 +683,27 @@ pub struct Charge {
 
 #[cfg(test)]
 mod tests {
-    use super::SecretKey;
+    use super::{Disputed, SecretKey};
+
+    /// Les statuts que Stripe documente (API des litiges, 2026-12-16), et ce qu'il pourrait ajouter.
+    #[test]
+    fn only_a_lost_dispute_gave_the_money_back() {
+        for (status, expected) in [
+            ("warning_needs_response", Disputed::Asked),
+            ("warning_under_review", Disputed::Asked),
+            ("warning_closed", Disputed::No),
+            ("needs_response", Disputed::Open),
+            ("under_review", Disputed::Open),
+            ("appeal_needs_response", Disputed::Open),
+            ("appeal_under_review", Disputed::Open),
+            ("won", Disputed::No),
+            ("prevented", Disputed::No),
+            ("lost", Disputed::Lost),
+            ("from_the_future", Disputed::Open),
+        ] {
+            assert_eq!(Disputed::of(status), expected, "{status}");
+        }
+    }
 
     #[test]
     fn a_key_that_takes_real_money_is_refused() {

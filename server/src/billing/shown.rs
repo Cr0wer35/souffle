@@ -23,19 +23,21 @@ pub struct Billing {
     pub refund_cents: Option<i64>,
     /// Two months at half price, to stay.
     pub can_take_offer: bool,
-    /// The last withdrawal, while its money is on its way and for a day once it left. `None` without one.
+    /// The withdrawals under way and those done within the day, together. `None` without one.
     pub withdrawal: Option<WithdrawalShown>,
 }
 
 #[derive(Serialize)]
 pub struct WithdrawalShown {
-    /// `pending`: asked, the money not left yet (Stripe away, or the balance short); `sent`: every refund left.
+    /// `pending`: one is asked and its money has not all left (Stripe away, our balance short, a refund that came back,
+    /// a dispute); `sent`: every one's money left.
     pub state: &'static str,
-    /// What goes back: what Stripe gave back once it left, what was owed when it was asked until then.
+    /// What goes back: of each one under way, what it owed when asked; of each one done, what went back.
     pub cents: i64,
+    /// The last request.
     #[serde(with = "time::serde::rfc3339")]
     pub asked_at: OffsetDateTime,
-    /// The last instant the law gives us to pay it back (14 days from the request).
+    /// The first instant the law holds us to: 14 days from the oldest request under way (from the last one when all left).
     #[serde(with = "time::serde::rfc3339")]
     pub owed_by: OffsetDateTime,
 }
@@ -77,20 +79,26 @@ async fn withdrawal(state: &BillingState, account_id: Uuid) -> Result<Option<Wit
     let Some(stripe_id) = customer::find(&state.pool, account_id).await? else {
         return Ok(None);
     };
-    let Some(latest) = departure::latest(&state.pool, &stripe_id).await? else {
+    let shown = departure::shown(&state.pool, &stripe_id).await?;
+    let Some(last) = shown.iter().map(|request| request.asked_at).max() else {
         return Ok(None);
     };
-    let (state_now, cents) = match latest.is_done {
-        true => (
-            WithdrawalShown::SENT,
-            refund::given(&state.pool, latest.id).await?.cents,
-        ),
-        false => (WithdrawalShown::PENDING, latest.cents),
-    };
+    let oldest_pending = shown
+        .iter()
+        .filter(|request| !request.is_done)
+        .map(|request| request.asked_at)
+        .min();
+    let cents = shown.iter().map(|request| match request.is_done {
+        true => request.settled_cents,
+        false => request.owed_cents,
+    });
     Ok(Some(WithdrawalShown {
-        state: state_now,
-        cents,
-        asked_at: latest.asked_at,
-        owed_by: latest.asked_at + refund::OWED_WITHIN,
+        state: match oldest_pending {
+            Some(_) => WithdrawalShown::PENDING,
+            None => WithdrawalShown::SENT,
+        },
+        cents: cents.sum(),
+        asked_at: last,
+        owed_by: oldest_pending.unwrap_or(last) + refund::OWED_WITHIN,
     }))
 }

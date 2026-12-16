@@ -1,81 +1,104 @@
-//! Money given back, the only place that asks Stripe for it. For a withdrawal, payment by payment, each refund is kept
-//! (`refunds`) and followed until the money arrives: a refund that left can come back weeks later, when the card was closed.
-//! One that fails is asked once more under a new key; after that it is ours to settle, and we are told each time.
+//! Money given back, the only place that asks Stripe for it: payment by payment (`owed`), each refund kept (`refunds`)
+//! and followed until the money arrives. A refund that left can come back weeks later, when the card was closed; one that
+//! waits on our balance can wait 45 days, then fail. A payment whose refunds failed twice is ours to settle by hand.
 
-use sqlx::{PgExecutor, PgPool};
+use sqlx::PgPool;
 use time::Duration;
-use uuid::Uuid;
 
 use super::BillingState;
-use super::departure::{self, Withdrawal};
+use super::departure;
 use super::error::{BillingError, StripeFailure};
 use super::offer::Offer;
-use super::stripe::{Fate, Money, Refund};
+use super::owed::{self, Owed, Owing};
+use super::stripe::{Disputed, Fate, Refund};
+use crate::alert::RefundTrouble;
 
 /// Two refunds of a payment failed: the money goes back another way, by us.
-const MOST_FAILED: usize = 2;
+const MOST_FAILED: i64 = 2;
 /// Stripe's clock and ours: a refund made this long before the request may still be one of its own.
 const CLOCKS: Duration = Duration::minutes(1);
 
-/// What a payment of a withdrawal needs. `Ok` once its money is on its way, or when nothing of it is ours to give back.
-pub async fn give_back(
-    state: &BillingState,
-    withdrawal: &Withdrawal,
-    payment: &str,
-    offer: Offer,
-) -> Result<(), BillingError> {
-    let known = adopt(state, withdrawal, payment, offer).await?;
-    if known.iter().any(|fate| *fate != Fate::Failed) {
-        return Ok(());
-    }
-    if known.len() >= MOST_FAILED {
-        return Err(StripeFailure::RefundFailed.into());
-    }
-    let Some(paid) = state.stripe.payment(payment).await? else {
-        return Ok(());
-    };
-    if paid.money == Money::TakenBack {
-        return Ok(departure::bank_took_some(&state.pool, withdrawal.id).await?);
-    }
-    if paid.left == 0 {
-        return Ok(());
-    }
-    ask(state, withdrawal, payment, offer).await
+/// The time the law gives to pay a withdrawal back, from the request (code de la consommation, L. 221-24).
+pub const OWED_WITHIN: Duration = Duration::days(14);
+
+/// Where a payment owed stands after its turn. What is not one of these is an error: Stripe did not answer, refused,
+/// or the refund is stuck.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// Given back in full, by Stripe or by hand, or taken back by the bank.
+    Settled,
+    /// A refund waits: our balance is short, or the bank is asked.
+    Waiting,
+    /// The bank holds the money: nothing is given back while its dispute is open.
+    Disputed,
 }
 
-/// What Stripe already gave back of the payment since the request, kept here: ours whose answer was lost, or one made by
-/// hand in the dashboard. Their fates, the last one first.
-async fn adopt(
-    state: &BillingState,
-    withdrawal: &Withdrawal,
-    payment: &str,
-    offer: Offer,
-) -> Result<Vec<Fate>, BillingError> {
-    let since = (withdrawal.asked_at - CLOCKS).unix_timestamp();
-    let mut fates = Vec::new();
-    for refund in state.stripe.refunds_of(payment).await? {
+/// One turn for one payment: what Stripe already did is kept first, then a refund is asked if nothing is on its way.
+pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
+    adopt(state, owed).await?;
+    if let Some(standing) = known(&state.pool, owed).await? {
+        return Ok(standing);
+    }
+    let Some(paid) = state.stripe.payment(&owed.payment).await? else {
+        return Err(StripeFailure::RefundStuck.into());
+    };
+    match paid.dispute {
+        Disputed::Lost => {
+            owed::taken_back(&state.pool, &owed.payment).await?;
+            return Ok(Standing::Settled);
+        }
+        Disputed::Open | Disputed::Asked => return Ok(Standing::Disputed),
+        Disputed::No => {}
+    }
+    let failed = owed::standing(&state.pool, &owed.payment).await?.failed;
+    // Rien de reste sur le paiement alors qu'une part est due : seule notre table dit ce qui est parti.
+    if failed >= MOST_FAILED || paid.left == 0 {
+        return Err(StripeFailure::RefundStuck.into());
+    }
+    ask(state, owed).await
+}
+
+/// Settled or waiting, from what is kept here; `None` when nothing is on its way.
+async fn known(pool: &PgPool, owed: &Owed) -> Result<Option<Standing>, sqlx::Error> {
+    let standing = owed::standing(pool, &owed.payment).await?;
+    Ok(match (standing.is_settled, standing.waits) {
+        (true, _) => Some(Standing::Settled),
+        (false, true) => Some(Standing::Waiting),
+        (false, false) => None,
+    })
+}
+
+/// What Stripe already gave back of the payment since it is owed, kept here: ours whose answer was lost, or one made by
+/// hand in the dashboard.
+async fn adopt(state: &BillingState, owed: &Owed) -> Result<(), BillingError> {
+    let since = (owed.since - CLOCKS).unix_timestamp();
+    for refund in state.stripe.refunds_of(&owed.payment).await? {
         if refund.created >= since {
-            fates.push(keep(state, withdrawal.id, payment, offer, &refund).await?);
+            keep(state, owed, &refund).await?;
         }
     }
-    Ok(fates)
+    Ok(())
 }
 
-async fn ask(state: &BillingState, withdrawal: &Withdrawal, payment: &str, offer: Offer) -> Result<(), BillingError> {
-    let key = format!("refund-{payment}-{}", withdrawal.refund_try);
-    match state.stripe.refund(payment, &key).await {
-        Ok(refund) => match keep(state, withdrawal.id, payment, offer, &refund).await? {
+/// Without an amount: Stripe gives back what is left of the payment, never more. A new key only after an error or a
+/// failure, the try kept with the payment.
+async fn ask(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
+    let key = format!(
+        "refund-{}-{}",
+        owed.payment,
+        owed::refund_try(&state.pool, &owed.payment).await?
+    );
+    match state.stripe.refund(&owed.payment, &key).await {
+        Ok(refund) => match keep(state, owed, &refund).await? {
             Fate::Failed => Err(StripeFailure::RefundFailed.into()),
-            _ => Ok(()),
+            Fate::Pending => Ok(Standing::Waiting),
+            // Stripe avait moins à rendre que ce qui est dû : c'est à nous.
+            Fate::Succeeded => known(&state.pool, owed).await?.ok_or(StripeFailure::RefundStuck.into()),
         },
         Err(failure) => {
-            if let StripeFailure::Refused(status) = failure {
-                // Stripe redonnerait cette erreur sous la même clé, pendant un jour au moins.
-                departure::next_try(&state.pool, withdrawal.id).await?;
-                if StripeFailure::is_final(status) {
-                    tracing::error!(payment, %status, "a withdrawal was asked and Stripe refuses to give the money back");
-                    state.alerts.refund_owed(payment);
-                }
+            if let StripeFailure::Refused(_) = failure {
+                // Stripe redonnerait cette réponse sous la même clé, pendant un jour au moins.
+                owed::next_try(&state.pool, &owed.payment).await?;
             }
             Err(failure.into())
         }
@@ -84,25 +107,18 @@ async fn ask(state: &BillingState, withdrawal: &Withdrawal, payment: &str, offer
 
 /// Written as Stripe says it now. A refund seen failing for the first time owes the money again: its withdrawal is under
 /// way again, the next try takes a new key (the old one would answer this refund), and we hear of it.
-async fn keep(
-    state: &BillingState,
-    departure: Uuid,
-    payment: &str,
-    offer: Offer,
-    refund: &Refund,
-) -> Result<Fate, sqlx::Error> {
+async fn keep(state: &BillingState, owed: &Owed, refund: &Refund) -> Result<Fate, sqlx::Error> {
     let fate = refund.fate();
     let mut tx = state.pool.begin().await?;
     let was = sqlx::query_scalar!("SELECT status FROM refunds WHERE refund = $1 FOR UPDATE", refund.id)
         .fetch_optional(&mut *tx)
         .await?;
     sqlx::query!(
-        "INSERT INTO refunds (refund, departure_id, payment, offer, cents, status) VALUES ($1, $2, $3, $4, $5, $6)
+        "INSERT INTO refunds (refund, payment, offer, cents, status) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (refund) DO UPDATE SET status = EXCLUDED.status, cents = EXCLUDED.cents",
         refund.id,
-        departure,
-        payment,
-        offer.as_str(),
+        owed.payment,
+        owed.offer,
         refund.amount,
         fate.as_str()
     )
@@ -110,101 +126,137 @@ async fn keep(
     .await?;
     let fails_now = fate == Fate::Failed && was.as_deref() != Some(Fate::Failed.as_str());
     if fails_now {
-        departure::owed_again(&mut *tx, departure).await?;
+        owed::next_try(&mut *tx, &owed.payment).await?;
+        if let Some(departure) = owed.departure_id {
+            departure::owed_again(&mut *tx, departure).await?;
+        }
     }
     tx.commit().await?;
     if fails_now {
         tracing::error!(
-            payment,
+            payment = owed.payment,
             refund = refund.id,
-            "a refund of a withdrawal failed: the money is owed again"
+            "a refund failed: the money is owed again"
         );
-        state.alerts.refund_owed(&format!("{payment} ({})", refund.id));
+        state.alerts.refund_owed(&owed.about(), &[RefundTrouble::CameBack]);
     }
     Ok(fate)
 }
 
-/// Read again: those that wait, and those that left lately, since Stripe may bring them back for 30 days. Then each
-/// withdrawal they belong to is taken further. For one customer, after an event of Stripe; for everybody, at night.
+/// Read again: those that wait, and those that left lately, since Stripe may bring them back for 30 days and keeps one
+/// waiting for 45. For one customer, after an event of Stripe; for everybody, at night.
 pub async fn follow(state: &BillingState, stripe_id: Option<&str>) {
     let followed = match to_follow(&state.pool, stripe_id).await {
         Ok(followed) => followed,
         Err(error) => return tracing::error!(%error, "refunds to follow not read"),
     };
-    for (refund, departure, payment, offer) in followed {
-        if let Err(error) = follow_one(state, &refund, departure, &payment, &offer).await {
-            tracing::error!(departure = %departure, %error, "a refund was not read again");
+    for (refund, owed) in followed {
+        let now = match state.stripe.refund_now(&refund).await {
+            Ok(now) => now,
+            Err(error) => {
+                tracing::error!(payment = owed.payment, %error, "a refund was not read again");
+                continue;
+            }
+        };
+        if let Err(error) = keep(state, &owed, &now).await {
+            tracing::error!(payment = owed.payment, %error, "a refund read again was not kept");
         }
     }
 }
 
-async fn follow_one(
-    state: &BillingState,
-    refund: &str,
-    departure: Uuid,
-    payment: &str,
-    offer: &str,
-) -> Result<(), BillingError> {
-    let now = state.stripe.refund_now(refund).await?;
-    let offer = Offer::from_code(offer).unwrap_or(Offer::Month);
-    keep(state, departure, payment, offer, &now).await?;
-    Ok(())
-}
-
-async fn to_follow(pool: &PgPool, stripe_id: Option<&str>) -> Result<Vec<(String, Uuid, String, String)>, sqlx::Error> {
+async fn to_follow(pool: &PgPool, stripe_id: Option<&str>) -> Result<Vec<(String, Owed)>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT r.refund, r.departure_id, r.payment, r.offer FROM refunds r JOIN departures d ON d.id = r.departure_id
+        "SELECT r.refund, o.payment, o.departure_id, o.offer, o.since
+         FROM refunds r JOIN payments_owed o USING (payment)
          WHERE r.status <> 'failed' AND r.created_at > now() - interval '60 days'
-           AND ($1::text IS NULL OR d.stripe_id = $1)",
+           AND ($1::text IS NULL OR o.stripe_id = $1)",
         stripe_id
     )
     .fetch_all(pool)
     .await?;
-    let rows = rows.into_iter();
-    Ok(rows
-        .map(|row| (row.refund, row.departure_id, row.payment, row.offer))
-        .collect())
+    let followed = rows.into_iter().map(|row| {
+        let owed = Owed {
+            payment: row.payment,
+            departure_id: row.departure_id,
+            offer: row.offer,
+            since: row.since,
+        };
+        (row.refund, owed)
+    });
+    Ok(followed.collect())
 }
 
-/// What a withdrawal gave back, its money on its way or arrived: the cents and what they had bought.
-pub struct Given {
-    pub cents: i64,
-    pub offers: Vec<Offer>,
-    /// Every refund left: none waits.
-    pub has_left: bool,
-}
-
-pub async fn given(executor: impl PgExecutor<'_>, departure: Uuid) -> Result<Given, sqlx::Error> {
-    let rows = sqlx::query!(
-        "SELECT offer, cents, status FROM refunds WHERE departure_id = $1 AND status <> 'failed' ORDER BY created_at",
-        departure
-    )
-    .fetch_all(executor)
-    .await?;
-    let mut offers: Vec<Offer> = rows.iter().filter_map(|row| Offer::from_code(&row.offer)).collect();
-    offers.dedup();
-    Ok(Given {
-        cents: rows.iter().map(|row| row.cents).sum(),
-        offers,
-        has_left: rows.iter().all(|row| Fate::from_code(&row.status) == Fate::Succeeded),
-    })
-}
-
-/// Paid for nothing (`sync`): a lifetime payment past the last place, a second subscription. A refusal for good must not
-/// hold the rest: it is left to us, in the dashboard. Asked again with the next reading, under the same key.
-pub async fn paid_for_nothing(state: &BillingState, payment: &str) -> Result<(), BillingError> {
-    match state.stripe.refund(payment, &format!("refund-{payment}")).await {
-        Ok(refund) if refund.fate() == Fate::Failed => {
-            tracing::error!(payment, "a refund did not go through: look at it in the dashboard");
+/// Paid for nothing (`sync`): a lifetime payment past the last place, a second subscription. Owed from now on, followed
+/// as a withdrawal's, and we hear of what does not leave. Never holds the reading: the night asks again.
+pub async fn paid_for_nothing(state: &BillingState, stripe_id: &str, payment: &str, offer: Offer) {
+    match owe_for_nothing(state, stripe_id, payment, offer).await {
+        Ok(None | Some(Standing::Settled | Standing::Waiting)) => {}
+        Ok(Some(Standing::Disputed)) => state.alerts.refund_owed(payment, &[RefundTrouble::Disputed]),
+        Err(error) => {
+            tracing::error!(payment, %error, "a payment for nothing was not given back: asked again tonight");
+            if let Some(trouble) = trouble_of(&error, false) {
+                state.alerts.refund_owed(payment, &[trouble]);
+            }
         }
-        Ok(_) => tracing::warn!(payment, "a payment was given back: it was for nothing"),
-        Err(StripeFailure::Refused(status)) if StripeFailure::is_final(status) => {
-            tracing::error!(payment, %status, "Stripe refuses to give a payment back: look at it in the dashboard");
-        }
-        Err(failure) => return Err(failure.into()),
     }
-    Ok(())
 }
 
-/// The time the law gives to pay a withdrawal back, from the request (code de la consommation, L. 221-24).
-pub const OWED_WITHIN: Duration = Duration::days(14);
+/// `None` when nothing is left of it to give.
+async fn owe_for_nothing(
+    state: &BillingState,
+    stripe_id: &str,
+    payment: &str,
+    offer: Offer,
+) -> Result<Option<Standing>, BillingError> {
+    let owed = match owed::find(&state.pool, payment).await? {
+        Some(owed) => owed,
+        None => {
+            let Some(paid) = state.stripe.payment(payment).await?.filter(|paid| paid.left > 0) else {
+                return Ok(None);
+            };
+            let owing = Owing {
+                payment,
+                offer,
+                cents: paid.left,
+            };
+            let mut conn = state.pool.acquire().await?;
+            let since = time::OffsetDateTime::now_utc();
+            owed::add(&mut conn, None, stripe_id, &[owing], since).await?;
+            owed::find(&state.pool, payment)
+                .await?
+                .ok_or(sqlx::Error::RowNotFound)?
+        }
+    };
+    give_back(state, &owed).await.map(Some)
+}
+
+/// Every night: those given back for nothing that are not settled yet.
+pub async fn settle_for_nothing(state: &BillingState) {
+    let unsettled = match owed::unsettled(&state.pool, None).await {
+        Ok(unsettled) => unsettled,
+        Err(error) => return tracing::error!(%error, "payments owed for nothing not read"),
+    };
+    for owed in unsettled {
+        let troubles = match give_back(state, &owed).await {
+            Ok(Standing::Settled | Standing::Waiting) => continue,
+            Ok(Standing::Disputed) => vec![RefundTrouble::Disputed],
+            Err(error) => {
+                tracing::error!(payment = owed.payment, %error, "a payment for nothing was not given back");
+                trouble_of(&error, true).into_iter().collect()
+            }
+        };
+        state.alerts.refund_owed(&owed.payment, &troubles);
+    }
+}
+
+/// What an error tells us. Stripe that did not answer is told at night only: the next turn may well go through.
+pub fn trouble_of(error: &BillingError, at_night: bool) -> Option<RefundTrouble> {
+    match error {
+        BillingError::Stripe(StripeFailure::RefundStuck) => Some(RefundTrouble::Stuck),
+        BillingError::Stripe(StripeFailure::RefundFailed) => Some(RefundTrouble::CameBack),
+        BillingError::Stripe(StripeFailure::Refused(status)) if StripeFailure::is_final(*status) => {
+            Some(RefundTrouble::Refused)
+        }
+        _ => at_night.then_some(RefundTrouble::Unanswered),
+    }
+}

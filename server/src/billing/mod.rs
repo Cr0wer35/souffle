@@ -15,6 +15,7 @@ mod leaving_page;
 pub mod leaving_site;
 mod night;
 pub mod offer;
+mod owed;
 pub mod paid;
 pub mod reason;
 mod refund;
@@ -52,6 +53,9 @@ use turns::Turns;
 
 /// Payment pages and portals together, for one account: each one is several calls to Stripe.
 pub const PAGES_PER_HOUR: u32 = 20;
+
+/// An e-mail the law wants, taken by a task this long ago and not sent: the task is gone with the api.
+const LAW_MAIL_TAKEN_FOR: &str = "10 minutes";
 
 #[derive(Clone)]
 pub struct BillingState {

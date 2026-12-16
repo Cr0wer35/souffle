@@ -1,11 +1,13 @@
-//! Changing one's mind within the 14 days of a purchase (`deadline`): the whole amount goes back, the subscription ends at
-//! once. A purchase is a payment that buys something: a new subscription, a change of plan (by the month, then by the
+//! Changing one's mind within the 14 days of a purchase (`deadline`): the whole amount goes back, what it bought ends
+//! at once. A purchase is a payment that buys something: a new subscription, a change of plan (by the month, then by the
 //! year), or the lifetime offer. A plain renewal of the same plan is none (Mathis, 2026-12-15).
 //!
-//! A request made in time is written first, and kept until its money arrives: the next request, Stripe's events and the
-//! night take it further, alone; we are told when it stalls.
+//! Each request stands alone: written with its own time and the payments it owes, it ends their access at once. Then
+//! Stripe stops the subscriptions it ends, and each payment goes back on its own (`refund`); neither waits on the other,
+//! and an error on one stops nothing else. The next request, Stripe's events and the night take it further; we are told
+//! when it stalls, every day, well before the law's deadline.
 
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 
 use super::BillingState;
 use super::customer;
@@ -13,10 +15,17 @@ use super::deadline;
 use super::departure::{self, Withdrawal};
 use super::error::BillingError;
 use super::offer::Offer;
+use super::owed::{self, Owing};
 use super::reason::{self, Departure, Reason};
-use super::refund;
+use super::refund::{self, Standing};
 use super::stripe::{Bill, CompletedPage, Money, Payment, Subscription};
 use super::sync;
+use crate::alert::RefundTrouble;
+
+/// A refund waiting this long is told to us: Stripe keeps one waiting for our balance up to 45 days, then it fails.
+const WAITS_TOO_LONG: Duration = Duration::days(3);
+/// A request not finished this long after it was asked is told to us, whatever holds it: the law gives 14 days.
+const LATE: Duration = Duration::days(10);
 
 /// Something bought whose days run, or ran lately, with money to give back.
 #[derive(Debug, Clone)]
@@ -35,10 +44,18 @@ impl Purchase {
     pub fn is_open_at(&self, at: OffsetDateTime) -> bool {
         self.closes_at > at
     }
+
+    pub fn owing(&self) -> Owing<'_> {
+        Owing {
+            payment: &self.id,
+            offer: self.offer,
+            cents: self.cents,
+        }
+    }
 }
 
-/// Read at Stripe for the recent ones only, whatever became of them: stopped or not, its money can go back. Those of a
-/// withdrawal already asked are not bought any more. Closed or not: each caller judges at its own time.
+/// Read at Stripe for the recent ones only, whatever became of them: stopped or not, its money can go back. Those owed
+/// back already are not bought any more. Closed or not: each caller judges at its own time.
 pub async fn still_open(
     state: &BillingState,
     stripe_id: &str,
@@ -47,7 +64,7 @@ pub async fn still_open(
     now: OffsetDateTime,
 ) -> Result<Vec<Purchase>, BillingError> {
     let since = (now - deadline::LONGEST).unix_timestamp();
-    let withdrawn = departure::withdrawn(&state.pool, stripe_id).await?;
+    let withdrawn = owed::payments(&state.pool, stripe_id).await?;
     let mut purchases = Vec::new();
     let invoiced_lately = |s: &&Subscription| s.last_invoiced_at().is_some_and(|at| at > since);
     for subscription in subscriptions.iter().filter(invoiced_lately) {
@@ -104,11 +121,9 @@ async fn purchase(
     }))
 }
 
-/// Everything open at the time it was asked goes back, and what it paid for ends now. Written first: when Stripe does
-/// not answer, or the money waits, the request stands and is shown under way (`shown`). `WithdrawClosed` when there is
-/// nothing to give back and nothing asked today.
-///
-/// Once only: one request at a time for an account, each refund kept, and Stripe gives back no more than what was paid.
+/// Everything open at the time it was asked, and not owed already, becomes a request of its own, written before any money
+/// moves, its reason counted then. When Stripe does not answer, the request stands, shown under way (`shown`).
+/// `WithdrawClosed` when nothing is open, nothing is under way and nothing was done today.
 pub async fn withdraw(
     state: &BillingState,
     stripe_id: &str,
@@ -123,97 +138,225 @@ pub async fn withdraw(
             Some(failure),
         ),
     };
+    let is_read = unread.is_none();
     let open: Vec<&Purchase> = open.iter().filter(|purchase| purchase.is_open_at(asked_at)).collect();
-    let code = reason::code(reason);
-    let Some(withdrawal) = write_down(state, stripe_id, &open, code, asked_at).await? else {
-        if let Some(failure) = unread {
-            return Err(failure);
-        }
-        let latest = departure::latest(&state.pool, stripe_id).await?;
-        return latest.map(|_| ()).ok_or(BillingError::WithdrawClosed);
-    };
-    if unread.is_none()
-        && let Err(error) = finish(state, stripe_id, &withdrawal).await
-    {
-        tracing::warn!(%error, "a withdrawal is written and not finished: the night takes it further");
+    match departure::open_withdrawal(&state.pool, stripe_id, &open, asked_at).await? {
+        Some(_) => reason::count(&state.pool, Departure::Withdraw, reason::code(reason)).await,
+        None => nothing_new(state, stripe_id, unread).await?,
+    }
+    if is_read {
+        take_further(state, stripe_id, When::Asked).await;
     }
     Ok(())
 }
 
-/// Before any money moves: what is open joins what was begun and not finished. `None` when there is neither.
-async fn write_down(
-    state: &BillingState,
-    stripe_id: &str,
-    open: &[&Purchase],
-    reason: &str,
-    asked_at: OffsetDateTime,
-) -> Result<Option<Withdrawal>, sqlx::Error> {
-    let begun = departure::unfinished(&state.pool, stripe_id).await?;
-    let known = begun.as_ref().map_or(&[][..], |begun| &begun.purchases);
-    let new: Vec<&Purchase> = open.iter().copied().filter(|p| !known.contains(&p.id)).collect();
-    if new.is_empty() {
-        return Ok(begun);
-    }
-    let begun = begun.as_ref().map(|begun| begun.id);
-    departure::begin(&state.pool, stripe_id, begun, &new, reason, asked_at)
-        .await
-        .map(Some)
-}
-
-/// The money first: once a subscription is over, nothing would say any more that it has to go back. Done once the money
-/// arrived; until then the request stands, and the night reads it again.
-async fn finish(state: &BillingState, stripe_id: &str, withdrawal: &Withdrawal) -> Result<(), BillingError> {
-    for (payment, offer) in withdrawal.purchases.iter().zip(&withdrawal.offers) {
-        let offer = Offer::from_code(offer).unwrap_or(Offer::Month);
-        refund::give_back(state, withdrawal, payment, offer).await?;
-    }
-    if !withdrawal.subscriptions.is_empty() {
-        let running = state.stripe.subscriptions(stripe_id).await?;
-        let ends = |s: &&Subscription| withdrawal.subscriptions.contains(&s.id) && !s.is_over();
-        for subscription in running.iter().filter(ends) {
-            state.stripe.cancel(&subscription.id).await?;
-        }
-        // Un arrêt demandé avant ne dit plus vrai : tout est fini maintenant.
-        departure::undo_stops(&state.pool, stripe_id).await?;
-    }
-    sync::customer(state, stripe_id).await?;
-    let given = refund::given(&state.pool, withdrawal.id).await?;
-    if !given.has_left {
+/// Asked again: the same answer while a request is under way or was done today; otherwise why nothing was written.
+async fn nothing_new(state: &BillingState, stripe_id: &str, unread: Option<BillingError>) -> Result<(), BillingError> {
+    let shown = departure::shown(&state.pool, stripe_id).await?;
+    if shown.iter().any(|request| !request.is_done) {
         return Ok(());
     }
-    if let Some(code) = departure::finish(&state.pool, withdrawal.id).await? {
-        reason::count(&state.pool, Departure::Withdraw, &code).await;
+    if let Some(failure) = unread {
+        return Err(failure);
     }
-    tracing::info!(cents = given.cents, "a purchase was given back within its 14 days");
+    match shown.is_empty() {
+        true => Err(BillingError::WithdrawClosed),
+        false => Ok(()),
+    }
+}
+
+/// Who takes a request further: what is told to us depends on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum When {
+    /// The request itself, or Stripe's word on a refund.
+    Asked,
+    /// The night: the delays are judged, and Stripe that did not answer is told.
+    Night,
+}
+
+/// Every request of the customer under way, the oldest first, each on its own. The caller holds its turn.
+async fn take_further(state: &BillingState, stripe_id: &str, when: When) {
+    let requests = match departure::unfinished(&state.pool, stripe_id).await {
+        Ok(requests) => requests,
+        Err(error) => return tracing::error!(customer = stripe_id, %error, "withdrawals under way not read"),
+    };
+    for request in &requests {
+        let progress = finish(state, request).await;
+        tell_us(state, request, &progress, when);
+    }
+}
+
+/// What a turn of a request did.
+struct Progress {
+    errors: Vec<BillingError>,
+    /// A refund waits.
+    waits: bool,
+    /// The bank holds a payment.
+    disputed: bool,
+    /// Every payment settled.
+    is_done: bool,
+    /// Every subscription it ends is over at Stripe.
+    is_ended: bool,
+}
+
+async fn finish(state: &BillingState, request: &Withdrawal) -> Progress {
+    let mut progress = Progress {
+        errors: Vec::new(),
+        waits: false,
+        disputed: false,
+        is_done: request.is_done,
+        is_ended: request.is_ended,
+    };
+    if !request.is_ended {
+        end(state, request, &mut progress).await;
+    }
+    // Même réglée, la fin a pu y ajouter ce que l'abonnement a prélevé depuis.
+    give_back(state, request, &mut progress).await;
+    progress
+}
+
+/// Its access ended when it was asked; here Stripe stops taking money for it. What the subscription billed that the
+/// request owes is added first: once it is over, nothing would say so any more.
+async fn end(state: &BillingState, request: &Withdrawal, progress: &mut Progress) {
+    if !request.subscriptions.is_empty() {
+        let listed = match state.stripe.subscriptions(&request.stripe_id).await {
+            Ok(listed) => listed,
+            Err(error) => return progress.errors.push(error.into()),
+        };
+        let mut is_ended = true;
+        for subscription in listed.iter().filter(|s| request.subscriptions.contains(&s.id)) {
+            if let Err(error) = end_one(state, request, subscription).await {
+                is_ended = false;
+                progress.errors.push(error);
+            }
+        }
+        if !is_ended {
+            return;
+        }
+    }
+    let ended = departure::ended(&state.pool, request.id).await;
+    // Un arrêt demandé avant ne dit plus vrai : tout est fini maintenant.
+    let undone = departure::undo_stops(&state.pool, &request.stripe_id).await;
+    match ended.and(undone) {
+        Ok(()) => progress.is_ended = true,
+        Err(error) => progress.errors.push(error.into()),
+    }
+}
+
+async fn end_one(state: &BillingState, request: &Withdrawal, subscription: &Subscription) -> Result<(), BillingError> {
+    owe_what_it_billed(state, request, subscription).await?;
+    if !subscription.is_over() {
+        state.stripe.cancel(&subscription.id).await?;
+    }
     Ok(())
 }
 
-/// Every night for everybody (`None`), and for one customer after Stripe's word on a refund: what is under way goes to its
-/// end. What the night cannot finish is told to us, each night, until it is settled: by then it failed twice at least.
-pub async fn finish_all(state: &BillingState, only: Option<&str>) {
-    let unfinished = match departure::all_unfinished(&state.pool).await {
-        Ok(unfinished) => unfinished,
-        Err(error) => return tracing::error!(%error, "withdrawals under way not read"),
-    };
-    let is_asked = |pending: &departure::Pending| only.is_none_or(|stripe_id| pending.stripe_id == stripe_id);
-    for pending in unfinished.into_iter().filter(is_asked) {
-        let turn = state.turns.of(pending.account_id.unwrap_or_default()).await;
-        let finished = finish_one(state, &pending.stripe_id).await;
-        drop(turn);
-        if let Err(error) = finished {
-            tracing::error!(customer = pending.stripe_id, departure = %pending.id, %error, "a withdrawal is still not finished");
-            if only.is_none() {
-                state.alerts.refund_owed(&pending.id.to_string());
-            }
+/// What the subscription billed that its request owes and does not know of: a purchase open when it was asked that the
+/// reading of then did not see (Stripe away), or anything paid since (a renewal before Stripe stopped it, a change of
+/// plan).
+async fn owe_what_it_billed(
+    state: &BillingState,
+    request: &Withdrawal,
+    subscription: &Subscription,
+) -> Result<(), BillingError> {
+    let owed = owed::payments(&state.pool, &request.stripe_id).await?;
+    let bills = state.stripe.bills_of(&subscription.id).await?;
+    let bought: Vec<&str> = bought(&bills).map(|bill| bill.payment.as_str()).collect();
+    let mut owing = Vec::new();
+    for bill in bills.iter().filter(|bill| !owed.contains(&bill.payment)) {
+        let is_since = bill.at >= request.asked_at.unix_timestamp();
+        let Some(offer) = bill.offer.or_else(|| subscription.offer()) else {
+            continue;
+        };
+        if !is_since && !bought.contains(&bill.payment.as_str()) {
+            continue;
         }
+        let Some(payment) = state.stripe.payment(&bill.payment).await? else {
+            continue;
+        };
+        let of = Some(subscription.id.clone());
+        let open = purchase(state, of, offer, &payment).await?;
+        owing.extend(open.filter(|purchase| is_since || purchase.is_open_at(request.asked_at)));
+    }
+    if !owing.is_empty() {
+        let owing: Vec<Owing> = owing.iter().map(Purchase::owing).collect();
+        departure::owe_more(&state.pool, request, &owing).await?;
+    }
+    Ok(())
+}
+
+/// Each payment on its own: one that fails holds none of the others.
+async fn give_back(state: &BillingState, request: &Withdrawal, progress: &mut Progress) {
+    let unsettled = match owed::unsettled(&state.pool, Some(request.id)).await {
+        Ok(unsettled) => unsettled,
+        Err(error) => return progress.errors.push(error.into()),
+    };
+    for payment in &unsettled {
+        match refund::give_back(state, payment).await {
+            Ok(Standing::Settled) => {}
+            Ok(Standing::Waiting) => progress.waits = true,
+            Ok(Standing::Disputed) => progress.disputed = true,
+            Err(error) => progress.errors.push(error),
+        }
+    }
+    match departure::finish_money(&state.pool, request.id).await {
+        Ok(is_done) => progress.is_done = is_done,
+        Err(error) => progress.errors.push(error.into()),
+    }
+    if progress.is_done && !request.is_done {
+        tracing::info!("a purchase was given back within its 14 days");
     }
 }
 
-/// Read again once its turn came: the person may have asked again in the meantime.
-async fn finish_one(state: &BillingState, stripe_id: &str) -> Result<(), BillingError> {
-    match departure::unfinished(&state.pool, stripe_id).await? {
-        Some(withdrawal) => finish(state, stripe_id, &withdrawal).await,
-        None => Ok(()),
+/// What holds a request, told to us once a day with its id, never an address.
+fn tell_us(state: &BillingState, request: &Withdrawal, progress: &Progress, when: When) {
+    for error in &progress.errors {
+        tracing::error!(customer = request.stripe_id, departure = %request.id, %error, "a withdrawal is not finished");
+    }
+    let troubles = progress.troubles(request.asked_at, OffsetDateTime::now_utc(), when);
+    if !troubles.is_empty() {
+        state.alerts.refund_owed(&request.id.to_string(), &troubles);
+    }
+}
+
+impl Progress {
+    fn troubles(&self, asked_at: OffsetDateTime, now: OffsetDateTime, when: When) -> Vec<RefundTrouble> {
+        let mut troubles: Vec<RefundTrouble> = Vec::new();
+        let errors = self.errors.iter();
+        for trouble in errors.filter_map(|error| refund::trouble_of(error, when == When::Night)) {
+            if !troubles.contains(&trouble) {
+                troubles.push(trouble);
+            }
+        }
+        if self.disputed {
+            troubles.push(RefundTrouble::Disputed);
+        }
+        let age = now - asked_at;
+        if self.waits && age > WAITS_TOO_LONG && when == When::Night {
+            troubles.push(RefundTrouble::Waits);
+        }
+        if !(self.is_done && self.is_ended) && age > LATE && when == When::Night {
+            troubles.push(RefundTrouble::Late);
+        }
+        troubles
+    }
+}
+
+/// Every night for everybody (`None`), and for one customer after Stripe's word on a refund: each request under way goes
+/// further, in its account's turn.
+pub async fn finish_all(state: &BillingState, only: Option<&str>) {
+    let customers = match departure::all_unfinished(&state.pool).await {
+        Ok(customers) => customers,
+        Err(error) => return tracing::error!(%error, "withdrawals under way not read"),
+    };
+    let when = match only {
+        Some(_) => When::Asked,
+        None => When::Night,
+    };
+    let is_asked = |customer: &departure::Unfinished| only.is_none_or(|stripe_id| customer.stripe_id == stripe_id);
+    for customer in customers.into_iter().filter(is_asked) {
+        let _turn = state.turns.of(customer.account_id.unwrap_or_default()).await;
+        take_further(state, &customer.stripe_id, when).await;
     }
 }
 

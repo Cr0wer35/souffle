@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE departures SET done_at = NULL, receipt_mailed_at = COALESCE(receipt_mailed_at, mailed_at), mailed_at = NULL\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff9bc783a62f711cea4a70c79bd85ece70a995b8e99c90fdef6963eca422579f"
+}

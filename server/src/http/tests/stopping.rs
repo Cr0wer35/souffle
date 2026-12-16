@@ -294,3 +294,53 @@ async fn an_old_cancelled_subscription_is_nothing_to_stop(pool: PgPool) {
         (StatusCode::CONFLICT, &json!("no_subscription"))
     );
 }
+
+const STOPPED: &str = "Votre résiliation est enregistrée";
+
+/// Repris, la réponse perdue ; repris encore, déjà actif ; puis arrêté de nouveau : ce nouvel arrêt a son propre accusé.
+#[sqlx::test]
+async fn a_lost_resume_answer_does_not_swallow_the_next_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", None).await;
+    acknowledged(&api, 1).await;
+    api.stripe.loses_the_answer_of_the_next_change();
+    assert_eq!(
+        ask(&api, &session, "resume", None).await.body["code"],
+        "upstream_unavailable"
+    );
+    assert_eq!(ask(&api, &session, "resume", None).await.status, StatusCode::OK);
+
+    ask(&api, &session, "stop", None).await;
+
+    acknowledged(&api, 2).await;
+}
+
+/// Repris sur le portail de Stripe : l'arrêt d'avant ne dit plus vrai, et l'arrêt suivant est accusé.
+#[sqlx::test]
+async fn a_subscription_resumed_at_the_portal_undoes_the_earlier_stop(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    ask(&api, &session, "stop", None).await;
+    acknowledged(&api, 1).await;
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    tell(&api, "cus_1").await;
+    let undone = "SELECT count(*) FROM departures WHERE action = 'stop' AND undone_at IS NOT NULL";
+    assert_eq!(count(&pool, undone).await, 1);
+
+    ask(&api, &session, "stop", None).await;
+
+    acknowledged(&api, 2).await;
+}
+
+/// Exactly that many acknowledgements of a stop, once the server had the time to send them.
+async fn acknowledged(api: &Api, how_many: usize) {
+    let stopped = || {
+        let sent = api.mailer.sent.lock().unwrap();
+        sent.iter().filter(|email| email.subject == STOPPED).count()
+    };
+    until("the acknowledgement leaves", async || stopped() >= how_many).await;
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    assert_eq!(stopped(), how_many);
+}

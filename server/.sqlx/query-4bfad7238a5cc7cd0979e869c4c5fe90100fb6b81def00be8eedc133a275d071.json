@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE leaving_reasons SET times = times",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "4bfad7238a5cc7cd0979e869c4c5fe90100fb6b81def00be8eedc133a275d071"
+}

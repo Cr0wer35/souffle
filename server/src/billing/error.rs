@@ -18,6 +18,9 @@ pub enum StripeFailure {
     MissingPrice(&'static str),
     #[error("Stripe: the refund did not go through")]
     RefundFailed,
+    /// Failed twice, or nothing left on the payment while some is still owed: ours to settle by hand.
+    #[error("Stripe: the refund can no longer be asked: settle it by hand")]
+    RefundStuck,
     /// Made by hand under our name, or archived.
     #[error("Stripe: the half-price coupon is not the one we announce")]
     WrongCoupon,

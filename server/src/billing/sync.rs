@@ -9,7 +9,9 @@ use super::BillingState;
 use super::customer::{self, Written};
 use super::departure;
 use super::error::BillingError;
-use super::paid::{Paid, Running};
+use super::offer::Offer;
+use super::owed;
+use super::paid::{Paid, Running, State};
 use super::refund;
 use super::stripe::{Money, Subscription};
 use super::withdrawal::{self, Purchase};
@@ -28,19 +30,22 @@ pub struct Has {
 
 /// `None` for a customer that is not ours. What was paid for nothing is stopped and given back here: a lifetime payment
 /// past the last place or a second one, a second subscription, one without an account. A failure on the way is tried
-/// again with the next event, or the next night.
+/// again with the next event, or the next night. What a withdrawal covers is left out from its request on, whatever
+/// becomes of its money or of Stripe's end of it.
 pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Has>, BillingError> {
     loop {
         let Some(reading) = customer::reading_starts(&state.pool, stripe_id).await? else {
             return Ok(None);
         };
-        let (subscriptions, mut pages) = tokio::try_join!(
+        let (mut subscriptions, mut pages) = tokio::try_join!(
             state.stripe.subscriptions_and_money(stripe_id),
             state.stripe.completed_pages(stripe_id)
         )?;
-        // Renoncé : ce qui est rendu, ou en chemin, ne donne plus rien, quoi que devienne le remboursement.
-        let withdrawn = departure::withdrawn(&state.pool, stripe_id).await?;
-        pages.retain(|page| page.payment().is_none_or(|paid| !withdrawn.contains(&paid.id)));
+        // Renoncé, ou rendu pour rien : ne donne plus rien, quoi que devienne le remboursement ou l'arrêt chez Stripe.
+        let owed = owed::payments(&state.pool, stripe_id).await?;
+        let withdrawn = departure::withdrawn_subscriptions(&state.pool, stripe_id).await?;
+        subscriptions.retain(|subscription| !withdrawn.contains(&subscription.id));
+        pages.retain(|page| page.payment().is_none_or(|paid| !owed.contains(&paid.id)));
         let paid = Paid::of(&subscriptions, &pages);
         let place = match customer::write(&state.pool, stripe_id, &paid, reading.started_at).await? {
             Written::Place => true,
@@ -48,9 +53,13 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
             // Une lecture plus récente a écrit, mais a pu échouer ensuite : on relit plutôt que de compter sur elle.
             Written::TooLate => continue,
         };
-        stop_extra(state, &paid, &subscriptions, place, reading.has_account).await?;
+        if paid.subscription.is_some_and(|running| running.state == State::Active) {
+            // Repris ailleurs (le portail) : un arrêt d'avant ne dit plus vrai, le suivant aura son accusé.
+            departure::undo_stops_before(&state.pool, stripe_id, reading.started_at).await?;
+        }
+        stop_extra(state, stripe_id, &paid, &subscriptions, place, reading.has_account).await?;
         for bought in paid.for_life.iter().skip(usize::from(place)) {
-            refund::paid_for_nothing(state, &bought.payment).await?;
+            refund::paid_for_nothing(state, stripe_id, &bought.payment, Offer::Lifetime).await;
         }
         let purchases = match reading.has_account {
             true => withdrawal::still_open(state, stripe_id, &subscriptions, &pages, reading.started_at).await?,
@@ -72,6 +81,7 @@ pub async fn customer(state: &BillingState, stripe_id: &str) -> Result<Option<Ha
 /// 2026-12-15); one paid after the place began, for nothing, goes back and ends now.
 async fn stop_extra(
     state: &BillingState,
+    stripe_id: &str,
     paid: &Paid,
     subscriptions: &[Subscription],
     place: bool,
@@ -99,9 +109,10 @@ async fn stop_extra(
             }
             continue;
         }
-        // Rendu d'abord : une fois arrêté, plus rien ne dirait qu'il reste à rendre.
+        // Dû d'abord : une fois arrêté, plus rien ne dirait qu'il reste à rendre.
         if let Some(payment) = payment {
-            refund::paid_for_nothing(state, payment).await?;
+            let offer = subscription.offer().unwrap_or(Offer::Month);
+            refund::paid_for_nothing(state, stripe_id, payment, offer).await;
         }
         state.stripe.cancel(&subscription.id).await?;
         tracing::warn!(

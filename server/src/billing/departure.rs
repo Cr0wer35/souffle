@@ -5,7 +5,10 @@ use sqlx::{PgExecutor, PgPool};
 use time::{OffsetDateTime, PrimitiveDateTime};
 use uuid::Uuid;
 
+use super::LAW_MAIL_TAKEN_FOR;
+use super::customer;
 use super::offer::Offer;
+use super::owed::{self, Owing};
 use super::reason::Departure;
 use super::withdrawal::Purchase;
 
@@ -19,32 +22,38 @@ pub struct Stopping<'a> {
     pub asked_at: OffsetDateTime,
     /// When it should end: the end of what is paid, or at once.
     pub ends_at: OffsetDateTime,
-    /// `reason::code`.
-    pub reason: &'static str,
+}
+
+/// A stop written, before Stripe is asked.
+pub struct Begun {
+    pub id: Uuid,
+    /// No stop asked before was waiting for its answer: a new request, whose reason is counted.
+    pub is_new: bool,
 }
 
 /// Replaces a stop asked before and never confirmed: the last request is the one that counts.
-pub async fn begin_stop(pool: &PgPool, stopping: &Stopping<'_>) -> Result<Uuid, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"WITH dropped AS (DELETE FROM departures WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL)
-           INSERT INTO departures (stripe_id, action, asked_at, offers, cents, subscriptions, ends_at, reason)
-           VALUES ($1, $2, $3, ARRAY[$4::text], $5, $6, $7, $8) RETURNING id"#,
+pub async fn begin_stop(pool: &PgPool, stopping: &Stopping<'_>) -> Result<Begun, sqlx::Error> {
+    sqlx::query_as!(
+        Begun,
+        r#"WITH dropped AS (DELETE FROM departures WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL RETURNING id)
+           INSERT INTO departures (stripe_id, action, asked_at, offers, cents, subscriptions, ends_at)
+           VALUES ($1, $2, $3, ARRAY[$4::text], $5, $6, $7)
+           RETURNING id, NOT EXISTS (SELECT FROM dropped) AS "is_new!""#,
         stopping.stripe_id,
         Departure::Stop.as_str(),
         stopping.asked_at,
         stopping.offer.as_str(),
         stopping.cents,
         &stopping.subscriptions,
-        stopping.ends_at,
-        stopping.reason
+        stopping.ends_at
     )
     .fetch_one(pool)
     .await
 }
 
-/// Done at Stripe: what was said of an earlier stop is not true any more. The reason, when this one is new; none when the
-/// same end was already acknowledged (asked twice).
-pub async fn confirm_stop(pool: &PgPool, id: Uuid, ends_at: OffsetDateTime) -> Result<Option<String>, sqlx::Error> {
+/// Done at Stripe: what was said of an earlier stop is not true any more. Nothing when the same end was already
+/// acknowledged (asked twice).
+pub async fn confirm_stop(pool: &PgPool, id: Uuid, ends_at: OffsetDateTime) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     let row = sqlx::query!(
         r#"SELECT stripe_id, EXISTS(SELECT FROM departures o WHERE o.stripe_id = d.stripe_id AND o.action = d.action
@@ -56,24 +65,43 @@ pub async fn confirm_stop(pool: &PgPool, id: Uuid, ends_at: OffsetDateTime) -> R
     .fetch_optional(&mut *tx)
     .await?;
     let Some(row) = row else {
-        return Ok(None);
+        return Ok(());
     };
     if row.said {
         sqlx::query!("DELETE FROM departures WHERE id = $1", id)
             .execute(&mut *tx)
             .await?;
-        tx.commit().await?;
-        return Ok(None);
+        return tx.commit().await;
     }
     undo_stops_but(&mut *tx, &row.stripe_id, Some(id)).await?;
-    let reason = taken_done(&mut *tx, id, Some(ends_at)).await?;
-    tx.commit().await?;
-    Ok(reason)
+    sqlx::query!(
+        "UPDATE departures SET done_at = now(), ends_at = $2 WHERE id = $1",
+        id,
+        ends_at
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await
+}
+
+/// What a request or the night is to take further, with the account whose turn it is.
+pub struct Pending {
+    pub id: Uuid,
+    pub stripe_id: String,
+    pub account_id: Option<Uuid>,
+    pub asked_at: OffsetDateTime,
 }
 
 /// Every stop asked and never confirmed, with the account whose turn it is.
 pub async fn pending_stops(executor: impl PgExecutor<'_>) -> Result<Vec<Pending>, sqlx::Error> {
-    pending(executor, Departure::Stop).await
+    sqlx::query_as!(
+        Pending,
+        "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)
+         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL ORDER BY d.asked_at",
+        Departure::Stop.as_str()
+    )
+    .fetch_all(executor)
+    .await
 }
 
 pub struct PendingStop {
@@ -136,6 +164,25 @@ pub async fn undo_stops(executor: impl PgExecutor<'_>, stripe_id: &str) -> Resul
     undo_stops_but(executor, stripe_id, None).await
 }
 
+/// Stripe renews it again (resumed at its portal): the stops done before that reading began are not true any more. A
+/// stop confirmed after it began is newer than what it read.
+pub async fn undo_stops_before(
+    executor: impl PgExecutor<'_>,
+    stripe_id: &str,
+    read_at: OffsetDateTime,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE departures SET undone_at = now() WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
+             AND done_at < $3",
+        stripe_id,
+        Departure::Stop.as_str(),
+        read_at
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
 async fn undo_stops_but(executor: impl PgExecutor<'_>, stripe_id: &str, but: Option<Uuid>) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE departures SET undone_at = now() WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL
@@ -149,121 +196,130 @@ async fn undo_stops_but(executor: impl PgExecutor<'_>, stripe_id: &str, but: Opt
     Ok(())
 }
 
-/// A withdrawal under way: written before any money moves, finished by the next request or the night, never forgotten.
+/// A withdrawal: written when it is asked, with the payments it owes (`owed`) and the subscriptions it ends. Its money
+/// (`done_at`) and Stripe's end of what it covers (`ended_at`) are followed apart; its access ended when it was asked.
 pub struct Withdrawal {
     pub id: Uuid,
+    pub stripe_id: String,
     pub asked_at: OffsetDateTime,
-    /// The payments that go back (`pi_…`), and what each bought, in the same order.
-    pub purchases: Vec<String>,
-    pub offers: Vec<String>,
     /// Those it ends.
     pub subscriptions: Vec<String>,
-    /// In the idempotency key of its refunds.
-    pub refund_try: i32,
+    /// Every payment it owes is settled.
+    pub is_done: bool,
+    /// Every subscription it ends is over at Stripe.
+    pub is_ended: bool,
 }
 
-pub async fn unfinished(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Option<Withdrawal>, sqlx::Error> {
+/// What is open becomes a request of its own, with its own time: never joined to one asked before. In one transaction,
+/// the request, the payments it owes (none owed already) and the end of their access here. `None` when nothing is new.
+pub async fn open_withdrawal(
+    pool: &PgPool,
+    stripe_id: &str,
+    open: &[&Purchase],
+    asked_at: OffsetDateTime,
+) -> Result<Option<Uuid>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let id = sqlx::query_scalar!(
+        "INSERT INTO departures (stripe_id, action, asked_at, offers) VALUES ($1, $2, $3, '{}') RETURNING id",
+        stripe_id,
+        Departure::Withdraw.as_str(),
+        asked_at
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    let owing: Vec<Owing> = open.iter().map(|purchase| purchase.owing()).collect();
+    let added = owed::add(&mut tx, Some(id), stripe_id, &owing, asked_at).await?;
+    if added.is_empty() {
+        return Ok(None);
+    }
+    let added: Vec<&&Purchase> = open.iter().filter(|purchase| added.contains(&purchase.id)).collect();
+    let mut ends: Vec<String> = added
+        .iter()
+        .filter_map(|purchase| purchase.subscription.clone())
+        .collect();
+    ends.dedup();
+    sqlx::query!("UPDATE departures SET subscriptions = $2 WHERE id = $1", id, &ends)
+        .execute(&mut *tx)
+        .await?;
+    let for_life = added.iter().any(|purchase| purchase.offer == Offer::Lifetime);
+    customer::withdrawn(&mut *tx, stripe_id, &ends, for_life).await?;
+    tx.commit().await?;
+    Ok(Some(id))
+}
+
+/// More that the request owes (paid for what it ends): its money is under way again.
+pub async fn owe_more(pool: &PgPool, request: &Withdrawal, owing: &[Owing<'_>]) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    let added = owed::add(&mut tx, Some(request.id), &request.stripe_id, owing, request.asked_at).await?;
+    if !added.is_empty() {
+        owed_again(&mut *tx, request.id).await?;
+    }
+    tx.commit().await
+}
+
+/// A customer's, not finished, the oldest first.
+pub async fn unfinished(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Vec<Withdrawal>, sqlx::Error> {
     sqlx::query_as!(
         Withdrawal,
-        "SELECT id, asked_at, purchases, offers, subscriptions, refund_try FROM departures
-         WHERE stripe_id = $1 AND action = $2 AND done_at IS NULL",
+        r#"SELECT id, stripe_id, asked_at, subscriptions, done_at IS NOT NULL AS "is_done!",
+                  ended_at IS NOT NULL AS "is_ended!"
+           FROM departures WHERE stripe_id = $1 AND action = $2 AND (done_at IS NULL OR ended_at IS NULL)
+           ORDER BY asked_at"#,
         stripe_id,
         Departure::Withdraw.as_str()
-    )
-    .fetch_optional(executor)
-    .await
-}
-
-/// What a request or the night is to take further, with the account whose turn it is.
-pub struct Pending {
-    pub id: Uuid,
-    pub stripe_id: String,
-    pub account_id: Option<Uuid>,
-    pub asked_at: OffsetDateTime,
-}
-
-pub async fn all_unfinished(executor: impl PgExecutor<'_>) -> Result<Vec<Pending>, sqlx::Error> {
-    pending(executor, Departure::Withdraw).await
-}
-
-async fn pending(executor: impl PgExecutor<'_>, departure: Departure) -> Result<Vec<Pending>, sqlx::Error> {
-    sqlx::query_as!(
-        Pending,
-        "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)
-         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL ORDER BY d.asked_at",
-        departure.as_str()
     )
     .fetch_all(executor)
     .await
 }
 
-/// What is asked now joins what was begun and not finished: the time of the first request is the one that counts, and
-/// so does its reason.
-pub async fn begin(
-    pool: &PgPool,
-    stripe_id: &str,
-    begun: Option<Uuid>,
-    purchases: &[&Purchase],
-    reason: &str,
-    asked_at: OffsetDateTime,
-) -> Result<Withdrawal, sqlx::Error> {
-    let ids: Vec<String> = purchases.iter().map(|purchase| purchase.id.clone()).collect();
-    let offers: Vec<String> = purchases.iter().map(|p| p.offer.as_str().to_owned()).collect();
-    let mut ends: Vec<String> = purchases.iter().filter_map(|p| p.subscription.clone()).collect();
-    ends.dedup();
+/// The customers with a withdrawal not finished, and the account whose turn it is; the oldest request first.
+pub struct Unfinished {
+    pub stripe_id: String,
+    pub account_id: Option<Uuid>,
+}
+
+pub async fn all_unfinished(executor: impl PgExecutor<'_>) -> Result<Vec<Unfinished>, sqlx::Error> {
     sqlx::query_as!(
-        Withdrawal,
-        "INSERT INTO departures (id, stripe_id, action, asked_at, offers, purchases, subscriptions, cents, reason)
-         VALUES (COALESCE($1, gen_random_uuid()), $2, $3, $4, $5, $6, $7, $8, $9)
-         ON CONFLICT (id) DO UPDATE SET offers = departures.offers || EXCLUDED.offers,
-             purchases = departures.purchases || EXCLUDED.purchases, cents = departures.cents + EXCLUDED.cents,
-             subscriptions = ARRAY(SELECT DISTINCT unnest(departures.subscriptions || EXCLUDED.subscriptions))
-         RETURNING id, asked_at, purchases, offers, subscriptions, refund_try",
-        begun,
-        stripe_id,
-        Departure::Withdraw.as_str(),
-        asked_at,
-        &offers,
-        &ids,
-        &ends,
-        purchases.iter().map(|purchase| purchase.cents).sum::<i64>(),
-        reason
+        Unfinished,
+        "SELECT d.stripe_id, c.account_id FROM departures d JOIN customers c USING (stripe_id)
+         WHERE d.action = $1 AND (d.done_at IS NULL OR d.ended_at IS NULL)
+         GROUP BY d.stripe_id, c.account_id ORDER BY min(d.asked_at)",
+        Departure::Withdraw.as_str()
     )
-    .fetch_one(pool)
+    .fetch_all(executor)
     .await
 }
 
-/// Its money arrived, and what it ends is over. The reason, to count once.
-pub async fn finish(pool: &PgPool, id: Uuid) -> Result<Option<String>, sqlx::Error> {
-    let mut tx = pool.begin().await?;
-    let reason = taken_done(&mut *tx, id, None).await?;
-    tx.commit().await?;
-    Ok(reason)
-}
-
-/// Done now; its reason taken off the row, never kept beside a request once counted.
-async fn taken_done(
-    executor: impl PgExecutor<'_>,
-    id: Uuid,
-    ends_at: Option<OffsetDateTime>,
-) -> Result<Option<String>, sqlx::Error> {
+/// Done once every payment it owes is settled. Whether it is, now.
+pub async fn finish_money(executor: impl PgExecutor<'_>, id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(
-        "UPDATE departures d SET done_at = now(), ends_at = COALESCE($2, d.ends_at), reason = NULL
-         FROM (SELECT id, reason FROM departures WHERE id = $1 FOR UPDATE) was WHERE d.id = was.id
-         RETURNING was.reason",
-        id,
-        ends_at
+        r#"UPDATE departures d SET done_at = COALESCE(done_at, now())
+           WHERE id = $1 AND NOT EXISTS (SELECT FROM payments_owed_standing s WHERE s.departure_id = d.id
+                                             AND NOT s.is_settled)
+           RETURNING done_at IS NOT NULL AS "done!""#,
+        id
     )
     .fetch_optional(executor)
     .await
-    .map(Option::flatten)
+    .map(|done| done.unwrap_or(false))
 }
 
-/// A refund failed after it was done: under way again. Nothing more is written to the person; we are told.
+/// Every subscription it ends is over at Stripe.
+pub async fn ended(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE departures SET ended_at = COALESCE(ended_at, now()) WHERE id = $1",
+        id
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// Money is owed again: a refund failed after it left, or more was paid for what it ends. Under way again; « parti » is
+/// written again once it is settled, with what really went back, and no « reçue » after a « parti ».
 pub async fn owed_again(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "UPDATE departures SET done_at = NULL, refund_try = refund_try + 1,
-             receipt_mailed_at = COALESCE(receipt_mailed_at, mailed_at, now())
+        "UPDATE departures SET done_at = NULL, receipt_mailed_at = COALESCE(receipt_mailed_at, mailed_at), mailed_at = NULL
          WHERE id = $1",
         id
     )
@@ -272,25 +328,13 @@ pub async fn owed_again(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), s
     Ok(())
 }
 
-/// Stripe answered an error, which it would repeat under the same key.
-pub async fn next_try(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("UPDATE departures SET refund_try = refund_try + 1 WHERE id = $1", id)
-        .execute(executor)
-        .await?;
-    Ok(())
-}
-
-pub async fn bank_took_some(executor: impl PgExecutor<'_>, id: Uuid) -> Result<(), sqlx::Error> {
-    sqlx::query!("UPDATE departures SET bank_took_some = true WHERE id = $1", id)
-        .execute(executor)
-        .await?;
-    Ok(())
-}
-
-/// The payments of every withdrawal asked: from then on they give nothing, whatever becomes of their refund.
-pub async fn withdrawn(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Vec<String>, sqlx::Error> {
+/// The subscriptions every withdrawal of a customer ends: from its request on, they give nothing.
+pub async fn withdrawn_subscriptions(
+    executor: impl PgExecutor<'_>,
+    stripe_id: &str,
+) -> Result<Vec<String>, sqlx::Error> {
     sqlx::query_scalar!(
-        r#"SELECT DISTINCT unnest(purchases) AS "payment!" FROM departures WHERE stripe_id = $1 AND action = $2"#,
+        r#"SELECT DISTINCT unnest(subscriptions) AS "subscription!" FROM departures WHERE stripe_id = $1 AND action = $2"#,
         stripe_id,
         Departure::Withdraw.as_str()
     )
@@ -298,45 +342,44 @@ pub async fn withdrawn(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result
     .await
 }
 
-/// The last withdrawal of a customer, under way, or done within the day.
-pub struct Latest {
-    pub id: Uuid,
+/// A withdrawal of a customer to show: under way, or done within the day.
+pub struct Shown {
     pub asked_at: OffsetDateTime,
     pub is_done: bool,
-    /// What was owed when it was asked.
-    pub cents: i64,
+    /// What its payments owed when asked.
+    pub owed_cents: i64,
+    /// What went back, by Stripe or by hand.
+    pub settled_cents: i64,
 }
 
-pub async fn latest(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Option<Latest>, sqlx::Error> {
+pub async fn shown(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<Vec<Shown>, sqlx::Error> {
     sqlx::query_as!(
-        Latest,
-        r#"SELECT id, asked_at, done_at IS NOT NULL AS "is_done!", cents FROM departures
-           WHERE stripe_id = $1 AND action = $2 AND (done_at IS NULL OR done_at > now() - interval '1 day')
-           ORDER BY asked_at DESC LIMIT 1"#,
+        Shown,
+        r#"SELECT d.asked_at, d.done_at IS NOT NULL AS "is_done!", COALESCE(sum(s.cents), 0)::bigint AS "owed_cents!",
+                  COALESCE(sum(s.given_cents + s.by_hand_cents), 0)::bigint AS "settled_cents!"
+           FROM departures d LEFT JOIN payments_owed_standing s ON s.departure_id = d.id
+           WHERE d.stripe_id = $1 AND d.action = $2 AND (d.done_at IS NULL OR d.done_at > now() - interval '1 day')
+           GROUP BY d.id ORDER BY d.asked_at"#,
         stripe_id,
         Departure::Withdraw.as_str()
     )
-    .fetch_optional(executor)
+    .fetch_all(executor)
     .await
 }
 
 /// What an acknowledgement says. The times are those of Paris.
-pub struct Owed {
+pub struct Letter {
     /// Of the account, read now: kept nowhere else.
     pub email: String,
     pub action: String,
     pub offers: Vec<String>,
     pub asked_at: PrimitiveDateTime,
     pub ends_at: Option<PrimitiveDateTime>,
-    /// A stop: what it costs. A withdrawal: what was owed when it was asked.
+    /// A stop: what it costs.
     pub cents: i64,
     /// A withdrawal not done is told as received and under way.
     pub is_done: bool,
-    pub bank_took_some: bool,
 }
-
-/// Taken by a task this long ago and not sent: the task is gone with the api.
-const TAKEN_FOR: &str = "10 minutes";
 
 /// Done and not acknowledged, or a withdrawal under way whose receipt did not leave; still true.
 pub async fn owed(executor: impl PgExecutor<'_>, stripe_id: Option<&str>) -> Result<Vec<Uuid>, sqlx::Error> {
@@ -349,27 +392,26 @@ pub async fn owed(executor: impl PgExecutor<'_>, stripe_id: Option<&str>) -> Res
          ORDER BY d.asked_at",
         stripe_id,
         Departure::Withdraw.as_str(),
-        TAKEN_FOR
+        LAW_MAIL_TAKEN_FOR
     )
     .fetch_all(executor)
     .await
 }
 
 /// `None` when another task has it.
-pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Owed>, sqlx::Error> {
+pub async fn claim(executor: impl PgExecutor<'_>, id: Uuid) -> Result<Option<Letter>, sqlx::Error> {
     sqlx::query_as!(
-        Owed,
+        Letter,
         r#"UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a
            WHERE d.id = $1 AND d.mailed_at IS NULL AND d.undone_at IS NULL
              AND (d.done_at IS NOT NULL OR (d.action = $2 AND d.receipt_mailed_at IS NULL))
              AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)
              AND c.stripe_id = d.stripe_id AND a.id = c.account_id
            RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS "asked_at!",
-                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at, d.done_at IS NOT NULL AS "is_done!",
-                     d.bank_took_some"#,
+                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at, d.done_at IS NOT NULL AS "is_done!""#,
         id,
         Departure::Withdraw.as_str(),
-        TAKEN_FOR
+        LAW_MAIL_TAKEN_FOR
     )
     .fetch_optional(executor)
     .await

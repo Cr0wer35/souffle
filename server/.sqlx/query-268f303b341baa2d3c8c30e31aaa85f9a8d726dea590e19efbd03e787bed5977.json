@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments_owed SET refund_try = refund_try + 1 WHERE payment = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "268f303b341baa2d3c8c30e31aaa85f9a8d726dea590e19efbd03e787bed5977"
+}

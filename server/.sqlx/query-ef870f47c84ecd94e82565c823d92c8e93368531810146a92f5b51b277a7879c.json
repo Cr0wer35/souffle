@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT r.refund, o.payment, o.departure_id, o.offer, o.since\n         FROM refunds r JOIN payments_owed o USING (payment)\n         WHERE r.status <> 'failed' AND r.created_at > now() - interval '60 days'\n           AND ($1::text IS NULL OR o.stripe_id = $1)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "refund",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "refunds",
+            "name": "refund"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "payment",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "payment"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "departure_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "departure_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "offer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "offer"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "since"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "ef870f47c84ecd94e82565c823d92c8e93368531810146a92f5b51b277a7879c"
+}

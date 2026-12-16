@@ -57,6 +57,8 @@ struct Shelf {
     refuses_refund_of: Option<String>,
     /// The next refund is made, but its answer never arrives.
     loses_next_refund: bool,
+    /// A refund that fails leaves the charge's `amount_refunded` as it was: Stripe does not document which it does.
+    failed_refunds_stay_counted: bool,
     /// The next change of a subscription is made, but its answer never arrives.
     loses_next_change: bool,
     coupons: Vec<Value>,
@@ -124,9 +126,13 @@ impl FakeStripe {
 
     /// By hand, an hour ago.
     pub fn was_refunded_in_part(&self, payment: &str, cents: i64) {
+        self.refunded_by_hand(payment, cents, OffsetDateTime::now_utc() - Duration::hours(1));
+    }
+
+    /// By hand in the dashboard, at that time: a subscription's payment.
+    pub fn refunded_by_hand(&self, payment: &str, cents: i64, made: OffsetDateTime) {
         let mut shelf = self.shelf.lock().unwrap();
         *shelf.refunded.entry(payment.to_owned()).or_default() += cents;
-        let made = OffsetDateTime::now_utc() - Duration::hours(1);
         let refund = json!({
             "id": format!("re_{}", shelf.refunds.len() + 1), "object": "refund", "amount": cents, "status": "succeeded",
             "payment_intent": payment, "created": made.unix_timestamp()
@@ -190,6 +196,9 @@ impl FakeStripe {
             found["payment_intent"].as_str().unwrap().to_owned(),
             found["amount"].as_i64().unwrap(),
         );
+        if shelf.failed_refunds_stay_counted {
+            return;
+        }
         match shelf
             .pages
             .iter_mut()
@@ -209,6 +218,10 @@ impl FakeStripe {
         let mut shelf = self.shelf.lock().unwrap();
         let found = shelf.refunds.iter_mut().find(|r| r["id"] == refund).unwrap();
         found["status"] = json!("succeeded");
+    }
+
+    pub fn keeps_failed_refunds_counted(&self) {
+        self.shelf.lock().unwrap().failed_refunds_stay_counted = true;
     }
 
     pub fn loses_the_answer_of_the_next_refund(&self) {

@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.offer AS \"offer!\", s.given_cents AS \"given!\", s.by_hand_cents AS \"by_hand!\",\n                  s.taken_back AS \"taken_back!\"\n           FROM payments_owed_standing s JOIN payments_owed o USING (payment)\n           WHERE s.departure_id = $1 ORDER BY o.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "offer!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "offer"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "given!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "given_cents"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "by_hand!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "by_hand_cents"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "taken_back!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "payments_owed_standing",
+            "name": "taken_back"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "4100aae1df925ab6d40a6694289275054dc5cfd36734c3daaa064ad47a97488a"
+}

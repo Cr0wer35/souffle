@@ -177,8 +177,8 @@ async fn an_answer_lost_after_the_refund_does_not_give_back_twice(pool: PgPool) 
     assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
     assert_eq!(
         api.stripe.subscription("sub_month")["status"],
-        "active",
-        "half done, and said so"
+        "canceled",
+        "the access ends whatever the money does"
     );
     let done = withdraw(&api, &session).await;
 
@@ -196,14 +196,23 @@ async fn a_refund_without_its_end_is_finished_the_next_time(pool: PgPool) {
 
     for _ in 0..2 {
         let asked = withdraw(&api, &session).await;
-        assert_eq!(asked.body["withdrawal"]["state"], "pending", "{}", asked.body);
+        assert_eq!(
+            asked.body["withdrawal"]["state"], "sent",
+            "the money apart: {}",
+            asked.body
+        );
+        assert_eq!(asked.body["subscription"], json!(null), "{}", asked.body);
     }
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "active");
+    let ended = "SELECT count(*) FROM departures WHERE ended_at IS NOT NULL";
+    assert_eq!(count(&pool, ended).await, 0);
     api.stripe.refuses_to_cancel(false);
     let done = withdraw(&api, &session).await;
 
     assert_eq!(done.body["refunded_cents"], 899, "{}", done.body);
     assert_eq!(refunds(&api).len(), 1);
     assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    assert_eq!(count(&pool, ended).await, 1);
 }
 
 /// Personne ne redemande : la nuit finit ce qui a commencé, sous une autre clé que celle que Stripe a refusée.
@@ -217,7 +226,12 @@ async fn the_night_ends_what_was_begun(pool: PgPool) {
     api.stripe.has_invoice("sub_year", "pi_month", days_ago(11));
     api.stripe.refuses_refund_of(Some("pi_month"));
     assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
-    assert_eq!(api.stripe.subscription("sub_year")["status"], "active");
+    assert_eq!(api.stripe.subscription("sub_year")["status"], "canceled");
+    assert_eq!(
+        api.stripe.given_back("pi_year"),
+        8_499,
+        "one refused does not hold the other"
+    );
     api.stripe.refuses_refund_of(None);
 
     every_night(&api.billing).await;
@@ -268,10 +282,14 @@ async fn stripe_away_gives_nothing_back_and_the_time_asked_still_counts(pool: Pg
     );
     assert_eq!(
         plan(&api, &session).await,
-        "subscriber",
-        "nothing is done before Stripe does it"
+        "free",
+        "the access ends at the request, Stripe or not"
     );
-    assert_eq!(count(&pool, "SELECT count(*) FROM leaving_reasons").await, 0);
+    assert_eq!(
+        count(&pool, "SELECT sum(times)::bigint FROM leaving_reasons").await,
+        1,
+        "counted when asked"
+    );
     api.stripe.goes_down(false);
 
     let late = subscription_begun("cus_1", "active", "month", days_ago(30));
@@ -379,7 +397,11 @@ async fn a_refund_that_stripe_refuses_is_told_to_us(pool: PgPool) {
 
     assert_eq!(withdraw(&api, &session).await.body["withdrawal"]["state"], "pending");
 
-    assert_eq!(api.stripe.subscription("sub_month")["status"], "active");
+    assert_eq!(
+        api.stripe.subscription("sub_month")["status"],
+        "canceled",
+        "ended at the request, the money apart"
+    );
     super::until("the alert", async || {
         let sent = api.mailer.sent.lock().unwrap();
         let alert = "Souffle\u{a0}: un remboursement demandé n’est pas parti";

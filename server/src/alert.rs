@@ -1,6 +1,6 @@
 //! Tells the admins by e-mail that something stopped for everyone or that payments were not read, at most once a day for
 //! each reason; that someone wrote, each time, up to `FEEDBACK_MAILS_PER_DAY`; and that a refund owed did not leave, once
-//! a day for each payment or withdrawal.
+//! a day for each withdrawal or payment given back for nothing.
 
 use std::sync::Arc;
 
@@ -28,8 +28,67 @@ pub enum Alert {
     PaymentsNotRead,
 }
 
-/// Somebody changed their mind in time and the money did not leave (`billing::refund`, `billing::withdrawal`).
+/// Somebody changed their mind in time, or paid for nothing, and the money did not leave (`billing::refund`,
+/// `billing::withdrawal`).
 const REFUND_OWED: &str = "refund_owed";
+
+/// Why money owed back is not on its way, as the alert says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RefundTrouble {
+    /// A refund that had left came back: card closed or expired, or 45 days without enough on our balance.
+    CameBack,
+    /// Stripe answers that it will not do it.
+    Refused,
+    /// Failed twice, or Stripe has nothing left on the payment while some is still owed.
+    Stuck,
+    /// Stripe did not answer tonight.
+    Unanswered,
+    /// The customer's bank disputes the payment.
+    Disputed,
+    /// A refund has waited for more than three days.
+    Waits,
+    /// Asked more than ten days ago and not finished.
+    Late,
+}
+
+impl RefundTrouble {
+    fn text(self) -> &'static str {
+        match self {
+            Self::CameBack => {
+                "un remboursement parti est revenu (carte fermée ou expirée, ou 45\u{a0}jours sans assez sur le solde Stripe)"
+            }
+            Self::Refused => "Stripe refuse le remboursement",
+            Self::Stuck => {
+                "le remboursement a échoué deux fois, ou Stripe n’a plus rien à rembourser sur ce paiement alors qu’une part \
+                 reste due\u{a0}: c’est à nous de le régler"
+            }
+            Self::Unanswered => "Stripe n’a pas répondu cette nuit",
+            Self::Disputed => {
+                "la banque du client conteste le paiement\u{a0}: Stripe conseille d’accepter le litige plutôt que de rembourser, \
+                 pour ne pas rembourser deux fois. Rien n’est remboursé tant que le litige est ouvert"
+            }
+            Self::Waits => {
+                "un remboursement attend depuis plus de 3\u{a0}jours, sans doute parce que le solde Stripe ne suffit pas\u{a0}: \
+                 Stripe le garde en attente jusqu’à 45\u{a0}jours, puis il échoue. Recharger le solde le fait partir"
+            }
+            Self::Late => "la demande a plus de 10\u{a0}jours et n’est pas terminée",
+        }
+    }
+}
+
+fn refund_owed_text(about: &str, troubles: &[RefundTrouble]) -> String {
+    let why: Vec<&str> = troubles.iter().map(|trouble| trouble.text()).collect();
+    format!(
+        "Un remboursement que Souffle doit n’est pas parti\u{a0}: {about}. Pourquoi\u{a0}: {}. La loi donne 14\u{a0}jours à \
+         partir de la demande de rétractation pour rembourser. Souffle reprend la demande chaque nuit et à chaque nouvelle de \
+         Stripe, et vous prévient chaque jour tant qu’elle n’est pas réglée. Ce qui est dû, demande par demande\u{a0}: \
+         «\u{a0}support.sh refunds\u{a0}» sur le VPS. Un remboursement fait à la main dans le tableau de bord de Stripe est \
+         reconnu la nuit suivante. Payé autrement (un virement, la carte étant fermée)\u{a0}: «\u{a0}support.sh settle {about} \
+         \"<raison>\"\u{a0}», puis l’e-mail «\u{a0}parti\u{a0}» part la nuit suivante, ou au redémarrage de l’api. \
+         L’adresse du client est chez Stripe, jamais ici.",
+        why.join("\u{a0}; ")
+    )
+}
 
 impl Alert {
     fn kind(self) -> &'static str {
@@ -129,32 +188,25 @@ impl Alerts {
         });
     }
 
-    /// Once a day for each payment (`pi_…`) or withdrawal (its id) whose money is owed and did not leave. Returns at once.
-    pub fn refund_owed(&self, about: &str) {
+    /// Once a day for each withdrawal (its id) or payment given back for nothing (`pi_…`) whose money is owed and did not
+    /// leave, with what we know of why. Returns at once.
+    pub fn refund_owed(&self, about: &str, troubles: &[RefundTrouble]) {
         let alerts = self.clone();
-        let about = about.to_owned();
+        let text = refund_owed_text(about, troubles);
+        let kind = format!("{REFUND_OWED}:{about}");
         tokio::spawn(async move {
-            if let Err(error) = alerts.tell_refund_owed(&about).await {
+            if let Err(error) = alerts.tell_refund_owed(&kind, &text).await {
                 tracing::error!(alert = REFUND_OWED, error = %error, "alert not sent");
             }
         });
     }
 
-    async fn tell_refund_owed(&self, about: &str) -> Result<(), AlertError> {
-        let kind = format!("{REFUND_OWED}:{about}");
-        if !self.first_today(&kind).await? {
+    async fn tell_refund_owed(&self, kind: &str, text: &str) -> Result<(), AlertError> {
+        if !self.first_today(kind).await? {
             return Ok(());
         }
-        tracing::error!(about, "a refund is owed and did not leave");
-        let text = format!(
-            "Quelqu’un a renoncé à son achat dans les 14\u{a0}jours et l’argent n’est pas parti, ou est revenu\u{a0}: \
-             {about}. La demande reste ouverte\u{a0}: Souffle la reprend chaque nuit et une fois de plus quand un remboursement \
-             échoue, puis vous prévient chaque jour tant qu’elle n’est pas réglée. La loi donne 14\u{a0}jours à partir de la \
-             demande pour rembourser. Pour la régler à la main\u{a0}: un remboursement de ce paiement dans le tableau de bord de \
-             Stripe, que Souffle reconnaît la nuit suivante\u{a0}; si la carte est fermée, un autre moyen, et l’adresse du client \
-             est chez Stripe."
-        );
-        self.deliver(&kind, SUBJECT_REFUND_OWED, &text).await
+        tracing::error!(kind, "a refund is owed and did not leave");
+        self.deliver(kind, SUBJECT_REFUND_OWED, text).await
     }
 
     /// Returns at once: the request that found the limit does not wait for the e-mail.

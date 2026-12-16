@@ -5,10 +5,11 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use serde::Deserialize;
 use time::OffsetDateTime;
+use tracing::Instrument;
 
 use super::BillingState;
 use super::error::{BillingError, StripeFailure};
-use super::{refund, sync, withdrawal};
+use super::{acknowledgement, refund, sync, withdrawal};
 
 /// The largest event we read. Axum answers 413 past it.
 pub const MOST_BYTES: usize = 1024 * 1024;
@@ -59,8 +60,10 @@ pub async fn receive(
         // Après une restauration, il faut le rattacher à la main (`deploy/RUNNING.md`).
         tracing::warn!(customer = stripe_id, "an event for a customer we do not know");
     }
-    // Un remboursement a pu partir, attendre ou revenir : relu, et ce qu'il laisse en cours repris aussitôt.
+    // Un remboursement a pu partir, attendre ou revenir : relu, ce qu'il laisse en cours repris, et ce qui finit dit aussitôt.
     refund::follow(&state, Some(&stripe_id)).await;
     withdrawal::finish_all(&state, Some(&stripe_id)).await;
+    // À part : un e-mail lent ne fait pas répéter l'événement par Stripe.
+    tokio::spawn(async move { acknowledgement::send_owed(&state, Some(&stripe_id)).await }.in_current_span());
     Ok(StatusCode::OK)
 }

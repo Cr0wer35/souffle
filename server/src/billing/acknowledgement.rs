@@ -6,12 +6,13 @@
 use uuid::Uuid;
 
 use super::BillingState;
-use super::departure::{self, Owed};
+use super::departure::{self, Letter};
 use super::offer::Offer;
+use super::owed;
 use super::reason::Departure;
 use super::refund;
 use crate::email::Email;
-use crate::email::billing::{stop_email, withdrawal_email, withdrawal_received_email};
+use crate::email::billing::{GivenBack, stop_email, withdrawal_email, withdrawal_received_email};
 use crate::email::french::euros;
 
 /// To one customer, or to everybody (`None`).
@@ -44,7 +45,7 @@ async fn send(state: &BillingState, id: Uuid) -> Result<(), Box<dyn std::error::
     }
 }
 
-async fn email(state: &BillingState, id: Uuid, owed: &Owed) -> Result<Email, sqlx::Error> {
+async fn email(state: &BillingState, id: Uuid, owed: &Letter) -> Result<Email, sqlx::Error> {
     let mut offers: Vec<Offer> = owed.offers.iter().filter_map(|code| Offer::from_code(code)).collect();
     offers.dedup();
     if owed.action == Departure::Stop.as_str() {
@@ -60,17 +61,21 @@ async fn email(state: &BillingState, id: Uuid, owed: &Owed) -> Result<Email, sql
         return Ok(withdrawal_received_email(&owed.email, owed.asked_at, owed_by));
     }
     // Ce qui est parti, pas ce qui était dû à la demande : une part a pu être rendue entre-temps, ou reprise par la banque.
-    let given = refund::given(&state.pool, id).await?;
-    let ended = if given.offers.is_empty() { offers } else { given.offers };
-    let ended: Vec<String> = ended
+    let settled = owed::settled(&state.pool, id).await?;
+    let ended: Vec<String> = settled
+        .offers
         .iter()
         .map(|offer| format!("à votre {}", offer.in_french()))
         .collect();
+    let given = GivenBack {
+        by_card: settled.by_card,
+        by_hand: settled.by_hand,
+        bank_took_some: settled.taken_back,
+    };
     Ok(withdrawal_email(
         &owed.email,
         &ended.join(" et "),
         owed.asked_at,
-        given.cents,
-        owed.bank_took_some,
+        &given,
     ))
 }
