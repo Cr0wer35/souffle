@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT purchase, subscription, offer, closes_at, cents, lost_cents FROM withdrawable w\n         WHERE stripe_id = $1 AND closes_at > $2\n             AND NOT EXISTS (SELECT FROM payments_owed o WHERE o.payment = w.purchase)",
+  "query": "SELECT purchase, subscription, offer, closes_at, cents, lost_cents, refunds_before FROM withdrawable w\n         WHERE stripe_id = $1 AND closes_at > $2\n             AND NOT EXISTS (SELECT FROM payments_owed o WHERE o.payment = w.purchase)",
   "describe": {
     "columns": [
       {
@@ -68,6 +68,17 @@
             "name": "lost_cents"
           }
         }
+      },
+      {
+        "ordinal": 6,
+        "name": "refunds_before",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "withdrawable",
+            "name": "refunds_before"
+          }
+        }
       }
     ],
     "parameters": {
@@ -82,8 +93,9 @@
       false,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "a68611943ac574d16abe3d5165bba728170fff2be0b9b474263df3ce25c5447a"
+  "hash": "65635b4e85db6db5257fc34a5c30168e9a00d8f3333256420f53e1c6ecad210c"
 }

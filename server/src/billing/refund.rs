@@ -11,7 +11,7 @@ use super::departure;
 use super::error::{BillingError, StripeFailure};
 use super::offer::Offer;
 use super::owed::{self, Owed, Owing};
-use super::stripe::{Disputed, Fate, Refund};
+use super::stripe::{Disputed, Fate, PaymentRead, Refund};
 use crate::alert::RefundTrouble;
 
 /// Two refunds of a payment failed: the money goes back another way, by us.
@@ -34,14 +34,18 @@ pub enum Standing {
     Disputed,
 }
 
-/// One turn for one payment: what Stripe already did is kept first, then a refund is asked if nothing is on its way
-/// and the payment is not blocked. A turn Stripe refuses for good, or that finds the refund stuck, blocks the payment:
-/// from then on the api never asks Stripe for it again by itself, it only reads and tells. A turn that could not read
-/// Stripe writes nothing else: the dispute is the business of the one that read the payment (`once_read`).
+/// One turn for one payment. It is read first, in one answer of Stripe: what is left of it, its refunds, its dispute.
+/// A turn that could not read it writes nothing at all, no block and no dispute: nothing is known of it, so nothing is
+/// settled by hand, and it leaves by itself once it is read again. A turn that read it keeps what Stripe did, then asks
+/// for a refund if nothing is on its way and the payment is not blocked; one Stripe refuses for good, or that finds the
+/// refund stuck, blocks the payment: from then on the api never asks Stripe for it again by itself, it only reads and
+/// tells.
 pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
-    let standing = match adopt(state, owed).await {
-        Ok(()) => once_read(state, owed).await,
-        Err(unread) => Err(unread),
+    let read = state.stripe.payment(&owed.payment).await.map_err(unread)?;
+    let standing = match &read {
+        Some(read) => once_read(state, owed, read).await,
+        // Il n'a rien pris : Stripe n'a rien à en rendre.
+        None => Err(StripeFailure::RefundStuck.into()),
     };
     let trouble = standing.as_ref().map_err(|error| trouble_of(error, false));
     if let Err(Some(RefundTrouble::Stuck | RefundTrouble::Refused)) = trouble {
@@ -50,23 +54,26 @@ pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, Bi
     standing
 }
 
-/// The rest of a turn, once the refunds Stripe has of the payment are kept here.
-async fn once_read(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
-    if let Some(standing) = known(&state.pool, owed).await? {
-        return Ok(standing);
+/// The payment could not be read. Refused for good, it is said as such: not the refusal of a refund, which blocks.
+fn unread(failure: StripeFailure) -> StripeFailure {
+    match failure {
+        StripeFailure::Refused(status) if StripeFailure::is_final(status) => StripeFailure::PaymentHidden(status),
+        other => other,
     }
-    let Some(paid) = state.stripe.payment(&owed.payment).await? else {
-        return Err(StripeFailure::RefundStuck.into());
-    };
-    // Lu à l'instant : seul ce tour-ci sait si la banque le tient, ou l'a lâché.
+}
+
+/// The rest of a turn, once the payment is read: only this turn knows whether the bank holds it, or let it go.
+async fn once_read(state: &BillingState, owed: &Owed, read: &PaymentRead) -> Result<Standing, BillingError> {
+    let paid = &read.payment;
     let is_held = paid.disputes.worst == Disputed::Open;
     owed::disputed(&state.pool, &owed.payment, is_held).await?;
+    adopt(state, owed, &read.refunds).await?;
     if paid.disputes.lost_cents > 0 {
         // Ce que la banque a rendu, pour son montant seulement : le reste est encore à nous de le rendre.
         owed::taken_back(&state.pool, &owed.payment, paid.disputes.lost_cents).await?;
-        if let Some(standing) = known(&state.pool, owed).await? {
-            return Ok(standing);
-        }
+    }
+    if let Some(standing) = known(&state.pool, owed).await? {
+        return Ok(standing);
     }
     // Une simple question de la banque ne retient rien : un remboursement entier y répond (Stripe, « How disputes work »).
     if is_held {
@@ -93,28 +100,22 @@ async fn known(pool: &PgPool, owed: &Owed) -> Result<Option<Standing>, sqlx::Err
     })
 }
 
-/// What Stripe gave back of the payment since it is owed, kept here: ours whose answer was lost, or one made by hand in
-/// the dashboard. Never what it had already given back when the payment was written owed: that is not in what is owed.
-async fn adopt(state: &BillingState, owed: &Owed) -> Result<(), BillingError> {
-    let is_since_owed = |refund: &Refund| match &owed.refunds_before {
-        Some(before) => !before.contains(&refund.id),
-        // Stripe n'a pas pu être lu quand il est devenu dû : ce qui date d'avant ne compte pas comme rendu. Au pire il
-        // reste dû plus que Stripe n'a : le remboursement s'arrête, bloqué, et nous le savons.
-        None => refund.created >= owed.since.unix_timestamp(),
+/// What Stripe gave back of the payment since it is owed, kept here: ours, known by their name even when their answer
+/// was lost, and those made by hand in the dashboard since. Never what Stripe had already given back in the answer the
+/// amount owed comes from: that is not in what is owed. No clock tells them apart.
+async fn adopt(state: &BillingState, owed: &Owed, refunds: &[Refund]) -> Result<(), sqlx::Error> {
+    let was_before = |refund: &Refund| match &owed.refunds_before {
+        Some(before) => before.contains(&refund.id),
+        // Écrit avant que ce soit gardé : rien ne dit qu'il n'était pas déjà rendu. Au pire il reste dû plus que Stripe
+        // n'a : le remboursement s'arrête, bloqué, et nous le savons.
+        None => true,
     };
-    for refund in state.stripe.refunds_of(&owed.payment).await? {
-        if is_since_owed(&refund) {
-            keep(state, owed, &refund).await?;
+    for refund in refunds {
+        if refund.is_ours_for(&owed.payment) || !was_before(refund) {
+            keep(state, owed, refund).await?;
         }
     }
     Ok(())
-}
-
-/// The refunds Stripe lists of a payment now. Read right after the payment itself when it is written owed: what they gave
-/// back is already out of what is left of it.
-pub async fn listed(state: &BillingState, payment: &str) -> Result<Vec<String>, StripeFailure> {
-    let refunds = state.stripe.refunds_of(payment).await?;
-    Ok(refunds.into_iter().map(|refund| refund.id).collect())
 }
 
 /// For that amount, said: what is still owed, never all that Stripe has left of the payment. A new key after an error
@@ -261,20 +262,20 @@ async fn owe_for_nothing(
     if let Some(owed) = owed::find(&state.pool, payment).await? {
         return Ok(Some(owed));
     }
-    let Some(paid) = state
+    let Some(read) = state
         .stripe
         .payment(payment)
         .await?
-        .filter(|paid| paid.left_to_give() > 0)
+        .filter(|read| read.payment.left_to_give() > 0)
     else {
         return Ok(None);
     };
-    let before = listed(state, payment).await?;
+    let before = read.refund_ids();
     let owing = Owing {
         payment,
         offer,
-        cents: paid.left,
-        taken_back_cents: paid.disputes.lost_cents,
+        cents: read.payment.left,
+        taken_back_cents: read.payment.disputes.lost_cents,
         refunds_before: Some(&before),
     };
     let mut conn = state.pool.acquire().await?;
@@ -313,6 +314,7 @@ pub fn trouble_of(error: &BillingError, at_night: bool) -> Option<RefundTrouble>
     match error {
         BillingError::Stripe(StripeFailure::RefundStuck) => Some(RefundTrouble::Stuck),
         BillingError::Stripe(StripeFailure::RefundFailed) => Some(RefundTrouble::CameBack),
+        BillingError::Stripe(StripeFailure::PaymentHidden(_)) => Some(RefundTrouble::Hidden),
         BillingError::Stripe(StripeFailure::Refused(status)) if StripeFailure::is_final(*status) => {
             Some(RefundTrouble::Refused)
         }

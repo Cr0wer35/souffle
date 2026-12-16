@@ -32,6 +32,14 @@ impl Received {
     }
 }
 
+/// The answer to the first request made under an `Idempotency-Key`.
+struct Kept {
+    /// What that request asked.
+    asked: Vec<(String, String)>,
+    status: StatusCode,
+    answer: Option<Value>,
+}
+
 #[derive(Default)]
 struct Shelf {
     received: Vec<Received>,
@@ -46,8 +54,9 @@ struct Shelf {
     invoices: Vec<(String, Value)>,
     /// What was given back of each payment of a subscription, in cents.
     refunded: HashMap<String, i64>,
-    /// The answers kept by `Idempotency-Key`, errors included, as Stripe does for a day.
-    kept_answers: HashMap<String, (StatusCode, Option<Value>)>,
+    /// The answers kept by `Idempotency-Key`, errors included, as Stripe does for a day, each with the request it
+    /// answered: the same key with another request is refused.
+    kept_answers: HashMap<String, Kept>,
     /// Every refund made, the last one last.
     refunds: Vec<Value>,
     /// The refunds made from now on wait for money on the balance.
@@ -69,6 +78,12 @@ struct Shelf {
     fails_to_list_invoices: bool,
     /// The refunds of a payment are refused when listed: 400, for good.
     refuses_to_list_refunds: bool,
+    /// The next lists of refunds get no answer (503), that many times.
+    refund_lists_unanswered: usize,
+    /// A payment Stripe refuses to show: 404, for good.
+    hidden_payment: Option<String>,
+    /// How many refunds a payment says of itself at most; the rest is in the list. All of them when `None`.
+    most_refunds_with_a_payment: Option<usize>,
     /// That payment can be read that many times more, then no more.
     payment_reads_left: Option<(String, usize)>,
     coupons: Vec<Value>,
@@ -259,6 +274,21 @@ impl FakeStripe {
         self.shelf.lock().unwrap().refuses_to_list_refunds = refuses;
     }
 
+    /// The next lists of refunds get no answer, that many times.
+    pub fn leaves_refund_lists_unanswered(&self, times: usize) {
+        self.shelf.lock().unwrap().refund_lists_unanswered = times;
+    }
+
+    /// That payment cannot be read any more, for good: Stripe answers 404. `None` mends it.
+    pub fn hides_payment(&self, payment: Option<&str>) {
+        self.shelf.lock().unwrap().hidden_payment = payment.map(str::to_owned);
+    }
+
+    /// A payment says that many of its refunds at most, and that there are more.
+    pub fn says_few_refunds_with_a_payment(&self, most: usize) {
+        self.shelf.lock().unwrap().most_refunds_with_a_payment = Some(most);
+    }
+
     pub fn fails_to_list_invoices(&self, fails: bool) {
         self.shelf.lock().unwrap().fails_to_list_invoices = fails;
     }
@@ -432,6 +462,14 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         if shelf.refuses_to_list_refunds && method == Method::GET && request.path == "/v1/refunds" {
             return StatusCode::BAD_REQUEST.into_response();
         }
+        if shelf.refund_lists_unanswered > 0 && method == Method::GET && request.path == "/v1/refunds" {
+            shelf.refund_lists_unanswered -= 1;
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        }
+        let hidden = shelf.hidden_payment.as_deref();
+        if hidden.is_some_and(|payment| request.path == format!("/v1/payment_intents/{payment}")) {
+            return StatusCode::NOT_FOUND.into_response();
+        }
         if shelf.fails_to_list_invoices && request.path == "/v1/invoices" {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         }
@@ -458,8 +496,12 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
             .headers
             .get("idempotency-key")
             .map(|key| key.to_str().unwrap().to_owned());
-        if let Some((status, kept)) = key.as_ref().and_then(|key| shelf.kept_answers.get(key)) {
-            return kept_answer(*status, kept.clone());
+        if let Some(kept) = key.as_ref().and_then(|key| shelf.kept_answers.get(key)) {
+            // Stripe compares the request with the first one made under the key, and refuses another one.
+            if kept.asked != request.fields {
+                return StatusCode::BAD_REQUEST.into_response();
+            }
+            return kept_answer(kept.status, kept.answer.clone());
         }
         let reply = reply(&mut shelf, &request);
         let mut status = match &reply {
@@ -473,7 +515,8 @@ async fn answer(State(fake): State<FakeStripe>, method: Method, uri: Uri, header
         }
         // Gardée même en erreur, 500 compris : la même clé redonne la même réponse.
         if let Some(key) = key {
-            shelf.kept_answers.insert(key, (status, reply.clone()));
+            let (asked, answer) = (request.fields.clone(), reply.clone());
+            shelf.kept_answers.insert(key, Kept { asked, status, answer });
         }
         let is_change = method == Method::POST && request.path.starts_with("/v1/subscriptions/");
         if is_change && std::mem::take(&mut shelf.loses_next_change) {
@@ -520,7 +563,10 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         json!({ "object": "list", "has_more": false, "data": objects.iter().filter(same).collect::<Vec<_>>() })
     };
     // Stripe gives an id where an object was not asked for.
-    let expands = |path: &str| request.field("expand[0]") == Some(path);
+    let expands = |path: &str| {
+        let is_asked = |(name, value): &(String, String)| name.starts_with("expand[") && value == path;
+        request.fields.iter().any(is_asked)
+    };
     match (&request.method, request.path.as_str()) {
         (&Method::POST, "/v1/customers") => {
             shelf.customers += 1;
@@ -606,7 +652,11 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
         }
         (&Method::GET, path) => {
             let payment = path.strip_prefix("/v1/payment_intents/")?;
-            let (customer, charge) = charge_of(shelf, payment)?;
+            let (customer, mut charge) = charge_of(shelf, payment)?;
+            // Not said unless asked for, and then with what is left of the payment, in the same answer.
+            if expands("latest_charge.refunds") {
+                charge["refunds"] = refunds_with_a_payment(shelf, payment);
+            }
             let charge = if expands("latest_charge") {
                 charge
             } else {
@@ -649,10 +699,11 @@ fn reply(shelf: &mut Shelf, request: &Received) -> Option<Value> {
                 None => *shelf.refunded.entry(payment.to_owned()).or_default() += left,
             }
             let status = if shelf.refunds_wait { "pending" } else { "succeeded" };
-            let refund = json!({
+            let mut refund = json!({
                 "id": format!("re_{}", shelf.refunds.len() + 1), "object": "refund", "amount": left, "status": status,
-                "payment_intent": payment, "created": OffsetDateTime::now_utc().unix_timestamp()
+                "payment_intent": payment, "created": OffsetDateTime::now_utc().unix_timestamp(), "metadata": {}
             });
+            note_metadata(&mut refund, request);
             shelf.refunds.push(refund.clone());
             Some(refund)
         }
@@ -730,12 +781,26 @@ fn change(subscription: &mut Value, coupons: &[Value], request: &Received) -> Op
         coupons.iter().find(|coupon| coupon["id"] == id)?;
         subscription["discounts"] = json!(["di_1"]);
     }
+    note_metadata(subscription, request);
+    Some(subscription.clone())
+}
+
+/// What the request says of the object's metadata, kept on it.
+fn note_metadata(object: &mut Value, request: &Received) {
     for (name, value) in &request.fields {
         if let Some(key) = name.strip_prefix("metadata[").and_then(|name| name.strip_suffix(']')) {
-            subscription["metadata"][key] = json!(value);
+            object["metadata"][key] = json!(value);
         }
     }
-    Some(subscription.clone())
+}
+
+/// The refunds of a payment as its charge says them when asked: the last one first, a first page only when there are
+/// more than Stripe says at once.
+fn refunds_with_a_payment(shelf: &Shelf, payment: &str) -> Value {
+    let of = |refund: &&Value| refund["payment_intent"] == payment;
+    let all: Vec<&Value> = shelf.refunds.iter().rev().filter(of).collect();
+    let most = shelf.most_refunds_with_a_payment.unwrap_or(all.len());
+    json!({ "object": "list", "has_more": all.len() > most, "data": all.iter().take(most).collect::<Vec<_>>() })
 }
 
 /// Whose payment it is, and its charge.

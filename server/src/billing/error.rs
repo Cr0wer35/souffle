@@ -21,6 +21,9 @@ pub enum StripeFailure {
     /// Failed twice, or nothing left on the payment while some is still owed: ours to settle by hand.
     #[error("Stripe: the refund can no longer be asked: settle it by hand")]
     RefundStuck,
+    /// A payment owed back that Stripe refuses for good to show: nothing is known of it, nothing is written of it.
+    #[error("Stripe: answered {0} when asked for a payment owed back")]
+    PaymentHidden(StatusCode),
     /// Made by hand under our name, or archived.
     #[error("Stripe: the half-price coupon is not the one we announce")]
     WrongCoupon,
