@@ -232,6 +232,20 @@ at night. E-mails the law wants are taken, then marked sent. A purchase is a pay
 run out (M4). Reasons are counted by month and kept on a request only until counted. `withdraw_until` is the first
 deadline. A cap per address and network for the site's links.
 
+Redone (2026-12-16, after the second round of reviews; see « Tried and failed »): access, money and acknowledgements apart,
+each withdrawal on its own. A withdrawal is a request of its own (its own time, its own deadline), with the payments it owes
+in `payments_owed` (one row per payment for ever); it ends what it covers at once, Stripe away or not. Stripe then stops
+the subscriptions it ends (retried every night), each payment goes back on its own, and what the subscription billed since
+joins it; an error on one stops nothing else. Where a payment stands is read from the refunds table (never the charge's
+`amount_refunded`); a part refunded by hand settles only its amount; only a lost dispute settles a payment, an open one holds
+it. A refund waiting more than three days, a request more than ten days old, a refusal, a dispute, a refund that came back:
+told to Mathis once a day per request, by its id. `support.sh refunds` lists what is owed, `support.sh settle` records money
+given back outside Stripe, and « parti » then leaves with that amount. A payment given back for nothing is followed the
+same way. A resume whose answer was lost, or one made at the portal, undoes the earlier stop. A subscription stopped after a
+refused card has its unpaid invoices voided before « vous ne devez rien » is written (Mathis, 2026-12-16). Reasons are
+counted at the request and never kept on it: a stop Stripe then refuses is counted too (a request retried the same day is
+not counted twice; one asked again after the night dropped it is).
+
 API contract, as the code has it. `/v1/billing/*` wants the session and the app's version; at most 20 posts an hour per
 account, payment pages included.
 
@@ -239,14 +253,18 @@ account, payment pages included.
   "active"|"ending"|"card_refused", ends_at: RFC 3339 }, withdraw_until: null | RFC 3339, refund_cents: null | int,
   can_take_offer: bool, withdrawal: null | { state: "pending"|"sent", cents: int, asked_at: RFC 3339, owed_by: RFC 3339 }
   }`. `withdraw_until` is the last second included of the first purchase to close: its day in Paris is the last day, and
-  `refund_cents` is what goes back until then (less afterwards). `refund_cents` is null with it. `withdrawal` is the last
-  withdrawal, while its money has not left (`pending`: Stripe away, our balance short, or a refund that came back) and
-  for a day once every refund left (`sent`); `cents` is what was owed when asked, then what left; `owed_by` is the last
-  instant the law gives us (14 days from the request). A subscription is not shown beside a lifetime place. Not in
+  `refund_cents` is what goes back until then (less afterwards); neither counts what a request under way already owes.
+  `refund_cents` is null with it. `withdrawal` sums the withdrawals under way and those whose money all left within the
+  day (a person has several only when a new purchase is withdrawn while an older request waits): `pending` while one of
+  them waits (Stripe away, our balance short, a refund that came back, a dispute), `sent` once all left; `cents` is, for
+  each one under way, what it owed when asked, and for each one done, what went back (by card or by hand); `asked_at` is
+  the last request; `owed_by` is the first instant the law holds us to: 14 days from the oldest request under way (from the
+  last one when all left). A subscription is not shown beside a lifetime place, nor anything a request covers. Not in
   `GET /v1/me`.
 - `POST /v1/billing/stop`, body none or `{ "reason": null | "too_expensive" | "little_use" | "missing_feature" |
   "works_badly" | "other" }` → 200, the object above, `state: "ending"`; `subscription: null` when the card was refused (it
-  ends at once). Asked again: 200, nothing more is done. 409 `no_subscription`.
+  ends at once, and its unpaid invoice is voided). Asked again: 200, nothing more is done, also the same day after a 503
+  whose subscription Stripe did end. 409 `no_subscription`.
 - `POST /v1/billing/resume`, no body → 200, the object above, `state: "active"`. 409 `no_subscription`, `card_refused`.
 - `POST /v1/billing/stay`, no body → 200, the object above, `can_take_offer: false`. 409 `offer_unavailable`.
 - `POST /v1/billing/withdraw`, body as `stop` → 200 as soon as the request is written, the object above and
@@ -464,6 +482,14 @@ to both, the second round finding new defects in the model the first fix pass bu
   payment as taken back; a resume whose answer was lost left the earlier stop standing, which then swallowed the next
   stop's acknowledgement. — retry only if: a design where access, money and acknowledgements are separate and each
   request stands alone.
+- **Access, money and acknowledgements apart, each request alone** (c4d0d25, 8aef1f8, 567718a; « Redone » in phase 7):
+  the design asked above. — showed: 23 tests, new or changed for each finding, fail on the code of before (ed53bc2's flow,
+  the new migration set aside, so that they fail on behaviour: a withdrawn subscription still `subscriber` while Stripe is
+  away or a refund is refused, one refused payment holding the other, an open dispute closing the request, a partial
+  refund by hand taken as all of it, a refund that came back taken as given from the charge, the night silent about a
+  refund waiting four days, a new purchase joining a blocked request, « reçue » marked sent unsent, « parti » waiting for
+  the night after Stripe's event, the next stop's acknowledgement swallowed); four also need the new schema. All pass
+  after, with the whole suite (373), three runs in a row. — retry only if: a review finds a way through.
 
 ## Out of scope
 - Deploying by hand, buying a domain, paying for an account, merging (phase 5 only prepares the deploys; Mathis installs and
