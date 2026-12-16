@@ -34,6 +34,7 @@ check() { # check <what> <expected> <actual>
   if [ "$2" != "$3" ]; then
     echo "FAILED: $1: expected '$2', got '$3'" >&2
     sed 's/^/  | /' "$work/out" >&2 2>/dev/null || true
+    vps 'tail -n 40 /var/lib/souffle-deploy/*.log; journalctl -u docker -o cat --no-pager -n 20' 2>/dev/null | sed 's/^/  vps| /' >&2 || true
     exit 1
   fi
   echo "ok: $1"
@@ -105,7 +106,8 @@ echo "RUN mkdir -p /etc/docker && echo '{\"features\": {\"containerd-snapshotter
 echo "building the VPS (Ubuntu 24.04, Docker with its $store image store, sshd)"
 docker build -q -t "$name:vps" "$work/vps" >/dev/null
 for image in caddy:2 postgres:17; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null; done
-docker run -d --privileged --cgroupns=private --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
+# Both folders where Docker may keep images, on volumes: an overlay cannot be mounted on the container's own.
+docker run -d --privileged --cgroupns=private --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker -v /var/lib/containerd "$name:vps" >/dev/null
 for _ in $(seq 60); do
   if vps 'docker info && systemctl start ssh' >/dev/null 2>&1; then break; fi
   sleep 1
