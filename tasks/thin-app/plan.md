@@ -220,8 +220,8 @@ The address is first, the removal of the keys is last.
       database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it
       took and what is missing. Too costly: written here too, and the promise goes
 - [x] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
-      correction, meetings): « Vos clés ne servent plus. Vos textes passent maintenant par notre serveur, qui ne les garde pas,
-      puis par Anthropic. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s'appliquent. »
+      correction, meetings): « Vos clés ne servent plus. Vos textes passent maintenant par notre serveur, puis par Anthropic, sans y
+      être gardés. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s'appliquent. »
       « Continuer avec mon compte », « Pas maintenant »
 - [ ] Testers who had keys get a friend's account (`server/deploy/support.sh`) before the build is sent to them
 - [ ] Texts: `PrivacyPane`, `SignInStep`, « Ajoutez vos clés API » of `SouffleServer`, « Clés API » of `OnboardingModel`, the blocked account of
