@@ -290,7 +290,7 @@ rm -r /root/restore-test
   backup: a new row in between makes it fail.
 - **Back**: remove the line from `.env`.
 
-Only then does the app's `SouffleAPIRequest.releaseBaseURL` move to this server.
+The app already calls `https://api.trysouffle.com` (`SouffleAPIRequest.releaseBaseURL`): only then is it given to anyone.
 
 # What it can cost
 

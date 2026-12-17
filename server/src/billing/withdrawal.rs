@@ -18,7 +18,7 @@ use super::offer::Offer;
 use super::owed::{self, Owing};
 use super::reason::{self, Departure, Reason};
 use super::refund::{self, Standing, WAITS_TOO_LONG};
-use super::stripe::{Bill, CompletedPage, Payment, Subscription};
+use super::stripe::{Bill, CompletedPage, PaymentRead, Subscription};
 use super::sync;
 use crate::alert::RefundTrouble;
 
@@ -39,8 +39,8 @@ pub struct Purchase {
     pub lost_cents: i64,
     /// The first instant that is too late.
     pub closes_at: OffsetDateTime,
-    /// The refunds Stripe lists of it, read right after it when it is about to be owed (`refunds_listed`): already out
-    /// of `cents`. `None` as a plain reading leaves it, or when they could not be read.
+    /// The refunds Stripe said with it, in the answer `cents` comes from: already out of it. `None` for one kept
+    /// here before they were (`customer::open_at`).
     pub refunds_before: Option<Vec<String>>,
 }
 
@@ -77,19 +77,19 @@ pub async fn still_open(
         let bills = state.stripe.bills_of(&subscription.id).await?;
         for bill in bought(&bills).filter(|bill| bill.at > since && !withdrawn.contains(&bill.payment)) {
             if let Some(offer) = bill.offer.or_else(|| subscription.offer())
-                && let Some(payment) = state.stripe.payment(&bill.payment).await?
+                && let Some(read) = state.stripe.payment(&bill.payment).await?
             {
                 let of = Some(subscription.id.clone());
-                purchases.extend(purchase(state, of, offer, &payment).await?);
+                purchases.extend(purchase(state, of, offer, &read).await?);
             }
         }
     }
     for page in pages.iter().filter(|page| page.created > since && page.is_lifetime()) {
         // Relu : la lecture qui précède a pu le rendre (une place de trop).
         if let Some(paid) = page.payment().filter(|paid| !withdrawn.contains(&paid.id))
-            && let Some(payment) = state.stripe.payment(&paid.id).await?
+            && let Some(read) = state.stripe.payment(&paid.id).await?
         {
-            purchases.extend(purchase(state, None, Offer::Lifetime, &payment).await?);
+            purchases.extend(purchase(state, None, Offer::Lifetime, &read).await?);
         }
     }
     Ok(purchases)
@@ -105,13 +105,15 @@ fn bought(bills: &[Bill]) -> impl Iterator<Item = &Bill> {
         .map(|(bill, _)| bill)
 }
 
-/// `None` when nothing is left to give back: given back already, or by the bank after a dispute it won.
+/// `None` when nothing is left to give back: given back already, or by the bank after a dispute it won. What is left
+/// and the refunds already out of it are of the same answer.
 async fn purchase(
     state: &BillingState,
     subscription: Option<String>,
     offer: Offer,
-    payment: &Payment,
+    read: &PaymentRead,
 ) -> Result<Option<Purchase>, BillingError> {
+    let payment = &read.payment;
     let Ok(bought_at) = OffsetDateTime::from_unix_timestamp(payment.paid_at) else {
         return Ok(None);
     };
@@ -126,7 +128,7 @@ async fn purchase(
         cents: payment.left_to_give(),
         lost_cents: payment.disputes.lost_cents,
         closes_at: deadline::closes_at(&state.pool, bought_at).await?,
-        refunds_before: None,
+        refunds_before: Some(read.refund_ids()),
     }))
 }
 
@@ -140,11 +142,9 @@ pub async fn withdraw(
     asked_at: OffsetDateTime,
 ) -> Result<(), BillingError> {
     let (open, unread) = match sync::customer(state, stripe_id).await {
-        Ok(has) => (
-            refunds_listed(state, has.unwrap_or_default().purchases, asked_at).await,
-            None,
-        ),
-        // Stripe ne répond pas, mais la demande est faite : elle garde son heure, même si le délai finit ce soir.
+        Ok(has) => (has.unwrap_or_default().purchases, None),
+        // Stripe ne répond pas, mais la demande est faite : elle garde son heure, même si le délai finit ce soir. Ce
+        // qui est dû et ce qui en était déjà rendu viennent alors tous deux de la dernière lecture.
         Err(failure) => (
             customer::open_at(&state.pool, stripe_id, asked_at).await?,
             Some(failure),
@@ -160,19 +160,6 @@ pub async fn withdraw(
         take_further(state, stripe_id, When::Asked).await;
     }
     Ok(())
-}
-
-/// What Stripe already gave back of each purchase about to be owed, read right after the purchases themselves: it is out
-/// of their `cents`, and never counted as given back for the request. One whose list cannot be read stays unknown: its
-/// refunds made before the request are then the ones left out (`refund::adopt`).
-async fn refunds_listed(state: &BillingState, mut open: Vec<Purchase>, asked_at: OffsetDateTime) -> Vec<Purchase> {
-    for purchase in open.iter_mut().filter(|purchase| purchase.is_open_at(asked_at)) {
-        match refund::listed(state, &purchase.id).await {
-            Ok(before) => purchase.refunds_before = Some(before),
-            Err(error) => tracing::warn!(%error, "the refunds of a purchase withdrawn were not read"),
-        }
-    }
-    open
 }
 
 /// Asked again: the same answer while a request is under way or was done today; otherwise why nothing was written.
@@ -303,16 +290,12 @@ async fn owe_what_it_billed(
         if !is_since && !bought.contains(&bill.payment.as_str()) {
             continue;
         }
-        let Some(payment) = state.stripe.payment(&bill.payment).await? else {
+        let Some(read) = state.stripe.payment(&bill.payment).await? else {
             continue;
         };
         let of = Some(subscription.id.clone());
-        let open = purchase(state, of, offer, &payment).await?;
-        if let Some(mut open) = open.filter(|purchase| is_since || purchase.is_open_at(request.asked_at)) {
-            // Lus juste après le paiement : ce qu'ils ont rendu n'est déjà plus dans ce qui reste dû.
-            open.refunds_before = Some(refund::listed(state, &open.id).await?);
-            owing.push(open);
-        }
+        let open = purchase(state, of, offer, &read).await?;
+        owing.extend(open.filter(|purchase| is_since || purchase.is_open_at(request.asked_at)));
     }
     if !owing.is_empty() {
         let owing: Vec<Owing> = owing.iter().map(Purchase::owing).collect();

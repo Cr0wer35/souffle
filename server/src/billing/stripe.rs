@@ -12,6 +12,9 @@ use super::offer::{HalfPrice, Offer};
 
 /// On a subscription, in its metadata: the offer to stay was taken there.
 const STAY: &str = "souffle_stay";
+/// On a refund, in its metadata: asked by us, for the payment owed that it names. Our own are known by it, whatever
+/// the second they were made in.
+const OWED: &str = "souffle_owed";
 /// The shape of the answers stays the one read here until this line changes.
 const API_VERSION: &str = "2026-11-18.endive";
 /// More than one customer will ever have: a second page of a list is never read.
@@ -79,7 +82,7 @@ impl Stripe {
                 subscription.money = self
                     .payment(payment)
                     .await?
-                    .map_or(Money::Kept, |payment| payment.money);
+                    .map_or(Money::Kept, |read| read.payment.money);
             }
         }
         Ok(subscriptions)
@@ -118,18 +121,28 @@ impl Stripe {
             .map(|_| ())
     }
 
-    /// `None` for one that took no money.
-    pub async fn payment(&self, payment: &str) -> Result<Option<Payment>, StripeFailure> {
+    /// A payment with its refunds, in one answer: what is left of it and what was given back of it are of the same
+    /// instant. `None` for one that took no money.
+    pub async fn payment(&self, payment: &str) -> Result<Option<PaymentRead>, StripeFailure> {
         let path = format!("/v1/payment_intents/{payment}");
-        let payment: PaymentIntent = self.get(&path, &[("expand[0]", "latest_charge")]).await?;
-        let Some(charge) = &payment.latest_charge else {
+        // Stripe ne dit les remboursements d'un paiement que si on les demande (« includable »).
+        let expand = [("expand[0]", "latest_charge"), ("expand[1]", "latest_charge.refunds")];
+        let read: PaymentIntent = self.get(&path, &expand).await?;
+        let Some(charge) = &read.latest_charge else {
             return Ok(None);
         };
+        let refunds = match &charge.refunds {
+            Some(said) if !said.has_more => said.data.clone(),
+            // Plus qu'il n'en dit d'un coup : leur liste, lue juste après. Un de plus qu'à l'instant du reste n'est alors
+            // retiré d'aucun dû qu'il n'a pas déjà diminué : au pire Stripe a moins que ce qui est dû, et le dit.
+            Some(_) => self.refunds_of(payment).await?,
+            None => return Err(StripeFailure::Unreadable),
+        };
         let disputes = match charge.disputed {
-            true => self.disputes_of(&payment.id).await?,
+            true => self.disputes_of(&read.id).await?,
             false => Disputes::default(),
         };
-        Ok(payment.payment(disputes))
+        Ok(read.payment(disputes).map(|payment| PaymentRead { payment, refunds }))
     }
 
     /// The payment pages that went to their end, with what became of the money.
@@ -196,16 +209,22 @@ impl Stripe {
 
     /// That much of the payment, said: without an amount Stripe gives back all that is left of it, which may be more
     /// than what is owed once a part went back another way. Asked again under the same key, Stripe answers what it
-    /// answered the first time, for a day at least, an error included.
+    /// answered the first time, for a day at least, an error included; with another request under that key, it refuses.
+    /// It carries our name: one whose answer was lost is known as ours when it is read again.
     pub async fn refund(&self, payment: &str, cents: i64, key: &str) -> Result<Refund, StripeFailure> {
         let request = self.client.post(format!("{}/v1/refunds", self.base_url));
         let request = request.header("Idempotency-Key", key);
-        let form = [("payment_intent", payment), ("amount", &cents.to_string())];
+        let form = [
+            ("payment_intent", payment),
+            ("amount", &cents.to_string()),
+            (&format!("metadata[{OWED}]"), payment),
+        ];
         self.answer(request.form(&form)).await
     }
 
-    /// Every refund of a payment, ours or made by hand, the last one first.
-    pub async fn refunds_of(&self, payment: &str) -> Result<Vec<Refund>, StripeFailure> {
+    /// Every refund of a payment, ours or made by hand, the last one first: for one that has more than Stripe says
+    /// with the payment itself (`payment`).
+    async fn refunds_of(&self, payment: &str) -> Result<Vec<Refund>, StripeFailure> {
         let query = [("payment_intent", payment), ("limit", MOST)];
         let list: List<Refund> = self.get("/v1/refunds", &query).await?;
         Ok(list.data)
@@ -353,11 +372,19 @@ struct Object {
 pub struct Refund {
     pub id: String,
     pub amount: i64,
-    pub created: i64,
     status: Option<String>,
+    /// Stripe says `null` or nothing for one that has none.
+    #[serde(default)]
+    metadata: Option<HashMap<String, String>>,
 }
 
 impl Refund {
+    /// Asked by us for that payment owed: it says so itself (`Stripe::refund`).
+    pub fn is_ours_for(&self, payment: &str) -> bool {
+        let named = self.metadata.as_ref().and_then(|metadata| metadata.get(OWED));
+        named.is_some_and(|named| named == payment)
+    }
+
     pub fn fate(&self) -> Fate {
         match self.status.as_deref() {
             Some("succeeded") => Fate::Succeeded,
@@ -707,6 +734,21 @@ impl CompletedPage {
     }
 }
 
+/// A payment read by itself (`Stripe::payment`), and every refund Stripe has of it, ours or made by hand, the last one
+/// first: said in the same answer as what is left of it.
+#[derive(Debug, Clone)]
+pub struct PaymentRead {
+    pub payment: Payment,
+    pub refunds: Vec<Refund>,
+}
+
+impl PaymentRead {
+    /// The refunds (`re_…`) already out of what is left of it.
+    pub fn refund_ids(&self) -> Vec<String> {
+        self.refunds.iter().map(|refund| refund.id.clone()).collect()
+    }
+}
+
 /// Money taken from a card, and where it is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payment {
@@ -757,6 +799,15 @@ pub struct Charge {
     pub refunded: bool,
     /// Stays true after the dispute ends, won or lost.
     pub disputed: bool,
+    /// Its refunds, said only when asked for (`Stripe::payment`).
+    refunds: Option<Said<Refund>>,
+}
+
+/// A list Stripe says inside another object: its first ones, and whether there are more.
+#[derive(Debug, Clone, Deserialize)]
+struct Said<T> {
+    data: Vec<T>,
+    has_more: bool,
 }
 
 #[cfg(test)]

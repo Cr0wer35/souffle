@@ -15,10 +15,10 @@ pub struct Owed {
     pub departure_id: Option<Uuid>,
     /// `Offer::as_str`.
     pub offer: String,
-    /// Its refunds from then on are ours, when `refunds_before` is not known.
+    /// Owed from then on: the request's time, or when it was seen paid for nothing.
     pub since: OffsetDateTime,
-    /// The refunds Stripe had of it when it was written owed: not given back for it. `None` when Stripe could not be
-    /// read then.
+    /// The refunds Stripe said with it in the answer the amount owed comes from: not given back for it. `None` for one
+    /// written before they were kept: only ours, known by their name, then count (`refund::adopt`).
     pub refunds_before: Option<Vec<String>>,
 }
 
@@ -37,8 +37,8 @@ pub struct Owing<'a> {
     pub cents: i64,
     /// After disputes it won, before it was owed.
     pub taken_back_cents: i64,
-    /// The refunds Stripe lists of it, read right after `cents`: already counted in it, never given back for it.
-    /// `None` when they could not be read.
+    /// The refunds Stripe said in the same answer as `cents`: already out of it, never given back for it. `None`
+    /// when that answer was read before they were kept.
     pub refunds_before: Option<&'a [String]>,
 }
 

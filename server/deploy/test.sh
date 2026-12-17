@@ -419,7 +419,10 @@ owed pi_retry 1498 NULL 'now()' NULL
 refund() { sql "INSERT INTO refunds (refund, payment, offer, cents, status) VALUES ('$1', '$2', 'month', $3, '$4')" >/dev/null; }
 refund re_waits pi_waits 899 pending
 refund re_part pi_part 599 succeeded
-refund_state() { ./support.sh refunds | grep -F "$1" | cut -d '|' -f 11 | sed 's/^ *//; s/ *$//'; } # the column « state »
+refund_state() { # refund_state <payment>: its column « state », wherever it stands in the listing
+  ./support.sh refunds | awk -F '|' -v payment="$1" 'NR == 1 { for (i = 1; i <= NF; i++) if ($i ~ /^ *state *$/) at = i }
+    index($0, payment) { gsub(/^ +| +$/, "", $at); print $at }'
+}
 by_hand() { sql "SELECT COALESCE(by_hand_cents, 0) FROM payments_owed WHERE payment = '$1'"; }
 check "refunds lists what is owed" 0 "$(exit_code ./support.sh refunds)"
 check "  blocked: by hand, or once more at Stripe" "blocked: settle then pay it another way, or retry" "$(refund_state pi_blocked)"

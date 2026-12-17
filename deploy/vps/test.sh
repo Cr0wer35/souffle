@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Proves install.sh, gate.sh and apply.sh on a throwaway Ubuntu that plays the VPS: its own Docker (privileged, Docker in
 # Docker, so that compose's folders are its own), its own sshd, Coolify's `coolify` network, real SSH from this Mac with a
-# throwaway key, its own systemd. A fake image stands in for the api (Caddy answering /live and /health), a few pages for the site and the
+# throwaway key, its own systemd (the guard's timer). A fake image stands in for the api (Caddy answering /live and /health), a few pages for the site and the
 # back office, served by the compose files and Caddyfiles of git: what is proved is the deploy, not Souffle. Calls
 # nothing outside but Ubuntu's packages. Everything it makes is removed at the end.
 # Usage: deploy/vps/test.sh (Docker, ssh, git and python3 on this Mac). Run it twice after a change to image.py or to
@@ -34,6 +34,7 @@ check() { # check <what> <expected> <actual>
   if [ "$2" != "$3" ]; then
     echo "FAILED: $1: expected '$2', got '$3'" >&2
     sed 's/^/  | /' "$work/out" >&2 2>/dev/null || true
+    vps 'tail -n 40 /var/lib/souffle-deploy/*.log; journalctl -u docker -o cat --no-pager -n 20' 2>/dev/null | sed 's/^/  vps| /' >&2 || true
     exit 1
   fi
   echo "ok: $1"
@@ -105,7 +106,8 @@ echo "RUN mkdir -p /etc/docker && echo '{\"features\": {\"containerd-snapshotter
 echo "building the VPS (Ubuntu 24.04, Docker with its $store image store, sshd)"
 docker build -q -t "$name:vps" "$work/vps" >/dev/null
 for image in caddy:2 postgres:17; do docker image inspect "$image" >/dev/null 2>&1 || docker pull -q "$image" >/dev/null; done
-docker run -d --privileged --cgroupns=private --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker "$name:vps" >/dev/null
+# Both folders where Docker may keep images, on volumes: an overlay cannot be mounted on the container's own.
+docker run -d --privileged --cgroupns=private --name "$name" -p "127.0.0.1:$port:22" -v /var/lib/docker -v /var/lib/containerd "$name:vps" >/dev/null
 for _ in $(seq 60); do
   if vps 'docker info && systemctl start ssh' >/dev/null 2>&1; then break; fi
   sleep 1
@@ -163,7 +165,7 @@ vps 'rm /usr/local/sbin/tar'
 # Nor without the room for Souffle's disk: an apply.sh in place without it would put Postgres's data on the shared one.
 vps 'printf "#!/bin/sh\necho header\necho disk 9 9 1000 9 /\n" >/usr/local/sbin/df && chmod 755 /usr/local/sbin/df'
 check "install.sh refuses a VPS without the room for Souffle's disk" 1 "$(installs)"
-check "  says so" yes "$(holds "Souffle's disk takes 512 MiB and leaves 1024: 1000 are free")"
+check "  says so" yes "$(holds "Souffle's disk and the swap file take 576 MiB and leave 1024: 1000 are free")"
 vps 'rm /usr/local/sbin/df'
 # /etc/fstab is every project's. Its last line here has no end, as an editor may leave it: what is added goes below it.
 # A line findmnt refuses (here a stand-in refuses Souffle's) changes nothing.
@@ -190,6 +192,17 @@ check "  the other projects' line of fstab is as it was, and the whole file is r
 check "  the folder of the dumps is on it" 1 \
   "$(vps "df -P /var/lib/souffle /var/backups/souffle | awk 'NR > 1 { print \$1 }' | sort -u | wc -l")"
 check "  and it says so" yes "$(holds "Souffle's disk: ")"
+check "  a swap file, of the size it was told, read by root alone" "600 67108864 swap" \
+  "$(vps 'stat -c "%a %s" /var/lib/souffle.swap; blkid -o value -s TYPE /var/lib/souffle.swap' | tr '\n' ' ' | sed 's/ $//')"
+check "  used at once, once, and after each start" "/var/lib/souffle.swap 1" \
+  "$(vps 'cat /root/swap; grep -c "^/var/lib/souffle.swap none swap " /etc/fstab' | tr '\n' ' ' | sed 's/ $//')"
+check "  only when memory is short" "vm.swappiness = 10 -q -p /etc/sysctl.d/60-souffle-swap.conf" \
+  "$(vps 'grep -v "^#" /etc/sysctl.d/60-souffle-swap.conf; tail -n 1 /root/sysctl' | tr '\n' ' ' | sed 's/ $//')"
+vps 'echo /swap.of.another >/root/swap'
+check "  a VPS that has some keeps it as it is" "0 yes" "$(installs) $(holds 'Swap: this VPS already had some')"
+check "  nothing more is added" "/swap.of.another 1" "$(vps 'cat /root/swap; grep -c " swap " /etc/fstab' | tr '\n' ' ' | sed 's/ $//')"
+check "the guard looks every hour, also after a start" "enabled active" \
+  "$(vps 'systemctl is-enabled souffle-guard.timer; systemctl is-active souffle-guard.timer' | tr '\n' ' ' | sed 's/ $//')"
 check "the key line is forced to the gate" yes "$(vps 'grep -c "^restrict,command=\"/usr/local/sbin/souffle-deploy-gate\" ssh-ed25519 " /home/souffle-deploy/.ssh/authorized_keys' | sed 's/^1$/yes/')"
 check "gate, apply, the image check and the key belong to root" "root 755 root 755 root 755 root 644" \
   "$(vps 'stat -c "%U %a" /usr/local/sbin/souffle-deploy-gate /usr/local/sbin/souffle-deploy-apply /usr/local/sbin/souffle-deploy-image /home/souffle-deploy/.ssh/authorized_keys' | tr '\n' ' ' | sed 's/ $//')"
@@ -936,8 +949,7 @@ EOF
 vps 'cd /opt/souffle/deploy && docker run -d --name souffle-test-bad-api --network "container:$(docker compose ps -q souffle-api)" \
   -v /root/bad-api.sh:/bad-api.sh:ro postgres:17 bash /bad-api.sh >/dev/null'
 # A session of it in another database too, as restore.sh may leave one: ending those of the live one is not enough.
-vps 'cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -q -c "CREATE DATABASE souffle_before_test" &&
-  cat >/root/elsewhere.sql && setsid docker compose exec -T postgres psql -U souffle -d souffle_before_test -X -q </root/elsewhere.sql >/dev/null 2>&1 &' <<'EOF'
+vps 'cat >/root/elsewhere.sql' <<'EOF'
 DO $$ BEGIN
   LOOP
     BEGIN
@@ -949,6 +961,10 @@ DO $$ BEGIN
   END LOOP;
 END $$;
 EOF
+vps 'cd /opt/souffle/deploy &&
+  docker compose exec -T postgres psql -U postgres -d postgres -X -q -c "CREATE DATABASE souffle_before_test" </dev/null'
+vps 'cd /opt/souffle/deploy && setsid docker compose exec -T postgres psql -U souffle -d souffle_before_test -X -q \
+  </root/elsewhere.sql >/dev/null 2>&1 &'
 elsewhere() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc \"SELECT count(*) FROM pg_stat_activity WHERE datname = 'souffle_before_test'\""; }
 with_password() { vps "cd /opt/souffle/deploy && docker compose exec -T -e PGPASSWORD=test-password postgres psql -h souffle-postgres -U souffle -d souffle -X -q -tA -c \"$1\" 2>&1" || true; }
 for _ in $(seq 20); do
@@ -1001,18 +1017,39 @@ old_dumps() { # old_dumps <year> <how many>: files that weigh, named as dumps of
 }
 dumps_of() { vps "ls /var/backups/souffle | grep -c '^souffle-$1-' || true"; }
 # What alert.sh sends to Brevo is kept on the VPS instead: nothing leaves this test.
-vps 'cat >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl' <<'CURL'
+vps 'cat >/usr/local/bin/curl && chmod 755 /usr/local/bin/curl && touch /root/alerts' <<'CURL'
 #!/bin/sh
+cat >/dev/null # the key, on its input, as the real one reads it
 echo "$*" >>/root/alerts
 CURL
 alerts() { vps "grep -c '$1' /root/alerts 2>/dev/null || true"; }
+# The guard, as systemd runs it, on the real Docker and the real disk. The VPS's own disk is the Mac's here: not looked at.
+vps 'echo SOUFFLE_GUARD_ROOT_PERCENT=99 >>/etc/souffle-deploy.conf && echo SOUFFLE_GUARD_MEMORY_MIB=10 >>/etc/souffle-deploy.conf'
+guard() { # guard: how its service ended; what it said this time in $work/out
+  local since
+  since="$(vps 'date +%s')"
+  vps 'systemctl start souffle-guard.service' >/dev/null 2>&1 || true
+  vps "journalctl -u souffle-guard.service -o cat --no-pager --since @$since" >"$work/out"
+  vps 'systemctl show -p Result --value souffle-guard.service'
+}
+check "the guard looks, and finds nothing wrong" "success yes 0" "$(guard) $(holds 'looked: 0 problems') $(alerts 'Souffle : ')"
+vps 'cd /opt/souffle/web && docker compose stop souffle-web >/dev/null 2>&1'
+check "the site's Caddy stops: the admins are told" "success 1" "$(guard) $(alerts 'souffle-web ne tourne pas')"
+vps 'cd /opt/souffle/web && docker compose start souffle-web >/dev/null 2>&1'
+check "  that it is over, after two looks" "success success 1" "$(guard) $(guard) $(alerts 'est fini, souffle-web ne tourne pas')"
+vps souffle-status >"$work/out"
+check "souffle-status says what is online, and how the last deploy ended" "yes yes" \
+  "$(holds "^  api  *$api_loud$") $(holds "^  last deploy  *api $api_loud went through, ")"
+check "  each container with its memory, and the dumps" "yes yes yes" \
+  "$(holds '^  souffle-api  *running, health healthy, 0 restarts, memory [0-9.]*[KMG]iB / 1GiB$') $(holds '^  souffle-web  *running') $(holds '^  here  *the newest is 0 h old$')"
+check "  no secret" no "$(holds test-password)"
 old_dumps 2020 4
 check "the dumps have filled Souffle's disk but for 20 MiB" yes "$(is "$(store_free)" -le 24)"
+check "  the guard tells the admins that the disk fills" "success 1" "$(guard) $(alerts 'Il est plein à 9[0-9] %')"
 api_payload "$api_room" 200
 check "a deploy short of room for its dump goes through" 0 "$(send "api $api_room" "$work/api-$api_room.tar")"
 check "  the oldest dump went first to make room" yes \
   "$(vps 'grep -c "no room: removed the oldest dump here, souffle-2020-01-01T000000Z.dump" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
-check "  the admins are told the disk fills, from 70 %" 1 "$(alerts 'le disque est plein à 9[0-9] %')"
 check "  and it says how many more would fit" yes "$(vps 'grep -c "dumps here, room for [0-9]* more of this size" /var/lib/souffle-deploy/backup.log' | sed 's/^1$/yes/')"
 vps 'rm -f /var/backups/souffle/souffle-2020-*'
 # The three newest are never removed: when they leave no room, no dump is made, nothing is removed, the admins are told
@@ -1024,8 +1061,10 @@ check "  says so" yes "$(holds "no backup, so souffle-api:$api_full was not star
 check "  the dump was not begun, and the admins are told" "1 1" \
   "$(vps 'grep -c "ERROR: no room for a dump" /var/lib/souffle-deploy/backup.log; grep -c "ERROR: backup failed" /var/lib/souffle-deploy/backup.log' | tr '\n' ' ' | sed 's/ $//')"
 check "  nothing was removed" 3 "$(dumps_of 2999)"
-check "  told once more that the backup failed, not twice in a day that the disk fills" "1 1" \
-  "$(alerts 'la sauvegarde a échoué') $(alerts 'le disque est plein')"
+check "  told once more that the backup failed, not twice in a day that the disk fills" "1 success 1" \
+  "$(alerts 'la sauvegarde a échoué') $(guard) $(alerts 'le disque de Souffle est plein')"
+check "  souffle-status says the deploy did not go through" yes \
+  "$(vps souffle-status >"$work/out"; holds "last deploy  *api $api_full refused or taken back (status 1)")"
 check "  what ran before runs" "souffle-api:$api_room healthy" "$(running /opt/souffle/deploy souffle-api)"
 vps 'rm -f /var/backups/souffle/souffle-2999-*'
 # A database that would pass Souffle's disk stops at it: the write fails there, and nothing is written elsewhere.
