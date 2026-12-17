@@ -47,7 +47,7 @@ struct KeysRetired: View {
         VStack(alignment: .leading, spacing: 22) {
             AnimationView(animation: .mascotIdle).frame(width: 96, height: 96).padding(.leading, -14)
             StepHeader(title: "Vos clés ne servent plus",
-                       text: "Vos textes passent maintenant par notre serveur, puis par Anthropic, sans y être gardés. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s’appliquent.")
+                       text: "Vos textes passent maintenant par notre serveur, qui ne les garde pas, puis par Anthropic. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s’appliquent.")
             HStack(spacing: 12) {
                 Button("Continuer avec mon compte", action: accept).buttonStyle(PrimaryButtonStyle())
                 Button("Pas maintenant", action: later).buttonStyle(SecondaryButtonStyle())
