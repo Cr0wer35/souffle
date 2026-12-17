@@ -68,7 +68,7 @@ def main(bench, folder):
         old.unlink()
     after = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeAfter)
     threading.Thread(target=after.serve_forever, daemon=True).start()
-    port = after.server_port + 1 if after.server_port < 65535 else 18998
+    port = 18998  # below those macOS hands out: the next one after `after` is often taken before the fake listens
     local = {**os.environ, "ELEVENLABS_API_KEY": "check", "ROWS_URL": rows(folder), "BENCH_PORT": str(port),
              "BENCH_LIVE": f"ws://127.0.0.1:{port}", "BENCH_AFTER": f"http://127.0.0.1:{after.server_port}"}
     live = subprocess.Popen([bench, "fake", str(folder)], env=local)
