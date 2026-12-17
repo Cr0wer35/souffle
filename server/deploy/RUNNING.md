@@ -233,8 +233,8 @@ docker compose restart souffle-api
 
 `backup.sh` writes `pg_dump -Fc` (files `chmod 600`), reads it back in full, copies it to `SOUFFLE_BACKUP_REMOTE`, then
 removes the old dumps on both sides. The dump waits 30 seconds for a table somebody holds and five minutes in all, then
-fails with status 75 rather than wait for ever: a deploy from the workflow then stops the api, which lets go of what it
-held, and makes the dump once more (`deploy/vps/README.md`, « What a deploy waits for »). A failed copy removes nothing, a failed backup only the oldest dumps
+fails rather than wait for ever. At night the api runs, and may hold one; a deploy from the workflow stops it before its
+dump (`deploy/vps/README.md`, « What a deploy waits for »). A failed copy removes nothing, a failed backup only the oldest dumps
 that had to go to make room for it. Either logs `ERROR: backup failed` and
 e-mails the admins (`alert.sh`, through Brevo); a failed copy keeps the new local dump. What no e-mail can tell is a
 backup that never started (VPS stopped, cron gone): look at `journalctl -t souffle-backup` from time to time.
@@ -257,6 +257,26 @@ From 70 % full the guard writes to the admins once a day (« What the guard says
 this order: look at what grows (`df -h /var/lib/souffle`, `du -sh /var/lib/souffle/*`); remove a volume of before left
 by a `rebuild.sh` or by « If Postgres itself no longer starts »; keep fewer nights here (`SOUFFLE_BACKUP_KEEP_DAYS`,
 the copies off the VPS stay); or make the disk larger, below.
+
+**A dump that fails every time** keeps every deploy out, since none starts without one. Why, as root in
+`/opt/souffle/deploy`: the end of `/var/lib/souffle-deploy/backup.log` after a deploy, or `./backup.sh` by hand.
+
+- *No room*: just above.
+- *`canceling statement due to lock timeout`*: a session holds a table. `docker compose stop souffle-api`, then
+  `./backup.sh`: the api gone, so are its sessions within a minute, unless one still runs a statement; then
+  `docker compose restart postgres` ends them all.
+- *`Dumping the contents of table "…" failed`, `Killed`, or Postgres that restarts meanwhile*: one value is longer than the
+  memory of its container (512 MiB). The limits of `server/migrations` refuse such a value since 2026-12-17; one written
+  before would also keep the migration that sets them from applying (`check constraint … is violated by some row`). The
+  error names the table. The size of a value is read without opening it, one column at a time:
+
+  ```sh
+  docker compose exec postgres psql -U souffle_owner -d souffle \
+    -c "SELECT id, octet_length(message) FROM feedback WHERE octet_length(message) > 10000000"
+  ```
+
+  Then empty it, by its id (`UPDATE feedback SET message = '' WHERE id = '<id>'`), and `./backup.sh` again. Nothing a
+  person sent is that long: the api refuses far shorter. It is the trace of something else: « After a bad build of the api ».
 
 `restore-check.sh <dump>` restores a dump into a throwaway Postgres container and compares the `accounts` and
 `usage_events` counts with the live database, which it only reads. Run it right after a backup: a new row makes it fail.
@@ -414,6 +434,20 @@ role, would have left (a trigger, a function, a policy). As root, in `/opt/souff
 
 `test.sh` plays steps 4 and 5 with a planted trigger, which must be gone, and once more from a dump made after it was
 planted.
+
+### If Postgres does not answer
+
+A deploy that ends with « Postgres does not answer » has stopped the api, restarted Postgres once, and given up; what ran
+before could not start either. The service is away. As root in `/opt/souffle/deploy`:
+
+1. `docker compose ps -a postgres` and `docker compose logs --tail 50 postgres` say why: no room on Souffle's disk
+   (`df -h /var/lib/souffle`, « Backups » above), the disk not mounted (« What the guard says »), a setting it cannot read,
+   a recovery that is not over (`database system is starting up`: wait, it ends by itself).
+2. Once that is gone: `docker compose restart postgres`, then `docker compose up -d --no-build --wait` starts what ran
+   before, whose files and tag are back in place.
+3. `curl -i https://api.<domain>/health`, then deploy again.
+
+If it never starts again, its data is what is broken: just below.
 
 ### If Postgres itself no longer starts
 

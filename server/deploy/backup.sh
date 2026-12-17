@@ -65,9 +65,8 @@ data_folder() {
 make_room() {
   local needed free=0 name
   local -a oldest=()
-  # A database that does not answer (every connection held) ends as a dump that does not: status 75, below.
   needed="$(docker compose exec -T postgres timeout -k 5 30 \
-    psql -U souffle_owner -d souffle -X -tAc "SELECT pg_database_size('souffle') / 1024")" || exit 75
+    psql -U souffle_owner -d souffle -X -tAc "SELECT pg_database_size('souffle') / 1024")"
   name="$(here | head -n 1)"
   if [ -n "$name" ] && [ "$(kib_of "$name")" -gt $((needed / 2)) ]; then needed=$((2 * $(kib_of "$name"))); fi
   needed=$((needed + reserve_mib * 1024))
@@ -99,15 +98,16 @@ make_room
 target="$backup_dir/souffle-$(date -u +%Y-%m-%dT%H%M%SZ).dump"
 partial="$target.partial"
 
-# The dump waits behind whoever holds a table, and the api is a build's: 30 s for a lock, five minutes in all, counted
-# in Postgres's container where pg_dump itself is stopped; then it fails rather than keep a deploy waiting, and those
-# after it. Status 75: the dump itself did not end; a deploy then stops the api and tries once more (apply.sh).
+# The dump waits behind whoever holds a table, and at night the api runs, which is a build's: 30 s for a lock, five minutes
+# in all, counted in Postgres's container where pg_dump itself is stopped; then it fails. A deploy stops the api before it
+# (deploy/vps/apply.sh).
 # As the role that owns the schema: what the api's role leaves on itself (a setting, another password) changes
-# nothing to a dump. Without large objects: nothing of ours uses them, any role may make one, and only its owner may read
-# it, so that one left by the api's role would fail every dump, and with it every deploy.
+# nothing to a dump. Without large objects nor comments: nothing of ours uses them, and any role may make the first, which
+# only its owner may read, and write as much as it wants in the second, which pg_dump reads whole: either, left by the
+# api's role, would fail every dump, and with it every deploy. What it writes in a table is bounded by the table itself
+# (server/migrations, the limits).
 docker compose exec -T postgres timeout -k 10 300 \
-  pg_dump -U souffle_owner -d souffle -Fc --no-large-objects --lock-wait-timeout=30000 >"$partial" ||
-  exit 75
+  pg_dump -U souffle_owner -d souffle -Fc --no-large-objects --no-comments --lock-wait-timeout=30000 >"$partial"
 # Un dump illisible ne remplace rien : relu en entier, sans base (un dump tronqué échoue ici).
 docker compose exec -T postgres pg_restore -f /dev/null <"$partial"
 mv "$partial" "$target"

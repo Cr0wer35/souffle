@@ -163,39 +163,45 @@ command that waits for a build's container, and **a command cut is a command tha
 
 | What | How long | Then |
 |---|---|---|
-| The migrations, then the api healthy | 5 minutes, after the 3 the image before may take to stop | taken back |
+| The api that runs, to stop | 3 minutes (`compose.yaml`) | killed, and the deploy goes on |
+| Postgres healthy, its sessions ended, its roles put back | 2 minutes, then 30 seconds each | restarted once, then taken back |
+| The migrations, then the new api healthy | 5 minutes | taken back |
 | The image's `curl` asked for `/health` | 30 seconds | taken back |
-| The dump made before the start | 30 seconds for a table (`pg_dump --lock-wait-timeout`), 5 minutes for the dump, 10 for `backup.sh` | see below |
+| The dump made before the start | 30 seconds for a table (`pg_dump --lock-wait-timeout`), 5 minutes for the dump, 10 for `backup.sh` | taken back |
 | The site's Caddy healthy | 2 minutes | taken back |
 
 **Healthy is what `compose.yaml` says**, from git: `/live` asked every 30 seconds, three seconds to answer, three
 failures. The check an image declares for itself is not used: it could never conclude.
 
-**The dump is made while the api runs, and the api is stopped only if the dump does not end.** A dump waits for every
-table, and the api that runs is a build's too: one transaction that keeps a table would keep every later deploy from
-its backup, the clean one included. Stopping the api before every dump would close that, at the price of the service
-away for the time of a dump at each deploy, a time that grows with the database. So the dump is tried first with the
-api up, which costs nothing when all is well; when the dump itself does not end (`backup.sh` exits with 75), the api is
-stopped and every session of its role in Postgres ended (a session whose statement runs goes on after its client is
-gone, and keeps what it holds), and the dump is made once more. The api is then away until the new image
-starts: the time of one dump, and only on a VPS whose api blocks them. A second failure takes the deploy back, and the
-image before starts again.
+**The api is stopped first, at every deploy, before anything is asked of the database.** It is a build's: a table it
+holds keeps every dump waiting, a change of its own role that it never commits keeps whoever puts the roles back waiting,
+and one it makes without end fails theirs. Each of these, with the api up, kept every later deploy out, the clean one
+included. So once what arrived is accepted: the api stops (three minutes at most, for the text calls already sent), every
+session of its role in Postgres is ended (one whose statement runs goes on after its client is gone, and keeps what it
+holds), the roles are put back, and only then come the dump, the migrations and the start. The price: the service is
+away for the time of a dump more at each deploy, a time that grows with the database. If the dump fails, the image
+before starts again. If Postgres itself does not answer, it is restarted, once; then the deploy gives up and names the
+way out (`server/deploy/RUNNING.md`, « If Postgres does not answer »).
 
 **What the two roles may say to keep a dump or a start from happening** is put back by Postgres's superuser from the
 database `postgres` (`postgres-init.sh open`): the api's password and attributes as the secret files say (it may
 change its own password, which would keep the next api out), connections to the database allowed again and their limit
 removed, its right to connect given back, every setting left on a role or on the database removed
-(`statement_timeout`, `default_transaction_read_only`; our migrations set none). Twice: before the first dump, for the
-database; and, which is the one that counts for the roles, **once the api that runs is stopped and every session of
-its database ended**. An api that goes on changing its role while the deploy runs would undo anything done earlier;
-stopped, it changes nothing more, so the migrations, the new api, the image before when a deploy is taken back and a
-second dump all find the roles as the secret files say. The dump itself is made as the role that owns the schema,
-which the api cannot change. The owner's role is used by git's migrations alone: what they do inside the database is
-reviewed with them.
+(`statement_timeout`, `default_transaction_read_only`; our migrations set none). **Once the api is stopped and every
+session of its role ended**, so nobody is left to undo it: the dump, the migrations, the new api, and the image before
+when a deploy is taken back, all find the roles as the secret files say. It waits 10 s for a lock and no longer, less
+than a deploy gives it: one that was cut never goes on by itself later. The dump itself is made as the role that owns the
+schema, which the api cannot change. The owner's role is used by git's migrations alone: what they do inside the database
+is reviewed with them.
 
-At the very worst (two dumps, a start, then the start of the image before) the api's deploy ends within 53 minutes
-(each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is the VPS that
-takes a deploy back, never a job cut half-way.
+**What the api writes cannot keep a dump from ending either.** `pg_dump` holds a value whole in memory, in a container of
+512 MiB: one row of 200 MB, which weighs two or three on the disk, ended every backup. Every column the api's role may
+write has a limit (`server/migrations`, « no text without a limit »; a test refuses a new column without one), and the
+dump leaves out what any role may write beside the tables (large objects, and what is said about them).
+
+At the very worst (Postgres restarted twice, a dump, a start, then the start of the image before) the api's deploy ends
+within 51 minutes (each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is
+the VPS that takes a deploy back, never a job cut half-way.
 
 ## Souffle's own disk
 
@@ -268,7 +274,9 @@ somebody else, and nobody's pull request starts it.
 | The last dump here, and its copy off the VPS when `SOUFFLE_BACKUP_REMOTE` is set | older than 26 hours, or none |
 
 One e-mail a day per problem, through `server/deploy/alert.sh`, to `SOUFFLE_ADMIN_EMAILS`; one more when two looks in a row no
-longer find it. If Brevo does not answer, nothing is noted as said and the next look tries again. It deletes and restarts
+longer find it: for the disks and the memory, a few points under the limit, so that a value hovering around it is one
+problem. Its notes are on the VPS's own disk; when that one is full they go on in memory (`/run/souffle-guard`), or every
+problem would be told every hour. If Brevo does not answer, nothing is noted as said and the next look tries again. It deletes and restarts
 nothing: it writes, and somebody decides. A deploy in progress is not a problem: its containers are left for
 the next look. What to do for each e-mail: `server/deploy/RUNNING.md`, « What the guard says ». It starts looking once `.env`
 exists, and looks at the site once it has been put in place.

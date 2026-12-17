@@ -39,8 +39,8 @@ jobs:
             echo "::error::$1"
             failed=1
           }
-          # asks <host> <path> <a line that only ours answers>. Tried for five minutes: a deploy stops the api for three
-          # at most. What is answered is never printed: this log is public and the api is a build's.
+          # asks <host> <path> <a line that only ours answers>. Tried for five minutes: a deploy stops the api for the time
+          # of a dump and a start, a minute or two. Longer (apply.sh allows it), this run fails and the next one tells. What is answered is never printed: this log is public and the api is a build's.
           asks() {
             local address="https://$1$2" certificate status=0
             certificate="$(curl -fs --max-time 15 --max-filesize 5000000 --retry 10 --retry-delay 30 --retry-all-errors \

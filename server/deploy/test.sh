@@ -299,7 +299,7 @@ check "nobody is told about a good night" 2 "$(alerts)"
 
 echo "--- a table held while the dump is made"
 # The api is a build's: one transaction of its role that keeps a table would keep every dump waiting, and with it
-# every deploy. The dump gives up after 30 s, with the status a deploy reads (apply.sh then stops the api).
+# every deploy. The dump gives up after 30 s: that night has none, and a deploy stops the api first (apply.sh).
 new_folders held
 docker compose exec -d postgres psql -U souffle -d souffle -X -c 'LOCK TABLE accounts IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(600)'
 for _ in $(seq 20); do
@@ -307,7 +307,7 @@ for _ in $(seq 20); do
   sleep 1
 done
 since=$SECONDS
-check "a dump that cannot have a table gives up" 75 "$(exit_code ./backup.sh)"
+check "a dump that cannot have a table gives up" yes "$(fails ./backup.sh)"
 check "  after its 30 s, not for ever" yes "$([ $((SECONDS - since)) -ge 30 ] && [ $((SECONDS - since)) -lt 90 ] && echo yes || echo no)"
 check "  tells the admins" 3 "$(alerts)"
 check "  leaves nothing half-written" 0 "$(find "$SOUFFLE_BACKUP_DIR" -type f | wc -l | tr -d ' ')"
@@ -338,10 +338,8 @@ check "room for twice the newest dump, not for what the database holds now: not 
 echo $((needed_kib + 4096)) >"$work/free"
 check "  with that room, it is" 0 "$(exit_code ./backup.sh)"
 rm "$work/free"
-# The api may hold every connection: what asks the database first must end as a dump that does not end, so that a deploy
-# stops the api and tries once more.
 as_owner -c 'ALTER DATABASE souffle CONNECTION LIMIT 0'
-check "a database that takes nobody in: the status a deploy reads" 75 "$(exit_code ./backup.sh)"
+check "a database that takes nobody in fails the backup" yes "$(fails ./backup.sh)"
 docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open >/dev/null
 # All that a role without a table can still make in a database: a large object, which only its owner may read, and
 # privileges said in advance for what it would make, which only itself may say.
@@ -352,6 +350,33 @@ check "the api's role leaves a large object and default privileges" "1 2" "$(lef
 sleep 1 # a dump is named to the second
 check "  neither stops a dump" 0 "$(exit_code ./backup.sh)"
 dump_after_the_api="$(newest_dump)"
+# What pg_dump reads whole is held in memory, and Postgres's container has 512 MiB: a value of 200 MB, which weighs 2 on
+# the disk, or what was written on objects it does not even dump.
+too_long="INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')"
+for number in $(seq 101 112); do
+  as_api test-password "SELECT lo_create($number)" >/dev/null
+  as_api test-password 'DO $$ BEGIN EXECUTE format('"'COMMENT ON LARGE OBJECT $number IS %L', repeat('x', 50000000)"'); END $$' >/dev/null
+done
+check "the api's role writes 600 MB about large objects" 600 \
+  "$(sql "SELECT sum(octet_length(description)) / 1000000 FROM pg_description WHERE classoid = 'pg_largeobject'::regclass")"
+check "  which does not stop a dump" 0 "$(exit_code ./backup.sh)"
+docker compose exec -T postgres pg_dump -U postgres -d souffle -Fc --no-comments >"$work/with-objects.dump"
+check "a dump where the api's role owns more than rights is not restored" "1 yes" \
+  "$(exit_code ./restore.sh "$work/with-objects.dump") $(says 'ERROR: not restored')"
+check "one row of 200 MB is refused" yes "$(among 'violates check constraint' "$(as_api test-password "$too_long")")"
+sleep 1 # a dump is named to the second
+check "  so the dump is made" 0 "$(exit_code ./backup.sh)"
+# Its own role, changed and never committed, keeps whoever puts the roles back waiting: not for ever, and nothing of that
+# attempt is left behind.
+docker compose exec -d postgres psql -U souffle -d souffle -X -c "BEGIN; ALTER ROLE souffle PASSWORD 'half-changed'; SELECT pg_sleep(600)"
+sleep 2
+since=$SECONDS
+check "the roles cannot be put back while the api holds its own" yes \
+  "$(fails docker compose exec -T postgres timeout -k 5 60 /docker-entrypoint-initdb.d/souffle-roles.sh open)"
+check "  which is said within 30 s" yes "$([ $((SECONDS - since)) -lt 30 ] && echo yes || echo no)"
+check "  and nothing waits any more" 0 "$(as_superuser 'SELECT count(*) FROM pg_locks WHERE NOT granted')"
+as_superuser "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE usename = 'souffle' AND query LIKE '%half-changed%'" >/dev/null
+check "  once it is gone, they are" 0 "$(exit_code docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open)"
 
 echo "--- support"
 reason="L'essai ; trop court" # ce qu'un shell ou du SQL mal protégés casseraient
@@ -484,8 +509,8 @@ check "  the api's role writes its rows there, and closes nothing" "1 refused" \
 check "  and only the two roles may connect" "{souffle_owner=CTc/souffle_owner,souffle=c/souffle_owner}" \
   "$(as_superuser "SELECT datacl FROM pg_database WHERE datname = 'souffle'")"
 
-check "a dump made after the api's role left what it can restores" "0 yes" \
-  "$(exit_code ./restore.sh "$dump_after_the_api") $(says 'restored: 4 accounts')"
+check "a dump made after the api's role left what it can restores" "0 yes yes" \
+  "$(exit_code ./restore.sh "$dump_after_the_api") $(says 'restored: 4 accounts') $(says "^left aside, made by the api's role:")"
 check "  without any of it" "0 0" "$(left_by_api)"
 
 echo "--- Caddy"

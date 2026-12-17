@@ -30,8 +30,8 @@ readonly tag_re='^[0-9a-f]{7,12}(-[0-9]{12})?$'
 # A build decides when its own container is healthy, stops or lets go of a table: every command that waits for one is
 # cut after a time, and a command cut is a command that failed. In seconds. The api may take three minutes to stop
 # (compose.yaml: the text calls already sent), then has five for its migrations and to be healthy; a dump has ten
-# (backup.sh gives pg_dump five). At the very worst (two dumps, a start, then the start of the one before) the api's
-# deploy ends within 53 minutes: the deploy job of deploy.yml waits longer than that.
+# (backup.sh gives pg_dump five). At the very worst (Postgres restarted twice, a dump, a start, then the start of the one
+# before) the api's deploy ends within 51 minutes: the deploy job of deploy.yml waits longer than that.
 readonly start_seconds=300 stop_seconds=210 backup_seconds=600 answer_seconds=30
 readonly kept_bytes=1048576 # of what one command says, in the logs of $state
 
@@ -285,7 +285,8 @@ note_tag() { # note_tag <admin | site> <tag>: the tag of the pages now in place,
 
 # --- The three targets --------------------------------------------------------------------------------------------
 
-# The api. The database is dumped before any migration; when the dump or the health check
+# The api. The one that runs is stopped, then the database is dumped, before any migration: the service is away from the
+# moment a deploy is accepted until the new api is healthy, the time of a dump included. When the dump or the health check
 # fails, the files and the image that ran before come back (migrations only add, and the image before starts on a newer
 # schema: RUNNING.md). The dump's own output stays on the VPS: it names the storage, and this output is public.
 deploy_api() {
@@ -314,7 +315,7 @@ deploy_api() {
     return 0
   fi
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
-  if ! kept api.log 150 docker compose up -d --wait --wait-timeout 120 postgres || ! dump_before_start; then
+  if ! stop_api || ! kept backup.log "$backup_seconds" ./backup.sh; then
     roll_back_api "$previous"
     echo "ERROR: no backup, so $image was not started; back to: souffle-api:${previous:-none} ($state/backup.log on the VPS)" >&2
     exit 1
@@ -330,28 +331,42 @@ deploy_api() {
     [ "$tag" = "$previous" ] || forget_older_images "$tag" "$previous"
     return 0
   fi
+  # L'état seulement, et sur le VPS lui aussi : il cite la commande de l'image. Les journaux de l'api y restent de
+  # toute façon (`docker compose logs souffle-api`), jamais dans un log public.
+  kept api.log "$answer_seconds" docker compose ps -a || true
+  stop_api || true # it ran: what it left in the database goes too, and the one before is started whatever it left
   roll_back_api "$previous"
   echo "ERROR: $image failed its health check; back to: souffle-api:${previous:-none}" >&2
   exit 1
 }
 
 # Everything of compose, as .env says now: the migrations (souffle-migrate, as the role that owns the schema), then
-# the api. The api that runs first goes, with every session of its role: a session it left holding a table would keep
-# the migrations waiting, and one that goes on changing its role (its password, a setting) would keep the next api out.
-# The api is away from then until the new one is healthy.
-start_api() {
-  stop_api || return
-  kept api.log "$((start_seconds + 60))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"
-}
+# the api.
+start_api() { kept api.log "$((start_seconds + 60))" docker compose up -d --no-build --wait --wait-timeout "$start_seconds"; }
 
-# The api's container, which may take stop_seconds to leave (the text calls already sent), and every session of its two
-# roles, whatever the database (restore.sh leaves others they may enter): a session goes on after its client is gone, as
-# long as its statement runs (`SELECT pg_sleep(…)` behind a lock), so stopping the container is not enough. All are told
-# to end at once, then given 15 s to be gone. Only then, with nobody left to change them again, are the roles put back:
-# whatever starts next (the new api, the one before when a deploy is taken back, a second dump) finds them as the secret
-# files say.
+# The api goes, which may take it stop_seconds (the text calls already sent), and with it all it held in Postgres. It is a
+# build's: whatever a deploy asked of the database while it ran, it could keep from happening (a table held, its own
+# role changed without end, every connection taken), so nothing is asked before. Then the database is taken back; when
+# that fails, Postgres itself may be what no longer answers: restarted once, which no longer harms anybody.
 stop_api() {
   kept api.log "$stop_seconds" docker compose stop souffle-api || true
+  take_back_database && return
+  echo "Postgres does not do what it is asked: restarted once, now that the api is stopped" >&2
+  kept api.log 60 docker compose restart postgres || true
+  take_back_database && return
+  echo "ERROR: Postgres does not answer. The way out: server/deploy/RUNNING.md, « If Postgres does not answer »" >&2
+  return 1
+}
+
+# Postgres healthy, nobody left in it, its two roles and Souffle's database as they must be.
+take_back_database() {
+  kept api.log 150 docker compose up -d --wait --wait-timeout 120 postgres && end_sessions && open_database
+}
+
+# Every session of the two roles, whatever the database (restore.sh leaves others they may enter): a session goes on
+# after its client is gone, as long as its statement runs (`SELECT pg_sleep(…)` behind a lock), so stopping the api's
+# container is not enough. All are told to end at once, then given 15 s to be gone.
+end_sessions() {
   local theirs="FROM pg_catalog.pg_stat_activity WHERE usename IN ('souffle', 'souffle_owner')"
   as_superuser "SELECT count(pg_catalog.pg_terminate_backend(pid)) $theirs;
     DO \$\$ BEGIN
@@ -363,30 +378,13 @@ stop_api() {
       IF EXISTS (SELECT $theirs) THEN
         RAISE EXCEPTION 'a session of the api or of the migrations does not end';
       END IF;
-    END \$\$" || return
-  open_database
-}
-
-# The dump is made while the api runs: a deploy then costs the time of the migrations and of a start, not that of a
-# dump. But a dump waits for every table, and the api that runs is a build's too: holding one table for ever, it would
-# keep every later deploy from its backup, the clean one included. So when the dump itself does not end (backup.sh
-# says it with status 75: a lock it waited 30 s for, or its time), the api is stopped with every session of its role,
-# which lets go of everything they held, and the dump made once more. The api is then away until the new image
-# starts: the time of one dump, only on a VPS whose api blocks them.
-dump_before_start() {
-  local dumped=0
-  open_database || return
-  kept backup.log "$backup_seconds" ./backup.sh || dumped=$?
-  [ "$dumped" = 75 ] || return "$dumped"
-  echo "the dump did not end while the api ran: the api is stopped, and the dump made once more" >&2
-  stop_api || return
-  kept backup.log "$backup_seconds" ./backup.sh
+    END \$\$"
 }
 
 # Both roles as they must be (their attributes, the passwords of the secret files, no setting left on them), and the
-# database open to them: what the api's role (its own password) or the owner's (its database) may change to keep every
-# later dump or start from happening. server/deploy/postgres-init.sh, from git. Before the first dump, for the
-# database; then by stop_api, once the api that could undo it is gone.
+# database open to them: what the api's role (its own password) or the owner's (its database) may change to keep a dump
+# or a start from happening. server/deploy/postgres-init.sh, from git. Once nobody is left to change them again: the
+# dump, the migrations and whichever api starts next find them so.
 open_database() {
   kept backup.log "$answer_seconds" docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open
 }
@@ -405,10 +403,7 @@ put_files_back() { # the api's folder and the migrations as they were before thi
   tar -xf "$work/migrations.before.tar" -C "$migrations_dir" --no-same-owner
 }
 
-roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back
-  # L'état seulement, et sur le VPS lui aussi : il cite la commande de l'image. Les journaux de l'api y restent de
-  # toute façon (`docker compose logs souffle-api`), jamais dans un log public.
-  kept api.log "$answer_seconds" docker compose ps -a || true
+roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what ran, back; the api is stopped already
   put_files_back
   [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
   start_api || echo "ERROR: souffle-api:${1:-none} does not start either" >&2

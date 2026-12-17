@@ -291,7 +291,7 @@ jobs:
       (needs.admin.result == 'success' || needs.admin.result == 'skipped') &&
       (needs.site.result == 'success' || needs.site.result == 'skipped')
     runs-on: ubuntu-latest
-    # Longer than the VPS gives itself: apply.sh cuts every command that waits for a build's container (53 minutes at
+    # Longer than the VPS gives itself: apply.sh cuts every command that waits for a build's container (51 minutes at
     # the very worst for the api) and takes the deploy back; a job cut first would leave it half-way.
     timeout-minutes: 75
     environment: production

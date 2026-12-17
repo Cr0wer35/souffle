@@ -3,7 +3,7 @@
 # superuser through the socket:
 #   (nothing)        by the postgres image, once, the first time it starts on an empty volume: both roles, the database
 #                    `souffle` and what the api's role may do in it
-#   open             at each deploy (deploy/vps/apply.sh), before the dump and once the api that runs is stopped: both
+#   open             at each deploy (deploy/vps/apply.sh), once the api that ran is stopped and before the dump: both
 #                    roles as they must be, and the database open
 #   database <name>  an empty database owned as `souffle` is, for restore.sh to restore a dump in
 #
@@ -28,7 +28,9 @@ SOUFFLE_OWNER_PASSWORD="$(password SOUFFLE_OWNER_PASSWORD)"
 }
 export SOUFFLE_DB_PASSWORD SOUFFLE_OWNER_PASSWORD
 
-as_superuser() { psql -X -q -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres "$@"; }
+# A role changed by a session that has not committed keeps the next change waiting: 10 s, less than a deploy gives this
+# script, so that one cut by a deploy leaves nothing behind that would change the roles later, across the next one.
+as_superuser() { PGOPTIONS='-c lock_timeout=10s' psql -X -q -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname postgres "$@"; }
 
 # Made, or put back as they must be: the api's role may change its own password, which would keep the next api out.
 roles() {

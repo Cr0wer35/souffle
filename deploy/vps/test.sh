@@ -18,7 +18,7 @@ api1=a1b2c3d4e5f6 api2=b2c3d4e5f6a1 api_bad=bad0000000ad api_nodump=d4e5f6a1b2c3
 api_traefik=1abe10000000 api_volume=0701000000aa api3=123456789abc api_heavy=0bea00000000-202612151206
 api_both=b0700000000b-202612151207 api_loud=10ad0000000d api_folders=f01de7500000 api_stuck=57000000000c
 api_mute=0000000d0c0e api_freed=f7eed0000000 api_closed=c105ed000000 api_changing=c4a9e0000001 api_flood=f100d0000000
-api_room=d15c00000001 api_full=d15c00000002
+api_room=d15c00000001 api_full=d15c00000002 api_frozen=f402e0000001 api_lost=105700000001
 site1=0123456789ab site2=123456789abc-202612151205 site_bad=0bad00000000 admin_bad=0bad0000000a site_first=0f1e2d3c4b5a-202612151201
 
 clean_up() {
@@ -886,27 +886,33 @@ check "  says it was cut" yes "$(holds 'docker compose exec. was cut after 30 s'
 check "  not for ever" yes "$([ $((SECONDS - since)) -lt 300 ] && echo yes || echo no)"
 check "  and taken back" yes "$(holds "back to: souffle-api:$running_api")"
 check "  to the one before, healthy" "souffle-api:$running_api healthy" "$(running /opt/souffle/deploy souffle-api)"
-# Then an api that holds a table: the dump waits 30 s for it, and no longer. The api is then stopped and every session
-# of its role ended, and the dump made once more. The fake api speaks no SQL: a session of its role holds the table,
-# whose statement runs on after its client is gone, as one of the api's would (Postgres does not see it leave).
+# Then an api that holds a table, which every dump waits for, and its own role, half changed, which whoever puts the
+# roles back waits for: it is stopped first, and every session of its role ended, so that the deploy waits for neither.
+# The fake api speaks no SQL: a session of its role holds both, whose statement runs on after its client is gone, as
+# one of the api's would (Postgres does not see it leave).
 as_role() { vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U $1 -d souffle -X -tAq -c \"$2\""; }
 as_api_role() { as_role souffle "$1"; }
 as_role souffle_owner 'CREATE TABLE held (id int)' # a table of the migrations, whose rows the api writes
+vps 'cat >/root/holds.sql' <<'EOF'
+BEGIN;
+LOCK TABLE held IN ACCESS EXCLUSIVE MODE;
+ALTER ROLE souffle PASSWORD 'half-changed';
+SELECT pg_sleep(900);
+EOF
 vps 'cd /opt/souffle/deploy && setsid docker compose exec -T postgres psql -U souffle -d souffle -X -q \
-  -c "BEGIN" -c "LOCK TABLE held IN ACCESS EXCLUSIVE MODE" -c "SELECT pg_sleep(900)" </dev/null >/dev/null 2>&1 &'
+  </root/holds.sql >/dev/null 2>&1 &'
 table_held() { as_api_role "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted AND relation = 'held'::regclass"; }
 for _ in $(seq 20); do
   if [ "$(table_held 2>/dev/null)" = 1 ]; then break; fi
   sleep 1
 done
-check "a session of the api's role holds a table" 1 "$(table_held)"
+check "a session of the api's role holds a table, and its own role" 1 "$(table_held)"
 api_payload "$api_freed" 200
 since=$SECONDS
-check "a deploy while the api holds a table goes through" 0 "$(send "api $api_freed" "$work/api-$api_freed.tar")"
-check "  says the api was stopped for the dump" yes "$(holds 'the dump did not end while the api ran: the api is stopped')"
-check "  after the 30 s a dump waits for a table, not for ever" yes "$([ $((SECONDS - since)) -ge 30 ] && [ $((SECONDS - since)) -lt 300 ] && echo yes || echo no)"
+check "a deploy while the api holds both goes through" 0 "$(send "api $api_freed" "$work/api-$api_freed.tar")"
+check "  without waiting for either" yes "$(is $((SECONDS - since)) -lt 120)"
 check "  with its backup" yes "$(holds 'backup done')"
-check "  the session that held the table is gone" 0 "$(table_held)"
+check "  the session that held them is gone" 0 "$(table_held)"
 check "  and runs" "souffle-api:$api_freed healthy" "$(running /opt/souffle/deploy souffle-api)"
 # Last, what the api's role may still change of itself, its password and a setting each of its sessions gets, and what
 # the owner's (a bad build's migrations) may say of its database: no connection allowed, the api's right to connect
@@ -928,7 +934,7 @@ check "  its password the one of database.url again" 1 \
 check "  and runs" "souffle-api:$api_closed healthy" "$(running /opt/souffle/deploy souffle-api)"
 
 # A bad api goes on changing its own role for as long as it runs, the deploy included: another password, and a setting
-# every session of it gets. Played by a container in the api's own network, which loses it when the api stops, as the
+# every session of it gets, without a pause (two changes of a role at once: one fails, the deploy's too). Played by a container in the api's own network, which loses it when the api stops, as the
 # api's sessions do. The roles are put back once it is stopped, so the new api finds them as the secret files say.
 vps 'cat >/root/bad-api.sh' <<'EOF'
 #!/bin/bash
@@ -942,7 +948,6 @@ while :; do
       break
     fi
   done
-  sleep 0.2
 done
 EOF
 # shellcheck disable=SC2016 # for the VPS's shell
@@ -957,7 +962,6 @@ DO $$ BEGIN
     EXCEPTION WHEN internal_error THEN NULL; -- changed by two at once: this one tries again
     END;
     COMMIT;
-    PERFORM pg_sleep(0.1);
   END LOOP;
 END $$;
 EOF
@@ -982,6 +986,34 @@ check "  its role signs in with the password of database.url, and writes" 1 "$(w
 check "  with nothing left on it" 0 "$(vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U postgres -d postgres -X -tAc 'SELECT count(*) FROM pg_db_role_setting'")"
 vps 'docker rm -f souffle-test-bad-api >/dev/null'
 
+# Postgres itself may have stopped answering (what an api makes of its memory): its own process is frozen here. Once the
+# api is stopped it is restarted, once, and the deploy goes on.
+postgres_is() { vps "cd /opt/souffle/deploy && docker inspect -f '{{.State.Health.Status}}' \$(docker compose ps -aq postgres)"; }
+# shellcheck disable=SC2016 # for the VPS's shell
+vps 'cd /opt/souffle/deploy && pkill -STOP -P "$(docker inspect -f "{{.State.Pid}}" "$(docker compose ps -q postgres)")"'
+for _ in $(seq 75); do
+  if [ "$(postgres_is)" = unhealthy ]; then break; fi
+  sleep 2
+done
+check "Postgres no longer answers" unhealthy "$(postgres_is)"
+api_payload "$api_frozen" 200
+check "a deploy after that goes through" 0 "$(send "api $api_frozen" "$work/api-$api_frozen.tar")"
+check "  says that Postgres was restarted" yes "$(holds 'restarted once, now that the api is stopped')"
+check "  with its backup" yes "$(holds 'backup done')"
+check "  and runs" "souffle-api:$api_frozen healthy" "$(running /opt/souffle/deploy souffle-api)"
+# One that a restart does not bring back (a setting it cannot read, here): the deploy gives up, and says where the way
+# out is written. Once Postgres starts again, what ran before does too, by the command written there.
+vps 'echo not-a-setting >>/var/lib/souffle/postgres/postgres-data/postgresql.auto.conf &&
+  cd /opt/souffle/deploy && docker compose restart postgres >/dev/null 2>&1'
+api_payload "$api_lost" 200
+since=$SECONDS
+check "a deploy while Postgres does not start is refused" 1 "$(send "api $api_lost" "$work/api-$api_lost.tar")"
+check "  not for ever" yes "$(is $((SECONDS - since)) -lt 1200)"
+check "  says where the way out is" yes "$(holds 'server/deploy/RUNNING.md, « If Postgres does not answer »')"
+vps "sed -i '/^not-a-setting$/d' /var/lib/souffle/postgres/postgres-data/postgresql.auto.conf &&
+  cd /opt/souffle/deploy && docker compose restart postgres >/dev/null 2>&1 && docker compose up -d --no-build --wait >/dev/null 2>&1"
+check "  Postgres repaired, what ran before runs" "souffle-api:$api_frozen healthy" "$(running /opt/souffle/deploy souffle-api)"
+
 # A build's container decides how much it prints: here its own curl, asked for /health, prints without end. One
 # mebibyte of it is kept, the command is ended there, and the deploy taken back: the disk is other projects' too.
 # shellcheck disable=SC2016 # for the image's shell
@@ -993,7 +1025,7 @@ check "  at once, not after the time an answer is given" yes "$([ $((SECONDS - s
 # shellcheck disable=SC2016 # for the VPS's shell
 check "  what it printed is kept up to a mebibyte, the rest of the deploy with it" yes \
   "$(vps 'size="$(stat -c %s /var/lib/souffle-deploy/api.log)"; [ "$size" -ge 1048576 ] && [ "$size" -lt 2097152 ] && echo yes || echo "$size"')"
-check "  and taken back" "souffle-api:$api_changing healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  and taken back" "souffle-api:$api_frozen healthy" "$(running /opt/souffle/deploy souffle-api)"
 
 # The health check runs the image's own curl, beside the secrets: here it prints them, and lines GitHub would obey.
 api_payload "$api_loud" 200 "RUN printf '#!/bin/sh\\ncat /run/secrets/* >&2\\necho ::error::owned >&2\\necho \"##[error]owned\" >&2\\n' >/usr/local/bin/curl"
@@ -1076,6 +1108,10 @@ check "a table of 2 GB stops at the 512 MiB of Souffle's disk" yes \
 check "  nothing was written outside it" yes "$(is "$(($(outside_kib) - outside))" -lt 1024)"
 check "  what failed is taken back: the room is there again, and Postgres answers" "yes 1" \
   "$(is "$(store_free)" -gt 200) $(as_api_role 'SELECT 1')"
+# One row of 200 MB weighs a few on the disk, and reading it to dump it takes more memory than Postgres is given: refused
+# when it is written (the limits of server/migrations), so the next deploy has its backup (from the Mac, below).
+check "a row of 200 MB is refused to the api's role" refused \
+  "$(case "$(as_api_role "INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')" 2>&1)" in *"violates check constraint"*) echo refused ;; *) echo written ;; esac)"
 
 check "version says what runs" 0 "$(send version)"
 check "  each tag" "api $api_room admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
