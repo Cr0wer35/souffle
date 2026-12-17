@@ -1,6 +1,6 @@
 import Foundation
 
-/// Ce qui s'achète. Les montants sont ceux des prix créés chez Stripe (`server/deploy/stripe-setup.sh`) : les changer aux
+/// Ce qui s'achète. Les montants sont ceux des prix créés chez Stripe (`apps/api/deploy/stripe-setup.sh`) : les changer aux
 /// deux endroits.
 public enum Offer: String, CaseIterable, Codable, Sendable {
     case year, month, lifetime

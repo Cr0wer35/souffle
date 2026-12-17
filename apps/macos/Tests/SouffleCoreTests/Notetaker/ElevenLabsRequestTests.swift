@@ -39,7 +39,7 @@ struct ElevenLabsRequestTests {
             let removesFillers: Bool
             let settings: [[String]]
         }
-        let file = URL(filePath: #filePath).appending(path: "../../../../../../server/fixtures/scribe_session/cases.json").standardized
+        let file = URL(filePath: #filePath).appending(path: "../../../../../api/fixtures/scribe_session/cases.json").standardized
         let cases = try SouffleAPIRequest.decode([Case].self, from: Data(contentsOf: file))
         let before = [
             "dictation": "model_id=scribe_v3_live&audio_format=pcm_16000&language_code=fr&keyterms=Souffle&no_verbatim=true",

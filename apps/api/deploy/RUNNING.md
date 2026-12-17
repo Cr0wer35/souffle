@@ -1,12 +1,12 @@
 # Running Souffle's API
 
 After the [first install](README.md), which also says where everything is and what `<domain>` means. As root (`sudo -i`),
-from `/opt/souffle/server/deploy`, unless a step says otherwise.
+from `/opt/souffle/apps/api/deploy`, unless a step says otherwise.
 
 ## Update
 
 ```sh
-cd /opt/souffle/server/deploy
+cd /opt/souffle/apps/api/deploy
 ./backup.sh &&
   git checkout HEAD -- Caddyfile &&
   git pull --ff-only &&
@@ -73,7 +73,7 @@ for; `counted` near the day's worst case with `dollars` at zero is an app that l
 ## What a deleted account leaves
 
 `DELETE /v1/me` (« Supprimer mon compte » in the app) removes the address, the sessions, the pending links and the support
-actions at once, after cancelling its subscription at Stripe. Four things stay, and the privacy notice says so ([text](../../apps/web/src/content/legal/confidentialite.md)):
+actions at once, after cancelling its subscription at Stripe. Four things stay, and the privacy notice says so ([text](../../web/src/content/legal/confidentialite.md)):
 
 | What stays | Why | Until |
 |---|---|---|
@@ -92,7 +92,7 @@ In Stripe's **test environment** only: the server refuses to start with a live k
 
 Once, in this order:
 
-1. **On the Mac**, from `server/deploy`: the key of the test environment (Developers › API keys) in a file, then the product, the prices and the webhook:
+1. **On the Mac**, from `apps/api/deploy`: the key of the test environment (Developers › API keys) in a file, then the product, the prices and the webhook:
 
    ```sh
    (umask 077; mkdir -p ~/.config/souffle; pbpaste > ~/.config/souffle/stripe.key)   # the key just copied from Stripe
@@ -267,7 +267,7 @@ the copies off the VPS stay); or make the disk larger, below.
   `./backup.sh`: the api gone, so are its sessions within a minute, unless one still runs a statement; then
   `docker compose restart postgres` ends them all.
 - *`Dumping the contents of table "…" failed`, `Killed`, or Postgres that restarts meanwhile*: one value is longer than the
-  memory of its container (512 MiB). The limits of `server/migrations` refuse such a value since 2026-12-17; one written
+  memory of its container (512 MiB). The limits of `apps/api/migrations` refuse such a value since 2026-12-17; one written
   before would also keep the migration that sets them from applying (`check constraint … is violated by some row`). The
   error names the table. The size of a value is read without opening it, one column at a time:
 
@@ -386,9 +386,9 @@ role, would have left (a trigger, a function, a policy). As root, in `/opt/souff
    deploy keeps the image that runs and the one before), then
    `sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=<that tag>/" .env`. `rebuild.sh` refuses a dump made under other
    migrations than those in `/opt/souffle/migrations`, and says which. Then put that commit's migrations in place,
-   from the Mac: `git archive <that commit>:server/migrations | ssh <host> "sudo -n sh -c 'find
-   /opt/souffle/migrations -mindepth 1 -delete && tar -xf - --no-same-owner -C /opt/souffle/migrations'"`. If the
-   image is gone, send it again (COOLIFY.md, « Update ») and stop the api again.
+   from the Mac: `git archive <that commit>:apps/api/migrations | ssh <host> "sudo -n sh -c 'find
+   /opt/souffle/migrations -mindepth 1 -delete && tar -xf - --no-same-owner -C /opt/souffle/migrations'"`
+   (`server/migrations` for a commit from before the move to `apps/api`). If the image is gone, send it again (COOLIFY.md, « Update ») and stop the api again.
 4. A new password for the api's role: the bad build read it. The owner's never reached a build.
 
    ```sh

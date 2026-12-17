@@ -1,6 +1,6 @@
 # How much the api holds, and what it adds
 
-`bun server/bench/load.mjs postgres://postgres:postgres@localhost:55432/<an empty database> 5,20,50,100`: the real api and
+`bun apps/api/bench/load.mjs postgres://postgres:postgres@localhost:55432/<an empty database> 5,20,50,100`: the real api and
 the real Postgres, fake ElevenLabs and Claude that take their usual time. Nothing leaves the machine, nothing is billed.
 
 Three ways take turns, dictation after dictation, in the same run: the old one, the old one again, and the new one. The paces

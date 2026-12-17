@@ -2,7 +2,7 @@
 # Looks at Souffle on this VPS once an hour, and writes to the admins when something is wrong: the two disks, the memory,
 # the containers, the last dump and its copy. One e-mail a day per problem, then one when it is over. Run as root by
 # souffle-guard.timer; installed by install.sh as /usr/local/sbin/souffle-guard. Reads, and changes nothing but its notes
-# in /var/lib/souffle-guard. The e-mails go through server/deploy/alert.sh. See README.md, « What watches it ».
+# in /var/lib/souffle-guard. The e-mails go through apps/api/deploy/alert.sh. See README.md, « What watches it ».
 set -uo pipefail
 export LC_ALL=C PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 umask 077
@@ -91,7 +91,7 @@ look_at_disks() {
     cannot_read store && trouble=1
   elif [ "$used" -ge "$store_max" ]; then
     problem store "le disque de Souffle est plein à plus de $store_max %" \
-      "Il est plein à $used %. Plein, plus rien ne peut y être écrit. Que faire : server/deploy/RUNNING.md, Backups."
+      "Il est plein à $used %. Plein, plus rien ne peut y être écrit. Que faire : apps/api/deploy/RUNNING.md, Backups."
   elif [ "$used" -gt $((store_max - margin)) ]; then
     barely_under store
   fi
@@ -177,7 +177,7 @@ look_at_dumps() {
   fi
 }
 
-# Nothing to watch, and nobody to tell, before the api's first start (.env is Mathis's, server/deploy/COOLIFY.md).
+# Nothing to watch, and nobody to tell, before the api's first start (.env is Mathis's, apps/api/deploy/COOLIFY.md).
 [ -f "$api_dir/.env" ] || { echo "Souffle is not started on this VPS yet" && exit 0; }
 exec 7>/run/souffle-guard.lock
 flock -n 7 || exit 0 # a look by hand while the timer's runs

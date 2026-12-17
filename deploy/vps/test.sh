@@ -515,10 +515,10 @@ check "  version says the site of before" "site $site2" "$(send version >/dev/nu
 
 # --- The api -------------------------------------------------------------------------------------------------------
 
-api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar, the committed server/deploy and migrations
+api_payload() { # api_payload <tag> <status> [one more Dockerfile line]: image.tar, the committed apps/api/deploy and migrations
   fake "souffle-api:$1" "$2" "/root/p/$1" "${3:-}"
-  git -C "$root" archive HEAD:server/deploy | vps "mkdir -p /root/p/$1/deploy && tar -xf - -C /root/p/$1/deploy"
-  git -C "$root" archive HEAD:server/migrations | vps "mkdir -p /root/p/$1/migrations && tar -xf - -C /root/p/$1/migrations"
+  git -C "$root" archive HEAD:apps/api/deploy | vps "mkdir -p /root/p/$1/deploy && tar -xf - -C /root/p/$1/deploy"
+  git -C "$root" archive HEAD:apps/api/migrations | vps "mkdir -p /root/p/$1/migrations && tar -xf - -C /root/p/$1/migrations"
   pack "/root/p/$1" "api-$1" image.tar deploy migrations
 }
 api_payload "$api1" 200
@@ -528,7 +528,7 @@ check "  leaves the image and the files" yes "$(vps "docker image inspect souffl
 check "  and Postgres's volume, a folder of Souffle's own disk" /var/lib/souffle/postgres/postgres-data \
   "$(vps "docker volume inspect -f '{{index .Options \"device\"}}' souffle_postgres-data")"
 
-# What Mathis does by hand once (server/deploy/COOLIFY.md, step 4), with values for this test.
+# What Mathis does by hand once (apps/api/deploy/COOLIFY.md, step 4), with values for this test.
 vps "install -d -m 700 /etc/souffle/secrets && cd /etc/souffle/secrets && printf the-superuser-password >postgres.password &&
   printf test-password >database.password && printf postgres://souffle:test-password@souffle-postgres:5432/souffle >database.url &&
   printf the-owner-password >owner.password &&
@@ -559,7 +559,7 @@ check "  Postgres too, 256 processes and 512 MiB" "CapBnd:0000000000000000 NoNew
   "$(held /opt/souffle/deploy postgres)"
 check "  the api's files cannot be written, and it is healthy by compose.yaml's check" 'true ["CMD","curl","-fsS","--max-time","2","http://127.0.0.1:8080/live"]' \
   "$(vps "docker inspect -f '{{.HostConfig.ReadonlyRootfs}} {{json .Config.Healthcheck.Test}}' \$(cd /opt/souffle/deploy && docker compose ps -q souffle-api)")"
-migrations="$(git -C "$root" ls-tree --name-only HEAD server/migrations/ | wc -l | tr -d ' ')"
+migrations="$(git -C "$root" ls-tree --name-only HEAD apps/api/migrations/ | wc -l | tr -d ' ')"
 check "  after git's migrations, applied once by postgres:17's psql, as the owner's role" \
   "postgres:17 exited 0 SOUFFLE_OWNER_PASSWORD_FILE=/run/secrets/owner.password $migrations" \
   "$(vps "cd /opt/souffle/deploy && docker inspect -f '{{.Config.Image}} {{.State.Status}} {{.State.ExitCode}} {{range .Config.Env}}{{.}} {{end}}' \$(docker compose ps -aq souffle-migrate)" | grep -o '^postgres:17 exited 0\|SOUFFLE_OWNER_PASSWORD_FILE=[^ ]*' | tr '\n' ' ')$(vps "cd /opt/souffle/deploy && docker compose exec -T postgres psql -U souffle -d souffle -X -tAc 'SELECT count(*) FROM _sqlx_migrations WHERE success'")"
@@ -1028,7 +1028,7 @@ api_payload "$api_lost" 200
 since=$SECONDS
 check "a deploy while Postgres does not start is refused" 1 "$(send "api $api_lost" "$work/api-$api_lost.tar")"
 check "  not for ever" yes "$(is $((SECONDS - since)) -lt 1200)"
-check "  says where the way out is" yes "$(holds 'server/deploy/RUNNING.md, « If Postgres does not answer »')"
+check "  says where the way out is" yes "$(holds 'apps/api/deploy/RUNNING.md, « If Postgres does not answer »')"
 vps "sed -i '/^not-a-setting$/d' /var/lib/souffle/postgres/postgres-data/postgresql.auto.conf &&
   cd /opt/souffle/deploy && docker compose restart postgres >/dev/null 2>&1 && docker compose up -d --no-build --wait >/dev/null 2>&1"
 check "  Postgres repaired, what ran before runs" "souffle-api:$api_frozen healthy" "$(running /opt/souffle/deploy souffle-api)"
@@ -1128,7 +1128,7 @@ check "  nothing was written outside it" yes "$(is "$(($(outside_kib) - outside)
 check "  what failed is taken back: the room is there again, and Postgres answers" "yes 1" \
   "$(is "$(store_free)" -gt 200) $(as_api_role 'SELECT 1')"
 # One row of 200 MB weighs a few on the disk, and reading it to dump it takes more memory than Postgres is given: never
-# written (the limits of server/migrations), so the next deploy has its backup (from the Mac, below). Postgres may be
+# written (the limits of apps/api/migrations), so the next deploy has its backup (from the Mac, below). Postgres may be
 # ended while it quotes the row it refuses, and starts again.
 as_api_role "INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')" >/dev/null 2>&1 || true
 for _ in $(seq 30); do
@@ -1143,10 +1143,10 @@ check "  each tag" "api $api_room admin $admin1 site $site2" "$(tr '\n' ' ' <"$w
 
 # --- From the Mac, when GitHub cannot ------------------------------------------------------------------------------
 
-# server/deploy/ship.sh and ship-admin.sh, from a clean clone. What they call is stood in for: ssh enters the VPS as a
+# apps/api/deploy/ship.sh and ship-admin.sh, from a clean clone. What they call is stood in for: ssh enters the VPS as a
 # user with sudo, the build of the api is the fake image's, the back office's is two pages. The rest is theirs.
 git clone -q --shared --no-checkout "$root" "$work/clone" 2>/dev/null
-git -C "$work/clone" sparse-checkout set server apps/admin packages/design
+git -C "$work/clone" sparse-checkout set apps/api apps/admin packages/design
 git -C "$work/clone" checkout -q
 mkdir "$work/bin" "$work/fake"
 vps 'cat /root/fake/Dockerfile' >"$work/fake/Dockerfile"
@@ -1170,13 +1170,13 @@ EOF
 chmod 755 "$work/bin/ssh" "$work/bin/docker" "$work/bin/bun"
 ships() { # ships <script>: its status; what it said in $work/out
   local status=0
-  PATH="$work/bin:$PATH" "$work/clone/server/deploy/$1" vps >"$work/out" 2>&1 || status=$?
+  PATH="$work/bin:$PATH" "$work/clone/apps/api/deploy/$1" vps >"$work/out" 2>&1 || status=$?
   echo "$status"
 }
 as_api_role "ALTER ROLE souffle PASSWORD 'changed-by-the-api'" >/dev/null
 check "the api is put online from the Mac" 0 "$(ships ship.sh)"
 check "  as any deploy: after a backup, the one before named" "yes yes" "$(holds 'backup done') $(holds "before it: souffle-api:$api_room")"
-shipped="souffle-api:$(git -C "$root" log -1 --format=%h HEAD -- server)"
+shipped="souffle-api:$(git -C "$root" log -1 --format=%h HEAD -- apps/api)"
 check "  it runs, healthy" "$shipped healthy" "$(running /opt/souffle/deploy souffle-api | sed 's/-[0-9]\{12\} / /')"
 check "  its role signs in with the password of database.url, changed by the api before" 1 "$(with_password 'SELECT 1')"
 check "  no image is left on the Mac" "" "$(docker image ls -q "$shipped-*")"

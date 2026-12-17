@@ -33,7 +33,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /server
+    directory: /apps/api
     schedule:
       interval: weekly
     cooldown:

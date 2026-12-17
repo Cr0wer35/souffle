@@ -62,7 +62,7 @@ struct MessagesAccessTests {
         #expect(throws: AnthropicError.souffle(.signedOut)) { try request(.missing, .fast) }
     }
 
-    /// Les champs et les plafonds que `server/src/relay/allowlist.rs` accepte : au-delà, le relais refuse tout.
+    /// Les champs et les plafonds que `apps/api/src/relay/allowlist.rs` accepte : au-delà, le relais refuse tout.
     @Test("Every body the app sends is within the relay's allowlist")
     func allowlist() {
         let allowed: Set<String> = ["model", "max_tokens", "system", "messages", "output_config", "thinking", "fallbacks", "metadata"]

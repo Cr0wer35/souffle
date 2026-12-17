@@ -1,4 +1,4 @@
-# souffle-api image. Build context: server/ (compose.yaml sets it).
+# souffle-api image. Build context: apps/api/ (compose.yaml sets it).
 # cargo-chef builds the dependencies in their own layer: a code change rebuilds only the crate.
 
 FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-slim-trixie AS chef

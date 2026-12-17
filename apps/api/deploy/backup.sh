@@ -105,7 +105,7 @@ partial="$target.partial"
 # nothing to a dump. Without large objects nor comments: nothing of ours uses them, and any role may make the first, which
 # only its owner may read, and write as much as it wants in the second, which pg_dump reads whole: either, left by the
 # api's role, would fail every dump, and with it every deploy. What it writes in a table is bounded by the table itself
-# (server/migrations, the limits).
+# (apps/api/migrations, the limits).
 docker compose exec -T postgres timeout -k 10 300 \
   pg_dump -U souffle_owner -d souffle -Fc --no-large-objects --no-comments --lock-wait-timeout=30000 >"$partial"
 # Un dump illisible ne remplace rien : relu en entier, sans base (un dump tronqué échoue ici).

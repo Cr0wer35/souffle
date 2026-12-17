@@ -1,5 +1,5 @@
 #!/bin/bash
-# Applies the migrations of git (server/migrations, mounted read-only in /migrations) with the psql of postgres:17, as the
+# Applies the migrations of git (apps/api/migrations, mounted read-only in /migrations) with the psql of postgres:17, as the
 # role that owns the schema, and records each in _sqlx_migrations exactly as sqlx 0.9.1 does, so that `souffle-api
 # migrate` and `sqlx migrate info` read them as their own. The compose service souffle-migrate, once before the api.
 #

@@ -3,8 +3,8 @@
 On a VPS that already runs Coolify (the beta's), follow [COOLIFY.md](COOLIFY.md) instead: its proxy serves the site, and
 `ship.sh` sends the image from the Mac.
 
-Four containers run from `server/deploy/` with Docker Compose: `postgres`, `souffle-migrate` (`postgres:17`, once at
-each start: `migrate.sh` applies the SQL files of `server/migrations` with psql, as the role that owns the schema,
+Four containers run from `apps/api/deploy/` with Docker Compose: `postgres`, `souffle-migrate` (`postgres:17`, once at
+each start: `migrate.sh` applies the SQL files of `apps/api/migrations` with psql, as the role that owns the schema,
 then it ends; nothing of the api's image runs there), `souffle-api` (which starts only once they are applied, and
 never migrates) and `caddy` (TLS, the only public entry). On the VPS the migrations sit beside this folder, in
 `/opt/souffle/migrations`, as in the repository. `compose.yaml` alone is the local run; on the VPS `.env` adds
@@ -16,16 +16,16 @@ rollback, support, backups, restore.
 
 | What | Where on the VPS |
 |---|---|
-| The clone | `/opt/souffle`; commands run in `/opt/souffle/server/deploy`, as root |
+| The clone | `/opt/souffle`; commands run in `/opt/souffle/apps/api/deploy`, as root |
 | Secrets, one file each | `/etc/souffle/secrets/`, each mounted only in the container that reads it |
-| Settings, no secret | `server/deploy/.env`, untracked |
+| Settings, no secret | `apps/api/deploy/.env`, untracked |
 | Dumps | `/var/backups/souffle/`, on Souffle's own disk where `deploy/vps/install.sh` made one (`deploy/vps/README.md`, « Souffle's own disk ») |
 | Backup log | `journalctl -t souffle-backup` |
 
 # First install
 
 In this order: the DNS and Brevo take time to spread, the rest is about an hour. Each step says how to check it and
-how to go back. Steps 1 to 3 happen in consoles, 4 to 10 on the VPS. Before anything: `server/` must be on `main`, since
+how to go back. Steps 1 to 3 happen in consoles, 4 to 10 on the VPS. Before anything: `apps/api/` must be on `main`, since
 the VPS runs `main`.
 
 ## 1. DNS of the API
@@ -122,10 +122,10 @@ The repository is public: the VPS reads it without a key.
 
 ```sh
 git clone https://github.com/Cr0wer35/souffle.git /opt/souffle
-cd /opt/souffle/server/deploy
+cd /opt/souffle/apps/api/deploy
 ```
 
-- **Check**: the `cd` works (otherwise `server/` is not on `main` yet), and `git -C /opt/souffle log -1` shows the last
+- **Check**: the `cd` works (otherwise `apps/api/` is not on `main` yet), and `git -C /opt/souffle log -1` shows the last
   commit of `main`.
 - **Back**: delete `/opt/souffle`.
 
@@ -200,7 +200,7 @@ EOF
 chmod 600 .env
 ```
 
-Optional: the allowances, the limits and the shared budgets of `server/AGENTS.md` (« Configuration »), with their defaults,
+Optional: the allowances, the limits and the shared budgets of `apps/api/AGENTS.md` (« Configuration »), with their defaults,
 `SOUFFLE_BACKUP_DIR=/var/backups/souffle`, `SOUFFLE_BACKUP_KEEP_DAYS=14`, and `SOUFFLE_BACKUP_REMOTE` (step 10). After a
 change: `docker compose up -d --wait`.
 
@@ -252,7 +252,7 @@ admin list. In the received message, the headers show `spf=pass`, `dkim=pass` an
 
 ```sh
 cat > /etc/cron.d/souffle-backup <<'EOF'
-15 3 * * * root systemd-cat -t souffle-backup /opt/souffle/server/deploy/backup.sh
+15 3 * * * root systemd-cat -t souffle-backup /opt/souffle/apps/api/deploy/backup.sh
 EOF
 ./backup.sh && ./restore-check.sh "$(ls -t /var/backups/souffle/*.dump | head -1)"
 ./alert.sh "Souffle : essai" "Cette alerte est un essai."

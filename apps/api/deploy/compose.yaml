@@ -1,4 +1,4 @@
-# Local run: `docker compose -f server/deploy/compose.yaml up --build`, then http://localhost:8080.
+# Local run: `docker compose -f apps/api/deploy/compose.yaml up --build`, then http://localhost:8080.
 # The console mailer prints the sign-in e-mail in the api logs. The VPS adds compose.vps.yaml (Caddy, secrets as
 # files, no api port): its .env names both in COMPOSE_FILE, see README.md.
 
@@ -56,7 +56,7 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # The migrations, once, before the api starts: the SQL files of git (server/migrations, beside this folder on the VPS
+  # The migrations, once, before the api starts: the SQL files of git (apps/api/migrations, beside this folder on the VPS
   # as in the repository) applied by migrate.sh with the psql of postgres:17, as the role that owns the schema. Nothing
   # of a build runs there. On the database's network alone, which leads nowhere.
   souffle-migrate:

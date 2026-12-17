@@ -60,7 +60,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | | |
 |---|---|
 | Goal | The structure that lets Souffle grow without rework. |
-| Layout | `apps/macos/` (the Swift package moved as is), `packages/design/` (colours, type scale, radii, motion durations as `tokens.json`, generated into Swift `Theme`; the Lottie generator), `docs/`, `tasks/`, root `Makefile`. Reserved, created by the chantier that needs them: `apps/web/` (public site, Astro), `apps/windows/`, `server/`. |
+| Layout | `apps/macos/` (the Swift package moved as is), `packages/design/` (colours, type scale, radii, motion durations as `tokens.json`, generated into Swift `Theme`; the Lottie generator), `docs/`, `tasks/`, root `Makefile`. Reserved, created by the chantier that needs them: `apps/web/` (public site, Astro), `apps/windows/`, `apps/api/`. |
 | Content | Move without behaviour change; token generator script; storage behind small protocols (`HistoryStore`, `SnippetStore`, later `MeetingStore`) so a sync backend can replace local files later; CI paths updated; `docs/architecture.md` rewritten for the monorepo. |
 | Done when | `./scripts/test.sh`, release build and DMG work from the new layout; the app looks identical (screens compared). |
 | Size | 1 day. Only after #7 and #8 are merged (otherwise every file conflicts). |
@@ -92,7 +92,7 @@ version is the multi-platform, sovereign one.
 
 | Piece | Stack | Role |
 |---|---|---|
-| `server/` | Rust (Axum), PostgreSQL | Accounts, roles, billing, key relay (Souffle pays the APIs), sync of dictionary, snippets, history and meetings. |
+| `apps/api/` | Rust (Axum), PostgreSQL | Accounts, roles, billing, key relay (Souffle pays the APIs), sync of dictionary, snippets, history and meetings. |
 | `apps/windows/` | Tauri (Rust core, web UI using `packages/design`) | The same features on Windows, with native Windows hooks for hotkey, context and paste. |
 | Sovereign models | European or on-device models for transcription and formatting, behind the existing transcriber and formatter seams | What makes "souverain" true: candidates (Mistral's models, on-device transcription) to be measured against today's quality and speed before any claim. |
 | `packages/design/` | Tokens shared by every app | One art direction everywhere. |

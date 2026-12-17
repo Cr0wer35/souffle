@@ -3,7 +3,7 @@
 A merge to `main` puts the API, the back office and the site online once CI has passed and **Mathis has approved the run**.
 `.github/workflows/deploy.yml` builds without any secret, then one job, in the GitHub environment `production`, sends what
 changed to the VPS over SSH. On the VPS that key opens one script, and nothing else. The Mac scripts
-(`server/deploy/ship.sh`, `ship-admin.sh`, `apps/web/deploy/ship.sh`) stay as the fallback: they build here and hand
+(`apps/api/deploy/ship.sh`, `ship-admin.sh`, `apps/web/deploy/ship.sh`) stay as the fallback: they build here and hand
 what they built to `apply.sh` on the VPS, as a run does.
 
 | File | What |
@@ -101,7 +101,7 @@ code in the api's container, with the provider keys and the database, on the `co
 The checks above keep an image from saying what Traefik, Coolify or Docker would obey (labels, volumes), and from
 weighing more than the cap. They do not decide what runs inside. Mathis approves a run, not the bytes it built.
 
-What holds each container is in the compose files (`server/deploy/compose.yaml` and `compose.coolify.yaml`,
+What holds each container is in the compose files (`apps/api/deploy/compose.yaml` and `compose.coolify.yaml`,
 `apps/web/deploy/compose.yaml`): no capability, so no packet forged on the shared network (Docker's usual set has
 `NET_RAW`, enough to answer for a neighbour's address and take what Traefik sends it), no way to gain one, a bounded
 number of processes and share of memory. For the api, three more things:
@@ -118,9 +118,9 @@ number of processes and share of memory. For the api, three more things:
   api's role may still change of itself, its password and its settings, is put back at each deploy once the api that
   runs is stopped and its sessions ended: whatever starts next finds the role as the secret files say. Postgres runs as
   its own user with no capability, bounded, on a network it shares with the api and the migrations only, which leads
-  nowhere: it calls nobody. `server/deploy/test.sh` asks for each of these with the real api.
+  nowhere: it calls nobody. `apps/api/deploy/test.sh` asks for each of these with the real api.
 - **On Coolify's network it answers to `souffle-api`, the back office to `souffle-admin`**, never to `api` nor
-  `admin`, which a neighbour may look for as its own (`server/deploy/test-coolify.sh`).
+  `admin`, which a neighbour may look for as its own (`apps/api/deploy/test-coolify.sh`).
 
 What stays open to code that runs in the api's container:
 
@@ -140,15 +140,15 @@ What stays open to code that runs in the api's container:
 **Whose word the api takes for a visitor's address.** Traefik's, and nobody else's. The limits per visitor's address
 read the last `X-Forwarded-For` entry, the one Traefik writes; a container that calls `souffle-api:8080` without Traefik writes
 it itself, and would be a new visitor at each call. So Traefik says who it is: a middleware of
-`server/deploy/compose.coolify.yaml` (`souffle-proxy`, on every router that leads to the api) sets the header
+`apps/api/deploy/compose.coolify.yaml` (`souffle-proxy`, on every router that leads to the api) sets the header
 `X-Souffle-Proxy` to `SOUFFLE_PROXY_SECRET` on each request, in place of whatever the client sent under that name
 (Traefik's documentation of `customRequestHeaders`: « Custom headers will overwrite existing headers if they have
-identical names »; `server/deploy/test-coolify.sh` sends one through a real Traefik). The api takes the forwarded
+identical names »; `apps/api/deploy/test-coolify.sh` sends one through a real Traefik). The api takes the forwarded
 address from a request that carries the secret, compared in constant time; any other request counts under the address
 that called. The header is taken off before the request is handled, and the api logs no header.
 
 - The secret is one line of `/opt/souffle/deploy/.env` (`SOUFFLE_PROXY_SECRET`, drawn with `openssl rand -hex 32`:
-  `server/deploy/COOLIFY.md`, step 4), which compose gives to Traefik's label and to the api. Never in git; a deploy
+  `apps/api/deploy/COOLIFY.md`, step 4), which compose gives to Traefik's label and to the api. Never in git; a deploy
   never writes it. It is also in what `docker inspect` says of the api's container, which root alone reads.
 - It opens no data: who holds it can only tell the api another visitor's address, as any container could before.
   Changing it: a new line in `.env`, then `docker compose up -d --no-build --wait` in `/opt/souffle/deploy`.
@@ -181,7 +181,7 @@ session of its role in Postgres is ended (one whose statement runs goes on after
 holds), the roles are put back, and only then come the dump, the migrations and the start. The price: the service is
 away for the time of a dump more at each deploy, a time that grows with the database. If the dump fails, the image
 before starts again. If Postgres itself does not answer, it is restarted, once; then the deploy gives up and names the
-way out (`server/deploy/RUNNING.md`, « If Postgres does not answer »).
+way out (`apps/api/deploy/RUNNING.md`, « If Postgres does not answer »).
 
 **What the two roles may say to keep a dump or a start from happening** is put back by Postgres's superuser from the
 database `postgres` (`postgres-init.sh open`): the api's password and attributes as the secret files say (it may
@@ -196,7 +196,7 @@ is reviewed with them.
 
 **What the api writes cannot keep a dump from ending either.** `pg_dump` holds a value whole in memory, in a container of
 512 MiB: one row of 200 MB, which weighs two or three on the disk, ended every backup. Every column the api's role may
-write has a limit (`server/migrations`, « no text without a limit »; a test refuses a new column without one), and the
+write has a limit (`apps/api/migrations`, « no text without a limit »; a test refuses a new column without one), and the
 dump leaves out what any role may write beside the tables (large objects, and what is said about them).
 
 At the very worst (Postgres restarted twice, a dump, a start, then the start of the image before) the api's deploy ends
@@ -212,7 +212,7 @@ an ext4 filesystem, mounted in `/var/lib/souffle`. Past it a write fails, there 
 
 | What | Where | Bound |
 |---|---|---|
-| Postgres's data | `/var/lib/souffle/postgres/<volume>`, which Docker knows as the volume `souffle_<volume>` (`server/deploy/data-volume.sh`, run by each deploy before Postgres starts and by `rebuild.sh`) | the filesystem; `temp_file_limit=1GB` for what one session writes aside (`compose.yaml`) |
+| Postgres's data | `/var/lib/souffle/postgres/<volume>`, which Docker knows as the volume `souffle_<volume>` (`apps/api/deploy/data-volume.sh`, run by each deploy before Postgres starts and by `rebuild.sh`) | the filesystem; `temp_file_limit=1GB` for what one session writes aside (`compose.yaml`) |
 | The dumps | `/var/lib/souffle/backups`, which `/var/backups/souffle` shows (a bind mount) | `backup.sh` makes a dump only if it leaves `SOUFFLE_BACKUP_RESERVE_MIB` (2048 by default) free for Postgres |
 
 **Why a file and not a quota.** A quota needs the VPS's own filesystem to have been made or mounted for it (ext4's
@@ -236,7 +236,7 @@ free for Postgres: short of room the oldest dumps are removed, never the three n
 dump is made, nothing is removed and the admins are told (« la sauvegarde a échoué »); a deploy without its dump is
 taken back. Full, Postgres refuses the write that has no room: the api answers an error, nothing already written is
 lost, and nothing outside this filesystem is touched. `df -h /var/lib/souffle` says where it stands; making it larger
-is `server/deploy/RUNNING.md`, « A larger disk ».
+is `apps/api/deploy/RUNNING.md`, « A larger disk ».
 
 **If it is not mounted** (a start of the VPS where it failed): Postgres does not start, its volume being a folder of
 it, `data-volume.sh` refuses to make another one elsewhere, and `backup.sh` writes no dump on another filesystem than
@@ -276,12 +276,12 @@ somebody else, and nobody's pull request starts it.
 | Souffle's containers, and no other | one does not run, fails its health check, or restarted three times since the last look; or Docker does not answer |
 | The last dump here, and its copy off the VPS when `SOUFFLE_BACKUP_REMOTE` is set | older than 26 hours, or none |
 
-One e-mail a day per problem, through `server/deploy/alert.sh`, to `SOUFFLE_ADMIN_EMAILS`; one more when two looks in a row no
+One e-mail a day per problem, through `apps/api/deploy/alert.sh`, to `SOUFFLE_ADMIN_EMAILS`; one more when two looks in a row no
 longer find it: for the disks and the memory, a few points under the limit, so that a value hovering around it is one
 problem. Its notes are on the VPS's own disk; when that one is full they go on in memory (`/run/souffle-guard`), or every
 problem would be told every hour. If Brevo does not answer, nothing is noted as said and the next look tries again. It deletes and restarts
 nothing: it writes, and somebody decides. A deploy in progress is not a problem: its containers are left for
-the next look. What to do for each e-mail: `server/deploy/RUNNING.md`, « What the guard says ». It starts looking once `.env`
+the next look. What to do for each e-mail: `apps/api/deploy/RUNNING.md`, « What the guard says ». It starts looking once `.env`
 exists, and looks at the site once it has been put in place.
 
 - `sudo souffle-status`: what is online, the last deploy, the containers, the disks, the dumps, what the guard found, the hour and
@@ -298,7 +298,7 @@ without swap. A VPS that already has some is left as it is.
 
 The back office and the site are pages a build made, and nothing else of a build: no image, no Caddyfile, no compose
 file. `caddy:2` comes from Docker Hub, the same image for both, started with no capability and none to gain; what it
-says of every answer is a Caddyfile from git, mounted read-only (`server/deploy/Caddyfile.admin`,
+says of every answer is a Caddyfile from git, mounted read-only (`apps/api/deploy/Caddyfile.admin`,
 `apps/web/deploy/Caddyfile`: for the site, scripts from our files only and nothing kept without asking).
 
 - **What arrives.** For the back office, the tar of its built pages. For the site, a tar of three files: `pages.tar`
@@ -333,7 +333,7 @@ Not done here: Mathis decides.
 
 ## Once, on the VPS
 
-After the first install of `server/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souffle` does not need to exist yet).
+After the first install of `apps/api/deploy/COOLIFY.md` steps 1 and 2 (`/opt/souffle` does not need to exist yet).
 
 1. On the Mac, a key for GitHub alone, never used elsewhere:
 
@@ -385,7 +385,7 @@ Run again with another key, it replaces the one before.
 ## What a run does
 
 - **After CI on `main`**: each target whose paths changed since the commit of the last run that went through is built
-  (`server/` → api; `apps/admin/`, `packages/design/` → admin; `apps/web/`, `packages/design/` → site). A run refused,
+  (`apps/api/` → api; `apps/admin/`, `packages/design/` → admin; `apps/web/`, `packages/design/` → site). A run refused,
   failed or cancelled moves nothing: the next one carries its targets. A merge that changes none of them builds nothing
   and asks nothing. The deploy job asks the VPS what runs (`version`) and sends a target only if the VPS runs another
   commit, never one older than what runs. It warns about a target it did not build that the VPS runs at another commit
@@ -420,7 +420,7 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
 
 ## Back
 
-- One deploy: by hand on the VPS, as `server/deploy/RUNNING.md` « Rollback » and `apps/web/deploy/README.md` « Back » say,
+- One deploy: by hand on the VPS, as `apps/api/deploy/RUNNING.md` « Rollback » and `apps/web/deploy/README.md` « Back » say,
   or with the Mac scripts from the older commit. The workflow never sends a commit older than what runs.
 - The back office, to the pages of the deploy before, as root on the VPS. The folder is emptied, never replaced: Caddy's
   container holds the folder itself, and would go on serving one that was renamed. `cp -r`, never `cp -a`: the files
@@ -439,7 +439,7 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
   that browser, clear the site data of the back office's address. A browser that fetches a service worker gets 403
   on every address of Souffle, so a bad page cannot install one: the back office's Caddy and the site's say it, and
   for the api, whose image is a build's, the proxy in front does (Traefik itself, by labels of the api's own container;
-  `server/deploy/Caddyfile` says it where our own Caddy is the entry). Nothing a build makes is kept
+  `apps/api/deploy/Caddyfile` says it where our own Caddy is the entry). Nothing a build makes is kept
   by a browser without asking either: every file is served `no-cache`, `/_astro` included, with a date that is the
   deploy's, not the build's.
 - The site, to the pages of the deploy before, and what a bad build of it left: `apps/web/deploy/README.md`, « Back ».
@@ -449,11 +449,11 @@ for each deploy): neither « ::error:: » nor « ##[error] » in it is obeyed. T
   no file of the bad build (the container cannot write its own, the older images go), no table, trigger or function
   (its role can make none), and what it changed of itself (its password, its settings) is put back once it is
   stopped, before anything else starts. But the rows stay
-  as it left them, and what it read stays read. Getting back is `server/deploy/RUNNING.md`, « After a bad build of the
+  as it left them, and what it read stays read. Getting back is `apps/api/deploy/RUNNING.md`, « After a bad build of the
   api », whose order matters: the api stopped first, a new password for its role, then `rebuild.sh`, which starts
   Postgres on a new volume, takes the schema from the migrations and only the rows of a dump made before the bad
   deploy, and signs everybody out; then the provider keys, the proxy's secret, and what Mathis decides for
-  `trial-history.key` and for telling people. `server/deploy/test.sh` plays it, with a trigger the owner's role
+  `trial-history.key` and for telling people. `apps/api/deploy/test.sh` plays it, with a trigger the owner's role
   planted (what a bad migration could leave), which must be gone.
 - The whole thing: on the VPS, as root, `userdel souffle-deploy && rm -r /home/souffle-deploy /etc/sudoers.d/souffle-deploy
   /usr/local/sbin/souffle-deploy-* /etc/souffle-deploy.conf /var/lib/souffle-deploy`; in GitHub, delete the three secrets.

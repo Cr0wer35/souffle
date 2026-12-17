@@ -2,7 +2,7 @@
 # Proves backup.sh, alert.sh, restore-check.sh, restore.sh, rebuild.sh, support.sh, what the api's role may do to the
 # database and the Caddy setup on a throwaway copy of the VPS configuration, with the real api:
 # its own compose project, ports, image tag and folders, all removed at the end. Needs Docker and curl only (rclone
-# runs from its image), calls nothing outside. Usage: server/deploy/test.sh
+# runs from its image), calls nothing outside. Usage: apps/api/deploy/test.sh
 set -euo pipefail
 cd "$(dirname "$0")"
 

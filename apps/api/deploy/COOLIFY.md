@@ -138,8 +138,8 @@ Payments come after, when everything above holds: « Payments » in RUNNING.md, 
 ## Update
 
 A merge to `main` deploys, once CI has passed and Mathis has approved the run in GitHub (Actions › Deploy, environment
-`production`): the api if `server/` changed, the back office if `apps/admin/` or `packages/design/` did. Set up once with
-[deploy/vps/README.md](../../deploy/vps/README.md). The run does what the scripts below do, and takes the api back to the image
+`production`): the api if `apps/api/` changed, the back office if `apps/admin/` or `packages/design/` did. Set up once with
+[deploy/vps/README.md](../../../deploy/vps/README.md). The run does what the scripts below do, and takes the api back to the image
 before if the new one fails its health check.
 
 The fallback, from the Mac: the back office with `./ship-admin.sh <host>`, nothing to restart; the API with `./ship.sh <host>`.

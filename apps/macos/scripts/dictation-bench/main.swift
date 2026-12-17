@@ -24,7 +24,7 @@ func write(_ entry: Entry) async -> (Written, ms: Int) {
     }
 }
 
-/// What the relay puts on the app's request (`server/src/relay/anthropic.rs`): here the key is the one in the environment.
+/// What the relay puts on the app's request (`apps/api/src/relay/anthropic.rs`): here the key is the one in the environment.
 func headers(for model: FormattingModel) -> [String: String] {
     var headers = ["content-type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21"]
     if model.acceptsServerFallback { headers["anthropic-beta"] = "server-side-fallback-2026-07-01" }

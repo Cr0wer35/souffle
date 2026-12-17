@@ -5,7 +5,7 @@ name: Deploy
 # over only their image or pages, checked by sha256; the files the VPS runs as root come from git. On the VPS,
 # the key opens deploy/vps/gate.sh and nothing else. See deploy/vps/README.md.
 #
-# Three targets, each with the paths it is made of: api (server/), admin (apps/admin/, packages/design/), site
+# Three targets, each with the paths it is made of: api (apps/api/), admin (apps/admin/, packages/design/), site
 # (apps/web/, packages/design/). Each is tagged, as the Mac's ship scripts do, with the last commit that changed its
 # paths, so that the tag the VPS reports says whether it is behind. After CI, a target is built when its paths changed
 # since the commit of the last run that went through, and sent when the VPS runs another commit. By hand, the target
@@ -95,7 +95,7 @@ jobs:
         run: |
           paths_of() {
             case "$1" in
-            api) echo server ;;
+            api) echo apps/api ;;
             admin) echo apps/admin packages/design ;;
             site) echo apps/web packages/design ;;
             esac
@@ -171,7 +171,7 @@ jobs:
         env:
           TAG: ${{ needs.plan.outputs.api_tag }}
         run: |
-          docker build --platform linux/amd64 -f server/deploy/Dockerfile -t "souffle-api:$TAG" server
+          docker build --platform linux/amd64 -f apps/api/deploy/Dockerfile -t "souffle-api:$TAG" apps/api
           mkdir out
           docker save -o out/image.tar "souffle-api:$TAG"
           echo "sha256=$(sha256sum out/image.tar | cut -d ' ' -f 1)" >>"$GITHUB_OUTPUT"
@@ -354,8 +354,8 @@ jobs:
             mkdir -p "$out/api/deploy" "$out/api/migrations"
             mv "$in/api/image.tar" "$out/api/"
             # From this job's own checkout, never from a build: the files of the VPS and the SQL its migrations run.
-            git archive "$SHA:server/deploy" | tar -x -C "$out/api/deploy"
-            git archive "$SHA:server/migrations" | tar -x -C "$out/api/migrations"
+            git archive "$SHA:apps/api/deploy" | tar -x -C "$out/api/deploy"
+            git archive "$SHA:apps/api/migrations" | tar -x -C "$out/api/migrations"
             pack api image.tar deploy migrations
           fi
           if [ "$WANT_ADMIN" = true ]; then

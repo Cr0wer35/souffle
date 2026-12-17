@@ -2,7 +2,7 @@ import Foundation
 import SouffleCore
 
 /// Ce que fait le serveur de Souffle pour un socket, avec la clé tapée : un jeton demandé à ElevenLabs
-/// (`server/src/relay/elevenlabs.rs`), et les réglages que le serveur donne à l'app (`server/fixtures/scribe_session/cases.json`).
+/// (`apps/api/src/relay/elevenlabs.rs`), et les réglages que le serveur donne à l'app (`apps/api/fixtures/scribe_session/cases.json`).
 struct OwnKeyTokens: TranscriptionTokenServer {
     let apiKey: String
 
