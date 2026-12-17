@@ -14,3 +14,10 @@ Sentences written for this purpose, as a transcription gives them: nothing here 
 - Without `=`, a dictation that gains more than two words nobody said is wrong (the numbers of a list do not count), whatever else it holds.
 
 Run: `ANTHROPIC_API_KEY=… ./scripts/dictation-bench/run.sh tune 3`.
+
+Scores, « Rapide », five times each sentence (2026-12-17):
+
+| Instructions | `tune` (265) | `check` (200) | Half under |
+|---|---|---|---|
+| Before | 253 | 191 | 0.5 s |
+| Opening words kept, orders written as said, the choice over a selection said on its own line | 262 | 199 | 0.5 s |

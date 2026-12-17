@@ -59,4 +59,12 @@ struct SelectionDictationTests {
         #expect(SelectionDictation.pastesAsSpoken("On se voit jeudi matin.", over: true))
         #expect(SelectionDictation.pastesAsSpoken("Améliore ce texte.", over: false))
     }
+
+    @Test("The line that says what was decided is never pasted")
+    func decisionIsNotPasted() {
+        #expect(SelectionDictation.Reply("[DICTATION]\nOn se voit jeudi.") == .dictation("On se voit jeudi."))
+        #expect(SelectionDictation.Reply("[DICTATION] On se voit jeudi.") == .dictation("On se voit jeudi."))
+        #expect(SelectionDictation.Reply("On se voit jeudi.") == .dictation("On se voit jeudi."))
+        #expect(SelectionDictation.Reply("[DICTATION]") == nil)
+    }
 }
