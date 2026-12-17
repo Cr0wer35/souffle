@@ -9,9 +9,11 @@ The site is files, as the back office: no image is built for it. On the VPS, Doc
 | File | What |
 |---|---|
 | `Caddyfile` | What every answer says: scripts from our files only, no service worker, what is kept and for how long. Sent from git at each deploy, never by a build |
-| `pages.sh` | Runs `bun run test`, then writes the pages as one tar; the download page gives the installer whose version it is told |
+| `pages.sh` | Runs `bun run test`, then writes the pages as one tar; the download page gives the command that installs the version it is told |
+| `install.sh` | What that command runs on people's Macs: downloads the installer, checks it is signed with our certificate, puts the app in Applications. Served from the installers' folder, never from the pages |
+| `install-test.sh` | Proves `install.sh` on a Mac, with a site and folders of its own; CI runs it. Run it after any change there |
 | `compose.yaml` | The container (`caddy:2`, no capability), its three folders and its address for Traefik |
-| `ship.sh` | Sends the installer to its folder, then `pages.sh` and the pages to the VPS's `souffle-deploy-apply`, which checks them, puts them in place and takes them back if Caddy does not start |
+| `ship.sh` | Refuses an installer that `install.sh` would refuse, sends it to its folder with `install.sh`, then `pages.sh` and the pages to the VPS's `souffle-deploy-apply`, which checks them, puts them in place and takes them back if Caddy does not start |
 | `test.sh` | Proves the pages, the Caddyfile and the installer on this Mac behind a real Traefik. Run it after any change here; `deploy/vps/test.sh` proves how the VPS receives them |
 
 ## First time
@@ -36,10 +38,16 @@ the run in GitHub (Actions › Deploy, environment `production`; set up once wit
 the app is coming if there is none.
 
 **The installer never travels with the pages.** It lives in `/opt/souffle/installer` on the VPS, which no deploy writes: a
-deploy of the pages cannot remove it. After a new release: `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg` from
-the Mac, which sends the installer, then the site that gives it. Until the file is there, the VPS refuses pages that give
+deploy of the pages cannot remove it. A new version, in this order: a GitHub release that holds `Souffle-<version>.dmg` (built by
+`make dmg` on the Mac that has the « Souffle Dev » certificate), then at once `./ship.sh <host> ../../macos/dist/Souffle-<version>.dmg`
+from the Mac, which sends the installer and `install.sh`, then the site that gives them. The other way round, a deploy from GitHub in
+between would take the command off the page. Until the file is there, the VPS refuses pages that give
 it (`the pages give Souffle-<version>.dmg, which is not in /opt/souffle/installer`), from GitHub as from the Mac. Older
 installers stay in the folder until removed by hand.
+
+**`install.sh` goes with the installer, not with the pages**: a change merged to `main` is online only after the next `ship.sh`
+with an installer. It accepts one certificate, « Souffle Dev », which lives in the keychain of Mathis's Mac and in its backup: lost,
+no new version passes until `install.sh` names another, and every Mac asks for Accessibility again.
 
 The fallback, from the Mac: the same command as the first time. Give the installer **every time**: with `none`, the download
 page goes back to « the app is coming » (the file stays on the VPS).

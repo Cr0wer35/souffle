@@ -22,9 +22,12 @@ trap clean_up EXIT
 lay_pages() { # the pages of the tar in the folder Caddy holds, in place of those there, as a deploy does on the VPS
   find "$work/site" -mindepth 1 -delete
   tar -xf "$work/pages.tar" -C "$work/site"
+  # As a bad build would leave one: what people run on their Mac never comes from the pages.
+  echo 'echo from a build' >"$work/site/install.sh"
 }
 mkdir "$work/site" "$work/installer"
 printf 'an installer, for this test' >"$work/installer/Souffle-0.1.0.dmg"
+cp install.sh "$work/installer/"
 ./pages.sh "$work/pages.tar" 0.1.0
 lay_pages
 chmod -R a+rX "$work" # Caddy has no capability here: it reads what anybody may read
@@ -100,7 +103,11 @@ for elsewhere in '/%5Cevil.example/' '/%09/evil.example/' '/%0D/evil.example.htm
   check "$elsewhere leads nowhere else" no "$(holds '^location: *\(https\?:\|/[^a-z0-9]\)' headers)"
 done
 ask /telecharger >/dev/null
-check "the download page gives the installer" yes "$(holds 'href="/installation/Souffle-0.1.0.dmg"' body)"
+check "the download page names the installer, which the VPS checks it has" yes "$(holds '"/installation/Souffle-0.1.0.dmg"' body)"
+check "and gives the command" yes "$(holds 'curl -fsSL https://trysouffle.com/install.sh | bash' body)"
+check "the command's script answers" 200 "$(ask /install.sh)"
+check "  it is the one of git, not the one among the pages" yes "$(cmp -s install.sh "$work/body" && echo yes || echo no)"
+check "  read as text by a browser" yes "$(holds '^content-type: text/plain; charset=utf-8' headers)"
 check "which is not among the pages" no "$([ -e "$work/site/installation" ] && echo yes || echo no)"
 check "the installer is there" 200 "$(ask /installation/Souffle-0.1.0.dmg)"
 check "whole" "an installer, for this test" "$(cat "$work/body")"
@@ -115,6 +122,8 @@ check "with the lost page" yes "$(holds 'Envolée' body)"
 check "not hidden either" no "$(holds '^x-robots-tag' headers)"
 check "a lost style answers 404" 404 "$(ask /_astro/gone.css)"
 check "and is not kept for a year" no "$(holds 'immutable' headers)"
+rm "$work/installer/install.sh"
+check "without its script, 404 and never the one among the pages" 404 "$(ask /install.sh)"
 check "a lost installer answers 404" 404 "$(ask /installation/Souffle-0.0.9.dmg)"
 check "as a page" yes "$(holds '^content-type: text/html' headers)"
 if [ -n "${SOUFFLE_TEST_WAIT:-}" ]; then

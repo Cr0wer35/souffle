@@ -45,6 +45,14 @@
 		file_server
 	}
 
+	# What the download page has people run on their Mac (install.sh), in the installers' folder for the same reason: only
+	# ship.sh writes it, from git, and one that a build left among the pages is never read.
+	handle /install.sh {
+		root * /installer/installation
+		header Content-Type "text/plain; charset=utf-8"
+		file_server
+	}
+
 	# One address per page: /dictee, never /dictee/ nor /dictee.html. Only letters, digits, « - », « . » and « / », and a
 	# letter first: browsers read « /\ » as « // », and the visitor would land on somebody else's site.
 	redir /index.html / permanent
