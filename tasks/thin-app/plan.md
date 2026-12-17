@@ -188,7 +188,7 @@ Interfaces: `POST /v1/transcription/token` accepts `language?` and `removes_fill
 format, silence, language…, never a host). The app writes `wss://api.elevenlabs.io/v1/speech-to-text/realtime`, adds the settings, the token
 and the `keyterms` of the dictionary; the bench puts its own host in its copy of the file, as today. Old apps ignore `settings`.
 The address is first, the removal of the keys is last.
-- [ ] `load.mjs` made able to run on the VPS: a binary or an image given to it instead of `cargo build`; a database elsewhere than
+- [x] `load.mjs` made able to run on the VPS: a binary or an image given to it instead of `cargo build`; a database elsewhere than
       localhost only with an explicit « throwaway » flag, still refused if not empty; processor time read as `[[DD-]HH:]MM:SS` (Linux
       prints hours, read as minutes today); tenths of a millisecond (it rounds to one today); the three routes in turn
 - [ ] Server: `Server-Timing` on the two existing routes, deployed first: the baseline needs it
