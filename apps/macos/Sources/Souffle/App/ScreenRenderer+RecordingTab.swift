@@ -30,6 +30,8 @@ extension ScreenRenderer {
             TabState(name: "paused-hover", phase: .paused, hovered: true),
             TabState(name: "lost", phase: .reconnecting, announcing: true, size: .hidden),
             TabState(name: "lost-pill", phase: .reconnecting),
+            TabState(name: "end-question", phase: .endQuestion(stopsAlone: true), size: .hidden),
+            TabState(name: "end-question-in-call", phase: .endQuestion(stopsAlone: false), edge: .left),
             TabState(name: "saving", phase: .saving),
             TabState(name: "not-saved", phase: .notSaved, size: .hidden),
             TabState(name: "notes-ready", phase: .notesReady(detail: "42 min · 3 actions")),

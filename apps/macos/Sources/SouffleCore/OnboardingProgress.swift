@@ -1,6 +1,21 @@
 /// Les étapes de la configuration guidée, dans l'ordre.
 public enum OnboardingStep: Int, CaseIterable, Sendable {
-    case signIn, microphone, accessibility, dictationKey, tryIt, done
+    case signIn, microphone, accessibility, speak, rewrite, correct, done
+
+    /// D'abord installer, puis essayer ; la dernière étape est à part.
+    public enum Chapter: CaseIterable, Sendable {
+        case install, discover, ready
+
+        public var steps: [OnboardingStep] { OnboardingStep.allCases.filter { $0.chapter == self } }
+    }
+
+    public var chapter: Chapter {
+        switch self {
+        case .signIn, .microphone, .accessibility: .install
+        case .speak, .rewrite, .correct: .discover
+        case .done: .ready
+        }
+    }
 }
 
 /// Où en est la configuration guidée : s'il faut l'ouvrir, où, et ce qui vient après chaque étape.
@@ -18,12 +33,15 @@ public struct OnboardingProgress: Equatable, Sendable {
         self.completed = completed
     }
 
+    /// Il manque un compte ou une permission : rien ne peut s'essayer.
+    public var isMissingSomething: Bool { firstMissing != nil }
+
     /// Il manque de quoi dicter, ou un nouvel utilisateur ne l'a pas finie.
-    public var isNeeded: Bool { firstMissing != nil || !completed }
+    public var isNeeded: Bool { isMissingSomething || !completed }
 
     /// Rouvrir la configuration ne refait pas ce qui est déjà réglé.
     public var firstPendingStep: OnboardingStep {
-        firstMissing ?? (completed ? .tryIt : .dictationKey)
+        firstMissing ?? .speak
     }
 
     /// L'étape suivante ; nil quand il n'y a plus qu'à fermer. Une fois la configuration finie, elle ne se rouvre que
@@ -39,7 +57,7 @@ public struct OnboardingProgress: Equatable, Sendable {
         case .signIn: access.isReady
         case .microphone: microphoneGranted
         case .accessibility: accessibilityGranted
-        case .dictationKey, .tryIt, .done: true
+        case .speak, .rewrite, .correct, .done: true
         }
     }
 
@@ -51,7 +69,7 @@ public struct OnboardingProgress: Equatable, Sendable {
         case .signIn: access.isReady
         case .microphone: microphoneGranted
         case .accessibility: accessibilityGranted
-        case .dictationKey, .tryIt: reached.rawValue > step.rawValue
+        case .speak, .rewrite, .correct: reached.rawValue > step.rawValue
         case .done: false
         }
     }

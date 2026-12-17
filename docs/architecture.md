@@ -25,8 +25,8 @@ Two targets, one-way dependency: `Souffle` (the app) depends on `SouffleCore`, n
 | `Souffle/DesignSystem/` | Shared UI pieces: buttons, cards, decoration |
 | `Souffle/Dictation/` | The dictation pipeline: `DictationController` and its stages `Hotkey/`, `Audio/`, `Context/`, `Transcription/`, `Formatting/`, `Insertion/`. `Audio/OutputMuter` cuts the Mac's sound while you speak and gives it back before the paste |
 | `Souffle/Pill/` | Non-activating panel at the bottom of the active screen |
-| `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/`; when it opens and where is decided by `SouffleCore/OnboardingProgress` |
-| `Souffle/Home/` | Main window: Accueil (week stats, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on), Plume (words, shortcuts, tone), Réglages (`Settings/`: one tab per module, then Compte and Avancé), Confidentialité |
+| `Souffle/Onboarding/` | Guided setup: model, window, `Steps/`, `Components/`; three chapters (install, try, ready); when it opens and where is decided by `SouffleCore/OnboardingProgress` |
+| `Souffle/Home/` | Main window: Accueil (week stats, « À découvrir » until everything is tried, recent dictations), Historique, Réunions (`Meetings/`, Notetaker on, as it is by default from macOS 14.4), Plume (words, shortcuts, tone), Réglages (`Settings/`: one tab per module, then Compte and Avancé), Confidentialité |
 | `Souffle/Meetings/` | `StoredMeetings` (count, delete all, retention purge, flag on or off); the Notetaker, built when the flag is on (`Notetaker`): `Capture/` (microphone, system-audio tap, call signals), `Transcription/`, `Detection/` (`CallWatcher`), `Notes/` (`MeetingNotesWriter`), `UI/` (right-edge cards and recording tab), `MeetingRecorder`, `MeetingsModel` |
 | `Souffle/History/` | Local dictation history: date, app, words, latency and, unless turned off, what was heard and what was written |
 | `Souffle/App/ScreenRenderer` | Dev tool: `Souffle --render-screens <dir>` renders the screens to PNG with sample data |

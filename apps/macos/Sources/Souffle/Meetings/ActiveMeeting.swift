@@ -14,6 +14,8 @@ final class ActiveMeeting {
     var pendingGaps: [TranscriptGap] = []
     var span: CaptureSpan?
     var failureReason: String?
+    /// Le son des autres n'arrive pas (permission refusée) : leur silence ne prouve rien.
+    var missesOthers = false
     /// La machine a demandé les notes (arrêt normal) : elles partent une fois la réunion écrite.
     var wantsNotes = false
     /// Ce que la petite fenêtre montre et écrit.

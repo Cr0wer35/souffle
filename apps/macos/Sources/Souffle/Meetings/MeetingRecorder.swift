@@ -27,6 +27,17 @@ final class MeetingRecorder {
     private(set) var status: Status = .idle
     /// Temps enregistré, pauses exclues.
     private(set) var recordedSeconds: Double = 0
+    /// « Votre réunion est terminée ? », après un long silence ; nil : rien à demander.
+    private(set) var endQuestion: EndQuestion?
+    struct EndQuestion: Equatable {
+        /// Sans réponse, la réunion s'arrête.
+        let stopsAlone: Bool
+    }
+    /// Un appel reconnu dure encore : sa fin est connue, le silence ne l'arrête pas.
+    @ObservationIgnored var isInCall: () -> Bool = { false }
+    @ObservationIgnored var silenceTiming = MeetingSilence.Timing()
+    @ObservationIgnored private var silence = MeetingSilence(at: 0)
+    @ObservationIgnored private var notesSeen = ""
     /// Réunion en cours de création sur disque : rien n'est capté avant que ce soit fait.
     private var starting: MeetingTask?
     /// Réunions qui se ferment : leur écriture finale n'est pas encore faite.
@@ -115,6 +126,11 @@ final class MeetingRecorder {
 
     func stop() { perform(machine.handle(.stop(at: Self.now))) }
     func pause() { perform(machine.handle(.pause(at: Self.now))) }
+    /// « Continuer », à la question de la fin.
+    func keepRecording() {
+        silence.keepRecording(at: Self.now)
+        endQuestion = nil
+    }
     func resume() { perform(machine.handle(.resume(at: Self.now))) }
     /// L'appel enregistré est fini (`CallWatcher`) : arrêt normal, notes comprises.
     func callEnded() { perform(machine.handle(.callEnded(at: Self.now))) }
@@ -157,6 +173,7 @@ final class MeetingRecorder {
             case .stopCapture:
                 meeting.closeSpan(atMs: meeting.milliseconds(at: Self.now))
             case .showIndicator(let indicator):
+                listenAgain()
                 status = switch indicator {
                 case .recording: .recording
                 case .reconnecting: .reconnecting
@@ -178,6 +195,7 @@ final class MeetingRecorder {
     /// derniers mots, puis elle est écrite entière avec son statut final. La fin ne s'annonce qu'après cette écriture.
     private func close(_ meeting: ActiveMeeting, as meetingStatus: MeetingStatus) {
         active = nil
+        endQuestion = nil
         ticker?.cancel()
         ticker = nil
         status = .saving
@@ -263,7 +281,10 @@ final class MeetingRecorder {
             onChunk[source] = { [weak self, dictating] chunk in
                 if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
                    systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
-                    Task { @MainActor in Self.note(.soundCaptured) }
+                    Task { @MainActor in
+                        Self.note(.soundCaptured)
+                        meeting.missesOthers = false
+                    }
                 }
                 let arrivedAtMs = Int(((RecordingClock.now - startUptime) * 1000).rounded())
                 // Du silence de la même durée, pas un trou : la session de transcription continue.
@@ -299,6 +320,7 @@ final class MeetingRecorder {
             // Permission probablement refusée (T2) : la réunion continue avec le micro ; les Réglages le disent.
             Log.meetings.error("System audio silent while audio plays")
             Self.note(.silentWhileAudioPlays)
+            meeting.missesOthers = true
         case .unavailableOnThisMacOS, .tapCreationFailed, .deviceLost:
             lose(.system, of: meeting, reason: "Son du Mac perdu")
         }
@@ -352,6 +374,7 @@ final class MeetingRecorder {
             return
         }
         meeting.call.heard(output, from: source, wrote: !new.isEmpty)
+        if output.hasWords { follow(silence.activity(at: Self.now)) }
         switch output {
         case .connectionLost: perform(machine.handle(.connectionLost(source)))
         case .sessionRestarted: perform(machine.handle(.connectionRestored(source)))
@@ -370,6 +393,38 @@ final class MeetingRecorder {
         perform(machine.handle(.sourceFailed(source)))
     }
 
+    // MARK: - Silence
+
+    /// Début, reprise ou coupure : ce qui précède ne compte pas comme un silence.
+    private func listenAgain() {
+        silence = MeetingSilence(at: Self.now, timing: silenceTiming)
+        endQuestion = nil
+    }
+
+    /// Chaque seconde, sauf en pause et pendant une reconnexion. Écrire ses notes, c'est être
+    /// encore en réunion.
+    private func watchSilence(of meeting: ActiveMeeting) {
+        guard meeting === active, status == .recording else { return }
+        if meeting.call.notes != notesSeen {
+            notesSeen = meeting.call.notes
+            follow(silence.activity(at: Self.now))
+        }
+        follow(silence.tick(at: Self.now, mayStop: !isInCall() && !meeting.missesOthers))
+    }
+
+    private func follow(_ action: MeetingSilence.Action?) {
+        switch action {
+        case .ask(let stopsAlone):
+            Log.meetings.notice("Nobody speaks: end question shown, stops alone \(stopsAlone, privacy: .public)")
+            endQuestion = EndQuestion(stopsAlone: stopsAlone)
+        case .withdraw: endQuestion = nil
+        case .stop:
+            Log.meetings.notice("Recording ended after a long silence")
+            stop()
+        case nil: break
+        }
+    }
+
     // MARK: - Horloge
 
     /// Chaque seconde : durée maximale et temps affiché ; toutes les 5 s, les nouveaux segments et les notes de
@@ -382,6 +437,7 @@ final class MeetingRecorder {
                 guard let self, let meeting = self.active else { return }
                 count += 1
                 self.perform(self.machine.handle(.tick(at: Self.now)))
+                self.watchSilence(of: meeting)
                 if count % Self.appendInterval == 0 {
                     meeting.appendPending()
                     meeting.saveNotes()

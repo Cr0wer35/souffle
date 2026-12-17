@@ -1,8 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Tout est prêt : ce que Souffle sait faire d'autre, en trois lignes, puis, avec un compte, « Comment avez-vous connu
-/// Souffle ? ». Plume n'y est plus (2026-12-15) : la question n'aurait pas tenu dans la fenêtre.
+/// Tout est prêt : ce qui reste à découvrir, en trois cartes, puis, avec un compte, « Comment avez-vous connu Souffle ? ».
 struct DoneStep: View {
     @Bindable var model: OnboardingModel
 
@@ -10,27 +9,17 @@ struct DoneStep: View {
         VStack(alignment: .leading, spacing: 24) {
             HStack(alignment: .top, spacing: 0) {
                 StepHeader(title: "Souffle est prêt",
-                           text: "Maintenez \(model.dictationKey.label) dans n’importe quelle app et parlez. Et quand vous voudrez aller plus loin\u{00A0}:")
+                           text: "Maintenez \(model.dictationKey.label) dans n’importe quelle app. Il vous reste à découvrir :")
                 Spacer(minLength: 0)
                 AnimationView(animation: .mascotHappy, playback: .once).frame(width: 96, height: 96)
             }
             .frame(maxWidth: 640)
-            RowGroup {
-                SettingRow(title: "Faites réécrire un texte",
-                           detail: "Sélectionnez-le, puis dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
-                    Keycap(label: model.dictationKey.label)
-                }
-                RowDivider()
-                SettingRow(title: "Retrouvez tout",
-                           detail: "Vos dictées et les pages de Souffle, dans la fenêtre de Souffle.") {
-                    Keycap(label: "⌘K")
-                }
-                RowDivider()
-                SettingRow(title: "Correction en direct",
-                           detail: "Souffle relit aussi ce que vous tapez. À allumer dans les Réglages.") {
-                    icon(.iconCorrection)
-                }
+            HStack(spacing: 14) {
+                if Preferences.canRecordMacSound { card(.iconMeetings, "Réunions", "Souffle écoute et écrit le compte rendu.") }
+                card(.iconStyle, "Plume", "Vos mots, vos raccourcis, votre ton.")
+                card(.iconInsights, "Progression", "Votre série, vos badges.")
             }
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: 640)
             if model.asksHeardFrom { HeardFromQuestion(model: model).frame(maxWidth: 640, alignment: .leading) }
             // L'ouverture avec le Mac s'allume d'elle-même (macOS le signale) ; elle se change dans Réglages › Avancé.
@@ -38,8 +27,18 @@ struct DoneStep: View {
         }
     }
 
-    private func icon(_ animation: SouffleAnimation) -> some View {
-        AnimationView(animation: animation, playback: .once).frame(width: 28, height: 28)
+    private func card(_ icon: SouffleAnimation, _ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            AnimationView(animation: icon, playback: .once).frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(AppFont.font(15, .semibold)).foregroundStyle(Theme.ink)
+                Text(detail).font(AppFont.font(13)).foregroundStyle(Theme.secondaryText).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .surfaceCard()
+        .accessibilityElement(children: .combine)
     }
 }
 

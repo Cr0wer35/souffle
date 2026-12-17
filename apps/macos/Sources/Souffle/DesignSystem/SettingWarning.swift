@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingWarning: View {
     let message: String
     var button: (title: String, action: () -> Void)?
+    private(set) var standsAlone = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -16,7 +17,14 @@ struct SettingWarning: View {
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background(RoundedRectangle(cornerRadius: 12).fill(StatusColors.amberSoft))
-        .padding(.horizontal, RowDivider.inset).padding(.bottom, 14)
+        .padding(.horizontal, standsAlone ? 0 : RowDivider.inset).padding(.bottom, standsAlone ? 0 : 14)
+    }
+
+    /// Hors d'une carte de réglages : sans les marges qui l'alignent sur ses lignes.
+    var standingAlone: SettingWarning {
+        var copy = self
+        copy.standsAlone = true
+        return copy
     }
 }
 

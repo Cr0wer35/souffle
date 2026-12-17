@@ -57,6 +57,16 @@ struct CallDetectorTests {
         #expect(CallDetector.platform(in: "Meet – xyz-abcd-efg") == .meet)
     }
 
+    @Test func meetTitleWithTheNameOfTheMeeting() {
+        #expect(CallDetector.platform(in: "Meet - Point hebdo - Google Chrome") == .meet)
+        #expect(CallDetector.platform(in: "Meet – Réunion d’équipe") == .meet)
+        #expect(CallDetector.platform(in: "Google Meet") == nil)
+        #expect(CallDetector.platform(in: "Google Meet - Wikipédia") == nil)
+        #expect(CallDetector.platform(in: "Meetup - Paris") == nil)
+        #expect(CallDetector.platform(in: "Meet-up du jeudi | Eventbrite") == nil)
+        #expect(CallDetector.platform(in: "meet-cute — Wikipedia") == nil)
+    }
+
     @Test func callCapableAppsAreCallAppsBrowsersAndTheirHelpers() {
         #expect(CallDetector.isCallCapable("us.zoom.xos"))
         #expect(CallDetector.isCallCapable("com.microsoft.teams2.modulehost"))

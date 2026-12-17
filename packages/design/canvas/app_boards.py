@@ -101,14 +101,18 @@ class App:
     # 04 and 05
 
     def first_run(self) -> list[list[Board]]:
-        steps = ["Compte", "Micro", "Accessibilité", "Touche", "Essai", "C’est prêt"]
-        slug = ["Compte", "Micro", "Accessibilite", "Touche", "Essai", "Pret"]
+        steps = ["Compte", "Micro", "Accessibilité", "Parler", "Réécrire", "Corriger", "C’est prêt"]
+        slug = ["Compte", "Micro", "Accessibilite", "Parler", "Reecrire", "Corriger", "Pret"]
+        tops = [115, 167, 219, 310, 362, 413, 485]
         boards = []
         for i, title in enumerate(steps):
-            following = {f"04-{slug[j]}.dc.html": (18, 70 + 58 * j, 214, 54) for j in range(6)}
+            following = {f"04-{slug[j]}.dc.html": (18, tops[j], 214, 50) for j in range(7)}
             boards.append(screen(self.p, f"04-{slug[i]}.dc.html", f"{i + 1} · {title}", f"onboarding-{i + 1}", following))
         states = [("Envoi", "Envoi du lien", "sending"), ("Lien", "Lien envoyé", "sent"), ("Code-faux", "Code faux", "wrong-code"), ("Connecte", "Connecté", "signed-in")]
-        return [boards[:3], boards[3:], [self.plain(f"04-Etat-{f}.dc.html", f"Compte · {t}", f"onboarding-1-{n}") for f, t, n in states]]
+        tried = [self.plain(f"04-{f}.dc.html", t, n) for f, t, n in [
+            ("Parler-ecrit", "Parler · c’est écrit", "onboarding-4-written"), ("Parler-touche", "Parler · la touche sert déjà", "onboarding-4-conflicts"),
+            ("Reecrire-fait", "Réécrire · c’est réécrit", "onboarding-5-rewritten"), ("Corriger-active", "Corriger · activée", "onboarding-6-on")]]
+        return [boards[:3], boards[3:], tried, [self.plain(f"04-Etat-{f}.dc.html", f"Compte · {t}", f"onboarding-1-{n}") for f, t, n in states]]
 
     def dictate(self) -> list[list[Board]]:
         state = lambda name, label, detail: (f"pill-{name}", label, detail, DESK)
@@ -126,6 +130,7 @@ class App:
                 [self.window("06-Mise-a-jour.dc.html", "Une nouvelle version est sortie", "home-update"),
                  self.window("06-Mise-a-jour-gratuit.dc.html", "Nouvelle version, en formule gratuite", "home-update-free")],
                 [self.plain("06-Accueil-grand.dc.html", "Accueil, grande fenêtre", "home-home-large"),
+                 self.plain("06-Decouvrir.dc.html", "Accueil, « À découvrir »", "home-discoveries"),
                  self.plain("06-Progression-entiere.dc.html", "Progression, page entière et jour survolé", "home-progress-hover")]]
 
     def plume(self) -> list[list[Board]]:
@@ -158,7 +163,7 @@ class App:
                      tab(["offer"], "Un appel commence", "Elle propose"), tab(["pill"], "Elle se fait petite", "Après quelques secondes"),
                      tab(["hover"], "Survolée", "Les gestes"), tab(["paused", "paused-hover"], "En pause"),
                      tab(["lost-pill", "lost"], "Réseau coupé", "Elle le dit seule"), tab(["saving"], "Fin de la réunion"),
-                     tab(["notes-ready"], "Compte rendu prêt"), tab(["not-saved"], "Non enregistrée")], size=(1480, 860)),
+                     tab(["end-question"], "Réunion oubliée", "Après 3 minutes sans un mot"), tab(["notes-ready"], "Compte rendu prêt"), tab(["not-saved"], "Non enregistrée")], size=(1480, 860)),
                  window("Notes", "Petite fenêtre · Mes notes", "notes"), window("Direct", "En direct", "live"),
                  window("Questions", "Questions", "questions"), window("Question", "Une réponse", "question"), window("Pause", "En pause, vide", "paused-empty")],
                 [self.window("10-Liste.dc.html", "Liste", "home-meetings", {"10-Compte-rendu.dc.html": (284, 291, 672, 75)}),

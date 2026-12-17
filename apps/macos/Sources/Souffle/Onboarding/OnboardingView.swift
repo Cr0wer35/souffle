@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Onboarding en 6 étapes, d'après la maquette « Onboarding et permissions ».
+/// Onboarding en 7 étapes : installer, essayer, c'est prêt (canevas, « Bienvenue, pour tout faire découvrir »).
 /// Pas de @State : la macro SwiftUI n'existe pas sans Xcode. L'état vit dans OnboardingModel,
 /// les animations en boucle passent par PhaseAnimator et TimelineView.
 struct OnboardingView: View {
@@ -38,8 +38,7 @@ struct OnboardingPage: View {
     @Bindable var model: OnboardingModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 32) {
-            ProgressSegments(current: model.step, isDone: model.isDone)
+        ZStack(alignment: .topLeading) {
             stepContent
                 .id(model.step)
                 // Une étape remplace l'autre en fondu, avec une légère montée : un seul mouvement, calme.
@@ -49,7 +48,7 @@ struct OnboardingPage: View {
                 ))
         }
         .padding(.horizontal, 56)
-        .padding(.top, 52)
+        .padding(.top, 60)
         .padding(.bottom, 32)
     }
 
@@ -59,8 +58,9 @@ struct OnboardingPage: View {
         case .signIn: SignInStep(model: model)
         case .microphone: MicrophoneStep(model: model)
         case .accessibility: AccessibilityStep(model: model)
-        case .dictationKey: KeyChoiceStep(model: model)
-        case .tryIt: TryStep(model: model)
+        case .speak: SpeakStep(model: model)
+        case .rewrite: RewriteStep(model: model)
+        case .correct: CorrectionStep(model: model)
         case .done: DoneStep(model: model)
         }
     }

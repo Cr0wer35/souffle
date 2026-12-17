@@ -62,12 +62,13 @@ final class RecordingPanel {
         model.onPause = { [weak recorder] in recorder?.pause() }
         model.onResume = { [weak recorder] in recorder?.resume() }
         model.onStop = { [weak recorder] in recorder?.stop() }
+        model.onKeepRecording = { [weak recorder] in recorder?.keepRecording() }
         observe(recorder)
     }
 
     private func observe(_ recorder: MeetingRecorder) {
         withObservationTracking {
-            apply(recorder.status, recordedSeconds: recorder.recordedSeconds)
+            apply(recorder.status, recordedSeconds: recorder.recordedSeconds, question: recorder.endQuestion)
         } onChange: { [weak self, weak recorder] in
             Task { @MainActor in
                 guard let self, let recorder else { return }
@@ -136,7 +137,7 @@ final class RecordingPanel {
         }
     }
 
-    private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double) {
+    private func apply(_ status: MeetingRecorder.Status, recordedSeconds: Double, question: MeetingRecorder.EndQuestion?) {
         model.recordedSeconds = recordedSeconds
         let phase: RecordingTabModel.Phase
         switch status {
@@ -144,7 +145,7 @@ final class RecordingPanel {
         case .idle, .finished(.deleted):
             if !model.phase.isCard { hide() }
             return
-        case .recording: phase = .recording
+        case .recording: phase = question.map { .endQuestion(stopsAlone: $0.stopsAlone) } ?? .recording
         case .reconnecting: phase = .reconnecting
         case .paused: phase = .paused
         case .saving: phase = .saving

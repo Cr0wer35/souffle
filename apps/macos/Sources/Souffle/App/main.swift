@@ -49,6 +49,7 @@ if let captureProbe {
 
 // Point d'entrée : app de barre des menus, sans icône dans le Dock.
 let app = NSApplication.shared
+SingleInstance.quitIfAlreadyOpen()
 let delegate = AppDelegate()
 app.delegate = delegate
 app.setActivationPolicy(.accessory)

@@ -20,6 +20,7 @@ final class Bench {
     private let drafts: UserNoteDrafts
     private let databaseURL: URL
     private var closingSeconds = 0.0
+    private var broken: [String] = []
     private var reconnections = 0
     private let began = ContinuousClock.now
 
@@ -94,6 +95,14 @@ final class Bench {
         }
     }
 
+    func expect(_ holds: Bool, _ what: String) { if !holds { broken.append("not true: \(what)") } }
+
+    func until(_ what: String, within seconds: Double, _ holds: () -> Bool) async {
+        let began = ContinuousClock.now
+        while !holds(), ContinuousClock.now - began < .seconds(seconds) { await wait(0.05) }
+        expect(holds(), what)
+    }
+
     func wait(_ seconds: Double) async { try? await Task.sleep(for: .seconds(seconds)) }
 
     func stop() async {
@@ -118,7 +127,7 @@ final class Bench {
         }
         var verdict = Verdict.of(record, heard: heard, startUptime: startUptime, expecting: expected)
         await wait(0.5)
-        verdict.problems += notesProblems
+        verdict.problems += notesProblems + broken
         // Ce que le réseau a empêché de déclarer part au lancement suivant.
         await SouffleServer.transcriptionTokens.reportPending(session: "bench")
         let left = SouffleServer.fake.unreported
@@ -280,6 +289,49 @@ struct Scenario {
         // Une capture muette n'a pas besoin de connexion : ni réouverture en boucle, ni « Reconnexion ».
         Scenario(name: "capture-down-50s", expected: .init(gaps: 49...52, tokensAtMost: 6)) { b in
             await b.start(); await b.wait(8); await FakeMac.shared.unplug(both, for: 50); await b.wait(8); await b.stop()
+        },
+        // Réunion oubliée : la question vient, puis l'arrêt, et le compte rendu est demandé avec les notes.
+        Scenario(name: "quiet") { b in
+            b.recorder.silenceTiming = .init(askAfter: 6, answerWithin: 4)
+            await b.start(); b.type("devis"); await b.wait(8)
+            b.expect(b.recorder.endQuestion == nil, "no question while people speak")
+            FakeMac.shared.silence(both)
+            await b.until("asked, with a stop announced", within: 12) { b.recorder.endQuestion?.stopsAlone == true }
+            await b.until("stopped alone", within: 8) { b.recorder.status != .recording }
+            await b.closed()
+        },
+        // On reparle, on prend des notes, on clique sur « Continuer » : la question part et la réunion continue.
+        Scenario(name: "quiet-answered") { b in
+            b.recorder.silenceTiming = .init(askAfter: 5, answerWithin: 8)
+            await b.start(); await b.wait(7); FakeMac.shared.silence(both)
+            await b.until("asked", within: 12) { b.recorder.endQuestion != nil }
+            FakeMac.shared.silence([])
+            await b.until("a word takes it away", within: 5) { b.recorder.endQuestion == nil }
+            FakeMac.shared.silence(both)
+            await b.until("asked again", within: 12) { b.recorder.endQuestion != nil }
+            b.type("devis")
+            await b.until("a note takes it away", within: 3) { b.recorder.endQuestion == nil }
+            await b.until("asked a third time", within: 8) { b.recorder.endQuestion != nil }
+            b.recorder.keepRecording(); await b.wait(12)
+            b.expect(b.recorder.endQuestion == nil && b.recorder.status == .recording, "« Continuer » leaves it alone")
+            await b.stop()
+        },
+        // Capot fermé pendant que la question attend : au réveil, la réunion continue.
+        Scenario(name: "quiet-asleep", expected: .init(gaps: 600...604)) { b in
+            b.recorder.silenceTiming = .init(askAfter: 5, answerWithin: 20)
+            await b.start(); await b.wait(7); FakeMac.shared.silence(both)
+            await b.until("asked", within: 12) { b.recorder.endQuestion != nil }
+            FakeMac.shared.silence([])
+            await FakeMac.shared.sleep(for: 600); await b.wait(10)
+            b.expect(b.recorder.status == .recording, "still recording after the lid opens"); await b.stop()
+        },
+        // Un appel reconnu dure encore : la question, jamais l'arrêt.
+        Scenario(name: "quiet-in-call") { b in
+            b.recorder.silenceTiming = .init(askAfter: 5, answerWithin: 3)
+            b.recorder.isInCall = { true }
+            await b.start(); await b.wait(7); FakeMac.shared.silence(both)
+            await b.until("asked, no stop announced", within: 12) { b.recorder.endQuestion?.stopsAlone == false }
+            await b.wait(8); b.expect(b.recorder.status == .recording, "still recording"); await b.stop()
         },
         Scenario(name: "capture-late", expected: .init(gaps: 5...7)) { b in
             async let hole: Void = FakeMac.shared.unplug(both, for: 6)

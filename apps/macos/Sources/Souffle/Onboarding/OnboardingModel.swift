@@ -13,10 +13,18 @@ final class OnboardingModel {
     private static let completedKey = "onboardingCompleted"
 
     private(set) var step: Step = .signIn {
-        didSet { if step.rawValue > reached.rawValue { reached = step } }
+        didSet {
+            if step.rawValue > reached.rawValue { reached = step }
+            if step != oldValue { buttonsChangedAt = .now }
+        }
     }
     /// La plus loin déjà ouverte : on revient en arrière quand on veut, on n'avance qu'une étape faite.
     private(set) var reached: Step = .signIn
+    /// Les boutons viennent de changer sous la souris. Un clic de trop ne doit ni passer l'étape qui arrive, ni allumer la
+    /// correction, dont le bouton prend la place de « Continuer ».
+    @ObservationIgnored private var buttonsChangedAt: ContinuousClock.Instant?
+    private static let settleTime: Duration = .milliseconds(600)
+    private var buttonsAreSettled: Bool { buttonsChangedAt.map { $0.duration(to: .now) > Self.settleTime } ?? true }
     /// Ce qui est réglé, relu chaque seconde tant que la fenêtre est ouverte.
     private var progress = OnboardingProgress(access: .missing, microphoneGranted: false, accessibilityGranted: false, completed: false)
     var microphoneGranted: Bool { isDone(.microphone) }
@@ -25,7 +33,20 @@ final class OnboardingModel {
     @ObservationIgnored private var isSample = false
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
-    var tryText = ""
+    /// Ce que la première dictée a écrit.
+    var spokenText = ""
+    var hasSpoken: Bool { !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Le texte à changer à la voix.
+    static let rewriteSample = "Salut Claire, je t’écris pour te dire que finalement je ne vais pas pouvoir venir à la réunion de demain parce que j’ai un empêchement, est-ce qu’on peut la décaler à jeudi ?"
+    var rewriteText = OnboardingModel.rewriteSample
+    private var rewrote = false
+    var rewrite: RewriteTrial { RewriteTrial(sample: Self.rewriteSample, text: rewriteText, rewrote: rewrote) }
+    /// Sans mise en forme, aucune consigne dite sur un texte n'est suivie.
+    var rewritingIsOff: Bool { !isSample && !Preferences.formatsWithClaude }
+    /// La correction en direct est allumée : à l'ouverture, ou par son étape.
+    private(set) var correctionIsOn = false
+    /// L'allume tout de suite, sans relancer l'app.
+    @ObservationIgnored var onTurnOnCorrection: () -> Void = {}
     var dictationKey = Preferences.dictationKey {
         didSet {
             Preferences.dictationKey = dictationKey
@@ -52,6 +73,13 @@ final class OnboardingModel {
     }
     /// La dernière réponse partie : la même ne repart pas.
     @ObservationIgnored private var heardFromSent: HeardFrom?
+
+    /// L'étape ouverte seule, depuis « À découvrir ».
+    private var onlyStep: Step?
+    /// Celle qui attend qu'il ne manque plus rien.
+    @ObservationIgnored private var requestedStep: Step?
+    /// Le bouton qui quitte l'étape.
+    var leaveTitle: String { step == onlyStep ? "Terminer" : "Continuer" }
 
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
@@ -89,17 +117,49 @@ final class OnboardingModel {
 
     /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
     /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
-    func prepareForDisplay() {
+    ///
+    /// `only` : une étape d'essai ouverte seule ; sans compte ou sans permission, ce qui manque passe d'abord.
+    /// Une première configuration pas finie continue depuis elle, jusqu'au bout.
+    func prepareForDisplay(only: Step? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             progress = Self.currentProgress(access: Credentials.access)
             reached = progress.firstPendingStep
             step = reached
+            (requestedStep, onlyStep) = (only, nil)
+            openRequestedStep()
             dictationKey = Preferences.dictationKey
+            correctionIsOn = Preferences.liveCorrectionEnabled
+            spokenText = ""
+            putSampleBack()
             lastCompleted = nil
             showAccessibilityRepair = false
         }
+    }
+
+    /// L'étape demandée, dès qu'il ne manque plus rien ; faux s'il n'y en a pas.
+    @discardableResult
+    private func openRequestedStep() -> Bool {
+        guard let requestedStep, !progress.isMissingSomething else { return false }
+        self.requestedStep = nil
+        if !progress.isNeeded { (onlyStep, reached) = (requestedStep, .done) }
+        step = requestedStep
+        return true
+    }
+
+    /// Ouverte sur une seule étape, alors que le compte ou une permission a disparu depuis.
+    var hasLostSomething: Bool {
+        onlyStep != nil && Self.currentProgress(access: Credentials.access).isMissingSomething
+    }
+
+    /// Une dictée vient de réécrire un texte sélectionné.
+    func rewroteByVoice() {
+        if step == .rewrite { rewrote = true }
+    }
+
+    func putSampleBack() {
+        (rewriteText, rewrote) = (Self.rewriteSample, false)
     }
 
     func startPolling() {
@@ -142,9 +202,21 @@ final class OnboardingModel {
         Permissions.repairAccessibility()
     }
 
+    func turnOnCorrection() {
+        guard !isSample, buttonsAreSettled else { return }
+        onTurnOnCorrection()
+        correctionIsOn = Preferences.liveCorrectionEnabled
+        buttonsChangedAt = .now
+    }
+
     /// `pressed` : l'étape du bouton. Celle qui s'efface reçoit encore les clics : son deuxième ne compte pas.
     func next(from pressed: Step) {
-        guard pressed == step, progress.mayLeave(pressed) else { return }
+        guard pressed == step, buttonsAreSettled, progress.mayLeave(pressed) else { return }
+        if openRequestedStep() { return }
+        guard pressed != onlyStep else {
+            stopPolling()
+            return onFinish()
+        }
         if let following = progress.step(after: step) {
             step = following
         } else {
@@ -177,6 +249,16 @@ final class OnboardingModel {
     /// Pour le rendu des écrans : les deux avertissements de la touche, le pire cas.
     func showKeyConflictsForRendering(_ shown: Bool) {
         (globeKeyHasAction, macDictationConflicts) = (shown, shown)
+    }
+
+    /// Pour le rendu des écrans : le texte changé, réécrit ou non.
+    func showRewriteForRendering(_ text: String, rewrote: Bool) {
+        (rewriteText, self.rewrote) = (text, rewrote)
+    }
+
+    /// Pour le rendu des écrans : la correction allumée ou non, sans rien écrire dans les réglages.
+    func showCorrectionForRendering(on: Bool) {
+        correctionIsOn = on
     }
 
     /// Pour le rendu des écrans : une réponse choisie, sans rien envoyer.
@@ -233,20 +315,33 @@ extension OnboardingStep {
         case .signIn: "Compte"
         case .microphone: "Micro"
         case .accessibility: "Accessibilité"
-        case .dictationKey: "Touche"
-        case .tryIt: "Essai"
+        case .speak: "Parler"
+        case .rewrite: "Réécrire"
+        case .correct: "Corriger"
         case .done: "C’est prêt"
         }
     }
 
-    func subtitle(dictationKey: DictationKey) -> String {
+    var subtitle: String {
         switch self {
         case .signIn: "Un lien par e-mail"
         case .microphone: "Pour entendre votre voix"
         case .accessibility: "Pour écrire partout"
-        case .dictationKey: "À maintenir pour parler"
-        case .tryIt: "Maintenez \(dictationKey.label), parlez"
-        case .done: "Pour aller plus loin"
+        case .speak: "Votre voix, en texte"
+        case .rewrite: "Plus court, plus poli…"
+        case .correct: "Même quand vous tapez"
+        case .done: "Et la suite"
+        }
+    }
+}
+
+extension OnboardingStep.Chapter {
+    /// nil : la dernière étape se passe de titre.
+    var title: String? {
+        switch self {
+        case .install: "Installer"
+        case .discover: "Essayer"
+        case .ready: nil
         }
     }
 }

@@ -37,6 +37,7 @@ enum ScreenRenderer {
         // Tout allumé : la barre latérale est la même sur tous les écrans.
         home.meetings = MeetingsModel.preview(MeetingSamples.records())
         home.notetakerEnabled = true
+        home.sampleDiscoveries = sampleDiscoveries(dismissed: true)
         for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
@@ -65,6 +66,15 @@ enum ScreenRenderer {
         home.sidebarCollapsed = true
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
+        // « À découvrir » : un Accueil plus haut, pour la voir en entier avec ce qui la suit ; puis à la plus petite taille.
+        home.sidebarCollapsed = false
+        home.sampleDiscoveries = sampleDiscoveries(rewritten: true)
+        try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: 860), name: "home-discoveries", to: directory)
+        try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                  name: "home-discoveries-smallest", to: directory)
+        home.sampleDiscoveries = sampleDiscoveries(rewritten: true, correctionOn: true, hasWords: true)
+        try write(HomeView(model: home).frame(width: largeSize.width, height: largeSize.height), name: "home-discoveries-large", to: directory)
+        home.sampleDiscoveries = sampleDiscoveries(dismissed: true)
         home.sidebarCollapsed = wasCollapsed
         // Confidentialité est aussi rendue en entier, sans défiler. Notetaker éteint
         // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
@@ -108,6 +118,11 @@ enum ScreenRenderer {
         try renderSuggestions(to: directory)
     }
 
+    private static func sampleDiscoveries(rewritten: Bool = false, correctionOn: Bool = false, hasWords: Bool = false,
+                                          dismissed: Bool = false) -> Discoveries {
+        Discoveries(hasRewritten: rewritten, correctionOn: correctionOn, hasMeeting: false, hasWords: hasWords, dismissed: dismissed)
+    }
+
     /// Chaque étape, avec la connexion dans ses états : adresse, code attendu, code faux, connecté. Le choix de la touche
     /// n'est pas touché : il écrit dans les réglages.
     private static func renderOnboarding(_ account: AccountModel, to directory: URL) throws {
@@ -116,14 +131,23 @@ enum ScreenRenderer {
             onboarding.showForRendering(step)
             try writeOnboarding(onboarding, name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
-        onboarding.showForRendering(.dictationKey)
+        onboarding.showForRendering(.speak)
         onboarding.showKeyConflictsForRendering(true)
         try writeOnboarding(onboarding, name: "onboarding-4-conflicts", to: directory)
         onboarding.showKeyConflictsForRendering(false)
-        onboarding.showForRendering(.tryIt)
-        onboarding.tryText = "Bonjour Claire, on se voit demain à 15 h ?"
-        try writeOnboarding(onboarding, name: "onboarding-5-written", to: directory)
-        onboarding.tryText = ""
+        onboarding.spokenText = "Bonjour Claire, on se voit demain à 15 h ?"
+        try writeOnboarding(onboarding, name: "onboarding-4-written", to: directory)
+        onboarding.spokenText = ""
+        onboarding.showForRendering(.rewrite)
+        onboarding.showRewriteForRendering("Salut Claire, je ne pourrai pas venir demain. On décale la réunion à jeudi ?", rewrote: true)
+        try writeOnboarding(onboarding, name: "onboarding-5-rewritten", to: directory)
+        onboarding.showRewriteForRendering(OnboardingModel.rewriteSample + " Plus court.", rewrote: false)
+        try writeOnboarding(onboarding, name: "onboarding-5-missed", to: directory)
+        onboarding.putSampleBack()
+        onboarding.showForRendering(.correct)
+        onboarding.showCorrectionForRendering(on: true)
+        try writeOnboarding(onboarding, name: "onboarding-6-on", to: directory)
+        onboarding.showCorrectionForRendering(on: false)
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
             ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
@@ -138,9 +162,9 @@ enum ScreenRenderer {
         account.showForRendering(.signedIn(sampleAccount(daysLeft: 15)))
         account.email = ""
         onboarding.showForRendering(.done)
-        try writeOnboarding(onboarding, name: "onboarding-6-source", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-7-source", to: directory)
         onboarding.showHeardFromForRendering(.other, words: "Un podcast sur la dyslexie")
-        try writeOnboarding(onboarding, name: "onboarding-6-source-other", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-7-source-other", to: directory)
         onboarding.showHeardFromForRendering(nil)
         account.showForRendering(.signedOut)
         account.email = ""

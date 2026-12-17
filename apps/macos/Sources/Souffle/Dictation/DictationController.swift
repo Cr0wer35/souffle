@@ -37,6 +37,10 @@ final class DictationController {
         get { pipeline.onPasted }
         set { pipeline.onPasted = newValue }
     }
+    var onRewritten: () -> Void {
+        get { pipeline.onRewritten }
+        set { pipeline.onRewritten = newValue }
+    }
     /// Le serveur de Souffle a refusé la dictée, après que la pastille l'a dit.
     var onRefused: ((SouffleAPIError) -> Void)?
     /// Le micro écoute une dictée, de l'appui jusqu'à la fin de la parole : plus court que `onActiveChanged`.

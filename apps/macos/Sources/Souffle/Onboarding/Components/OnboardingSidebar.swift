@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 import SwiftUI
 
 struct OnboardingSidebar: View {
@@ -7,21 +8,27 @@ struct OnboardingSidebar: View {
     @Bindable var model: OnboardingModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 28) {
+        VStack(alignment: .leading, spacing: 22) {
             HStack(spacing: 10) {
                 Image(nsImage: LogoImage.appIcon(size: 64)).resizable().frame(width: 34, height: 34)
                 Text("souffle").headline(21)
             }
             .padding(.top, 40)
 
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(OnboardingModel.Step.allCases, id: \.self) { step in
-                    StepRow(step: step, title: step.title,
-                            subtitle: step.subtitle(dictationKey: model.dictationKey),
-                            isCurrent: model.step == step, isDone: model.isDone(step)) {
-                        model.open(step)
+            ForEach(OnboardingStep.Chapter.allCases, id: \.self) { chapter in
+                VStack(alignment: .leading, spacing: 2) {
+                    if let title = chapter.title {
+                        Text(title).font(AppFont.font(12, .semibold)).foregroundStyle(Theme.secondaryText)
+                            .padding(.leading, 10).padding(.bottom, 2)
+                            .accessibilityAddTraits(.isHeader)
                     }
-                    .disabled(step.rawValue > model.reached.rawValue)
+                    ForEach(chapter.steps, id: \.self) { step in
+                        StepRow(step: step, title: step.title, subtitle: step.subtitle,
+                                isCurrent: model.step == step, isDone: model.isDone(step)) {
+                            model.open(step)
+                        }
+                        .disabled(step.rawValue > model.reached.rawValue)
+                    }
                 }
             }
             Spacer()
@@ -65,10 +72,11 @@ struct StepRow: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(.horizontal, 10).padding(.vertical, 8)
             .background(RoundedRectangle(cornerRadius: 12).fill(isCurrent ? Theme.surface : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
     }
 }

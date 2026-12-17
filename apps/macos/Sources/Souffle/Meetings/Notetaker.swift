@@ -44,6 +44,7 @@ final class Notetaker {
            requestNotes: { requestNotes($0) }, closed: recordingClosed)
         callWindow = CallWindow(tab: panel.model) { [meetings] in meetings.conversation(of: $0.id) }
         watcher = CallWatcher { [recorder] in recorder.isRecording }
+        recorder.isInCall = { [weak watcher] in watcher?.call != nil }
         menu = RecordingMenu(menu: statusItem?.menu, recorder: recorder)
         requestNotes = { [weak self] id in
             let awake = StayAwake("Writing meeting notes")
