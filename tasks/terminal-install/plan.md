@@ -91,7 +91,9 @@ second run Microphone and Accessibility are still granted
 command. Nothing is migrated on the user's Mac: the previous app comes back if the new one cannot be put in place.
 
 ## Tried and failed
-None.
+- `handle /install.sh` beside a bare `try_files {path} {path}.html`: Caddy runs `try_files` first, and a page `install.sh.html` answered at
+  `/install.sh`. The pages are in a `handle` of their own (security review, 2026-12-17).
+- Trying the script with Homebrew's bash 5: macOS's 3.2 stopped on `$version…`. The test runs `/bin/bash` in French.
 
 ## Open questions
 None.

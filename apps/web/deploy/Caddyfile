@@ -32,10 +32,6 @@
 	# Caddy gives each file, its date and its size: apply.sh dates the files itself at each deploy, never as the build
 	# says): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
 	# file of a bad build would go on running under clean pages whose build gives it the same name.
-	# The site has no service worker. A page of a bad build could ask for one, which would stay in a visitor's browser
-	# after the pages are replaced: browsers say this header when they fetch one, and get no script.
-	@service_worker header Service-Worker *
-	respond @service_worker 403
 	# The installers are not among the pages: they have a folder of their own (compose.yaml), which a deploy of the pages
 	# never writes. « /installation/Souffle-0.1.0.dmg » is read in /installer/installation.
 	handle /installation/* {
@@ -59,9 +55,17 @@
 	redir /index / permanent
 	@written_otherwise path_regexp page ^/([a-z0-9][a-z0-9/.-]*?)(/|\.html)$
 	redir @written_otherwise /{re.page.1} permanent
-	error /404.html 404
-	try_files {path} {path}.html
-	file_server
+	# In a block of its own, read when neither of the two above answers: alone, try_files would come before them, and a page
+	# that a build named « install.sh.html » would be read at « /install.sh ».
+	handle {
+		# The site has no service worker. A page of a bad build could ask for one, which would stay in a visitor's browser
+		# after the pages are replaced: browsers say this header when they fetch one, and get no script.
+		@service_worker header Service-Worker *
+		respond @service_worker 403
+		error /404.html 404
+		try_files {path} {path}.html
+		file_server
+	}
 
 	handle_errors {
 		import said_of_every_answer

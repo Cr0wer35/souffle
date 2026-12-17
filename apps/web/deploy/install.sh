@@ -5,7 +5,8 @@
 # No password asked, nothing kept beside the app. Served from the installers' folder of the VPS, which only ship.sh
 # writes: never from the pages, which a build makes. Proved by install-test.sh.
 #
-# All of it is in functions, called by the last line: received in part, it does nothing. Written for macOS's own bash, 3.2.
+# All of it is in functions, called by the last line: received in part, it does nothing. Written for macOS's own bash, 3.2,
+# which takes the first byte of an accent for a part of the name before it: « ${version}… », never « ${version}… ».
 set -euo pipefail
 
 # The tools of macOS and no others, whatever the Mac has installed.
@@ -20,6 +21,7 @@ ours='identifier "com.cr0wer35.souffle" and certificate leaf = H"08b81615fd814ca
 work="" # the download, in the temporary folder
 beside="" # the app being put in place, next to where it goes: a rename then replaces it at once
 app="" # where it goes
+installed=no
 
 say() { printf '%s\n' "$*"; }
 stop() {
@@ -28,11 +30,18 @@ stop() {
 }
 
 clean_up() {
+  local code=$?
   [ -z "$work" ] || hdiutil detach -quiet -force "$work/image" >/dev/null 2>&1 || true
-  # Stopped between the two renames: the app of before goes back.
-  if [ -n "$beside" ] && [ -d "$beside/before.app" ] && [ ! -e "$app" ]; then mv "$beside/before.app" "$app" || true; fi
-  [ -z "$beside" ] || rm -rf "$beside" 2>/dev/null || true
+  # Stopped between the two renames: the app of before goes back. If it cannot, it stays where it is, never removed.
+  if [ -n "$beside" ] && [ -d "$beside/before.app" ] && [ ! -e "$app" ] && ! mv "$beside/before.app" "$app" 2>/dev/null; then
+    printf '%s\n' "L’ancienne app est gardée ici : $beside/before.app" >&2
+  elif [ -n "$beside" ]; then
+    rm -rf "$beside" 2>/dev/null || true
+  fi
   [ -z "$work" ] || rm -rf "$work"
+  # bash 3.2 forgets, here, that an error of its own ended the script.
+  [ "$installed" = yes ] || [ "$code" != 0 ] || code=1
+  exit "$code"
 }
 
 fetch() { curl -q --fail --location --proto "=$protocol" --connect-timeout 20 "$@"; }
@@ -68,7 +77,7 @@ value_in() { /usr/libexec/PlistBuddy -c "Print $2" "$1/Contents/Info.plist" 2>/d
 
 download() { # download <version>: the app, checked, in $beside/Souffle.app
   local version="$1" image="$work/Souffle.dmg" new="$beside/Souffle.app"
-  say "Téléchargement de Souffle $version…"
+  say "Téléchargement de Souffle ${version}…"
   fetch --progress-bar --output "$image" "$site/installation/Souffle-$version.dmg" ||
     stop "Souffle n’a pas pu être téléchargé. Vérifiez votre connexion, puis relancez la commande."
   mkdir "$work/image"
@@ -81,10 +90,12 @@ download() { # download <version>: the app, checked, in $beside/Souffle.app
     stop "La signature de l’app n’est pas celle de Souffle : rien n’a été installé. Écrivez-nous, l’adresse est sur trysouffle.com."
   fi
   [ "$(value_in "$new" CFBundleShortVersionString)" = "$version" ] ||
-    stop "Le fichier reçu n’est pas la version $version : rien n’a été installé. Réessayez plus tard."
+    stop "Le fichier reçu n’est pas la version ${version} : rien n’a été installé. Réessayez plus tard."
 }
 
-is_open() { pgrep -U "$(id -u)" -f "^$app/Contents/MacOS/Souffle" >/dev/null; }
+is_open() { # by its place, letter for letter: a folder's name may hold signs that mean something in a pattern
+  ps -xo command= | APP="$app/Contents/MacOS/Souffle" awk 'index($0, ENVIRON["APP"]) == 1 { open = 1 } END { exit !open }'
+}
 
 wait_until_closed() { # never closed from here: a meeting may be recording
   is_open || return 0
@@ -110,6 +121,7 @@ main() {
   download "$version"
   wait_until_closed
   put_in_place
+  installed=yes
   open "$app"
   say "Souffle $version est installé. À vous de parler."
 }

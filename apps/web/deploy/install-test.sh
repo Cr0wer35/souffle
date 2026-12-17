@@ -27,7 +27,7 @@ says() { grep -q -- "$1" "$work/out" && echo yes || echo no; }
 
 site="$work/site"
 apps="$work/Applications"
-home="$work/home"
+home="$work/home+1" # a sign that means something in a pattern, as a folder may hold
 mkdir -p "$site/installation" "$apps" "$home" "$work/bin" "$work/tmp"
 
 identity="Souffle Dev"
@@ -78,7 +78,7 @@ printf '#!/bin/sh\necho "${TEST_MACOS:-15.1}"\n' >"$work/bin/sw_vers"
 # shellcheck disable=SC2016
 printf '#!/bin/sh\n[ "$*" = "-n hw.optional.arm64" ] && echo "${TEST_ARM:-1}"\n' >"$work/bin/sysctl"
 # shellcheck disable=SC2016
-printf '#!/bin/sh\ncase "${TEST_STUCK:-}$1" in stuck*/.souffle.*/Souffle.app) exit 1 ;; esac\nexec /bin/mv "$@"\n' >"$work/bin/mv"
+printf '#!/bin/sh\ncase "${TEST_STUCK:-}$1" in stuck*/.souffle.*/Souffle.app | lost*/.souffle.*) exit 1 ;; esac\nexec /bin/mv "$@"\n' >"$work/bin/mv"
 chmod +x "$work/bin/"*
 
 aim() { # aim <what> <by what>: replaces one whole line of the copy, and only one
@@ -99,7 +99,8 @@ fi
 
 run() { # run [VARIABLE=value]...: as the page says, through a pipe; its exit code
   rm -f "$work/opened"
-  env HOME="$home" TMPDIR="$work/tmp" "$@" bash <"$work/install.sh" >"$work/out" 2>&1 && echo 0 || echo $?
+  # macOS's own bash, 3.2, in French: a newer one, from Homebrew, hides what it trips on (an accent right after a variable).
+  env HOME="$home" TMPDIR="$work/tmp" LC_ALL=fr_FR.UTF-8 "$@" /bin/bash <"$work/install.sh" >"$work/out" 2>&1 && echo 0 || echo $?
 }
 version_in() { # the version of the app in that folder, or none
   if [ -d "$1/Souffle.app" ]; then /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$1/Souffle.app/Contents/Info.plist"; else echo none; fi
@@ -181,6 +182,12 @@ refused "a new app that cannot be put in place: the one before comes back" 'lais
 refused "an Intel Mac" 'puce Apple' TEST_ARM=0
 refused "macOS 13" 'ou plus récent. Ce Mac' TEST_MACOS=13.6
 
+check "neither the new app nor the one before can be put back: it fails" "1 none" "$(run TEST_STUCK=lost) $(version_in "$apps")"
+kept="$(find "$apps" -maxdepth 2 -name before.app)"
+check "  the one before is kept" 0.2.0 "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$kept/Contents/Info.plist" || true)"
+check "  and says where" yes "$(says "$kept")"
+rm -rf "${kept%/*}"
+
 rm -rf "$apps/Souffle.app"
 make_app "$apps/Souffle.app" 9.9.9 com.example.souffle -
 check "another app of the same name is not replaced" "1 9.9.9" "$(run) $(version_in "$apps")"
@@ -189,11 +196,25 @@ rm -rf "$apps/Souffle.app"
 
 # Cut anywhere by the network, nothing of it runs: the whole is one function, called by the last line.
 head -c "$(($(wc -c <"$work/install.sh") - 12))" "$work/install.sh" >"$work/cut.sh"
-env HOME="$home" bash <"$work/cut.sh" >"$work/out" 2>&1 || true
+env HOME="$home" /bin/bash <"$work/cut.sh" >"$work/out" 2>&1 || true
 check "a script received in part does nothing" none "$(version_in "$apps")"
 
 chmod a-w "$apps"
 check "no right to write in Applications: one's own folder" "0 0.2.0" "$(run) $(version_in "$home/Applications")"
+"$home/Applications/Souffle.app/Contents/MacOS/Souffle" 600 &
+app_pid=$!
+rm -f "$work/out"
+run >"$work/code" &
+waiting=$!
+for _ in $(seq 60); do
+  if [ -s "$work/code" ] || grep -qs 'Quittez' "$work/out"; then break; fi
+  sleep 0.2
+done
+check "  open from there, it asks to quit it all the same" yes "$(says 'Quittez')"
+kill "$app_pid"
+wait "$app_pid" 2>/dev/null || true
+app_pid=""
+wait "$waiting"
 chmod u+w "$apps"
 check "  nothing is left behind" 0 "$(left_behind)"
 echo "install.sh: all good"
