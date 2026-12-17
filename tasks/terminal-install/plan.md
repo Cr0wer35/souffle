@@ -33,6 +33,9 @@ The site went online on 2026-12-17 without an installer: `/telecharger` says « 
 - `install.sh` is a file of git, never made by the site's build: a poisoned package must not write what runs on people's
   Macs. It reads `/version.json`, accepts only `x.y.z`, checks the app against our pinned certificate and bundle
   identifier, keeps the old copy until the new one is in place, uses no `sudo` (2026-12-16)
+- What that does not cover: the command is copied from a page, which a build writes. A poisoned build could show another one;
+  the checks of `install.sh` protect only who runs `install.sh` (security review, 2026-12-17)
+- An older version never replaces a newer one: going back means a new version number (security review, 2026-12-17)
 - It is served from the installers' folder of the VPS (`/opt/souffle/installer`), which only `ship.sh` writes, from the
   Mac, and which Caddy reads before the pages: one among the pages is never served. So `deploy/vps/apply.sh` does not
   change and nothing is installed again on the VPS (technical choice, 2026-12-17)

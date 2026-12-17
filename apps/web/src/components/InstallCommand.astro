@@ -27,12 +27,25 @@ const { file } = Astro.props;
   .labels { display: grid; justify-items: center; }
   .labels > * { grid-area: 1 / 1; }
   .ask:has(+ .copied:not([hidden])) { visibility: hidden; }
+
+  /* A Mac whose window is narrow: the command on several lines, its button below. */
+  @media (max-width: 1000px) {
+    .command { flex-direction: column; gap: 16px; padding: 22px; border-radius: 28px; }
+    code { font-size: 16px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+    button { padding: 14px 26px; font-size: 17px; }
+  }
 </style>
 
 <script>
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
     button.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(button.dataset.copy!);
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+      } catch {
+        // Le presse-papiers refuse : la commande est sélectionnée, il reste à faire Commande + C.
+        getSelection()?.selectAllChildren(button.previousElementSibling!);
+        return;
+      }
       const copied = button.querySelector<HTMLElement>(".copied")!;
       copied.hidden = false;
       setTimeout(() => (copied.hidden = true), 2500);

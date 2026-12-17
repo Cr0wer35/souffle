@@ -31,9 +31,12 @@ check_installer() { # check_installer <dmg> <version>: install.sh would accept i
   [ "$found" = "$2" ] || { echo "ERROR: $1 holds Souffle $found, not $2" >&2; exit 1; }
 }
 
-put() { # put <name>: what it reads, in the installers' folder, under another name until it is whole: never half served
-  # shellcheck disable=SC2029 # expanded here, on purpose: a constant and a name checked above
-  ssh "$host" "sudo -n sh -c 'install -d -m 755 $installers && cat >$installers/.$1.part && chmod 644 $installers/.$1.part && mv $installers/.$1.part $installers/$1'"
+put() { # put <name> <file>: in the installers' folder, under another name until it is whole: never half served
+  local part="$installers/.$1.part" sum
+  sum="$(shasum -a 256 <"$2" | cut -d ' ' -f 1)" # a connection that drops looks like the end of the file
+  # shellcheck disable=SC2029 # expanded here, on purpose: a constant, a sum and a name checked above
+  ssh "$host" "sudo -n sh -c 'install -d -m 755 $installers && cat >$part && echo \"$sum  $part\" | sha256sum -c --status && chmod 644 $part && mv $part $installers/$1'" <"$2" ||
+    { echo "ERROR: $1 did not arrive whole on $host, which keeps the one it had" >&2; exit 1; }
 }
 
 domain="$(sed -n 's|^ *site: "https://\(.*\)",$|\1|p' "$deploy/../astro.config.mjs")"
@@ -56,9 +59,9 @@ trap 'rm -rf "$work"' EXIT
 "$deploy/pages.sh" "$work/pages.tar" "$version"
 if [ "$installer" != none ]; then
   echo "sending $name to $host"
-  put "$name" <"$installer"
+  put "$name" "$installer"
   # From git, as the pages (checked above), and after the installer: it is never given before what it installs.
-  put install.sh <"$deploy/install.sh"
+  put install.sh "$deploy/install.sh"
 fi
 cp "$deploy/compose.yaml" "$deploy/Caddyfile" "$work/"
 COPYFILE_DISABLE=1 tar --no-xattrs -cf "$work/site.tar" -C "$work" pages.tar compose.yaml Caddyfile

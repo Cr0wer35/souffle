@@ -1,7 +1,7 @@
 # Souffle public site
 
-Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Four short scripts and
-no other: send the link to the Mac (`components/SendLink.astro`), start the download (`sections/download/Opening.astro`), play the film
+Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Five short scripts and
+no other: send the link to the Mac (`components/SendLink.astro`), copy the command that installs (`components/InstallCommand.astro`), start the download (`sections/download/Opening.astro`), play the film
 of the home page (`sections/home/Film.astro`: by itself without sound once it is on screen, never with sound unasked), and
 stage the scroll like a film with GSAP, ScrollTrigger, SplitText and Lenis (`components/Scenes.astro`, Mathis 2026-12-15), only on
 the home page and the app's pages (`/dictee`, `/correction`, `/reunions`, `/tarifs`); the top of those pages opens in CSS, its title
@@ -56,8 +56,8 @@ Pages → sections → components, never back, and no section reads another page
 
 `SOUFFLE_INSTALLER_VERSION=0.1.0 bun run build` makes `/telecharger` give `/installation/Souffle-0.1.0.dmg`, which `deploy/ship.sh`
 puts on the VPS in a folder of its own, never among the pages: the VPS refuses pages that give an installer it does not have.
-Without it, the page says the app is coming. `IS_NOTARISED` (`components/installer.ts`) removes the « Autorisez » step the day
-Apple checks the app.
+Without it, the page says the app is coming. As long as Apple has not checked the app, the page gives a command to
+paste in the Terminal (`deploy/install.sh`); `IS_NOTARISED` (`components/installer.ts`) puts the button that downloads back.
 
 ## Rules
 

@@ -43,7 +43,8 @@ deploy of the pages cannot remove it. A new version, in this order: a GitHub rel
 from the Mac, which sends the installer and `install.sh`, then the site that gives them. The other way round, a deploy from GitHub in
 between would take the command off the page. Until the file is there, the VPS refuses pages that give
 it (`the pages give Souffle-<version>.dmg, which is not in /opt/souffle/installer`), from GitHub as from the Mac. Older
-installers stay in the folder until removed by hand.
+installers stay in the folder until removed by hand: remove one that has a known flaw, since a page could still give it. `install.sh`
+never puts an older version over a newer one, so going back means a new version number.
 
 **`install.sh` goes with the installer, not with the pages**: a change merged to `main` is online only after the next `ship.sh`
 with an installer. It accepts one certificate, « Souffle Dev », which lives in the keychain of Mathis's Mac and in its backup: lost,

@@ -3,13 +3,15 @@
 #
 # It downloads the version the site gives, checks that the app is signed by Souffle, puts it in Applications and opens it.
 # No password asked, nothing kept beside the app. Served from the installers' folder of the VPS, which only ship.sh
-# writes: never from the pages, which a build makes. Proved by install-test.sh.
+# writes: never from the pages, which a build makes. What it cannot protect: the command itself, which people copy from a
+# page. Proved by install-test.sh.
 #
 # All of it is in functions, called by the last line: received in part, it does nothing. Written for macOS's own bash, 3.2,
-# which takes the first byte of an accent for a part of the name before it: « ${version}… », never « ${version}… ».
+# which takes the first byte of an accent for a part of the name before it: « ${version}… », never « $version… ».
 set -euo pipefail
 
-# The tools of macOS and no others, whatever the Mac has installed.
+# The tools of macOS and no others, whatever the Mac has installed or the person's shell exports under their names.
+while read -r _ _ name; do unset -f "$name"; done < <(declare -F)
 PATH=/usr/bin:/bin:/usr/sbin:/sbin
 site=https://trysouffle.com
 protocol=https
@@ -73,6 +75,25 @@ choose_place() { # Applications, or one's own folder of that name on a Mac whose
   fi
 }
 
+refuse_older() { # refuse_older <version>: a site that gives an old version again would bring back what was fixed since
+  local here
+  here="$(value_in "$app" CFBundleShortVersionString)"
+  if is_newer "$here" "$1"; then
+    stop "Vous avez déjà une version plus récente de Souffle ($here). Le site donne la $1 : rien n’a été changé."
+  fi
+}
+
+is_newer() { # is_newer <a> <b>: 0.10.0 is newer than 0.9.0; what is not three numbers never is
+  local a b i
+  [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  IFS=. read -r -a a <<<"$1"
+  IFS=. read -r -a b <<<"$2"
+  for i in 0 1 2; do
+    if [ "${a[i]}" -ne "${b[i]}" ]; then [ "${a[i]}" -gt "${b[i]}" ]; return; fi
+  done
+  return 1
+}
+
 value_in() { /usr/libexec/PlistBuddy -c "Print $2" "$1/Contents/Info.plist" 2>/dev/null || true; }
 
 download() { # download <version>: the app, checked, in $beside/Souffle.app
@@ -114,6 +135,7 @@ main() {
   check_mac
   version="$(latest_version)"
   choose_place
+  refuse_older "$version"
   trap clean_up EXIT
   trap 'exit 130' INT TERM HUP
   work="$(mktemp -d)"

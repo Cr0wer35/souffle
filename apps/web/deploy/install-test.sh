@@ -178,6 +178,9 @@ done
 rm "$site/version.json"
 refused "a site that does not answer" 'répond'
 publish 0.2.0 "$work/second.app"
+publish 0.1.0 "$work/first.app"
+refused "a site that gives an older version again" 'plus récente'
+publish 0.2.0 "$work/second.app"
 refused "a new app that cannot be put in place: the one before comes back" 'laissé remplacer' TEST_STUCK=stuck
 refused "an Intel Mac" 'puce Apple' TEST_ARM=0
 refused "macOS 13" 'ou plus récent. Ce Mac' TEST_MACOS=13.6
@@ -193,6 +196,21 @@ make_app "$apps/Souffle.app" 9.9.9 com.example.souffle -
 check "another app of the same name is not replaced" "1 9.9.9" "$(run) $(version_in "$apps")"
 check "  says why" yes "$(says 'autre app')"
 rm -rf "$apps/Souffle.app"
+
+# Versions are numbers, not words: 0.10.0 comes after 0.9.0.
+make_app "$work/ninth.app" 0.9.0 com.cr0wer35.souffle "$identity"
+make_app "$work/tenth.app" 0.10.0 com.cr0wer35.souffle "$identity"
+cp -R "$work/tenth.app" "$apps/Souffle.app"
+publish 0.9.0 "$work/ninth.app"
+check "0.10.0 is not replaced by 0.9.0" "1 0.10.0" "$(run) $(version_in "$apps")"
+rm -rf "$apps/Souffle.app"
+publish 0.3.0 "$work/other.app"
+# shellcheck disable=SC2329 # called by install.sh, or rather never
+codesign() { :; } # what the person's shell may export under the name of a tool
+export -f codesign
+check "a function named codesign does not stand for the tool" "1 none" "$(run) $(version_in "$apps")"
+unset -f codesign
+publish 0.2.0 "$work/second.app"
 
 # Cut anywhere by the network, nothing of it runs: the whole is one function, called by the last line.
 head -c "$(($(wc -c <"$work/install.sh") - 12))" "$work/install.sh" >"$work/cut.sh"
