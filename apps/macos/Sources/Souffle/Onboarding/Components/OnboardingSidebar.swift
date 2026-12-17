@@ -2,6 +2,8 @@ import AppKit
 import SwiftUI
 
 struct OnboardingSidebar: View {
+    static let width: CGFloat = 250
+
     @Bindable var model: OnboardingModel
 
     var body: some View {
@@ -27,7 +29,7 @@ struct OnboardingSidebar: View {
         }
         .padding(.horizontal, 18)
         .padding(.bottom, 24)
-        .frame(width: 250)
+        .frame(width: Self.width)
         .frame(maxHeight: .infinity)
         .background(Color.white)
     }

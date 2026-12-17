@@ -32,6 +32,17 @@ public struct OnboardingProgress: Equatable, Sendable {
         completed ? firstMissing : OnboardingStep(rawValue: step.rawValue + 1)
     }
 
+    /// On ne quitte pas une étape dont dépend la dictée sans l'avoir réglée : un double clic sur « Continuer » passait le
+    /// micro sans le demander (17/12).
+    public func mayLeave(_ step: OnboardingStep) -> Bool {
+        switch step {
+        case .signIn: access.isReady
+        case .microphone: microphoneGranted
+        case .accessibility: accessibilityGranted
+        case .dictationKey, .tryIt, .done: true
+        }
+    }
+
     /// Cochée : réglée, ou passée pour celles qui ne règlent rien d'obligatoire. Les coches suivent l'ordre des étapes :
     /// une permission déjà donnée ne coche pas la sienne avant qu'on y arrive. `reached` : la plus loin déjà ouverte.
     public func isDone(_ step: OnboardingStep, reached: OnboardingStep) -> Bool {

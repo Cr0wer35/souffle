@@ -114,8 +114,16 @@ enum ScreenRenderer {
         let onboarding = OnboardingModel(account: account)
         for step in OnboardingStep.allCases {
             onboarding.showForRendering(step)
-            try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
+            try writeOnboarding(onboarding, name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
+        onboarding.showForRendering(.dictationKey)
+        onboarding.showKeyConflictsForRendering(true)
+        try writeOnboarding(onboarding, name: "onboarding-4-conflicts", to: directory)
+        onboarding.showKeyConflictsForRendering(false)
+        onboarding.showForRendering(.tryIt)
+        onboarding.tryText = "Bonjour Claire, on se voit demain à 15 h ?"
+        try writeOnboarding(onboarding, name: "onboarding-5-written", to: directory)
+        onboarding.tryText = ""
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
             ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
@@ -124,18 +132,28 @@ enum ScreenRenderer {
             account.showForRendering(phase, error: error?.message)
             account.email = name == "sending" ? "claire@exemple.fr" : ""
             onboarding.showForRendering(.signIn, signedIn: name == "signed-in")
-            try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
+            try writeOnboarding(onboarding, name: "onboarding-1-\(name)", to: directory)
         }
         // Connecté : « Comment avez-vous connu Souffle ? » à la dernière étape, rien de choisi, puis « Autre » et ses mots.
         account.showForRendering(.signedIn(sampleAccount(daysLeft: 15)))
         account.email = ""
         onboarding.showForRendering(.done)
-        try write(OnboardingView(model: onboarding), name: "onboarding-6-source", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-6-source", to: directory)
         onboarding.showHeardFromForRendering(.other, words: "Un podcast sur la dyslexie")
-        try write(OnboardingView(model: onboarding), name: "onboarding-6-source-other", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-6-source-other", to: directory)
         onboarding.showHeardFromForRendering(nil)
         account.showForRendering(.signedOut)
         account.email = ""
+    }
+
+    /// Le bouton de la dernière étape sortait de la fenêtre (17/12) : une étape trop haute arrête le rendu.
+    private static func writeOnboarding(_ model: OnboardingModel, name: String, to directory: URL) throws {
+        let page = NSHostingController(rootView: OnboardingPage(model: model).frame(width: OnboardingPage.width))
+        let height = page.sizeThatFits(in: CGSize(width: OnboardingPage.width, height: 20_000)).height
+        guard height <= OnboardingView.size.height else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSLocalizedDescriptionKey: "\(name): \(height) pt high, the window has \(OnboardingView.size.height)"])
+        }
+        try write(OnboardingView(model: model), name: name, to: directory)
     }
 
     /// L'essai dans l'Accueil (12 jours, dernier jour), une version plus récente et la formule gratuite.

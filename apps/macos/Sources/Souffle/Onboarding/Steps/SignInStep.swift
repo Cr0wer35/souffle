@@ -40,6 +40,6 @@ struct SignInStep: View {
     }
 
     private var continueButton: some View {
-        Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
+        Button("Continuer") { model.next(from: .signIn) }.buttonStyle(PrimaryButtonStyle())
     }
 }

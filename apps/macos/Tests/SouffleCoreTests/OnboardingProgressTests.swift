@@ -41,6 +41,14 @@ struct OnboardingProgressTests {
         #expect(steps == [.signIn, .microphone, .accessibility, .dictationKey, .tryIt, .done])
     }
 
+    /// Le 17/12, deux clics rapides sur « Continuer » ont passé le micro sans le demander.
+    @Test("No step dictation needs is left before it is settled")
+    func nothingSkipped() {
+        let new = progress(.missing, microphone: false, accessibility: false, completed: false)
+        #expect(OnboardingStep.allCases.filter { !new.mayLeave($0) } == [.signIn, .microphone, .accessibility])
+        #expect(OnboardingStep.allCases.allSatisfy(progress(Self.session, completed: false).mayLeave))
+    }
+
     /// Une permission perdue après une mise à jour : la redonner suffit, sans revoir le reste.
     @Test("Once finished, repairing one thing goes to what is still missing, then closes")
     func repair() {

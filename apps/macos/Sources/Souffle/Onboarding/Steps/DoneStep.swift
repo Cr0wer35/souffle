@@ -12,12 +12,12 @@ struct DoneStep: View {
                 StepHeader(title: "Souffle est prêt",
                            text: "Maintenez \(model.dictationKey.label) dans n’importe quelle app et parlez. Et quand vous voudrez aller plus loin\u{00A0}:")
                 Spacer(minLength: 0)
-                AnimationView(animation: .mascotHappy, playback: .once).frame(width: 110, height: 110)
+                AnimationView(animation: .mascotHappy, playback: .once).frame(width: 96, height: 96)
             }
             .frame(maxWidth: 640)
             RowGroup {
                 SettingRow(title: "Faites réécrire un texte",
-                           detail: "Sélectionnez-le, maintenez la touche et dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
+                           detail: "Sélectionnez-le, puis dites «\u{00A0}plus court\u{00A0}» ou «\u{00A0}en anglais\u{00A0}».") {
                     Keycap(label: model.dictationKey.label)
                 }
                 RowDivider()
