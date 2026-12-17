@@ -57,9 +57,11 @@ and `KeyChoiceStep`), `RewriteStep`, `CorrectionStep`; `Onboarding/Components/Tr
 steps depend on `OnboardingModel`, never on the home page.
 Interfaces: `OnboardingStep`: `signIn, microphone, accessibility, speak, rewrite, correct, done`, each with its `chapter`;
 `OnboardingModel.turnOnCorrection: () -> Void`, given by `AppDelegate`, calls the home model's `setLiveCorrectionEnabled(true)`.
-- [ ] Check the hypothesis with Mathis's voice: a selected text in a Souffle field, « plus court »; write the result here. Known so far
+- [x] Check the hypothesis with Mathis's voice: a selected text in a Souffle field, « plus court »; write the result here. Known so far
       (2026-12-17): the sample is selected on arrival, when the window comes back and after « Remettre le texte », and a paste replaces it
       (hidden window); if the field cannot be read, the existing copy of the selection takes over for the three examples
+      Result (Mathis, 2026-12-17): the sample was replaced by a shorter one, « C’est réécrit » shown. It stood there twice: 0.1.0 was
+      still open beside the test app and pasted too, hence `SingleInstance`. Once more with one copy, when 0.2.0 is online
 - [x] `OnboardingProgress`: the new steps, chapters, first pending step; tests changed first
 - [x] Sidebar in two titled chapters and the last step; the progress segments go away, the sidebar says it
 - [x] « Parler »: field with the keyboard, key choice on the same line, the two warnings under it only when they apply, success line
