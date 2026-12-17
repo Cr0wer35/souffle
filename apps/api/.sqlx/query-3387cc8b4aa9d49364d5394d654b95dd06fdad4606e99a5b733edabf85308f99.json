@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before\n           FROM payments_owed o JOIN payments_owed_standing s USING (payment)\n           WHERE NOT s.is_settled AND o.departure_id = $1 ORDER BY o.created_at",
+  "query": "SELECT o.payment, o.departure_id, o.offer, o.since\n           FROM payments_owed o JOIN payments_owed_standing s USING (payment)\n           WHERE NOT s.is_settled AND o.departure_id = $1 ORDER BY o.created_at",
   "describe": {
     "columns": [
       {
@@ -46,17 +46,6 @@
             "name": "since"
           }
         }
-      },
-      {
-        "ordinal": 4,
-        "name": "refunds_before",
-        "type_info": "TextArray",
-        "origin": {
-          "Table": {
-            "table": "payments_owed",
-            "name": "refunds_before"
-          }
-        }
       }
     ],
     "parameters": {
@@ -68,9 +57,8 @@
       false,
       true,
       false,
-      false,
-      true
+      false
     ]
   },
-  "hash": "30a41b2b8c6f33c98fccba5ded47d2d5c6148e98ffc6cbfa6e2e97f0bee122db"
+  "hash": "3387cc8b4aa9d49364d5394d654b95dd06fdad4606e99a5b733edabf85308f99"
 }

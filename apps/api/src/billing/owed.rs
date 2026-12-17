@@ -1,9 +1,10 @@
 //! The `payments_owed` table: each payment we owe back, on its own, once for ever. A withdrawal's, or one paid for nothing
-//! that `sync` gives back. What became of it is read from the view `payments_owed_standing` (refunds that succeeded, paid
-//! by hand, taken back by the bank), never stored apart: the api and `deploy/support.sh` read the same thing.
+//! that `sync` gives back. What is owed is all that was paid; what became of it is read from the view
+//! `payments_owed_standing` (the refunds Stripe has of it, paid by hand, taken back by the bank), never stored apart: the
+//! api and `deploy/support.sh` read the same thing.
 
 use sqlx::{PgConnection, PgExecutor};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::offer::Offer;
@@ -17,9 +18,6 @@ pub struct Owed {
     pub offer: String,
     /// Owed from then on: the request's time, or when it was seen paid for nothing.
     pub since: OffsetDateTime,
-    /// The refunds Stripe said with it in the answer the amount owed comes from: not given back for it. `None` for one
-    /// written before they were kept: only ours, known by their name, then count (`refund::adopt`).
-    pub refunds_before: Option<Vec<String>>,
 }
 
 impl Owed {
@@ -30,15 +28,17 @@ impl Owed {
     }
 }
 
-/// A payment to owe: what it bought and what is left of it, what the bank already took back of it included.
+/// A payment to owe: what it bought and what is left of it when it is written, what the bank already took back of it
+/// included. Its first turn writes all that was paid (`paid`).
 pub struct Owing<'a> {
     pub payment: &'a str,
     pub offer: Offer,
     pub cents: i64,
     /// After disputes it won, before it was owed.
     pub taken_back_cents: i64,
-    /// The refunds Stripe said in the same answer as `cents`: already out of it, never given back for it. `None`
-    /// when that answer was read before they were kept.
+    /// The refunds Stripe said in the same answer as `cents`: made before it was owed. They take nothing out of what
+    /// is owed for good (one that fails is owed again); they are only not said given back for the request. `None`
+    /// when that answer was read before they were kept: every refund is then said given back for it.
     pub refunds_before: Option<&'a [String]>,
 }
 
@@ -76,7 +76,7 @@ pub async fn add(
 pub async fn unsettled(executor: impl PgExecutor<'_>, departure: Uuid) -> Result<Vec<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        r#"SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before
+        r#"SELECT o.payment, o.departure_id, o.offer, o.since
            FROM payments_owed o JOIN payments_owed_standing s USING (payment)
            WHERE NOT s.is_settled AND o.departure_id = $1 ORDER BY o.created_at"#,
         departure
@@ -92,7 +92,7 @@ pub async fn unsettled_for_nothing(
 ) -> Result<Vec<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        r#"SELECT o.payment, o.departure_id, o.offer, o.since, o.refunds_before
+        r#"SELECT o.payment, o.departure_id, o.offer, o.since
            FROM payments_owed o JOIN payments_owed_standing s USING (payment)
            WHERE NOT s.is_settled AND o.departure_id IS NULL AND ($1::text IS NULL OR o.stripe_id = $1)
            ORDER BY o.created_at"#,
@@ -105,7 +105,7 @@ pub async fn unsettled_for_nothing(
 pub async fn find(executor: impl PgExecutor<'_>, payment: &str) -> Result<Option<Owed>, sqlx::Error> {
     sqlx::query_as!(
         Owed,
-        "SELECT payment, departure_id, offer, since, refunds_before FROM payments_owed WHERE payment = $1",
+        "SELECT payment, departure_id, offer, since FROM payments_owed WHERE payment = $1",
         payment
     )
     .fetch_optional(executor)
@@ -130,6 +130,28 @@ pub async fn payments(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<
         .await
 }
 
+/// Made before the payment was owed, as the reading it was written from said.
+pub async fn was_before(executor: impl PgExecutor<'_>, payment: &str, refund: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT $2 = ANY (COALESCE(refunds_before, '{}')) AS "was_before!" FROM payments_owed WHERE payment = $1"#,
+        payment,
+        refund
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// Payments that count as settled while a refund of them has waited longer than that: one made before they were owed.
+pub async fn waits_behind(executor: impl PgExecutor<'_>, longer_than: Duration) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT DISTINCT r.payment FROM refunds r JOIN payments_owed_standing s USING (payment)
+           WHERE s.is_settled AND r.status = 'pending' AND r.created_at < $1"#,
+        OffsetDateTime::now_utc() - longer_than
+    )
+    .fetch_all(executor)
+    .await
+}
+
 /// The try of its refunds, in their idempotency key.
 pub async fn refund_try(executor: impl PgExecutor<'_>, payment: &str) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar!("SELECT refund_try FROM payments_owed WHERE payment = $1", payment)
@@ -143,6 +165,19 @@ pub async fn next_try(executor: impl PgExecutor<'_>, payment: &str) -> Result<()
     sqlx::query!(
         "UPDATE payments_owed SET refund_try = refund_try + 1 WHERE payment = $1",
         payment
+    )
+    .execute(executor)
+    .await?;
+    Ok(())
+}
+
+/// All that was paid, as Stripe says of the payment just read, every refund it has of it being kept first: from then on
+/// that much is owed, less what the refunds, the bank and a settlement by hand gave back of it.
+pub async fn paid(executor: impl PgExecutor<'_>, payment: &str, cents: i64) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE payments_owed SET paid_cents = $2 WHERE payment = $1 AND paid_cents IS DISTINCT FROM $2",
+        payment,
+        cents
     )
     .execute(executor)
     .await?;
@@ -189,8 +224,10 @@ pub async fn disputed(executor: impl PgExecutor<'_>, payment: &str, is_open: boo
     Ok(())
 }
 
-/// Where a payment owed stands, as our table says: never from the charge's `amount_refunded`, which Stripe does not say
-/// it lowers when a refund fails.
+/// Where a payment owed stands, as our tables say after the turn that read it: all that was paid, less every refund
+/// Stripe has of it that did not fail, what was settled by hand and what the bank took back. The same as what the
+/// charge has left (Stripe lowers its `amount_refunded` when a refund fails), read from here so that the api and
+/// `deploy/support.sh` say one thing between two turns.
 pub struct Standing {
     pub is_settled: bool,
     /// A refund of it waits.
@@ -222,7 +259,7 @@ pub async fn standing(executor: impl PgExecutor<'_>, payment: &str) -> Result<St
 
 /// What a withdrawal gave back, for its acknowledgement.
 pub struct Settled {
-    /// By Stripe, to the means of payment of the purchase.
+    /// By Stripe, to the means of payment of the purchase, for the request: not what it had given back before.
     pub by_card: i64,
     /// Outside Stripe (`deploy/support.sh settle`).
     pub by_hand: i64,

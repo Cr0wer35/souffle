@@ -382,9 +382,10 @@ pub async fn withdrawn_subscriptions(
 pub struct Shown {
     pub asked_at: OffsetDateTime,
     pub is_done: bool,
-    /// What its payments owed when asked, less what the bank gave back itself.
+    /// What it is to give back: all that its payments paid, less what Stripe had given back before it and still
+    /// holds, and what the bank gave back itself.
     pub owed_cents: i64,
-    /// What went back, by Stripe or by hand.
+    /// What went back for it, by Stripe or by hand.
     pub settled_cents: i64,
 }
 

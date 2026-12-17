@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT $2 = ANY (COALESCE(refunds_before, '{}')) AS \"was_before!\" FROM payments_owed WHERE payment = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "was_before!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "e3048d60edc157ae09ee304bb560eda44901d367178aa1d323c3028f0e6d2833"
+}

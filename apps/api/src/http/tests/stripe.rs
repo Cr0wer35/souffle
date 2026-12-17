@@ -66,7 +66,8 @@ struct Shelf {
     refuses_refund_of: Option<String>,
     /// The next refund is made, but its answer never arrives.
     loses_next_refund: bool,
-    /// A refund that fails leaves the charge's `amount_refunded` as it was: Stripe does not document which it does.
+    /// A refund that fails leaves the charge's `amount_refunded` as it was. Stripe lowers it (read in test mode,
+    /// 2026-12-17): kept to show that a charge saying otherwise ends told, never silent.
     failed_refunds_stay_counted: bool,
     /// The next change of a subscription is made, but its answer never arrives.
     loses_next_change: bool,
@@ -241,6 +242,13 @@ impl FakeStripe {
             }
             None => *shelf.refunded.entry(payment).or_default() -= cents,
         }
+    }
+
+    /// A refund made by hand waits: the balance is short. Stripe counts it in what the charge gave back at once.
+    pub fn refund_waits(&self, refund: &str) {
+        let mut shelf = self.shelf.lock().unwrap();
+        let found = shelf.refunds.iter_mut().find(|r| r["id"] == refund).unwrap();
+        found["status"] = json!("pending");
     }
 
     /// The balance was filled: a refund that waited leaves.

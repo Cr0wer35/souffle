@@ -39,8 +39,8 @@ pub struct Purchase {
     pub lost_cents: i64,
     /// The first instant that is too late.
     pub closes_at: OffsetDateTime,
-    /// The refunds Stripe said with it, in the answer `cents` comes from: already out of it. `None` for one kept
-    /// here before they were (`customer::open_at`).
+    /// The refunds Stripe said with it, in the answer `cents` comes from: made before, not said given back for a
+    /// request (`owed::Owing`). `None` for one kept here before they were (`customer::open_at`).
     pub refunds_before: Option<Vec<String>>,
 }
 
