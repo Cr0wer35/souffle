@@ -14,6 +14,9 @@ x-logging: &rotated-logs
 services:
   postgres:
     image: postgres:17
+    # A first process of its own, above Postgres: what a script runs here and is cut (apply.sh, backup.sh) is left to the
+    # first process, and Postgres takes the death of a child it does not know for a crash of its own: it restarts.
+    init: true
     logging: *rotated-logs
     # Its own user from the first instruction: the entrypoint then needs no capability (started as root it asks for
     # SETUID, SETGID and DAC_READ_SEARCH; measured on postgres:17). A file given as a secret is read by uid 999.
