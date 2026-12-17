@@ -2,8 +2,8 @@
 # Prepares a Stripe account for Souffle, in test mode: the product, its three prices and, with an address, the webhook.
 # Run by the person who holds the key. Run again, it changes nothing that is already there.
 #
-#   STRIPE_API_KEY_FILE=<file> server/deploy/stripe-setup.sh                         the product and the prices
-#   STRIPE_API_KEY_FILE=<file> server/deploy/stripe-setup.sh <https://api…> <file>   and the webhook, its secret in <file>
+#   STRIPE_API_KEY_FILE=<file> apps/api/deploy/stripe-setup.sh                         the product and the prices
+#   STRIPE_API_KEY_FILE=<file> apps/api/deploy/stripe-setup.sh <https://api…> <file>   and the webhook, its secret in <file>
 set -euo pipefail
 
 : "${STRIPE_API_KEY_FILE:?the file that holds the test key}"

@@ -48,7 +48,7 @@ public struct Withdrawal: Decodable, Equatable, Sendable {
     }
 }
 
-/// La remise pour rester. Le montant est celui du bon créé chez Stripe (`HalfPrice`, `server/src/billing/offer.rs`).
+/// La remise pour rester. Le montant est celui du bon créé chez Stripe (`HalfPrice`, `apps/api/src/billing/offer.rs`).
 public enum HalfPrice {
     public static let price = "4,49\u{00A0}€"
 }

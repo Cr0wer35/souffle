@@ -2,11 +2,11 @@
 # Puts one deploy in place, as root, called by sudo from souffle-deploy-gate and from nothing else. Installed root-owned as
 # /usr/local/sbin/souffle-deploy-apply by install.sh; CI never changes it. It checks its arguments again (sudo lets any
 # through), reads one tar on stdin into a fresh folder, then puts it in place. The Mac's ship scripts are its other way in
-# (which call this very script: server/deploy/ship.sh, ship-admin.sh, apps/web/deploy/ship.sh).
+# (which call this very script: apps/api/deploy/ship.sh, ship-admin.sh, apps/web/deploy/ship.sh).
 # Nothing it prints may hold a secret or someone's data: the GitHub log that shows it is public. See README.md.
 #   version             what runs now, one line per target
-#   api <tag>           tar: image.tar (souffle-api:<tag>), deploy/ (the files of server/deploy; never .env nor secrets)
-#                       and migrations/ (the SQL files of server/migrations)
+#   api <tag>           tar: image.tar (souffle-api:<tag>), deploy/ (the files of apps/api/deploy; never .env nor secrets)
+#                       and migrations/ (the SQL files of apps/api/migrations)
 #   admin <tag>         tar: the built pages of apps/admin
 #   site <tag> <domain> tar: pages.tar (the built pages of apps/web), compose.yaml and Caddyfile (those of apps/web/deploy)
 # image.tar and the pages come from jobs that run code from npm and crates.io: they are read as hostile. The rest of a
@@ -19,7 +19,7 @@ umask 022
 # shellcheck source-path=SCRIPTDIR source=facts.sh
 . /usr/local/lib/souffle/facts.sh # config, state, api_dir, web_dir, value(), shown()
 readonly admin_dir=/opt/souffle/admin
-# The SQL files of server/migrations, beside deploy/ as in the repository: what souffle-migrate applies.
+# The SQL files of apps/api/migrations, beside deploy/ as in the repository: what souffle-migrate applies.
 readonly migrations_dir=/opt/souffle/migrations
 # The site: its compose.yaml, Caddyfile and .env; its pages; and the installers it gives, which no deploy writes.
 readonly site_dir=/opt/souffle/site installer_dir=/opt/souffle/installer
@@ -121,7 +121,7 @@ allowed_api() {
   case "$1" in
   image.tar | deploy/) return 0 ;;
   deploy/.env* | deploy/secrets | deploy/secrets/*) return 1 ;; # those of the VPS stay as they are
-  deploy/*/*) return 1 ;;                                    # server/deploy has no folder
+  deploy/*/*) return 1 ;;                                    # apps/api/deploy has no folder
   deploy/?*) [ "$2" = - ] ;;
   migrations/) return 0 ;;
   migrations/*) [ "$2" = - ] && [[ "$1" =~ ^migrations/[0-9]+_[a-z0-9_]+\.sql$ ]] ;;
@@ -321,7 +321,7 @@ deploy_api() {
     exit 1
   fi
   if [ ! -f .env ]; then
-    echo "first install: $image and the files are on the VPS, go on with server/deploy/COOLIFY.md"
+    echo "first install: $image and the files are on the VPS, go on with apps/api/deploy/COOLIFY.md"
     return 0
   fi
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
@@ -366,7 +366,7 @@ stop_api() {
   echo "Postgres does not do what it is asked: restarted once, now that the api is stopped" >&2
   kept api.log 60 docker compose restart postgres || true
   take_back_database && return
-  echo "ERROR: Postgres does not answer. The way out: server/deploy/RUNNING.md, « If Postgres does not answer »" >&2
+  echo "ERROR: Postgres does not answer. The way out: apps/api/deploy/RUNNING.md, « If Postgres does not answer »" >&2
   return 1
 }
 
@@ -395,14 +395,14 @@ end_sessions() {
 
 # Both roles as they must be (their attributes, the passwords of the secret files, no setting left on them), and the
 # database open to them: what the api's role (its own password) or the owner's (its database) may change to keep a dump
-# or a start from happening. server/deploy/postgres-init.sh, from git. Once nobody is left to change them again: the
+# or a start from happening. apps/api/deploy/postgres-init.sh, from git. Once nobody is left to change them again: the
 # dump, the migrations and whichever api starts next find them so.
 open_database() {
   kept backup.log "$answer_seconds" docker compose exec -T postgres /docker-entrypoint-initdb.d/souffle-roles.sh open
 }
 
 # Postgres's superuser, from the database postgres and never from Souffle's, where what the owner wrote would run with
-# its rights (server/deploy/RUNNING.md, « Who does what in Postgres »).
+# its rights (apps/api/deploy/RUNNING.md, « Who does what in Postgres »).
 as_superuser() { # as_superuser <SQL>
   kept backup.log "$answer_seconds" docker compose exec -T postgres psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c "$1"
 }
@@ -434,7 +434,7 @@ forget_older_images() { # forget_older_images <tag that runs> <tag before>
   done <<<"$(tags)"
 }
 
-# The back office: its pages, served at once by the Caddy of server/deploy/compose.coolify.yaml.
+# The back office: its pages, served at once by the Caddy of apps/api/deploy/compose.coolify.yaml.
 deploy_admin() {
   local tag="$1" previous
   extract_pages "$payload" "$admin_dir" connexion.html

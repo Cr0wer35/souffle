@@ -4,7 +4,7 @@
 # install.sh. It reads the command asked in SSH_ORIGINAL_COMMAND, lets through four exact forms and hands them, with
 # stdin, to the one command sudo allows: souffle-deploy-apply, which checks them again. See README.md.
 #   version             what runs now
-#   api <tag>           the image and the files of server/deploy, a tar on stdin
+#   api <tag>           the image and the files of apps/api/deploy, a tar on stdin
 #   admin <tag>         the pages of the back office, a tar on stdin
 #   site <tag> <domain> the pages of the site, its compose.yaml and its Caddyfile, a tar on stdin; the domain must be
 #                       the configured one

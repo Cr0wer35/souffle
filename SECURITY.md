@@ -10,7 +10,7 @@ gains. We aim to answer within a week. Once a fix is out, the advisory is publis
 
 ## Scope
 
-- The Mac app (`apps/macos`), the API (`server`), the public site (`apps/web`), the back office (`apps/admin`), and how
+- The Mac app (`apps/macos`), the API (`apps/api`), the public site (`apps/web`), the back office (`apps/admin`), and how
   they are deployed (`deploy/`, `.github/workflows`).
 - Out of scope: the services Souffle relies on (ElevenLabs, Anthropic, Brevo, Stripe, GitHub), unless Souffle uses them
   wrongly; denial of service by volume; reports produced by a scanner and not checked by hand.

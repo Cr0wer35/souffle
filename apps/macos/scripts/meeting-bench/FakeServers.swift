@@ -4,7 +4,7 @@ import SouffleCore
 import os
 
 /// La règle du serveur de Souffle pour les réunions : un jeton dure une demi-heure au plus, compte en entier tant qu'il
-/// n'est pas déclaré, et chaque source en a un nombre par jour (`server/src/usage/quota.rs`). Les réponses mettent le
+/// n'est pas déclaré, et chaque source en a un nombre par jour (`apps/api/src/usage/quota.rs`). Les réponses mettent le
 /// temps d'un vrai réseau.
 final class FakeSouffle: TranscriptionTokenServer {
     private struct Row { let kind: String; let allowed: Int; var reported: Int? }

@@ -42,12 +42,12 @@ jobs:
         run: swift build --build-system native -c release
 
   server:
-    # The Rust API (server/): Linux, against a real Postgres. Rust comes from rust-toolchain.toml.
+    # The Rust API (apps/api/): Linux, against a real Postgres. Rust comes from rust-toolchain.toml.
     runs-on: ubuntu-latest
     timeout-minutes: 25
     defaults:
       run:
-        working-directory: server
+        working-directory: apps/api
     services:
       postgres:
         image: postgres:17

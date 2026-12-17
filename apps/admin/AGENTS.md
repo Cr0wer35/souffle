@@ -2,7 +2,7 @@
 
 Where the addresses of `SOUFFLE_ADMIN_EMAILS` read what people wrote and how the day goes. Astro, built to plain files: the
 pages are empty shells, the numbers come from the Rust API at `/v1/admin` of the same address. It settles feedback, answers it by
-e-mail (sent by the API, kept with the feedback), and changes nobody's account (`server/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
+e-mail (sent by the API, kept with the feedback), and changes nobody's account (`apps/api/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
 
 ## Commands
 
@@ -10,10 +10,10 @@ e-mail (sent by the API, kept with the feedback), and changes nobody's account (
 - `make admin` from the root: `http://localhost:4322`, against the API at `SOUFFLE_API` (default `http://127.0.0.1:8080`). That
   API needs `SOUFFLE_ADMIN_EMAILS=<you>`, `SOUFFLE_ADMIN_URL=http://localhost:4322` and `SOUFFLE_MAILER=console`, which prints
   the code. `scripts/demo.sql` fills an empty local database with invented people.
-- `server/deploy/test-coolify.sh`: the built pages and the API behind a real Traefik, as on the VPS. Run it after a change to
+- `apps/api/deploy/test-coolify.sh`: the built pages and the API behind a real Traefik, as on the VPS. Run it after a change to
   the policy of the pages, `Caddyfile.admin` or `compose.coolify.yaml`.
 - `scripts/photograph.mjs`: the pictures of the design canvas (`packages/design/canvas/office/`). Run it after a change of look.
-- `server/deploy/ship-admin.sh <host>`: puts it online.
+- `apps/api/deploy/ship-admin.sh <host>`: puts it online.
 
 ## Where things go
 

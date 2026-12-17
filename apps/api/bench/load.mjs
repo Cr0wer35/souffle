@@ -1,6 +1,6 @@
 // What the api adds to a dictation, and how many it holds at once: real api, real Postgres, fake ElevenLabs and Claude.
 // Nothing leaves this machine, nothing is billed. README.md says how to run it, on the Mac and on the VPS.
-//   bun server/bench/load.mjs <url of an EMPTY database> [dictations per second, separated by commas]
+//   bun apps/api/bench/load.mjs <url of an EMPTY database> [dictations per second, separated by commas]
 //       [--old <binary or image>] [--new <binary or image>] [--seconds 20] [--throwaway]
 // A dictation is what the app sends: a transcription token, then the text to put in form, then the seconds used. They start at
 // a steady pace whatever the api answers, as people do. Three ways take turns in the same run: the old one, the old one again,
@@ -20,7 +20,7 @@ const { values: given, positionals } = parseArgs({
   },
 });
 const [database, paces = "5,20,50,100"] = positionals;
-if (!database) throw new Error("usage: bun server/bench/load.mjs <url of an empty database> [5,20,50,100], see README.md");
+if (!database) throw new Error("usage: bun apps/api/bench/load.mjs <url of an empty database> [5,20,50,100], see README.md");
 const { hostname, search } = new URL(database);
 // `?host=` would lead elsewhere than the name before it.
 if (!given.throwaway && (!["localhost", "127.0.0.1"].includes(hostname) || search)) {

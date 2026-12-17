@@ -26,7 +26,7 @@ for file in Meetings/Transcription/MeetingTranscriber Meetings/Transcription/Scr
 done
 # The fake ElevenLabs of `check`. In place of Souffle's server, `OwnKeyTokens` asks for the tokens with the key, and gives the
 # server's settings.
-export SCRIBE_SETTINGS="$app/../../server/fixtures/scribe_session/cases.json"
+export SCRIBE_SETTINGS="$app/../api/fixtures/scribe_session/cases.json"
 rsync -a "$app/scripts/meeting-bench/FakeServers.swift" "$here"/*.swift "$work/Sources/TranscriptBench/"
 sed -i '' 's#"com.cr0wer35.souffle"#"com.cr0wer35.souffle.bench"#' "$work/Sources/TranscriptBench/Log.swift"
 request="$work/Sources/SouffleCore/Notetaker/ElevenLabsRequest.swift"

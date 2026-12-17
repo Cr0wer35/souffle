@@ -18,6 +18,10 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # `astro check` refuses TypeScript 7 (2026-12-17): the test of both web apps stops there. To remove once Astro reads it.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       web:
         patterns: ["*"]
@@ -28,12 +32,16 @@ updates:
       interval: weekly
     cooldown:
       default-days: 7
+    # As above.
+    ignore:
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       admin:
         patterns: ["*"]
 
   - package-ecosystem: cargo
-    directory: /server
+    directory: /apps/api
     schedule:
       interval: weekly
     cooldown:
