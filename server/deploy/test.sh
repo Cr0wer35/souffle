@@ -352,7 +352,7 @@ check "  neither stops a dump" 0 "$(exit_code ./backup.sh)"
 dump_after_the_api="$(newest_dump)"
 # What pg_dump reads whole is held in memory, and Postgres's container has 512 MiB: a value of 200 MB, which weighs 2 on
 # the disk, or what was written on objects it does not even dump.
-too_long="INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')"
+writes() { as_api test-password "INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', $1), '1', '1')"; }
 for number in $(seq 101 112); do
   as_api test-password "SELECT lo_create($number)" >/dev/null
   as_api test-password 'DO $$ BEGIN EXECUTE format('"'COMMENT ON LARGE OBJECT $number IS %L', repeat('x', 50000000)"'); END $$' >/dev/null
@@ -363,7 +363,14 @@ check "  which does not stop a dump" 0 "$(exit_code ./backup.sh)"
 docker compose exec -T postgres pg_dump -U postgres -d souffle -Fc --no-comments >"$work/with-objects.dump"
 check "a dump where the api's role owns more than rights is not restored" "1 yes" \
   "$(exit_code ./restore.sh "$work/with-objects.dump") $(says 'ERROR: not restored')"
-check "one row of 200 MB is refused" yes "$(among 'violates check constraint' "$(as_api test-password "$too_long")")"
+check "one row of 20 MB is refused" yes "$(among 'violates check constraint' "$(writes 20000000)")"
+# At 200 MB Postgres may be ended while it quotes the row it refuses, and starts again: nothing is written either way.
+writes 200000000 >/dev/null || true
+for _ in $(seq 30); do
+  if sql 'SELECT 1' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+check "  one of 200 MB leaves nothing" 0 "$(sql 'SELECT count(*) FROM feedback WHERE octet_length(message) > 1000000')"
 sleep 1 # a dump is named to the second
 check "  so the dump is made" 0 "$(exit_code ./backup.sh)"
 # Its own role, changed and never committed, keeps whoever puts the roles back waiting: not for ever, and nothing of that

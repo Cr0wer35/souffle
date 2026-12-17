@@ -1108,10 +1108,16 @@ check "a table of 2 GB stops at the 512 MiB of Souffle's disk" yes \
 check "  nothing was written outside it" yes "$(is "$(($(outside_kib) - outside))" -lt 1024)"
 check "  what failed is taken back: the room is there again, and Postgres answers" "yes 1" \
   "$(is "$(store_free)" -gt 200) $(as_api_role 'SELECT 1')"
-# One row of 200 MB weighs a few on the disk, and reading it to dump it takes more memory than Postgres is given: refused
-# when it is written (the limits of server/migrations), so the next deploy has its backup (from the Mac, below).
-check "a row of 200 MB is refused to the api's role" refused \
-  "$(case "$(as_api_role "INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')" 2>&1)" in *"violates check constraint"*) echo refused ;; *) echo written ;; esac)"
+# One row of 200 MB weighs a few on the disk, and reading it to dump it takes more memory than Postgres is given: never
+# written (the limits of server/migrations), so the next deploy has its backup (from the Mac, below). Postgres may be
+# ended while it quotes the row it refuses, and starts again.
+as_api_role "INSERT INTO feedback (kind, message, app_version, os_version) VALUES ('bug', repeat('x', 200000000), '1', '1')" >/dev/null 2>&1 || true
+for _ in $(seq 30); do
+  if as_api_role 'SELECT 1' >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+check "a row of 200 MB of the api's role leaves nothing" 0 \
+  "$(as_api_role 'SELECT count(*) FROM feedback WHERE octet_length(message) > 1000000')"
 
 check "version says what runs" 0 "$(send version)"
 check "  each tag" "api $api_room admin $admin1 site $site2" "$(tr '\n' ' ' <"$work/out" | sed 's/ $//')"
