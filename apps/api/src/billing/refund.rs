@@ -158,7 +158,12 @@ async fn keep(state: &BillingState, owed: &Owed, refund: &Refund) -> Result<Fate
     )
     .execute(&mut *tx)
     .await?;
-    let fails_now = fate == Fate::Failed && was.as_deref() != Some(Fate::Failed.as_str());
+    let fails_now = fate == Fate::Failed
+        && match was.as_deref() {
+            Some(was) => was != Fate::Failed.as_str(),
+            // Vu pour la première fois : fait avant la demande, il avait échoué avant elle, ce n'est pas une nouvelle.
+            None => !owed::was_before(&mut *tx, &owed.payment, &refund.id).await?,
+        };
     if fails_now {
         owed::next_try(&mut *tx, &owed.payment).await?;
         if let Some(departure) = owed.departure_id {
@@ -180,6 +185,9 @@ async fn keep(state: &BillingState, owed: &Owed, refund: &Refund) -> Result<Fate
 /// Read again: those that wait, and those that left lately, since Stripe may bring them back for 30 days and keeps one
 /// waiting for 45; for 60 days from the turn that first kept each, the ones made before the payment was owed too. For
 /// one customer, after an event of Stripe; for everybody, at night.
+///
+/// One made before the payment was owed holds nothing of it, so the request ends while it waits: at night, past
+/// `WAITS_TOO_LONG`, it is told by itself, under its payment. Those of the request are told with it.
 pub async fn follow(state: &BillingState, stripe_id: Option<&str>) {
     let followed = match to_follow(&state.pool, stripe_id).await {
         Ok(followed) => followed,
@@ -196,6 +204,17 @@ pub async fn follow(state: &BillingState, stripe_id: Option<&str>) {
         if let Err(error) = keep(state, &owed, &now).await {
             tracing::error!(payment = owed.payment, %error, "a refund read again was not kept");
         }
+    }
+    if stripe_id.is_some() {
+        return;
+    }
+    match owed::waits_behind(&state.pool, WAITS_TOO_LONG).await {
+        Ok(payments) => {
+            for payment in payments {
+                state.alerts.refund_owed(&payment, &[RefundTrouble::Waits]);
+            }
+        }
+        Err(error) => tracing::error!(%error, "refunds that wait behind a settled payment not read"),
     }
 }
 

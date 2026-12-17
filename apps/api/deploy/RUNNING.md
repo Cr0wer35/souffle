@@ -150,7 +150,8 @@ Payment pages only take cards, with Apple Pay and Google Pay: that one is in the
 A payment taken back by the bank ends its access at the next event: a dispute opened or lost. Won, the access is back by itself.
 
 A whole refund made by hand in the dashboard ends the access too, and **stops the subscription**: otherwise its next month would be
-taken. To offer a month and keep the subscription, give a credit or a discount on it, or refund a part only. A lifetime place given
+taken. Souffle does not follow that one: if Stripe fails it later (card closed), **nothing here says so** and the person has neither
+the access nor the money. Look at it in the dashboard again a week later; failed, refund it another way. To offer a month and keep the subscription, give a credit or a discount on it, or refund a part only. A lifetime place given
 back is not for sale again.
 
 ### Money owed back that does not leave
@@ -166,7 +167,8 @@ request. Then:
 1. `./support.sh refunds` shows each request not settled, its customer (`cus_…`, the address is in Stripe's dashboard), each
    payment, what was paid (`paid`, empty until the api has read the payment at Stripe), what Stripe had given back of it
    before the request and still holds (`at_stripe_before`), what is owed (the rest), what Stripe gave back since, what was
-   settled by hand, what is left, and its state, which says what may be done. What is owed is all that was paid: a refund
+   settled by hand, what is left, what waits at Stripe (`waits_at_stripe`: counted as given back when it was made before
+   the request, but not arrived), and its state, which says what may be done. What is owed is all that was paid: a refund
    that fails, whoever made it and whenever, is owed again and shows in what is left:
 
    | State | What to do |
@@ -176,6 +178,7 @@ request. Then:
    | `DISPUTED: accept it at Stripe, never pay by hand` | Accept the dispute at Stripe: the bank gives the money back. Refunded or transferred meanwhile, it could be paid twice. Lost, the payment counts as given back; won, the money is owed again and asked |
    | `blocked: settle then pay it another way, or retry` | Step 2, or step 3 if the cause of the refusal is gone |
    | `blocked, a part settled by hand: settle then pay the rest` | Step 2 for the rest; `retry` is refused |
+   | `settled, but a refund made before waits at Stripe: top up the balance` | Top up the Stripe balance: the person does not have that part yet |
    | `settled` | Nothing: the request ends with its other payments, or the next night |
 
 2. *Pay it another way*, **in this order**: look at the payment in Stripe's dashboard, agree on it with the person (write

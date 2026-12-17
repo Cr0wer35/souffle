@@ -420,8 +420,8 @@ Known and left after the last checks, each replayed on the code as it is (the re
   the portal looks the same); stop, resume, stop for the same end acknowledges each stop.
 - Migration `20261216210000` on tables that already held two living stops for one end keeps one whose acknowledgement
   had not left, so it may leave again. Not known: whether a database holds such rows.
-- A refund made in the dashboard, still `pending` when its payment is written owed, that fails afterwards is not
-  followed: it was there before, it is not ours.
+- (Closed since, `fix/refunds`.) A refund made in the dashboard, still `pending` when its payment is written owed, that
+  fails afterwards was not followed. It is now, and told after three days of waiting.
 - A payment settled by hand is forgotten with its request after three years: nothing is asked again, no access comes
   back (replayed, holds).
 - A `retry` whose answer is lost, then everybody at once: nothing leaves twice, `settle` and `retry` stay refused
@@ -440,7 +440,7 @@ Known and left after « one answer of Stripe »:
   a block wants a reading. It is a matter of key or of account, to mend there.
 - A payment blocked while Stripe gave everything back (the alert says to transfer nothing) has no clean end: `settle`
   would write « par un autre moyen » in the acknowledgement. For Mathis to decide.
-- `support.sh refunds` shows the ids of the refunds made before, not their amounts: the amounts are not kept.
+- (Closed since, `fix/refunds`.) `support.sh refunds` did not show the amounts of the refunds made before.
 - Several events at once about a payment made for nothing: the wrong block is not seen any more (the reviewer's
   replay, 7 runs of 25, none blocked: the refund of another turn now comes in the same answer as what is left), the
   503 answered to Stripe for the others stays, and Stripe sends them again. No test kept: it would be the test of a

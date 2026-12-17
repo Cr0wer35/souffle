@@ -4,7 +4,7 @@
 //! api and `deploy/support.sh` read the same thing.
 
 use sqlx::{PgConnection, PgExecutor};
-use time::OffsetDateTime;
+use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
 use super::offer::Offer;
@@ -128,6 +128,28 @@ pub async fn payments(executor: impl PgExecutor<'_>, stripe_id: &str) -> Result<
     sqlx::query_scalar!("SELECT payment FROM payments_owed WHERE stripe_id = $1", stripe_id)
         .fetch_all(executor)
         .await
+}
+
+/// Made before the payment was owed, as the reading it was written from said.
+pub async fn was_before(executor: impl PgExecutor<'_>, payment: &str, refund: &str) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT $2 = ANY (COALESCE(refunds_before, '{}')) AS "was_before!" FROM payments_owed WHERE payment = $1"#,
+        payment,
+        refund
+    )
+    .fetch_one(executor)
+    .await
+}
+
+/// Payments that count as settled while a refund of them has waited longer than that: one made before they were owed.
+pub async fn waits_behind(executor: impl PgExecutor<'_>, longer_than: Duration) -> Result<Vec<String>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT DISTINCT r.payment FROM refunds r JOIN payments_owed_standing s USING (payment)
+           WHERE s.is_settled AND r.status = 'pending' AND r.created_at < $1"#,
+        OffsetDateTime::now_utc() - longer_than
+    )
+    .fetch_all(executor)
+    .await
 }
 
 /// The try of its refunds, in their idempotency key.

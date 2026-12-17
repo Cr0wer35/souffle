@@ -1787,6 +1787,50 @@ async fn a_refund_made_before_the_request_that_waits_holds_nothing_and_is_owed_o
     assert_eq!(asked.last().unwrap().field("amount"), Some("300"));
 }
 
+/// 3 € rendus avant la demande attendent toujours : la demande est faite, mais la personne n'a pas tout reçu. Nous le
+/// savons au bout de trois jours, chaque jour, et plus rien n'est dit une fois l'argent parti.
+#[sqlx::test]
+async fn a_refund_made_before_the_request_that_waits_too_long_is_told(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    api.stripe.refund_waits("re_1");
+    let done = withdraw(&api, &session).await;
+    assert_eq!(done.body["withdrawal"]["state"], "sent", "{}", done.body);
+
+    every_night(&api.billing).await;
+    assert!(mails(&api, OWED).is_empty(), "a refund that waits a day is normal");
+
+    sql(&pool, "UPDATE refunds SET created_at = created_at - interval '4 days'").await;
+    every_night(&api.billing).await;
+    let told = &sent(&api, OWED, 1).await[0];
+    assert!(told.text.contains("pi_month"), "{}", told.text);
+    assert!(told.text.contains("attend depuis plus de 3"), "{}", told.text);
+    assert_eq!(api.stripe.given_back("pi_month"), 899, "nothing more is asked");
+
+    sql(&pool, "UPDATE alerts SET day = day - 1").await;
+    api.stripe.refund_leaves("re_1");
+    every_night(&api.billing).await;
+    assert_eq!(mails(&api, OWED).len(), 1);
+}
+
+/// Un remboursement qui avait déjà échoué avant la demande n'est pas une nouvelle : tout part, et rien n'est dit.
+#[sqlx::test]
+async fn a_refund_that_had_failed_before_the_request_is_no_news(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    api.stripe.refund_fails("re_1");
+
+    let done = withdraw(&api, &session).await;
+    every_night(&api.billing).await;
+
+    assert_eq!(done.body["refunded_cents"], 899, "{}", done.body);
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    assert_eq!(asked_of_stripe(&api), 1);
+    assert!(mails(&api, OWED).is_empty());
+}
+
 /// 3 € rendus avant la dernière lecture, puis une demande faite sans Stripe : ce que la demande doit et ce qui était
 /// déjà parti viennent de cette lecture (`withdrawable.refunds_before`). Ce qui est dit est ce que la demande rend, pas
 /// ce que le tableau de bord avait rendu avant elle.

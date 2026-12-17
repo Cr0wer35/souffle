@@ -119,7 +119,9 @@ SELECT COALESCE(d.id::text, 'paid for nothing') AS request,
   o.stripe_id AS customer, o.payment, o.offer, o.paid_cents AS paid, s.before_cents AS at_stripe_before,
   s.cents AS owed, s.given_cents AS by_stripe, s.by_hand_cents AS by_hand,
   s.taken_back_cents AS by_the_bank, s.left_cents AS left_to_give,
-  CASE WHEN s.is_settled THEN 'settled'
+  w.cents AS waits_at_stripe,
+  CASE WHEN s.is_settled AND w.cents > 0 THEN 'settled, but a refund made before waits at Stripe: top up the balance'
+       WHEN s.is_settled THEN 'settled'
        WHEN s.is_disputed THEN 'DISPUTED: accept it at Stripe, never pay by hand'
        WHEN s.waits THEN 'a refund waits at Stripe'
        WHEN s.can_retry THEN 'blocked: settle then pay it another way, or retry'
@@ -127,7 +129,10 @@ SELECT COALESCE(d.id::text, 'paid for nothing') AS request,
        ELSE 'owed: Stripe may still give it back' END AS state,
   (SELECT count(*) FROM refunds r WHERE r.payment = o.payment AND r.status = 'failed') AS failed_refunds
 FROM payments_owed o JOIN payments_owed_standing s USING (payment) LEFT JOIN departures d ON d.id = o.departure_id
-WHERE NOT s.is_settled OR (d.id IS NOT NULL AND d.done_at IS NULL)
+CROSS JOIN LATERAL (
+  SELECT COALESCE(sum(r.cents), 0) AS cents FROM refunds r WHERE r.payment = o.payment AND r.status = 'pending'
+) w
+WHERE NOT s.is_settled OR w.cents > 0 OR (d.id IS NOT NULL AND d.done_at IS NULL)
 ORDER BY COALESCE(d.asked_at, o.since), o.payment;
 SQL
 }
