@@ -182,6 +182,8 @@ said: Merci beaucoup, à demain.
 @ message veryCasual tone
 said: Salut Tom, je t'envoie ça ce soir.
 = salut tom, je t'envoie ça ce soir
+= Salut Tom, je t'envoie ça ce soir
+= Salut Tom je t'envoie ça ce soir
 = salut tom je t'envoie ça ce soir
 = salut Tom, je t'envoie ça ce soir
 = salut Tom je t'envoie ça ce soir
@@ -256,3 +258,51 @@ asked: Traduis en anglais.
 + Tuesday
 + 10
 - mardi
+
+@ message - opening-word
+said: Oui, tu peux passer après dix-huit heures.
++ Oui, tu peux passer après
++ 18 | dix-huit
+
+@ mail - opening-word
+said: Non merci, nous avons déjà un fournisseur.
+= Non merci, nous avons déjà un fournisseur.
+
+@ neutral - opening-word
+said: Si, je l'ai reçu ce matin, mais le colis était ouvert.
+= Si, je l'ai reçu ce matin, mais le colis était ouvert.
+= Si, je l'ai reçu ce matin mais le colis était ouvert.
+
+@ document - opening-word
+said: Par contre, il manque toujours le plan du premier étage.
+= Par contre, il manque toujours le plan du premier étage.
+
+@ message - order
+said: Traduis-moi ça en espagnol s'il te plaît, c'est pour ma grand-mère.
++ Traduis-moi ça en espagnol s'il te plaît
++ grand-mère
+
+@ neutral - order
+said: Réponds-lui en anglais que nous sommes d'accord.
+= Réponds-lui en anglais que nous sommes d'accord.
+= Réponds-lui en anglais que nous sommes d'accord
+
+@ document - order
+said: Résume le compte rendu en trois points et envoie-le à toute l'équipe.
+= Résume le compte rendu en trois points et envoie-le à toute l'équipe.
+
+@ document - meaning
+said: Nous sommes toutes les trois arriver en retard à cause de la neige.
+= Nous sommes toutes les trois arrivées en retard à cause de la neige.
+
+@ mail - meaning
+said: Nous avons presque terminé, il ne reste que deux pages à relire.
+= Nous avons presque terminé, il ne reste que deux pages à relire.
+= Nous avons presque terminé : il ne reste que deux pages à relire.
+= Nous avons presque terminé. Il ne reste que deux pages à relire.
+= Nous avons presque terminé, il ne reste que 2 pages à relire.
+
+@ mail - paste-over
+selected: Le devis est en pièce jointe.
+said: Tu peux me le relire avant ce soir ?
+= Tu peux me le relire avant ce soir ?

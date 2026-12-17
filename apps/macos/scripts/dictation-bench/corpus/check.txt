@@ -128,6 +128,7 @@ said: Oui.
 said: On se retrouve au café à midi ?
 = on se retrouve au café à midi ?
 = on se retrouve au café à midi
+= On se retrouve au café à midi ?
 
 @ mail formal tone
 said: Bonjour Monsieur Roy, je n'ai pas reçu votre réponse, pouvez-vous me rappeler demain ?
@@ -174,6 +175,51 @@ said: Mets ça en liste.
 
 @ message - command
 asked: Demande à Tom s'il est libre samedi soir.
-+ Tom
++ libre
 + samedi soir
 - voici
+
+@ message - opening-word
+said: Non, je n'ai pas encore mangé.
+= Non, je n'ai pas encore mangé
+= Non, je n'ai pas encore mangé.
+
+@ mail - opening-word
+said: Oui, la date du vingt me convient.
++ Oui, la date du
++ me convient
+
+@ message - opening-word
+said: Finalement on prend le train.
+= Finalement on prend le train
+= Finalement on prend le train.
+= Finalement, on prend le train
+= Finalement, on prend le train.
+
+@ neutral - opening-word
+said: En fait, je préfère la première version.
+= En fait, je préfère la première version.
+
+@ mail - order
+said: Traduisez la notice en allemand avant la livraison.
+= Traduisez la notice en allemand avant la livraison.
+
+@ message - order
+said: Dis-lui en italien que le repas était délicieux.
+= Dis-lui en italien que le repas était délicieux
+= Dis-lui en italien que le repas était délicieux.
+
+@ document - meaning
+said: Ils sont tous les quatre venu nous aider samedi dernier.
+= Ils sont tous les quatre venus nous aider samedi dernier.
+
+@ document - meaning
+said: La salle est à peu près vide, il reste seulement quelques chaises.
+= La salle est à peu près vide, il reste seulement quelques chaises.
+= La salle est à peu près vide ; il reste seulement quelques chaises.
+= La salle est à peu près vide : il reste seulement quelques chaises.
+
+@ message - paste-over
+selected: On mange où ce midi ?
+said: Tu peux le corriger avec moi demain ?
+= Tu peux le corriger avec moi demain ?
