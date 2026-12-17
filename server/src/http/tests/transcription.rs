@@ -254,3 +254,71 @@ async fn meeting_tokens_asked_at_once_stay_under_their_cap(pool: PgPool) {
     let passed = statuses.iter().filter(|status| **status == StatusCode::OK).count();
     assert_eq!(passed, 3, "{statuses:?}");
 }
+
+#[sqlx::test]
+async fn a_token_comes_with_the_settings_of_its_socket(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let mut body = token_request("meeting_mic");
+    body["language"] = json!("fr");
+    body["removes_fillers"] = json!(true);
+
+    let answer = api
+        .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
+        .await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let expected = json!([
+        ["model_id", "scribe_v3_live"],
+        ["audio_format", "pcm_16000"],
+        ["language_code", "fr"],
+        ["no_verbatim", "true"],
+        ["commit_strategy", "vad"],
+        ["include_timestamps", "true"]
+    ]);
+    assert_eq!(answer.body["settings"], expected);
+}
+
+#[sqlx::test]
+async fn an_app_that_sends_only_a_purpose_is_answered_as_before(pool: PgPool) {
+    let api = Api::new(pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let request = token_request("dictation");
+
+    let mut answer = api
+        .call(
+            Method::POST,
+            "/v1/transcription/token",
+            Some(&session),
+            Some(request.clone()),
+        )
+        .await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    let fields = answer.body.as_object_mut().unwrap();
+    let added = fields.remove("settings");
+    assert_eq!(
+        added,
+        Some(json!([["model_id", "scribe_v3_live"], ["audio_format", "pcm_16000"]]))
+    );
+    assert!(fields.remove("expires_at").unwrap().is_string());
+    let before = json!({ "token_id": request["token_id"], "token": MINTED_TOKEN, "max_seconds": 600 });
+    assert_eq!(answer.body, before);
+}
+
+#[sqlx::test]
+async fn a_language_that_is_not_one_takes_no_token(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let mut body = token_request("dictation");
+    body["language"] = json!("fr&model_id=other");
+
+    let answer = api
+        .call(Method::POST, "/v1/transcription/token", Some(&session), Some(body))
+        .await;
+
+    assert_eq!(answer.status, StatusCode::BAD_REQUEST);
+    assert_eq!(answer.body["code"], "invalid_request");
+    assert!(usage_rows(&pool).await.is_empty());
+    assert!(api.upstream.received().is_empty());
+}

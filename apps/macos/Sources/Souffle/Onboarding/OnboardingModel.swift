@@ -25,10 +25,6 @@ final class OnboardingModel {
     @ObservationIgnored private var isSample = false
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
-    /// Les clés de l'utilisateur, demandées à la première étape tant que Souffle n'a pas de serveur.
-    let keys: APIKeysForm
-    /// Faux tant que Souffle n'a pas de serveur. Le rendu des écrans pose les deux cas.
-    @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     var tryText = ""
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -41,7 +37,7 @@ final class OnboardingModel {
     @ObservationIgnored private var accessibilityRequestedAt: Date?
     private static let repairDelay: TimeInterval = 8
 
-    /// « Comment avez-vous connu Souffle ? », à la dernière étape, avec un compte seulement (sans compte, pas de serveur).
+    /// « Comment avez-vous connu Souffle ? », à la dernière étape, une fois connecté.
     private(set) var heardFrom: HeardFrom.Source?
     /// Les mots d'« Autre », coupés à ce que le serveur accepte.
     var heardFromWords = "" {
@@ -59,9 +55,8 @@ final class OnboardingModel {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored var onFinish: () -> Void = {}
 
-    init(account: AccountModel, keys: APIKeysForm) {
+    init(account: AccountModel) {
         self.account = account
-        self.keys = keys
     }
 
     static var isNeeded: Bool { currentProgress(access: Credentials.access).isNeeded }
@@ -152,7 +147,7 @@ final class OnboardingModel {
     }
 
     var asksHeardFrom: Bool {
-        guard offersAccount, case .signedIn = account.phase else { return false }
+        guard case .signedIn = account.phase else { return false }
         return true
     }
 
@@ -178,7 +173,7 @@ final class OnboardingModel {
         (heardFrom, heardFromWords) = (source, words)
     }
 
-    /// Sans compte ni clés, aucune dictée ne partirait : retour à la première étape.
+    /// Sans compte, aucune dictée ne partirait : retour à la première étape.
     func finish() {
         guard Credentials.access.isReady else {
             step = .signIn
@@ -223,9 +218,9 @@ final class OnboardingModel {
 }
 
 extension OnboardingStep {
-    func title(offersAccount: Bool) -> String {
+    var title: String {
         switch self {
-        case .signIn: offersAccount ? "Compte" : "Clés API"
+        case .signIn: "Compte"
         case .microphone: "Micro"
         case .accessibility: "Accessibilité"
         case .dictationKey: "Touche"
@@ -234,9 +229,9 @@ extension OnboardingStep {
         }
     }
 
-    func subtitle(dictationKey: DictationKey, offersAccount: Bool) -> String {
+    func subtitle(dictationKey: DictationKey) -> String {
         switch self {
-        case .signIn: offersAccount ? "Un lien par e-mail" : "ElevenLabs et Anthropic"
+        case .signIn: "Un lien par e-mail"
         case .microphone: "Pour entendre votre voix"
         case .accessibility: "Pour écrire partout"
         case .dictationKey: "À maintenir pour parler"

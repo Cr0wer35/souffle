@@ -11,7 +11,6 @@ import SouffleCore
 final class LiveCorrectionController {
     /// Ce que montre la barre des menus après plusieurs échecs de suite.
     enum Status {
-        case keyRefused
         case offline
         /// Le compte Souffle ne permet plus de corriger : session finie, semaine gratuite utilisée, limite du jour.
         case refused(SouffleAPIError)
@@ -22,7 +21,6 @@ final class LiveCorrectionController {
 
         var menuTitle: String {
             switch self {
-            case .keyRefused: "Correction en direct\u{00A0}: clé refusée"
             case .offline: "Correction en direct\u{00A0}: hors ligne"
             case .refused(let error):
                 Self.title(error == .signedOut ? SouffleServer.signInMessage : error.pillMessage)
@@ -462,7 +460,7 @@ final class LiveCorrectionController {
             execute(actions)
         case .failure(let error):
             switch error {
-            case .timeout, .souffle(.timeout): log(request, outcome: "timeout")
+            case .souffle(.timeout): log(request, outcome: "timeout")
             default: log(request, outcome: "error")
             }
             recordFailure(error)
@@ -750,14 +748,13 @@ final class LiveCorrectionController {
         failuresInARow = 0
     }
 
-    /// Seuls la clé, le compte et le réseau se signalent : une surcharge ou une erreur du serveur passe d'elle-même.
+    /// Seuls le compte et le réseau se signalent : une surcharge ou une erreur du serveur passe d'elle-même.
     private func recordFailure(_ error: AnthropicError) {
         let status: Status
         switch error {
-        case .keyRejected, .noCredit: status = .keyRefused
-        case .offline, .timeout, .souffle(.offline), .souffle(.timeout): status = .offline
+        case .souffle(.offline), .souffle(.timeout): status = .offline
         case .souffle(let error) where !error.mayPassOnRetry: status = .refused(error)
-        case .overloaded, .server, .invalidRequest, .souffle: return
+        case .overloaded, .interrupted, .souffle: return
         }
         failuresInARow += 1
         if failuresInARow >= Self.failuresBeforeStatus { onStatusChanged(status) }

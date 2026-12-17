@@ -12,11 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var controller: DictationController?
     private let history = HistoryStore()
     private lazy var progress = ProgressStore(seed: history.records)
-    /// Une seule saisie des clés, pour les Réglages et la configuration guidée. Créée au premier usage, après `Credentials.preload()`.
-    private lazy var keys = APIKeysForm()
     /// Le compte Souffle ; créé au premier usage, qui peut être un lien `souffle://` ouvert au lancement.
     private lazy var account = AccountModel(client: SouffleServer.accountClient())
-    private lazy var onboardingWindow = OnboardingWindowController(account: account, keys: keys)
+    private lazy var onboardingWindow = OnboardingWindowController(account: account)
     /// Prise de notes des réunions : seulement quand le drapeau est allumé.
     private var notetaker: Notetaker? {
         didSet { homeWindow.notetaker(meetings: notetaker?.meetings) }
@@ -26,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Ouvert au premier besoin (lancement avec le drapeau allumé, ou premier enregistrement).
     private var meetingStore: SQLiteMeetingStore?
     private lazy var homeWindow: HomeWindowController = {
-        let window = HomeWindowController(history: history, progress: progress, keys: keys, account: account,
+        let window = HomeWindowController(history: history, progress: progress, account: account,
                                           meetings: notetaker?.meetings, storedMeetings: storedMeetings) { [weak self] in
             self?.onboardingWindow.show()
         }
@@ -411,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateLiveCorrectionMenu()
     }
 
-    /// Après trois échecs de suite : la clé refusée ou le réseau absent, jusqu'à la prochaine réponse.
+    /// Après trois échecs de suite : le compte refusé ou le réseau absent, jusqu'à la prochaine réponse.
     private func showLiveCorrectionStatus(_ status: LiveCorrectionController.Status?) {
         liveCorrectionMenu.status = status
         updateLiveCorrectionMenu()
@@ -424,7 +422,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Log.liveCorrection.info("correction tap \(acceptTap.stats().logFields, privacy: .public) observerSawTab=\(tabs, privacy: .public)")
     }
 
-    /// Sans compte, sans clés ou sans permissions, la configuration guidée est plus utile que les réglages.
+    /// Sans compte ou sans permissions, la configuration guidée est plus utile que les réglages.
     private func openSettings(_ section: SettingsSection? = nil) {
         if OnboardingModel.isNeeded {
             onboardingWindow.show()

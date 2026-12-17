@@ -1,9 +1,9 @@
 //! `/v1/transcription/token` and `/v1/transcription/usage`: one single-use token per socket, reported once closed.
 
-use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -12,6 +12,8 @@ use super::RelayState;
 use super::caller::Caller;
 use super::elevenlabs::TOKEN_LIFETIME;
 use super::error::RelayError;
+use super::scribe_session::{self, Language, Settings};
+use super::server_timing::ProviderTime;
 use super::standing::{self, Standing};
 use crate::usage::record::{self, Report, Stream, TokenDecision};
 use crate::usage::{budget, quota};
@@ -27,6 +29,10 @@ pub struct TokenRequest {
     purpose: Stream,
     /// Chosen by the app: an answer lost on the way leaves a token it can still report.
     token_id: Uuid,
+    /// Absent: found by ElevenLabs.
+    language: Option<Language>,
+    #[serde(default)]
+    removes_fillers: bool,
 }
 
 #[derive(Serialize)]
@@ -36,18 +42,21 @@ pub struct TokenAnswer {
     #[serde(with = "time::serde::rfc3339")]
     expires_at: OffsetDateTime,
     max_seconds: u32,
+    /// What the app adds to the address of its socket. An app that does not know it decides by itself.
+    settings: Settings,
 }
 
 pub async fn token(
     State(state): State<RelayState>,
     caller: Caller,
+    Extension(provider): Extension<ProviderTime>,
     payload: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Result<Json<TokenAnswer>, RelayError> {
     let Json(request) = payload?;
     let now = OffsetDateTime::now_utc();
     let max_seconds = reserve(&state, caller.account_id, &request, now).await?;
-    // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
-    let token = match state.elevenlabs.mint_realtime_token(max_seconds).await {
+    // Nothing the app sends reaches ElevenLabs from here: what it refuses is our configuration, never `invalid_request`.
+    let token = match provider.of(state.elevenlabs.mint_realtime_token(max_seconds)).await {
         Ok(token) => token,
         Err(failure) => {
             record::token_not_minted(&state.pool, request.token_id).await?;
@@ -59,6 +68,7 @@ pub async fn token(
         token,
         expires_at: now + TOKEN_LIFETIME,
         max_seconds,
+        settings: scribe_session::settings(request.purpose, request.language, request.removes_fillers),
     }))
 }
 

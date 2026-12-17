@@ -4,46 +4,18 @@ import Foundation
 /// Partagée par la mise en forme des dictées, la correction en direct et les notes des réunions, pour qu'elles parlent à
 /// l'API de la même façon.
 public enum AnthropicRequest {
-    public static let url = URL(string: "https://api.anthropic.com/v1/messages")!
-    public static let version = "2026-10-21"
     /// Repli côté serveur quand le modèle refuse : Haiku n'en a pas.
     static let serverFallbackBeta = "server-side-fallback-2026-07-01"
 
-    public static func headers(apiKey: String, model: FormattingModel) -> [String: String] {
-        var headers = [
-            "content-type": "application/json",
-            "x-api-key": apiKey,
-            "anthropic-version": version,
-        ]
-        if model.acceptsServerFallback {
-            headers["anthropic-beta"] = serverFallbackBeta
-        }
-        return headers
-    }
-
-    /// La requête prête à partir : chez Anthropic avec la clé de l'utilisateur, ou par le relais de Souffle avec sa
-    /// session (le relais met lui-même la clé et la version de l'API).
+    /// La requête prête à partir, par le relais de Souffle : il met lui-même la clé et la version de l'API.
     public static func urlRequest(access: ServiceAccess, api: SouffleAPIRequest, model: FormattingModel, body: Data,
                                   timeout: TimeInterval) throws(AnthropicError) -> URLRequest {
-        switch access {
-        case .ownKeys(_, let apiKey):
-            var request = URLRequest(url: url)
-            request.httpMethod = "POST"
-            request.timeoutInterval = timeout
-            request.httpBody = body
-            for (field, value) in headers(apiKey: apiKey, model: model) {
-                request.setValue(value, forHTTPHeaderField: field)
-            }
-            return request
-        case .souffle(let session):
-            var request = api.urlRequest(.post, "v1/messages", session: session, body: body, timeout: timeout)
-            if model.acceptsServerFallback {
-                request.setValue(serverFallbackBeta, forHTTPHeaderField: "anthropic-beta")
-            }
-            return request
-        case .missing:
-            throw .souffle(.signedOut)
+        guard case .souffle(let session) = access else { throw .souffle(.signedOut) }
+        var request = api.urlRequest(.post, "v1/messages", session: session, body: body, timeout: timeout)
+        if model.acceptsServerFallback {
+            request.setValue(serverFallbackBeta, forHTTPHeaderField: "anthropic-beta")
         }
+        return request
     }
 
     /// Effort de réflexion demandé au modèle.

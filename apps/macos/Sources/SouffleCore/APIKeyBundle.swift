@@ -1,8 +1,8 @@
 import Foundation
 
-/// Les clés API de l'utilisateur réunies en un seul élément du Trousseau : une seule demande d'autorisation macOS
-/// au lieu d'une par clé. Le contenu est un petit objet JSON, clé par nom (« elevenlabs-api-key »…).
-/// La session du compte Souffle y vit aussi, sous son propre nom : elle n'est pas une clé API.
+/// Ce que Souffle garde dans le Trousseau, en un seul élément : une seule demande d'autorisation macOS. Le contenu est un
+/// petit objet JSON, clé par nom : la session du compte, et les clés API de qui en avait (« elevenlabs-api-key »…), qui
+/// ne servent plus : une app plus ancienne les retrouve.
 public struct APIKeyBundle: Equatable, Sendable {
     public private(set) var keys: [String: String]
 

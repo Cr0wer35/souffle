@@ -24,19 +24,27 @@ func write(_ entry: Entry) async -> (Written, ms: Int) {
     }
 }
 
+/// What the relay puts on the app's request (`server/src/relay/anthropic.rs`): here the key is the one in the environment.
+func headers(for model: FormattingModel) -> [String: String] {
+    var headers = ["content-type": "application/json", "x-api-key": key, "anthropic-version": "2026-10-21"]
+    if model.acceptsServerFallback { headers["anthropic-beta"] = "server-side-fallback-2026-07-01" }
+    return headers
+}
+
 /// The app's request, straight to Anthropic.
 func ask(system: String, message: String) async -> (String?, Int) {
-    var request = URLRequest(url: AnthropicRequest.url, timeoutInterval: 30)
+    var request = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!, timeoutInterval: 30)
     request.httpMethod = "POST"
-    AnthropicRequest.headers(apiKey: key, model: model).forEach { request.setValue($1, forHTTPHeaderField: $0) }
+    headers(for: model).forEach { request.setValue($1, forHTTPHeaderField: $0) }
     request.httpBody = try? JSONSerialization.data(withJSONObject: AnthropicRequest.body(
         system: system, userMessage: message, model: model, maxTokens: 8_000, disablesThinking: model.allowsDisablingThinking))
     let start = Date()
     guard let (data, response) = try? await URLSession.shared.data(for: request) else { return (nil, 0) }
     let ms = Int(Date().timeIntervalSince(start) * 1_000)
-    switch AnthropicResponse(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data) {
+    let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+    switch AnthropicResponse(status: status, data: data) {
     case .text(let text), .cutOff(let text): return (text, ms)
-    case .failed(let error, _): print("error  \(error)"); return (nil, ms)
+    case .failed: print("error  HTTP \(status)"); return (nil, ms)
     case .refused, .empty: return (nil, ms)
     }
 }

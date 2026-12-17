@@ -15,11 +15,6 @@ public struct SouffleAPIRequest: Sendable {
     /// Adresse des versions publiées. Une app installée n'en apprend jamais une autre : elle ne change qu'avec une nouvelle version.
     public static let releaseBaseURL = URL(string: "https://api.trysouffle.com")!
 
-    /// Faux pour une adresse en `.invalid`, qui ne se résout jamais : pas de serveur à joindre, donc pas de compte à proposer.
-    public static func reachesServer(at baseURL: URL) -> Bool {
-        baseURL.host()?.hasSuffix(".invalid") == false
-    }
-
     public let baseURL: URL
     /// `CFBundleShortVersionString` de l'app, « 0.1.0 ».
     public let appVersion: String

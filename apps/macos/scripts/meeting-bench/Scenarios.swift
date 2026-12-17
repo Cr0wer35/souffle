@@ -23,13 +23,13 @@ final class Bench {
     private var reconnections = 0
     private let began = ContinuousClock.now
 
-    init(store: SQLiteMeetingStore, databaseURL: URL, access: ServiceAccess) {
+    init(store: SQLiteMeetingStore, databaseURL: URL) {
         self.store = store
         self.databaseURL = databaseURL
         drafts = UserNoteDrafts { try await store.saveUserNotes($0, for: $1) }
         var asked: (UUID) -> Void = { _ in }
         recorder = MeetingRecorder(makeStore: { store }, makeTranscriber: {
-            ScribeLiveSession(connector: ScribeConnector(access: access), languageCode: "fr", keyterms: [])
+            ScribeLiveSession(connector: ScribeConnector(access: .souffle(session: "bench")), languageCode: "fr", keyterms: [])
         }, keepNotes: { [drafts] in drafts.type($0, for: $1) }, requestNotes: { asked($0) }, closed: {})
         asked = { [weak self, drafts] id in
             // Comme `MeetingNotesWriter` : les notes montrées, même refusées par le disque.
@@ -134,7 +134,6 @@ final class Bench {
 
 struct Scenario {
     let name: String
-    var access = ServiceAccess.souffle(session: "bench")
     var expected = Verdict.Expectation()
     let play: @MainActor (Bench) async -> Void
 
@@ -144,8 +143,12 @@ struct Scenario {
         Scenario(name: "plain") { b in
             await b.start(); await b.wait(20); await b.stop()
         },
-        Scenario(name: "own-keys", access: .ownKeys(transcription: "bench", anthropic: "bench")) { b in
-            await b.start(); await b.wait(8); FakeScribe.shared.cut(); await b.wait(8); await b.stop()
+        // Des réglages illisibles le resteraient : la réunion s'arrête au lieu de vider la journée, et chaque jeton est rendu.
+        Scenario(name: "bad-settings", expected: .init(status: .interrupted, lostAtMost: 5, tokensAtMost: 4)) { b in
+            await b.start(); await b.wait(8)
+            SouffleServer.fake.givesUnreadableSettings.withLock { $0 = true }
+            FakeScribe.shared.cut(); await b.wait(12); await b.stop()
+            SouffleServer.fake.givesUnreadableSettings.withLock { $0 = false }
         },
         // La dernière ligne, tapée juste avant l'arrêt, est sur disque quand le compte rendu est demandé ; le disque la refuse
         // d'abord.

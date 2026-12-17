@@ -77,12 +77,9 @@ final class HomeModel {
     let storedMeetings: StoredMeetings
     @ObservationIgnored var onNotetakerToggle: (Bool) -> Void = { _ in }
     @ObservationIgnored var onRecordingTabSize: (RecordingTabSize) -> Void = { _ in }
-    let keys: APIKeysForm
     let account: AccountModel
     let feedback: FeedbackModel
     let launchAtLogin = LaunchAtLogin()
-    /// Faux tant que Souffle n'a pas de serveur : rien ne parle de compte. Le rendu des écrans pose les deux cas.
-    @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     /// Touche maintenue pour dicter ; le moniteur la relit à chaque événement, sans relance.
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -161,11 +158,8 @@ final class HomeModel {
         return account.trialEndsAt
     }
 
-    /// Avec ses propres clés, l'utilisateur ne dépend d'aucune offre : rien n'est dit.
-    var plan: AccountPlan { keys.areInUse ? .other : accountPlan }
-
-    /// Ce que le compte permet, que ses propres clés servent ou non.
-    var accountPlan: AccountPlan {
+    /// Ce que le compte permet.
+    var plan: AccountPlan {
         guard case .signedIn(let account) = account.phase else { return .other }
         return AccountPlan(account, now: Date())
     }
@@ -197,11 +191,10 @@ final class HomeModel {
     /// Ouvre la configuration guidée (compte, permissions, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
 
-    init(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm, account: AccountModel,
+    init(history: HistoryStore, progress: ProgressStore, account: AccountModel,
          meetings: MeetingsModel? = nil, storedMeetings: StoredMeetings = .preview(count: 0)) {
         self.history = history
         self.progress = progress
-        self.keys = keys
         self.account = account
         feedback = FeedbackModel(account: account)
         let billing = BillingModel(account: account)
@@ -314,7 +307,6 @@ final class HomeModel {
 
     /// À l'ouverture de la fenêtre : ce qui a pu changer ailleurs (menu, serveur) est relu.
     func reload() {
-        keys.reload()
         let read = account.refresh()
         Task {
             await read?.value

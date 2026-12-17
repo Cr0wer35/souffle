@@ -22,7 +22,7 @@ struct PlanSection: View {
     }
 
     @ViewBuilder private var plan: some View {
-        switch model.accountPlan {
+        switch model.plan {
         case .trial, .free:
             if billing.billing?.isCardRefused == true {
                 subscription

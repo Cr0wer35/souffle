@@ -41,7 +41,8 @@ docker compose up -d --no-build --wait souffle-api
 
 `--no-build` matters: without it a missing tag would be rebuilt from the current code. If the `Caddyfile` is what
 broke: `git checkout <previous hash> -- Caddyfile`, then the second `up` of « Update ». Then fix on a branch and deploy
-the fix. A dump restore is never a rollback: it loses everything since the night before.
+the fix. Never roll back to an image from before the `settings` of `POST /v1/transcription/token`
+(`src/relay/scribe_session.rs`): the apps built since cannot transcribe without them. A dump restore is never a rollback: it loses everything since the night before.
 
 ## Support
 

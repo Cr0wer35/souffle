@@ -38,10 +38,10 @@ extension SouffleAPIClient: TranscriptionTokenServer {
     /// Une dictée attend ce jeton : au-delà, la pastille dit que le serveur est injoignable.
     private static let dictationTimeout: TimeInterval = 3
 
-    func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
-        let body = try encode(TranscriptionTokenRequest(purpose: purpose, tokenId: id))
-        let timeout = purpose == .dictation ? Self.dictationTimeout : 15
-        return try decode(TranscriptionToken.self, from: await send(
+    func mint(_ needs: TranscriptionNeeds, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        let body = try encode(TranscriptionTokenRequest(needs, tokenId: id))
+        let timeout = needs.purpose == .dictation ? Self.dictationTimeout : 15
+        return try TranscriptionToken.read(await send(
             api.urlRequest(.post, "v1/transcription/token", session: session, body: body, timeout: timeout)
         ))
     }

@@ -3,7 +3,7 @@ import Foundation
 /// Les deux appels du serveur dont `TranscriptionTokens` a besoin.
 public protocol TranscriptionTokenServer: Sendable {
     /// Le jeton porte `id`, choisi ici.
-    func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken
+    func mint(_ needs: TranscriptionNeeds, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken
     func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError)
 }
 
@@ -46,14 +46,15 @@ public actor TranscriptionTokens {
     /// Un jeton pour un socket. Va jusqu'au bout même si la dictée est annulée entre-temps : une demande coupée en
     /// route laisserait un jeton que personne ne déclarerait.
     /// `stream` : le flux d'une réunion, qui garde sa place d'un essai et d'un socket à l'autre, jusqu'à `leave`.
-    public func token(for purpose: ElevenLabsRequest.Purpose, session: String,
+    public func token(for needs: TranscriptionNeeds, session: String,
                       stream: UUID? = nil) async throws(SouffleAPIError) -> TranscriptionToken {
+        let purpose = needs.purpose
         // Une dictée n'attend pas la précédente : son jeton ne retient que dix minutes de la journée.
-        guard purpose != .dictation else { return try await grantedToken(for: purpose, session: session) }
+        guard purpose != .dictation else { return try await grantedToken(for: needs, session: session) }
         let place = stream ?? UUID()
         if lines[purpose]?.contains(place) != true { lines[purpose, default: []].append(place) }
         defer { if stream == nil { leave(place) } }
-        let token = try await grantedToken(for: purpose, session: session, place: place)
+        let token = try await grantedToken(for: needs, session: session, place: place)
         granted[place] = token.tokenId
         // Passé devant un flux qui ne revenait pas : c'est lui, maintenant, qu'on enregistre.
         if !isTurn(of: place, purpose) { lines[purpose] = [place] + lines[purpose, default: []].filter { $0 != place } }
@@ -76,8 +77,9 @@ public actor TranscriptionTokens {
     /// « Limite du jour » ou « semaine gratuite utilisée » n'est vrai que si aucun de nos jetons ne comptait, ni au départ de la demande, ni au retour du
     /// refus : pour une réunion, un seul retient une demi-heure, et le socket précédent du flux finit
     /// peut-être ses derniers mots (casque branché, pause puis reprise). On attend qu'il soit rendu, puis on redemande.
-    private func grantedToken(for purpose: ElevenLabsRequest.Purpose, session: String,
+    private func grantedToken(for needs: TranscriptionNeeds, session: String,
                               place: UUID? = nil) async throws(SouffleAPIError) -> TranscriptionToken {
+        let purpose = needs.purpose
         let turnDeadline = ContinuousClock.now + turnLimit
         var releaseDeadline: ContinuousClock.Instant?
         while true {
@@ -90,7 +92,7 @@ public actor TranscriptionTokens {
             if let unreachable = await reportClosed(session: session) { throw unreachable }
             let before = counting(purpose)
             do {
-                return try await mintToTheEnd(purpose, session: session)
+                return try await mintToTheEnd(needs, session: session)
             } catch let limit where limit == .dailyLimitReached || limit == .weeklyLimitReached {
                 let after = counting(purpose)
                 guard !before.isEmpty || !after.isEmpty else { throw limit }
@@ -119,19 +121,19 @@ public actor TranscriptionTokens {
         _ = await reportClosed(session: session)
     }
 
-    private func mintToTheEnd(_ purpose: ElevenLabsRequest.Purpose, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
-        try await Task { await mint(purpose, session: session) }.value.get()
+    private func mintToTheEnd(_ needs: TranscriptionNeeds, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        try await Task { await mint(needs, session: session) }.value.get()
     }
 
-    private func mint(_ purpose: ElevenLabsRequest.Purpose, session: String) async -> Result<TranscriptionToken, SouffleAPIError> {
+    private func mint(_ needs: TranscriptionNeeds, session: String) async -> Result<TranscriptionToken, SouffleAPIError> {
         let id = UUID()
-        open[id] = purpose
+        open[id] = needs.purpose
         seconds[id] = 0
         do throws(SouffleAPIError) {
-            return .success(try await server.mint(purpose, id: id, session: session))
+            return .success(try await server.mint(needs, id: id, session: session))
         } catch {
-            if error.mayPassOnRetry {
-                // Délai dépassé, réseau coupé : le jeton existe peut-être, et personne ne s'en servira. Il est rendu.
+            if error.mayPassOnRetry || error == .unreadableAnswer {
+                // Délai dépassé, réseau coupé, réponse illisible : le jeton existe peut-être, et personne ne s'en servira. Il est rendu.
                 closed(id, seconds: 0, session: session)
             } else {
                 open[id] = nil

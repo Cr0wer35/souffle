@@ -111,7 +111,7 @@ final class Notetaker {
             // Lancé à la main pendant un appel reconnu : la réunion porte quand même le nom du service.
             recorder.start(platform: platform ?? watcher.call?.platform)
         } else {
-            openSettings() // sans compte ni clés, rien ne serait transcrit
+            openSettings() // sans compte, rien ne serait transcrit
         }
     }
 

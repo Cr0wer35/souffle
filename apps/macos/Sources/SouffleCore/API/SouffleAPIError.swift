@@ -38,13 +38,18 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     /// Le serveur n'a pas pu être joint (hors ligne, serveur arrêté, adresse introuvable).
     case offline
     case timeout
+    /// Le serveur a répondu oui, mais cette version ne sait pas lire sa réponse : redemander donnerait la même.
+    case unreadableAnswer = "unreadable_answer"
+
+    /// Ce que l'app constate seule : jamais un code du serveur.
+    private static let local: Set<SouffleAPIError> = [.offline, .timeout, .unreadableAnswer]
 
     /// Réponse en erreur. Un code que cette version ne connaît pas (serveur plus récent) ou un corps illisible
     /// (proxy en panne) se rabat sur le statut HTTP : une ancienne version doit toujours pouvoir lire `/v1`.
     public init(status: Int, body: Data) {
         struct Body: Decodable { let code: String }
         let code = (try? JSONDecoder().decode(Body.self, from: body))?.code
-        if let code, let known = SouffleAPIError(rawValue: code), known != .offline, known != .timeout {
+        if let code, let known = SouffleAPIError(rawValue: code), !Self.local.contains(known) {
             self = known
             return
         }
@@ -78,7 +83,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .rateLimited, .upstreamUnavailable, .internal, .offline, .timeout: true
         case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired,
              .weeklyLimitReached, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription, .offerUnavailable,
-             .withdrawClosed, .accountBlocked, .dailyLimitReached, .freeBudgetReached: false
+             .withdrawClosed, .accountBlocked, .dailyLimitReached, .freeBudgetReached, .unreadableAnswer: false
         }
     }
 
@@ -116,7 +121,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .withdrawClosed:
             "Les 14\u{00A0}jours pour changer d’avis sont passés, ou votre achat vous a déjà été remboursé."
         case .accountBlocked:
-            "Votre compte Souffle est bloqué. Écrivez-nous, ou continuez avec vos propres clés."
+            "Votre compte Souffle est bloqué. Écrivez-nous."
         case .dailyLimitReached:
             "Vous avez atteint la limite du jour. Elle repart à zéro à minuit, heure de Paris."
         case .freeBudgetReached:
@@ -127,6 +132,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
             "Impossible de joindre Souffle. Vérifiez votre connexion à Internet."
         case .timeout:
             "Souffle met trop de temps à répondre. Réessayez."
+        case .unreadableAnswer:
+            "Souffle ne peut pas transcrire pour l’instant. Vérifiez qu’il est à jour, ou réessayez plus tard."
         }
     }
 
@@ -152,6 +159,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .freeBudgetReached: "Complet pour aujourd’hui, revenez demain"
         case .internal: "Erreur de Souffle, réessayez"
         case .offline, .timeout: "Serveur Souffle injoignable"
+        case .unreadableAnswer: "Souffle en panne, réessayez plus tard"
         }
     }
 
@@ -169,7 +177,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .rateLimited: "trop de demandes"
         case .upstreamUnavailable: "service indisponible"
         case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription,
-             .offerUnavailable, .withdrawClosed, .internal:
+             .offerUnavailable, .withdrawClosed, .internal, .unreadableAnswer:
             "erreur de Souffle"
         }
         return "Collé tel quel\u{00A0}: \(reason)"

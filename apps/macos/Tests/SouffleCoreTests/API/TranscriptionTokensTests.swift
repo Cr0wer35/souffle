@@ -31,7 +31,8 @@ private final class FakeServer: TranscriptionTokenServer {
     var reports: [UUID: Double] { state.withLock(\.reports) }
     func set(_ change: @Sendable (inout State) -> Void) { state.withLock(change) }
 
-    func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+    func mint(_ needs: TranscriptionNeeds, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        let purpose = needs.purpose
         let refusalDelay = state.withLock(\.refusalDelay)
         let (failure, delay, loses) = state.withLock { state -> (SouffleAPIError?, Duration, Bool) in
             state.calls.append("mint")
@@ -48,7 +49,7 @@ private final class FakeServer: TranscriptionTokenServer {
         if loses { throw .timeout }
         // Coupée en route, la demande a quand même créé un jeton : sa réponse est perdue.
         do { try await Task.sleep(for: delay) } catch { throw .offline }
-        return TranscriptionToken(tokenId: id, token: "single-use", maxSeconds: 600)
+        return TranscriptionToken(tokenId: id, token: "single-use", maxSeconds: 600, settings: [])
     }
 
     func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError) {
@@ -63,6 +64,12 @@ private final class FakeServer: TranscriptionTokenServer {
             if state.reports[usage.tokenId] == nil { state.reports[usage.tokenId] = usage.seconds }
         }
     }
+}
+
+/// Les règles des jetons ne regardent que le flux : ni la langue ni les hésitations.
+private extension TranscriptionNeeds {
+    static let dictation = TranscriptionNeeds(purpose: .dictation, language: nil)
+    static func meeting(_ source: TranscriptSource) -> TranscriptionNeeds { .init(purpose: .meeting(source), language: nil) }
 }
 
 /// Ce qui est gardé sur le disque, lisible d'un « lancement » à l'autre.
@@ -372,6 +379,19 @@ struct TranscriptionTokensTests {
         #expect(disk.content.isEmpty)
     }
 
+    /// Le serveur a pris le jeton avant de répondre : il le compte tant qu'il n'est pas rendu.
+    @Test("An answer that cannot be read gives its token back, and is asked once")
+    func unreadableAnswer() async {
+        let tokens = launch()
+        server.set { $0.mintFailure = .unreadableAnswer }
+        await #expect(throws: SouffleAPIError.unreadableAnswer) {
+            try await tokens.token(for: .meeting(.microphone), session: "s")
+        }
+        await tokens.reportPending(session: "s")
+        #expect(server.calls == ["mint", "report"])
+        #expect(disk.content.isEmpty)
+    }
+
     @Test("A socket closed while another is being reported is reported with its last seconds")
     func lastSeconds() async throws {
         let tokens = launch()
@@ -406,67 +426,67 @@ struct TranscriptionTokenTests {
     func decodes() throws {
         let id = UUID()
         let token = try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(
-            #"{"token_id":"\#(id)","token":"sutkn_1","expires_at":"2026-12-13T10:15:00.5Z","max_seconds":600}"#.utf8))
-        #expect(token == TranscriptionToken(tokenId: id, token: "sutkn_1", maxSeconds: 600))
+            #"{"token_id":"\#(id)","token":"sutkn_1","expires_at":"2026-12-13T10:15:00.5Z","max_seconds":600,"settings":[["model_id","m"]]}"#.utf8))
+        #expect(token == TranscriptionToken(tokenId: id, token: "sutkn_1", maxSeconds: 600, settings: [.init(name: "model_id", value: "m")]))
+    }
+
+    @Test("Without readable settings, the whole answer is unreadable", arguments: [
+        "", #","settings":null"#, #","settings":{"model_id":"m"}"#, #","settings":[["model_id"]]"#,
+        #","settings":[["model_id","m","x"]]"#, #","settings":[["model_id",3]]"#,
+    ])
+    func unreadable(settings: String) {
+        #expect(throws: SouffleAPIError.unreadableAnswer) {
+            try TranscriptionToken.read(Data(#"{"token_id":"\#(UUID())","token":"sutkn_1","max_seconds":600\#(settings)}"#.utf8))
+        }
     }
 
     @Test("The requests carry what the server expects")
     func encodes() throws {
         let id = UUID()
-        let names = [ElevenLabsRequest.Purpose.dictation, .meeting(.microphone), .meeting(.system)]
-            .map { TranscriptionTokenRequest(purpose: $0, tokenId: id).purpose }
+        let names = [TranscriptionNeeds.dictation, .meeting(.microphone), .meeting(.system)]
+            .map { TranscriptionTokenRequest($0, tokenId: id).purpose }
         #expect(names == ["dictation", "meeting_mic", "meeting_system"])
-        let request = try SouffleAPIRequest.encode(TranscriptionTokenRequest(purpose: .dictation, tokenId: id))
-        #expect(String(decoding: request, as: UTF8.self) == #"{"purpose":"dictation","token_id":"\#(id)"}"#)
+        func sent(_ needs: TranscriptionNeeds) throws -> String {
+            String(decoding: try SouffleAPIRequest.encode(TranscriptionTokenRequest(needs, tokenId: id)), as: UTF8.self)
+        }
+        #expect(try sent(.init(purpose: .dictation, language: "fr", removesFillers: true))
+            == #"{"language":"fr","purpose":"dictation","removes_fillers":true,"token_id":"\#(id)"}"#)
+        #expect(try sent(.dictation) == #"{"purpose":"dictation","removes_fillers":false,"token_id":"\#(id)"}"#, "found by ElevenLabs")
         let body = try SouffleAPIRequest.encode(TranscriptionUsage(tokenId: id, seconds: 2.5))
         #expect(String(decoding: body, as: UTF8.self) == #"{"seconds":2.5,"token_id":"\#(id)"}"#)
     }
 
     @Test("A dictation ends a few seconds before its token does, so that nothing said is lost")
     func endsBeforeTheCap() {
-        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600).dictationLimit == .seconds(595))
-        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 4).dictationLimit == .seconds(2))
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600, settings: []).dictationLimit == .seconds(595))
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 4, settings: []).dictationLimit == .seconds(2))
     }
 
     @Test("A socket that lived as long as allowed was closed by its token; one that fell at once was not")
     func cap() {
-        let token = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600)
+        let token = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600, settings: [])
         #expect(token.wasUsedUp(after: .seconds(599)))
         #expect(!token.wasUsedUp(after: .seconds(300)))
-        let last = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 1)
+        let last = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 1, settings: [])
         #expect(!last.wasUsedUp(after: .milliseconds(50)))
     }
 }
 
 @Suite("TranscriptionError")
 struct TranscriptionErrorTests {
-    private let own = ServiceAccess.ownKeys(transcription: "sk", anthropic: "sk-ant")
-    private let session = ServiceAccess.souffle(session: "s")
-
-    @Test("With own keys, a refusal names the ElevenLabs key or quota")
-    func ownKeys() {
-        #expect(TranscriptionError(.keyRejected, access: own).errorDescription == "Clé ElevenLabs refusée")
-        #expect(TranscriptionError(.quotaReached, access: own).errorDescription == "Quota ElevenLabs atteint")
-        #expect(TranscriptionError.connection(status: 401, access: own) == .keyRejected)
-        #expect(TranscriptionError.connection(status: nil, access: own) == .connectionRefused(status: nil))
-    }
-
-    @Test("Through Souffle, the user has no ElevenLabs key to fix: the service is unavailable")
+    @Test("The user has no ElevenLabs key to fix: the service is unavailable")
     func throughSouffle() {
-        for error in [TranscriptionError(.keyRejected, access: session), TranscriptionError(.quotaReached, access: session),
-                      .connection(status: 401, access: session)] {
+        for error in [TranscriptionError(.keyRejected), TranscriptionError(.quotaReached), .connection(status: 401)] {
             #expect(error == .souffle(.upstreamUnavailable))
             #expect(error.errorDescription?.contains("ElevenLabs") == false)
         }
         #expect(TranscriptionError.souffle(.offline).errorDescription == "Serveur Souffle injoignable")
     }
 
-    @Test("Too many people at once is said as such, with or without own keys, and is worth another try")
+    @Test("Too many people at once is said as such, and is worth another try")
     func busy() {
-        for access in [own, session] {
-            #expect(TranscriptionError(.busy, access: access) == .busy)
-            #expect(TranscriptionError.connection(status: 429, access: access) == .busy)
-        }
+        #expect(TranscriptionError(.busy) == .busy)
+        #expect(TranscriptionError.connection(status: 429) == .busy)
         #expect(TranscriptionError.busy.errorDescription == "Trop de monde, réessayez")
     }
 
@@ -475,14 +495,14 @@ struct TranscriptionErrorTests {
         #expect(TranscriptionError.busy.retryDelay(after: 0) == .milliseconds(400))
         #expect(TranscriptionError.busy.retryDelay(after: 2) == .milliseconds(1_600))
         #expect(TranscriptionError.busy.retryDelay(after: 3) == nil)
-        #expect(TranscriptionError.quotaReached.retryDelay(after: 0) == nil)
+        #expect(TranscriptionError.souffle(.upstreamUnavailable).retryDelay(after: 0) == nil)
         #expect(TranscriptionError.unexpectedClose.retryDelay(after: 0) == nil)
     }
 
     @Test("A meeting stops on what waiting cannot fix, and reconnects otherwise")
     func meeting() {
-        for error in [TranscriptionError.keyRejected, .quotaReached, .souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
-                      .souffle(.signedOut), .souffle(.upgradeRequired)] {
+        for error in [TranscriptionError.souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
+                      .souffle(.signedOut), .souffle(.upgradeRequired), .souffle(.unreadableAnswer)] {
             #expect(error.endsTheMeeting, "\(error)")
         }
         for error in [TranscriptionError.busy, .unexpectedClose, .timedOut, .connectionRefused(status: 503), .souffle(.rateLimited),

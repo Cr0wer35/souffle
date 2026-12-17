@@ -4,62 +4,39 @@ import Testing
 
 @Suite("ServiceAccess")
 struct ServiceAccessTests {
-    private let bothKeys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
+    /// Ce que le Trousseau garde encore de qui avait ses propres clés.
+    private let formerKeys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
 
-    @Test("Own keys win, with or without a session")
-    func ownKeysWin() {
-        let own = ServiceAccess.ownKeys(transcription: "sk_eleven", anthropic: "sk-ant-x")
-        #expect(ServiceAccess(bothKeys) == own)
-        #expect(ServiceAccess(bothKeys.settingSession("s")) == own)
-    }
-
-    @Test("Without both keys, the session is used: one key alone never mixes the two")
+    @Test("The session is the one way in, with or without former keys")
     func session() {
-        #expect(ServiceAccess(APIKeyBundle().settingSession("s")) == .souffle(session: "s"))
-        for name in ["elevenlabs-api-key", "anthropic-api-key"] {
-            let oneKey = APIKeyBundle(keys: [name: "k"])
-            #expect(ServiceAccess(oneKey.settingSession("s")) == .souffle(session: "s"))
-            #expect(ServiceAccess(oneKey) == .missing)
+        for bundle in [APIKeyBundle(), formerKeys] {
+            #expect(ServiceAccess(bundle.settingSession("s")) == .souffle(session: "s"))
+            #expect(ServiceAccess(bundle.settingSession("s")).isReady)
         }
     }
 
-    @Test("Removing the keys goes back to the session; signing out leaves the keys in use")
-    func changes() {
-        let everything = bothKeys.settingSession("s")
-        #expect(ServiceAccess(everything.setting("", for: "elevenlabs-api-key")) == .souffle(session: "s"))
-        #expect(ServiceAccess(everything.settingSession(nil)).isReady)
+    @Test("Without a session nothing leaves, even with former keys")
+    func missing() {
+        for bundle in [APIKeyBundle(), formerKeys, formerKeys.settingSession("s").settingSession(nil)] {
+            #expect(ServiceAccess(bundle) == .missing)
+            #expect(!ServiceAccess(bundle).isReady)
+        }
     }
 
-    @Test("Ready with keys or a session, not with nothing")
-    func ready() {
-        #expect(ServiceAccess(bothKeys).isReady)
-        #expect(ServiceAccess.souffle(session: "s").isReady)
-        #expect(!ServiceAccess(APIKeyBundle()).isReady)
+    @Test("Signing in and out leaves the former keys where they are")
+    func formerKeysStay() {
+        #expect(formerKeys.settingSession("s").settingSession(nil) == formerKeys)
     }
 }
 
-/// Où part une requête à Claude, et ce que disent ses échecs, selon l'accès.
-@Suite("Claude requests through each access")
+/// Où part une requête à Claude, et ce que disent ses échecs.
+@Suite("Claude requests through the relay")
 struct MessagesAccessTests {
     private let api = SouffleAPIRequest(baseURL: URL(string: "http://localhost:18080")!, appVersion: "0.1.0")
-    private let own = ServiceAccess.ownKeys(transcription: "sk_eleven", anthropic: "sk-ant-x")
     private let session = ServiceAccess.souffle(session: "s3cr3t")
 
     private func request(_ access: ServiceAccess, _ model: FormattingModel) throws -> URLRequest {
         try AnthropicRequest.urlRequest(access: access, api: api, model: model, body: Data("{}".utf8), timeout: 5)
-    }
-
-    @Test("Own keys go straight to Anthropic, and Souffle's server is told nothing")
-    func direct() throws {
-        let request = try request(own, .careful)
-        #expect(request.url == AnthropicRequest.url)
-        #expect(request.httpMethod == "POST")
-        #expect(request.timeoutInterval == 5)
-        #expect(request.httpBody == Data("{}".utf8))
-        #expect(request.allHTTPHeaderFields?.contains { $0.value.contains("sk_eleven") } == false)
-        #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-x")
-        #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
-        #expect(request.value(forHTTPHeaderField: "X-Souffle-Version") == nil)
     }
 
     @Test("A session goes through the relay, without any provider key or version")
@@ -75,7 +52,7 @@ struct MessagesAccessTests {
         #expect(request.value(forHTTPHeaderField: "anthropic-beta") == nil)
     }
 
-    @Test("Through the relay too, only Sonnet asks for the server fallback")
+    @Test("Only Sonnet asks for the server fallback")
     func fallbackBeta() throws {
         #expect(try request(session, .careful).value(forHTTPHeaderField: "anthropic-beta") == "server-side-fallback-2026-07-01")
     }
@@ -100,27 +77,18 @@ struct MessagesAccessTests {
 
     @Test("A refusal of the relay is ours, never a refused Anthropic key")
     func relayErrors() {
-        func failure(_ status: Int, _ code: String, _ access: ServiceAccess) -> AnthropicError? {
-            AnthropicResponse(status: status, data: Data(#"{"code":"\#(code)","message":"m"}"#.utf8), access: access).error
+        func failure(_ status: Int, _ code: String) -> AnthropicResponse {
+            AnthropicResponse(status: status, data: Data(#"{"code":"\#(code)","message":"m"}"#.utf8))
         }
-        #expect(failure(401, "signed_out", session) == .souffle(.signedOut))
-        #expect(failure(402, "weekly_limit_reached", session) == .souffle(.weeklyLimitReached))
-        #expect(failure(429, "daily_limit_reached", session) == .souffle(.dailyLimitReached))
-        #expect(failure(503, "upstream_unavailable", session) == .souffle(.upstreamUnavailable))
-        #expect(failure(401, "", own) == .keyRejected)
+        #expect(failure(401, "signed_out") == .failed(.signedOut))
+        #expect(failure(402, "weekly_limit_reached") == .failed(.weeklyLimitReached))
+        #expect(failure(429, "daily_limit_reached") == .failed(.dailyLimitReached))
+        #expect(failure(503, "upstream_unavailable") == .failed(.upstreamUnavailable))
     }
 
-    @Test("A network failure names the server that was called")
+    @Test("A network failure names our server")
     func network() {
-        let refused = URLError(.cannotConnectToHost)
-        #expect(AnthropicError(refused, access: session) == .souffle(.offline))
-        #expect(AnthropicError(refused, access: own) == .offline(refused))
-        #expect(FormattingError.anthropic(.souffle(.offline)).errorDescription == "Serveur Souffle injoignable")
-    }
-
-    @Test("A successful relayed answer is read like Anthropic's")
-    func success() {
-        let body = Data(#"{"stop_reason":"end_turn","content":[{"type":"text","text":"Bonjour."}]}"#.utf8)
-        #expect(AnthropicResponse(status: 200, data: body, access: session) == .text("Bonjour."))
+        #expect(AnthropicError(URLError(.cannotConnectToHost)) == .souffle(.offline))
+        #expect(AnthropicError(URLError(.timedOut)) == .souffle(.timeout))
     }
 }

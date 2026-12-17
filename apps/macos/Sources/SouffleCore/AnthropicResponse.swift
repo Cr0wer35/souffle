@@ -1,7 +1,7 @@
 import Foundation
 
-/// Ce que répond l'API Messages d'Anthropic, lu sans réseau : le texte de Claude, un texte coupé, un refus, rien, ou
-/// une erreur.
+/// Ce que répond l'API Messages d'Anthropic par le relais de Souffle, lu sans réseau : le texte de Claude, un texte coupé,
+/// un refus, rien, ou une erreur, qui a les codes de notre serveur.
 public enum AnthropicResponse: Equatable, Sendable {
     /// Les blocs de texte, joints et sans espaces autour.
     case text(String)
@@ -11,16 +11,15 @@ public enum AnthropicResponse: Equatable, Sendable {
     case refused
     /// Aucun texte (ou un corps illisible).
     case empty
-    /// Statut autre que 200 ; `apiMessage` est le message d'erreur de l'API, pour les journaux.
-    case failed(AnthropicError, apiMessage: String)
+    /// Statut autre que 200.
+    case failed(SouffleAPIError)
 
     public init(status: Int, data: Data) {
-        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         guard status == 200 else {
-            let message = (object["error"] as? [String: Any])?["message"] as? String ?? ""
-            self = .failed(AnthropicError(status: status, message: message), apiMessage: message)
+            self = .failed(SouffleAPIError(status: status, body: data))
             return
         }
+        let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         let stopReason = object["stop_reason"] as? String
         if stopReason == "refusal" {
             self = .refused
@@ -37,21 +36,5 @@ public enum AnthropicResponse: Equatable, Sendable {
         } else {
             self = text.isEmpty ? .empty : .text(text)
         }
-    }
-
-    /// La réponse, lue selon celui qui a été appelé : réussie, c'est celle d'Anthropic dans les deux cas ; en échec, le
-    /// serveur de Souffle a ses propres codes.
-    public init(status: Int, data: Data, access: ServiceAccess) {
-        if case .souffle = access, status != 200 {
-            let error = SouffleAPIError(status: status, body: data)
-            self = .failed(.souffle(error), apiMessage: error.rawValue)
-        } else {
-            self.init(status: status, data: data)
-        }
-    }
-
-    public var error: AnthropicError? {
-        if case .failed(let error, _) = self { return error }
-        return nil
     }
 }

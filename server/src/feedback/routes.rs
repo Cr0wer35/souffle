@@ -1,4 +1,5 @@
-//! `POST /v1/feedback`: signed in, or without an account (their own keys) with an address to answer if they give one.
+//! `POST /v1/feedback`: signed in, or without an account (not signed in yet, or an older app used with one's own
+//! keys) with an address to answer if they give one.
 //! A session that is sent must be live: a wrong one is refused, never taken for no account.
 
 use axum::Extension;

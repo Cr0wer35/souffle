@@ -68,7 +68,7 @@ Create one key per provider, used by this server only, and set the limits **befo
 cost » below, and fill its table.
 
 - **Check**: the limit shows in each console.
-- **Back**: delete the key; dictations then answer `upstream_unavailable`, and own keys still work in the app.
+- **Back**: delete the key; dictations then answer `upstream_unavailable`.
 
 ## 4. The VPS itself
 

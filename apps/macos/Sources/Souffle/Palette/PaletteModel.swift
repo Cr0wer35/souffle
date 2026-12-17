@@ -140,7 +140,7 @@ final class PaletteModel {
         let plume: [StaticSearchEntry<String>] = PlumeSection.allCases.map { section in
             StaticSearchEntry(id: "plume-\(section)", title: "Plume \(section.title)", keywords: keywords(of: section))
         }
-        let sections = SettingsSection.available(account: SouffleServer.isAvailable)
+        let sections = SettingsSection.allCases
         let settings: [StaticSearchEntry<String>] = sections.map { section in
             StaticSearchEntry(id: "settings-\(section)", title: "Réglages \(section.title)", keywords: section.keywords)
         }

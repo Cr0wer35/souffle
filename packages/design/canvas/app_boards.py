@@ -187,8 +187,7 @@ class App:
                  self.plain("11-Reunions-facon.dc.html", "Réunions, « À ma façon »", "settings-meetings-custom-content"),
                  self.pieces("11-Choix.dc.html", "Un choix ouvert", "minmax(0,1fr)", [("select-menu", "Garder les réunions", "Le même menu partout", DESK)], size=(400, 360))],
                 [self.window("11-Avance.dc.html", "Avancé", "settings-advanced", SETTINGS),
-                 self.plain("11-Correction-entiere.dc.html", "Correction, page entière", "settings-correction-content"),
-                 self.plain("11-Avance-entier.dc.html", "Avancé, avec vos propres clés", "settings-advanced-own-keys-content")]]
+                 self.plain("11-Correction-entiere.dc.html", "Correction, page entière", "settings-correction-content")]]
 
     def account(self) -> list[list[Board]]:
         state = lambda file, title, name: self.plain(f"12-{file}.dc.html", title, f"account-{name}")

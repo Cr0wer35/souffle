@@ -4,7 +4,7 @@ import SwiftUI
 extension ScreenRenderer {
     /// Chaque onglet des Réglages, dans la fenêtre à sa taille minimale, puis son contenu en entier.
     static func renderSettings(_ home: HomeModel, to directory: URL) throws {
-        for section in SettingsSection.available(account: home.offersAccount) {
+        for section in SettingsSection.allCases {
             home.settingsSection = section
             try renderSettingsPage(home, name: "settings-\(section)", to: directory)
             try write(settingsContent(home), name: "settings-\(section)-content", to: directory)
