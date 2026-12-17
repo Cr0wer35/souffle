@@ -196,7 +196,7 @@ The address is first, the removal of the keys is last.
 - [ ] Baseline, before any other change, written here with its spread: 20 dictations through the online server and 20 with own keys; `Server-Timing`
       of both existing routes; `load.mjs` on the VPS, run by Mathis at night, fake providers, throwaway database, at paces that leave the
       other project alone
-- [ ] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
+- [x] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
 - [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
       `meeting-bench`'s fake server gives the settings with the token
 - [ ] **Prototype of the last version** (« À vie », decided below), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
