@@ -15,6 +15,16 @@ public enum TranscriberOutput: Equatable, Sendable {
 }
 
 extension TranscriberOutput {
+    /// Quelqu'un parle : des mots, même pas encore sûrs.
+    public var hasWords: Bool {
+        guard case .event(let event, _, _) = self else { return false }
+        return switch event {
+        case .partial(let text), .committed(let text, _), .committedWithTimestamps(let text, _), .diarized(_, let text, _):
+            text.contains { $0.isLetter || $0.isNumber }
+        case .sessionStarted, .failure, .ignored: false
+        }
+    }
+
     /// Les mêmes positions, décalées de `ms` : un flux daté depuis son propre début, replacé dans la réunion.
     public func shifted(by ms: Int) -> TranscriberOutput {
         switch self {

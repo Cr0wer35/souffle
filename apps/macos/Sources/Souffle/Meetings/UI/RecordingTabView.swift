@@ -34,6 +34,8 @@ struct RecordingTabView: View {
                           onRecord: model.onRecordOffer, onDecline: model.onDeclineOffer, onCopyConsent: model.onCopyConsent)
         case .notesReady(let detail):
             NotesReadyCard(detail: detail, edge: model.edge, onOpen: model.onOpenNotes)
+        case .endQuestion(let stopsAlone):
+            EndQuestionCard(stopsAlone: stopsAlone, edge: model.edge, onStop: model.onStop, onContinue: model.onKeepRecording)
         case .recording, .reconnecting, .paused, .saving, .saved, .notSaved, .stopped:
             tab
         }
@@ -123,7 +125,7 @@ struct RecordingTabView: View {
         case .stopped(let reason):
             Text("Enregistrement arrêté\u{00A0}: \(reason)").multilineTextAlignment(.center).font(AppFont.font(11, .medium))
                 .foregroundStyle(StatusColors.amberText)
-        case .offer, .notesReady:
+        case .offer, .notesReady, .endQuestion:
             EmptyView() // une carte, montrée à la place de la languette
         }
     }
@@ -154,7 +156,7 @@ struct RecordingTabView: View {
     private var opensWindow: Bool {
         switch model.phase.moment {
         case .recording, .reconnecting, .paused: true
-        case .ending, .trouble: false
+        case .asking, .ending, .trouble: false
         }
     }
 

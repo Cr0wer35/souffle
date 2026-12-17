@@ -163,7 +163,7 @@ class App:
                      tab(["offer"], "Un appel commence", "Elle propose"), tab(["pill"], "Elle se fait petite", "Après quelques secondes"),
                      tab(["hover"], "Survolée", "Les gestes"), tab(["paused", "paused-hover"], "En pause"),
                      tab(["lost-pill", "lost"], "Réseau coupé", "Elle le dit seule"), tab(["saving"], "Fin de la réunion"),
-                     tab(["notes-ready"], "Compte rendu prêt"), tab(["not-saved"], "Non enregistrée")], size=(1480, 860)),
+                     tab(["end-question"], "Réunion oubliée", "Après 3 minutes sans un mot"), tab(["notes-ready"], "Compte rendu prêt"), tab(["not-saved"], "Non enregistrée")], size=(1480, 860)),
                  window("Notes", "Petite fenêtre · Mes notes", "notes"), window("Direct", "En direct", "live"),
                  window("Questions", "Questions", "questions"), window("Question", "Une réponse", "question"), window("Pause", "En pause, vide", "paused-empty")],
                 [self.window("10-Liste.dc.html", "Liste", "home-meetings", {"10-Compte-rendu.dc.html": (284, 291, 672, 75)}),

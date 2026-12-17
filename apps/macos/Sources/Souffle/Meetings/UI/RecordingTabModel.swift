@@ -14,6 +14,8 @@ final class RecordingTabModel {
         /// Une transcription se reconnecte ; le temps continue de courir.
         case reconnecting
         case paused
+        /// Plus un mot depuis longtemps : « Votre réunion est terminée ? ». L'enregistrement continue.
+        case endQuestion(stopsAlone: Bool)
         /// Plus rien n'est capté ; la réunion s'écrit.
         case saving
         /// Fin normale, montrée quelques secondes, une fois la réunion écrite.
@@ -30,6 +32,7 @@ final class RecordingTabModel {
             case .recording, .offer, .notesReady: .recording
             case .reconnecting: .reconnecting
             case .paused: .paused
+            case .endQuestion: .asking
             case .saving, .saved: .ending
             case .notSaved, .stopped: .trouble
             }
@@ -39,7 +42,7 @@ final class RecordingTabModel {
         var isCard: Bool {
             switch self {
             case .offer, .notesReady: true
-            case .recording, .reconnecting, .paused, .saving, .saved, .notSaved, .stopped: false
+            case .recording, .reconnecting, .paused, .endQuestion, .saving, .saved, .notSaved, .stopped: false
             }
         }
     }
@@ -65,6 +68,7 @@ final class RecordingTabModel {
     var onPause: () -> Void = {}
     var onResume: () -> Void = {}
     var onStop: () -> Void = {}
+    var onKeepRecording: () -> Void = {}
     /// Le message pour prévenir les participants vient d'être copié.
     var consentCopied = false
 

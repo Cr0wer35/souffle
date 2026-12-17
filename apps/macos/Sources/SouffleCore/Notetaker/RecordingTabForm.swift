@@ -23,6 +23,8 @@ public enum RecordingTabForm: Equatable, Sendable {
         case paused
         /// La réunion s'écrit, ou vient d'être écrite.
         case ending
+        /// « Votre réunion est terminée ? » attend une réponse.
+        case asking
         /// Elle n'a pas pu l'être, ou l'enregistrement s'est arrêté seul.
         case trouble
     }
@@ -32,6 +34,7 @@ public enum RecordingTabForm: Equatable, Sendable {
     public static func make(_ moment: Moment, size: RecordingTabSize, isHovered: Bool, isAnnouncing: Bool,
                             isWindowOpen: Bool) -> RecordingTabForm {
         if moment == .trouble { return .open(controls: false) }
+        if moment == .asking { return .open(controls: true) }
         if isWindowOpen { return .none }
         if moment == .reconnecting, isAnnouncing { return .open(controls: isHovered) }
         if size == .hidden { return .none }

@@ -83,12 +83,15 @@ public enum CallDetector {
     /// Service désigné par un titre de fenêtre ou une URL, s'il y en a un.
     static func platform(in text: String) -> CallPlatform? {
         let lowered = text.lowercased()
-        if lowered.range(of: meetCodePattern, options: .regularExpression) != nil { return .meet }
+        if [meetCodePattern, meetNamePattern].contains(where: { lowered.range(of: $0, options: .regularExpression) != nil }) { return .meet }
         return webPatterns.first { pattern in pattern.markers.contains { lowered.contains($0) } }?.platform
     }
 
     /// Code d'une réunion Meet (« abc-defg-hij »), dans l'URL ou dans le titre « Meet - abc-defg-hij ».
     private static let meetCodePattern = #"(meet\.google\.com/|meet\s*[-–]\s*)[a-z]{3}-[a-z]{4}-[a-z]{3}"#
+
+    /// Une réunion de l'agenda montre son nom à la place : « Meet - Point hebdo ». Seulement en tête du titre.
+    private static let meetNamePattern = #"^meet\s*[-–—]\s*\S"#
 
     private static let webPatterns: [(platform: CallPlatform, markers: [String])] = [
         (.teams, ["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"]),

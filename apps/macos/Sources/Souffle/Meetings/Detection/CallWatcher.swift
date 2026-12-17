@@ -55,7 +55,7 @@ final class CallWatcher {
         let now = ProcessInfo.processInfo.systemUptime
 
         if recording {
-            // Un enregistrement sans appel reconnu ne finit que par « Arrêter ».
+            // Sans appel reconnu, sa fin se devine au silence (`MeetingSilence`).
             guard let call = policy.call, let microphone = await CallSignalReader.microphoneUse() else { return }
             act(policy.update(detection: nil, detectedAppUsesMicrophone: microphone[call.appBundleID] ?? false, at: now))
             return

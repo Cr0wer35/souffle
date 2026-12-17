@@ -31,6 +31,12 @@ struct RecordingTabFormTests {
         #expect(form(.paused, .large) == .open(controls: true))
     }
 
+    @Test("A question always shows", arguments: RecordingTabSize.allCases)
+    func question(size: RecordingTabSize) {
+        #expect(form(.asking, size) == .open(controls: true))
+        #expect(form(.asking, size, window: true) == .open(controls: true))
+    }
+
     @Test("Hidden, or behind the call window: nothing on the call", arguments: [RecordingTabForm.Moment.recording, .paused, .ending])
     func outOfTheWay(moment: RecordingTabForm.Moment) {
         #expect(form(moment, .hidden, hovered: true, announcing: true) == .none)
