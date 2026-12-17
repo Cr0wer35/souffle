@@ -248,6 +248,10 @@ test first:
 - Minor: a margin around the guard's limits, its notes in `/run` while the VPS's disk is full, the copy off the VPS not said
   to be over when it was not looked at; `souffle-status` counts the errors logged inside a request; `restore.sh` says what
   it leaves aside and refuses a dump where the api's role owns more than rights; `init: true` for Postgres.
+  — showed: the new checks on the code of 292fdb8: 16 fail in `deploy/vps/test.sh` (one row keeps the deploy from the Mac out
+  too), four in `server/deploy/test.sh`. At 91fc5d2: 396 checks with each image store, `server/deploy/test.sh` 216,
+  `test-coolify.sh` 42, the site's 57, `test-image.sh` 232, `test-guard.sh` 54, `test-watch.sh` 21, `cargo test` 421. Not seen
+  failing before: the refusal of `restore.sh`.
 
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
