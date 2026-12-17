@@ -2,10 +2,9 @@ import Foundation
 import SouffleCore
 import SwiftUI
 
-/// Réglages › Avancé : l'ouverture avec le Mac, les permissions, ses propres clés, et la version.
+/// Réglages › Avancé : l'ouverture avec le Mac, les permissions, et la version.
 struct AdvancedSettings: View {
-    @Bindable var model: HomeModel
-    @Bindable var keys: APIKeysForm
+    let model: HomeModel
 
     var body: some View {
         VStack(alignment: .leading, spacing: PaneLayout.sectionSpacing) {
@@ -14,7 +13,6 @@ struct AdvancedSettings: View {
                 RowDivider()
                 permissions
             }
-            TitledSection("Vos propres clés") { ownKeys }
             about
         }
     }
@@ -50,35 +48,6 @@ struct AdvancedSettings: View {
                 }
             }
         }
-    }
-
-    /// ElevenLabs et Anthropic en direct, à la place du compte Souffle.
-    private var ownKeys: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            RowGroup {
-                SettingRow(title: "Utiliser mes propres clés", detail: ownKeysDetail) {
-                    if keys.areInUse {
-                        Button("Retirer mes clés…") { keys.confirmsRemoval = true }
-                            .buttonStyle(SecondaryButtonStyle(size: .row))
-                    }
-                }
-            }
-            OwnKeysForm(keys: keys)
-        }
-        .confirmationDialog("Retirer vos clés de ce Mac\u{00A0}?", isPresented: $keys.confirmsRemoval) {
-            Button("Retirer mes clés", role: .destructive, action: keys.remove)
-            Button("Annuler", role: .cancel) {}
-        } message: {
-            Text("\(model.offersAccount ? "Souffle passera par votre compte Souffle, s’il est connecté." : "Vous ne pourrez plus dicter tant que vous n’en aurez pas remis.") Vos clés restent valables chez ElevenLabs et Anthropic.")
-        }
-    }
-
-    private var ownKeysDetail: String {
-        if keys.areInUse {
-            return "Vos clés sont utilisées\u{00A0}: Souffle parle directement à ElevenLabs et Anthropic, qui vous facturent. Rien de ce que vous dictez ne passe par nos serveurs."
-        }
-        let needed = "Avec un compte ElevenLabs et un compte Anthropic, qui vous facturent directement."
-        return model.offersAccount ? needed + " Sans elles, Souffle utilise votre compte Souffle." : needed
     }
 
     /// La version, et d'où vient Souffle.

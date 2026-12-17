@@ -183,7 +183,7 @@ final class DictationController {
         }
     }
 
-    /// La transcription est déjà perdue (semaine gratuite utilisée, limite du jour, serveur injoignable, clé refusée) : le dire tout de
+    /// La transcription est déjà perdue (semaine gratuite utilisée, limite du jour, serveur injoignable) : le dire tout de
     /// suite, au lieu de laisser parler pour rien jusqu'au relâchement.
     private func stopIfTranscriptionFails(_ session: DictationSession) {
         Task { @MainActor in

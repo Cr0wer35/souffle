@@ -2,20 +2,21 @@ import Foundation
 import Security
 import SouffleCore
 
-/// Clés API de l'utilisateur, stockées dans le Trousseau (jamais sur disque en clair).
+/// La session du compte Souffle, stockée dans le Trousseau (jamais sur disque en clair), et les clés API de qui en avait :
+/// elles ne servent plus, mais restent là tant qu'il ne les efface pas.
 ///
-/// Les deux clés tiennent dans un seul élément (`APIKeyBundle`) : quand macOS demande l'autorisation de le lire
+/// Tout tient dans un seul élément (`APIKeyBundle`) : quand macOS demande l'autorisation de le lire
 /// (signature changée), il ne le demande qu'une fois. Lu une fois puis gardé en mémoire : `preload()` au lancement
 /// fait que cette demande arrive au démarrage, jamais au milieu d'une dictée.
 ///
 /// Un refus ou une annulation de la demande macOS n'est pas mémorisé : la lecture sera retentée à l'usage suivant.
-/// Tant que le paquet n'a pas pu être lu, aucune écriture : elle effacerait l'autre clé.
+/// Tant que le paquet n'a pas pu être lu, aucune écriture : elle effacerait le reste.
 @MainActor
 enum Credentials {
     typealias Key = APIKeyKind
 
     private static let service = "com.cr0wer35.souffle"
-    /// Élément unique qui porte toutes les clés.
+    /// Élément unique qui porte tout ; son nom date d'avant le compte.
     private static let bundleAccount = "api-keys"
     private static var cache: APIKeyBundle?
 
@@ -61,17 +62,6 @@ enum Credentials {
         cache = APIKeyBundle()
     }
 
-    static func get(_ key: Key) -> String? {
-        loaded()?[key.rawValue]
-    }
-
-    /// Enregistre la clé (ou la retire si `value` est vide). Renvoie false si le Trousseau a refusé, ou si les clés
-    /// existantes n'ont pas pu être lues : l'appelant doit alors le dire.
-    @discardableResult
-    static func set(_ value: String, for key: Key) -> Bool {
-        store(key.rawValue) { $0.setting(value, for: key.rawValue) }
-    }
-
     // MARK: - Session du compte Souffle
 
     /// Jeton de session du compte, dans le même élément que les clés : aucune nouvelle demande macOS.
@@ -80,7 +70,7 @@ enum Credentials {
         loaded()?.session
     }
 
-    /// Enregistre la session (ou la retire avec `nil`). Renvoie false comme `set` : Trousseau refusé ou illisible.
+    /// Enregistre la session (ou la retire avec `nil`). Renvoie false si le Trousseau a refusé ou si le paquet n'a pas pu être lu.
     @discardableResult
     static func setSession(_ token: String?) -> Bool {
         store(APIKeyBundle.sessionName) { $0.settingSession(token) }

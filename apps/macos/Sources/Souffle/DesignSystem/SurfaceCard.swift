@@ -10,7 +10,7 @@ enum CardCorner {
 
 extension View {
     /// Carte des maquettes : fond blanc, bord fin, coins arrondis. `highlighted` passe le bord en citron
-    /// (étape validée, clé reconnue). Le bord est dessiné à l'intérieur : un défilement ne le coupe pas.
+    /// (étape validée). Le bord est dessiné à l'intérieur : un défilement ne le coupe pas.
     func surfaceCard(cornerRadius: CGFloat = CardCorner.standard, highlighted: Bool = false) -> some View {
         background(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.white))
             .overlay(

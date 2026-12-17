@@ -3,7 +3,6 @@ import Testing
 
 @Suite("OnboardingProgress")
 struct OnboardingProgressTests {
-    private static let ownKeys = ServiceAccess.ownKeys(transcription: "sk", anthropic: "sk-ant")
     private static let session = ServiceAccess.souffle(session: "s")
 
     private func progress(_ access: ServiceAccess, microphone: Bool = true, accessibility: Bool = true,
@@ -11,13 +10,7 @@ struct OnboardingProgressTests {
         OnboardingProgress(access: access, microphoneGranted: microphone, accessibilityGranted: accessibility, completed: completed)
     }
 
-    /// Ceux qui ont déjà leurs clés : l'arrivée des nouvelles étapes ne doit jamais leur rouvrir la configuration.
-    @Test("People who already have their keys never see the onboarding again", arguments: [true, false])
-    func existingUsers(completed: Bool) {
-        #expect(!progress(Self.ownKeys, completed: completed).isNeeded)
-    }
-
-    @Test("Someone signed in who finished it does not see it again either")
+    @Test("Someone signed in who finished it does not see it again")
     func signedIn() {
         #expect(!progress(Self.session, completed: true).isNeeded)
     }
@@ -27,8 +20,8 @@ struct OnboardingProgressTests {
         #expect(progress(.missing, microphone: false, accessibility: false, completed: false).isNeeded)
         #expect(progress(Self.session, completed: false).isNeeded)
         #expect(progress(.missing, completed: true).isNeeded)
-        #expect(progress(Self.ownKeys, microphone: false, completed: true).isNeeded)
-        #expect(progress(Self.ownKeys, accessibility: false, completed: true).isNeeded)
+        #expect(progress(Self.session, microphone: false, completed: true).isNeeded)
+        #expect(progress(Self.session, accessibility: false, completed: true).isNeeded)
     }
 
     @Test("It opens on the first thing left to do")
@@ -51,8 +44,8 @@ struct OnboardingProgressTests {
     /// Une permission perdue après une mise à jour : la redonner suffit, sans revoir le reste.
     @Test("Once finished, repairing one thing goes to what is still missing, then closes")
     func repair() {
-        #expect(progress(Self.ownKeys, completed: true).step(after: .accessibility) == nil)
-        #expect(progress(Self.ownKeys, accessibility: false, completed: true).step(after: .microphone) == .accessibility)
+        #expect(progress(Self.session, completed: true).step(after: .accessibility) == nil)
+        #expect(progress(Self.session, accessibility: false, completed: true).step(after: .microphone) == .accessibility)
         #expect(progress(Self.session, completed: true).step(after: .signIn) == nil)
     }
 

@@ -466,33 +466,19 @@ struct TranscriptionTokenTests {
 
 @Suite("TranscriptionError")
 struct TranscriptionErrorTests {
-    private let own = ServiceAccess.ownKeys(transcription: "sk", anthropic: "sk-ant")
-    private let session = ServiceAccess.souffle(session: "s")
-
-    @Test("With own keys, a refusal names the ElevenLabs key or quota")
-    func ownKeys() {
-        #expect(TranscriptionError(.keyRejected, access: own).errorDescription == "Clé ElevenLabs refusée")
-        #expect(TranscriptionError(.quotaReached, access: own).errorDescription == "Quota ElevenLabs atteint")
-        #expect(TranscriptionError.connection(status: 401, access: own) == .keyRejected)
-        #expect(TranscriptionError.connection(status: nil, access: own) == .connectionRefused(status: nil))
-    }
-
-    @Test("Through Souffle, the user has no ElevenLabs key to fix: the service is unavailable")
+    @Test("The user has no ElevenLabs key to fix: the service is unavailable")
     func throughSouffle() {
-        for error in [TranscriptionError(.keyRejected, access: session), TranscriptionError(.quotaReached, access: session),
-                      .connection(status: 401, access: session)] {
+        for error in [TranscriptionError(.keyRejected), TranscriptionError(.quotaReached), .connection(status: 401)] {
             #expect(error == .souffle(.upstreamUnavailable))
             #expect(error.errorDescription?.contains("ElevenLabs") == false)
         }
         #expect(TranscriptionError.souffle(.offline).errorDescription == "Serveur Souffle injoignable")
     }
 
-    @Test("Too many people at once is said as such, with or without own keys, and is worth another try")
+    @Test("Too many people at once is said as such, and is worth another try")
     func busy() {
-        for access in [own, session] {
-            #expect(TranscriptionError(.busy, access: access) == .busy)
-            #expect(TranscriptionError.connection(status: 429, access: access) == .busy)
-        }
+        #expect(TranscriptionError(.busy) == .busy)
+        #expect(TranscriptionError.connection(status: 429) == .busy)
         #expect(TranscriptionError.busy.errorDescription == "Trop de monde, réessayez")
     }
 
@@ -501,13 +487,13 @@ struct TranscriptionErrorTests {
         #expect(TranscriptionError.busy.retryDelay(after: 0) == .milliseconds(400))
         #expect(TranscriptionError.busy.retryDelay(after: 2) == .milliseconds(1_600))
         #expect(TranscriptionError.busy.retryDelay(after: 3) == nil)
-        #expect(TranscriptionError.quotaReached.retryDelay(after: 0) == nil)
+        #expect(TranscriptionError.souffle(.upstreamUnavailable).retryDelay(after: 0) == nil)
         #expect(TranscriptionError.unexpectedClose.retryDelay(after: 0) == nil)
     }
 
     @Test("A meeting stops on what waiting cannot fix, and reconnects otherwise")
     func meeting() {
-        for error in [TranscriptionError.keyRejected, .quotaReached, .souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
+        for error in [TranscriptionError.souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
                       .souffle(.signedOut), .souffle(.upgradeRequired)] {
             #expect(error.endsTheMeeting, "\(error)")
         }

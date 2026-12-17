@@ -10,12 +10,6 @@ enum SouffleServer {
         UserDefaults.standard.string(forKey: "serverURL").flatMap(URL.init(string:)) ?? SouffleAPIRequest.releaseBaseURL
     }
 
-    /// Il y a un serveur à joindre. Sinon, rien ne parle de compte : Réglages, configuration guidée, pastille et
-    /// Confidentialité s'en tiennent aux clés de l'utilisateur.
-    static var isAvailable: Bool {
-        SouffleAPIRequest.reachesServer(at: baseURL)
-    }
-
     /// Sans compte : quoi faire pour dicter, dans la pastille et le menu.
     static var signInMessage: String { SouffleAPIError.signedOut.pillMessage }
 

@@ -22,7 +22,7 @@ struct ScribeConnector: Sendable {
                                      _ body: (ScribeSocket) async throws -> Value) async throws -> Value {
         guard case .souffle(let session) = access else { throw TranscriptionError.souffle(.signedOut) }
         let token = try await mint(for: needs, session: session, stream: stream)
-        let socket = ScribeSocket(token, keyterms: keyterms, purpose: needs.purpose, access: access)
+        let socket = ScribeSocket(token, keyterms: keyterms, purpose: needs.purpose)
         let progress = Task { [tokens] in
             while !Task.isCancelled {
                 try await Task.sleep(for: Self.progressInterval)
@@ -74,7 +74,6 @@ final class ScribeSocket: Sendable {
     let token: TranscriptionToken
     private let task: URLSessionWebSocketTask
     private let purpose: ElevenLabsRequest.Purpose
-    private let access: ServiceAccess
     private let openedAt = ContinuousClock.now
     private let traffic = OSAllocatedUnfairLock(initialState: Traffic())
 
@@ -97,10 +96,9 @@ final class ScribeSocket: Sendable {
     /// Commun à tous les sockets : ce qu'un serveur fait des pings ne change pas d'une session à l'autre.
     private static let pongs = OSAllocatedUnfairLock(initialState: PongHabit())
 
-    init(_ token: TranscriptionToken, keyterms: [String], purpose: ElevenLabsRequest.Purpose, access: ServiceAccess) {
+    init(_ token: TranscriptionToken, keyterms: [String], purpose: ElevenLabsRequest.Purpose) {
         self.token = token
         self.purpose = purpose
-        self.access = access
         task = URLSession.shared.webSocketTask(with: ElevenLabsRequest.urlRequest(token: token, keyterms: keyterms))
         task.resume()
     }
@@ -211,10 +209,10 @@ final class ScribeSocket: Sendable {
         } catch let error as TranscriptionError {
             throw error
         } catch {
-            // Poignée de main refusée : le code HTTP dit pourquoi (clé, quota…), le message système non.
+            // Poignée de main refusée : le code HTTP dit pourquoi, le message système non.
             let status = (task.response as? HTTPURLResponse)?.statusCode
             Self.log(for: purpose).error("Transcription connection failed, HTTP \(status ?? 0, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            throw TranscriptionError.connection(status: status, access: access)
+            throw TranscriptionError.connection(status: status)
         }
     }
 
@@ -228,7 +226,7 @@ final class ScribeSocket: Sendable {
         if case .server(let type, let message) = failure {
             Self.log(for: purpose).error("Transcription server message \(type, privacy: .public): \(message, privacy: .private)")
         }
-        return TranscriptionError(failure, access: access)
+        return TranscriptionError(failure)
     }
 
     fileprivate static func log(for purpose: ElevenLabsRequest.Purpose) -> Logger {

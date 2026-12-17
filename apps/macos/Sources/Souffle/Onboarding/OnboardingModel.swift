@@ -27,10 +27,6 @@ final class OnboardingModel {
     let account: AccountModel
     /// Qui avait ses deux clés répond d'abord à ceci, à la place de la première étape.
     let retirement = KeysRetirement()
-    /// Les clés de l'utilisateur, demandées à la première étape tant que Souffle n'a pas de serveur.
-    let keys: APIKeysForm
-    /// Faux tant que Souffle n'a pas de serveur. Le rendu des écrans pose les deux cas.
-    @ObservationIgnored var offersAccount = SouffleServer.isAvailable
     var tryText = ""
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -43,7 +39,7 @@ final class OnboardingModel {
     @ObservationIgnored private var accessibilityRequestedAt: Date?
     private static let repairDelay: TimeInterval = 8
 
-    /// « Comment avez-vous connu Souffle ? », à la dernière étape, avec un compte seulement (sans compte, pas de serveur).
+    /// « Comment avez-vous connu Souffle ? », à la dernière étape, une fois connecté.
     private(set) var heardFrom: HeardFrom.Source?
     /// Les mots d'« Autre », coupés à ce que le serveur accepte.
     var heardFromWords = "" {
@@ -63,9 +59,8 @@ final class OnboardingModel {
     /// « Pas maintenant » : la fenêtre se ferme, rien n'est réglé.
     @ObservationIgnored var onLater: () -> Void = {}
 
-    init(account: AccountModel, keys: APIKeysForm) {
+    init(account: AccountModel) {
         self.account = account
-        self.keys = keys
     }
 
     static var isNeeded: Bool { currentProgress(access: Credentials.access).isNeeded }
@@ -166,7 +161,7 @@ final class OnboardingModel {
     }
 
     var asksHeardFrom: Bool {
-        guard offersAccount, case .signedIn = account.phase else { return false }
+        guard case .signedIn = account.phase else { return false }
         return true
     }
 
@@ -192,7 +187,7 @@ final class OnboardingModel {
         (heardFrom, heardFromWords) = (source, words)
     }
 
-    /// Sans compte ni clés, aucune dictée ne partirait : retour à la première étape.
+    /// Sans compte, aucune dictée ne partirait : retour à la première étape.
     func finish() {
         guard Credentials.access.isReady else {
             step = .signIn

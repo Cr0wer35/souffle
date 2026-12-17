@@ -15,7 +15,7 @@ final class LiveCorrectionMenu: NSObject {
     /// L'interrupteur de la touche Tab, toujours à portée du menu : si le clavier se comportait mal, il la rend.
     var isTabOn: () -> Bool = { false }
     var onToggleTab: () -> Void = {}
-    /// Clé refusée, réseau absent… : prend la place du titre au lieu d'ajouter une ligne.
+    /// Compte refusé, réseau absent… : prend la place du titre au lieu d'ajouter une ligne.
     var status: LiveCorrectionController.Status?
 
     let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")

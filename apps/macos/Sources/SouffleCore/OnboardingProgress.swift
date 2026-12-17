@@ -18,13 +18,8 @@ public struct OnboardingProgress: Equatable, Sendable {
         self.completed = completed
     }
 
-    /// Il manque de quoi dicter, ou un nouvel utilisateur ne l'a pas finie. Ceux qui ont leurs propres clés dictaient
-    /// déjà : rien ne leur est redemandé.
-    public var isNeeded: Bool {
-        if firstMissing != nil { return true }
-        if case .ownKeys = access { return false }
-        return !completed
-    }
+    /// Il manque de quoi dicter, ou un nouvel utilisateur ne l'a pas finie.
+    public var isNeeded: Bool { firstMissing != nil || !completed }
 
     /// Rouvrir la configuration ne refait pas ce qui est déjà réglé.
     public var firstPendingStep: OnboardingStep {

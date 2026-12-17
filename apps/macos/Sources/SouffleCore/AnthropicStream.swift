@@ -66,12 +66,11 @@ public struct AnthropicStream {
 }
 
 private extension AnthropicError {
-    /// Une erreur arrivée dans le flux : son type remplace le statut HTTP, déjà parti.
+    /// Une erreur arrivée dans le flux, après un statut 200 : seul son type la décrit.
     init(streamedType type: String) {
         self = switch type {
         case "overloaded_error", "rate_limit_error": .overloaded
-        case "authentication_error", "permission_error": .keyRejected
-        default: .server(status: 500)
+        default: .interrupted
         }
     }
 }

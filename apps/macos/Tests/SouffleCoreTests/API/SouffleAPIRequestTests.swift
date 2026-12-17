@@ -116,12 +116,8 @@ struct SouffleAPIErrorTests {
         }
     }
 
-    /// Sans serveur à joindre, proposer un compte mènerait à « Impossible de joindre Souffle ».
-    @Test("Accounts are offered only once there is a server to reach")
-    func serverExists() throws {
-        #expect(!SouffleAPIRequest.reachesServer(at: URL(string: "https://api.souffle.invalid")!))
-        #expect(SouffleAPIRequest.reachesServer(at: URL(string: "http://localhost:18080")!))
-        #expect(SouffleAPIRequest.reachesServer(at: SouffleAPIRequest.releaseBaseURL))
+    @Test("A released app calls the published address")
+    func releaseAddress() {
         #expect(SouffleAPIRequest.releaseBaseURL.absoluteString == "https://api.trysouffle.com")
     }
 
