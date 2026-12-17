@@ -160,7 +160,7 @@ and `souffle-admin`, `souffle-migrate` (`postgres:17` running `migrate.sh` on `.
 alone, `owner.password`; locally `SOUFFLE_OWNER_PASSWORD`) and `souffle` (the api's, rows only,
 `database.password`, the one `database.url` holds; locally `SOUFFLE_DB_PASSWORD`); `postgres-init.sh [open | database
 <name>]`; `SOUFFLE_POSTGRES_VOLUME` in `.env`,
-written by `rebuild.sh <dump>`; `backup.sh` exits 75 when the dump itself did not end; Souffle's own disk
+written by `rebuild.sh <dump>`; every column of any length has a limit in the schema; Souffle's own disk
 (`/var/lib/souffle.img` mounted in `/var/lib/souffle`, 10 GB; `postgres/<volume>` for the data, `backups` shown by
 `/var/backups/souffle`); `data-volume.sh [volume]`; `SOUFFLE_BACKUP_RESERVE_MIB` in `.env` (2048 by default); the
 Traefik router `souffle-no-service-worker`; `/var/lib/souffle-deploy/*.log` hold 1 MiB a command at most
@@ -234,6 +234,20 @@ Last reviews of the deployment (2026-12-16, Opus and Fable at ca94c21, both « s
   the consequence of the first large object; `test-coolify.sh` there answers 200 to a service worker, the back office stopped.
   At fc60c50: 387 checks with each image store, `server/deploy/test.sh` 206, `test-coolify.sh` 42, the site's 57,
   `test-guard.sh` 44, `cargo test` 412. Without a test: the image formatted under another name.
+Reviews of the same deployment at 292fdb8 (2026-12-17, Opus and Fable, the same two critical findings), fixed at their root,
+test first:
+- 1, the api that runs could refuse every deploy from its own role (`ALTER ROLE` never committed, or without end): the
+  first `open` ran while it was up. Now the api is stopped first, always; its sessions end, the roles are put back, then one
+  dump, the migrations, the start. The second dump and status 75 are gone. Postgres that does not answer is restarted once,
+  then the deploy gives up and names the way out. `lock_timeout` of 10 s for the superuser's sessions. The price: the
+  service is away for the time of a dump more at each deploy.
+- 2, one row of 200 MB (two or three on the disk) had `pg_dump` killed at 512 MiB: a limit on every column of any length
+  (`20261217090000_no_text_without_a_limit.sql`), a test that refuses a new column without one, the way out by hand in
+  RUNNING.md. Found on the way, the same end by another door: 600 MB of comments on large objects, which any role may make;
+  the dump leaves comments out (`--no-comments`, our migrations write none).
+- Minor: a margin around the guard's limits, its notes in `/run` while the VPS's disk is full, the copy off the VPS not said
+  to be over when it was not looked at; `souffle-status` counts the errors logged inside a request; `restore.sh` says what
+  it leaves aside and refuses a dump where the api's role owns more than rights; `init: true` for Postgres.
 
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and
@@ -500,8 +514,16 @@ Seen while fixing the fourth review of phase 5 on 2026-12-15, outside what was a
 - A failed api image stays on the VPS until the next deploy that goes through (the cap each time); the older ones go then.
 - `deploy.yml`: if what the VPS says ends without a newline, `::<token>::` lands inside a line and the runner's commands
   stay off for the rest of the step (fail-safe: only the group and the last line are lost).
-- A deploy that has to stop the api ends every session of the role, the nightly dump's too if it runs at that moment
-  (it fails and tells the admins).
+- A deploy ends every session of the two roles, the nightly dump's too if it runs at that moment (it fails and tells the
+  admins; the deploy makes its own dump just after).
+- A build of the api can have Postgres killed by its memory cap whenever it wants (a statement of 200 MB is enough, refused
+  or not): Postgres starts again by itself, nothing is lost but the requests of that second. A deploy stops the api
+  first, so it keeps none out.
+- A refused row is quoted by Postgres in its own log, 64 characters a column at most (`DETAIL: Failing row contains …`), as
+  any constraint does: on the VPS, for root alone. No honest request meets a limit. `log_error_verbosity=terse` would end it.
+- `install.sh`: a `swapon` the kernel refuses (a container, some VPS) ends the install there; it could say it and go on.
+- Large objects count in the room `backup.sh` wants for a dump (the database's size), though no dump holds them: a build that
+  fills the database with them makes every dump refused for want of room, until `rebuild.sh`.
 - What the api's pages may leave in a browser besides a service worker: data stored under the api's address, and a
   page it told the browser to keep (`Cache-Control`). Neither runs by itself; nothing in front of the api rewrites
   what it says of its own answers. Written in RUNNING.md, « After a bad build of the api », step 11.
