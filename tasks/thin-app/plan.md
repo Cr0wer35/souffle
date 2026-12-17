@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-17)
 branch: feature/thin-app
 services: server, macos, web
 track: full
@@ -113,6 +113,8 @@ For those who use their own keys it is the opposite: **their texts start going t
   them. Tests prove it in each phase.
 
 ## Decisions
+- Started before the server is online (Mathis, 2026-12-17: « Lance le plan »). What only the online server can tell (the baseline, the speed
+  gate, the load on the VPS) is measured before each app part ships, no longer before its code starts. Nothing of it ships before « complet ».
 - « Utiliser mes propres clés » is removed (Mathis, 2026-12-16). Kept, the Mac app would keep every instruction and every reading, each change
   would be written and measured twice, and Windows would have the option to write too.
 - « À vie », if Souffle stops (Mathis, 2026-12-16): « Si Souffle s'arrête, nous publions avant l'arrêt une dernière version qui fonctionne avec
