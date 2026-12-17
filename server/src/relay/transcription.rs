@@ -1,9 +1,9 @@
 //! `/v1/transcription/token` and `/v1/transcription/usage`: one single-use token per socket, reported once closed.
 
-use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -12,6 +12,7 @@ use super::RelayState;
 use super::caller::Caller;
 use super::elevenlabs::TOKEN_LIFETIME;
 use super::error::RelayError;
+use super::server_timing::ProviderTime;
 use super::standing::{self, Standing};
 use crate::usage::record::{self, Report, Stream, TokenDecision};
 use crate::usage::{budget, quota};
@@ -41,13 +42,14 @@ pub struct TokenAnswer {
 pub async fn token(
     State(state): State<RelayState>,
     caller: Caller,
+    Extension(provider): Extension<ProviderTime>,
     payload: Result<Json<TokenRequest>, JsonRejection>,
 ) -> Result<Json<TokenAnswer>, RelayError> {
     let Json(request) = payload?;
     let now = OffsetDateTime::now_utc();
     let max_seconds = reserve(&state, caller.account_id, &request, now).await?;
     // The app sends only a purpose: whatever ElevenLabs refuses is our configuration, never `invalid_request`.
-    let token = match state.elevenlabs.mint_realtime_token(max_seconds).await {
+    let token = match provider.of(state.elevenlabs.mint_realtime_token(max_seconds)).await {
         Ok(token) => token,
         Err(failure) => {
             record::token_not_minted(&state.pool, request.token_id).await?;

@@ -191,7 +191,8 @@ The address is first, the removal of the keys is last.
 - [x] `load.mjs` made able to run on the VPS: a binary or an image given to it instead of `cargo build`; a database elsewhere than
       localhost only with an explicit « throwaway » flag, still refused if not empty; processor time read as `[[DD-]HH:]MM:SS` (Linux
       prints hours, read as minutes today); tenths of a millisecond (it rounds to one today); the three routes in turn
-- [ ] Server: `Server-Timing` on the two existing routes, deployed first: the baseline needs it
+- [x] Server: `Server-Timing` on the two existing routes, deployed first: the baseline needs it (written on 2026-12-17; the deployment waits for the
+      server to be online, and is the first step of the baseline)
 - [ ] Baseline, before any other change, written here with its spread: 20 dictations through the online server and 20 with own keys; `Server-Timing`
       of both existing routes; `load.mjs` on the VPS, run by Mathis at night, fake providers, throwaway database, at paces that leave the
       other project alone

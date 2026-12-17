@@ -18,6 +18,7 @@ use super::answer_usage::{AnswerUsage, StreamMeter};
 use super::anthropic::{Anthropic, StreamedAnswer};
 use super::error::{RelayError, UpstreamFailure};
 use super::in_flight::Slot;
+use super::server_timing::ProviderTime;
 use crate::usage::record::{self, Status, TextUsage};
 
 /// Pieces waiting for a slow app before the provider is made to wait too.
@@ -30,6 +31,7 @@ pub struct TextCall {
     pub id: Uuid,
     pub pool: PgPool,
     pub anthropic: Arc<Anthropic>,
+    pub provider: ProviderTime,
     pub request: AllowedRequest,
     /// Given back when the call is over and counted.
     pub slot: Slot,
@@ -54,7 +56,7 @@ impl TextCall {
     }
 
     async fn whole(&self, reply: Reply) {
-        let answer = match self.anthropic.forward(&self.request).await {
+        let answer = match self.provider.of(self.anthropic.forward(&self.request)).await {
             Ok(answer) => {
                 self.count(AnswerUsage::of(&answer), Status::Ok).await;
                 Ok(([(header::CONTENT_TYPE, "application/json")], answer).into_response())
@@ -65,7 +67,7 @@ impl TextCall {
     }
 
     async fn stream(&self, reply: Reply) {
-        let upstream = match self.anthropic.open(&self.request).await {
+        let upstream = match self.provider.of(self.anthropic.open(&self.request)).await {
             Ok(upstream) => upstream,
             Err(failure) => {
                 let _ = reply.send(Err(self.failed(failure).await));
