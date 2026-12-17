@@ -107,8 +107,7 @@ class App:
         for i, title in enumerate(steps):
             following = {f"04-{slug[j]}.dc.html": (18, 70 + 58 * j, 214, 54) for j in range(6)}
             boards.append(screen(self.p, f"04-{slug[i]}.dc.html", f"{i + 1} · {title}", f"onboarding-{i + 1}", following))
-        states = [("Envoi", "Envoi du lien", "sending"), ("Lien", "Lien envoyé", "sent"), ("Code-faux", "Code faux", "wrong-code"), ("Connecte", "Connecté", "signed-in"),
-                  ("Cles", "Vos clés ne servent plus", "keys-retired")]
+        states = [("Envoi", "Envoi du lien", "sending"), ("Lien", "Lien envoyé", "sent"), ("Code-faux", "Code faux", "wrong-code"), ("Connecte", "Connecté", "signed-in")]
         return [boards[:3], boards[3:], [self.plain(f"04-Etat-{f}.dc.html", f"Compte · {t}", f"onboarding-1-{n}") for f, t, n in states]]
 
     def dictate(self) -> list[list[Board]]:

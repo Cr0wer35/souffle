@@ -4,43 +4,28 @@ import Testing
 
 @Suite("ServiceAccess")
 struct ServiceAccessTests {
-    private let bothKeys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
+    /// Ce que le Trousseau garde encore de qui avait ses propres clés.
+    private let formerKeys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
 
-    @Test("Both keys and no answer give no access, with or without a session")
-    func keysWithoutAnswer() {
-        for bundle in [bothKeys, bothKeys.settingSession("s")] {
-            #expect(bundle.awaitsAnswer(nil))
-            #expect(ServiceAccess(bundle, keysAnswer: nil) == .missing)
-        }
-    }
-
-    @Test("Once accepted, the session is used, and the keys never: without a session there is nothing")
-    func accepted() {
-        #expect(!bothKeys.awaitsAnswer(.accepted))
-        #expect(ServiceAccess(bothKeys.settingSession("s"), keysAnswer: .accepted) == .souffle(session: "s"))
-        #expect(ServiceAccess(bothKeys, keysAnswer: .accepted) == .missing)
-    }
-
-    /// Effacer ses clés n'est pas accepter que ses textes passent par notre serveur.
-    @Test("Keys erased before an answer still give no access until it is given")
-    func erasedWithoutAnswer() {
-        let erased = bothKeys.settingSession("s").erasingKeys()
-        #expect(erased == APIKeyBundle().settingSession("s"), "the session stays")
-        #expect(erased.awaitsAnswer(.owed))
-        #expect(ServiceAccess(erased, keysAnswer: .owed) == .missing)
-        #expect(ServiceAccess(erased, keysAnswer: .accepted) == .souffle(session: "s"))
-    }
-
-    @Test("Without both keys nothing is asked: the session, or nothing")
+    @Test("The session is the one way in, with or without former keys")
     func session() {
-        let others = [APIKeyBundle()] + ["elevenlabs-api-key", "anthropic-api-key"].map { APIKeyBundle(keys: [$0: "k"]) }
-        for bundle in others {
-            #expect(!bundle.awaitsAnswer(nil))
-            #expect(ServiceAccess(bundle.settingSession("s"), keysAnswer: nil) == .souffle(session: "s"))
-            #expect(ServiceAccess(bundle, keysAnswer: nil) == .missing)
+        for bundle in [APIKeyBundle(), formerKeys] {
+            #expect(ServiceAccess(bundle.settingSession("s")) == .souffle(session: "s"))
+            #expect(ServiceAccess(bundle.settingSession("s")).isReady)
         }
-        #expect(ServiceAccess.souffle(session: "s").isReady)
-        #expect(!ServiceAccess.missing.isReady)
+    }
+
+    @Test("Without a session nothing leaves, even with former keys")
+    func missing() {
+        for bundle in [APIKeyBundle(), formerKeys, formerKeys.settingSession("s").settingSession(nil)] {
+            #expect(ServiceAccess(bundle) == .missing)
+            #expect(!ServiceAccess(bundle).isReady)
+        }
+    }
+
+    @Test("Signing in and out leaves the former keys where they are")
+    func formerKeysStay() {
+        #expect(formerKeys.settingSession("s").settingSession(nil) == formerKeys)
     }
 }
 

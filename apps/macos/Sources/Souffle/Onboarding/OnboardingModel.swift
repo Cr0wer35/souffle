@@ -25,8 +25,6 @@ final class OnboardingModel {
     @ObservationIgnored private var isSample = false
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
-    /// Qui avait ses deux clés répond d'abord à ceci, à la place de la première étape.
-    let retirement = KeysRetirement()
     var tryText = ""
     var dictationKey = Preferences.dictationKey {
         didSet { Preferences.dictationKey = dictationKey }
@@ -56,8 +54,6 @@ final class OnboardingModel {
 
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored var onFinish: () -> Void = {}
-    /// « Pas maintenant » : la fenêtre se ferme, rien n'est réglé.
-    @ObservationIgnored var onLater: () -> Void = {}
 
     init(account: AccountModel) {
         self.account = account
@@ -94,7 +90,6 @@ final class OnboardingModel {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             progress = Self.currentProgress(access: Credentials.access)
-            retirement.refresh()
             reached = progress.firstPendingStep
             step = reached
             dictationKey = Preferences.dictationKey
@@ -151,15 +146,6 @@ final class OnboardingModel {
         }
     }
 
-    /// « Continuer avec mon compte ». Qui avait ses clés dictait déjà : il ne lui est demandé que ce qui manque, la connexion
-    /// d'abord.
-    func acceptRetiredKeys() {
-        retirement.accept()
-        UserDefaults.standard.set(true, forKey: Self.completedKey)
-        progress = Self.currentProgress(access: Credentials.access)
-        if isDone(.signIn) { next() }
-    }
-
     var asksHeardFrom: Bool {
         guard case .signedIn = account.phase else { return false }
         return true
@@ -209,7 +195,6 @@ final class OnboardingModel {
         let globe = MacKeyboardConflicts.globeKeyHasAction
         let macDictation = MacKeyboardConflicts.macDictationEnabled
         if current != progress { progress = current }
-        retirement.refresh()
         if globe != globeKeyHasAction { globeKeyHasAction = globe }
         if macDictation != macDictationEnabled { macDictationEnabled = macDictation }
 

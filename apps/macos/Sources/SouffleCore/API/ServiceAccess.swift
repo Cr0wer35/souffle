@@ -3,17 +3,12 @@
 public enum ServiceAccess: Equatable, Sendable {
     /// Par le compte Souffle : jeton de transcription à usage unique, textes relayés.
     case souffle(session: String)
-    /// Pas de session, ou une réponse encore attendue : rien ne peut partir.
+    /// Pas de session : rien ne peut partir.
     case missing
 
-    /// La session, une fois que rien n'attend de réponse : qui avait ses deux clés s'est entendu dire que ses textes ne passaient
-    /// pas par nos serveurs, et rien n'y va avant son accord, connecté ou non.
-    public init(_ bundle: APIKeyBundle, keysAnswer: KeysAnswer?) {
-        if !bundle.awaitsAnswer(keysAnswer), let session = bundle.session {
-            self = .souffle(session: session)
-        } else {
-            self = .missing
-        }
+    /// Des clés API d'avant, encore dans le Trousseau, ne comptent pas.
+    public init(_ bundle: APIKeyBundle) {
+        self = bundle.session.map { .souffle(session: $0) } ?? .missing
     }
 
     /// De quoi dicter. C'est ce que regardent l'onboarding, le menu et le début d'une dictée.

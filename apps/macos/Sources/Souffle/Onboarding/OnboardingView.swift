@@ -15,7 +15,7 @@ struct OnboardingView: View {
                 VStack(alignment: .leading, spacing: 32) {
                     ProgressSegments(current: model.step, isDone: model.isDone)
                     stepContent
-                        .id(model.retirement.isAsked ? nil : model.step)
+                        .id(model.step)
                         // Une étape remplace l'autre en fondu, avec une légère montée : un seul mouvement, calme.
                         .transition(.asymmetric(
                             insertion: .opacity.combined(with: .offset(y: 8)),
@@ -31,24 +31,19 @@ struct OnboardingView: View {
         .frame(width: 960, height: 620)
         .background(Theme.surface)
         .animation(.spring(duration: 0.4, bounce: 0), value: model.step)
-        .animation(.spring(duration: 0.4, bounce: 0), value: model.retirement.isAsked)
         .onAppear { model.startPolling() }
         .onDisappear { model.stopPolling() }
     }
 
     @ViewBuilder
     private var stepContent: some View {
-        if model.retirement.isAsked {
-            KeysRetired(retirement: model.retirement, accept: model.acceptRetiredKeys, later: model.onLater)
-        } else {
-            switch model.step {
-            case .signIn: SignInStep(model: model)
-            case .microphone: MicrophoneStep(model: model)
-            case .accessibility: AccessibilityStep(model: model)
-            case .dictationKey: KeyChoiceStep(model: model)
-            case .tryIt: TryStep(model: model)
-            case .done: DoneStep(model: model)
-            }
+        switch model.step {
+        case .signIn: SignInStep(model: model)
+        case .microphone: MicrophoneStep(model: model)
+        case .accessibility: AccessibilityStep(model: model)
+        case .dictationKey: KeyChoiceStep(model: model)
+        case .tryIt: TryStep(model: model)
+        case .done: DoneStep(model: model)
         }
     }
 }

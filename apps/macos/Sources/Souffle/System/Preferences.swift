@@ -10,12 +10,6 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue.rawValue, forKey: "dictationKey") }
     }
 
-    /// Les textes peuvent passer par notre serveur : ce qu'a répondu qui avait ses deux clés.
-    static var keysAnswer: KeysAnswer? {
-        get { UserDefaults.standard.string(forKey: "keysAnswer").flatMap(KeysAnswer.init(rawValue:)) }
-        set { UserDefaults.standard.set(newValue?.rawValue, forKey: "keysAnswer") }
-    }
-
     /// « Votre essai est fini » a été montré sur ce Mac.
     static var trialEndAnnounced: Bool {
         get { UserDefaults.standard.bool(forKey: "trialEndAnnounced") }

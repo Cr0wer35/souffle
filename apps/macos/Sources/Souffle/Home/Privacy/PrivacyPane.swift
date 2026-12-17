@@ -100,7 +100,7 @@ struct PrivacyContent: View {
                 "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
     }
 
-    /// Le seul endroit, avec `KeysRetired`, qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
+    /// Le seul endroit qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
     /// 3.2) demandent de dire que le son et le texte passent par elle, ses filiales et ses prestataires.
     private var providersRow: some View {
         infoRow(.map, "Qui les traite",

@@ -116,13 +116,6 @@ enum ScreenRenderer {
             onboarding.showForRendering(step)
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
-        // À la place de la première étape, pour qui avait ses clés : avant, puis une fois effacées.
-        onboarding.showForRendering(.signIn)
-        for (keys, name) in [(KeysRetirement.Keys.kept, "keys-retired"), (.erased, "keys-retired-erased")] {
-            onboarding.retirement.showForRendering(keys)
-            try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
-        }
-        onboarding.retirement.showForRendering(nil)
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
             ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),

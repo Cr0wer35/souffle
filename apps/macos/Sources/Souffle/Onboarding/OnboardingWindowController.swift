@@ -23,7 +23,6 @@ final class OnboardingWindowController {
                 window?.close()
                 self?.onFinish()
             }
-            model.onLater = { [weak window] in window?.close() }
             self.window = window
         }
         if reopening { model?.prepareForDisplay() }
