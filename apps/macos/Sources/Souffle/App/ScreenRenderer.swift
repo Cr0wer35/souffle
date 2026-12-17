@@ -116,14 +116,23 @@ enum ScreenRenderer {
             onboarding.showForRendering(step)
             try writeOnboarding(onboarding, name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
-        onboarding.showForRendering(.dictationKey)
+        onboarding.showForRendering(.speak)
         onboarding.showKeyConflictsForRendering(true)
         try writeOnboarding(onboarding, name: "onboarding-4-conflicts", to: directory)
         onboarding.showKeyConflictsForRendering(false)
-        onboarding.showForRendering(.tryIt)
-        onboarding.tryText = "Bonjour Claire, on se voit demain à 15 h ?"
-        try writeOnboarding(onboarding, name: "onboarding-5-written", to: directory)
-        onboarding.tryText = ""
+        onboarding.spokenText = "Bonjour Claire, on se voit demain à 15 h ?"
+        try writeOnboarding(onboarding, name: "onboarding-4-written", to: directory)
+        onboarding.spokenText = ""
+        onboarding.showForRendering(.rewrite)
+        onboarding.rewriteText = "Salut Claire, je ne pourrai pas venir demain. On décale la réunion à jeudi ?"
+        try writeOnboarding(onboarding, name: "onboarding-5-rewritten", to: directory)
+        onboarding.rewriteText = OnboardingModel.rewriteSample + " Plus court."
+        try writeOnboarding(onboarding, name: "onboarding-5-missed", to: directory)
+        onboarding.rewriteText = OnboardingModel.rewriteSample
+        onboarding.showForRendering(.correct)
+        onboarding.showCorrectionForRendering(on: true)
+        try writeOnboarding(onboarding, name: "onboarding-6-on", to: directory)
+        onboarding.showCorrectionForRendering(on: false)
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
             ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
@@ -138,9 +147,9 @@ enum ScreenRenderer {
         account.showForRendering(.signedIn(sampleAccount(daysLeft: 15)))
         account.email = ""
         onboarding.showForRendering(.done)
-        try writeOnboarding(onboarding, name: "onboarding-6-source", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-7-source", to: directory)
         onboarding.showHeardFromForRendering(.other, words: "Un podcast sur la dyslexie")
-        try writeOnboarding(onboarding, name: "onboarding-6-source-other", to: directory)
+        try writeOnboarding(onboarding, name: "onboarding-7-source-other", to: directory)
         onboarding.showHeardFromForRendering(nil)
         account.showForRendering(.signedOut)
         account.email = ""

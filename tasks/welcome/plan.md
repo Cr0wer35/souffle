@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-17)
 track: lean
 branch: feature/welcome
 services: macos
@@ -41,7 +41,7 @@ What the code says (read 2026-12-17):
 ## Hypotheses
 - Souffle reads the selection of its own text field through Accessibility, so « plus court » rewrites the sample. First task of phase 1,
   with Mathis's voice on a test build. If not: the trial step hands its selection to the dictation directly, without
-  Accessibility — to validate
+  Accessibility — validated (Mathis, 2026-12-17: checked first, with that way out)
 
 ## Phases
 
@@ -98,4 +98,4 @@ No data to migrate. A fault after release: a new version with the previous scree
 one. The two preferences are then ignored.
 
 ## Open questions
-None left besides the hypothesis: it is checked first, and phase 1 has its way out.
+None.

@@ -25,7 +25,17 @@ final class OnboardingModel {
     @ObservationIgnored private var isSample = false
     /// Le compte, partagé avec Réglages › Compte.
     let account: AccountModel
-    var tryText = ""
+    /// Ce que la première dictée a écrit.
+    var spokenText = ""
+    var hasSpoken: Bool { !spokenText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Le texte à changer à la voix.
+    static let rewriteSample = "Salut Claire, je t’écris pour te dire que finalement je ne vais pas pouvoir venir à la réunion de demain parce que j’ai un empêchement, est-ce qu’on peut la décaler à jeudi ?"
+    var rewriteText = OnboardingModel.rewriteSample
+    var rewrite: RewriteTrial { RewriteTrial(sample: Self.rewriteSample, text: rewriteText) }
+    /// La correction en direct est allumée : à l'ouverture, ou par son étape.
+    private(set) var correctionIsOn = false
+    /// L'allume tout de suite, sans relancer l'app.
+    @ObservationIgnored var onTurnOnCorrection: () -> Void = {}
     var dictationKey = Preferences.dictationKey {
         didSet {
             Preferences.dictationKey = dictationKey
@@ -97,6 +107,8 @@ final class OnboardingModel {
             reached = progress.firstPendingStep
             step = reached
             dictationKey = Preferences.dictationKey
+            correctionIsOn = Preferences.liveCorrectionEnabled
+            (spokenText, rewriteText) = ("", Self.rewriteSample)
             lastCompleted = nil
             showAccessibilityRepair = false
         }
@@ -142,6 +154,12 @@ final class OnboardingModel {
         Permissions.repairAccessibility()
     }
 
+    func turnOnCorrection() {
+        guard !isSample else { return }
+        onTurnOnCorrection()
+        correctionIsOn = Preferences.liveCorrectionEnabled
+    }
+
     /// `pressed` : l'étape du bouton. Celle qui s'efface reçoit encore les clics : son deuxième ne compte pas.
     func next(from pressed: Step) {
         guard pressed == step, progress.mayLeave(pressed) else { return }
@@ -177,6 +195,11 @@ final class OnboardingModel {
     /// Pour le rendu des écrans : les deux avertissements de la touche, le pire cas.
     func showKeyConflictsForRendering(_ shown: Bool) {
         (globeKeyHasAction, macDictationConflicts) = (shown, shown)
+    }
+
+    /// Pour le rendu des écrans : la correction allumée ou non, sans rien écrire dans les réglages.
+    func showCorrectionForRendering(on: Bool) {
+        correctionIsOn = on
     }
 
     /// Pour le rendu des écrans : une réponse choisie, sans rien envoyer.
@@ -233,20 +256,33 @@ extension OnboardingStep {
         case .signIn: "Compte"
         case .microphone: "Micro"
         case .accessibility: "Accessibilité"
-        case .dictationKey: "Touche"
-        case .tryIt: "Essai"
+        case .speak: "Parler"
+        case .rewrite: "Réécrire"
+        case .correct: "Corriger"
         case .done: "C’est prêt"
         }
     }
 
-    func subtitle(dictationKey: DictationKey) -> String {
+    var subtitle: String {
         switch self {
         case .signIn: "Un lien par e-mail"
         case .microphone: "Pour entendre votre voix"
         case .accessibility: "Pour écrire partout"
-        case .dictationKey: "À maintenir pour parler"
-        case .tryIt: "Maintenez \(dictationKey.label), parlez"
-        case .done: "Pour aller plus loin"
+        case .speak: "Votre voix, en texte"
+        case .rewrite: "Plus court, plus poli…"
+        case .correct: "Même quand vous tapez"
+        case .done: "Et la suite"
+        }
+    }
+}
+
+extension OnboardingStep.Chapter {
+    /// nil : la dernière étape se passe de titre.
+    var title: String? {
+        switch self {
+        case .install: "Installer"
+        case .discover: "Essayer"
+        case .ready: nil
         }
     }
 }

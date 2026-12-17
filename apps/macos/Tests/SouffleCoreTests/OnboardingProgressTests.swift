@@ -29,8 +29,8 @@ struct OnboardingProgressTests {
         #expect(progress(.missing, microphone: false, accessibility: false, completed: false).firstPendingStep == .signIn)
         #expect(progress(Self.session, microphone: false, accessibility: false, completed: false).firstPendingStep == .microphone)
         #expect(progress(Self.session, accessibility: false, completed: false).firstPendingStep == .accessibility)
-        #expect(progress(Self.session, completed: false).firstPendingStep == .dictationKey)
-        #expect(progress(Self.session, completed: true).firstPendingStep == .tryIt)
+        #expect(progress(Self.session, completed: false).firstPendingStep == .speak)
+        #expect(progress(Self.session, completed: true).firstPendingStep == .speak)
     }
 
     @Test("The first time, every step follows the other, up to the end")
@@ -38,7 +38,12 @@ struct OnboardingProgressTests {
         let new = progress(Self.session, completed: false)
         var steps = [OnboardingStep.signIn]
         while let next = new.step(after: steps[steps.count - 1]) { steps.append(next) }
-        #expect(steps == [.signIn, .microphone, .accessibility, .dictationKey, .tryIt, .done])
+        #expect(steps == [.signIn, .microphone, .accessibility, .speak, .rewrite, .correct, .done])
+    }
+
+    @Test("The chapters hold every step, in order")
+    func chapters() {
+        #expect(OnboardingStep.Chapter.allCases.flatMap(\.steps) == OnboardingStep.allCases)
     }
 
     /// Le 17/12, deux clics rapides sur « Continuer » ont passé le micro sans le demander.
@@ -71,7 +76,7 @@ struct OnboardingProgressTests {
         let new = progress(Self.session, accessibility: false, completed: false)
         #expect(new.isDone(.signIn, reached: .signIn))
         #expect(!new.isDone(.accessibility, reached: .done))
-        #expect(!new.isDone(.dictationKey, reached: .dictationKey))
+        #expect(!new.isDone(.speak, reached: .speak))
         #expect(!new.isDone(.done, reached: .done))
     }
 }

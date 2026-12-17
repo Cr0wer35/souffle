@@ -20,6 +20,11 @@ final class HomeWindowController {
         set { model.onLiveCorrectionChanged = newValue }
     }
 
+    /// Proposée pendant la configuration guidée.
+    func turnOnCorrection() {
+        model.setLiveCorrectionEnabled(true)
+    }
+
     /// La touche de correction : ce que fait l'interrupteur de Tab, et si macOS a refusé la combinaison.
     func correctionTab(_ apply: @escaping (Bool) -> Void) {
         model.onCorrectionTab = apply
