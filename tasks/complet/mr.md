@@ -31,6 +31,9 @@ write to us and the back office were added on top, at Mathis's request: one merg
   the transcript.
 - **macos, meetings, sound**: the Mac's sound is read at the rate of the device (44.1 kHz speakers gave slowed voices), and
   what the microphone hears of the speakers is no longer repeated under « Moi ».
+- **macos, meetings, a crash**: the conversion of the Mac's sound kept a rest of the last piece in memory lent by macOS; taken back when a
+  device changes, it stopped the app (seen on Mathis's Mac, 2026-12-17). It converts a copy of its own now, held by a check that
+  crashed before (`apps/macos/scripts/sound-memory/`).
 - **macos, rewriting by voice**: several paragraphs selected in a web page are read as they are. The last welcome page shows the
   gesture (ctrl + the dictation key).
 - **macos, a selected text**: select it, dictate « améliore ce texte » with the usual key: it is rewritten in place. Anything that

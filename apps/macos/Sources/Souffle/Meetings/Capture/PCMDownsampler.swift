@@ -9,6 +9,9 @@ final class PCMDownsampler {
     static let outputFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16_000, channels: 1, interleaved: true)!
 
     private let converter: AVAudioConverter
+    /// Le dernier morceau donné au convertisseur, dans une mémoire à nous : il en garde un reste pour l’appel suivant. Celle
+    /// du HAL peut être reprise entre-temps (un micro qui s’ouvre) : Souffle a planté ainsi (2026-12-17).
+    private var input: AVAudioPCMBuffer?
 
     /// `nil` si AVAudioConverter ne sait pas convertir ce format.
     init?(inputFormat: AVAudioFormat) {
@@ -17,6 +20,12 @@ final class PCMDownsampler {
     }
 
     func convert(_ buffer: AVAudioPCMBuffer) -> AudioCapture.Chunk? {
+        guard let input = Self.copy(of: buffer) else { return nil }
+        // Le précédent vit jusqu’à la fin de cette conversion, qui commence par en lire le reste.
+        let previous = self.input
+        defer { withExtendedLifetime(previous) {} }
+        self.input = input
+
         let ratio = Self.outputFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1
         guard let output = AVAudioPCMBuffer(pcmFormat: Self.outputFormat, frameCapacity: capacity) else { return nil }
@@ -30,13 +39,25 @@ final class PCMDownsampler {
             }
             consumed = true
             status.pointee = .haveData
-            return buffer
+            return input
         }
         guard error == nil, output.frameLength > 0, let samples = output.int16ChannelData?[0] else { return nil }
 
         let count = Int(output.frameLength)
         let data = Data(bytes: samples, count: count * MemoryLayout<Int16>.size)
         return AudioCapture.Chunk(pcm: data, level: AudioLevel.perceptual(rms: Self.rms(samples, count: count)))
+    }
+
+    private static func copy(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else { return nil }
+        copy.frameLength = buffer.frameLength
+        let from = UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList)
+        let to = UnsafeMutableAudioBufferListPointer(copy.mutableAudioBufferList)
+        for (source, target) in zip(from, to) {
+            guard let start = source.mData, let end = target.mData else { return nil }
+            memcpy(end, start, Int(min(source.mDataByteSize, target.mDataByteSize)))
+        }
+        return copy
     }
 
     private static func rms(_ samples: UnsafePointer<Int16>, count: Int) -> Float {
