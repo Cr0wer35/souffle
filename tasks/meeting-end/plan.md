@@ -23,7 +23,7 @@ Mathis, 2026-12-17, after a 49-minute call: « une fois qu'il est terminé, on p
 - Ships with 0.2.0, on the same branch (Mathis, same day).
 
 ## Hypotheses
-None.
+- The window of a Meet from the calendar is titled « Meet - <name> » — to validate at Mathis's next one: « Prendre des notes ? » appears
 
 ## Phases
 
