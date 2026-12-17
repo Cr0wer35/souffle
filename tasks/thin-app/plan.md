@@ -214,7 +214,7 @@ The address is first, the removal of the keys is last.
       gate's two limits (1 and 2 ms) hold here, and only within a run. The 95th percentiles say nothing: 9 to 47 ms at 5 a second, 31 to
       503 ms at 50, on the three ways alike, the whole Mac stalling now and then
 - [x] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
-- [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
+- [x] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
       `meeting-bench`'s fake server gives the settings with the token
 - [ ] **Prototype of the last version** (« À vie », decided below), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
       database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it

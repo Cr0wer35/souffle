@@ -31,7 +31,8 @@ private final class FakeServer: TranscriptionTokenServer {
     var reports: [UUID: Double] { state.withLock(\.reports) }
     func set(_ change: @Sendable (inout State) -> Void) { state.withLock(change) }
 
-    func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+    func mint(_ needs: TranscriptionNeeds, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+        let purpose = needs.purpose
         let refusalDelay = state.withLock(\.refusalDelay)
         let (failure, delay, loses) = state.withLock { state -> (SouffleAPIError?, Duration, Bool) in
             state.calls.append("mint")
@@ -48,7 +49,7 @@ private final class FakeServer: TranscriptionTokenServer {
         if loses { throw .timeout }
         // Coupée en route, la demande a quand même créé un jeton : sa réponse est perdue.
         do { try await Task.sleep(for: delay) } catch { throw .offline }
-        return TranscriptionToken(tokenId: id, token: "single-use", maxSeconds: 600)
+        return TranscriptionToken(tokenId: id, token: "single-use", maxSeconds: 600, settings: [])
     }
 
     func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError) {
@@ -63,6 +64,12 @@ private final class FakeServer: TranscriptionTokenServer {
             if state.reports[usage.tokenId] == nil { state.reports[usage.tokenId] = usage.seconds }
         }
     }
+}
+
+/// Les règles des jetons ne regardent que le flux : ni la langue ni les hésitations.
+private extension TranscriptionNeeds {
+    static let dictation = TranscriptionNeeds(purpose: .dictation, language: nil)
+    static func meeting(_ source: TranscriptSource) -> TranscriptionNeeds { .init(purpose: .meeting(source), language: nil) }
 }
 
 /// Ce qui est gardé sur le disque, lisible d'un « lancement » à l'autre.
@@ -410,34 +417,49 @@ struct TranscriptionTokenTests {
     func decodes() throws {
         let id = UUID()
         let token = try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(
-            #"{"token_id":"\#(id)","token":"sutkn_1","expires_at":"2026-12-13T10:15:00.5Z","max_seconds":600}"#.utf8))
-        #expect(token == TranscriptionToken(tokenId: id, token: "sutkn_1", maxSeconds: 600))
+            #"{"token_id":"\#(id)","token":"sutkn_1","expires_at":"2026-12-13T10:15:00.5Z","max_seconds":600,"settings":[["model_id","m"]]}"#.utf8))
+        #expect(token == TranscriptionToken(tokenId: id, token: "sutkn_1", maxSeconds: 600, settings: [.init(name: "model_id", value: "m")]))
+    }
+
+    @Test("Without readable settings, the whole answer is unreadable", arguments: [
+        "", #","settings":null"#, #","settings":{"model_id":"m"}"#, #","settings":[["model_id"]]"#,
+        #","settings":[["model_id","m","x"]]"#, #","settings":[["model_id",3]]"#,
+    ])
+    func unreadable(settings: String) {
+        #expect(throws: DecodingError.self) {
+            try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(
+                #"{"token_id":"\#(UUID())","token":"sutkn_1","max_seconds":600\#(settings)}"#.utf8))
+        }
     }
 
     @Test("The requests carry what the server expects")
     func encodes() throws {
         let id = UUID()
-        let names = [ElevenLabsRequest.Purpose.dictation, .meeting(.microphone), .meeting(.system)]
-            .map { TranscriptionTokenRequest(purpose: $0, tokenId: id).purpose }
+        let names = [TranscriptionNeeds.dictation, .meeting(.microphone), .meeting(.system)]
+            .map { TranscriptionTokenRequest($0, tokenId: id).purpose }
         #expect(names == ["dictation", "meeting_mic", "meeting_system"])
-        let request = try SouffleAPIRequest.encode(TranscriptionTokenRequest(purpose: .dictation, tokenId: id))
-        #expect(String(decoding: request, as: UTF8.self) == #"{"purpose":"dictation","token_id":"\#(id)"}"#)
+        func sent(_ needs: TranscriptionNeeds) throws -> String {
+            String(decoding: try SouffleAPIRequest.encode(TranscriptionTokenRequest(needs, tokenId: id)), as: UTF8.self)
+        }
+        #expect(try sent(.init(purpose: .dictation, language: "fr", removesFillers: true))
+            == #"{"language":"fr","purpose":"dictation","removes_fillers":true,"token_id":"\#(id)"}"#)
+        #expect(try sent(.dictation) == #"{"purpose":"dictation","removes_fillers":false,"token_id":"\#(id)"}"#, "found by ElevenLabs")
         let body = try SouffleAPIRequest.encode(TranscriptionUsage(tokenId: id, seconds: 2.5))
         #expect(String(decoding: body, as: UTF8.self) == #"{"seconds":2.5,"token_id":"\#(id)"}"#)
     }
 
     @Test("A dictation ends a few seconds before its token does, so that nothing said is lost")
     func endsBeforeTheCap() {
-        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600).dictationLimit == .seconds(595))
-        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 4).dictationLimit == .seconds(2))
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600, settings: []).dictationLimit == .seconds(595))
+        #expect(TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 4, settings: []).dictationLimit == .seconds(2))
     }
 
     @Test("A socket that lived as long as allowed was closed by its token; one that fell at once was not")
     func cap() {
-        let token = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600)
+        let token = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 600, settings: [])
         #expect(token.wasUsedUp(after: .seconds(599)))
         #expect(!token.wasUsedUp(after: .seconds(300)))
-        let last = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 1)
+        let last = TranscriptionToken(tokenId: UUID(), token: "", maxSeconds: 1, settings: [])
         #expect(!last.wasUsedUp(after: .milliseconds(50)))
     }
 }

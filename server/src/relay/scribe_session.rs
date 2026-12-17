@@ -62,11 +62,12 @@ mod tests {
         settings: Value,
     }
 
-    /// `fixtures/scribe_session/write.sh`: found by the code of the Mac app, in its order.
+    /// Written on 2026-12-17 by the code of the Mac app, at 54af548, when it still chose them itself. The app's tests and
+    /// `transcript-bench` read this file too.
     const CASES: &str = include_str!("../../fixtures/scribe_session/cases.json");
 
     #[test]
-    fn the_transcription_settings_are_those_of_the_mac_app() {
+    fn the_transcription_settings_are_those_the_mac_app_chose() {
         let cases: Vec<Case> = serde_json::from_str(CASES).unwrap();
         assert_eq!(cases.len(), 18);
         for case in cases {

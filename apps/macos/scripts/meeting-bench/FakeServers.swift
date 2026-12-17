@@ -16,14 +16,16 @@ final class FakeSouffle: TranscriptionTokenServer {
     private let rows = OSAllocatedUnfairLock(initialState: [UUID: Row]())
     /// Ce qu'un jeton laisse à son socket, quand un scénario veut l'épuiser.
     let cap = OSAllocatedUnfairLock(initialState: 1800)
+    /// Vrai : les réglages donnés avec le jeton ne se lisent pas.
+    let givesUnreadableSettings = OSAllocatedUnfairLock(initialState: false)
 
     var unreported: Int { rows.withLock { $0.values.filter { $0.reported == nil }.count } }
     var minted: Int { rows.withLock { $0.count } }
     var reportedSeconds: Int { rows.withLock { $0.values.compactMap(\.reported).reduce(0, +) } }
 
-    func mint(_ purpose: ElevenLabsRequest.Purpose, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
+    func mint(_ needs: TranscriptionNeeds, id: UUID, session: String) async throws(SouffleAPIError) -> TranscriptionToken {
         try await travel()
-        let kind = TranscriptionTokenRequest(purpose: purpose, tokenId: id).purpose
+        let kind = TranscriptionTokenRequest(needs, tokenId: id).purpose
         let cap = cap.withLock { $0 }
         let seconds: Int? = rows.withLock { rows in
             let same = rows.values.filter { $0.kind == kind }
@@ -35,7 +37,14 @@ final class FakeSouffle: TranscriptionTokenServer {
         }
         try await travel()
         guard let seconds else { throw .dailyLimitReached }
-        return TranscriptionToken(tokenId: id, token: "bench", maxSeconds: seconds)
+        return try answer(id, seconds: seconds)
+    }
+
+    /// La réponse du serveur, en JSON, lue par le code de l'app ; illisible, `SouffleAPIClient` en fait la même erreur.
+    private func answer(_ id: UUID, seconds: Int) throws(SouffleAPIError) -> TranscriptionToken {
+        let settings = givesUnreadableSettings.withLock { $0 } ? #"{"model_id":"bench"}"# : #"[["model_id","bench"],["commit_strategy","vad"]]"#
+        let json = #"{"token_id":"\#(id)","token":"bench","max_seconds":\#(seconds),"settings":\#(settings)}"#
+        do { return try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(json.utf8)) } catch { throw .internal }
     }
 
     func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError) {

@@ -19,16 +19,21 @@ received = []
 
 
 class FakeAfter(http.server.BaseHTTPRequestHandler):
-    """Answers what « others » said, whatever the sound."""
+    """Gives a token to each live socket, and answers what « others » said, whatever the sound."""
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path.startswith("/v1/single-use-token/realtime_scribe?"):
+            return self.reply({"token": "check"})
         fields = {part.split(b'name="')[1].split(b'"')[0].decode(): part.split(b"\r\n\r\n", 1)[1][:-2]
                   for part in body.split(b"--" + self.headers["Content-Type"].split("boundary=")[1].encode()) if b'name="' in part}
         received.append({name: value.decode() if name != "file" else value[:4] for name, value in fields.items()})
         words = [{"text": text, "type": "word", "start": i * 0.4, "end": i * 0.4 + 0.3, "speaker_id": "speaker_0", "logprob": 0}
                  for i, text in enumerate(SENTENCES["013"].split())]
-        reply = json.dumps({"language_code": "fr", "text": "", "words": words}).encode()
+        self.reply({"language_code": "fr", "text": "", "words": words})
+
+    def reply(self, answer):
+        reply = json.dumps(answer).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(reply)))
         self.end_headers()

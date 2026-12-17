@@ -6,9 +6,9 @@ import os
 ///
 /// Une coupure n'arrête pas la réunion : la session est rouverte, dix minutes durant s'il le faut. Les 20 dernières
 /// secondes d'audio sont gardées et renvoyées à la nouvelle ; l'assembleur écarte ce qui était déjà validé, et ce qui
-/// est sorti de la fenêtre devient un trou. Un réseau muet compte comme une coupure. Une clé refusée, un quota atteint ou
-/// une semaine gratuite utilisée arrêtent tout de suite. Par le serveur de Souffle, chaque socket a son jeton ; un jeton
-/// épuisé n'est pas une panne.
+/// est sorti de la fenêtre devient un trou. Un réseau muet compte comme une coupure. Une limite
+/// atteinte ou une semaine gratuite utilisée arrêtent tout de suite. Chaque socket a son jeton ; un jeton épuisé n'est pas
+/// une panne.
 ///
 /// Ce qui est écrit est annoncé au fur et à mesure (`settled`). L'audio fini (arrêt, pause, casque changé), le flux ne lève
 /// plus d'erreur : il rend ses derniers mots et le dit (`ended`), ou se tait, et ce qui manque est un trou.
@@ -39,11 +39,11 @@ struct ScribeLiveSession: MeetingTranscriber {
                 for await pcm in audio { feed.receive(pcm) }
                 feed.finish()
             }
-            let request = ElevenLabsRequest(purpose: .meeting(source), languageCode: languageCode, keyterms: keyterms)
+            let needs = TranscriptionNeeds(purpose: .meeting(source), language: languageCode)
             let stream = UUID()
             let connection = Task {
                 do {
-                    try await run(request, stream: stream, source: source, feed: feed, output: output)
+                    try await run(needs, stream: stream, source: source, feed: feed, output: output)
                     output.finish()
                 } catch {
                     output.finish(throwing: error)
@@ -80,7 +80,7 @@ struct ScribeLiveSession: MeetingTranscriber {
         case tokenUsedUp
     }
 
-    private func run(_ request: ElevenLabsRequest, stream: UUID, source: TranscriptSource, feed: AudioFeed,
+    private func run(_ needs: TranscriptionNeeds, stream: UUID, source: TranscriptSource, feed: AudioFeed,
                      output: Output) async throws {
         let ledger = Ledger(output, source: source)
         var outage: Outage?
@@ -93,7 +93,7 @@ struct ScribeLiveSession: MeetingTranscriber {
             var failure: TranscriptionError?
             var openedAt: ContinuousClock.Instant?
             do {
-                end = try await connector.withSocket(request, stream: stream) { socket in
+                end = try await connector.withSocket(needs, keyterms: keyterms, stream: stream) { socket in
                     openedAt = .now
                     let opened = feed.open()
                     if hasOpened || isDown {
@@ -142,7 +142,7 @@ struct ScribeLiveSession: MeetingTranscriber {
                 throw failure ?? TranscriptionError.unexpectedClose
             }
             if feed.hasEnded, !current.hurried { (current.hurried, current.pace) = (true, RetryPace()) }
-            let delay = current.pace.next(usesToken: connector.usesTokens && failure?.isBeforeItsToken != true, hurried: current.hurried)
+            let delay = current.pace.next(usesToken: failure?.isBeforeItsToken != true, hurried: current.hurried)
             outage = current
             Log.meetings.notice("Transcription \(source.rawValue, privacy: .public) lost, next attempt in \(delay, privacy: .public) s")
             try await feed.sleep(for: delay)
