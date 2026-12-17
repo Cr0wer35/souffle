@@ -132,8 +132,8 @@ public actor TranscriptionTokens {
         do throws(SouffleAPIError) {
             return .success(try await server.mint(needs, id: id, session: session))
         } catch {
-            if error.mayPassOnRetry {
-                // Délai dépassé, réseau coupé : le jeton existe peut-être, et personne ne s'en servira. Il est rendu.
+            if error.mayPassOnRetry || error == .unreadableAnswer {
+                // Délai dépassé, réseau coupé, réponse illisible : le jeton existe peut-être, et personne ne s'en servira. Il est rendu.
                 closed(id, seconds: 0, session: session)
             } else {
                 open[id] = nil

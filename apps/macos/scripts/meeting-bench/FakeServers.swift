@@ -40,11 +40,11 @@ final class FakeSouffle: TranscriptionTokenServer {
         return try answer(id, seconds: seconds)
     }
 
-    /// La réponse du serveur, en JSON, lue par le code de l'app ; illisible, `SouffleAPIClient` en fait la même erreur.
+    /// La réponse du serveur, en JSON, lue par le code de l'app.
     private func answer(_ id: UUID, seconds: Int) throws(SouffleAPIError) -> TranscriptionToken {
         let settings = givesUnreadableSettings.withLock { $0 } ? #"{"model_id":"bench"}"# : #"[["model_id","bench"],["commit_strategy","vad"]]"#
         let json = #"{"token_id":"\#(id)","token":"bench","max_seconds":\#(seconds),"settings":\#(settings)}"#
-        do { return try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(json.utf8)) } catch { throw .internal }
+        return try TranscriptionToken.read(Data(json.utf8))
     }
 
     func report(_ usage: TranscriptionUsage, session: String) async throws(SouffleAPIError) {

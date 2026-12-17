@@ -379,6 +379,19 @@ struct TranscriptionTokensTests {
         #expect(disk.content.isEmpty)
     }
 
+    /// Le serveur a pris le jeton avant de répondre : il le compte tant qu'il n'est pas rendu.
+    @Test("An answer that cannot be read gives its token back, and is asked once")
+    func unreadableAnswer() async {
+        let tokens = launch()
+        server.set { $0.mintFailure = .unreadableAnswer }
+        await #expect(throws: SouffleAPIError.unreadableAnswer) {
+            try await tokens.token(for: .meeting(.microphone), session: "s")
+        }
+        await tokens.reportPending(session: "s")
+        #expect(server.calls == ["mint", "report"])
+        #expect(disk.content.isEmpty)
+    }
+
     @Test("A socket closed while another is being reported is reported with its last seconds")
     func lastSeconds() async throws {
         let tokens = launch()
@@ -422,9 +435,8 @@ struct TranscriptionTokenTests {
         #","settings":[["model_id","m","x"]]"#, #","settings":[["model_id",3]]"#,
     ])
     func unreadable(settings: String) {
-        #expect(throws: DecodingError.self) {
-            try SouffleAPIRequest.decode(TranscriptionToken.self, from: Data(
-                #"{"token_id":"\#(UUID())","token":"sutkn_1","max_seconds":600\#(settings)}"#.utf8))
+        #expect(throws: SouffleAPIError.unreadableAnswer) {
+            try TranscriptionToken.read(Data(#"{"token_id":"\#(UUID())","token":"sutkn_1","max_seconds":600\#(settings)}"#.utf8))
         }
     }
 
@@ -490,7 +502,7 @@ struct TranscriptionErrorTests {
     @Test("A meeting stops on what waiting cannot fix, and reconnects otherwise")
     func meeting() {
         for error in [TranscriptionError.souffle(.weeklyLimitReached), .souffle(.dailyLimitReached),
-                      .souffle(.signedOut), .souffle(.upgradeRequired)] {
+                      .souffle(.signedOut), .souffle(.upgradeRequired), .souffle(.unreadableAnswer)] {
             #expect(error.endsTheMeeting, "\(error)")
         }
         for error in [TranscriptionError.busy, .unexpectedClose, .timedOut, .connectionRefused(status: 503), .souffle(.rateLimited),

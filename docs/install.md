@@ -15,9 +15,9 @@ About two minutes, start to finish.
 4. **Key**: `fn`, or right `⌥` if `fn` already does something else.
 5. **Try it**: hold the key, speak, release.
 
-If you dictated with your own ElevenLabs and Anthropic keys, Souffle no longer uses them. It tells you so once, and nothing
-leaves through our server until you accept; then you sign in with your e-mail. « Effacer mes clés de ce Mac », on that same
-screen, removes them from the Keychain; they stay valid at ElevenLabs and Anthropic until you delete them there.
+If you dictated with your own ElevenLabs and Anthropic keys, Souffle no longer uses them: your texts go through our server, with
+your account. The keys stay in the Keychain, unused (« Uninstall » says how to remove them), and stay valid at ElevenLabs and
+Anthropic until you delete them there.
 
 macOS then asks once to let Souffle read its Keychain item (your sign-in): type your Mac password and click **Always Allow**.
 

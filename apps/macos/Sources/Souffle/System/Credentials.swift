@@ -3,7 +3,7 @@ import Security
 import SouffleCore
 
 /// La session du compte Souffle, stockée dans le Trousseau (jamais sur disque en clair), et les clés API de qui en avait :
-/// elles ne servent plus, mais restent là tant qu'il ne les efface pas.
+/// elles ne servent plus, et restent là pour une app plus ancienne.
 ///
 /// Tout tient dans un seul élément (`APIKeyBundle`) : quand macOS demande l'autorisation de le lire
 /// (signature changée), il ne le demande qu'une fois. Lu une fois puis gardé en mémoire : `preload()` au lancement

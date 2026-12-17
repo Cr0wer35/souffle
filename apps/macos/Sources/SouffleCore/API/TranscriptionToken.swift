@@ -70,6 +70,11 @@ public struct TranscriptionToken: Decodable, Equatable, Sendable {
         self.settings = settings
     }
 
+    /// La réponse du serveur. Illisible, ce n'est pas `internal`, qui se redemande : chaque essai prendrait un jeton de plus.
+    public static func read(_ data: Data) throws(SouffleAPIError) -> TranscriptionToken {
+        do { return try SouffleAPIRequest.decode(TranscriptionToken.self, from: data) } catch { throw .unreadableAnswer }
+    }
+
     /// Quand finir une dictée de nous-mêmes, quelques secondes avant que le socket ne se ferme : ce qui a été dit est
     /// collé au lieu d'être perdu.
     public var dictationLimit: Duration {

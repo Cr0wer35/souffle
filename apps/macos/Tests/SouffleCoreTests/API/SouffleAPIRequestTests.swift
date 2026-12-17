@@ -89,6 +89,7 @@ struct SouffleAPIErrorTests {
     func networkCodesAreLocal() {
         #expect(error(500, #"{"code":"offline","message":""}"#) == .internal)
         #expect(error(500, #"{"code":"timeout","message":""}"#) == .internal)
+        #expect(error(500, #"{"code":"unreadable_answer","message":""}"#) == .internal)
     }
 
     @Test("Network failures: a timeout is told apart, the rest is unreachable")

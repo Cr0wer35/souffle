@@ -143,13 +143,12 @@ struct Scenario {
         Scenario(name: "plain") { b in
             await b.start(); await b.wait(20); await b.stop()
         },
-        // Des réglages illisibles sont une panne comme une autre : on redemande, et chaque jeton est rendu.
-        Scenario(name: "bad-settings") { b in
+        // Des réglages illisibles le resteraient : la réunion s'arrête au lieu de vider la journée, et chaque jeton est rendu.
+        Scenario(name: "bad-settings", expected: .init(status: .interrupted, lostAtMost: 5, tokensAtMost: 4)) { b in
             await b.start(); await b.wait(8)
             SouffleServer.fake.givesUnreadableSettings.withLock { $0 = true }
-            FakeScribe.shared.cut(); await b.wait(5)
+            FakeScribe.shared.cut(); await b.wait(12); await b.stop()
             SouffleServer.fake.givesUnreadableSettings.withLock { $0 = false }
-            await b.wait(10); await b.stop()
         },
         // La dernière ligne, tapée juste avant l'arrêt, est sur disque quand le compte rendu est demandé ; le disque la refuse
         // d'abord.
