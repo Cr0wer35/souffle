@@ -164,9 +164,10 @@ fails it), the customer's bank disputes the payment, or the request is more than
 request. Then:
 
 1. `./support.sh refunds` shows each request not settled, its customer (`cus_…`, the address is in Stripe's dashboard), each
-   payment, what was owed, what Stripe gave back, what was settled by hand, what is left, and its state, which says what
-   may be done. `at_stripe_before` names the refunds Stripe had already made, already out of what is owed; where it says
-   `not known`, look at the payment in Stripe's dashboard before any transfer:
+   payment, what was paid (`paid`, empty until the api has read the payment at Stripe), what Stripe had given back of it
+   before the request and still holds (`at_stripe_before`), what is owed (the rest), what Stripe gave back since, what was
+   settled by hand, what is left, and its state, which says what may be done. What is owed is all that was paid: a refund
+   that fails, whoever made it and whenever, is owed again and shows in what is left:
 
    | State | What to do |
    |---|---|
@@ -177,17 +178,21 @@ request. Then:
    | `blocked, a part settled by hand: settle then pay the rest` | Step 2 for the rest; `retry` is refused |
    | `settled` | Nothing: the request ends with its other payments, or the next night |
 
-2. *Pay it another way*, **in this order**: agree on it with the person (write from Stripe's dashboard), then
-   `./support.sh settle <request id|pi_…> "virement du 18/12"`, which prints the amount, then the transfer **of exactly that
-   amount**. From `settle` on it counts as given back; the other way round, `settle` may refuse a payment
-   already transferred (the bank disputes it since).
+2. *Pay it another way*, **in this order**: look at the payment in Stripe's dashboard, agree on it with the person (write
+   from there), then `./support.sh settle <request id|pi_…> "virement du 18/12"`, which prints the amount, then the
+   transfer **of exactly that amount**. From `settle` on it counts as given back; the other way round, `settle` may refuse
+   a payment already transferred (the bank disputes it since).
+   - In Stripe's dashboard first: what the payment shows as refunded, failed refunds left out, must be what `refunds`
+     shows (`at_stripe_before` + `by_stripe`). If Stripe shows more, `settle` would print too much: wait until `refunds`
+     shows it too. If Stripe shows that all that was paid went back, make no transfer.
    - It takes blocked payments only, and names those of the request it leaves: disputed, waiting, or not refused yet. If it
      takes none it ends with an error, and no transfer is to be made.
    - It adds to what was settled before and never writes over it: if money comes back later, `settle` again gives the rest.
    - The reason is kept three years beside the request: a date and a means, never a name nor an account number. That the
      payment was given back outside Stripe is kept for good (its `pi_…` and the day), or it could be given back twice.
-   - A part refunded by hand in Stripe's dashboard counts too, for its amount only, from the next night. Never do it the same
-     day as a `settle`: both would count.
+   - A part refunded by hand in Stripe's dashboard counts too, for its amount only, as soon as Stripe's event about it is
+     read (seconds later; the next night if the event was lost). Never run `settle` before `refunds` shows that part: both
+     would count.
    - The request ends the next night, or at the api's next start (`docker compose restart souffle-api`), and the « parti »
      e-mail leaves with the amount settled by hand (« par un autre moyen que celui de votre achat, comme convenu avec vous »).
 3. *Ask Stripe once more*: `./support.sh retry <request id|pi_…>`, when what made Stripe refuse is gone. The next night, or at
