@@ -54,6 +54,9 @@ to `http`: `auth` returns `AuthError` and `relay` returns `RelayError`, `billing
 - Migrations are additive and fixed forward: never edit a released one. The migrator ignores migrations it does not
   know, so the previous image starts on a newer schema (`db::tests`). A Rust type reading a column added later must
   accept values it does not know.
+- Every column of any length has a limit in the schema (`CHECK (octet_length(…) <= …)`; a list, what it holds too), twice
+  what the api accepts: `pg_dump` holds a value whole in memory, and one that is too long ends every backup, so every
+  deploy. `db::tests` lists the columns without one; a limit raised in the api is raised there first.
 - `/v1` stays readable by old builds: a new field is optional, a removed one keeps being sent until
   `SOUFFLE_MIN_APP_VERSION` moves past the builds that need it.
 - No secret in the repo: Brevo key, database URL and passwords come from the environment or `_FILE`.

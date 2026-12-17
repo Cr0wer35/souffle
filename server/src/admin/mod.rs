@@ -8,7 +8,7 @@ mod income;
 mod newcomers;
 mod people;
 mod performance;
-mod reply;
+pub mod reply;
 pub mod routes;
 mod sign_in;
 pub mod stats;
