@@ -71,7 +71,7 @@ guard() {
 # any line that is not shaped so: a bad build prints what it wants there.
 errors() {
   local found
-  found="$(ask_compose "$api_dir" logs --no-color --no-log-prefix --since 24h souffle-api | head -c 20000000 | sed -E 's/\x1b\[[0-9;]*m//g' |
+  found="$(ask_compose "$api_dir" logs --no-color --no-log-prefix --since 24h souffle-api | head -c 20000000 | sed -E 's/\x1b?\[[0-9;]*m//g' |
     sed -nE 's/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}):[0-9.]+Z +ERROR (request\{method=[^ ]+ route=[^ ]+( account_id=[^ ]+)?\}: )?(souffle_api[a-z_:]{0,80}[a-z]): .*/\1 \4/p')"
   [ -n "$found" ] || { row "none" "" && return; }
   awk '{ count[$2]++; last[$2] = $1 } END { for (module in count) print count[module], module, last[module] }' <<<"$found" |
