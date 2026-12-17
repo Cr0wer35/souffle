@@ -9,31 +9,40 @@ struct WordsSection: View {
         let shown = model.revealedTab == .plume
         VStack(alignment: .leading, spacing: 20) {
             PlumeSection.words.description.reveal(shown)
-            TextField("Souffle, Angel Start, Kubernetes…", text: $model.dictionaryText, axis: .vertical)
-                .textFieldStyle(.plain)
-                .font(AppFont.font(14))
-                .lineLimit(3...6)
-                .padding(14)
-                .surfaceCard()
-                .reveal(shown, order: 1)
-            Text("Séparez les mots par des virgules ou des retours à la ligne.")
+            newWords.reveal(shown, order: 1)
+            if !model.dictionaryWords.isEmpty { words(shown) }
+            HeardThenWritten(heard: "On passe à cube ernétesse avec maison verre dié",
+                             written: "On passe à *Kubernetes* avec *Maison Verdier*").reveal(shown, order: 2)
+            Text("La liste reste sur ce Mac. Elle part avec chaque dictée pour bien écrire vos mots\u{00A0}; les \(PersonalDictionary.maxKeyterms) premiers aident aussi à les reconnaître à l’oreille\(model.keys.areInUse ? ", facturés en plus sur votre clé" : "").")
                 .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
-            let words = model.dictionaryWords
-            if !words.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 8, alignment: .leading)], alignment: .leading, spacing: 8) {
-                    ForEach(Array(words.enumerated()), id: \.element) { index, word in
-                        Text(word)
-                            .font(AppFont.font(13, .medium)).foregroundStyle(Theme.lime950)
-                            .lineLimit(1)
-                            .padding(.horizontal, 12).padding(.vertical, 6)
-                            .background(Capsule().fill(word.count > PersonalDictionary.maxKeytermLength ? Theme.surface : Theme.lime100))
-                            .help(word.count > PersonalDictionary.maxKeytermLength
-                                  ? "Plus de 20 caractères : envoyé à Claude seulement" : word)
-                            .reveal(shown, order: 2 + min(index, 12))
-                            .transition(.scale(scale: 0.6).combined(with: .opacity))
-                    }
-                }
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var newWords: some View {
+        HStack(spacing: 12) {
+            TextField(text: $model.newWords, prompt: Text.fieldExample("Un nom, une marque, un mot de métier…")) { Text("Nouveau mot") }
+                .textFieldStyle(.plain).font(AppFont.font(14))
+                .padding(12).background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
+                .onSubmit(model.addWords)
+            Button("Ajouter", action: model.addWords)
+                .buttonStyle(PrimaryButtonStyle())
+                .disabled(PersonalDictionary.parse(model.newWords).isEmpty)
+        }
+        .padding(14)
+        .surfaceCard()
+    }
+
+    private func words(_ shown: Bool) -> some View {
+        FlowLayout {
+            ForEach(Array(model.dictionaryWords.enumerated()), id: \.element) { index, word in
+                let long = word.count > PersonalDictionary.maxKeytermLength
+                RemovableChip(text: word, removal: "Retirer ce mot", style: long ? .neutral : .lime) { model.removeWord(word) }
+                    .help(long ? "Plus de \(PersonalDictionary.maxKeytermLength) caractères\u{00A0}: bien écrit, mais pas mieux reconnu à l’oreille" : word)
+                    .reveal(shown, order: 2 + min(index, 12))
+                    .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
         }
+        .animation(Motion.reveal, value: model.dictionaryWords)
     }
 }

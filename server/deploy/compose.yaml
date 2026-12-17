@@ -1,0 +1,175 @@
+# Local run: `docker compose -f server/deploy/compose.yaml up --build`, then http://localhost:8080.
+# The console mailer prints the sign-in e-mail in the api logs. The VPS adds compose.vps.yaml (Caddy, secrets as
+# files, no api port): its .env names both in COMPOSE_FILE, see README.md.
+
+name: souffle
+
+# Docker's default never rotates: 50 MB at most per container.
+x-logging: &rotated-logs
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  postgres:
+    image: postgres:17
+    # A first process of its own, above Postgres: what a script runs here and is cut (apply.sh, backup.sh) is left to the
+    # first process, and Postgres takes the death of a child it does not know for a crash of its own: it restarts.
+    init: true
+    logging: *rotated-logs
+    # Its own user from the first instruction: the entrypoint then needs no capability (started as root it asks for
+    # SETUID, SETGID and DAC_READ_SEARCH; measured on postgres:17). A file given as a secret is read by uid 999.
+    user: postgres
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # One process per connection, a hundred at most, and the server's own. A bounded share of a small VPS.
+    pids_limit: 256
+    # memswap_limit is memory and swap together: equal, none of it is swapped. Without it Docker gives a container as
+    # much swap again as its memory, on the swap file the VPS has (deploy/vps/install.sh). The same for each service.
+    mem_limit: 512m
+    memswap_limit: 512m
+    # What one session may write aside to sort or join, beside the data: Souffle's filesystem has a fixed size on the
+    # VPS (deploy/vps/install.sh), and no query of the api needs more. Said here and not on a role, which could not
+    # keep it: only the superuser sets it.
+    command: ["postgres", "-c", "temp_file_limit=1GB"]
+    environment:
+      # The superuser. Nobody connects as it but the scripts beside this file, through the socket, from inside this
+      # container; no other container holds this password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-souffle-local-superuser}
+      # The two roles of postgres-init.sh: the api's, and the one that owns the schema, which only the migrations use.
+      SOUFFLE_DB_PASSWORD: ${SOUFFLE_DB_PASSWORD:-souffle-local}
+      SOUFFLE_OWNER_PASSWORD: ${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres-init.sh:/docker-entrypoint-initdb.d/souffle-roles.sh:ro
+    # The database's network only, which leads nowhere. `souffle-postgres` and never `postgres` in DATABASE_URL: the
+    # api may sit on a network where another project's database answers to that name (COOLIFY.md).
+    networks:
+      database:
+        aliases: [souffle-postgres]
+    healthcheck:
+      # TCP: the first start initialises the database behind a server that listens on the socket only.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "souffle", "-d", "souffle"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # The migrations, once, before the api starts: the SQL files of git (server/migrations, beside this folder on the VPS
+  # as in the repository) applied by migrate.sh with the psql of postgres:17, as the role that owns the schema. Nothing
+  # of a build runs there. On the database's network alone, which leads nowhere.
+  souffle-migrate:
+    image: postgres:17
+    logging: *rotated-logs
+    user: postgres
+    entrypoint: ["/usr/local/bin/souffle-migrate"]
+    restart: "no"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 256m
+    memswap_limit: 256m
+    environment:
+      PGHOST: souffle-postgres
+      PGUSER: souffle_owner
+      PGDATABASE: souffle
+      SOUFFLE_OWNER_PASSWORD: ${SOUFFLE_OWNER_PASSWORD:-souffle-local-owner}
+    volumes:
+      - ./migrate.sh:/usr/local/bin/souffle-migrate:ro
+      - ${SOUFFLE_MIGRATIONS_DIR:-../migrations}:/migrations:ro
+    networks: [database]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  souffle-api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: souffle-api:${SOUFFLE_API_TAG:-local}
+    logging: *rotated-logs
+    # Its files are a build's: none of them can be written, nothing can be gained.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    # A text call already sent is billed: the api answers and counts it before it stops, 150 s at most for a whole one.
+    stop_grace_period: 3m
+    # Healthy is said here, not by the image: a deploy waits for it, and an image's own check could never conclude.
+    # Without the database: Postgres away is not the api unhealthy.
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "2", "http://127.0.0.1:8080/live"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    environment:
+      # The api's role of postgres-init.sh: the rows of the tables, nothing else.
+      DATABASE_URL: postgres://souffle:${SOUFFLE_DB_PASSWORD:-souffle-local}@souffle-postgres:5432/souffle
+      SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:-http://localhost:8080}
+      SOUFFLE_MIN_APP_VERSION: ${SOUFFLE_MIN_APP_VERSION:-0.1.0}
+      # Empty here: nothing is in front of a local run, so the caller is the visitor. On the VPS, what the proxy says.
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET:-}
+      SOUFFLE_MAILER: ${SOUFFLE_MAILER:-console}
+      BREVO_API_KEY_FILE: ${BREVO_API_KEY_FILE:-}
+      SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:-}
+      SOUFFLE_MAIL_FROM_NAME: ${SOUFFLE_MAIL_FROM_NAME:-Souffle}
+      # Not a secret here: the VPS reads its own from a file.
+      SOUFFLE_TRIAL_HISTORY_KEY: local-runs-only-never-on-a-server
+      # Without a key the api starts and its relay routes answer upstream_unavailable.
+      # Key files are read inside the container: /run/secrets/souffle/<name>, mounted from SOUFFLE_SECRETS_DIR.
+      ELEVENLABS_API_KEY_FILE: ${ELEVENLABS_API_KEY_FILE:-}
+      ANTHROPIC_API_KEY_FILE: ${ANTHROPIC_API_KEY_FILE:-}
+      # Payments, in test mode only: without a key nothing is for sale. Prepared by stripe-setup.sh.
+      STRIPE_API_KEY_FILE: ${STRIPE_API_KEY_FILE:-}
+      STRIPE_WEBHOOK_SECRET_FILE: ${STRIPE_WEBHOOK_SECRET_FILE:-}
+      # Sign-in: links per address and per network, e-mails for everyone together (Brevo's free plan: 300 a day).
+      SOUFFLE_LINKS_PER_EMAIL_PER_HOUR: ${SOUFFLE_LINKS_PER_EMAIL_PER_HOUR:-5}
+      SOUFFLE_LINKS_PER_IP_PER_HOUR: ${SOUFFLE_LINKS_PER_IP_PER_HOUR:-20}
+      SOUFFLE_LINKS_PER_IP_PER_DAY: ${SOUFFLE_LINKS_PER_IP_PER_DAY:-40}
+      SOUFFLE_MAILS_PER_DAY: ${SOUFFLE_MAILS_PER_DAY:-280}
+      SOUFFLE_SIGN_INS_PER_IP_PER_HOUR: ${SOUFFLE_SIGN_INS_PER_IP_PER_HOUR:-60}
+      SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY: ${SOUFFLE_NEW_ACCOUNTS_PER_IP_PER_DAY:-10}
+      # Daily allowances of a trial, then the budget shared by all the accounts that do not pay: set in .env, applied by
+      # restarting the api.
+      SOUFFLE_DAILY_DICTATION_MINUTES: ${SOUFFLE_DAILY_DICTATION_MINUTES:-60}
+      SOUFFLE_DAILY_MEETING_MINUTES: ${SOUFFLE_DAILY_MEETING_MINUTES:-180}
+      SOUFFLE_DAILY_TEXT_MICRODOLLARS: ${SOUFFLE_DAILY_TEXT_MICRODOLLARS:-500000}
+      SOUFFLE_DAILY_TRANSCRIPTION_TOKENS: ${SOUFFLE_DAILY_TRANSCRIPTION_TOKENS:-300}
+      SOUFFLE_DAILY_MEETING_TOKENS: ${SOUFFLE_DAILY_MEETING_TOKENS:-30}
+      SOUFFLE_ACTIVE_MEETING_TOKENS: ${SOUFFLE_ACTIVE_MEETING_TOKENS:-3}
+      SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS: ${SOUFFLE_TRIALS_DAILY_BUDGET_DOLLARS:-10}
+      SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS: ${SOUFFLE_TESTERS_DAILY_BUDGET_DOLLARS:-10}
+      SOUFFLE_FREE_DAILY_BUDGET_DOLLARS: ${SOUFFLE_FREE_DAILY_BUDGET_DOLLARS:-10}
+      SOUFFLE_ADMIN_EMAILS: ${SOUFFLE_ADMIN_EMAILS:-}
+      SOUFFLE_ADMIN_URL: ${SOUFFLE_ADMIN_URL:-}
+      # Where the Windows form sends its visitor back; empty: https://trysouffle.com.
+      SOUFFLE_SITE_URL: ${SOUFFLE_SITE_URL:-}
+      # Where people's answers to a reply sent from the back office arrive; empty: to the sender.
+      SOUFFLE_REPLY_TO: ${SOUFFLE_REPLY_TO:-}
+      SOUFFLE_EUR_PER_USD: ${SOUFFLE_EUR_PER_USD:-0.86}
+      RUST_LOG: ${RUST_LOG:-info}
+    volumes:
+      - ${SOUFFLE_SECRETS_DIR:-./secrets}:/run/secrets/souffle:ro
+    ports:
+      - "127.0.0.1:${SOUFFLE_API_PORT:-8080}:8080"
+    networks:
+      default:
+      database:
+    depends_on:
+      souffle-migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+networks:
+  # Postgres and the api, nobody else, and no way out: nothing of the database calls anyone.
+  database:
+    internal: true
+
+volumes:
+  # Named here so that it can be replaced: rebuild.sh starts a new one after a bad build of the api (RUNNING.md,
+  # « After a bad build of the api »), and the one before stays until it is removed by hand.
+  postgres-data:
+    name: ${COMPOSE_PROJECT_NAME}_${SOUFFLE_POSTGRES_VOLUME:-postgres-data}

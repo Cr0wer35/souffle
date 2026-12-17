@@ -6,10 +6,10 @@ struct MicrophoneStep: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 28) {
-            StepHeader(step: .microphone, title: "Laissez Souffle vous entendre",
-                       text: "Le micro ne s’ouvre que pendant que vous maintenez \(model.dictationKey.label). La pastille l’indique toujours.")
+            StepHeader(title: "Laissez Souffle vous entendre",
+                       text: "Le micro ne s’ouvre que pendant que vous maintenez \(model.dictationKey.label).")
             PermissionCard(
-                symbol: "mic.fill", title: "Micro",
+                icon: .microphone, title: "Micro",
                 detail: model.microphoneGranted ? "Autorisé" : "macOS va afficher sa demande d’autorisation.",
                 granted: model.microphoneGranted
             ) {
@@ -19,6 +19,7 @@ struct MicrophoneStep: View {
                     Button("Autoriser le micro", action: model.requestMicrophone).buttonStyle(PrimaryButtonStyle())
                 }
             }
+            .frame(maxWidth: 640)
         }
     }
 }

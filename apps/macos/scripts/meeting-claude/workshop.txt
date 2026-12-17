@@ -1,0 +1,369 @@
+# Made-up meeting of three quarters of an hour: an outline written by hand (its facts are in `ReportCheck.workshop`), the talk around it by a model.
+mic - 4 Allez, salut tout le monde, on s'y met. Claire, tu m'entends bien ? Parfait. Julien, Marc, Sofia, c'est bon aussi.
+sys 0 12 Salut, oui oui, moi c'est bon.
+sys 1 15 Salut. Désolé, j'ai encore de la sciure partout, je sors de la machine.
+sys 2 21 Bonjour bonjour. J'ai pris mon café, je suis opérationnel.
+sys 3 25 Salut. Je prends des notes de mon côté, allez-y.
+mic - 29 Bon, premier sujet, le salon de Lyon. Le stand est prévu le 14 mars, donc il faut qu'on se décide sur ce qu'on prend, la taille, tout ça. Marc, tu avais regardé les formules, je crois ?
+sys 2 43 Oui, alors, moi ce que je propose, c'est le grand stand, à 9 000 euros. On a l'angle, deux côtés ouverts, et franchement on a la place pour montrer une cuisine complète, pas juste trois portes accrochées à un panneau.
+sys 0 58 Neuf mille, Marc… euh, c'est beaucoup quand même.
+sys 2 62 C'est beaucoup, mais on nous voit de loin. Les gens passent dans l'allée, ils voient l'îlot, ils s'arrêtent. Sur un petit truc coincé au fond, ils passent devant sans tourner la tête.
+sys 3 75 Moi je trouve ça trop cher aussi, honnêtement. Neuf mille pour le stand, et après il y a encore le transport, les repas, l'hôtel, enfin tout ce qui va autour.
+sys 1 87 Et puis une cuisine complète, faut la monter, la démonter, la rapporter. La dernière fois qu'on a bougé un îlot, on a pété un chant dans l'escalier, je vous rappelle.
+sys 2 99 C'était pas dans l'escalier, c'était en le sortant du camion.
+sys 1 104 Escalier, camion, le chant il est mort pareil.
+sys 0 108 Non mais surtout, les clients qui m'ont rappelée après un salon, ils me parlent jamais de la taille du stand. Ils me parlent de la finition, du tiroir qu'ils ont ouvert, de la poignée. Le chêne huilé qu'on peut toucher, ça oui.
+mic - 124 Donc toi tu serais plutôt sur le petit ?
+sys 0 128 Ben oui. Le petit à 6 500, bien aménagé, avec un bon éclairage, ça me va très bien.
+sys 2 135 Vous allez voir, on va être à l'étroit.
+sys 1 139 On met un meuble haut, un bas avec les tiroirs, un bout de plan de travail, et le panneau d'échantillons. Ça tient, si on fait pas les gourmands.
+sys 3 150 Et six mille cinq cents, moi je respire mieux.
+mic - 154 Marc, ça te va si on part là-dessus ?
+sys 2 158 Bon… d'accord. Je le trouve petit, mais d'accord, on prend le petit.
+mic - 163 OK, donc petit stand, 6 500 euros, c'est acté. Julien, pour l'implantation ?
+sys 1 169 J'envoie le plan du stand jeudi. Je fais un truc propre, vu de dessus, avec les cotes, comme ça vous voyez ce qui rentre.
+mic - 179 Parfait, jeudi.
+sys 0 181 Pense à laisser un endroit pour s'asseoir, même deux tabourets. L'année dernière, moi, j'ai fait la journée debout, j'avais les pieds en compote.
+sys 1 190 Des tabourets, des tabourets… si je mets des tabourets, les gens ils restent une heure à raconter leur vie.
+sys 0 198 C'est un peu le but, Julien.
+sys 2 201 L'année dernière, le pire c'était la moquette. Vous vous souvenez de la moquette ? Rouge. Mais rouge rouge.
+sys 3 208 Ah oui, avec notre chêne clair dessus, on aurait dit, je sais pas, un meuble posé dans un cinéma.
+sys 1 216 Et elle accrochait tout ! La sciure, les peluches, les tickets. J'ai passé l'aspirateur à main trois fois, et à la fin l'aspirateur il avait plus de batterie.
+sys 0 227 Et il y avait un pli devant l'entrée du stand, les gens se prenaient les pieds dedans. Un monsieur a failli atterrir dans la vitrine.
+sys 2 237 Ça, au moins, il s'est arrêté chez nous.
+sys 3 241 Et le café ! Trois euros cinquante le gobelet. Un gobelet grand comme ça, hein.
+sys 0 247 Et pas bon en plus. Tiède, un goût de carton.
+sys 2 252 Moi j'en ai pris quatre dans la journée, je préfère pas faire le calcul.
+sys 3 258 C'est moi qui ai vu passer les tickets, Marc, le calcul je l'ai fait.
+sys 2 264 Aïe.
+sys 1 266 Moi j'avais mon thermos. Tout le monde s'est moqué, et à onze heures tout le monde venait avec son gobelet vide.
+sys 0 275 C'est vrai qu'il était bon, ton café. Tu devrais le reprendre.
+sys 1 280 Le thermos il fuit maintenant. Enfin, le bouchon. Il faut le tenir droit, sinon t'en as plein le sac.
+sys 2 288 Et le voisin de stand, vous vous rappelez ? Celui des vérandas, avec sa musique en boucle. La même chanson toute la journée, à la fin je la fredonnais en ponçant.
+sys 3 300 Je l'ai encore dans la tête, merci Marc.
+mic - 304 Bon, allez, on s'égare. Tant qu'on n'a pas la moquette rouge dans l'atelier, ça va. On passe à la suite ?
+mic - 313 Bon, on passe au deuxième point, la Maison Verdier. Claire, tu voulais commencer, ou c'est Marc qui a l'info ?
+sys 2 321 Non, c'est moi. J'ai eu le fournisseur, le chêne arrive en retard chez eux. Du coup, la livraison du quinze janvier, ça tient pas.
+sys 0 331 Ah mince. Et ça nous mène à quand, alors ?
+sys 2 336 Au vingt-neuf janvier. La livraison passe du quinze au vingt-neuf, le temps que le bois arrive et qu'on le travaille correctement.
+sys 1 345 Ouais, et franchement, travailler du chêne qui sort juste du camion, c'est pas une bonne idée. Il faut qu'il se pose un peu dans l'atelier, sinon ça bouge après.
+mic - 356 D'accord. Donc on acte, livraison au vingt-neuf janvier au lieu du quinze. Il faut prévenir la cliente.
+sys 0 363 Hélène Verdier, oui. Elle est plutôt, euh, organisée, hein. Elle avait un tableau avec des couleurs, la dernière fois.
+mic - 371 Je l'appelle demain matin. Je préfère le faire de vive voix plutôt qu'un mail.
+sys 3 377 Ok. Je note que c'est toi qui l'appelles.
+mic - 381 Oui, c'est ça. Bon, maintenant qu'on a un peu de marge, on peut reparler des étagères ? Julien, t'avais des doutes.
+sys 1 390 Ben, les étagères du mur du fond, elles font presque un mètre vingt de portée. En chêne, avec des bocaux, des bouquins, je sais pas ce qu'elle va mettre dessus, ça peut fléchir.
+sys 0 403 Elle a parlé de céramiques. Des grosses pièces, des vases, des trucs comme ça.
+sys 1 409 Voilà, c'est lourd, ça. En vingt-sept d'épaisseur, je suis pas super serein. Moi je partirais sur plus épais, ou alors on met un raidisseur dessous, caché derrière un chant rapporté.
+sys 2 421 Le raidisseur, c'est plus discret, non ? Parce que si tu passes en plus épais partout, visuellement ça alourdit.
+sys 1 429 Visuellement, oui, un peu. Après, un chant de quarante, ça fait assez chic, ça dépend des goûts. Mais sur le dessin on avait quelque chose de fin.
+mic - 440 Et un montant au milieu ?
+sys 1 443 Ça casse la ligne. Elle voulait justement que ça file, sans rien au milieu.
+sys 0 449 Elle a dit « respirer ». Elle a dit ça au moins quatre fois pendant le rendez-vous.
+sys 3 456 Comme ma voisine avec son salon. Elle a tout enlevé pour que ça respire, et maintenant elle sait plus où poser son café.
+sys 1 465 C'est ça. Bon, moi je penche pour le raidisseur. Et les taquets, je les veux pas apparents. Des supports invisibles dans le montant, c'est propre.
+sys 2 475 Les invisibles, faut percer bien droit, hein. La dernière fois sur un autre meuble, t'avais râlé.
+sys 1 482 J'avais râlé parce que le gabarit était tordu. C'est pas pareil.
+mic - 487 Les charnières, on en est où ? Pour les portes du bas.
+sys 1 492 Des invisibles aussi, avec amortisseur. Parce que dans une boutique, les portes, on les claque toute la journée.
+sys 2 499 Il y en a deux sortes, grosso modo. Les standard, et celles avec le réglage dans les trois sens. Les secondes sont plus confortables à poser.
+sys 1 509 Les trois sens, clairement. Le sol de son local, il est pas droit du tout. J'ai mis le niveau, la bulle elle est partie se promener.
+sys 0 519 C'est un vieil immeuble, oui. Avant c'était une mercerie, je crois. Il y a encore les anciens crochets au plafond.
+sys 1 527 Et les murs, pareil. Faudra des joues de finition pour rattraper, sinon on voit le jour sur le côté.
+sys 3 535 Et ça s'entretient comment, tout ça ? Parce qu'elle va me poser la question par mail, je la connais déjà.
+sys 1 543 C'est une finition huilée. Tu passes un chiffon à peine humide, pas de produit agressif, et de temps en temps un peu d'huile sur les zones qui fatiguent.
+sys 0 554 L'huilé, elle y tient. Le vernis, elle trouve que ça fait plastique.
+sys 1 559 Elle a pas complètement tort. L'huilé, c'est plus chaud au toucher, et une rayure, tu la reprends localement. Un vernis rayé, faut tout poncer.
+sys 2 569 Par contre, les taches d'eau, avec des vases, ça marque.
+sys 1 574 Si tu laisses l'eau toute la nuit, oui. Avec trois couches bien essuyées, ça va. Le truc, c'est de pas charger, sinon ça reste collant.
+sys 3 584 Et les chiffons imbibés, vous les laissez pas en boule, hein. Je dis ça, je dis rien.
+sys 1 591 Oui, oui, à plat ou dans le seau d'eau. On sait.
+sys 0 596 Sinon, pour la teinte, naturelle ou un peu fumée ? Sur l'échantillon, à la lumière de la boutique, ça tirait presque sur le jaune.
+sys 1 606 C'est l'éclairage, ça. Ses ampoules sont très chaudes. Près de la vitrine, le même échantillon, il était très joli.
+sys 1 614 Et tant qu'on y est, le comptoir. Moi je le referais aussi, en noyer. Ça ferait un contraste avec le chêne, ça poserait la boutique.
+mic - 624 Non, le comptoir, on n'y touche pas.
+sys 1 628 Même juste le plateau ? Parce qu'il est quand même bien marqué.
+mic - 633 Non, on n'y touche pas. Il reste comme il est.
+sys 0 638 Et puis elle l'aime bien, son comptoir. Il vient de l'ancienne mercerie, justement, avec les petits tiroirs devant.
+sys 1 645 Bon, bon. C'était pour le plaisir de faire du noyer. Ça sent bon à la coupe, en plus.
+sys 2 652 Ça sent surtout cher.
+sys 1 654 Toi, dès que c'est pas du sapin, tu fais la grimace.
+sys 3 659 Les petits tiroirs, ils ferment encore ? Parce que moi, ce genre de meuble, ça coince toujours dès qu'il pleut.
+sys 1 667 Il y en a un qui force un peu. Le bois travaille, c'est normal, c'est ce qui fait son charme.
+mic - 675 Bon, troisième sujet, le recrutement à l'atelier. On a vu les deux, Thomas et Nadia, donc j'aimerais bien qu'on tranche aujourd'hui, parce que ça traîne un peu.
+sys 1 686 Ouais, moi j'étais là pour les deux essais. Franchement, les deux se défendent, hein. C'est pas comme la dernière fois où c'était vite vu.
+sys 0 696 Moi je les ai juste croisés à la machine à café, donc je vous écoute.
+sys 1 702 Alors Thomas, il est rapide. Très rapide. Sur la découpe des panneaux, il a pas hésité une seconde, il a réglé la scie comme s'il la connaissait depuis des années.
+sys 2 714 Il a fait attention aux chutes ? Parce que moi c'est ça qui me coûte, les chutes.
+sys 1 721 Euh, moyen. Il jette un peu vite. Il y avait un bout de chêne qu'on aurait pu garder pour des tasseaux, il l'a mis direct à la benne.
+sys 2 732 Ah bah voilà. Au prix du chêne, ça me fait mal au cœur.
+sys 1 738 Après, c'est des habitudes, ça se corrige. Et il a une bonne expérience sur la pose chez le client, il a fait de l'agencement de magasins pendant un moment.
+mic - 749 Et Nadia ?
+sys 1 751 Nadia, elle est plus posée. Elle mesure, elle remesure, elle pose des questions. Au début je me suis dit, ouh là, on va y passer la journée. Et en fait non, parce qu'elle a rien eu à refaire.
+sys 3 766 Elle est arrivée en avance aussi, et elle avait apporté son dossier avec des photos de ce qu'elle a fait. C'était propre, bien rangé. J'ai trouvé ça sérieux.
+sys 1 777 Oui, les photos. Il y avait un escalier avec des rangements dessous, les ajustements étaient nickel. Et le placage sur chant, elle le fait mieux que moi, je vais pas mentir.
+sys 0 789 Ça c'est intéressant, parce que les clients en ce moment ils regardent les finitions à la loupe. La dame de la bibliothèque, elle passait le doigt sur toutes les arêtes.
+sys 2 801 La dame de la bibliothèque, elle passait le doigt partout, même sur ce qu'on avait pas fait.
+sys 0 808 Oui, bon, elle avait testé la plinthe de l'ancien propriétaire, c'est vrai.
+mic - 813 Et côté contact client ? Thomas ou Nadia, qui vous envoyez seul sur un chantier ?
+sys 0 820 Thomas, il parle facilement. Il est à l'aise, il blague. Nadia est plus réservée, mais elle explique bien, je trouve. Quand je lui ai demandé ce qu'elle faisait, c'était clair, sans jargon.
+sys 1 833 Moi je dirais que Thomas part plus vite tout seul. Nadia, les deux premières semaines, je la garderais avec moi, juste le temps qu'elle prenne nos façons de faire. Après, aucun souci.
+sys 3 846 Moi ça me fait penser à l'apprenti d'il y a deux ans. Comment il s'appelait déjà… celui avec le bonnet.
+sys 1 854 Le bonnet, oui. Il le gardait même en plein mois d'août.
+sys 3 859 Voilà. Lui aussi il parlait très bien à l'entretien.
+sys 1 863 Il parlait très bien, et il a passé la défonceuse sur une vis. Deux fois. La fraise, elle a fait un bruit, j'étais à l'autre bout, j'ai cru que le compresseur explosait.
+sys 2 876 C'était une fraise neuve en plus. Je m'en souviens, je venais de la déballer.
+sys 1 882 Et le rabot électrique qu'il avait posé sur la lame, encore en train de tourner. Depuis j'ai mis les supports au mur, chacun sa place.
+sys 2 892 D'ailleurs en parlant d'outillage, la ponceuse orbitale, celle avec le scotch gris, elle est en train de rendre l'âme. L'aspiration tire plus rien.
+sys 1 901 C'est le sac ou le joint, à mon avis. J'ai soufflé dedans, ça a craché un nuage, j'en avais jusque dans les sourcils.
+sys 2 910 Je regarderai le joint. Et l'aspirateur d'atelier, le tuyau est fendu, quelqu'un l'a rafistolé avec du ruban de masquage.
+sys 3 918 C'est pas moi.
+sys 1 920 C'est moi. C'était provisoire.
+mic - 922 Bon, on s'égare. Revenons à nos deux candidats. Julien, c'est toi qui vas bosser avec, ton avis ?
+sys 1 929 Nadia. Pour la qualité du travail, j'hésite pas trop. La vitesse, ça vient avec le temps, le soin c'est plus dur à apprendre.
+sys 2 938 Moi pareil, Nadia. Elle a mis les chutes de côté sans qu'on lui demande.
+sys 0 944 Pour les finitions, Nadia aussi. Thomas est sympa, mais bon.
+sys 3 949 Nadia.
+mic - 951 Très bien, moi aussi je penchais pour elle. Donc on prend Nadia, elle commence le 3 février.
+sys 1 958 Le 3 février, ça me va. Ça me laisse le temps de dégager l'établi du fond, il est couvert de gabarits.
+mic - 967 Sofia, tu prépares le contrat avant le 10 janvier.
+sys 3 971 Oui, le contrat avant le 10 janvier, je le note.
+sys 2 976 Et l'établi du fond, Julien, les gabarits en médium, tu les gardes tous ? Parce qu'il y en a qui datent de la cuisine avec l'îlot arrondi.
+sys 1 987 Ceux-là je les garde, on sait jamais. Le rayon, j'ai mis une matinée à le tracer, je vais pas le refaire.
+sys 2 996 Bon, sujet quatre, les achats. Alors moi je vous préviens, je suis pas content, hein. Duval augmente ses prix de quatre pour cent. Quatre pour cent, comme ça, avec un petit mail de trois lignes.
+mic - 1010 Quatre pour cent sur tout, ou juste sur certaines références ?
+sys 2 1015 Sur le bois, quoi. Ce qu'on leur prend. Le mail dit pas « sauf ceci, sauf cela », c'est une hausse générale.
+sys 0 1024 Ah oui, quand même. Et ils expliquent pourquoi, au moins ?
+sys 2 1029 Oh, la formule habituelle. Coûts de transport, énergie, matière première. Tu pourrais la copier d'une année sur l'autre, personne verrait la différence.
+sys 1 1038 Après, euh, le transport, c'est pas complètement faux. Leur camion, il fait une sacrée tournée pour arriver jusqu'ici.
+sys 2 1045 Oui, bah moi aussi j'ai des coûts, et je vais pas envoyer un mail à tout le monde en disant débrouillez-vous.
+sys 3 1054 Techniquement, c'est un peu ce qu'on fait quand on change nos tarifs, Marc.
+sys 2 1060 Sofia, s'il te plaît, pas aujourd'hui. Laisse-moi râler cinq minutes.
+sys 0 1065 Moi ce qui m'embête, c'est pour les devis clients. Quand je chiffre un agencement, le bois ça pèse lourd, et les gens, ils comparent. L'autre jour une dame m'a sorti le prix d'une cuisine en kit, en me demandant pourquoi on était pas pareil.
+sys 1 1082 Parce que sa cuisine en kit, au bout de deux ans, la porte elle pend.
+sys 0 1088 Voilà, mais dit plus gentiment.
+sys 1 1091 Le truc avec Duval, c'est que le chêne qu'ils nous livrent, il est bien sec. Franchement. J'ai pas de mauvaises surprises à l'usinage, ça bouge pas, ou très peu. Ça, ça compte.
+sys 2 1104 Le massif, je dis pas. C'est le contreplaqué où j'ai des réserves.
+sys 1 1109 Alors le contreplaqué, oui. Le bouleau, ça va, les plis sont réguliers, t'as pas de vides quand tu coupes. Le peuplier par contre, je trouve que c'est devenu inégal. Des fois t'as une face nickel, et l'autre elle est toute rapiécée.
+sys 0 1125 C'est grave si la face rapiécée, elle est contre le mur ?
+sys 1 1130 Contre le mur, non. Mais dans un dressing ouvert, les gens voient tout. Ils ouvrent, ils passent la main, ils regardent les chants.
+sys 3 1139 Et la livraison d'octobre, là, c'était du contreplaqué aussi, non ? Celle qui est arrivée abîmée.
+sys 1 1146 Ouais, celle d'octobre. Les panneaux du dessous avec les coins écrasés, et un film plastique déchiré sur tout un côté. Il avait plu, en plus.
+sys 2 1156 C'était sanglé trop serré, à mon avis. Tu voyais la marque de la sangle dans le bois.
+sys 1 1163 Et pas de cornières. Rien. J'ai passé un moment à trier ce qui était récupérable, à recouper dans les parties saines. On en a fait des fonds de tiroir, des tablettes courtes.
+sys 0 1176 C'est celle où le chauffeur voulait repartir tout de suite ?
+sys 1 1181 Celle-là, oui. Il était garé en travers, le boulanger klaxonnait derrière, enfin bref, ambiance.
+sys 2 1187 Et après il faut envoyer des photos, rappeler, expliquer. C'est du temps.
+mic - 1192 D'accord. Mais là, la question, c'est est-ce qu'on change de fournisseur à cause de tout ça ?
+sys 2 1199 Moi, à chaud, j'aurais envie de dire oui. À froid, euh, c'est plus compliqué. On a nos habitudes, ils connaissent nos formats, et quand il me manque trois planches, ils me dépannent.
+sys 1 1212 Et changer d'essence ou de qualité en plein milieu d'un chantier, très peu pour moi. La teinte sur le chêne, d'un lot à l'autre, ça se voit déjà assez.
+sys 0 1223 Moi j'ai des clients à qui j'ai montré des échantillons de chez Duval. Si le rendu change, je suis embêtée.
+sys 3 1231 Et côté paperasse, ouvrir un nouveau compte, les conditions de paiement, tout ça, c'est pas rien non plus.
+mic - 1238 Bon. Donc on ne change pas de fournisseur pour l'instant, on reste chez Duval.
+sys 2 1244 Ouais, on reste chez Duval. Pour l'instant. Mais je voudrais pas qu'ils croient que c'est gagné d'avance. Je vais quand même demander trois devis à d'autres fournisseurs, avant fin janvier, pour comparer.
+mic - 1257 Trois devis, avant fin janvier. Ça me va.
+sys 1 1261 Demande-leur sur les mêmes références, hein. Sinon tu compares du bouleau avec du carton.
+sys 2 1267 Julien, je fais des achats depuis un moment, je vais pas demander un prix sur « du bois ».
+sys 1 1275 Je dis ça, je dis rien. Regarde aussi comment ils emballent.
+sys 2 1280 Ça, c'est pas sur le devis, malheureusement.
+sys 0 1284 Tu poses la question au téléphone. Au ton de la réponse, tu sais tout de suite.
+sys 3 1291 Moi mon ancien patron, il jugeait un fournisseur à la façon dont il répondait un vendredi après-midi.
+sys 2 1298 C'est pas bête. C'est cruel, mais c'est pas bête.
+sys 1 1302 Le vendredi après-midi, moi non plus je réponds pas très bien, hein.
+sys 0 1307 On avait remarqué.
+mic - 1309 Bon, on passe aux chiffres. Sofia, c'est toi.
+sys 3 1313 Oui alors, euh, novembre. On a fait quarante-huit mille euros de chiffre d'affaires. C'est douze pour cent de plus que l'an dernier, sur le même mois.
+sys 0 1323 Ah, c'est bien ça. Franchement je pensais qu'on serait plus bas, j'avais l'impression d'un mois un peu mou au début.
+sys 1 1331 Mou, mou, pas à l'atelier en tout cas. On a pas arrêté.
+sys 3 1336 Ben c'est que les factures sont parties surtout sur la deuxième quinzaine. Du coup au début on voit rien, et après ça tombe d'un coup.
+sys 2 1346 Et le douze pour cent, c'est du volume ou c'est parce qu'on a monté les prix ?
+sys 3 1353 Là je peux pas te dire, j'ai pas découpé comme ça. J'ai juste le total.
+sys 0 1359 Moi j'ai le sentiment que c'est les agencements. Les cuisines, les dressings, les trucs sur mesure, c'est ce qu'on me demande le plus en ce moment.
+sys 1 1369 Les dressings, oui. Sous pente, toujours sous pente. Y a plus personne qui a un mur droit, je sais pas ce qui se passe.
+sys 2 1379 C'est les combles aménagés, ça.
+sys 1 1382 Peut-être. En tout cas moi je passe ma vie à recouper des joues en biais.
+mic - 1388 D'accord. Sofia, les impayés ?
+sys 3 1391 Oui, j'ai trois clients qui ont pas payé leur facture. J'ai les noms sur ma feuille, je te la passe.
+mic - 1399 Vas-y, donne. Ces trois-là, je les relance moi-même cette semaine.
+sys 3 1404 Ça marche. Je te mets les factures avec, comme ça t'as tout sous les yeux.
+sys 0 1410 Y en a un des trois, je le connais un peu, il est pas de mauvaise foi, hein. Il est juste, comment dire, il ouvre pas son courrier.
+sys 2 1421 C'est une méthode.
+sys 0 1423 Non mais vraiment. La dernière fois que je suis passée chez lui, y avait une pile d'enveloppes sur le buffet, à côté de la corbeille de fruits, elles avaient pas bougé.
+mic - 1435 Bon, je l'appellerai, alors, plutôt que d'écrire.
+sys 0 1439 Oui, le téléphone ça marche mieux avec lui. En fin de journée de préférence.
+sys 1 1445 Moi mon oncle il faisait pareil, il mettait tout dans une boîte à chaussures. Il disait que si c'était important, les gens rappelaient.
+sys 2 1454 Il avait pas complètement tort.
+sys 1 1457 Il s'est fait couper l'eau deux fois.
+mic - 1461 Allez, on avance. L'assurance ?
+sys 3 1464 L'assurance de l'atelier, c'est renouvelé. Mille deux cents euros par an.
+sys 2 1469 Ça couvre les machines aussi, ou juste le local ?
+sys 3 1474 Faudrait que je ressorte le contrat pour te répondre précisément, je veux pas dire de bêtise.
+sys 2 1481 Non mais c'est juste par curiosité. Avec la poussière et tout, je me demande toujours ce qu'ils regardent, les assureurs.
+sys 1 1489 Ils regardent l'extracteur. Et les extincteurs. La dernière fois le gars il a passé, je sais pas, un quart d'heure devant le tableau électrique, sans rien dire. Très angoissant.
+sys 0 1500 Il réfléchissait à sa pause déjeuner.
+sys 1 1503 Sûrement.
+mic - 1505 Et le loyer, on a des nouvelles ?
+sys 3 1509 Rien. Le propriétaire a toujours pas répondu sur la baisse qu'on a demandée.
+sys 2 1515 Rien du tout ? Même pas un accusé, un petit mot ?
+sys 3 1520 Non, silence complet. Je sais pas s'il réfléchit ou s'il fait le mort.
+mic - 1526 Bon, on sait pas. On verra.
+sys 0 1529 En même temps, c'est pas non plus un local de rêve. Il pourrait faire un geste, je trouve. La porte du fond, elle ferme une fois sur deux.
+sys 1 1540 Et il caille. On en parle, du chauffage ? Parce que ce matin, à l'établi, je voyais ma buée. Vraiment.
+sys 2 1548 T'exagères.
+sys 1 1550 J'exagère pas ! La colle prend pas pareil quand il fait froid, c'est pas moi qui l'invente. Et puis les doigts, avec le ciseau à bois, t'as pas les mêmes sensations.
+sys 0 1562 Moi dans le bureau j'ai l'inverse, le petit radiateur souffle tellement que j'ouvre la fenêtre.
+sys 1 1568 Ben voilà. Donne-le-moi, ton radiateur.
+sys 0 1571 Ah non.
+sys 3 1573 Le problème c'est la hauteur sous plafond. Toute la chaleur monte, et nous on est en bas.
+sys 2 1580 Faudrait des plumes au plafond, les grands ventilateurs qui rabattent l'air. J'ai vu ça dans un hangar, ça tournait tout doucement.
+sys 1 1589 Avec la sciure ? Tu vas nous faire une tempête.
+sys 2 1594 Doucement, j'ai dit.
+sys 1 1596 Doucement ou pas, moi je mets deux pulls et un bonnet, et je ressemble à rien.
+sys 0 1603 Ça change pas tellement.
+sys 1 1605 Merci, Claire. Toujours un soutien.
+sys 3 1608 J'ai une bouillotte à la maison, si tu veux, une en forme de mouton.
+sys 1 1614 Je prends. Je suis plus en état de faire le difficile.
+mic - 1619 Bon, on note que Julien a froid, et on continue.
+mic - 1624 Bon, sixième point, et après on fait une pause parce que je vois Julien qui regarde la machine à café. Claire, c'est ton idée, je te laisse la présenter.
+sys 0 1635 Oui, alors, euh, mon idée c'est une application mobile pour que les clients choisissent leurs meubles. Ils prennent leur pièce en photo, ils posent un buffet dedans, ils changent l'essence, la teinte, les poignées.
+sys 1 1648 Ah, comme chez les grands, là.
+sys 0 1651 Voilà, mais avec nos modèles à nous. Et notre chêne, pas du plaqué qui brille.
+sys 3 1657 Moi j'aime bien. Parce que là, les gens m'envoient des photos floues de leur salon avec un mètre ruban posé par terre, et on doit deviner.
+sys 0 1667 Exactement ! Hier encore, une dame, elle m'a envoyé la photo de son chat devant le mur.
+sys 1 1674 Il était de quelle essence, le chat ?
+sys 0 1678 Très drôle. Non mais sérieusement, imaginez, le client arrive au rendez-vous, il a déjà fait son choix, on gagne une heure de discussion.
+sys 2 1687 Moi ce qui me plaît, c'est que si l'appli propose que les bois qu'on a vraiment en stock, j'ai plus de mauvaises surprises. Parce que le noyer qu'on me réclame au dernier moment, merci bien.
+sys 0 1701 Ah oui, et on pourrait mettre les délais à côté de chaque finition.
+sys 1 1707 Et les épaisseurs ? Parce que si le gars tire son étagère à deux mètres cinquante en dix-huit millimètres, elle va faire un sourire au bout de trois semaines.
+sys 0 1718 On bloque. L'appli refuse, tout simplement.
+sys 1 1721 L'appli qui dit non au client à ma place, je signe tout de suite.
+mic - 1727 Et les sur-mesure un peu tordus ? Sous les escaliers, les murs pas droits, tout ça ?
+sys 0 1734 Ça, on garde le rendez-vous, évidemment. L'appli c'est pour dégrossir. Les bibliothèques, les dressings, les meubles télé.
+sys 3 1741 On pourrait même enregistrer le projet, et moi je le récupère directement pour préparer le dossier. Fini de recopier les cotes à la main.
+sys 0 1751 Et les gens le partagent avec leur conjoint, ils comparent le soir sur le canapé. Franchement, ça fait sérieux pour un petit atelier.
+sys 1 1760 Moi je veux bien qu'on mette une vidéo de la scie, les gens adorent ça. Mon beau-frère il regarde des vidéos de rabotage pendant des heures, je comprends pas.
+sys 2 1771 C'est apaisant, les copeaux.
+sys 1 1773 C'est apaisant quand c'est pas toi qui balaies.
+mic - 1777 Bon, revenons. Moi sur le principe je trouve ça chouette, vraiment. Mais quelqu'un a une idée de ce que ça représente derrière ?
+sys 0 1786 J'ai regardé un peu. Il faut modéliser chaque meuble, avec toutes les variantes. Et après il faut la tenir à jour, les téléphones changent tout le temps.
+sys 3 1797 Et les tarifs. Dès que Marc a une hausse sur le bois, il faut aller modifier partout.
+sys 2 1804 Et j'en ai, des hausses. Rien que la quincaillerie, les coulisses, ça bouge sans arrêt. Si le prix affiché est faux, le client arrive avec sa capture d'écran et c'est nous qu'on passe pour des rigolos.
+sys 1 1818 Et qui fait les dessins en trois dimensions ? Parce que moi, entre les débits et la pose, j'ai pas une minute. Et Claire non plus, hein.
+sys 0 1829 Non, c'est vrai. Il faudrait payer quelqu'un pour le faire, et quand même passer du temps avec lui pour tout expliquer. Nos assemblages, nos teintes, nos façons de faire.
+mic - 1840 C'est ça qui me gêne. C'est trop cher pour nous et on n'a pas le temps. Si on le fait à moitié, ça nous dessert.
+sys 0 1850 Je peux pas dire le contraire. Ça me fait un peu mal, je m'y voyais déjà.
+sys 3 1857 Moi aussi, plus de photos de chat.
+mic - 1861 Donc on est d'accord, on abandonne l'idée de l'application pour cette année.
+sys 0 1866 Oui. D'accord. Pour cette année, on laisse tomber.
+sys 2 1870 Raisonnable.
+sys 1 1872 De toute façon, avec l'argent que ça coûte, on ferait mieux de partir tous aux Maldives.
+sys 3 1879 Je m'occupe pas des billets, je te préviens.
+sys 1 1883 Des palmiers, Marc qui négocie le prix des noix de coco…
+sys 2 1888 En gros volume, ça se discute.
+sys 0 1891 Bon, alors sinon, moi, je peux refaire le site. Je m'y mets le soir, tranquillement. Au moins les gens verraient des photos correctes et les essences qu'on propose.
+mic - 1902 Non, laisse, Claire. Garde tes soirées.
+sys 0 1905 T'es sûr ? Ça me dérange pas, j'aime bien bidouiller.
+mic - 1910 Je sais, mais non. Tu fais déjà tes journées, les devis, les visites. Le soir tu souffles.
+sys 0 1917 Bon, d'accord. Je garde mes soirées.
+sys 1 1920 Elle va pouvoir regarder des vidéos de rabotage.
+sys 0 1924 Avec ton beau-frère, c'est ça, bien sûr.
+sys 3 1928 Le pauvre, il a rien demandé.
+sys 1 1931 Oh, il serait ravi, il a même acheté un rabot. Il s'en est jamais servi, il est sur une étagère dans son salon, comme un trophée.
+sys 2 1941 Une étagère en dix-huit millimètres, j'espère pas.
+sys 0 1945 Ah, avant qu'on avance, je reviens deux secondes sur le salon, parce que je viens de relire le message de l'organisateur, là, sur mon téléphone.
+mic - 1955 Vas-y. Qu'est-ce qu'il dit ?
+sys 0 1958 Ben, c'est plus le quatorze mars. Ils l'ont décalé au vingt et un mars.
+sys 1 1964 Au vingt et un ? Sérieux ?
+sys 0 1968 Oui, c'est écrit noir sur blanc. Le salon est décalé au vingt et un mars. Je l'avais lu trop vite la première fois, je crois, j'étais dans le train.
+mic - 1979 D'accord. Donc tout le monde note : le salon, c'est le vingt et un mars, plus le quatorze.
+sys 3 1986 Attends, je corrige dans l'agenda partagé… Voilà. Vingt et un mars.
+sys 2 1991 Noté. Moi j'avais mis un post-it sur l'écran, je vais le refaire, parce que sinon je vais regarder le vieux, c'est sûr.
+sys 1 2000 Franchement, moi ça m'arrange. Ça m'arrange bien, même. Le vingt et un, je respire un peu plus à l'atelier.
+sys 0 2008 Je me doutais que t'allais pas pleurer.
+sys 1 2012 Non mais tu rigoles, une semaine de plus pour les finitions, c'est pas rien. Le vernis, quand il fait froid dans le local, il met une éternité à durcir. La dernière fois, j'avais des traces de doigts sur un plateau, on aurait dit une scène de crime.
+sys 3 2030 C'était la table en frêne ?
+sys 1 2033 Non, le comptoir en chêne. La table en frêne, elle, c'est le chat du voisin qui avait marché dessus.
+sys 2 2041 Ah oui, le fameux chat. Il rentre toujours par la porte de derrière.
+sys 1 2047 Parce que quelqu'un la laisse ouverte, hein.
+sys 2 2051 C'est pour aérer !
+mic - 2053 Bon, on revient. Pour le salon, côté budget, est-ce que le décalage change quelque chose ?
+sys 0 2060 Non, le budget ne change pas. On reste sur ce qu'on avait dit.
+mic - 2066 Très bien. Donc même budget, nouvelle date, vingt et un mars.
+sys 0 2071 Voilà. Et honnêtement, pour le stand, moi je reste persuadée qu'il faut du bois clair devant. Les gens s'arrêtent plus quand c'est lumineux, enfin c'est mon impression.
+sys 1 2082 Le bois clair, ça marque au moindre truc.
+sys 0 2086 Oui, mais ça accroche l'œil. Le noyer, c'est magnifique, mais sous les néons d'un parc des expos, ça fait un peu… enfin, un gros bloc sombre.
+sys 3 2096 Moi je regarde surtout les poignées. Je sais pas pourquoi, je touche toujours les poignées.
+sys 2 2102 Tout le monde touche les poignées. Et les tiroirs. Un tiroir qui coulisse mal, c'est fini, les gens reposent la brochure et ils s'en vont.
+sys 1 2112 Les miens coulissent très bien, merci.
+sys 2 2115 J'ai rien dit sur les tiens.
+mic - 2118 On passe au point suivant. Claire, c'est encore toi, je crois.
+sys 0 2123 Oui, alors. Je serai en congé tout le mois d'avril.
+sys 2 2128 Tout le mois ? Du début à la fin ?
+sys 0 2133 Tout le mois d'avril, oui. Donc la question, c'est qui prend les clients pendant que je suis pas là.
+mic - 2141 Alors, qui peut te remplacer côté clients ? Sofia ?
+sys 3 2146 Moi, j'ai pas le temps. Vraiment. Entre la facturation, les dossiers, le téléphone qui sonne déjà toute la journée… je peux pas, je suis désolée.
+sys 0 2156 Non mais je comprends, t'inquiète.
+mic - 2159 Marc ?
+sys 2 2161 Euh… je sais pas. Je sais pas trop. Les fournisseurs, ça va, je les connais, je sais leur parler. Les clients, c'est autre chose.
+sys 0 2171 T'es très bien au téléphone, pourtant.
+sys 2 2174 Au téléphone avec le scieur, oui. Quand une dame m'explique qu'elle veut un placard « chaleureux mais pas trop », je suis perdu.
+sys 3 2183 Ça, c'est la dame de la mezzanine ?
+sys 0 2187 Non, la mezzanine c'est le monsieur avec les deux lévriers. La dame, c'est le dressing sous pente.
+sys 1 2194 Sous pente avec le mur pas droit. Je m'en souviens. Trois centimètres d'écart entre le haut et le bas, un bonheur.
+sys 2 2203 Voilà, et s'il faut qu'on m'explique tout ça au téléphone, moi je vais dire des bêtises.
+sys 0 2210 Je peux te faire des fiches, avec l'historique de chaque client, les trucs à pas dire…
+sys 2 2217 Peut-être. Faut voir. J'hésite, là, franchement. Je veux pas dire oui et puis que ça coince à la première commande de panneaux.
+mic - 2226 Julien, toi à l'atelier, je te vois mal décrocher avec la scie qui tourne.
+sys 1 2232 Avec le casque sur les oreilles, j'entends rien. Le client, il peut parler longtemps.
+sys 3 2238 Au moins il serait pas interrompu.
+sys 0 2241 Super service client, ça.
+mic - 2243 Bon. On tourne un peu en rond, là.
+sys 2 2247 Moi je dis pas non, hein, je dis juste que je suis pas sûr.
+sys 3 2253 Et moi je dis non, au moins c'est clair.
+mic - 2257 D'accord. On tranche pas aujourd'hui, on y repensera.
+sys 0 2261 Ça marche. Faudra juste pas oublier, parce que les clients, eux, ils vont pas prendre leur mois d'avril en même temps que moi.
+sys 1 2270 Dommage, ça m'aurait bien plu, un atelier silencieux.
+sys 2 2274 Silencieux, avec ta raboteuse ? J'y crois pas une seconde.
+sys 1 2279 Elle ronronne, ma raboteuse. C'est apaisant.
+sys 3 2282 La comptable qui était passée en bas, elle avait pas trouvé ça apaisant du tout.
+mic - 2288 Bon, on avance, il reste deux ou trois bricoles. Julien, tu voulais parler de la machine, c'est ça ?
+sys 1 2296 Ouais, enfin, c'est plus pour vous raconter. La scie à panneaux, elle faisait un bruit depuis la semaine dernière, une espèce de sifflement, puis un claquement quand le chariot revenait.
+sys 0 2308 Ah, c'était ça ! Moi je croyais que c'était le compresseur. J'étais au téléphone avec un client, il m'a demandé si on avait un train qui passait dans l'atelier.
+sys 1 2319 Non non, c'était bien la scie. Mais c'est réparé, hein, je l'ai fait hier. Il n'y a plus rien à faire dessus.
+sys 2 2328 C'était quoi, au final ? La courroie ?
+sys 1 2332 Je pensais, au début. J'ai démonté le carter, la courroie était nickel. En fait c'était un galet du chariot, avec de la sciure compactée dessus, mais dure, hein, comme du bois. Ça faisait sauter le truc à chaque passage.
+sys 2 2347 De la sciure de mélaminé, ça, avec la colle, ça fait une croûte pas possible.
+sys 1 2353 Exactement. J'ai gratté, soufflé, nettoyé le rail, j'ai resserré le galet qui avait un poil de jeu. Et le sifflement, c'était le flexible d'aspiration qui était mal emboîté. Deux bêtises en même temps, quoi.
+mic - 2366 Et tu as refait un essai derrière ?
+sys 1 2370 Oui oui, j'ai passé trois ou quatre panneaux, ça coupe droit, plus un bruit. J'ai vérifié à l'équerre aussi, c'est bon. Franchement c'est réglé.
+sys 3 2380 Moi depuis le bureau, j'entendais le claquement à travers la cloison. Ce matin je me suis dit, tiens, c'est calme, ils sont pas arrivés ou quoi.
+sys 0 2390 C'est vrai que c'est reposant. Enfin, reposant, avec la ponceuse à côté, faut pas exagérer.
+sys 2 2396 La ponceuse, elle a toujours fait ce bruit-là. Elle est née comme ça.
+sys 1 2402 Mon ancien patron, il reconnaissait les machines à l'oreille. Il était dans le bureau, porte fermée, il sortait et il disait « la toupie, elle a un couteau mal serré ». Et il avait raison, le bougre.
+sys 0 2416 Ça fait un peu peur, quand même.
+sys 1 2420 Ben un peu, oui. On n'osait plus rien. Mais bon, on apprend à écouter. Là, le claquement, ça m'énervait, j'arrivais pas à savoir si ça venait de devant ou de derrière. J'ai tourné autour pendant un moment avec la machine à vide.
+sys 2 2436 Et la lame, tu l'as regardée tant que t'y étais ?
+sys 1 2441 J'ai regardé, elle est propre, pas voilée. Rien à signaler.
+sys 3 2446 Tant mieux. Parce que moi, dès que vous dites « ça fait un bruit », je vois déjà le technicien, le déplacement, la facture, tout le bazar.
+sys 1 2457 Non, là c'est de l'huile de coude, c'est tout. Et une soufflette.
+sys 0 2462 Tu devrais la facturer à Sofia, ton huile de coude.
+sys 3 2467 Envoie toujours, je la classe bien proprement. Tout en bas de la pile.
+mic - 2473 Bon, parfait pour la scie. Dernière chose, la prochaine réunion. Ce sera pas mardi comme d'habitude, on la fait lundi à 10 heures.
+sys 2 2482 Lundi, 10 heures, d'accord.
+sys 0 2484 Lundi au lieu de mardi, ça marche. Faut juste que je me le mette quelque part, sinon mardi je vais me pointer toute seule avec mon café.
+sys 3 2495 Lundi 10 heures, c'est noté dans l'agenda.
+sys 1 2499 Ok pour moi. Je serai à l'atelier de toute façon, venez me chercher si j'ai le casque sur les oreilles, j'entends rien avec.
+sys 2 2508 Même les claquements ?
+sys 1 2510 Ah, ceux-là, maintenant, je les entends même en dormant.
+mic - 2514 Allez, c'est bon pour moi. Merci tout le monde.
+sys 0 2518 Merci, à plus !
+sys 3 2520 Salut, bonne journée.
+sys 2 2522 Ciao, à lundi.
+sys 1 2524 À lundi, salut !
+---
+salon lyon 14 mars
+**nadia ok**
+- [ ] appeler hélène
+loyer ??
+- factures en retard x3
+- [x] scie réparée

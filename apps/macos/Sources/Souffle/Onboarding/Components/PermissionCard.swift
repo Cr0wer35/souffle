@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct PermissionCard<Action: View>: View {
-    let symbol: String
+    let icon: LineIcon
     let title: String
     let detail: String
     let granted: Bool
@@ -10,11 +10,10 @@ struct PermissionCard<Action: View>: View {
 
     var body: some View {
         HStack(spacing: 18) {
-            Image(systemName: granted ? "checkmark" : symbol)
-                .font(.system(size: 21, weight: .semibold))
+            LineIconView(icon: granted ? .check : icon, size: 27, weight: granted ? 2.6 : 2)
                 .foregroundStyle(granted ? Theme.lime950 : Theme.lime700)
-                .contentTransition(.symbolEffect(.replace))
-                .symbolEffect(.bounce, value: granted)
+                .id(granted)
+                .transition(.scale(scale: 0.4).combined(with: .opacity))
                 .frame(width: 54, height: 54)
                 .background(RoundedRectangle(cornerRadius: 15).fill(granted ? Theme.lime400 : Theme.lime100))
             VStack(alignment: .leading, spacing: 4) {
@@ -25,8 +24,7 @@ struct PermissionCard<Action: View>: View {
             action()
         }
         .padding(22)
-        .frame(maxWidth: 640)
-        .surfaceCard(cornerRadius: 20, highlighted: granted)
+        .surfaceCard( highlighted: granted)
         .animation(.spring(duration: 0.4), value: granted)
     }
 }

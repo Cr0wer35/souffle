@@ -1,0 +1,108 @@
+# On a VPS where Coolify already holds ports 80 and 443: its Traefik is the public entry, instead of our Caddy.
+# Read last: COMPOSE_FILE=compose.yaml:compose.vps.yaml:compose.coolify.yaml. Nothing of Coolify is changed: the api joins
+# its `coolify` network and Traefik reads the labels below. See COOLIFY.md.
+
+services:
+  souffle-api:
+    environment:
+      SOUFFLE_ADMIN_URL: https://${SOUFFLE_ADMIN_DOMAIN:?set it in .env}
+    networks:
+      default:
+      coolify:
+    # Its image is a build's (crates run their build scripts) and the `coolify` network is other projects' too: no
+    # capability (compose.yaml), since Docker's usual set has NET_RAW, which is enough to answer for a neighbour's
+    # address and take what Traefik sends it. A bounded share of a VPS of less than 4 GB. 1024 processes: the api's
+    # runtime may start 512 threads of its own.
+    pids_limit: 1024
+    mem_limit: 1g
+    memswap_limit: 1g
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
+      traefik.http.middlewares.souffle-to-https.redirectscheme.scheme: https
+      # Every container of the `coolify` network can call the api and write X-Forwarded-For itself. So Traefik says
+      # who it is: this header, set on each request in place of whatever the client sent under that name, with a
+      # secret of .env that the api holds too (compose.vps.yaml). The api believes X-Forwarded-For with it only. On
+      # every router that leads to the api: test-coolify.sh refuses one without it.
+      traefik.http.middlewares.souffle-proxy.headers.customrequestheaders.X-Souffle-Proxy: ${SOUFFLE_PROXY_SECRET:?set it in .env}
+      traefik.http.routers.souffle-http.entryPoints: http
+      traefik.http.routers.souffle-http.rule: Host(`${SOUFFLE_DOMAIN:?set it in .env}`)
+      traefik.http.routers.souffle-http.middlewares: souffle-to-https,souffle-proxy
+      traefik.http.routers.souffle-http.service: souffle
+      traefik.http.routers.souffle-https.entryPoints: https
+      traefik.http.routers.souffle-https.rule: Host(`${SOUFFLE_DOMAIN}`) && !HeaderRegexp(`Service-Worker`, `.*`)
+      traefik.http.routers.souffle-https.middlewares: souffle-proxy
+      traefik.http.routers.souffle-https.service: souffle
+      traefik.http.routers.souffle-https.tls: "true"
+      traefik.http.routers.souffle-https.tls.certresolver: letsencrypt
+      traefik.http.services.souffle.loadbalancer.server.port: "8080"
+      # The back office reads the api on its own address. Straight from Traefik: through the files' Caddy, the api would
+      # take Traefik's address for the visitor's.
+      traefik.http.routers.souffle-admin-api.entryPoints: https
+      traefik.http.routers.souffle-admin-api.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`) && PathPrefix(`/v1/admin`) && !HeaderRegexp(`Service-Worker`, `.*`)
+      traefik.http.routers.souffle-admin-api.priority: "1000"
+      traefik.http.routers.souffle-admin-api.middlewares: souffle-proxy
+      traefik.http.routers.souffle-admin-api.service: souffle
+      traefik.http.routers.souffle-admin-api.tls: "true"
+      traefik.http.routers.souffle-admin-api.tls.certresolver: letsencrypt
+      # A browser that fetches a service worker says so (« Service-Worker: script »), and neither the api nor the back
+      # office has one. A page of a bad build could otherwise leave a worker that reads sign-in links after a clean
+      # deploy. The api's two routers above never take such a request. This one does, on both addresses and ahead of
+      # every other, and Traefik answers 403 itself: the only address allowed is one nobody comes from, and behind it is
+      # Traefik's own service that does nothing. On this container and no other: Traefik forgets the routers of one that
+      # stops or is unhealthy, and these must come and go with those they protect.
+      traefik.http.middlewares.souffle-nobody.ipallowlist.sourcerange: 0.0.0.0/32
+      traefik.http.routers.souffle-no-service-worker.entryPoints: https
+      traefik.http.routers.souffle-no-service-worker.rule: (Host(`${SOUFFLE_DOMAIN}`) || Host(`${SOUFFLE_ADMIN_DOMAIN}`)) && HeaderRegexp(`Service-Worker`, `.*`)
+      traefik.http.routers.souffle-no-service-worker.priority: "2000"
+      traefik.http.routers.souffle-no-service-worker.middlewares: souffle-nobody
+      traefik.http.routers.souffle-no-service-worker.service: noop@internal
+      traefik.http.routers.souffle-no-service-worker.tls: "true"
+      traefik.http.routers.souffle-no-service-worker.tls.certresolver: letsencrypt
+
+  # The pages of the back office, sent by ship-admin.sh.
+  souffle-admin:
+    image: caddy:2
+    networks: [coolify]
+    # Not a build's image, held the same way: it serves a build's pages on the shared network.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 512
+    mem_limit: 128m
+    memswap_limit: 128m
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${SOUFFLE_PROXY_NETWORK:-coolify}
+      traefik.http.middlewares.souffle-admin-to-https.redirectscheme.scheme: https
+      traefik.http.routers.souffle-admin-http.entryPoints: http
+      traefik.http.routers.souffle-admin-http.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`)
+      traefik.http.routers.souffle-admin-http.middlewares: souffle-admin-to-https
+      traefik.http.routers.souffle-admin-http.service: souffle-admin
+      traefik.http.routers.souffle-admin.entryPoints: https
+      traefik.http.routers.souffle-admin.rule: Host(`${SOUFFLE_ADMIN_DOMAIN}`)
+      traefik.http.routers.souffle-admin.service: souffle-admin
+      traefik.http.routers.souffle-admin.tls: "true"
+      traefik.http.routers.souffle-admin.tls.certresolver: letsencrypt
+      traefik.http.services.souffle-admin.loadbalancer.server.port: "8080"
+    volumes:
+      - ./Caddyfile.admin:/etc/caddy/Caddyfile:ro
+      - ${SOUFFLE_ADMIN_DIR:-/opt/souffle/admin}:/srv:ro
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/connexion"]
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 2s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    restart: unless-stopped
+
+  caddy: !reset null
+
+networks:
+  coolify:
+    name: ${SOUFFLE_PROXY_NETWORK:-coolify}
+    external: true

@@ -1,0 +1,40 @@
+---
+// It shuts its eyes as long as a password is being typed.
+import Body from "../../components/mascot/Body.astro";
+import Eyes from "../../components/mascot/Eyes.astro";
+
+interface Props {
+  height: number;
+}
+
+const { height } = Astro.props;
+---
+
+<svg viewBox="-60 -20 120 180" height={height} aria-hidden="true">
+  <g class="shy">
+    <Body />
+    <g class="open"><Eyes /></g>
+    <path class="shut" d="M-19 47l13 5-13 5M19 47l-13 5 13 5"></path>
+    <path d="M-6 72h12"></path>
+  </g>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+  .shy { transform-box: fill-box; transform-origin: 50% 100%; animation: shy 8s infinite both; }
+  @keyframes shy {
+    0%, 16%, 86%, 100% { transform: none; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    21%, 80% { transform: rotate(-7deg) scale(1.03, 0.96); }
+  }
+  .open { --eyes: none; opacity: 0; animation: open 8s infinite both; }
+  @keyframes open {
+    0%, 17%, 84%, 100% { opacity: 1; }
+    18%, 83% { opacity: 0; }
+  }
+  .shut { animation: shut 8s infinite both; }
+  @keyframes shut {
+    0%, 17%, 84%, 100% { opacity: 0; }
+    18%, 83% { opacity: 1; }
+  }
+</style>

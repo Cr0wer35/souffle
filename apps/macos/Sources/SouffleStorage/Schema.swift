@@ -6,7 +6,7 @@
 /// Chaque version du format est une migration ; `PRAGMA user_version` dit la dernière appliquée.
 enum Schema {
     /// Migration `n` (index `n - 1`) : amène le fichier à la version `n`. On ajoute, on ne réécrit jamais.
-    static let migrations = [version1, version2]
+    static let migrations = [version1, version2, version3, version4, version5, version6, version7]
 
     /// Réglages de la connexion, puis migrations manquantes. À chaque ouverture.
     static func prepare(_ connection: SQLiteConnection) throws {
@@ -134,5 +134,62 @@ enum Schema {
         INSERT INTO notes_fts (meeting_id, kind, text)
             SELECT meetings.id, 'action', json_extract(action.value, '$.text')
             FROM meetings, json_each(\(validNotes), '$.actions') AS action;
+        """
+    /// Pourquoi la transcription manque sur un intervalle : connexion perdue (tout ce qui existait avant) ou pause
+    /// demandée, une ligne par source.
+    private static let version3 = """
+        ALTER TABLE gaps ADD COLUMN kind TEXT NOT NULL DEFAULT 'connection';
+        """
+
+    /// Noms donnés aux voix d'une réunion (« Voix 2 » devient « Claire »), pour toute la réunion. Une voix se désigne
+    /// comme dans `segments` : `source` et `speaker_index`. `notes_failure` : pourquoi la dernière demande de notes a
+    /// échoué, libellé court sans contenu de la réunion.
+    private static let version4 = """
+        CREATE TABLE speaker_names (
+            meeting_id TEXT NOT NULL,
+            source TEXT NOT NULL,
+            speaker_index INTEGER NOT NULL,
+            name TEXT NOT NULL,
+            updated_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, source, speaker_index)
+        );
+        ALTER TABLE meetings ADD COLUMN notes_failure TEXT;
+        """
+
+    /// Ce que l'utilisateur note lui-même pendant l'appel, en un seul texte ; vide s'il n'a rien noté.
+    private static let version5 = """
+        ALTER TABLE meetings ADD COLUMN user_notes TEXT NOT NULL DEFAULT '';
+        """
+
+    /// Les questions posées sur une réunion et leurs réponses. `is_cut` : la réponse s'est arrêtée avant sa fin.
+    /// `meeting_reports` : chaque compte rendu écrit, un par style et consignes ; celui qu'on montre y est aussi, en plus de
+    /// `meetings.notes_json`.
+    private static let version6 = """
+        CREATE TABLE meeting_questions (
+            id TEXT PRIMARY KEY NOT NULL,
+            meeting_id TEXT NOT NULL,
+            asked_at_ms INTEGER NOT NULL,
+            question TEXT NOT NULL,
+            answer TEXT NOT NULL,
+            is_cut INTEGER NOT NULL DEFAULT 0,
+            updated_at_ms INTEGER NOT NULL
+        );
+        CREATE INDEX meeting_questions_meeting ON meeting_questions (meeting_id);
+        CREATE TABLE meeting_reports (
+            meeting_id TEXT NOT NULL,
+            style TEXT NOT NULL,
+            instructions TEXT NOT NULL,
+            notes_json TEXT NOT NULL,
+            notes_version INTEGER NOT NULL,
+            updated_at_ms INTEGER NOT NULL,
+            PRIMARY KEY (meeting_id, style, instructions)
+        );
+        INSERT INTO meeting_reports (meeting_id, style, instructions, notes_json, notes_version, updated_at_ms)
+            SELECT id, 'standard', '', notes_json, COALESCE(notes_version, 1), updated_at_ms FROM meetings WHERE notes_json IS NOT NULL;
+        """
+
+    /// Ce qui a été entendu, à côté de `text` : jamais indexé, effacé avec lui.
+    private static let version7 = """
+        ALTER TABLE dictations ADD COLUMN heard TEXT;
         """
 }

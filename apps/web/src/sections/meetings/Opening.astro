@@ -1,0 +1,35 @@
+---
+import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
+import LiveCall from "./LiveCall.astro";
+---
+
+<header class="top">
+  <div class="lead">
+    <hgroup>
+      <Kicker>Compte rendu de réunion automatique, sur Mac</Kicker>
+      <h1><span class="clause">Soyez là.</span> <span class="clause">Il prend les notes.</span></h1>
+    </hgroup>
+    <div>
+      <p>Regardez les gens, rebondissez, riez. Pendant ce temps, Souffle écoute et retient tout ce qu’il faudra faire après.</p>
+      <Downloads />
+    </div>
+  </div>
+  <LiveCall />
+</header>
+
+<style>
+  .top::before { content: ""; position: absolute; left: 24px; right: 24px; top: 96px; bottom: 0; border-radius: 56px; background: var(--lime-200); }
+  /* Sur le vert pâle, le vert du site manque de contraste : le vert profond. */
+  .lead { --kicker: var(--lime-950); position: relative; padding: 84px 88px 56px; }
+  .lead h1 { font-size: 148px; white-space: nowrap; }
+  .lead > div { display: grid; grid-template-columns: 1fr auto; gap: 60px; align-items: end; margin-top: 40px; }
+  .lead p { margin: 0; max-width: 660px; }
+
+  @media (max-width: 1000px) {
+    .top::before { left: 10px; right: 10px; top: 72px; border-radius: 36px; }
+    .lead { padding: 44px 30px 30px; }
+    .lead h1 { font-size: 49px; white-space: normal; }
+    .lead > div { grid-template-columns: 1fr; gap: 22px; margin-top: 18px; justify-items: start; }
+  }
+</style>

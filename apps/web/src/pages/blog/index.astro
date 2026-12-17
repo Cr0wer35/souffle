@@ -1,0 +1,18 @@
+---
+import Farewell from "../../components/Farewell.astro";
+import { allPosts, frontAndRest } from "../../components/posts";
+import Page from "../../layouts/Page.astro";
+import Front from "../../sections/blog/Front.astro";
+import Posts from "../../sections/blog/Posts.astro";
+
+const { front, rest } = frontAndRest(await allPosts());
+---
+
+<Page
+  title="Le blog de Souffle : mieux écrire, sans y passer la soirée"
+  description="Des réponses courtes aux questions qu’on se pose en écrivant : les accents, les mails, les comptes rendus, la dictée et le Mac."
+>
+  {front && <Front post={front} />}
+  <Posts posts={rest} />
+  <Farewell title="Et si vous le disiez ?" />
+</Page>

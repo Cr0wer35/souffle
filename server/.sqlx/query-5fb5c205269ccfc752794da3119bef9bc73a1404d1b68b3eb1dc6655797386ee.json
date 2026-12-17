@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE departures SET undone_at = now() WHERE stripe_id = $1 AND action = $2 AND undone_at IS NULL\n             AND id IS DISTINCT FROM $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5fb5c205269ccfc752794da3119bef9bc73a1404d1b68b3eb1dc6655797386ee"
+}

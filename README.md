@@ -19,4 +19,5 @@ How the repo is organised and the rules every contributor (human or agent) follo
 
 ## License
 
-MIT
+[AGPL-3.0](LICENSE): use it, change it, share it; a changed version offered to others, online included, must publish its
+code under the same licence. The Inter and Bricolage Grotesque fonts keep their own licence (OFL).

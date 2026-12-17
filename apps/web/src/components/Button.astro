@@ -1,0 +1,40 @@
+---
+// A link drawn as a button; `submit`, the button of a form. Without either, what is not there yet: it does not answer to the pointer. A coloured ground gives it other colours through the custom properties below.
+import type { HTMLAttributes } from "astro/types";
+
+interface Props extends HTMLAttributes<"a"> {
+  href?: string;
+  look?: "full" | "outlined";
+  submit?: boolean;
+}
+
+const { look = "full", submit = false, class: className, ...rest } = Astro.props;
+const Tag = rest.href ? "a" : "span";
+---
+
+{
+  submit ? (
+    <button class:list={["button", look, className]} type="submit"><slot /></button>
+  ) : (
+    <Tag class:list={["button", look, className]} {...rest}><slot /></Tag>
+  )
+}
+
+<style>
+  .button {
+    display: inline-flex; align-items: center; gap: 12px; padding: 20px 32px; border-radius: 999px;
+    font-weight: 600; font-size: 19px; transition: transform 0.25s var(--out), background 0.2s;
+  }
+  button.button { justify-content: center; border: 0; font-family: inherit; line-height: inherit; cursor: pointer; }
+  :is(a, button).button:hover { transform: translateY(-2px) scale(1.02); }
+  /* Pressed: it gives under the finger, quickly. */
+  :is(a, button).button:active { transform: scale(0.97); transition-duration: 0.08s; }
+  .full { background: var(--button, var(--ink)); color: var(--button-text, #fff); }
+  :is(a, button).full:hover { background: var(--button, var(--lime-950)); }
+  .outlined { background: var(--button-outlined, #fff); color: var(--button-line, var(--ink)); box-shadow: inset 0 0 0 2px var(--button-line, var(--ink)); }
+  a.outlined:hover { background: var(--button-outlined, var(--lime-200)); }
+
+  @media (max-width: 1000px) {
+    .button { padding: 19px 28px; font-size: 17px; white-space: nowrap; }
+  }
+</style>

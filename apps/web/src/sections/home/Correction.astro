@@ -1,0 +1,78 @@
+---
+import MailTo from "../../components/MailTo.astro";
+import { CORRECTION } from "../../components/products";
+import Swap from "../../components/Swap.astro";
+import Points from "./Points.astro";
+import ProductPanel from "./ProductPanel.astro";
+
+const POINTS = [
+  { title: "Plus de « oups, la faute »", text: "Vous la voyez avant les autres. Pas une minute après avoir appuyé sur Envoyer." },
+  { title: "On vous reconnaît toujours", text: "Seules les fautes s’en vont. Vos mots, votre humour et votre façon de parler restent." },
+  { title: "Vous avez le dernier mot", text: "Un surnom, un mot inventé ? Dites-lui une fois de le laisser. Il n’insiste pas." },
+];
+---
+
+<ProductPanel
+  class="correction"
+  product={CORRECTION}
+  title={["Envoyez l’esprit tranquille."]}
+  text="Vous préférez taper ? Le correcteur relit en même temps que vous. La faute se souligne, vous appuyez sur une touche, elle n’a jamais existé."
+  link="Voir la correction"
+>
+  <div class="paper">
+    <MailTo subject="Réunion de jeudi" to="à Claire"><strong class="count"><span class="before">6 fautes</span><span class="after">0 faute</span></strong></MailTo>
+    <p class="typing">
+      Je vous confirme que la réunion <Swap wrong="et" right="est" /> bien <Swap wrong="maintenu" right="maintenue" />. <Swap wrong="Sa" right="Ça" /> commence{" "}
+      <Swap wrong="a" right="à" />{" "}
+      <Swap wrong="9h" right="9 h" />, comme <Swap wrong="prevu" right="prévu" />.
+    </p>
+    <span class="tab">⇥ Tab</span>
+  </div>
+  <Points points={POINTS} />
+</ProductPanel>
+
+<style>
+  .correction { background: var(--lime-950); color: #fff; --panel-text: var(--on-green); --panel-title: #fff; --focus: var(--lime-400); }
+  .paper { position: relative; margin-top: 64px; padding: 34px 52px 118px; border-radius: 40px; background: #fff; color: var(--ink); }
+
+  .count { margin-left: auto; display: grid; font-family: var(--display); font-size: 27px; letter-spacing: -0.02em; }
+  .count span { grid-area: 1 / 1; text-align: right; }
+  .before { margin: 24px 32px 0; width: max-content; font-size: 19px; color: var(--wrong); opacity: 0; animation: before 10s infinite both; }
+  .after { color: var(--right); animation: after 10s infinite both; }
+  @keyframes before {
+    0%, 21% { opacity: 1; transform: none; }
+    24%, 97% { opacity: 0; transform: translateY(-14px); }
+    100% { opacity: 1; transform: none; }
+  }
+  @keyframes after {
+    0%, 21% { opacity: 0; transform: translateY(14px); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    25%, 95% { opacity: 1; transform: none; }
+    98%, 100% { opacity: 0; transform: none; }
+  }
+
+  .typing { margin: 34px 0 0; font-size: 50px; line-height: 1.45; letter-spacing: -0.026em; }
+  .typing :global(.wrong) { animation-name: wrong-typed; color: inherit; text-decoration: underline wavy var(--wrong-line) 3px; text-underline-offset: 9px; }
+  @keyframes wrong-typed {
+    0%, 20% { opacity: 1; max-width: 12em; }
+    21%, 97% { opacity: 0; max-width: 0; }
+    97.1%, 100% { opacity: 1; max-width: 12em; }
+  }
+
+  .tab {
+    position: absolute; right: 52px; bottom: 42px; padding: 17px 30px; border-radius: 17px; background: var(--lime-400); color: var(--lime-950);
+    font-weight: 650; font-size: 22px; box-shadow: 0 6px 0 var(--lime-600); animation: tab 10s infinite;
+  }
+  @keyframes tab {
+    0%, 17%, 30%, 100% { transform: none; box-shadow: 0 6px 0 var(--lime-600); }
+    21%, 24% { transform: translateY(6px); box-shadow: 0 0 0 var(--lime-600); }
+  }
+
+  @media (max-width: 1000px) {
+    .paper { margin-top: 32px; padding: 20px 20px 92px; border-radius: 28px; }
+    .count { font-size: 20px; }
+    .before { margin: 16px 16px 0; font-size: 16px; }
+    .typing { margin-top: 20px; min-height: 196px; font-size: 27px; }
+    .typing :global(.wrong) { text-decoration-thickness: 2px; text-underline-offset: 5px; }
+    .tab { right: 20px; bottom: 24px; padding: 13px 22px; border-radius: 14px; font-size: 18px; }
+  }
+</style>

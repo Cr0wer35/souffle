@@ -1,0 +1,42 @@
+---
+import Farewell from "../components/Farewell.astro";
+import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
+import Apps from "../sections/home/Apps.astro";
+import Audience from "../sections/home/Audience.astro";
+import Correction from "../sections/home/Correction.astro";
+import Dictation from "../sections/home/Dictation.astro";
+import Film from "../sections/home/Film.astro";
+import French from "../sections/home/French.astro";
+import Habit from "../sections/home/Habit.astro";
+import Hero from "../sections/home/Hero.astro";
+import LastQuestions from "../sections/home/LastQuestions.astro";
+import Meetings from "../sections/home/Meetings.astro";
+import Prices from "../sections/home/Prices.astro";
+import Promise from "../sections/home/Promise.astro";
+import Race from "../sections/home/Race.astro";
+import Trust from "../sections/home/Trust.astro";
+---
+
+<Page
+  software
+  title="Souffle : dictée, correction et comptes rendus sur Mac"
+  description="Maintenez une touche, parlez, relâchez : un texte bien écrit arrive à votre curseur, dans toutes les apps du Mac. Dictée vocale en français, conçue en France."
+>
+  <Hero />
+  <Apps />
+  <Race />
+  <French />
+  <Audience />
+  <Promise />
+  <Dictation />
+  <Correction />
+  <Meetings />
+  <Film />
+  <Trust />
+  <Habit />
+  <Prices />
+  <LastQuestions />
+  <Farewell title="Reposez vos doigts." />
+  <Scenes slot="end" />
+</Page>

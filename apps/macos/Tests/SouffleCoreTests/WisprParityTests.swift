@@ -92,11 +92,11 @@ struct SnippetExpanderReviewTests {
 
     @Test("An expansion is never expanded again")
     func noCascade() {
-        let angel = Snippet(trigger: "angel", expansion: "Angel Start")
-        let mail = Snippet(trigger: "mon mail pro", expansion: "m@angel.com")
-        let signature = Snippet(trigger: "ma signature", expansion: "Mathis, mon LinkedIn")
-        #expect(SnippetExpander.expand("Écris à mon mail pro.", with: [angel, mail]) == "Écris à m@angel.com.")
-        #expect(SnippetExpander.expand("Merci, ma signature", with: [signature, linkedIn]) == "Merci, Mathis, mon LinkedIn")
+        let studio = Snippet(trigger: "atelier", expansion: "Atelier Lumière")
+        let mail = Snippet(trigger: "mon mail pro", expansion: "moi@exemple.fr")
+        let signature = Snippet(trigger: "ma signature", expansion: "Claire, mon LinkedIn")
+        #expect(SnippetExpander.expand("Écris à mon mail pro.", with: [studio, mail]) == "Écris à moi@exemple.fr.")
+        #expect(SnippetExpander.expand("Merci, ma signature", with: [signature, linkedIn]) == "Merci, Claire, mon LinkedIn")
     }
 
     @Test("Accents, curly apostrophes and double spaces don't matter")

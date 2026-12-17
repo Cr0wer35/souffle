@@ -1,17 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// Bouton principal : noir, ou citron pour l'action finale ; s'enfonce légèrement à l'appui.
+/// Bouton principal, citron : un seul par écran. Les autres actions prennent `SecondaryButtonStyle`.
 struct PrimaryButtonStyle: ButtonStyle {
-    var accent = false
+    var height: CGFloat = 44
+    @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(AppFont.font(14, .semibold))
-            .foregroundStyle(accent ? Theme.lime950 : Color.white)
+            .foregroundStyle(Theme.lime950)
             .padding(.horizontal, 20)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 12).fill(accent ? Theme.lime400 : Theme.ink))
+            .frame(height: height)
+            .background(RoundedRectangle(cornerRadius: 12).fill(Theme.lime400))
+            .opacity(isEnabled ? 1 : 0.45)
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .animation(.spring(duration: 0.2), value: configuration.isPressed)
     }

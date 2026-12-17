@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO windows_waitlist (email, mailbox, phone, confirm_hash, leave_hash)\n         VALUES ($1, $2, $3, $4, $5)\n         ON CONFLICT (mailbox) DO UPDATE\n             SET email = EXCLUDED.email, phone = EXCLUDED.phone, confirm_hash = EXCLUDED.confirm_hash,\n                 leave_hash = EXCLUDED.leave_hash, created_at = now()\n             WHERE windows_waitlist.confirmed_at IS NULL\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "windows_waitlist",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "87b4fdd2fffc18647430c50a10ec59196b29a71b749fac61933f34a47976b405"
+}

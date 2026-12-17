@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Onboarding en 4 étapes, d'après la maquette « Onboarding et permissions ».
+/// Onboarding en 6 étapes, d'après la maquette « Onboarding et permissions ».
 /// Pas de @State : la macro SwiftUI n'existe pas sans Xcode. L'état vit dans OnboardingModel,
 /// les animations en boucle passent par PhaseAnimator et TimelineView.
 struct OnboardingView: View {
@@ -38,10 +38,12 @@ struct OnboardingView: View {
     @ViewBuilder
     private var stepContent: some View {
         switch model.step {
+        case .signIn: SignInStep(model: model)
         case .microphone: MicrophoneStep(model: model)
         case .accessibility: AccessibilityStep(model: model)
-        case .keys: KeysStep(model: model)
+        case .dictationKey: KeyChoiceStep(model: model)
         case .tryIt: TryStep(model: model)
+        case .done: DoneStep(model: model)
         }
     }
 }

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM payments_owed WHERE departure_id IS NULL AND created_at < now() - interval '3 years'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "7e15dc0aedad83c9b0be73c9b9976666d5a09f1475d59fc712c5268672617028"
+}

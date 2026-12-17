@@ -1,0 +1,59 @@
+---
+// What it costs, in short: the whole of it is on /tarifs.
+import Downloads from "../../components/Downloads.astro";
+
+const places = Array.from({ length: 100 }, (_, i) => `animation-delay:-${(((i * 47) % 100) / 25).toFixed(2)}s`);
+---
+
+<section>
+  <div class="trial">
+    <h2>Commencez gratuitement.</h2>
+    <p>Passez à Souffle le jour où vous ne pouvez plus vous en passer.</p>
+    <Downloads class="stacked" />
+  </div>
+  <div class="offers">
+    <article><h3 class="label">Gratuit</h3><b>0 €</b><p>Environ 1 000 mots et 30 minutes de réunion par semaine.</p></article>
+    <article class="main"><h3 class="label">Souffle</h3><b>8,99 €<small> par mois</small></b><p>Dictée, correction et réunions. Ou 84,99 € par an.</p></article>
+    <article class="life">
+      <div><h3 class="label">À vie <em>Offre limitée</em></h3><b>199 €</b><p>Une seule fois. 100 places, pas une de plus.</p></div>
+      <div class="places">{places.map((style) => <i style={style} />)}</div>
+    </article>
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1fr 1.22fr; gap: 72px; align-items: center; padding: 150px 72px 150px; }
+  .trial p { margin: 26px 0 36px; font-size: 23px; color: var(--soft-text); }
+  .trial .stacked { flex-direction: column; align-items: flex-start; }
+
+  .offers { display: grid; gap: 18px; }
+  article { padding: 32px 38px; border-radius: 34px; background: var(--surface); }
+  b { display: block; margin: 4px 0 8px; font-family: var(--display); font-weight: 800; font-size: 60px; line-height: 1.05; letter-spacing: -0.034em; }
+  small { margin-left: 8px; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+  article p { margin: 0; font-size: 18px; }
+  .main { padding: 44px 38px; background: var(--lime-400); }
+  .main b { font-size: 92px; }
+  .life { display: flex; justify-content: space-between; align-items: center; gap: 30px; background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
+  em { margin-left: 10px; padding: 5px 13px; border-radius: 999px; background: var(--lime-950); color: var(--lime-400); font-style: normal; font-size: 15px; }
+
+  .places { display: grid; grid-template-columns: repeat(20, 9px); gap: 6px 5px; }
+  .places i { width: 9px; height: 21px; border-radius: 5px; background: var(--lime-400); transform-origin: 50% 100%; animation: place 4s infinite; }
+  @keyframes place {
+    0%, 84%, 100% { transform: none; }
+    90% { transform: translateY(-7px) scaleY(1.1); }
+    95% { transform: scale(1.15, 0.82); }
+  }
+
+  @media (max-width: 1000px) {
+    section { grid-template-columns: 1fr; gap: 44px; padding: 88px 20px; }
+    h2 { font-size: 50px; }
+    .trial p { font-size: 19px; margin: 16px 0 26px; }
+    article { padding: 26px 24px; border-radius: 30px; }
+    b { font-size: 50px; }
+    small { font-size: 20px; }
+    article p { font-size: 17px; }
+    .main { padding: 32px 24px; }
+    .main b { font-size: 68px; }
+    .life { flex-direction: column; align-items: flex-start; gap: 22px; }
+  }
+</style>

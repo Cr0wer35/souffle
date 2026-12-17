@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d::date AS \"day!\",\n                  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY u.duration_ms))::bigint AS median\n           FROM generate_series($1::date::timestamp, $2::date::timestamp, interval '1 day') AS d\n           LEFT JOIN usage_events u ON u.status = 'ok' AND u.model LIKE $3\n               AND u.at >= d AT TIME ZONE 'Europe/Paris'\n               AND u.at < (d + interval '1 day') AT TIME ZONE 'Europe/Paris'\n           GROUP BY d ORDER BY d",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "median",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4496e30438337da1dfdb9b29cbb27d80a47ab6c2a2a7efa009a87eebea5fe37a"
+}

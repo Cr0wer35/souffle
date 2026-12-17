@@ -1,0 +1,45 @@
+---
+// One product, one large panel: what it changes for you, then, in the slot, the product at work.
+// The ground is the parent's, through `class`.
+import MoreLink from "../../components/MoreLink.astro";
+import type { Product } from "../../components/products";
+import Tile from "../../components/Tile.astro";
+
+interface Props {
+  product: Product;
+  /** Une ligne par élément. */
+  title: string[];
+  text: string;
+  link: string;
+  class?: string;
+}
+
+const { product, title, text, link, class: className, ...rest } = Astro.props;
+---
+
+<section class:list={["product", className]} {...rest}>
+  <header>
+    <div>
+      <span class="name"><Tile icon={product.icon} />{product.name}</span>
+      <h3>{title.map((line, i) => <>{i > 0 && " "}<span class="clause">{line}</span></>)}</h3>
+    </div>
+    <div class="say"><p>{text}</p><MoreLink href={product.href}>{link}</MoreLink></div>
+  </header>
+  <slot />
+</section>
+
+<style>
+  .product { position: relative; margin: 0 24px 24px; padding: 80px 64px 84px; border-radius: 56px; }
+  header { display: grid; grid-template-columns: 1.62fr 1fr; gap: 56px; align-items: end; }
+  .name { display: inline-flex; align-items: center; gap: 16px; margin-bottom: 30px; font-size: 24px; font-weight: 650; letter-spacing: -0.015em; }
+  h3 { font-size: 86px; font-weight: 800; line-height: 0.98; letter-spacing: -0.036em; text-wrap: balance; }
+  p { margin: 0; color: var(--panel-text, inherit); font-size: 22px; line-height: 1.5; letter-spacing: -0.012em; text-wrap: pretty; }
+
+  @media (max-width: 1000px) {
+    .product { margin: 0 10px 14px; padding: 40px 18px 44px; border-radius: 36px; }
+    header { grid-template-columns: 1fr; gap: 18px; }
+    .name { font-size: 19px; gap: 13px; margin-bottom: 20px; }
+    h3 { font-size: 44px; line-height: 1; }
+    p { font-size: 18px; }
+  }
+</style>

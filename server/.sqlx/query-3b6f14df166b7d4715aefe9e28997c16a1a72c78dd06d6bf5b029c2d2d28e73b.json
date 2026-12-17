@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO leaving_reasons (day, action, reason, times)\n         VALUES (date_trunc('month', now() AT TIME ZONE 'Europe/Paris')::date, $1, $2, 1)\n         ON CONFLICT (day, action, reason) DO UPDATE SET times = leaving_reasons.times + 1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b6f14df166b7d4715aefe9e28997c16a1a72c78dd06d6bf5b029c2d2d28e73b"
+}

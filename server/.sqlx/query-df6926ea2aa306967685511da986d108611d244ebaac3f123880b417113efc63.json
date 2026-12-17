@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.asked_at, d.done_at IS NOT NULL AS \"is_done!\", COALESCE(sum(greatest(s.cents - s.taken_back_cents, 0)), 0)::bigint AS \"owed_cents!\",\n                  COALESCE(sum(s.given_cents + s.by_hand_cents), 0)::bigint AS \"settled_cents!\"\n           FROM departures d LEFT JOIN payments_owed_standing s ON s.departure_id = d.id\n           WHERE d.stripe_id = $1 AND d.action = $2 AND (d.done_at IS NULL OR d.done_at > now() - interval '1 day')\n           GROUP BY d.id ORDER BY d.asked_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "asked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "is_done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "owed_cents!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "settled_cents!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "df6926ea2aa306967685511da986d108611d244ebaac3f123880b417113efc63"
+}

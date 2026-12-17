@@ -16,10 +16,24 @@ struct AnthropicRequestTests {
         #expect(try json(body) == #"{"max_tokens":8000,"messages":[{"content":"U","role":"user"}],"model":"claude-haiku-5-5","output_config":{"effort":"low"},"system":"S","thinking":{"type":"disabled"}}"#)
     }
 
-    @Test("Opus body: server fallback, thinking left to the model")
-    func opusBody() throws {
+    @Test("Sonnet body: server fallback, thinking left to the model")
+    func sonnetBody() throws {
         let body = AnthropicRequest.body(system: "S", userMessage: "U", model: .careful, maxTokens: 8000, disablesThinking: false)
-        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":8000,"messages":[{"content":"U","role":"user"}],"model":"claude-opus-5-5","output_config":{"effort":"low"},"system":"S"}"#)
+        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":8000,"messages":[{"content":"U","role":"user"}],"model":"claude-sonnet-5-5","output_config":{"effort":"low"},"system":"S"}"#)
+    }
+
+    @Test("Notes body: Sonnet, medium effort, the notes schema as structured output")
+    func notesBody() throws {
+        let body = AnthropicRequest.body(system: "S", userMessage: "U", model: .careful, maxTokens: 16_000,
+                                         disablesThinking: false, effort: .medium, outputSchema: ["type": "object"])
+        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":16000,"messages":[{"content":"U","role":"user"}],"model":"claude-sonnet-5-5","output_config":{"effort":"medium","format":{"schema":{"type":"object"},"type":"json_schema"}},"system":"S"}"#)
+    }
+
+    @Test("A cached context goes first in a block of its own, with the only breakpoint; the reply is streamed")
+    func cachedAndStreamed() throws {
+        let body = AnthropicRequest.body(system: "S", cachedContext: "M", userMessage: "Q", model: .careful, maxTokens: 100,
+                                         disablesThinking: false, streams: true)
+        #expect(try json(body) == #"{"fallbacks":"default","max_tokens":100,"messages":[{"content":[{"cache_control":{"type":"ephemeral"},"text":"M","type":"text"},{"text":"Q","type":"text"}],"role":"user"}],"model":"claude-sonnet-5-5","output_config":{"effort":"low"},"stream":true,"system":"S"}"#)
     }
 
     @Test("Thinking is only turned off when asked, even for Haiku (retry path)")
@@ -29,13 +43,13 @@ struct AnthropicRequestTests {
         #expect(body["max_tokens"] as? Int == 10)
     }
 
-    @Test("Headers carry the key and version; the fallback beta only for Opus")
+    @Test("Headers carry the key and version; the fallback beta only for Sonnet")
     func headers() {
         let haiku = AnthropicRequest.headers(apiKey: "k", model: .fast)
         #expect(haiku == ["content-type": "application/json", "x-api-key": "k", "anthropic-version": "2026-10-21"])
-        let opus = AnthropicRequest.headers(apiKey: "k", model: .careful)
-        #expect(opus["anthropic-beta"] == "server-side-fallback-2026-07-01")
-        #expect(opus.count == 4)
+        let sonnet = AnthropicRequest.headers(apiKey: "k", model: .careful)
+        #expect(sonnet["anthropic-beta"] == "server-side-fallback-2026-07-01")
+        #expect(sonnet.count == 4)
     }
 
     @Test("Messages API address")

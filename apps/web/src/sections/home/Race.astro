@@ -1,0 +1,154 @@
+---
+// The same message, typed then spoken.
+import Key from "../../components/Key.astro";
+import Mascot from "../../components/mascot/Mascot.astro";
+
+// Coupé à la main : une ligne de texte par ligne d'écran, chacune se découvre de gauche à droite.
+const MESSAGE = {
+  wide: [
+    "Bonjour à tous, merci pour la réunion de ce matin.",
+    "On garde la date du 12, Karim prépare la liste",
+    "des invités et je m’occupe de la salle. Si quelqu’un",
+    "a une idée pour le traiteur, répondez ici avant",
+    "mercredi. Bonne journée et à demain !",
+  ],
+  phone: [
+    "Bonjour à tous, merci pour",
+    "la réunion de ce matin. On garde",
+    "la date du 12, Karim prépare",
+    "la liste des invités et je",
+    "m’occupe de la salle. Si",
+    "quelqu’un a une idée pour",
+    "le traiteur, répondez ici avant",
+    "mercredi. Bonne journée",
+    "et à demain !",
+  ],
+};
+// 45 mots : 40 par minute au clavier ; 14 s à voix haute, mesurées sur quatre voix françaises (13,6 à 16,3 s).
+const SECONDS = { typed: 68, spoken: 14 };
+const START = 4; // percent of the loop, before both start
+const SPEED = 78 / SECONDS.typed; // percent of the loop for one real second: typing fills it
+
+const LOOP = "14s linear infinite both";
+
+type Lane = keyof typeof SECONDS;
+type Size = keyof typeof MESSAGE;
+
+function uncover(lane: Lane, size: Size): string {
+  const lines = MESSAGE[size];
+  const letters = lines.join("").length;
+  const at = (done: number) => (START + (done / letters) * SECONDS[lane] * SPEED).toFixed(2);
+  let done = 0;
+  return lines
+    .map((line, i) => {
+      const [from, to] = [at(done), at((done += line.length))];
+      return (
+        `@keyframes ${lane}-${size}${i}{0%,${from}%{clip-path:inset(-5% 100% -5% 0)}` +
+        `${to}%,94%{clip-path:inset(-5% -2% -5% 0);opacity:1}98%,100%{clip-path:inset(-5% -2% -5% 0);opacity:0}}`
+      );
+    })
+    .join("");
+}
+
+function count(lane: Lane): string {
+  const end = (START + SECONDS[lane] * SPEED).toFixed(2);
+  return `@keyframes clock-${lane}{0%,${START}%{--count:0}${end}%,100%{--count:${SECONDS[lane]}}}`;
+}
+
+const LANES: { lane: Lane; title: [string, string] }[] = [
+  { lane: "typed", title: ["Au clavier,", "vous tapez."] },
+  { lane: "spoken", title: ["Avec Souffle,", "vous parlez."] },
+];
+const SIZES: Size[] = ["wide", "phone"];
+const css = LANES.map(({ lane }) => count(lane) + SIZES.map((size) => uncover(lane, size)).join("")).join("");
+const keys = [..."AZERTYUIQSDFGHJKWXCVBN,;"].map((letter, i) => ({ letter, style: `animation-delay:-${(((i * 29) % 70) / 100).toFixed(2)}s` }));
+const voice = Array.from({ length: 20 }, (_, i) => `height:${14 + ((i * 23) % 44)}px;animation-delay:-${(((i * 37) % 90) / 100).toFixed(2)}s`);
+---
+
+<section>
+  <h2><span class="clause">Le même message.</span> <span class="clause">Presque une minute de moins.</span></h2>
+  <div class="lanes">
+    {
+      LANES.map(({ lane, title }) => (
+        <article class={lane}>
+          {lane === "spoken" && <span class="speaker"><Mascot height={118} mouth="blow" /></span>}
+          <h3>{title[0]}<br />{title[1]}</h3>
+          {SIZES.map((size) => <div class={size}>{MESSAGE[size].map((line, i) => <p style={`animation:${lane}-${size}${i} ${LOOP}`}>{line}</p>)}</div>)}
+          <footer>
+            {
+              lane === "typed" ? (
+                <span class="keys" aria-hidden="true">{keys.map(({ letter, style }) => <i style={style}>{letter}</i>)}</span>
+              ) : (
+                <span class="voice" aria-hidden="true"><Key class="fn">fn</Key>{voice.map((style) => <i style={style} />)}</span>
+              )
+            }
+            <b class="clock" style={`--count:${SECONDS[lane]};animation:clock-${lane} ${LOOP}`} />
+          </footer>
+        </article>
+      ))
+    }
+  </div>
+  <p class="year">Dix messages par jour, et c’est <b>33 heures</b> de gagnées sur une année. Presque une semaine de travail.</p>
+  <small>Message de 45 mots, tapé à 40 mots par minute ou lu à voix haute. 220 jours par an. Animation accélérée.</small>
+</section>
+<style is:inline set:html={css}></style>
+
+<style>
+  section { padding: 0 72px 140px; }
+  .lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 56px 0 20px; }
+  article { position: relative; padding: 40px 44px 44px; border-radius: 36px; background: var(--surface); }
+  article.spoken { background: var(--lime-200); }
+  h3 { margin: 0 0 30px; font-weight: 700; font-size: 40px; line-height: 1.08; letter-spacing: -0.03em; }
+  .speaker { position: absolute; right: 56px; top: 34px; }
+  article p { margin: 0; font-size: 23px; line-height: 1.62; letter-spacing: -0.012em; white-space: nowrap; }
+  footer { display: flex; justify-content: space-between; align-items: center; margin-top: 40px; }
+  .clock {
+    counter-reset: seconds var(--count); white-space: nowrap; font-family: var(--display); font-weight: 800; font-size: 92px; line-height: 0.9;
+    letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+  }
+  .clock::after { content: counter(seconds) " s"; }
+
+  .keys { display: grid; grid-template-columns: repeat(8, 28px); gap: 6px; }
+  .keys i {
+    display: grid; place-items: center; height: 28px; border-radius: 8px; background: #fff; box-shadow: 0 2px 0 var(--key-edge);
+    font: 600 12px var(--font-inter); color: var(--secondary-text); animation: race-key 0.7s infinite;
+  }
+  @keyframes race-key {
+    0%, 78%, 100% { transform: none; background: #fff; }
+    86% { transform: translateY(2px); background: var(--key-edge); }
+  }
+  .voice { display: flex; align-items: center; gap: 6px; height: 96px; }
+  .voice .fn { width: 58px; height: 52px; margin: 0 12px 0 0; border-radius: 14px; background: #fff; font: 700 19px var(--font-inter); animation: race-fn 9s infinite; }
+  @keyframes race-fn {
+    0%, 3%, 30%, 36%, 63%, 69%, 96%, 100% { transform: none; box-shadow: 0 4px 0 var(--lime-600); }
+    6%, 27%, 39%, 60%, 72%, 93% { transform: translateY(4px); box-shadow: 0 0 0 var(--lime-600); }
+  }
+  .voice i { width: 6px; border-radius: 3px; background: var(--lime-950); animation: race-voice 0.9s ease-in-out infinite alternate; }
+  @keyframes race-voice { to { transform: scaleY(0.25); } }
+
+  .year {
+    margin: 44px 0 18px; max-width: 1080px; text-wrap: balance;
+    font-family: var(--display); font-weight: 650; font-size: 40px; line-height: 1.2; letter-spacing: -0.026em;
+  }
+  .year b { padding: 0 0.16em; border-radius: 0.2em; background: var(--lime-400); }
+  small { font-size: 15px; color: var(--secondary-text); }
+
+  @media (max-width: 1000px) {
+    section { padding: 0 20px 84px; }
+    h2 { font-size: 42px; }
+    .lanes { grid-template-columns: 1fr; gap: 12px; margin: 32px 0 16px; }
+    article { padding: 26px 22px 24px; border-radius: 30px; }
+    article p { font-size: 18px; }
+    h3 { font-size: 30px; margin-bottom: 20px; }
+    .speaker { right: 34px; top: 22px; }
+    .speaker :global(svg) { height: 84px; }
+    footer { margin-top: 24px; }
+    .clock { font-size: 62px; }
+    .keys { grid-template-columns: repeat(8, 15px); gap: 4px; }
+    .keys i { height: 16px; border-radius: 4px; font-size: 9px; }
+    .voice { height: 60px; gap: 3px; }
+    .voice .fn { width: 42px; height: 40px; margin-right: 7px; border-radius: 11px; font-size: 15px; }
+    .voice i { width: 3px; }
+    .year { font-size: 27px; margin-top: 34px; }
+  }
+</style>

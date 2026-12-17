@@ -10,11 +10,18 @@ public enum Tone: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    public var example: String {
-        switch self {
-        case .formal: "Bonjour Claire, je vous envoie le devis demain matin."
-        case .casual: "Salut Claire, je t’envoie le devis demain matin."
-        case .veryCasual: "salut claire je t’envoie le devis demain matin"
+    /// La même phrase dans chaque ton, telle qu'on la dirait dans cette famille d'apps.
+    public func example(in style: AppStyle) -> String {
+        switch (style, self) {
+        case (.mail, .formal): "Bonjour Claire, vous trouverez le programme en pièce jointe."
+        case (.mail, .casual): "Bonjour Claire, le programme est en pièce jointe."
+        case (.mail, .veryCasual): "hello claire, le programme est en pièce jointe"
+        case (.message, .formal): "Bonjour Claire, je vous envoie le programme demain matin."
+        case (.message, .casual): "Salut Claire, je t’envoie le programme demain matin"
+        case (.message, .veryCasual): "salut claire je t’envoie le programme demain matin"
+        case (_, .formal): "Points à voir\u{00A0}: le programme, puis la date de lancement."
+        case (_, .casual): "À voir\u{00A0}: le programme, puis la date de lancement."
+        case (_, .veryCasual): "à voir le programme puis la date de lancement"
         }
     }
 

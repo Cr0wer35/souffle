@@ -1,0 +1,41 @@
+---
+import { render } from "astro:content";
+import Farewell from "../../components/Farewell.astro";
+import PostRow from "../../components/PostRow.astro";
+import { address, allPosts, cocoon, picture, readNext } from "../../components/posts";
+import Page from "../../layouts/Page.astro";
+import Further from "../../sections/article/Further.astro";
+import Opening from "../../sections/article/Opening.astro";
+import { PIECES } from "../../sections/article/pieces";
+import Text from "../../sections/article/Text.astro";
+
+export async function getStaticPaths() {
+  const posts = await allPosts();
+  return posts.map((post) => {
+    const further = cocoon(post, posts);
+    const linked = [...further.siblings, ...posts.filter((other) => address(other) === further.up?.pillar)];
+    return { params: { slug: post.id }, props: { post, further, next: readNext(post, posts, linked) } };
+  });
+}
+
+const { post, further, next } = Astro.props;
+const { title, description, date, updated, sources } = post.data;
+const { Content, headings } = await render(post);
+---
+
+<Page
+  title={title}
+  description={description}
+  picture={picture(post)}
+  pictureAlt={`La couverture de l’article « ${title} »`}
+  article={{ date, updated }}
+  trail={[{ name: "Accueil", path: "/" }, { name: "Blog", path: "/blog" }, { name: title, path: address(post) }]}
+>
+  <Opening post={post} />
+  <Text sources={sources} parts={headings.filter(({ depth }) => depth === 2)}>
+    <Content components={PIECES} />
+    <Further slot="further" up={further.up} siblings={further.siblings} />
+  </Text>
+  <PostRow title="À lire ensuite" posts={next} />
+  <Farewell title="Et si vous le disiez ?" />
+</Page>

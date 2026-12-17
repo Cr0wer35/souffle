@@ -12,9 +12,11 @@ public struct DictationRecord: Codable, Equatable, Sendable, Identifiable {
     public let speakingMs: Int?
     /// Texte collé, gardé seulement sur option.
     public private(set) var text: String?
+    /// Ce qui a été entendu, avant la mise en forme : gardé et effacé avec le texte, pour signaler une dictée fausse.
+    public private(set) var heard: String?
 
     public init(id: UUID = UUID(), date: Date, appName: String?, words: Int, latencyMs: Int?,
-                speakingMs: Int? = nil, text: String? = nil) {
+                speakingMs: Int? = nil, text: String? = nil, heard: String? = nil) {
         self.id = id
         self.date = date
         self.appName = appName
@@ -22,12 +24,14 @@ public struct DictationRecord: Codable, Equatable, Sendable, Identifiable {
         self.latencyMs = latencyMs
         self.speakingMs = speakingMs
         self.text = text
+        self.heard = heard
     }
 
-    /// La même trace, sans le texte.
+    /// La même trace, sans les textes.
     public func withoutText() -> DictationRecord {
         var copy = self
         copy.text = nil
+        copy.heard = nil
         return copy
     }
 }

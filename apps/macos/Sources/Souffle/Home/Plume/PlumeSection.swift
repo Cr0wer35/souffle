@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Les trois parties de Plume : tout ce qui règle la façon dont Souffle écrit pour vous.
-enum PlumeSection: CaseIterable {
+enum PlumeSection: CaseIterable, PageSection {
     case words, shortcuts, tone
 
     var title: String {
@@ -28,9 +28,9 @@ enum PlumeSection: CaseIterable {
     private var summary: String {
         switch self {
         case .words:
-            "Noms propres, marques, jargon : Souffle les écrit exactement ainsi. Envoyés à ElevenLabs (50 mots au plus, facturés en plus) et à Claude ; la liste reste sur ce Mac."
+            "Noms propres, marques, jargon\u{00A0}: Souffle les écrit exactement ainsi."
         case .shortcuts:
-            "Dites « mon LinkedIn » : Souffle colle l’adresse complète. Pour un e-mail, une signature, un prompt que vous tapez souvent."
+            "Quelques mots dits, un texte entier collé\u{00A0}: une adresse, une signature, un prompt que vous tapez souvent."
         case .tone:
             "Souffle reconnaît l’app où vous écrivez et adapte le ton. Dans le terminal, l’éditeur de code et les assistants IA, il garde vos mots techniques tels quels."
         }

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE departures d SET done_at = COALESCE(done_at, now())\n           WHERE id = $1 AND NOT EXISTS (SELECT FROM payments_owed_standing s WHERE s.departure_id = d.id\n                                             AND NOT s.is_settled)\n           RETURNING done_at IS NOT NULL AS \"done!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "done!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3147c2386f7777dd9394b7ea4d3bb1f00d335302e53a0c9c57a99f1fa34ab513"
+}

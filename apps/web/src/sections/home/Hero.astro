@@ -1,0 +1,68 @@
+---
+// The top of the home page: the mascot breathes in loose words, and blows out messages ready to send.
+import Downloads from "../../components/Downloads.astro";
+import Kicker from "../../components/Kicker.astro";
+import BreathingMascot from "./BreathingMascot.astro";
+import LooseWords from "./LooseWords.astro";
+import { PHONE, WIDE } from "./phrases";
+
+const WIND = [
+  { x: 800, y: 560, bend: 22, delay: 0 },
+  { x: 810, y: 596, bend: -14, delay: 0.08 },
+  { x: 800, y: 636, bend: -30, delay: 0.14 },
+];
+const gust = ({ x, y, bend }: (typeof WIND)[number]) => `M${x} ${y}C${x + 90} ${y - bend} ${x + 190} ${y + bend} ${x + 300} ${y - bend * 2}`;
+---
+
+<header class="hero">
+  <div class="wide">
+    <svg class="stream" viewBox="0 0 1440 900" width="1440" height="900" aria-hidden="true">
+      <path stroke-width="96" d="M-1300 560C-800 600 -380 480 -60 420C260 360 420 620 706 596C1000 570 1120 430 1500 410C1880 390 2200 500 2800 470"></path>
+      <path stroke-width="78" d="M-1300 640C-800 640 -360 780 -60 800C240 820 460 640 706 596C980 552 1180 760 1500 770C1820 780 2200 640 2800 660"></path>
+      <path class="core" stroke-width="40" d="M-1300 600C-800 560 -320 640 -60 600C200 560 420 606 706 596C1000 586 1180 600 1500 560C1820 520 2200 620 2800 580"></path>
+      {WIND.map((line) => <path class="wind" d={gust(line)} style={`animation-delay:${line.delay}s`} />)}
+    </svg>
+    <LooseWords phrases={WIDE} mouth={{ x: 706, y: 596 }} icon={60} />
+  </div>
+  <div class="phone">
+    <svg class="stream" viewBox="0 0 390 880" width="390" height="880" aria-hidden="true">
+      <path stroke-width="64" d="M-40 430C60 420 110 560 195 640C270 710 330 700 430 690"></path>
+      <path stroke-width="52" d="M430 420C330 440 250 540 195 640C150 730 60 800 -40 800"></path>
+    </svg>
+    <LooseWords phrases={PHONE} mouth={{ x: 195, y: 646 }} icon={40} />
+  </div>
+  <div class="mascot"><BreathingMascot height={430} /></div>
+  <hgroup>
+    <Kicker>La dictée vocale en français, pour Mac</Kicker>
+    <h1><span class="clause">Parlez en vrac.</span> <span class="clause">Souffle met au propre.</span></h1>
+  </hgroup>
+  <div class="get"><Downloads /><span>15 jours gratuits, sans carte bancaire.</span></div>
+</header>
+
+<style>
+  .hero { position: relative; height: 940px; overflow: visible clip; }
+  .stream { position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--ribbon); stroke-linecap: round; }
+  .core { stroke: var(--lime-200); }
+  .wind { stroke: var(--lime-400); stroke-width: 9; stroke-dasharray: 150 500; stroke-dashoffset: 160; animation: wind 4s infinite both; }
+  @keyframes wind {
+    0%, 61% { stroke-dashoffset: 160; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    82%, 100% { stroke-dashoffset: -330; }
+  }
+  .mascot { position: absolute; left: 563px; top: 386px; }
+  hgroup { position: absolute; left: 0; right: 0; top: 104px; margin: 0; text-align: center; }
+  h1 { margin: 0; font-family: var(--display); font-weight: 800; font-size: 104px; line-height: 1; letter-spacing: -0.034em; }
+  .get { position: absolute; left: 0; right: 0; bottom: 32px; display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 16px; color: var(--secondary-text); }
+
+  @media (max-width: 1000px) {
+    .hero { height: 900px; overflow: hidden; }
+    .mascot { left: 115px; top: 529px; }
+    .mascot :global(svg) { height: 240px; }
+    hgroup { top: 90px; padding: 0 12px; }
+    h1 { font-size: min(57px, 14.4vw); line-height: 0.98; letter-spacing: -0.038em; text-wrap: balance; }
+    .get { top: 312px; bottom: auto; font-size: 15px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wind { display: none; }
+  }
+</style>

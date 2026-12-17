@@ -1,7 +1,7 @@
 import SouffleStorage
 import SwiftUI
 
-/// La recherche partout, piste A de la planche : un grand champ, les résultats groupés, les touches en bas.
+/// La recherche dans tout Souffle, piste A de la planche : un grand champ, les résultats groupés, les touches en bas.
 struct PaletteView: View {
     static let size = CGSize(width: 640, height: 452)
 
@@ -29,7 +29,7 @@ struct PaletteView: View {
             if rendersStill {
                 // ImageRenderer ne dessine pas un champ AppKit : le texte seul, comme à l'écran.
                 Text(model.query.isEmpty ? "Rechercher dans Souffle" : model.query)
-                    .font(AppFont.font(18)).foregroundStyle(model.query.isEmpty ? Theme.muted : Theme.ink)
+                    .font(AppFont.font(18)).foregroundStyle(model.query.isEmpty ? Theme.secondaryText : Theme.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
                 TextField("Rechercher dans Souffle", text: $model.query)
@@ -62,8 +62,7 @@ struct PaletteView: View {
 
     private func sectionView(_ section: PaletteSection) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(section.title.uppercased())
-                .font(AppFont.font(10.5, .bold)).tracking(0.8).foregroundStyle(Theme.muted)
+            Text(section.title).font(AppFont.font(12, .semibold)).foregroundStyle(Theme.secondaryText)
                 .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
             ForEach(section.items) { item in
                 PaletteRow(item: item, selected: model.selectedItem == item)
@@ -77,9 +76,9 @@ struct PaletteView: View {
     private var nothingFound: some View {
         VStack(spacing: 10) {
             AnimationView(animation: .mascotSleepy).frame(width: 36, height: 50)
-            Text("Rien pour « \(model.query) »").font(AppFont.display(18)).foregroundStyle(Theme.ink)
+            Text("Rien pour «\u{00A0}\(model.query)\u{00A0}»").font(AppFont.display(18)).foregroundStyle(Theme.ink)
                 .lineLimit(1)
-            Text("Essayez un seul mot, ou le début d’un mot : « fact » trouve « facture ».")
+            Text("Essayez un seul mot, ou le début d’un mot\u{00A0}: «\u{00A0}fact\u{00A0}» trouve «\u{00A0}facture\u{00A0}».")
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 .multilineTextAlignment(.center).frame(maxWidth: 320)
         }
@@ -118,15 +117,14 @@ private struct PaletteRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: item.symbol)
-                .font(.system(size: 11, weight: .semibold)).foregroundStyle(Theme.lime600)
+            LineIconView(icon: item.icon, size: 15, weight: 2.2).foregroundStyle(Theme.lime600)
                 .frame(width: 26, height: 26)
                 .background(RoundedRectangle(cornerRadius: 7).fill(Theme.surface))
             Text(highlighted).font(AppFont.font(14)).foregroundStyle(Theme.ink)
                 .lineLimit(1).truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if !item.meta.isEmpty {
-                Text(item.meta).font(AppFont.font(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                Text(item.meta).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
         }
         .padding(.horizontal, 10).frame(height: 40)

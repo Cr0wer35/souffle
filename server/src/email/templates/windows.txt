@@ -1,0 +1,11 @@
+Bonjour,
+
+Vous voulez savoir quand Souffle arrive sur Windows ? Confirmez votre adresse en ouvrant ce lien :
+{{confirm}}
+
+Nous vous écrirons ce jour-là, et pas avant. Sans confirmation, votre adresse est effacée sous 48 heures.
+Vous n’avez rien demandé ? Ignorez cet e-mail.
+
+Ne plus être prévenu : {{leave}}
+
+Souffle

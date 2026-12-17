@@ -5,8 +5,8 @@ import SouffleCore
 /// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
 ///
 /// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
-/// Le micro et la connexion démarrent quand même à l'appui, pour la rapidité : sur un tap Globe ou
-/// fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
+/// Le micro démarre quand même à l'appui, pour la rapidité, et la connexion aussi avec les clés de l'utilisateur : sur
+/// un tap Globe ou fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
@@ -14,16 +14,35 @@ final class DictationController {
     private static let silenceThreshold: Float = 0.05
     /// Filet de sécurité si un relâchement de la touche n'arrive jamais.
     private static let maximumSession: Duration = .seconds(600)
+    /// Le temps que l'app visée lise le presse-papiers après ⌘V.
+    private static let pasteSettles: Duration = .seconds(1)
 
     private let openSettings: () -> Void
-    private let pipeline: DictationPipeline
+    private var pipeline: DictationPipeline
     private let pill = PillPanel()
+    private let outputMuter = OutputMuter()
     private lazy var hotkey = DictationKeyMonitor { [weak self] actions in self?.handle(actions) }
     private var trustWatchdog: Task<Void, Never>?
 
     /// Capture préparée à l'appui, ou raison du refus, en attente de confirmation.
     private var session: DictationSession?
     private var refusal: DictationSession.Refusal?
+    /// Dictées terminées encore en traitement (transcription, mise en forme, collage).
+    private var sessionsInProcessing = 0
+    private var isActive = false
+
+    /// Vrai de l'appui sur fn jusqu'au collage (ou à l'abandon), faux ensuite. Appelé seulement quand cela change.
+    var onActiveChanged: ((Bool) -> Void)?
+    var onPasted: (String) -> Void {
+        get { pipeline.onPasted }
+        set { pipeline.onPasted = newValue }
+    }
+    /// Le serveur de Souffle a refusé la dictée, après que la pastille l'a dit.
+    var onRefused: ((SouffleAPIError) -> Void)?
+    /// Le micro écoute une dictée, de l'appui jusqu'à la fin de la parole : plus court que `onActiveChanged`.
+    var onListeningChanged: ((Bool) -> Void)?
+    /// Pendant l'enregistrement d'une réunion, le son reste : on entend les autres en dictant une note.
+    var isMeetingRecording: () -> Bool = { false }
 
     init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
         pipeline = DictationPipeline(history: history, progress: progress)
@@ -32,6 +51,7 @@ final class DictationController {
 
     /// Démarre l'écoute de la touche de dictée, et la coupe dès que l'Accessibilité n'est plus accordée.
     func start() {
+        outputMuter.start()
         hotkey.start()
         trustWatchdog = Task { @MainActor [weak self] in
             while !Task.isCancelled {
@@ -46,6 +66,7 @@ final class DictationController {
         trustWatchdog?.cancel()
         hotkey.stop()
         cancel()
+        outputMuter.restoreBeforeQuitting()
     }
 
     private func syncHotkeyWithTrust() {
@@ -78,7 +99,8 @@ final class DictationController {
         let pillModel = pill.model
         let result = DictationSession.start(
             onLevel: { level in Task { @MainActor in pillModel.push(level: level) } },
-            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } }
+            onMicrophoneLost: { [weak self] in Task { @MainActor in self?.microphoneLost() } },
+            onTokenNearlyUsedUp: { [weak self] in Task { @MainActor in self?.tokenNearlyUsedUp() } }
         )
         switch result {
         case .success(var started):
@@ -86,6 +108,8 @@ final class DictationController {
             session = started
             pill.model.resetLevels()
             Log.dictation.info("Dictation prepared")
+            onListeningChanged?(true)
+            publishActivity()
         case .failure(let reason):
             refusal = reason
         }
@@ -100,10 +124,12 @@ final class DictationController {
         // ctrl tenu avec la touche de dictée, à l'appui ou au moment où le maintien est confirmé : mode commande.
         if Self.controlIsDown { self.session?.isCommand = true }
         guard let session else { return }
+        if Preferences.mutesWhileDictating, !isMeetingRecording() { outputMuter.mute() }
         pill.show(.listening(handsFree: false, command: session.isCommand))
         Log.dictation.info("Dictation started\(session.isCommand ? " (command)" : "", privacy: .public)")
         watchForSilentMicrophone(sessionID: session.id)
         enforceMaximumDuration(sessionID: session.id)
+        stopIfTranscriptionFails(session)
         openGateUnlessFieldIsSecure(session)
     }
 
@@ -157,6 +183,28 @@ final class DictationController {
         }
     }
 
+    /// La transcription est déjà perdue (semaine gratuite utilisée, limite du jour, serveur injoignable, clé refusée) : le dire tout de
+    /// suite, au lieu de laisser parler pour rien jusqu'au relâchement.
+    private func stopIfTranscriptionFails(_ session: DictationSession) {
+        Task { @MainActor in
+            // Touche déjà relâchée : c'est le traitement qui affiche l'échec.
+            guard case .failure(let error) = await session.transcription.result, self.session?.id == session.id else { return }
+            Log.dictation.error("Transcription failed while listening: \(String(describing: error), privacy: .public)")
+            cancel()
+            hotkey.endSession()
+            show(.failed(error))
+        }
+    }
+
+    /// Le quota du jour s'épuise pendant la dictée : on traite ce qui a été dit tant que la connexion est ouverte. La
+    /// dictée suivante dira que la limite est atteinte.
+    private func tokenNearlyUsedUp() {
+        guard session != nil else { return }
+        Log.dictation.notice("Dictation stopped before its token runs out")
+        finish()
+        hotkey.endSession()
+    }
+
     /// Le micro a changé et n'a pas pu être relancé : on traite ce qui a été dit, et on le signale.
     private func microphoneLost() {
         guard session != nil else { return }
@@ -174,8 +222,10 @@ final class DictationController {
         guard let session else { return }
         self.session = nil
         session.discard()
+        stoppedListening()
         Log.dictation.info("Dictation cancelled")
         pill.show(.hidden)
+        publishActivity()
     }
 
     /// Fin de la parole : on traite ce qui a été dit.
@@ -190,9 +240,16 @@ final class DictationController {
         self.session = nil
         session.markReleased()
         pill.show(.processing)
+        sessionsInProcessing += 1
         Task { @MainActor [session] in
+            defer {
+                sessionsInProcessing -= 1
+                publishActivity()
+            }
             try? await Task.sleep(for: DictationSession.releaseTail)
             session.stopMicrophone()
+            // Une autre dictée a pu commencer entre-temps : c'est elle qui rendra le son.
+            if self.session == nil { stoppedListening() }
             // Un appui court peut se terminer avant que le contexte soit lu : l'audio ne part qu'après.
             guard await !SecureFieldGuard.isSecure(session.context.value) else {
                 session.discard()
@@ -204,12 +261,33 @@ final class DictationController {
         }
     }
 
+    private func stoppedListening() {
+        outputMuter.restore()
+        onListeningChanged?(false)
+    }
+
+    private func publishActivity() {
+        let active = session != nil || sessionsInProcessing > 0
+        guard active != isActive else { return }
+        isActive = active
+        onActiveChanged?(active)
+    }
+
     private func show(_ outcome: DictationPipeline.Outcome) {
         switch outcome {
-        case .pasted(let words): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .pasted(let words, nil): pill.flash(.inserted(words: words), for: .seconds(1.2))
+        case .pasted(_, let refusal?):
+            pill.flash(.warning(refusal.pastedAsIsMessage), for: .seconds(2.5))
+            // Une fenêtre de Souffle ouverte tout de suite recevrait le ⌘V à la place de l'app visée.
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: Self.pasteSettles)
+                self?.onRefused?(refusal)
+            }
         case .nothingHeard: pill.flash(.warning("Rien entendu"), for: .seconds(1.5))
-        case .secureField: pill.flash(.warning("Champ protégé : rien n’a été collé"), for: .seconds(2.5))
-        case .failed(let error): pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+        case .secureField: pill.flash(.warning("Champ protégé\u{00A0}: rien n’a été collé"), for: .seconds(2.5))
+        case .failed(let error):
+            pill.flash(.warning(error.localizedDescription), for: .seconds(3))
+            if let refusal = SouffleAPIError(in: error) { onRefused?(refusal) }
         }
     }
 }

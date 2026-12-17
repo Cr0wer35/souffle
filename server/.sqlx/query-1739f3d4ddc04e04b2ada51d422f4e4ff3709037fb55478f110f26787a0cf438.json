@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT unnest(subscriptions) AS \"subscription!\" FROM departures WHERE stripe_id = $1 AND action = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subscription!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1739f3d4ddc04e04b2ada51d422f4e4ff3709037fb55478f110f26787a0cf438"
+}

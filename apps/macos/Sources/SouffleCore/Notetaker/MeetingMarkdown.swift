@@ -1,24 +1,42 @@
 import Foundation
 
-/// La réunion en texte, pour « Copier » : titre, date, notes, puis la transcription par prise de parole.
+/// Une partie de la réunion en texte, pour « Copier » : celle qu'on lit. Le compte rendu et la transcription portent le
+/// titre et la date.
 public enum MeetingMarkdown {
-    public static func render(_ record: MeetingRecord, timeZone: TimeZone = .current) -> String {
-        var lines = ["# \(record.notes?.title.nonEmpty ?? record.title)", "", date(record.startedAt, timeZone: timeZone)]
-        if let notes = record.notes {
-            lines += ["", "## Résumé", "", notes.summary]
-            if !notes.decisions.isEmpty {
-                lines += ["", "## Décisions", ""] + notes.decisions.map { "- \($0)" }
-            }
-            if !notes.actions.isEmpty {
-                lines += ["", "## Actions", ""] + notes.actions.map(actionLine)
-            }
+    public enum Part: Sendable {
+        case report
+        case transcript
+    }
+
+    public static func render(_ record: MeetingRecord, part: Part, timeZone: TimeZone = .current) -> String {
+        var lines = ["# \(record.title)", "", date(record.startedAt, timeZone: timeZone)]
+        if part == .report, let notes = record.notes {
+            lines += report(notes)
         }
-        let turns = SpeakerTurn.turns(from: record.segments)
-        if !turns.isEmpty {
+        if part == .transcript, !record.segments.isEmpty {
             // Espace insécable avant les deux-points : typographie française.
-            lines += ["", "## Transcription", ""] + turns.map { "[\(MeetingClock.label($0.startMs))] \($0.label)\u{00A0}: \($0.text)" }
+            lines += ["", "## Transcription", ""] + record.turns.map {
+                "[\(MeetingClock.label($0.startMs))] \($0.label(names: record.speakerNames))\u{00A0}: \($0.text)"
+            }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Un compte rendu court est une seule liste, sans titres, comme à l'écran.
+    private static func report(_ notes: MeetingNotes) -> [String] {
+        let flat = notes.recipe.style == .short
+        var lines = flat ? [""] : []
+        for part in notes.parts {
+            let (title, content) = switch part {
+            case .summary(let text): ("Résumé", [text])
+            case .decisions(let points): ("Décisions", points.map { "- \($0.text)" })
+            case .actions(let actions): ("Actions", actions.map(actionLine))
+            case .openQuestions(let points): ("Points restés ouverts", points.map { "- \($0.text)" })
+            case .section(let section): (section.title, section.points.map { "- \($0.text)" })
+            }
+            lines += (flat ? [] : ["", "## \(title)", ""]) + content
+        }
+        return lines
     }
 
     private static func actionLine(_ action: ActionItem) -> String {
@@ -34,8 +52,4 @@ public enum MeetingMarkdown {
         formatter.dateFormat = "d MMMM yyyy 'à' HH:mm"
         return formatter.string(from: date)
     }
-}
-
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
 }

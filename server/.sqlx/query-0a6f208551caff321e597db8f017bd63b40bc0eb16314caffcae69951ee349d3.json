@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS(SELECT FROM customers WHERE account_id = $1 AND offer = 'month' AND state = 'active'\n               AND paid_until > now() AND lifetime_at IS NULL AND NOT is_discounted AND stay_taken_at IS NULL) AS \"can!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "can!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0a6f208551caff321e597db8f017bd63b40bc0eb16314caffcae69951ee349d3"
+}

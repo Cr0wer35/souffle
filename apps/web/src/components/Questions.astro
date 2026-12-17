@@ -1,0 +1,67 @@
+---
+// Questions and answers: the first one is open, and opening one closes the others (`name`, no script).
+// An answer may end on a link.
+interface Props {
+  title: string;
+  questions: { question: string; answer: string; link?: { words: string; href: string } }[];
+  class?: string;
+}
+
+const { title, questions, class: className, ...rest } = Astro.props;
+// One group per list, so two lists on a page do not close each other.
+const group = `questions-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+---
+
+<section class:list={["questions", className]} {...rest}>
+  <h2>{title}</h2>
+  <div>
+    {
+      questions.map(({ question, answer, link }, i) => (
+        <details name={group} open={i === 0}>
+          <summary>
+            {question}
+            <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M4 12h16" /><path class="upright" d="M12 4v16" /></svg>
+          </summary>
+          <p>{answer}{link && <>{" "}<a href={link.href}>{link.words}</a></>}</p>
+        </details>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .questions { display: grid; grid-template-columns: 1fr 1.22fr; gap: 72px; interpolate-size: allow-keywords; }
+  h2 { font-size: 68px; }
+  details { border-top: 1.5px solid var(--border); }
+  details:last-child { border-bottom: 1.5px solid var(--border); }
+  summary {
+    display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 26px 0; cursor: pointer; list-style: none;
+    font-family: var(--display); font-weight: 650; font-size: 28px; letter-spacing: -0.02em;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary { transition: color 0.15s; }
+  summary:hover { color: var(--lime-800); }
+  summary:focus-visible { border-radius: 8px; }
+  p { margin: 0 0 30px; max-width: 600px; font-size: 20px; line-height: 1.55; color: var(--soft-text); }
+  p a { color: var(--ink); font-weight: 600; text-decoration: underline 3px var(--lime-400); text-underline-offset: 4px; }
+  p a:hover { text-decoration-color: var(--lime-600); }
+  path { fill: none; stroke: var(--lime-950); stroke-width: 2.6; stroke-linecap: round; }
+  .upright { transform-box: fill-box; transform-origin: 50% 50%; transition: transform 0.3s var(--out); }
+  details[open] .upright { transform: scaleY(0); }
+  /* L'ouverture : la réponse se déplie, puis glisse en fondu. Sans ::details-content, elle s'ouvre d'un coup. */
+  details::details-content {
+    block-size: 0; overflow: clip;
+    transition: block-size 0.42s var(--out), content-visibility 0.42s allow-discrete;
+  }
+  details[open]::details-content { block-size: auto; }
+  details[open] p { animation: souffle-answer-in 0.42s var(--out) both; }
+  @keyframes souffle-answer-in { from { opacity: 0; transform: translateY(-8px); } }
+
+  @media (max-width: 1000px) {
+    .questions { grid-template-columns: 1fr; gap: 28px; }
+    h2 { font-size: 44px; }
+    summary { font-size: 21px; line-height: 1.2; padding: 21px 0; }
+    svg { flex: none; }
+    p { font-size: 17px; margin-bottom: 24px; }
+  }
+</style>

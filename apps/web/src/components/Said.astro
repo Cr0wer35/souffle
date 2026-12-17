@@ -1,0 +1,23 @@
+---
+// The promise of a section, and the sentence that explains it.
+interface Props {
+  title: string;
+  text: string;
+}
+
+const { title, text } = Astro.props;
+---
+
+<div class="said"><h2>{title}</h2><p>{text}</p></div>
+
+<style>
+  .said { display: grid; grid-template-columns: 1.5fr 1fr; gap: 64px; align-items: end; margin-bottom: 64px; }
+  h2 { font-size: 96px; }
+  p { margin: 0; color: var(--said-text, inherit); font-size: 22px; line-height: 1.5; letter-spacing: -0.012em; text-wrap: pretty; }
+
+  @media (max-width: 1000px) {
+    .said { grid-template-columns: 1fr; gap: 14px; margin-bottom: 30px; }
+    h2 { font-size: 44px; }
+    p { font-size: 18px; }
+  }
+</style>

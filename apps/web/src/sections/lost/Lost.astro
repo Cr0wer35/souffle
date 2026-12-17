@@ -1,0 +1,54 @@
+---
+// An address that leads nowhere: the mascot blows, the page is gone.
+import Button from "../../components/Button.astro";
+import Mascot from "../../components/mascot/Mascot.astro";
+
+const GUSTS = [0, 1, 2];
+---
+
+<section>
+  <h1>Envolée.</h1>
+  <p>Cette page n’existe pas, ou n’existe plus.</p>
+  <Button href="/">Revenir à l’accueil</Button>
+  <div class="scene" aria-hidden="true">
+    <Mascot height={360} mouth="blow" />
+    <svg class="gusts" viewBox="0 0 260 120" width="300">{GUSTS.map((i) => <path pathLength="1" d={`M0 ${24 + i * 36}q60 -22 120 0t${[110, 130, 90][i]} 0`} style={`--rank:${i}`} />)}</svg>
+    <span class="sheet"><i></i><i></i><i></i></span>
+  </div>
+</section>
+
+<style>
+  section { display: flow-root; overflow: hidden; text-align: center; }
+  h1 { margin: 150px 0 0; font-family: var(--display); font-weight: 800; font-size: 168px; line-height: 0.94; letter-spacing: -0.042em; }
+  p { margin: 28px 0 34px; font-size: 25px; text-wrap: balance; }
+  /* A ground the mascot rises from, fading at both ends, rather than a cut against the footer. */
+  .scene {
+    position: relative; width: 860px; height: 400px; margin: 40px auto 0;
+    background: linear-gradient(90deg, transparent, var(--border) 18%, var(--border) 82%, transparent) 50% 100% / 100% 2px no-repeat;
+  }
+  .scene :global(svg:first-child) { position: absolute; left: 60px; bottom: -110px; }
+  .gusts { position: absolute; left: 270px; top: 110px; overflow: visible; }
+  path { fill: none; stroke: var(--lime-400); stroke-width: 9; stroke-linecap: round; stroke-dasharray: 1; animation: gust 3.6s infinite both; animation-delay: calc(var(--rank) * 0.12s); }
+  @keyframes gust {
+    0%, 20% { stroke-dashoffset: 1; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); }
+    48%, 60% { stroke-dashoffset: 0; animation-timing-function: ease-in; }
+    82%, 100% { stroke-dashoffset: -1; }
+  }
+  .sheet { position: absolute; right: 60px; top: 90px; width: 120px; box-sizing: border-box; padding: 26px 22px; border-radius: 18px; background: #fff; box-shadow: 0 26px 50px -18px rgb(var(--shade) / 0.5), inset 0 0 0 1.5px var(--border); rotate: 14deg; animation: sheet 3.6s infinite both; }
+  .sheet i { display: block; height: 9px; margin: 9px 0; border-radius: 5px; background: var(--line-idle); }
+  .sheet i:last-child { width: 60%; }
+  @keyframes sheet {
+    0%, 24% { transform: none; animation-timing-function: cubic-bezier(0.2, 0.6, 0.3, 1); }
+    56% { transform: translate(52px, -46px) rotate(22deg); animation-timing-function: ease-in-out; }
+    100% { transform: none; }
+  }
+
+  @media (max-width: 1000px) {
+    h1 { margin-top: 104px; font-size: 68px; }
+    p { margin: 18px 20px 26px; font-size: 19px; }
+    .scene { width: 350px; height: 250px; margin-top: 30px; }
+    .scene :global(svg:first-child) { left: 10px; bottom: -70px; height: 230px; }
+    .gusts { left: 118px; top: 72px; width: 130px; }
+    .sheet { right: 26px; top: 46px; width: 84px; padding: 16px 14px; }
+  }
+</style>

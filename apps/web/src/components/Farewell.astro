@@ -1,0 +1,40 @@
+---
+// The way out, the same on every page: one sentence, the buttons, the mascot asleep.
+import Downloads from "./Downloads.astro";
+import RestingMascot from "./mascot/RestingMascot.astro";
+
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+---
+
+<section class="end">
+  <h2>{title}</h2>
+  <Downloads />
+  <p class="trial">15 jours gratuits, sans carte bancaire.</p>
+  <div class="mascot"><RestingMascot height={520} /></div>
+</section>
+
+<style>
+  /* On a screen wider than the page, its ground goes to both edges. */
+  .end {
+    position: relative; height: 760px; box-sizing: border-box; padding-top: 110px; overflow: hidden; text-align: center;
+    background: var(--lime-200); box-shadow: 0 0 0 100vmax var(--lime-200); clip-path: inset(0 -100vmax);
+  }
+  /* The last section of an inside page stops at its content; the home page's keeps its own space. */
+  :global(.sec) + .end { margin-top: 150px; }
+  h2 { font-size: 150px; margin-bottom: 40px; }
+  .trial { margin: 22px 0 0; font-size: 20px; }
+  .mascot { position: absolute; left: 0; right: 0; bottom: -150px; display: flex; justify-content: center; }
+
+  @media (max-width: 1000px) {
+    .end { height: 520px; padding-top: 60px; box-shadow: none; clip-path: none; }
+    :global(.sec) + .end { margin-top: 92px; }
+    h2 { font-size: min(56px, 14.3vw); margin: 0 20px 28px; line-height: 0.98; }
+    .trial { margin-top: 16px; font-size: 16px; }
+    .mascot { bottom: -104px; }
+    .mascot :global(svg) { height: 350px; }
+  }
+</style>

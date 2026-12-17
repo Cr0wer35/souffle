@@ -1,0 +1,96 @@
+# What the VPS adds to compose.yaml, read together through .env: COMPOSE_FILE=compose.yaml:compose.vps.yaml.
+# Caddy is the only way in (80 and 443). Every secret is a file of SOUFFLE_SECRETS_DIR, each mounted only in the
+# container that needs it: none in .env, in `docker inspect` or in the repo. One exception, SOUFFLE_PROXY_SECRET, which
+# the proxy must hold too: it is in .env, and it opens no data. See README.md.
+
+services:
+  postgres:
+    environment:
+      # The image refuses to start with both the password and its file.
+      POSTGRES_PASSWORD: !reset null
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres.password
+      SOUFFLE_DB_PASSWORD: !reset null
+      SOUFFLE_DB_PASSWORD_FILE: /run/secrets/database.password
+      SOUFFLE_OWNER_PASSWORD: !reset null
+      SOUFFLE_OWNER_PASSWORD_FILE: /run/secrets/owner.password
+    # The superuser's password, which no other container is given, and those of the two roles (database.url holds the
+    # api's too).
+    secrets: [postgres.password, database.password, owner.password]
+
+  # The migrations, as the role that owns the schema: the api's container never holds its password.
+  souffle-migrate:
+    environment:
+      SOUFFLE_OWNER_PASSWORD: !reset null
+      SOUFFLE_OWNER_PASSWORD_FILE: /run/secrets/owner.password
+    secrets: [owner.password]
+
+  souffle-api:
+    environment:
+      DATABASE_URL: !reset null
+      DATABASE_URL_FILE: /run/secrets/database.url
+      SOUFFLE_PUBLIC_URL: ${SOUFFLE_PUBLIC_URL:?set it in .env}
+      # The visitor's address is the last X-Forwarded-For entry, the one the proxy in front wrote, and only on a
+      # request that carries this secret in X-Souffle-Proxy: the proxy alone knows it (Caddy below, or Traefik's
+      # labels in compose.coolify.yaml). Anything else that reaches the api is counted under its own address.
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET:?set it in .env}
+      SOUFFLE_MAILER: brevo
+      SOUFFLE_MAIL_FROM: ${SOUFFLE_MAIL_FROM:?set it in .env}
+      BREVO_API_KEY_FILE: /run/secrets/brevo.key
+      ELEVENLABS_API_KEY_FILE: /run/secrets/elevenlabs.key
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic.key
+      SOUFFLE_TRIAL_HISTORY_KEY: !reset null
+      SOUFFLE_TRIAL_HISTORY_KEY_FILE: /run/secrets/trial-history.key
+    secrets: [database.url, brevo.key, elevenlabs.key, anthropic.key, trial-history.key]
+    volumes: !reset []
+    ports: !reset []
+
+  caddy:
+    image: caddy:2
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+    environment:
+      SOUFFLE_DOMAIN: ${SOUFFLE_DOMAIN:?set it in .env}
+      SOUFFLE_PROXY_SECRET: ${SOUFFLE_PROXY_SECRET}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    # Caddy's own admin endpoint, inside the container: up even when the api is not.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      start_interval: 2s
+    depends_on:
+      - souffle-api
+    restart: unless-stopped
+
+secrets:
+  postgres.password:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/postgres.password
+  database.password:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.password
+  database.url:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/database.url
+  owner.password:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/owner.password
+  brevo.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/brevo.key
+  elevenlabs.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/elevenlabs.key
+  anthropic.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/anthropic.key
+  trial-history.key:
+    file: ${SOUFFLE_SECRETS_DIR:-/etc/souffle/secrets}/trial-history.key
+
+volumes:
+  caddy-data:
+  caddy-config:

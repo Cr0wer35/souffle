@@ -22,17 +22,16 @@ struct KeyRow: View {
                 .font(AppFont.font(14))
                 .padding(.horizontal, 12)
                 .frame(height: 40)
-                .background(RoundedRectangle(cornerRadius: 10).fill(Theme.surface))
+                .background(RoundedRectangle(cornerRadius: 12).fill(Theme.surface))
 
             if valid {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Theme.lime600)
+                CheckBadge(size: 22)
+                    .accessibilityElement().accessibilityLabel("Clé valide")
                     .transition(.scale.combined(with: .opacity))
             } else {
                 Button("Créer ma clé", action: create)
-                    .buttonStyle(.link)
-                    .font(AppFont.font(13, .medium))
+                    .buttonStyle(.plain)
+                    .font(AppFont.font(13, .semibold)).foregroundStyle(Theme.lime700)
             }
         }
         .padding(14)

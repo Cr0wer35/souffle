@@ -1,0 +1,17 @@
+---
+// A key of the keyboard. Its size and its movement belong to the scene it is pressed in.
+import type { HTMLAttributes } from "astro/types";
+
+type Props = HTMLAttributes<"kbd">;
+
+const { class: className, ...rest } = Astro.props;
+---
+
+<kbd class:list={["key", className]} {...rest}><slot /></kbd>
+
+<style>
+  .key {
+    display: inline-grid; place-items: center; min-width: 44px; height: 38px; margin: 0 0 0 2px; border-radius: 11px;
+    font: 650 18px var(--font-inter); background: var(--lime-400); color: var(--lime-950); box-shadow: 0 4px 0 var(--lime-600);
+  }
+</style>

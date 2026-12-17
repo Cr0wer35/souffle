@@ -1,0 +1,12 @@
+Bonjour,
+
+Pour vous connecter à Souffle, ouvrez ce lien sur votre Mac :
+{{link}}
+
+Vous lisez cet e-mail sur un autre appareil ? Saisissez plutôt ce code dans Souffle :
+{{code}}
+
+Le lien et le code sont valables 15 minutes et ne servent qu’une seule fois.
+Vous n’avez rien demandé ? Ignorez cet e-mail : sans lui, personne ne peut se connecter à votre compte.
+
+Souffle

@@ -1,0 +1,13 @@
+# Installed by deploy/vps/install.sh, started by souffle-guard.timer. What it found: journalctl -u souffle-guard
+[Unit]
+Description=Looks at Souffle's disks, memory, containers and dumps, and writes to its admins
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/souffle-guard
+# rclone finds root's configuration there.
+Environment=HOME=/root
+TimeoutStartSec=15min
+NoNewPrivileges=yes

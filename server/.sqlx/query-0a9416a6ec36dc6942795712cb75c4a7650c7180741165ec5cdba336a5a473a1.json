@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\" FROM usage_events\n           WHERE account_id = $1 AND status = 'ok' AND kind IN ('meeting_mic', 'meeting_system')\n             AND seconds_reported IS NULL\n             AND at > $2::timestamptz - interval '15 minutes' - make_interval(secs => seconds_allowed)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0a9416a6ec36dc6942795712cb75c4a7650c7180741165ec5cdba336a5a473a1"
+}

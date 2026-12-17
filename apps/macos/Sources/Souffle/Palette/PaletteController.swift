@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// La fenêtre de la recherche : un panneau qui ne fait pas passer Souffle au premier plan. L'app d'où l'on vient
-/// reste devant ; Échap ou un clic à côté ferme, et l'on retrouve sa place. Seul ↩ sur un résultat ouvre Souffle.
+/// La fenêtre de la recherche, ouverte par ⌘K dans Souffle. Échap ou un clic à côté ferme, et l'on retrouve sa place.
 @MainActor
 final class PaletteController: NSObject, NSWindowDelegate {
     let model: PaletteModel
@@ -44,6 +43,7 @@ final class PaletteController: NSObject, NSWindowDelegate {
         panel.isFloatingPanel = true
         panel.level = .modalPanel
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.useBrandAppearance()
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
@@ -96,9 +96,4 @@ final class PaletteController: NSObject, NSWindowDelegate {
         }
         return true
     }
-}
-
-/// Un panneau sans bordure peut recevoir le clavier.
-private final class KeyPanel: NSPanel {
-    override var canBecomeKey: Bool { true }
 }

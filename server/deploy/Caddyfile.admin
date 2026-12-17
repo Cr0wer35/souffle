@@ -1,0 +1,33 @@
+# The files of the back office (apps/admin), behind Coolify's Traefik, which holds the certificate and sends /v1/admin of
+# the same address to the api. Nothing here is secret: the pages are empty shells. No access log, as everywhere else.
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	header {
+		# The rest of the policy is in each page, with the hashes of its styles and scripts.
+		Content-Security-Policy "frame-ancestors 'none'"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Robots-Tag "noindex, nofollow"
+		Referrer-Policy no-referrer
+		Cache-Control no-cache
+		-Server
+	}
+	# Nothing is kept without asking, the scripts and styles of /_astro included (« no-cache » above, with the ETag
+	# Caddy gives each file, its date and its size: apply.sh dates the files itself at each deploy, never as the build
+	# says): their names hold a hash of what the build read, which nothing checks. Kept for a year, a
+	# file of a bad build would go on running under clean pages whose build gives it the same name.
+	# The back office has no service worker, and neither has the api. A page of a bad build could ask for one, which
+	# would stay in a browser after the pages are replaced: browsers say this header when they fetch one, and get no
+	# script. In front of it and of the api, Traefik already refuses such a request (compose.coolify.yaml).
+	@service_worker header Service-Worker *
+	respond @service_worker 403
+	try_files {path} {path}.html
+	file_server
+}

@@ -1,0 +1,22 @@
+---
+import Farewell from "../components/Farewell.astro";
+import PostRow from "../components/PostRow.astro";
+import { allPosts, ofCluster } from "../components/posts";
+import Page from "../layouts/Page.astro";
+import Letter from "../sections/why/Letter.astro";
+import Meanings from "../sections/why/Meanings.astro";
+import Vows from "../sections/why/Vows.astro";
+
+const articles = ofCluster("accessibilite", await allPosts());
+---
+
+<Page
+  title="Pourquoi Souffle ?"
+  description="Je suis dyslexique et j’écris toute la journée. J’ai construit Souffle pour dire ce que je pense sans me battre avec le clavier."
+>
+  <Letter />
+  <Meanings />
+  <Vows />
+  <PostRow title="À lire sur le blog" posts={articles} />
+  <Farewell title="À vous de souffler." />
+</Page>

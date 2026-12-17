@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE usage_events SET model = $2, input_tokens = $3, output_tokens = $4, cost_microdollars = $5,\n             unpaid_microdollars = CASE WHEN $7 THEN GREATEST(unpaid_microdollars, $5) ELSE $5 END, status = $6,\n             duration_ms = EXTRACT(EPOCH FROM now() - at) * 1000\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4ae91085b0fafe52d2d2ee49faa8f68d6fa6c1d84ada8d188e60c0c709259f2c"
+}

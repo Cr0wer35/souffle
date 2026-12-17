@@ -11,35 +11,73 @@ enum PasteInserter {
 
     private static let transientType = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
     private static let restoreDelay: Duration = .milliseconds(500)
+    private static var before = ClipboardBefore<[NSPasteboardItem]>()
+
+    /// Un collage préparé : le texte est déjà dans le presse-papier, le contenu d'avant gardé pour le restaurer.
+    /// Préparer avant de sélectionner laisse le moins de temps possible entre la sélection et Cmd+V.
+    struct Prepared {
+        fileprivate let snapshot: [NSPasteboardItem]
+        fileprivate let changeCount: Int
+        fileprivate let keepsText: Bool
+    }
 
     /// `keepingInClipboard` : le texte reste dans le presse-papier (et dans l'historique d'un gestionnaire de
     /// presse-papier) ; sinon il y est marqué temporaire et le presse-papier d'avant est restauré.
     static func insert(_ text: String, keepingInClipboard: Bool) async {
+        let prepared = prepare(text, keepingInClipboard: keepingInClipboard)
+        await waitForModifiersReleased()
+        paste(prepared)
+    }
+
+    /// Met le texte dans le presse-papier, sans rien coller : suivre de `paste` ou de `discard`.
+    static func prepare(_ text: String, keepingInClipboard: Bool) -> Prepared {
         let pasteboard = NSPasteboard.general
-        let snapshot = keepingInClipboard ? [] : snapshotItems(of: pasteboard)
+        let snapshot = keepingInClipboard ? [] : before.contents(at: pasteboard.changeCount) { snapshotItems(of: pasteboard) }
 
         pasteboard.clearContents()
         pasteboard.declareTypes(keepingInClipboard ? [.string] : [.string, transientType], owner: nil)
         pasteboard.setString(text, forType: .string)
         if !keepingInClipboard {
             pasteboard.setData(Data(), forType: transientType)
+            before.wrote(over: snapshot, changeCount: pasteboard.changeCount)
         }
-        let ourChangeCount = pasteboard.changeCount
+        return Prepared(snapshot: snapshot, changeCount: pasteboard.changeCount, keepsText: keepingInClipboard)
+    }
 
-        await waitForModifiersReleased()
+    /// Cmd+V, sauf si `shouldPaste` (consulté juste avant) dit non : rien n'est alors collé et le presse-papier
+    /// d'avant revient aussitôt. Renvoie vrai si Cmd+V est parti.
+    @discardableResult
+    static func paste(_ prepared: Prepared, if shouldPaste: () -> Bool = { true }) -> Bool {
+        guard shouldPaste() else {
+            discard(prepared)
+            return false
+        }
         postShortcut(character: "v")
-        guard !keepingInClipboard else { return }
+        guard !prepared.keepsText else { return true }
 
         // Le texte est collé : on rend la main tout de suite (coche, délai mesuré) et on restaure
         // le presse-papier plus tard, quand l'app a lu son contenu.
         Task { @MainActor in
             try? await Task.sleep(for: restoreDelay)
-            // On ne restaure que si personne n'a copié autre chose entre-temps.
-            guard pasteboard.changeCount == ourChangeCount else { return }
-            pasteboard.clearContents()
-            if !snapshot.isEmpty {
-                pasteboard.writeObjects(snapshot)
-            }
+            restore(prepared.snapshot, ifUnchangedSince: prepared.changeCount)
+        }
+        return true
+    }
+
+    /// Rien ne sera collé : le presse-papier d'avant revient aussitôt.
+    static func discard(_ prepared: Prepared) {
+        guard !prepared.keepsText else { return }
+        restore(prepared.snapshot, ifUnchangedSince: prepared.changeCount)
+    }
+
+    /// On ne restaure que si personne n'a copié autre chose entre-temps.
+    private static func restore(_ snapshot: [NSPasteboardItem], ifUnchangedSince changeCount: Int) {
+        let pasteboard = NSPasteboard.general
+        guard pasteboard.changeCount == changeCount else { return }
+        before.forget()
+        pasteboard.clearContents()
+        if !snapshot.isEmpty {
+            pasteboard.writeObjects(snapshot)
         }
     }
 
@@ -90,8 +128,8 @@ enum PasteInserter {
         }
     }
 
-    /// fn ou Cmd encore enfoncés fausseraient le raccourci collé.
-    private static func waitForModifiersReleased() async {
+    /// fn ou Cmd encore enfoncés fausseraient le raccourci collé. 300 ms au plus.
+    static func waitForModifiersReleased() async {
         let blocking: CGEventFlags = [.maskSecondaryFn, .maskCommand, .maskAlternate, .maskControl, .maskShift]
         for _ in 0..<30 {
             if CGEventSource.flagsState(.combinedSessionState).intersection(blocking).isEmpty { return }
@@ -114,7 +152,7 @@ enum PasteInserter {
     }
 
     /// Code de la touche qui produit `character` dans la disposition clavier courante (Dvorak, Bépo…).
-    private static func keyCode(for character: Character) -> CGKeyCode {
+    static func keyCode(for character: Character) -> CGKeyCode {
         let fallback = CGKeyCode(character == "c" ? kVK_ANSI_C : kVK_ANSI_V)
         let target = UniChar(character.unicodeScalars.first?.value ?? 0)
         guard let source = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),

@@ -1,5 +1,17 @@
 import SwiftUI
 
+/// Le rythme commun des pages.
+enum PaneLayout {
+    /// De l'en-tête au contenu.
+    static let headerSpacing: CGFloat = 22
+    /// Entre deux parties titrées.
+    static let sectionSpacing: CGFloat = 28
+    /// Entre deux cartes côte à côte, ou l'une sous l'autre.
+    static let cardSpacing: CGFloat = 16
+    /// Réglages, Plume, Confidentialité : au-delà, un libellé et son contrôle s'éloignent trop. Les listes prennent tout.
+    static let formWidth: CGFloat = 760
+}
+
 /// Titre d'un onglet et sa phrase d'explication.
 struct PaneHeader: View {
     let title: String
@@ -38,9 +50,9 @@ struct StatCard: View {
                 .lineLimit(2)
                 .frame(height: 32, alignment: .topLeading)
         }
-        .padding(18)
+        .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 20).fill(highlighted ? Theme.lime200 : .white))
-        .overlay(RoundedRectangle(cornerRadius: 20).stroke(highlighted ? .clear : Theme.border))
+        .background(RoundedRectangle(cornerRadius: CardCorner.figure).fill(highlighted ? Theme.lime200 : .white))
+        .overlay(RoundedRectangle(cornerRadius: CardCorner.figure).strokeBorder(highlighted ? .clear : Theme.border))
     }
 }

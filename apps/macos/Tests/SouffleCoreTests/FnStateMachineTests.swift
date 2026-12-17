@@ -77,16 +77,16 @@ struct FnStateMachineTests {
         #expect(!fn.isCapturing)
     }
 
-    @Test("fn used as a modifier (fn+Delete) cancels and is not counted as a tap")
+    @Test("fn used as a modifier (fn+Delete) cancels on release and is not counted as a tap")
     func chordIsNotATap() {
         var fn = machine()
         #expect(fn.fnDown(at: 0) == [.start])
-        #expect(fn.otherKeyPressed(at: 0.05) == [.cancel])
-        #expect(fn.fnUp(at: 0.1).isEmpty)
+        #expect(fn.otherKeyPressed(at: 0.05).isEmpty)
+        #expect(fn.fnUp(at: 0.1) == [.cancel])
         // Second chord right after: no hands-free.
         #expect(fn.fnDown(at: 0.2) == [.start])
-        #expect(fn.otherKeyPressed(at: 0.25) == [.cancel])
-        #expect(fn.fnUp(at: 0.3).isEmpty)
+        #expect(fn.otherKeyPressed(at: 0.25).isEmpty)
+        #expect(fn.fnUp(at: 0.3) == [.cancel])
         #expect(!fn.isCapturing)
     }
 
@@ -123,8 +123,59 @@ struct FnStateMachineTests {
         var fn = machine()
         _ = fn.fnDown(at: 0)
         #expect(fn.tick(at: 0.3) == [.confirm])
-        #expect(fn.otherKeyPressed(at: 0.4) == [.cancel])
-        #expect(fn.fnUp(at: 0.6).isEmpty)
+        #expect(fn.otherKeyPressed(at: 0.4).isEmpty)
+        #expect(fn.fnUp(at: 0.6) == [.cancel])
         #expect(!fn.isCapturing)
+    }
+
+    @Test("A key brushed at the start does not throw away what is said next")
+    func brushedKeyKeepsTheDictation() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.tick(at: 0.3) == [.confirm])
+        #expect(fn.otherKeyPressed(at: 0.7).isEmpty)
+        #expect(fn.tick(at: 1.8).isEmpty) // already shown: nothing to announce twice
+        #expect(fn.fnUp(at: 8) == [.finish])
+    }
+
+    @Test("A key pressed together with fn: the dictation shows once nothing else is typed")
+    func keyPressedWithFn() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.otherKeyPressed(at: 0.02).isEmpty)
+        #expect(fn.needsTick)
+        #expect(fn.tick(at: 0.5).isEmpty) // perhaps a shortcut: nothing shown, nothing sent
+        #expect(fn.tick(at: 1.1) == [.confirm])
+        #expect(fn.fnUp(at: 6) == [.finish])
+    }
+
+    @Test("Without any tick, time alone tells a brushed key from a shortcut")
+    func brushedKeyWithoutTick() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        _ = fn.otherKeyPressed(at: 0.1)
+        #expect(fn.fnUp(at: 5) == [.confirm, .finish])
+    }
+
+    @Test("Keys that follow each other while fn is held (fn+Delete repeating, fn+arrows) are a shortcut")
+    func repeatedChordCancels() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        #expect(fn.otherKeyPressed(at: 0.1).isEmpty)
+        #expect(fn.otherKeyPressed(at: 0.6).isEmpty)
+        #expect(fn.otherKeyPressed(at: 1.2) == [.cancel])
+        #expect(fn.otherKeyPressed(at: 1.3).isEmpty)
+        #expect(fn.fnUp(at: 5).isEmpty)
+        #expect(!fn.isCapturing)
+    }
+
+    @Test("Once the doubt is gone, no number of keys throws the dictation away")
+    func keysAfterTheDoubt() {
+        var fn = machine()
+        _ = fn.fnDown(at: 0)
+        _ = fn.tick(at: 0.3)
+        _ = fn.otherKeyPressed(at: 0.5)
+        for time in [3.0, 3.1, 3.2, 3.3] { #expect(fn.otherKeyPressed(at: time).isEmpty) }
+        #expect(fn.fnUp(at: 3.4) == [.finish])
     }
 }

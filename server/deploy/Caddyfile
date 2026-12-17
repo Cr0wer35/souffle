@@ -1,0 +1,31 @@
+# Public entry on the VPS (compose.vps.yaml): automatic TLS, then the api container.
+# Sign-in links carry their token (/auth/open?token=…), which must never be logged. So no access log, on purpose; and
+# since Caddy still logs the requests it fails itself (api away), the filter keeps their path and drops the query and
+# the headers (Referer repeats the link). Certificate messages are untouched.
+# Caddy replaces a forged X-Forwarded-For with the real client IP; the api reads its last entry, on the requests that
+# carry SOUFFLE_PROXY_SECRET in X-Souffle-Proxy: set here in place of whatever the client sent under that name.
+{
+	log {
+		format filter {
+			request>uri regexp `\?.*$` ?hidden
+			request>headers delete
+		}
+	}
+}
+
+{$SOUFFLE_DOMAIN} {
+	encode zstd gzip
+	# The api has no service worker, and its image is a build's: a page of a bad build (the sign-in link opens one)
+	# could ask for a worker, which would go on reading sign-in links in that browser after a clean deploy. Browsers
+	# say this header when they fetch one: the request stops here, and never reaches the api.
+	@service_worker header Service-Worker *
+	respond @service_worker 403
+	# The relay waits up to 150 s for Anthropic (meeting notes); Caddy waits a little longer so the app gets
+	# our `upstream_unavailable`, not a bare 502.
+	reverse_proxy souffle-api:8080 {
+		header_up X-Souffle-Proxy {$SOUFFLE_PROXY_SECRET}
+		transport http {
+			response_header_timeout 155s
+		}
+	}
+}

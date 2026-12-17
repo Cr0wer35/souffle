@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT mailbox FROM admin_sessions WHERE token_hash = $1 AND expires_at > now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "mailbox",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "admin_sessions",
+            "name": "mailbox"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6ff92fff922a079c3cf884dd86186502de04e98a0eeca1e372c2e7c6c5675770"
+}

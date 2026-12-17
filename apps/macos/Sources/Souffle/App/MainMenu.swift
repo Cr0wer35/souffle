@@ -22,6 +22,9 @@ enum MainMenu {
         edit.addItem(withTitle: "Copier", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Coller", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Tout sélectionner", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        // Un raccourci de menu ne vaut que dans Souffle : ailleurs, ⌘K reste à l'app où l'on est (Mathis, 2026-12-14).
+        edit.addItem(withTitle: "Rechercher dans Souffle", action: #selector(AppDelegate.toggleSearch), keyEquivalent: "k")
         main.addItem(submenu: edit, title: "Édition")
 
         let window = NSMenu(title: "Fenêtre")

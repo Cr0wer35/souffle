@@ -1,0 +1,30 @@
+---
+import Farewell from "../components/Farewell.astro";
+import PostRow from "../components/PostRow.astro";
+import { allPosts, ofCluster } from "../components/posts";
+import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
+import Asking from "../sections/meetings/Asking.astro";
+import Evening from "../sections/meetings/Evening.astro";
+import Opening from "../sections/meetings/Opening.astro";
+import Polite from "../sections/meetings/Polite.astro";
+import Report from "../sections/meetings/Report.astro";
+import Scribbles from "../sections/meetings/Scribbles.astro";
+
+const articles = ofCluster("reunions", await allPosts());
+---
+
+<Page
+  title="Compte rendu de réunion automatique, sans robot : Souffle"
+  description="Souffle écoute vos appels sur Mac et rédige le compte rendu de réunion : ce qui a été décidé, qui fait quoi, et pour quand. Sans robot parmi les participants."
+>
+  <Opening />
+  <Scribbles />
+  <Report />
+  <Asking />
+  <Polite />
+  <Evening />
+  <PostRow title="À lire sur le blog" posts={articles} />
+  <Farewell title="Levez les yeux." />
+  <Scenes slot="end" />
+</Page>

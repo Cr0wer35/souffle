@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE departures d SET mail_taken_at = now() FROM customers c, accounts a\n           WHERE d.id = $1 AND d.undone_at IS NULL\n             AND ((d.action = $2 AND d.receipt_mailed_at IS NULL) OR (d.done_at IS NOT NULL AND d.mailed_at IS NULL))\n             AND (d.mail_taken_at IS NULL OR d.mail_taken_at < now() - $3::text::interval)\n             AND c.stripe_id = d.stripe_id AND a.id = c.account_id\n           RETURNING a.email, d.action, d.offers, d.cents, d.asked_at AT TIME ZONE 'Europe/Paris' AS \"asked_at!\",\n                     d.ends_at AT TIME ZONE 'Europe/Paris' AS ends_at,\n                     (d.action = $2 AND d.receipt_mailed_at IS NULL) AS \"is_receipt!\",\n                     d.ended_at IS NOT NULL AS \"is_ended!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "action",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "action"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "offers",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "offers"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "cents",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "cents"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "asked_at!",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "ends_at",
+        "type_info": "Timestamp",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "is_receipt!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "is_ended!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2ff31a4bc4c9f41ab401151fe70e2b6b0c1a1c2ea04d056f058471a77f40a6ce"
+}

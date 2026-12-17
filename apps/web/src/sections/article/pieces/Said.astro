@@ -1,0 +1,35 @@
+---
+// What you say, and what the Mac writes: a spoken word in a bubble, the sign it gives in large.
+interface Props {
+  /** The words to say, without the « ». */
+  say: string;
+  gives: string;
+}
+
+const { say, gives } = Astro.props;
+---
+
+<div class="said" role="img" aria-label={`Dire « ${say} » écrit ${gives}`}>
+  <span class="bubble">« {say} »</span>
+  <span class="arrow" aria-hidden="true">→</span>
+  <span class:list={["sign", gives.length > 2 && "word"]}>{gives}</span>
+</div>
+
+<style>
+  .said { display: grid; justify-items: center; gap: 10px; max-width: 100%; text-align: center; }
+  .bubble { padding: 16px 22px; border-radius: 22px 22px 22px 6px; background: #fff; box-shadow: 0 0 0 1.5px var(--border); font-size: 19px; font-weight: 600; text-wrap: balance; }
+  .arrow { font-size: 30px; line-height: 1; color: var(--lime-800); rotate: 90deg; }
+  .sign { font-family: var(--display); font-weight: 800; font-size: 120px; line-height: 1; color: var(--lime-950); animation: souffle-sign-in 3.2s infinite both; }
+  .word { font-size: 44px; letter-spacing: -0.03em; }
+  @keyframes souffle-sign-in {
+    0%, 20% { opacity: 0; transform: scale(0.4) rotate(-14deg); animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); }
+    34%, 86% { opacity: 1; transform: none; }
+    100% { opacity: 0; }
+  }
+
+  @media (max-width: 1000px) {
+    .bubble { font-size: 16px; padding: 12px 16px; }
+    .sign { font-size: 84px; }
+    .word { font-size: 34px; }
+  }
+</style>

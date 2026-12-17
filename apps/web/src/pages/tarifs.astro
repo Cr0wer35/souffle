@@ -1,0 +1,19 @@
+---
+import Farewell from "../components/Farewell.astro";
+import Page from "../layouts/Page.astro";
+import Scenes from "../components/Scenes.astro";
+import AboutMoney from "../sections/prices/AboutMoney.astro";
+import Offers from "../sections/prices/Offers.astro";
+import Worth from "../sections/prices/Worth.astro";
+---
+
+<Page
+  title="Tarifs de Souffle : gratuit, 8,99 € par mois ou 199 € à vie"
+  description="Gratuit jusqu’à environ 1 000 mots par semaine. Sans compter : 8,99 € par mois, 84,99 € par an, ou 199 € une fois pour toutes. Sans carte bancaire pour essayer."
+>
+  <Offers />
+  <Worth />
+  <AboutMoney />
+  <Farewell title="À vous de parler." />
+  <Scenes slot="end" />
+</Page>

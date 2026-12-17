@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT status AS \"status!\", COUNT(*) AS \"count!\"\n           FROM usage_events\n           WHERE status NOT IN ('ok', 'running')\n               AND at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'\n               AND at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris'\n           GROUP BY status",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "status!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usage_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f2868a69bfb2c82af836379ca33de03a199fe5e5bb47cc3ec01aaaa069130d6f"
+}

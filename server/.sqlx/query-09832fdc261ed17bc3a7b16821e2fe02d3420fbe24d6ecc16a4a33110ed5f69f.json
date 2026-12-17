@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT d.id, d.stripe_id, c.account_id, d.asked_at FROM departures d JOIN customers c USING (stripe_id)\n         WHERE d.action = $1 AND d.done_at IS NULL AND d.undone_at IS NULL AND ($2::text IS NULL OR d.stripe_id = $2)\n         ORDER BY d.asked_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "stripe_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "stripe_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "account_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "asked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "departures",
+            "name": "asked_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "09832fdc261ed17bc3a7b16821e2fe02d3420fbe24d6ecc16a4a33110ed5f69f"
+}

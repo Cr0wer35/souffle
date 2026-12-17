@@ -1,6 +1,6 @@
 """Souffle's own Lottie animations, written from code: original shapes, no third-party asset licence.
 
-Run: make animations  (writes apps/macos/Resources/Animations/*.json)
+Run: make animations  (writes apps/macos/Resources/Animations/*.json and the site's icons.ts)
 Check: Souffle --render-animations <dir> apps/macos/Resources/Animations  (frames as PNG)
 """
 
@@ -168,6 +168,46 @@ def mascot_idle():
         shadow(animated([(0, [100, 100]), (120, [94, 94]), (240, [100, 100])]))
     )
     return animation("mascot-idle", SIZE, SIZE, frames, layers)
+
+
+def notebook(frames):
+    """A small notebook held at the mascot's side; three lines get written, one after the other, then the page turns."""
+
+    def line(y, width, t0):
+        end = animated([(t0, 0), (t0 + 22, 100), (frames - 12, 100), (frames - 4, 0)], EASE_OUT)
+        return group([path([[-12, y], [-12 + width, y]]), stroke(LIME_600, 3.5), trim(end)])
+
+    page = group([rect((40, 48), radius=7), fill(WHITE)])
+    edge = group([rect((40, 48), radius=7), stroke(INK, 3.5)])
+    lines = [line(-12, 24, 6), line(-2, 18, 34), line(8, 22, 62)]
+    return group([*lines, edge, page], shape_transform(position=(54, -58), rotation=8))
+
+
+def pencil(frames):
+    """Follows the lines being written: little back-and-forths, a lift between two lines."""
+    xs = [(6, 44), (28, 66), (34, 44), (56, 60), (62, 44), (84, 64), (frames, 44)]
+    keys = []
+    for (t, x), y in zip(xs, [-70, -70, -60, -60, -50, -50, -70]):
+        keys.append((t, [x, y]))
+    position = animated([(0, [44, -70])] + keys)
+    wiggle = animated([(t, -30 + (6 if i % 2 else -6)) for i, t in enumerate(range(0, frames + 1, 6))])
+    body_ = group([rect((6, 26), (0, -13), radius=3), fill(ORANGE)])
+    tip = group([path([[-3, 0], [3, 0], [0, 7]], closed=True), fill(INK)])
+    return group([tip, body_], shape_transform(position=position, rotation=wiggle))
+
+
+def mascot_writing():
+    """Takes notes during a meeting: eyes on the notebook, the pencil writes, a blink now and then."""
+    frames = 120
+    breath = animated([(0, [100, 100]), (60, [102, 98]), (120, [100, 100])])
+    blink = animated([(0, [100, 100]), (88, [100, 100]), (92, [100, 10]), (96, [100, 100])])
+    eyes = group(open_eyes(blink), shape_transform(position=(5, 4)))
+    layers = [rig(breath, list(FEET), rotation=4)]
+    layers.insert(1, shape_layer("pencil", [pencil(frames)], transform(), index=4, parent=1))
+    layers.insert(2, shape_layer("notebook", [notebook(frames)], transform(), index=6, parent=1))
+    layers += mascot_layers([eyes, smile(4, 3)])
+    layers.append(shadow(static([100, 100])))
+    return animation("mascot-writing", SIZE, SIZE, frames, layers)
 
 
 def sparkle(x, y, delay, size=14):
@@ -414,6 +454,7 @@ ANIMATIONS = {
     "mascot-idle": mascot_idle,
     "mascot-happy": mascot_happy,
     "mascot-sleepy": mascot_sleepy,
+    "mascot-writing": mascot_writing,
     "flame": flame,
     "confetti": confetti,
     "goal-check": goal_check,
@@ -427,7 +468,14 @@ if __name__ == "__main__":
     for name, build in ANIMATIONS.items():
         write(build(), os.path.join(OUT, f"{name}.json"))
         print(f"wrote {name}.json")
-    for build in icons.ALL:
-        built = build()
+    built_icons = [build() for build in icons.ALL]
+    for built in built_icons:
         write(built, os.path.join(OUT, f"{built['nm']}.json"))
         print(f"wrote {built['nm']}.json")
+
+    import icon_paths
+
+    web_icons = os.path.join(os.path.dirname(__file__), "..", "..", "..", "apps", "web", "src", "components", "icons.ts")
+    with open(web_icons, "w", encoding="utf-8") as handle:
+        handle.write(icon_paths.typescript(built_icons))
+    print("wrote apps/web/src/components/icons.ts")

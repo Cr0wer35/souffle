@@ -1,0 +1,29 @@
+---
+// The time given back, told per month: two dials full, the third at three quarters.
+// 54 s gagnées par message de 45 mots (68 s tapé, 14 s dicté), 10 messages par jour, 220 jours : 33 h par an, 2 h 45 par mois.
+import Dial from "./Dial.astro";
+
+const HOURS = [1, 1, 0.75];
+---
+
+<section class="sec panel">
+  <div class="dials" role="img" aria-label="Deux heures quarante-cinq">{HOURS.map((share, i) => <Dial share={share} rank={i} />)}</div>
+  <div>
+    <h2>Presque 3 heures gagnées chaque mois.</h2>
+    <p>En dictant dix messages par jour au lieu de les taper. De quoi finir plus tôt, voir un film, ou ne rien faire du tout.</p>
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1.1fr 1fr; gap: 80px; align-items: center; background: var(--lime-950); color: #fff; }
+  .dials { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  h2 { font-size: 78px; }
+  p { margin: 28px 0 0; max-width: 520px; font-size: 23px; line-height: 1.5; color: var(--on-green); }
+
+  @media (max-width: 1000px) {
+    section { grid-template-columns: 1fr; gap: 34px; }
+    .dials { gap: 12px; }
+    h2 { font-size: 44px; }
+    p { font-size: 18px; margin-top: 16px; }
+  }
+</style>

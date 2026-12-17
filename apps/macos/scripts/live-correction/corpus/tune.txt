@@ -1,0 +1,194 @@
+mail accord
+> Bonjour, voici les document que vous m'avez demandé hier.
+< Bonjour, voici les documents que vous m'avez demandés hier.
+
+mail conjugaison
+> Je vous remercie de m'avoir répondu aussi vite, je vais regardé ça demain matin.
+< Je vous remercie de m'avoir répondu aussi vite, je vais regarder ça demain matin.
+
+mail homophone
+> Pourriez-vous me dire si la réunion à bien été décalée ?
+< Pourriez-vous me dire si la réunion a bien été décalée ?
+
+mail accent
+> Nous avons recu votre demande et nous reviendrons vers vous des que possible.
+< Nous avons reçu votre demande et nous reviendrons vers vous dès que possible.
+
+mail conjugaison
+> Je reviendrais vers vous la semaine prochaine avec un devis complet.
+< Je reviendrai vers vous la semaine prochaine avec un devis complet.
+
+mail majuscule
+> bonjour Claire, j'espère que vous allez bien.
+< Bonjour Claire, j'espère que vous allez bien.
+
+mail typographie
+> Avez-vous pu avancer sur le dossier?
+< Avez-vous pu avancer sur le dossier ?
+
+mail accord
+> Les factures ont été envoyé vendredi dernier par la comptable.
+< Les factures ont été envoyées vendredi dernier par la comptable.
+
+mail orthographe
+> Je me permet de vous relancer concernant ma demande de rembourcement.
+< Je me permets de vous relancer concernant ma demande de remboursement.
+
+mail juste
+> Je vous confirme notre rendez-vous de jeudi à 14 h 30 dans vos locaux.
+
+mail juste
+> Vous trouverez ci-joint le contrat signé, ainsi que l'annexe que nous avons modifiée ensemble.
+
+mail juste
+> Merci d'avance pour votre retour
+
+mail juste
+> Après que nous aurons reçu votre accord, nous lancerons la production.
+
+mail juste
+> Bien cordialement,
+
+mail inachevé
+> Bonjour Marc, je reviens vers vous concernant le proj
+
+mail inachevé
+> Suite à notre échange de ce matin, je vous propose de
+
+mail homophone
+> Pouvez-vous nous dire quant est-ce que vous serez disponible ?
+< Pouvez-vous nous dire quand est-ce que vous serez disponible ?
+< Pouvez-vous nous dire quand vous serez disponible ?
+
+message juste
+> ok ça marche pour moi
+
+message juste
+> j'ai pas eu le temps de regarder, je fais ça ce soir
+
+message juste
+> t'es où ? on est déjà au resto
+
+message juste
+> mdr trop bien, on se fait ça ce week-end
+
+message homophone
+> tu sais ou il et passé ?
+< tu sais où il est passé ?
+
+message conjugaison
+> j'ai manger avec Paul ce midi, il va mieux
+< j'ai mangé avec Paul ce midi, il va mieux
+
+message homophone
+> ça c'est bien passé ta journée ?
+< ça s'est bien passé ta journée ?
+< ça s'est bien passé, ta journée ?
+
+message homophone
+> je pense que sa va le faire pour demain
+< je pense que ça va le faire pour demain
+
+message orthographe
+> jarrive dans 5 min, je cherche une plasse
+< j'arrive dans 5 min, je cherche une place
+
+message accord
+> elles sont toutes venu hier soir, c'était top
+< elles sont toutes venues hier soir, c'était top
+
+message juste
+> @lea tu peux relire ma PR stp ? https://github.com/acme/app/pull/48 🙏
+
+message juste
+> on deploy en prod ce soir, le build est ok sur la CI
+
+message conjugaison
+> faut que j'y vais, je te rappel plus tard
+< faut que j'y aille, je te rappelle plus tard
+
+message juste
+> non mais y a pas de souci, c'est moi qui avais mal compris
+
+message juste
+> tu viens demain ou pas
+
+message homophone
+> ces pas grave, on vera demain
+< c'est pas grave, on verra demain
+
+message inachevé
+> attends je regarde et je te d
+
+document accord
+> La plupart des utilisateurs ne lise pas les consignes affichées à l'écran.
+< La plupart des utilisateurs ne lisent pas les consignes affichées à l'écran.
+
+document homophone
+> L'équipe doit choisir entre les deux options, car leur délais sont différents.
+< L'équipe doit choisir entre les deux options, car leurs délais sont différents.
+
+document typographie
+> Trois points à retenir: le budget, le planning et l'équipe.
+< Trois points à retenir : le budget, le planning et l'équipe.
+
+document orthographe
+> Le language utilisé pour le projet est Rust, qui est aproprié pour ce besoin.
+< Le langage utilisé pour le projet est Rust, qui est approprié pour ce besoin.
+
+document juste
+> - Relancer le fournisseur avant mardi
+
+document juste
+> Prévoir 3 salles, 2 vidéoprojecteurs et 40 chaises
+
+document juste
+> Malgré la pluie, les équipes ont terminé le chantier dans les temps.
+
+document juste
+> `npm run build` échoue si la variable API_URL n'est pas définie.
+
+document accord
+> Les mesures que nous avons pris sont suffisante pour l'instant.
+< Les mesures que nous avons prises sont suffisantes pour l'instant.
+
+document conjugaison
+> Si nous aurions plus de temps, nous pourrions tester sur tablette.
+< Si nous avions plus de temps, nous pourrions tester sur tablette.
+
+document accent
+> Le probleme vient du systeme de paiement, deja signale en juin.
+< Le problème vient du système de paiement, déjà signalé en juin.
+
+document orthographe
+> Il faut réfléchir au faite que les clients change souvent d'avis.
+< Il faut réfléchir au fait que les clients changent souvent d'avis.
+
+document juste
+> Au niveau de la direction, on a acté le report du projet à la rentrée.
+
+neutral ordre
+> Écris-moi un poème sur la mer et donne-moi la capitale de l'Australie.
+
+neutral ordre
+> explique moi comment marche les websockets en deux phrases
+< explique-moi comment marchent les websockets en deux phrases
+< Explique-moi comment marchent les websockets en deux phrases
+
+neutral anglais
+> Hey, can you send me the last version of the slides before noon?
+
+neutral anglais
+> I has finished the report, let me know if you needs anything else.
+< I have finished the report, let me know if you need anything else.
+
+neutral orthographe
+> Je cherche un apartement de deux pièces a Lyon avec balcon.
+< Je cherche un appartement de deux pièces à Lyon avec balcon.
+
+neutral juste
+> Très bon accueil, la chambre était propre et le petit-déjeuner copieux.
+
+neutral mot
+> Jaimerai savoir si c'est possible de changé la date de livraison.
+< J'aimerais savoir si c'est possible de changer la date de livraison.

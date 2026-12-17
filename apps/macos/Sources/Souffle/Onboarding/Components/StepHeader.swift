@@ -1,16 +1,13 @@
 import AppKit
 import SwiftUI
 
+/// Le titre d'une étape et sa phrase. Où on en est se lit dans la barre et les traits, pas une troisième fois ici.
 struct StepHeader: View {
-    let step: OnboardingModel.Step
     let title: String
     let text: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Étape \(step.rawValue + 1) sur \(OnboardingModel.Step.allCases.count)")
-                .font(AppFont.font(13, .semibold))
-                .foregroundStyle(Theme.lime700)
             Text(title).headline(34).foregroundStyle(Theme.ink)
             Text(text)
                 .font(AppFont.font(15))

@@ -1,0 +1,36 @@
+---
+// The music hushes while the key is held, and comes back after. `swing`: how much the heights of the bars differ.
+import Key from "./Key.astro";
+
+interface Props {
+  bars: number;
+  swing: number;
+  class?: string;
+}
+
+const { bars, swing, class: className, ...rest } = Astro.props;
+const heights = Array.from({ length: bars }, (_, i) => 24 + ((i * 37) % swing));
+---
+
+<div class:list={["music", className]} {...rest}>
+  {heights.map((height, i) => <i style={`--height:${height}%;--rank:${i}`} />)}
+  <Key class="held">fn</Key>
+</div>
+
+<style>
+  .music { display: flex; align-items: flex-end; gap: 7px; box-sizing: border-box; }
+  i { flex: 1; height: var(--height); border-radius: 6px; background: var(--lime-400); transform-origin: 50% 100%; animation: hush 7s infinite both; animation-delay: calc(var(--rank) * -0.02s); }
+  .music .held { position: absolute; right: var(--key-right, 24px); top: var(--key-top, 22px); animation: hold 7s infinite; }
+
+  @keyframes hush {
+    0%, 58%, 74%, 90% { transform: none; }
+    8%, 66%, 82% { transform: scaleY(0.6); }
+    4%, 62%, 78%, 96% { transform: scaleY(1.12); }
+    14%, 52% { transform: scaleY(0.06); background: var(--hushed); }
+    56% { background: var(--lime-400); }
+  }
+  @keyframes hold {
+    0%, 10%, 54%, 100% { transform: none; box-shadow: 0 4px 0 var(--lime-600); }
+    14%, 50% { transform: translateY(4px); box-shadow: 0 0 0 var(--lime-600); }
+  }
+</style>

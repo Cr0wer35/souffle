@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app_version AS version, count(*) AS \"macs!\" FROM sessions\n           WHERE last_seen_at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'\n           GROUP BY app_version ORDER BY count(*) DESC, app_version DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sessions",
+            "name": "app_version"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "macs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "6209e2a729fa1c8c3f1fea47fbc2cda577c2ee11dd7f2024df1fa5241fa76497"
+}

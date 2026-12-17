@@ -16,6 +16,7 @@ struct HomeView: View {
                 switch model.tab {
                 case .home: HomePane(model: model)
                 case .history: HistoryPane(model: model)
+                case .meetings: if let meetings = model.meetings { MeetingsPane(model: model, meetings: meetings) }
                 case .progress: ProgressPane(model: model)
                 case .plume: PlumePane(model: model)
                 case .settings: SettingsPane(model: model)
@@ -43,6 +44,38 @@ struct HomeView: View {
             }
         }
         .animation(Motion.reveal, value: model.celebration)
+        .overlay {
+            switch model.offers.sheet {
+            case .offers(let reason):
+                OffersSheet(reason: reason, model: model.offers, billing: model.billing, week: model.freeWeek, insights: model.insights)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            case .thanks(let offer):
+                ThanksSheet(offer: offer, close: model.offers.close).transition(.opacity.combined(with: .scale(scale: 0.96)))
+            case nil:
+                EmptyView()
+            }
+        }
+        .animation(Motion.reveal, value: model.offers.sheet)
+        .overlay {
+            if let sheet = model.leaving.sheet {
+                LeavingSheet(sheet: sheet, model: model.leaving, billing: model.billing.billing, trialEnd: model.trialEnd)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(Motion.reveal, value: model.leaving.sheet)
+        .onChange(of: model.plan, initial: true) { _, plan in
+            if model.animatesReveal { Task { await model.offers.announceTrialEnd(plan) } }
+        }
+        // De retour du navigateur, un paiement est peut-être passé.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.billing.checkIfAwaited()
+        }
+        .overlay {
+            if model.feedback.isShown {
+                FeedbackSheet(model: model.feedback).transition(.opacity)
+            }
+        }
+        .animation(Motion.reveal, value: model.feedback.isShown)
         // Ce qui a été gagné fenêtre fermée est fêté à l'ouverture, puis à chaque nouvelle dictée.
         .onAppear { if model.celebration == nil { model.showNextCelebration() } }
         .onChange(of: model.progress.pending.count) { _, count in

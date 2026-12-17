@@ -11,8 +11,7 @@ struct AchievementMedal: View {
         ZStack {
             Circle().fill(unlocked ? Theme.lime400 : Theme.surface)
             Circle().stroke(unlocked ? Color.clear : Theme.border)
-            Image(systemName: achievement.symbol)
-                .font(.system(size: size * 0.42, weight: .semibold))
+            LineIconView(icon: achievement.icon, size: size * 0.52, weight: 2)
                 .foregroundStyle(unlocked ? Theme.lime950 : Theme.muted)
         }
         .frame(width: size, height: size)
@@ -28,7 +27,7 @@ struct AchievementsRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Badges").font(AppFont.font(15, .semibold))
-            HStack(spacing: 10) {
+            HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(Achievement.allCases.enumerated()), id: \.element) { index, achievement in
                     let isUnlocked = unlocked[achievement] != nil
                     VStack(spacing: 8) {
@@ -49,19 +48,19 @@ struct AchievementsRow: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .surfaceCard(cornerRadius: 20)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 }
 
 private extension Achievement {
-    var symbol: String {
+    var icon: LineIcon {
         switch self {
-        case .firstBreath: "wind"
-        case .earlyBird: "sunrise"
-        case .hundredTimes: "repeat"
-        case .chatterbox: "text.bubble"
-        case .tourDeFrance: "map"
-        case .goldenQuill: "pencil.and.scribble"
+        case .firstBreath: .wind
+        case .earlyBird: .sunrise
+        case .hundredTimes: .repeat
+        case .chatterbox: .bubble
+        case .tourOfApps: .map
+        case .goldenQuill: .feather
         }
     }
 }

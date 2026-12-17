@@ -1,0 +1,48 @@
+---
+// The top of the blog: its promise, and the article to read first.
+import Cover from "../../components/Cover.astro";
+import MoreLink from "../../components/MoreLink.astro";
+import { address, type Post } from "../../components/posts";
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { subject, title, text, drawing, ground } = post.data;
+---
+
+<header class="top">
+  <h1><span class="clause">Mieux écrire,</span> <span class="clause">sans y passer la soirée.</span></h1>
+  <a class="first" href={address(post)}>
+    <Cover class="cover" drawing={drawing} ground={ground} />
+    <div>
+      <small>{subject}</small>
+      <h2>{title}</h2>
+      <p>{text}</p>
+      <MoreLink>Lire l’article</MoreLink>
+    </div>
+  </a>
+</header>
+
+<style>
+  h1 { margin: 0; padding: 76px 72px 64px; font-family: var(--display); font-weight: 800; font-size: 132px; line-height: 0.95; letter-spacing: -0.042em; }
+  /* Its picture lines up with the grid of articles below (48 px), its words with the page's text (72 px). */
+  .first { display: grid; grid-template-columns: 1.35fr 1fr; gap: 64px; align-items: center; margin: 0 24px 0 48px; padding-right: 48px; }
+  .first .cover { height: 600px; border-radius: 56px; }
+  .first:hover .cover { transform: scale(0.982); }
+  .first:focus-visible { outline: none; }
+  .first:focus-visible .cover { outline: 3px solid var(--lime-950); outline-offset: 4px; }
+  small { display: block; margin-top: 24px; font-size: 16px; font-weight: 600; color: var(--subject); }
+  h2 { margin: 14px 0 22px; font-size: 64px; }
+  p { margin: 0; font-size: 23px; line-height: 1.45; }
+
+  @media (max-width: 1000px) {
+    h1 { padding: 38px 20px 30px; font-size: 49px; line-height: 0.98; text-wrap: balance; }
+    .first { grid-template-columns: 1fr; gap: 8px; margin: 0 12px; padding: 0; }
+    .first .cover { height: 300px; border-radius: 36px; }
+    .first > div:last-child { padding: 0 8px; }
+    h2 { margin: 6px 0 10px; font-size: 38px; }
+    p { font-size: 18px; }
+  }
+</style>

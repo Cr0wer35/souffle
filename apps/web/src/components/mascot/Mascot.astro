@@ -1,0 +1,36 @@
+---
+// The mascot, same drawing as packages/design/animations: it breathes from the ground, and blinks. In the slot, the ground.
+import Body from "./Body.astro";
+import Eyes from "./Eyes.astro";
+
+interface Props {
+  height: number;
+  /** « blow »: it looks aside and speaks. */
+  mouth?: "smile" | "blow";
+  class?: string;
+}
+
+const { height, mouth = "smile", ...rest } = Astro.props;
+---
+
+<svg viewBox="-40 -8 80 168" height={height} aria-hidden="true" {...rest}>
+  <slot />
+  <g class="breathe">
+    <Body />
+    {
+      mouth === "smile" ? (
+        <><Eyes /><path d="M-7 70q7 6 14 0" /></>
+      ) : (
+        <><g transform="translate(8 0)"><Eyes /></g><ellipse cx="17" cy="72" rx="6" ry="7" /></>
+      )
+    }
+  </g>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+  ellipse { fill: var(--ink); }
+  .breathe { transform-box: fill-box; transform-origin: 50% 100%; animation: breathe 2.4s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.04, 0.97); } }
+</style>

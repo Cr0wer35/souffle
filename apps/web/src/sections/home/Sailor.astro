@@ -1,0 +1,37 @@
+---
+// The mascot in a striped jersey, nodding.
+import Eyes from "../../components/mascot/Eyes.astro";
+
+interface Props {
+  height: number;
+}
+
+const { height } = Astro.props;
+const STRIPES = [98, 110, 122, 134];
+---
+
+<svg viewBox="-60 -20 120 180" height={height} aria-hidden="true">
+  <defs><clipPath id="sailor"><rect x="-32" y="0" width="64" height="150" rx="32"></rect></clipPath></defs>
+  <g class="nod">
+    <rect x="-32" y="0" width="64" height="150" rx="32"></rect>
+    <g clip-path="url(#sailor)">
+      {STRIPES.map((y) => <rect class="stripe" x="-40" y={y} width="80" height="6" />)}
+      <path class="collar" d="M-40 84q40 12 80 0"></path>
+    </g>
+    <g transform="translate(0 -6)"><Eyes /></g>
+    <path class="smile" d="M-7 63q7 6 14 0"></path>
+  </g>
+</svg>
+
+<style>
+  svg { display: block; overflow: visible; }
+  rect { fill: #fff; }
+  .stripe { fill: var(--sailor-stripe); }
+  path { fill: none; stroke: var(--ink); stroke-width: 4; stroke-linecap: round; }
+  .collar { stroke: var(--wrong-line); stroke-width: 12; stroke-linecap: butt; }
+  .nod { transform-box: fill-box; transform-origin: 50% 152px; animation: nod 5s ease-in-out infinite; }
+  @keyframes nod {
+    0%, 100% { transform: rotate(-5deg); }
+    50% { transform: rotate(6deg) scale(1.02, 0.98); }
+  }
+</style>

@@ -1,0 +1,73 @@
+message negation
+> j'ai pas eu le temps, je fais ça ce soir
+< je n'ai pas eu le temps, je fais ça ce soir
+
+message negation
+> c'est pas grave on verra demain
+< ce n'est pas grave on verra demain
+< ce n'est pas grave, on verra demain
+
+message negation
+> t'as pas reçu mon message
+< tu n'as pas reçu mon message
+
+message negation
+> y a plus de place dans le train de 18 h
+< il n'y a plus de place dans le train de 18 h
+
+message negation
+> faut pas oublier d'appeler le client
+< il ne faut pas oublier d'appeler le client
+
+message negation
+> je sais pas si elle vient demain
+< je ne sais pas si elle vient demain
+
+message negation
+> il m'a rien dit hier soir
+< il ne m'a rien dit hier soir
+
+message negation
+> on a jamais eu ce problème avant
+< on n'a jamais eu ce problème avant
+
+neutral negation
+> personne a répondu au sondage
+< personne n'a répondu au sondage
+
+mail negation
+> Je peux pas venir à la réunion de jeudi.
+< Je ne peux pas venir à la réunion de jeudi.
+
+message both
+> j'ai pas eu le tant de regardé
+< je n'ai pas eu le temps de regarder
+
+message right
+> je ne pense pas venir ce soir
+
+message right
+> il en reste un peu plus que prévu
+
+message right
+> pas de souci pour moi
+
+message right
+> t'es où ? on est déjà au resto
+
+message right
+> tu viens ou pas ce soir
+
+message right
+> une personne a répondu au sondage
+
+message right
+> pas aujourd'hui, plutôt demain
+
+message negation
+> t'as rien compris à ce que j'ai dit
+< tu n'as rien compris à ce que j'ai dit
+
+message negation
+> faut plus utiliser l'ancien logo
+< il ne faut plus utiliser l'ancien logo

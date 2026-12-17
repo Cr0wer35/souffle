@@ -1,7 +1,7 @@
 import SouffleCore
 import SwiftUI
 
-/// Progression : le niveau, la série et le record, l'activité des six derniers mois, où l'on dicte, ce que Souffle
+/// Progression : le niveau, la série et le record, l'activité des derniers mois, où l'on dicte, ce que Souffle
 /// fait gagner, et les badges. La page défile.
 struct ProgressPane: View {
     let model: HomeModel
@@ -22,33 +22,34 @@ struct ProgressContent: View {
         let insights = model.insights
         let progress = model.progress
         let shown = model.revealedTab == .progress
-        VStack(alignment: .leading, spacing: 18) {
-            PaneHeader(title: "Progression", subtitle: "Chaque mot dicté vous fait avancer.").reveal(shown)
-            HStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: PaneLayout.cardSpacing) {
+            PaneHeader(title: "Progression", subtitle: "Chaque mot dicté vous fait avancer.")
+                .padding(.bottom, PaneLayout.headerSpacing - PaneLayout.cardSpacing).reveal(shown)
+            HStack(spacing: PaneLayout.cardSpacing) {
                 LevelCard(level: progress.level, shown: shown).reveal(shown, order: 1)
                 StreakCard(current: progress.streak(), longest: progress.longestStreak(), shown: shown).reveal(shown, order: 2)
             }
-            .frame(height: 150)
-            ActivityCalendarCard(calendar: progress.activity(weeks: 26), goal: progress.goal().target,
+            .fixedSize(horizontal: false, vertical: true)
+            ActivityCalendarCard(calendar: progress.activity(weeks: 53), goal: progress.goal().target,
                                  hovered: model.hoveredActivityDay, shown: shown) { model.hoveredActivityDay = $0 }
                 .reveal(shown, order: 3)
-            HStack(alignment: .top, spacing: 14) {
+            HStack(spacing: PaneLayout.cardSpacing) {
                 UsageCard(usage: progress.usage, shown: shown)
-                VStack(spacing: 14) {
-                    HStack(spacing: 14) {
+                VStack(spacing: PaneLayout.cardSpacing) {
+                    HStack(spacing: PaneLayout.cardSpacing) {
                         StatCard(label: "Temps gagné", number: insights.minutesSaved, format: ProgressPane.duration,
                                  caption: "par rapport à la frappe", shown: shown)
                         StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
                     }
-                    HStack(spacing: 14) {
+                    HStack(spacing: PaneLayout.cardSpacing) {
                         StatCard(label: "Mots dictés", number: progress.snapshot.words,
                                  caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
                         StatCard(label: "Apps", number: progress.snapshot.apps.count,
                                  caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
                     }
                 }
-                .frame(height: 290)
             }
+            .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
             AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 5)
         }
@@ -85,7 +86,7 @@ private struct LevelCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 22).fill(Theme.lime200))
+        .background(RoundedRectangle(cornerRadius: CardCorner.figure).fill(Theme.lime200))
     }
 
     private var caption: String {
@@ -111,11 +112,11 @@ private struct StreakCard: View {
             Text(current > 1 ? "\(shown ? current : 0) jours d’affilée" : current == 1 ? "1 jour" : "Pas encore de série")
                 .headline(26)
                 .contentTransition(.numericText()).animation(Motion.count, value: shown)
-            Text(longest > current ? "Record : \(longest) jours. Une dictée par jour suffit." : "C’est votre record. Une dictée par jour suffit.")
+            Text(longest > current ? "Record\u{00A0}: \(longest) jours. Une dictée par jour suffit." : "C’est votre record. Une dictée par jour suffit.")
                 .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .surfaceCard(cornerRadius: 22)
+        .surfaceCard(cornerRadius: CardCorner.figure)
     }
 }

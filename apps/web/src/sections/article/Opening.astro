@@ -1,0 +1,45 @@
+---
+// The top of an article: its subject, its title and its date on the left, its cover in large on the right.
+import Cover from "../../components/Cover.astro";
+import { inFrench, lastChange, type Post, readingTime } from "../../components/posts";
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { title, subject, drawing, ground, updated } = post.data;
+---
+
+<header>
+  <div class="words">
+    <a href="/blog">← Le blog</a>
+    <p class="subject">{subject}</p>
+    <h1>{title}</h1>
+    <small>{updated ? "Mis à jour" : "Publié"} le {inFrench(lastChange(post))}. {readingTime(post)}.</small>
+  </div>
+  <Cover class="picture" drawing={drawing} ground={ground} />
+</header>
+
+<style>
+  header {
+    display: grid; grid-template-columns: 1fr 500px; gap: 72px; align-items: center;
+    max-width: 1200px; margin: 0 auto; padding-top: 140px;
+  }
+  a { font-size: 18px; font-weight: 600; }
+  .subject { margin: 34px 0 0; font-size: 17px; font-weight: 700; color: var(--subject); }
+  h1 { margin: 12px 0 26px; font-family: var(--display); font-weight: 800; font-size: 88px; line-height: 0.98; letter-spacing: -0.04em; text-wrap: balance; }
+  small { font-size: 17px; color: var(--secondary-text); }
+  header :global(.picture) { height: 500px; border-radius: 48px; }
+
+  @media (max-width: 1000px) {
+    header { grid-template-columns: 1fr; gap: 30px; padding: 96px 20px 0; }
+    a { position: relative; }
+    /* Un doigt a besoin de plus de place que le texte. */
+    a::after { content: ""; position: absolute; inset: -12px -8px; }
+    .subject { margin-top: 24px; font-size: 15px; }
+    h1 { margin: 8px 0 14px; font-size: 45px; }
+    small { font-size: 15px; }
+    header :global(.picture) { height: 260px; border-radius: 32px; }
+  }
+</style>

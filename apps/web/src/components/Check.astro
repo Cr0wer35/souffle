@@ -1,0 +1,14 @@
+---
+interface Props {
+  size: number;
+  thickness: number;
+}
+
+const { size, thickness } = Astro.props;
+---
+
+<svg viewBox="0 0 24 24" width={size} height={size} stroke-width={thickness} aria-hidden="true"><path d="M5 13l4.5 4.5L19 7"></path></svg>
+
+<style>
+  svg { flex: none; fill: none; stroke: var(--lime-950); stroke-linecap: round; stroke-linejoin: round; }
+</style>

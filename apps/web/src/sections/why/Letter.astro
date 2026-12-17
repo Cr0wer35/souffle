@@ -1,0 +1,37 @@
+---
+// Mathis's own answers (14/12/2026), tidied up. Nothing about him is added that he did not say.
+import Mascot from "../../components/mascot/Mascot.astro";
+---
+
+<header class="top"><h1><span class="clause">Je suis dyslexique.</span> <span class="clause">J’écris toute la journée.</span></h1></header>
+<section>
+  <div class="writer"><Mascot height={400}><ellipse cx="0" cy="154" rx="35" ry="5"></ellipse></Mascot></div>
+  <div>
+    <p class="big">À l’école, je faisais beaucoup de fautes et je n’aimais pas du tout écrire. Des fautes, j’en fais encore aujourd’hui.</p>
+    <p>Ce que je pense, je sais le dire. Le plus long, c’est de le faire comprendre au clavier : je ne trouve pas les bons mots.</p>
+    <p>J’ai essayé ce qui existait. Je pouvais dicter, mais dès que je reprenais le clavier, plus personne ne corrigeait mes fautes. Et les correcteurs du Mac ne me suffisaient pas.</p>
+    <p>J’en avais marre. Je me répétais qu’il fallait que je construise cet outil, alors je l’ai construit. Avant tout pour moi. Aujourd’hui, je gagne un temps fou.</p>
+    <p>Et je me suis dit que je n’étais sûrement pas le seul. Il y a les dyslexiques, ceux qui n’aiment pas le clavier, ceux qui veulent gagner du temps, ceux qui veulent corriger leurs fautes. Un peu tout le monde, en fait.</p>
+    <p class="signed">Mathis</p>
+  </div>
+</section>
+
+<style>
+  h1 { margin: 0; padding: 96px 72px 0; font-family: var(--display); font-weight: 800; font-size: 128px; line-height: 0.97; letter-spacing: -0.042em; }
+  section { display: grid; grid-template-columns: 1fr 1.9fr; gap: 72px; align-items: end; padding: 88px 72px 0; }
+  .writer { display: flex; justify-content: center; padding-bottom: 20px; }
+  ellipse { fill: var(--lime-950); opacity: 0.12; }
+  p { margin: 0 0 26px; max-width: 720px; font-size: 24px; line-height: 1.6; letter-spacing: -0.012em; text-wrap: pretty; }
+  .big { max-width: none; margin-bottom: 44px; font-family: var(--display); font-weight: 650; font-size: 48px; line-height: 1.18; letter-spacing: -0.028em; text-wrap: balance; }
+  .signed { margin: 40px 0 0; font-family: var(--display); font-weight: 750; font-size: 34px; letter-spacing: -0.025em; }
+
+  @media (max-width: 1000px) {
+    h1 { padding: 40px 20px 0; font-size: 51px; line-height: 0.98; }
+    section { grid-template-columns: 1fr; gap: 34px; padding: 34px 20px 0; }
+    .writer { order: 2; padding: 0; }
+    .writer :global(svg) { height: 210px; }
+    p { font-size: 19px; margin-bottom: 20px; }
+    .big { font-size: 30px; margin-bottom: 26px; }
+    .signed { margin: 26px 0 20px; font-size: 19px; }
+  }
+</style>

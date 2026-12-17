@@ -1,0 +1,18 @@
+---
+import { getCollection, render } from "astro:content";
+import Page from "../layouts/Page.astro";
+import Paper from "../sections/legal/Paper.astro";
+
+export async function getStaticPaths() {
+  const papers = await getCollection("legal");
+  return papers.map((paper) => ({ params: { legal: paper.id }, props: { paper } }));
+}
+
+const { paper } = Astro.props;
+const { title, description, date } = paper.data;
+const { Content } = await render(paper);
+---
+
+<Page title={`${title} de Souffle`} description={description}>
+  <Paper title={title} date={date}><Content /></Paper>
+</Page>

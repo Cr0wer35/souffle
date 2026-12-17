@@ -5,7 +5,10 @@ dist/
 xcuserdata/
 .DS_Store
 .env
+server/deploy/secrets/
 # Chantier worktrees (socle: .worktrees/<slug>), Python caches, local tool state.
 .worktrees/
 __pycache__/
 .serena/
+# What `make canvas` draws: rebuilt from the app at any time.
+packages/design/canvas/out/

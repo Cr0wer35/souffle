@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customers SET read_at = clock_timestamp(),\n                lifetime_at = CASE WHEN $3 THEN NULL ELSE lifetime_at END,\n                offer = CASE WHEN subscription = ANY($2) THEN NULL ELSE offer END,\n                state = CASE WHEN subscription = ANY($2) THEN NULL ELSE state END,\n                ends_at = CASE WHEN subscription = ANY($2) THEN NULL ELSE ends_at END,\n                paid_until = CASE WHEN subscription = ANY($2) THEN NULL ELSE paid_until END,\n                is_discounted = is_discounted AND NOT COALESCE(subscription = ANY($2), false),\n                subscription = CASE WHEN subscription = ANY($2) THEN NULL ELSE subscription END\n         WHERE stripe_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f2649cc257c55fa5f8ab313d1ee2eb33d2d2b3129292a6a1fe3dd582713b3d24"
+}

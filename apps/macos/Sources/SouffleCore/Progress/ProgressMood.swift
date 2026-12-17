@@ -25,10 +25,10 @@ public enum ProgressMood: Equatable, Sendable {
 
     public var title: String {
         switch self {
-        case .firstTime: "Bienvenue !"
+        case .firstTime: "Bienvenue\u{00A0}!"
         case .streakWaiting(let days): days > 1 ? "Votre série de \(days) jours vous attend" : "Votre série vous attend"
         case .goalReached: "Objectif du jour atteint"
-        case .onTheWay: "Bonjour !"
+        case .onTheWay: "Bonjour\u{00A0}!"
         }
     }
 

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customers SET renewal_notice_taken_at = NULL,\n             renewal_noticed_for = CASE WHEN $2 THEN $3 ELSE renewal_noticed_for END\n         WHERE account_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d4627c63bec994e2efdb337f057ba09e0ddf80f1820204a5e4ee705873a6faf"
+}

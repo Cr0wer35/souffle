@@ -1,0 +1,34 @@
+---
+// One piece of text that turns from wrong to right, in its place. `order` delays it behind the ones before it.
+interface Props {
+  wrong: string;
+  right: string;
+  order?: number;
+}
+
+const { wrong, right, order = 0 } = Astro.props;
+---
+
+<span class="swap" style={`--order:${order}`}><span class="wrong" aria-hidden="true">{wrong}</span><span class="right">{right}</span></span>
+
+<style>
+  .swap { display: inline-flex; align-items: baseline; white-space: pre; }
+  .swap > span { display: block; overflow: clip; overflow-clip-margin: 0.3em; }
+  .wrong { color: var(--swap-wrong, var(--wrong)); opacity: 0; max-width: 0; animation: wrong 10s infinite both; animation-delay: calc(var(--order) * 0.28s); }
+  .right { border-radius: 0.16em; animation: right 10s infinite both; animation-delay: calc(var(--order) * 0.28s); }
+
+  /* max-width, not width: both words stay on the line, and the line never changes height. */
+  @keyframes wrong {
+    0%, 20% { opacity: 1; max-width: 12em; transform: none; animation-timing-function: cubic-bezier(0, 0.9, 0.1, 1); }
+    23%, 97% { opacity: 0; max-width: 0; transform: translateY(-0.4em); }
+    97.1% { max-width: 12em; }
+    100% { opacity: 1; max-width: 12em; transform: none; }
+  }
+  @keyframes right {
+    0%, 20% { opacity: 0; max-width: 0; transform: translateY(0.4em); animation-timing-function: cubic-bezier(0.9, 0, 1, 0.1); }
+    23% { opacity: 1; max-width: 12em; transform: none; background: var(--lime-200); animation-timing-function: ease; }
+    44%, 94% { opacity: 1; max-width: 12em; transform: none; background: transparent; }
+    96.9% { opacity: 0; max-width: 12em; }
+    97%, 100% { opacity: 0; max-width: 0; }
+  }
+</style>

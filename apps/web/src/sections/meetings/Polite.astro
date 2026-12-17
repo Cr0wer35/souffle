@@ -1,0 +1,38 @@
+---
+import { Image } from "astro:assets";
+import offer from "../../assets/screens/meeting-offer.png";
+---
+
+<section class="sec panel">
+  <div>
+    <h2>Personne de plus dans l’appel.</h2>
+    <p>Aucun robot ne s’invite parmi les participants. Souffle vous propose de prendre des notes, vous dites oui ou non.</p>
+    <p>Et pour jouer franc jeu, un message tout prêt prévient les autres :</p>
+    <blockquote>
+      « Je prends des notes de cet appel avec Souffle : le son est transcrit et résumé par des services en ligne, sans enregistrement audio gardé.
+      Dites-moi si vous préférez que je m’en abstienne. »
+    </blockquote>
+  </div>
+  <div class="edge">
+    <Image src={offer} class="card" alt="La carte de Souffle au début d’un appel : Prendre des notes ? Enregistrer, ou Pas cette fois." />
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1.25fr 1fr; gap: 64px; align-items: center; background: var(--lime-950); color: #fff; }
+  h2 { font-size: 88px; }
+  p { margin: 28px 0 0; font-size: 22px; line-height: 1.5; color: var(--on-green); }
+  blockquote { margin: 22px 0 0; padding: 26px 32px; border-radius: 30px 30px 30px 10px; background: #fff; color: var(--ink); font-size: 22px; line-height: 1.45; }
+  /* Le bord droit d'un écran : la carte y est collée, comme dans l'app. */
+  .edge { display: flex; justify-content: flex-end; height: 620px; border-radius: 36px; background: var(--screen-edge); overflow: hidden; }
+  .edge .card { width: auto; height: 620px; }
+
+  @media (max-width: 1000px) {
+    section { grid-template-columns: 1fr; gap: 36px; }
+    h2 { font-size: 44px; }
+    p { font-size: 18px; margin-top: 18px; }
+    blockquote { padding: 20px 22px; border-radius: 24px 24px 24px 8px; font-size: 18px; }
+    .edge { height: 430px; border-radius: 26px; }
+    .edge .card { height: 430px; }
+  }
+</style>

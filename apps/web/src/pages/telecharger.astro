@@ -1,0 +1,15 @@
+---
+import Page from "../layouts/Page.astro";
+import Opening from "../sections/download/Opening.astro";
+import Steps from "../sections/download/Steps.astro";
+import Waiting from "../sections/download/Waiting.astro";
+import { INSTALLER } from "../components/installer";
+---
+
+<Page
+  title="Télécharger Souffle pour Mac"
+  description="Installez Souffle sur votre Mac en deux minutes : glissez l’app dans Applications, ouvrez-la, parlez. Pour Mac avec puce Apple, macOS 14 ou plus récent."
+>
+  <Opening installer={INSTALLER} />
+  {INSTALLER ? <Steps /> : <Waiting />}
+</Page>

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO customers (stripe_id, account_id) VALUES ($1, $2)\n         ON CONFLICT (account_id) DO UPDATE SET account_id = excluded.account_id RETURNING stripe_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stripe_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "stripe_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a62d236c806e166f12fbeeebf662b98fd827f909385d7cdd9f45ad28ac456ece"
+}

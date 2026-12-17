@@ -1,0 +1,23 @@
+<section>
+  <h2>Vous parlez.<br /><span>Il s’occupe du reste.</span></h2>
+</section>
+
+<style>
+  section { padding: 60px 72px 110px; text-align: center; }
+  h2 { font-size: 150px; line-height: 0.98; }
+  span {
+    display: inline-block; padding: 0 0.12em 0.06em; border-radius: 0.2em;
+    background: linear-gradient(var(--lime-400), var(--lime-400)) 0 0 / 100% 100% no-repeat; animation: promise 7s infinite both;
+  }
+  @keyframes promise {
+    0% { background-size: 0 100%; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    16%, 90% { background-size: 100% 100%; background-position: 0 0; }
+    91% { background-position: 100% 0; background-size: 100% 100%; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    100% { background-position: 100% 0; background-size: 0 100%; }
+  }
+
+  @media (max-width: 1000px) {
+    section { padding: 20px 20px 72px; }
+    h2 { font-size: min(58px, 14.8vw); }
+  }
+</style>

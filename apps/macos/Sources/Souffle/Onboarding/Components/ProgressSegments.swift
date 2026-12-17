@@ -14,5 +14,7 @@ struct ProgressSegments: View {
             }
         }
         .animation(.spring(duration: 0.4), value: current)
+        .accessibilityElement()
+        .accessibilityLabel("Étape \(current.rawValue + 1) sur \(OnboardingModel.Step.allCases.count)")
     }
 }

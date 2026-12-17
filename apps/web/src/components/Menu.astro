@@ -1,0 +1,103 @@
+---
+// The menu bar: the products open under the pointer or the keyboard on a computer, in one sheet on a phone.
+import Button from "./Button.astro";
+import Glyph from "./Glyph.astro";
+import { DOWNLOAD_PAGE } from "./installer";
+import Mascot from "./mascot/Mascot.astro";
+import ProductLinks from "./ProductLinks.astro";
+
+export interface Props {
+  /** The colour of « Télécharger »: lime above a dark panel. */
+  button?: "ink" | "lime";
+}
+
+const { button = "ink" } = Astro.props;
+/** The page we are on (or one of its articles), underlined in the menu. */
+const path = Astro.url.pathname.replace(/\/$/, "");
+const here = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
+const PAGES = [
+  { name: "Tarifs", href: "/tarifs" },
+  { name: "Blog", href: "/blog" },
+];
+---
+
+<nav class="nav" aria-label="Menu principal">
+  <a class="home" href="/"><Mascot height={42} />souffle</a>
+  <div class="products wide">
+    <button type="button" aria-haspopup="true"><span>Produits <svg class="arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M2 4l4 4 4-4"></path></svg></span></button>
+    <div class="drop"><ProductLinks /></div>
+  </div>
+  {PAGES.map(({ name, href }) => <a href={href} class="wide" aria-current={here(href)}>{name}</a>)}
+  <Button href={DOWNLOAD_PAGE} class:list={["get", "wide", button]}><Glyph name="apple" size={18} />Télécharger</Button>
+  <details class="pocket phone">
+    <summary>Menu</summary>
+    <div>
+      <ProductLinks />
+      {PAGES.map(({ name, href }) => <a class="page" href={href} aria-current={here(href)}>{name}</a>)}
+    </div>
+  </details>
+</nav>
+
+<style>
+  /* Stays at the top while the page scrolls, over the page and not in its flow. */
+  .nav {
+    position: sticky; z-index: 9; top: 0; height: 84px; margin-bottom: -84px; padding: 0 48px;
+    display: flex; align-items: center; gap: 36px; font-size: 16px; font-weight: 550;
+  }
+  /* Its frosted white, on a layer of its own: the shadow carries it past the page's 1440 px to the window's edges, and only
+     this layer is cut to the bar's height, never the sheets that open under it. It appears once the page has moved. */
+  .nav::before {
+    content: ""; position: absolute; z-index: -1; inset: 0;
+    background: rgb(255 255 255 / 0.96); box-shadow: 0 0 0 100vmax rgb(255 255 255 / 0.96); clip-path: inset(0 -100vmax);
+    backdrop-filter: blur(18px);
+  }
+  /* A hairline under it, from edge to edge of the window, so what scrolls beneath reads as passing under the bar. */
+  .nav::after {
+    content: ""; position: absolute; z-index: -1; left: 0; right: 0; bottom: 0; height: 1px;
+    background: var(--border); box-shadow: 0 0 0 100vmax var(--border); clip-path: inset(0 -100vmax);
+  }
+  @supports (animation-timeline: scroll()) {
+    .nav::before, .nav::after { animation: souffle-menu-solid linear both; animation-timeline: scroll(root); animation-range: 0 80px; }
+  }
+  @keyframes souffle-menu-solid {
+    from { opacity: 0; }
+  }
+  .home { display: flex; align-items: center; gap: 10px; margin-right: auto; font-family: var(--display); font-weight: 700; font-size: 32px; letter-spacing: -0.02em; }
+  .nav .get { padding: 12px 20px; font-size: 16px; gap: 9px; }
+  /* The plain links answer the pointer as the footer's do: an underline, never a jump. */
+  .nav > a.wide:not(.get), .products > button { text-decoration: underline 1.5px transparent; text-underline-offset: 6px; transition: text-decoration-color 0.15s; }
+  .nav > a.wide:not(.get):hover, .products:hover > button, .nav > a[aria-current] { text-decoration-color: currentColor; }
+
+  .nav .lime { --button: var(--lime-400); --button-text: var(--lime-950); }
+
+  .products { position: relative; }
+  /* Tall, to bridge the pointer to the sheet; its ring is drawn around the words only. */
+  button { display: inline-flex; align-items: center; padding: 24px 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+  button > span { display: inline-flex; align-items: center; gap: 7px; border-radius: 6px; }
+  button:focus-visible { outline: none; }
+  button:focus-visible > span { outline: 3px solid var(--lime-950); outline-offset: 5px; }
+  .arrow { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; transition: transform 0.25s var(--out); }
+  .drop {
+    position: absolute; top: 64px; left: 50%; width: 430px; margin-left: -215px; padding: 10px; box-sizing: border-box;
+    border-radius: 26px; background: #fff; box-shadow: 0 24px 60px -12px rgb(var(--shade) / 0.28), 0 2px 6px rgb(var(--shade) / 0.08);
+    font-weight: 450; font-size: 14.5px; opacity: 0; visibility: hidden; transform: translateY(-10px) scale(0.97); transform-origin: 50% 0;
+    transition: opacity 0.18s, transform 0.3s var(--out), visibility 0.18s;
+  }
+  .products:hover .drop, .products:focus-within .drop { opacity: 1; visibility: visible; transform: none; }
+  .products:hover .arrow, .products:focus-within .arrow { transform: rotate(180deg); }
+
+  summary { padding: 12px 20px; border-radius: 999px; background: var(--ink); color: #fff; font: 600 16px var(--font-inter); cursor: pointer; list-style: none; }
+  summary::-webkit-details-marker { display: none; }
+  .pocket > div {
+    position: absolute; left: 10px; right: 10px; top: 66px; padding: 10px; border-radius: 30px; background: #fff;
+    box-shadow: 0 30px 70px -12px rgb(var(--shade) / 0.42), 0 2px 6px rgb(var(--shade) / 0.08);
+    font-weight: 450; font-size: 15px; line-height: 1.35;
+  }
+  .page { display: block; padding: 15px 18px; font-weight: 650; font-size: 19px; }
+  .page[aria-current] { text-decoration: underline 2px; text-underline-offset: 6px; }
+
+  @media (max-width: 1000px) {
+    .nav { height: 68px; margin-bottom: -68px; padding: 0 20px; }
+    .home { font-size: 24px; padding: 5px 0; }
+  }
+</style>

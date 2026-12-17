@@ -1,0 +1,37 @@
+---
+import Cover from "./Cover.astro";
+import { address, type Post } from "./posts";
+
+interface Props {
+  post: Post;
+}
+
+const { post } = Astro.props;
+const { subject, title, text, drawing, ground, draft } = post.data;
+---
+
+<a href={address(post)}>
+  <Cover class="cover" drawing={drawing} ground={ground} />
+  <small>{subject}{draft && " · brouillon"}</small>
+  <h3>{title}</h3>
+  <p>{text}</p>
+</a>
+
+<style>
+  a { display: block; }
+  a .cover { height: 320px; border-radius: 40px; }
+  a:hover .cover { transform: scale(0.982); }
+  /* The keyboard's ring follows the picture's curve, not the box of the whole card. */
+  a:focus-visible { outline: none; }
+  a:focus-visible .cover { outline: 3px solid var(--lime-950); outline-offset: 4px; }
+  small { display: block; margin-top: 24px; font-size: 16px; font-weight: 600; color: var(--subject); }
+  h3 { margin: 8px 0 10px; font-size: 34px; line-height: 1.08; text-wrap: balance; }
+  p { margin: 0; font-size: 18px; line-height: 1.5; color: var(--soft-text); }
+
+  @media (max-width: 1000px) {
+    a .cover { height: 240px; border-radius: 32px; }
+    small, h3, p { margin-left: 8px; margin-right: 8px; }
+    small { margin-top: 18px; }
+    h3 { font-size: 30px; }
+  }
+</style>

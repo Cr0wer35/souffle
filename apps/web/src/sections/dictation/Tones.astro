@@ -1,0 +1,55 @@
+---
+// The same thing said, written for three people.
+import AppIcon from "../../components/AppIcon.astro";
+import type { App } from "../../components/apps";
+import Said from "../../components/Said.astro";
+
+const TONES: { app: App; who: string; greeting?: string; text: string }[] = [
+  {
+    app: "mail",
+    who: "À la mairie",
+    greeting: "Bonjour,",
+    text: "Je souhaite inscrire ma fille à la cantine à partir de lundi. Comment dois-je procéder ?",
+  },
+  { app: "slack", who: "À l’équipe", text: "Je peux inscrire ma fille à la cantine dès lundi ? Vous savez comment on fait ?" },
+  { app: "whatsapp", who: "Aux parents de la classe", text: "hello ! je veux inscrire la petite à la cantine lundi, vous avez fait comment ?" },
+];
+---
+
+<section class="sec panel">
+  <Said
+    title="Un mail n’est pas un texto."
+    text="Vous dites la même chose, il l’écrit comme il faut : posé pour la mairie, détendu avec les copains. Il regarde où vous êtes, vous n’avez rien à régler."
+  />
+  <div class="tones">
+    {
+      TONES.map(({ app, who, greeting, text }, i) => (
+        <article style={`--rank:${i}`}>
+          <AppIcon app={app} size={72} class="icon" />
+          <h3 class="label">{who}</h3>
+          <p>{greeting && <>{greeting}<br /></>}{text}</p>
+        </article>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  section { background: var(--lime-200); }
+  .tones { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0 -22px; }
+  article { box-sizing: border-box; min-height: 340px; padding: 40px 38px; border-radius: 34px; animation: tone 9s infinite both; animation-delay: calc(var(--rank) * 3s - 9s); }
+  .label { margin: 20px 0 10px; font-size: 18px; color: var(--tone-label); }
+  p { margin: 0; font-size: 25px; line-height: 1.4; letter-spacing: -0.014em; }
+  @keyframes tone {
+    0%, 36%, 100% { background: rgb(255 255 255 / 0); transform: scale(0.95); box-shadow: 0 30px 60px -24px rgb(var(--shade) / 0); animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    6%, 31% { background: #fff; transform: scale(1.03); box-shadow: 0 30px 60px -24px rgb(var(--shade) / 0.4); }
+  }
+
+  @media (max-width: 1000px) {
+    .tones { grid-template-columns: 1fr; margin: 0 -10px; }
+    article { min-height: 0; padding: 22px; border-radius: 28px; }
+    article .icon { width: 50px; height: 50px; }
+    .label { margin: 12px 0 5px; font-size: 16px; }
+    p { font-size: 20px; }
+  }
+</style>

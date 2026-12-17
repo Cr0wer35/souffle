@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT refund_try FROM payments_owed WHERE payment = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "refund_try",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "payments_owed",
+            "name": "refund_try"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "203e246803f790e80bc76b9796782cc47395b83c324857de2a44b066ac9af272"
+}

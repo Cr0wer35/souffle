@@ -4,6 +4,7 @@
 /// - Maintien : la dictée démarre à l'appui, se termine au relâchement (push-to-talk).
 /// - Appui court puis nouvel appui dans la fenêtre : mains libres ; l'appui suivant termine.
 /// - Appui court isolé : la dictée démarrée par précaution est annulée.
+/// - Une autre touche au début du maintien : un raccourci si fn est relâché aussitôt, sinon une touche effleurée.
 ///
 /// `start` arrive dès l'appui (pour ouvrir la connexion tôt), `confirm` seulement quand l'appui est
 /// sûr d'être une dictée : fn tenu au-delà d'un tap, ou mains libres verrouillé. Avant `confirm`,
@@ -27,8 +28,8 @@ public struct FnStateMachine: Sendable {
         public var tapMaximum: Double
         /// Délai maximal entre la fin du premier tap et le second appui.
         public var doubleTapWindow: Double
-        /// Une touche pressée avant ce délai après l'appui sur fn est un raccourci (Globe+E, fn+flèche) ;
-        /// après, l'utilisateur dicte et une frappe accidentelle ne doit rien jeter.
+        /// Une touche pressée avant ce délai après l'appui sur fn peut être un raccourci (Globe+E, fn+flèche) ou
+        /// une touche effleurée : rien n'est jeté avant de savoir. Le doute dure autant après la dernière touche.
         public var chordWindow: Double
 
         public init(tapMaximum: Double = 0.25, doubleTapWindow: Double = 0.35, chordWindow: Double = 1.0) {
@@ -38,9 +39,18 @@ public struct FnStateMachine: Sendable {
         }
     }
 
+    /// D'autres touches pressées au début du maintien : raccourci, ou touche effleurée ?
+    struct Doubt: Equatable {
+        var lastKey: Double
+        var keys = 1
+    }
+
+    /// Autant de touches à la suite, fn tenu : un raccourci répété (fn+Suppr, fn+flèches), personne ne dicte.
+    private static let keysOfAShortcut = 3
+
     enum State: Equatable {
         case idle
-        case pressed(since: Double, confirmed: Bool)
+        case pressed(since: Double, confirmed: Bool, doubt: Doubt?)
         case awaitingSecondTap(releasedAt: Double)
         case handsFree
         /// Mains libres terminé par un appui : on ignore le relâchement qui suit.
@@ -58,7 +68,7 @@ public struct FnStateMachine: Sendable {
     /// l'appelant doit alors appeler `tick` régulièrement.
     public var needsTick: Bool {
         switch state {
-        case .pressed(_, let confirmed): !confirmed
+        case .pressed(_, let confirmed, _): !confirmed
         case .awaitingSecondTap: true
         case .idle, .handsFree, .awaitingRelease: false
         }
@@ -75,7 +85,7 @@ public struct FnStateMachine: Sendable {
     public mutating func fnDown(at time: Double) -> [Action] {
         switch state {
         case .idle:
-            state = .pressed(since: time, confirmed: false)
+            state = .pressed(since: time, confirmed: false, doubt: nil)
             return [.start]
         case .awaitingSecondTap(let releasedAt):
             if time - releasedAt <= timing.doubleTapWindow {
@@ -83,7 +93,7 @@ public struct FnStateMachine: Sendable {
                 return [.confirm, .lockHandsFree]
             }
             // Fenêtre dépassée sans tick : le premier tap est perdu, ce nouvel appui est un départ.
-            state = .pressed(since: time, confirmed: false)
+            state = .pressed(since: time, confirmed: false, doubt: nil)
             return [.cancel, .start]
         case .handsFree:
             state = .awaitingRelease
@@ -95,7 +105,10 @@ public struct FnStateMachine: Sendable {
 
     public mutating func fnUp(at time: Double) -> [Action] {
         switch state {
-        case .pressed(let since, let confirmed):
+        case .pressed(_, _, let doubt?) where time - doubt.lastKey < timing.chordWindow:
+            state = .idle
+            return [.cancel]
+        case .pressed(let since, let confirmed, _):
             if !confirmed, time - since < timing.tapMaximum {
                 state = .awaitingSecondTap(releasedAt: time)
                 return []
@@ -110,14 +123,21 @@ public struct FnStateMachine: Sendable {
         }
     }
 
-    /// Une autre touche est pressée. fn tenu depuis moins de `chordWindow` : c'est un raccourci (fn+Suppr,
-    /// Globe+E), pas une dictée. Juste après un tap : l'utilisateur tape, il ne fait pas de double appui.
-    /// Dictée en cours depuis plus longtemps, ou mains libres : une frappe ne jette pas ce qui a été dit.
+    /// Une autre touche est pressée. fn tenu depuis moins de `chordWindow` : un raccourci (fn+Suppr, Globe+E) ou une
+    /// touche effleurée. C'est la suite qui le dit : fn relâché dans la foulée ou touches répétées, on jette ; fn
+    /// toujours tenu, c'était une dictée et tout ce qui a été dit est gardé.
+    /// Juste après un tap : l'utilisateur tape, il ne fait pas de double appui.
+    /// Dictée en cours depuis plus longtemps, ou mains libres : une frappe ne jette rien.
     public mutating func otherKeyPressed(at time: Double) -> [Action] {
         switch state {
-        case .pressed(let since, _) where time - since < timing.chordWindow:
-            state = .awaitingRelease
-            return [.cancel]
+        case .pressed(let since, let confirmed, var doubt?) where time - doubt.lastKey < timing.chordWindow:
+            doubt.keys += 1
+            doubt.lastKey = time
+            state = doubt.keys < Self.keysOfAShortcut ? .pressed(since: since, confirmed: confirmed, doubt: doubt) : .awaitingRelease
+            return doubt.keys < Self.keysOfAShortcut ? [] : [.cancel]
+        case .pressed(let since, let confirmed, nil) where time - since < timing.chordWindow:
+            state = .pressed(since: since, confirmed: confirmed, doubt: Doubt(lastKey: time))
+            return []
         case .pressed:
             return []
         case .awaitingSecondTap:
@@ -131,8 +151,10 @@ public struct FnStateMachine: Sendable {
     /// Confirme un maintien qui dépasse un tap, fait expirer l'attente d'un second tap.
     public mutating func tick(at time: Double) -> [Action] {
         switch state {
-        case .pressed(let since, false) where time - since >= timing.tapMaximum:
-            state = .pressed(since: since, confirmed: true)
+        case .pressed(_, _, let doubt?) where time - doubt.lastKey < timing.chordWindow:
+            return []
+        case .pressed(let since, false, _) where time - since >= timing.tapMaximum:
+            state = .pressed(since: since, confirmed: true, doubt: nil)
             return [.confirm]
         case .awaitingSecondTap(let releasedAt) where time - releasedAt > timing.doubleTapWindow:
             state = .idle

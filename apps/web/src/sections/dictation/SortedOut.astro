@@ -1,0 +1,30 @@
+---
+// A hesitant sentence that tidies itself.
+import Said from "../../components/Said.astro";
+import Swap from "../../components/Swap.astro";
+---
+
+<section class="sec">
+  <Said
+    title="Hésitez. Il trie."
+    text="Les « euh » s’en vont, les virgules arrivent. Vous changez d’avis au milieu de la phrase ? C’est la dernière version qui compte."
+  />
+  <p class="mess">
+    <Swap wrong="euh " right="" order={0} /><Swap wrong="bonjour madame" right="Bonjour Madame," order={1} /> je voudrais <Swap wrong="en fait " right="" order={2} />décaler <br />
+    mon rendez-vous <Swap wrong="à mardi non " right="" order={3} />à jeudi <br />
+    si c’est possible pour vous<Swap wrong="" right="." order={5} />
+  </p>
+</section>
+
+<style>
+  .mess {
+    --swap-wrong: var(--hesitation);
+    margin: 0; padding: 64px 60px 70px; border-radius: 44px; background: var(--surface); white-space: nowrap;
+    font-family: var(--display); font-weight: 650; font-size: 72px; line-height: 1.3; letter-spacing: -0.034em;
+  }
+
+  @media (max-width: 1000px) {
+    .mess { box-sizing: border-box; min-height: 344px; padding: 28px 24px 32px; border-radius: 30px; font-size: min(31px, 7.6vw); white-space: normal; }
+    br { display: none; }
+  }
+</style>

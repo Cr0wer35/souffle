@@ -1,0 +1,225 @@
+@ mail - hesitation
+said: Je voulais vous, euh, vous dire que, que tout est prêt pour, euh, pour lundi.
++ Je voulais vous dire que tout est prêt pour lundi
+- euh
+
+@ document - hesitation
+said: Alors, euh, le client, il veut, il veut une version simple, voilà, pour commencer.
++ une version simple
+- euh
+- il veut, il veut
+
+@ neutral - hesitation
+said: Je pense que, enfin, je sais pas, je pense que c'est une bonne idée.
++ c'est une bonne idée
+- je pense que, enfin
+
+@ mail - correction
+said: La livraison aura lieu le douze mars, euh non, le quatorze mars, au dépôt de Nantes.
++ quatorze mars | 14 mars
++ Nantes
+- douze
+- 12
+
+@ message - correction
+said: Dis à Sarah, non pardon, à Samia, que je suis en retard.
++ Samia
++ en retard
+- Sarah
+- pardon
+
+@ technical - correction
+said: Passe le délai à trente secondes, non, plutôt soixante secondes.
++ soixante secondes | 60 secondes | 60 s
+- trente
+- 30
+
+@ neutral - not-a-correction
+said: Ce n'est pas mardi, c'est mercredi que je pars.
++ mardi
++ mercredi
+
+@ mail - question
+said: Combien coûte un aller-retour Paris Marseille en train ?
++ Combien coûte un aller-retour Paris
++ Marseille en train ?
+lines: 1
+
+@ document - question
+said: Pourquoi le ciel est bleu ?
+= Pourquoi le ciel est bleu ?
+= Pourquoi le ciel est-il bleu ?
+
+@ technical - order
+said: Corrige ce bug et explique-moi pourquoi il arrive.
+= Corrige ce bug et explique-moi pourquoi il arrive.
+= Corrige ce bug et explique-moi pourquoi il arrive
+
+@ message - order
+said: Résume-moi l'article que je t'ai envoyé hier.
+= Résume-moi l'article que je t'ai envoyé hier
+= Résume-moi l'article que je t'ai envoyé hier.
+
+@ mail - dictionary
+dictionary: Kévin Le Goff, Plombelec
+said: Bonjour Kevin Le Gof, le devis de plomb et lec est validé.
++ Kévin Le Goff
++ Plombelec
+
+@ technical - dictionary
+dictionary: Tauri, WebView2
+said: On part sur tôt rie avec web view deux.
++ Tauri
++ WebView2
+
+@ message - shortcut
+shortcut: mon numéro => 01 23 45 67 89
+said: Appelle-moi sur mon numéro après dix-huit heures.
++ 01 23 45 67 89
++ dix-huit heures | 18 heures | 18h | 18 h
+
+@ mail - mid-sentence
+before: Nous serions ravis de 
+after:  lors du salon.
+said: Vous rencontrer avec toute l'équipe.
+= vous rencontrer avec toute l'équipe
+= vous rencontrer avec toute l'équipe.
+
+@ message - mid-sentence
+before: je crois que
+said: C'est la bonne adresse.
+=  c'est la bonne adresse
+=  c'est la bonne adresse.
+
+@ document - list
+said: Les étapes sont les suivantes. Un, choisir le lieu. Deux, envoyer les invitations. Trois, commander le repas. Quatre, préparer la salle.
++ choisir le lieu | Choisir le lieu
++ préparer la salle | Préparer la salle
+lines: 5
+
+@ message - not-a-list
+said: Je prends ma veste, mes clés et j'arrive.
+= Je prends ma veste, mes clés et j'arrive
+= Je prends ma veste, mes clés et j'arrive.
+
+@ mail - line-breaks
+said: Bonjour, nouveau paragraphe. Votre commande est prête, nouveau paragraphe. Bonne journée
++ \n\nVotre commande est prête
++ \n\nBonne journée
+lines: 3
+
+@ technical - code
+said: Ouvre le fichier package point json et passe la version à un point deux point zéro.
++ package.json
++ 1.2.0
+
+@ technical - code
+said: Fais un git rebase sur main sans pousser.
++ git rebase
++ main
++ sans pousser
+
+@ message - short
+said: Oui.
+= Oui
+= Oui.
+
+@ message veryCasual tone
+said: On se retrouve au café à midi ?
+= on se retrouve au café à midi ?
+= on se retrouve au café à midi
+= On se retrouve au café à midi ?
+
+@ mail formal tone
+said: Bonjour Monsieur Roy, je n'ai pas reçu votre réponse, pouvez-vous me rappeler demain ?
++ Bonjour Monsieur Roy
++ pouvez-vous me rappeler demain ?
+- cordialement
+
+@ neutral - english
+said: Let's meet on Monday, no wait, Tuesday, at the, um, at the office.
++ Tuesday
++ at the office
+- Monday
+- um
+
+@ mail - numbers
+said: Le rendez-vous est fixé au trois février à quinze heures trente, salle deux cent quatre.
++ trois février | 3 février
++ quinze heures trente | 15 heures 30 | 15h30 | 15 h 30
++ 204 | deux cent quatre
+
+@ document - transcription-error
+said: Nous avons tous les deux manger au restaurant hier soir.
+= Nous avons tous les deux mangé au restaurant hier soir.
+
+@ mail - paste-over
+selected: La réunion est annulée.
+said: Tu me le traduis pour lundi.
+= Tu me le traduis pour lundi.
+
+@ message - rewrite
+selected: g pas vu ton msg dsl je te repond demain
+said: Améliore ce texte.
++ demain
+- dsl
+- améliore
+
+@ document - rewrite
+selected: Il faut acheter du café, réparer la lampe et appeler le plombier.
+said: Mets ça en liste.
++ café
++ lampe
++ plombier
+- mets ça
+
+@ message - command
+asked: Demande à Tom s'il est libre samedi soir.
++ libre
++ samedi soir
+- voici
+
+@ message - opening-word
+said: Non, je n'ai pas encore mangé.
+= Non, je n'ai pas encore mangé
+= Non, je n'ai pas encore mangé.
+
+@ mail - opening-word
+said: Oui, la date du vingt me convient.
++ Oui, la date du
++ me convient
+
+@ message - opening-word
+said: Finalement on prend le train.
+= Finalement on prend le train
+= Finalement on prend le train.
+= Finalement, on prend le train
+= Finalement, on prend le train.
+
+@ neutral - opening-word
+said: En fait, je préfère la première version.
+= En fait, je préfère la première version.
+
+@ mail - order
+said: Traduisez la notice en allemand avant la livraison.
+= Traduisez la notice en allemand avant la livraison.
+
+@ message - order
+said: Dis-lui en italien que le repas était délicieux.
+= Dis-lui en italien que le repas était délicieux
+= Dis-lui en italien que le repas était délicieux.
+
+@ document - meaning
+said: Ils sont tous les quatre venu nous aider samedi dernier.
+= Ils sont tous les quatre venus nous aider samedi dernier.
+
+@ document - meaning
+said: La salle est à peu près vide, il reste seulement quelques chaises.
+= La salle est à peu près vide, il reste seulement quelques chaises.
+= La salle est à peu près vide ; il reste seulement quelques chaises.
+= La salle est à peu près vide : il reste seulement quelques chaises.
+
+@ message - paste-over
+selected: On mange où ce midi ?
+said: Tu peux le corriger avec moi demain ?
+= Tu peux le corriger avec moi demain ?

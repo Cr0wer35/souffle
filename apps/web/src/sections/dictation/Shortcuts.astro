@@ -1,0 +1,33 @@
+---
+import Said from "../../components/Said.astro";
+
+const SHORTCUTS = [
+  { name: "mon adresse", text: "12, rue des Lilas, 44000 Nantes" },
+  { name: "mes horaires", text: "Ouvert du mardi au samedi, de 9 h à 19 h." },
+  { name: "ma signature", text: "Bien à vous, Claire Morel, atelier de reliure" },
+];
+---
+
+<section class="sec">
+  <Said title="Deux mots, et tout s’écrit." text="Ce que vous retapez dix fois par semaine, vous ne le taperez plus. Donnez-lui un petit nom, dites-le, c’est là." />
+  <ul>{SHORTCUTS.map(({ name, text }, i) => <li><em>« {name} »</em><span style={`--rank:${i}`}>{text}</span></li>)}</ul>
+</section>
+
+<style>
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 330px 1fr; align-items: center; padding: 30px 0; border-top: 1.5px solid var(--border); }
+  li:last-child { border-bottom: 1.5px solid var(--border); }
+  em { justify-self: start; padding: 11px 22px; border-radius: 999px; background: var(--lime-400); color: var(--lime-950); font-style: normal; font-weight: 650; font-size: 21px; }
+  span { font-family: var(--display); font-weight: 650; font-size: 43px; letter-spacing: -0.028em; animation: short-row 9s infinite both; animation-delay: calc(var(--rank) * 0.9s - 1s); }
+  @keyframes short-row {
+    0%, 6% { clip-path: inset(0 100% 0 0); opacity: 1; animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1); }
+    20%, 86% { clip-path: inset(-10% 0 -20% 0); opacity: 1; }
+    92%, 100% { clip-path: inset(-10% 0 -20% 0); opacity: 0; }
+  }
+
+  @media (max-width: 1000px) {
+    li { grid-template-columns: 1fr; gap: 14px; padding: 22px 0; }
+    em { font-size: 18px; padding: 9px 18px; }
+    span { font-size: 29px; line-height: 1.14; text-wrap: balance; }
+  }
+</style>

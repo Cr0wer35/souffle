@@ -1,0 +1,32 @@
+---
+// The mistakes go, the words stay: what is theirs is underlined.
+import AppIcon from "../../components/AppIcon.astro";
+import Said from "../../components/Said.astro";
+import Swap from "../../components/Swap.astro";
+---
+
+<section class="sec panel">
+  <Said
+    title="On vous reconnaît toujours."
+    text="Il ne vous fait pas parler comme un notaire. Les fautes d’orthographe s’en vont, vos mots restent, même ceux du dictionnaire des copains."
+  />
+  <div class="chat">
+    <AppIcon app="whatsapp" size={72} class="icon" />
+    <p><mark>Grave content</mark> de te voir samedi, <Swap wrong="sa" right="ça" /> fait une éternité ! <mark>Ramène</mark> ta guitare, on va <Swap wrong="rigolé" right="rigoler" />.</p>
+  </div>
+</section>
+
+<style>
+  section { background: var(--lime-200); }
+  .chat { display: flex; gap: 34px; align-items: flex-start; }
+  .chat .icon { flex: none; }
+  p { margin: 0; padding: 44px 52px 50px; border-radius: 44px 44px 44px 12px; background: #fff; font-family: var(--display); font-weight: 650; font-size: 62px; line-height: 1.26; letter-spacing: -0.032em; }
+  mark { background: none; color: inherit; border-bottom: 7px solid var(--lime-400); }
+
+  @media (max-width: 1000px) {
+    .chat { flex-direction: column; gap: 14px; }
+    .chat .icon { width: 52px; height: 52px; }
+    p { order: -1; box-sizing: border-box; min-height: 250px; padding: 24px 24px 28px; border-radius: 30px 30px 30px 8px; font-size: 31px; }
+    mark { border-bottom-width: 5px; }
+  }
+</style>

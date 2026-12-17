@@ -126,13 +126,13 @@ struct GameTests {
         #expect(progress.record(words: 10, appName: "Slack", at: noon, calendar: paris).newAchievements.isEmpty)
     }
 
-    @Test("Ten different apps make a Tour de France; empty names do not count")
-    func tourDeFrance() {
+    @Test("Ten different apps make a « Tour du Mac »; empty names do not count")
+    func tourOfApps() {
         var progress = ProgressSnapshot()
         let noon = date("2026-12-11T12:00:00")
         for index in 0..<9 { progress.record(words: 1, appName: "App \(index)", at: noon, calendar: paris) }
         #expect(progress.record(words: 1, appName: "", at: noon, calendar: paris).newAchievements.isEmpty)
-        #expect(progress.record(words: 1, appName: "App 9", at: noon, calendar: paris).newAchievements == [.tourDeFrance])
+        #expect(progress.record(words: 1, appName: "App 9", at: noon, calendar: paris).newAchievements == [.tourOfApps])
     }
 
     @Test("Words are kept for 371 days; older days stay active days only")

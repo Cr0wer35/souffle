@@ -1,0 +1,41 @@
+/* The site's own colours: used here, absent from packages/design/tokens.json. Nowhere else does a colour get written. */
+:root {
+  /* Grounds */
+  --pale: #f0fbdd;
+  --ribbon: #f1fddc;
+  --received: #f1f3ed;
+  --screen-edge: #ddd;
+  /* Text */
+  --on-green: #dcebc8;
+  --soft-text: #33362f;
+  --subject: #4e7a14;
+  --tone-label: #4a5540;
+  --waiting: #767a70;
+  --hesitation: #8b9083;
+  --lost-word: #7e9a5f;
+  /* Mistakes and their correction */
+  --wrong: #d5382f;
+  --wrong-line: #e4483f;
+  --wrong-ground: #fbdedc;
+  --wrong-faded: #8e5b57;
+  --right: #4e8a08;
+  --offer-edge: #dde8cb;
+  /* Drawn objects */
+  --key-edge: #d5d8cf;
+  --key-edge-pale: #c9d6b4;
+  --window-edge: #e9ece4;
+  --window-button: #dde1d6;
+  --switch-off: #cdd2c5;
+  --line-idle: #dce0d5;
+  --hushed: #cfd6c4;
+  --day-empty: #eef1e8;
+  --day-asleep: #e6e9e0;
+  --dial: #2c4a0d;
+  --sailor-stripe: #23407c;
+  --flame: #ff9f1c;
+  --flame-heart: #ffd166;
+  --face-you: #9be931;
+  /* --lime-950 and --ink as channels, for shadows: rgb(var(--shade) / .4) */
+  --shade: 25 46 5;
+  --ink-shade: 20 20 20;
+}

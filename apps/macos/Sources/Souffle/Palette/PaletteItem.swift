@@ -8,13 +8,14 @@ struct PaletteItem: Identifiable, Equatable {
         case dictation(UUID)
         case page(HomeModel.Tab)
         case plume(PlumeSection)
+        case settings(SettingsSection)
         /// Une recherche récente : ↩ la remet dans le champ.
         case recent(String)
     }
 
     let id: String
     let target: Target
-    let symbol: String
+    let icon: LineIcon
     /// Le texte de la ligne, les mots trouvés surlignés.
     let parts: [SearchExcerpt.Part]
     let meta: String
@@ -22,24 +23,29 @@ struct PaletteItem: Identifiable, Equatable {
     let copyText: String?
 
     static func dictation(_ hit: SearchHit, record: DictationRecord, now: Date = Date()) -> PaletteItem {
-        PaletteItem(id: "dictation-\(record.id)", target: .dictation(record.id), symbol: "text.quote",
+        PaletteItem(id: "dictation-\(record.id)", target: .dictation(record.id), icon: .text,
                     parts: hit.excerpt.parts,
                     meta: [record.appName, Self.when(record.date, now: now)].compactMap { $0 }.joined(separator: " · "),
                     copyText: record.text)
     }
 
     static func page(_ tab: HomeModel.Tab, parts: [SearchExcerpt.Part]? = nil) -> PaletteItem {
-        PaletteItem(id: "page-\(tab)", target: .page(tab), symbol: "arrow.turn.down.right",
+        PaletteItem(id: "page-\(tab)", target: .page(tab), icon: .goTo,
                     parts: parts ?? [.init(tab.title)], meta: "", copyText: nil)
     }
 
     static func plume(_ section: PlumeSection, parts: [SearchExcerpt.Part]? = nil) -> PaletteItem {
-        PaletteItem(id: "plume-\(section)", target: .plume(section), symbol: "arrow.turn.down.right",
+        PaletteItem(id: "plume-\(section)", target: .plume(section), icon: .goTo,
                     parts: parts ?? [.init("Plume › \(section.title)")], meta: "", copyText: nil)
     }
 
+    static func settings(_ section: SettingsSection) -> PaletteItem {
+        PaletteItem(id: "settings-\(section)", target: .settings(section), icon: .goTo,
+                    parts: [.init("Réglages › \(section.title)")], meta: "", copyText: nil)
+    }
+
     static func recent(_ query: String) -> PaletteItem {
-        PaletteItem(id: "recent-\(query)", target: .recent(query), symbol: "clock.arrow.circlepath",
+        PaletteItem(id: "recent-\(query)", target: .recent(query), icon: .clock,
                     parts: [.init(query)], meta: "", copyText: nil)
     }
 

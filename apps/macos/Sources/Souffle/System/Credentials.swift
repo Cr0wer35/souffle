@@ -12,18 +12,21 @@ import SouffleCore
 /// Tant que le paquet n'a pas pu être lu, aucune écriture : elle effacerait l'autre clé.
 @MainActor
 enum Credentials {
-    enum Key: String, CaseIterable {
-        case transcription = "elevenlabs-api-key"
-        case anthropic = "anthropic-api-key"
-    }
+    typealias Key = APIKeyKind
 
     private static let service = "com.cr0wer35.souffle"
     /// Élément unique qui porte toutes les clés.
     private static let bundleAccount = "api-keys"
     private static var cache: APIKeyBundle?
 
-    static var isComplete: Bool {
-        Key.allCases.allSatisfy { !(get($0) ?? "").isEmpty }
+    /// Avec quoi transcrire et mettre en forme, relu à chaque usage : les clés de l'utilisateur, sinon sa session.
+    static var access: ServiceAccess {
+        loaded().map(ServiceAccess.init) ?? .missing
+    }
+
+    /// Le même, sans jamais lire le Trousseau : à interroger en boucle sans rouvrir une demande macOS refusée.
+    static var loadedAccess: ServiceAccess {
+        cache.map(ServiceAccess.init) ?? .missing
     }
 
     static func preload() {
@@ -43,11 +46,30 @@ enum Credentials {
     /// existantes n'ont pas pu être lues : l'appelant doit alors le dire.
     @discardableResult
     static func set(_ value: String, for key: Key) -> Bool {
+        store(key.rawValue) { $0.setting(value, for: key.rawValue) }
+    }
+
+    // MARK: - Session du compte Souffle
+
+    /// Jeton de session du compte, dans le même élément que les clés : aucune nouvelle demande macOS.
+    /// Hors de `Key` : la migration des anciens éléments ne le voit pas.
+    static var session: String? {
+        loaded()?.session
+    }
+
+    /// Enregistre la session (ou la retire avec `nil`). Renvoie false comme `set` : Trousseau refusé ou illisible.
+    @discardableResult
+    static func setSession(_ token: String?) -> Bool {
+        store(APIKeyBundle.sessionName) { $0.settingSession(token) }
+    }
+
+    /// Réécrit le paquet entier à partir de celui déjà lu : jamais d'écriture tant qu'il n'a pas pu être lu.
+    private static func store(_ name: String, _ change: (APIKeyBundle) -> APIKeyBundle) -> Bool {
         guard let current = loaded() else { return false }
-        let updated = current.setting(value, for: key.rawValue)
+        let updated = change(current)
         let status = write(updated.data, account: bundleAccount)
         guard status == errSecSuccess else {
-            Log.credentials.error("Keychain write failed for \(key.rawValue, privacy: .public): OSStatus \(status, privacy: .public)")
+            Log.credentials.error("Keychain write failed for \(name, privacy: .public): OSStatus \(status, privacy: .public)")
             return false
         }
         cache = updated

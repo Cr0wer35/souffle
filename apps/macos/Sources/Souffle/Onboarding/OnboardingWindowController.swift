@@ -2,6 +2,7 @@ import AppKit
 
 @MainActor
 final class OnboardingWindowController {
+    private let account: AccountModel
     private let keys: APIKeysForm
     private var window: AppWindow?
     private var model: OnboardingModel?
@@ -9,7 +10,8 @@ final class OnboardingWindowController {
     var onFinish: () -> Void = {}
 
     /// `keys` : la saisie des clés partagée avec les Réglages, pour ne jamais réécrire une clé périmée.
-    init(keys: APIKeysForm) {
+    init(account: AccountModel, keys: APIKeysForm) {
+        self.account = account
         self.keys = keys
     }
 
@@ -17,7 +19,7 @@ final class OnboardingWindowController {
         let reopening = !(window?.isVisible ?? false)
         if reopening { keys.reload() }
         if window == nil {
-            let model = OnboardingModel(keys: keys)
+            let model = OnboardingModel(account: account, keys: keys)
             model.prepareForDisplay()
             self.model = model
             let window = AppWindow(title: "Bienvenue dans Souffle", transparentTitlebar: true, rootView: OnboardingView(model: model))

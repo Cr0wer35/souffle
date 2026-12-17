@@ -14,15 +14,15 @@ struct OnboardingSidebar: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(OnboardingModel.Step.allCases, id: \.self) { step in
-                    StepRow(step: step, isCurrent: model.step == step, isDone: model.isDone(step)) {
-                        model.step = step
+                    StepRow(step: step, title: step.title(offersAccount: model.offersAccount),
+                            subtitle: step.subtitle(dictationKey: model.dictationKey, offersAccount: model.offersAccount),
+                            isCurrent: model.step == step, isDone: model.isDone(step)) {
+                        model.open(step)
                     }
+                    .disabled(step.rawValue > model.reached.rawValue)
                 }
             }
             Spacer()
-            Text("Souffle ne demande que le micro et l’Accessibilité. Rien d’autre.")
-                .font(AppFont.font(12))
-                .foregroundStyle(Theme.secondaryText)
             MadeInFranceBadge()
         }
         .padding(.horizontal, 18)
@@ -35,6 +35,8 @@ struct OnboardingSidebar: View {
 
 struct StepRow: View {
     let step: OnboardingModel.Step
+    let title: String
+    let subtitle: String
     let isCurrent: Bool
     let isDone: Bool
     let select: () -> Void
@@ -45,7 +47,7 @@ struct StepRow: View {
                 ZStack {
                     Circle().fill(isDone ? Theme.lime400 : (isCurrent ? Theme.ink : Theme.border))
                     if isDone {
-                        Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(Theme.lime950)
+                        LineIconView(icon: .check, size: 16, weight: 3).foregroundStyle(Theme.lime950)
                             .transition(.scale.combined(with: .opacity))
                     } else {
                         Text("\(step.rawValue + 1)").font(AppFont.font(12, .bold))
@@ -56,8 +58,8 @@ struct StepRow: View {
                 .animation(.spring(duration: 0.4, bounce: 0.4), value: isDone)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(step.title).font(AppFont.font(14, .semibold)).foregroundStyle(Theme.ink)
-                    Text(step.subtitle).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
+                    Text(title).font(AppFont.font(14, .semibold)).foregroundStyle(Theme.ink)
+                    Text(subtitle).font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
                 }
                 Spacer(minLength: 0)
             }

@@ -22,12 +22,12 @@ struct ScribeEventTests {
 
     @Test func diarizedFromTheDocs() {
         let event = decode(#"{"message_type":"diarized_transcript","segment_index":0,"text":"Hello.","words":[{"text":"Hello.","speaker_id":"speaker_0"}]}"#)
-        #expect(event == .diarized(segmentIndex: 0, words: [ScribeWord(text: "Hello.", speakerID: "speaker_0")]))
+        #expect(event == .diarized(segmentIndex: 0, text: "Hello.", words: [ScribeWord(text: "Hello.", speakerID: "speaker_0")]))
     }
 
     @Test func diarizedWithUnresolvedSpeakerAndTimes() {
         let event = decode(#"{"message_type":"diarized_transcript","segment_index":3,"text":"Oui","words":[{"text":"Oui","speaker_id":null,"start":1.25,"end":1.5,"type":"word"}]}"#)
-        #expect(event == .diarized(segmentIndex: 3, words: [ScribeWord(text: "Oui", speakerID: nil, startSeconds: 1.25, endSeconds: 1.5)]))
+        #expect(event == .diarized(segmentIndex: 3, text: "Oui", words: [ScribeWord(text: "Oui", speakerID: nil, startSeconds: 1.25, endSeconds: 1.5)]))
     }
 
     @Test func diarizedWithoutIndexIsIgnored() {
@@ -50,7 +50,9 @@ struct ScribeEventTests {
     @Test func failuresMatchTheDictationMapping() {
         #expect(decode(#"{"message_type":"auth_error","error":"bad key"}"#) == .failure(.keyRejected))
         #expect(decode(#"{"message_type":"quota_exceeded"}"#) == .failure(.quotaReached))
-        #expect(decode(#"{"message_type":"rate_limited"}"#) == .failure(.quotaReached))
+        for type in ["rate_limited", "queue_overflow", "resource_exhausted"] {
+            #expect(decode(#"{"message_type":"\#(type)","error":"too many"}"#) == .failure(.busy), "\(type)")
+        }
         #expect(decode(#"{"message_type":"input_error","error":"bad audio"}"#) == .failure(.server(type: "input_error", message: "bad audio")))
         #expect(decode(#"{"message_type":"session_time_limit_exceeded","message":"too long"}"#) == .failure(.server(type: "session_time_limit_exceeded", message: "too long")))
         #expect(decode(#"{"message_type":"unaccepted_terms"}"#) == .failure(.server(type: "unaccepted_terms", message: "unaccepted_terms")))

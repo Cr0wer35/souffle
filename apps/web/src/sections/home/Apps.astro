@@ -1,0 +1,28 @@
+---
+// Everywhere there is a cursor.
+import AppIcon from "../../components/AppIcon.astro";
+import { APPS, type App } from "../../components/apps";
+import Rail from "../../components/Rail.astro";
+
+const apps = Object.keys(APPS) as App[];
+---
+
+<section>
+  <h2>Partout où votre curseur clignote.</h2>
+  <Rail turn={48}>{apps.map((app) => <span><AppIcon app={app} size={84} class="icon" /></span>)}</Rail>
+</section>
+
+<style>
+  section { padding: 72px 0 120px; text-align: center; }
+  h2 { font-size: 56px; }
+  span { padding: 0 26px; }
+  span .icon { transition: transform 0.35s var(--out); }
+  span .icon:hover { transform: translateY(-10px) scale(1.1); }
+
+  @media (max-width: 1000px) {
+    section { padding: 56px 0 76px; }
+    h2 { margin: 0 20px; font-size: 36px; }
+    span { padding: 0 12px; }
+    span .icon { width: 60px; height: 60px; }
+  }
+</style>

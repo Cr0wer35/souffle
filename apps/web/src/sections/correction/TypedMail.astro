@@ -1,0 +1,140 @@
+---
+// Someone types, the mistakes get underlined, the real card of the app offers the fix, one key and it is done.
+import MailTo from "../../components/MailTo.astro";
+import { moves } from "../../components/moves";
+import Mend from "./Mend.astro";
+
+interface Fix {
+  wrong: string;
+  right: string;
+}
+/** One line of the screen, cut by hand: its pieces, and the seconds it takes to type. */
+type Line = [pieces: (string | Fix)[], seconds: number];
+
+const SHUT = { wrong: "fermes", right: "ferme" };
+const THERE = { wrong: "la", right: "là" };
+const COME = { wrong: "passé", right: "passer" };
+const LINES: Record<"wide" | "phone", Line[]> = {
+  wide: [
+    [["Bonjour, j’ai bien reçu les clés, merci !"], 1.3],
+    [["Par contre, la porte de la cave ne ", SHUT, " plus."], 1.6],
+    [["Je suis ", THERE, " tous les soirs si vous voulez ", COME, "."], 1.7],
+  ],
+  phone: [
+    [["Bonjour, j’ai bien reçu"], 0.8],
+    [["les clés, merci ! Par contre,"], 1],
+    [["la porte de la cave ne ", SHUT], 1],
+    [["plus. Je suis ", THERE, " tous les soirs"], 1],
+    [["si vous voulez ", COME, "."], 0.8],
+  ],
+};
+const TURN = 12;
+const OFFERS: (Fix & { before: string; after?: string })[] = [
+  { before: "ne", ...SHUT, after: "plus" },
+  { before: "je suis", ...THERE },
+  { before: "si vous voulez", ...COME },
+];
+
+const HIDDEN = "clip-path:inset(-10% 100% -20% 0)";
+const SHOWN = "clip-path:inset(-10% -2% -20% 0)";
+const sizes = Object.entries(LINES).map(([size, lines]) => {
+  let at = 0.3;
+  return {
+    size,
+    lines: lines.map(([pieces, seconds], i) => {
+      const [from, to] = [at, (at += seconds)];
+      const name = `type-${size}${i}`;
+      const css = moves(name, TURN, [
+        [0, `${HIDDEN};opacity:1`],
+        [from, `${HIDDEN};opacity:1`],
+        [to, `${SHOWN};opacity:1`],
+        [11.4, `${SHOWN};opacity:1`],
+        [11.8, `${SHOWN};opacity:0`],
+        [TURN, `${HIDDEN};opacity:0`],
+      ]);
+      return { pieces, name, css };
+    }),
+  };
+});
+
+const css = [
+  ...sizes.flatMap(({ lines }) => lines.map((line) => line.css)),
+  moves("mend-bad", TURN, [
+    [0, "opacity:1;max-width:5em;text-decoration-color:transparent"],
+    [5.2, "opacity:1;max-width:5em;text-decoration-color:transparent"],
+    [5.5, "opacity:1;max-width:5em;text-decoration-color:var(--wrong-line)"],
+    [7.9, "opacity:1;max-width:5em;text-decoration-color:var(--wrong-line)"],
+    [7.95, "opacity:0;max-width:0"],
+    [11.9, "opacity:0;max-width:0"],
+    [TURN, "opacity:1;max-width:5em;text-decoration-color:transparent"],
+  ]),
+  moves("mend-good", TURN, [
+    [0, "opacity:0;max-width:0;background:var(--lime-200)"],
+    [7.9, "opacity:0;max-width:0;background:var(--lime-200)"],
+    [7.95, "opacity:1;max-width:5em;background:var(--lime-300)"],
+    [9.6, "opacity:1;max-width:5em;background:transparent"],
+    [11.9, "opacity:1;max-width:5em;background:transparent"],
+    [TURN, "opacity:0;max-width:0;background:transparent"],
+  ]),
+  moves("offer", TURN, [
+    [0, "opacity:0;transform:translateY(16px) scale(.95)"],
+    [5.6, "opacity:0;transform:translateY(16px) scale(.95);animation-timing-function:cubic-bezier(.16,1,.3,1)"],
+    [6.1, "opacity:1;transform:none"],
+    [8.1, "opacity:1;transform:none"],
+    [8.4, "opacity:0;transform:translateY(-8px)"],
+    [TURN, "opacity:0;transform:none"],
+  ]),
+  moves("accept", TURN, [
+    [0, "transform:none;box-shadow:0 5px 0 var(--lime-600)"],
+    [7.6, "transform:none;box-shadow:0 5px 0 var(--lime-600)"],
+    [7.8, "transform:translateY(5px);box-shadow:0 0 0 var(--lime-600)"],
+    [8.1, "transform:none;box-shadow:0 5px 0 var(--lime-600)"],
+    [TURN, "transform:none;box-shadow:0 5px 0 var(--lime-600)"],
+  ]),
+].join("");
+---
+
+<div class="mail" role="img" aria-label="Un mail tapé trop vite. Les fautes se soulignent, une touche, elles disparaissent." style={`--turn:${TURN}s`}>
+  <div class="to"><MailTo subject="Porte de la cave" to="au propriétaire" /></div>
+  {
+    sizes.map(({ size, lines }) => (
+      <div class={size}>
+        {lines.map(({ pieces, name }) => (
+          <p style={`animation:${name} ${TURN}s linear infinite both`}>{pieces.map((piece) => (typeof piece === "string" ? piece : <Mend {...piece} />))}</p>
+        ))}
+      </div>
+    ))
+  }
+  <div class="offer">
+    {OFFERS.map(({ before, wrong, right, after }) => <span>{before} <s>{wrong}</s> <u>{right}</u>{after && ` ${after}`}</span>)}<b>⇥ Tab</b>
+  </div>
+</div>
+<style is:inline set:html={css}></style>
+
+<style>
+  .mail { position: relative; margin: 0 88px; padding: 34px 56px 250px; border-radius: 40px 40px 0 0; background: #fff; }
+  .to { margin-bottom: 28px; }
+  p { margin: 0; font-size: 46px; line-height: 1.56; letter-spacing: -0.026em; white-space: nowrap; }
+
+  .offer {
+    position: absolute; left: 56px; bottom: 56px; display: flex; align-items: center; gap: 30px; padding: 22px 26px 24px 30px; border-radius: 26px;
+    border: 1.5px solid var(--offer-edge); background: #fff; box-shadow: 0 30px 60px -22px rgb(var(--shade) / 0.45);
+    font-size: 25px; white-space: nowrap; animation: offer var(--turn) infinite both;
+  }
+  s { padding: 1px 4px; border-radius: 5px; background: var(--wrong-ground); color: var(--wrong-faded); }
+  u { padding: 1px 5px; border-radius: 5px; background: var(--lime-400); text-decoration: none; font-weight: 700; }
+  b { padding: 13px 22px; border-radius: 15px; background: var(--lime-400); color: var(--lime-950); font-size: 20px; box-shadow: 0 5px 0 var(--lime-600); animation: accept var(--turn) infinite; }
+
+  @media (max-width: 1000px) {
+    .mail { margin: 0 20px; padding: 18px 18px 226px; border-radius: 28px; }
+    .to { margin-bottom: 14px; }
+    p { font-size: 20px; line-height: 1.75; }
+    .offer { left: 12px; right: 12px; bottom: 18px; flex-wrap: wrap; gap: 9px 14px; padding: 17px 18px 22px; border-radius: 22px; font-size: 18px; }
+    b { margin-left: auto; padding: 10px 18px; font-size: 17px; }
+  }
+
+  /* Le mail est corrigé : il n'y a plus rien à proposer. */
+  @media (prefers-reduced-motion: reduce) {
+    .offer { opacity: 0; }
+  }
+</style>

@@ -1,0 +1,27 @@
+---
+// One sign or one short word in very large, with a short line under it: the idea of a part, to see at a glance.
+interface Props {
+  sign: string;
+  note: string;
+}
+
+const { sign, note } = Astro.props;
+---
+
+<div class="big" role="img" aria-label={`${sign} : ${note}`}>
+  <span class:list={["sign", sign.length > 3 && "long"]}>{sign}</span>
+  <span class="note">{note}</span>
+</div>
+
+<style>
+  .big { display: grid; justify-items: center; gap: 14px; text-align: center; }
+  .sign { font-family: var(--display); font-weight: 800; font-size: 150px; line-height: 0.9; letter-spacing: -0.05em; color: var(--lime-950); }
+  .long { font-size: 74px; }
+  .note { font-size: 18px; font-weight: 600; color: var(--soft-text); }
+
+  @media (max-width: 1000px) {
+    .sign { font-size: 110px; }
+    .long { font-size: 56px; }
+    .note { font-size: 16px; }
+  }
+</style>

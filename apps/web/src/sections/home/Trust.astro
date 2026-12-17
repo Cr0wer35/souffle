@@ -1,0 +1,54 @@
+---
+// Why they can trust it.
+import ShyMascot from "./ShyMascot.astro";
+
+const DOTS = Array.from({ length: 9 }, (_, i) => i);
+const FACTS = [
+  { title: "Il ferme les yeux", text: "Dans un champ de mot de passe, il ne lit rien et n’écrit rien." },
+  { title: "Il n’enregistre pas", text: "Votre voix et vos textes passent par des services en ligne, le temps d’écrire. Nous n’en gardons aucune copie." },
+  { title: "Il range chez vous", text: "L’historique et les réunions sont sur votre Mac, pas chez nous. Vous effacez tout quand vous voulez." },
+  { title: "Il n’a rien à cacher", text: "Son code est ouvert. Ne nous croyez pas sur parole, allez voir." },
+];
+---
+
+<section>
+  <div class="secret">
+    <ShyMascot height={430} />
+    <div class="field"><small>Mot de passe</small><span>{DOTS.map((i) => <i style={`--rank:${i}`} />)}</span></div>
+  </div>
+  <div>
+    <h2>Il sait se taire.</h2>
+    <ul>{FACTS.map(({ title, text }) => <li><b>{title}</b>{text}</li>)}</ul>
+  </div>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: 1fr 1.25fr; gap: 88px; align-items: center; padding: 150px 72px 130px; }
+  .secret {
+    position: relative; box-sizing: border-box; height: 560px; padding-top: 56px; border-radius: 48px; background: var(--pale); overflow: hidden;
+    display: flex; justify-content: center; align-items: flex-start;
+  }
+  .field { position: absolute; left: 40px; right: 40px; bottom: 44px; padding: 22px 28px 26px; border-radius: 26px; background: #fff; box-shadow: 0 26px 56px -22px rgb(var(--shade) / 0.4); }
+  small { font-size: 16px; color: var(--secondary-text); }
+  .field span { display: flex; gap: 13px; height: 18px; margin-top: 14px; }
+  i { width: 18px; height: 18px; border-radius: 9px; background: var(--ink); animation: dot 8s infinite both; animation-delay: calc(var(--rank) * 0.16s); }
+  @keyframes dot {
+    0%, 18% { opacity: 0; transform: scale(0); animation-timing-function: cubic-bezier(0.3, 1.8, 0.5, 1); }
+    21%, 80% { opacity: 1; transform: none; }
+    83%, 100% { opacity: 0; transform: scale(0.5); }
+  }
+
+  h2 { margin-bottom: 56px; font-size: 112px; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 44px 48px; font-size: 19px; line-height: 1.5; text-wrap: pretty; }
+  b { display: block; margin-bottom: 8px; font-family: var(--display); font-size: 30px; font-weight: 700; letter-spacing: -0.024em; }
+
+  @media (max-width: 1000px) {
+    section { grid-template-columns: 1fr; gap: 44px; padding: 76px 20px 84px; }
+    .secret { height: 390px; padding-top: 40px; border-radius: 36px; }
+    .secret > :global(svg) { height: 310px; }
+    .field { left: 16px; right: 16px; bottom: 16px; padding: 17px 22px 21px; border-radius: 22px; }
+    h2 { font-size: 56px; margin-bottom: 30px; }
+    ul { grid-template-columns: 1fr; gap: 24px; font-size: 17px; }
+    b { font-size: 25px; margin-bottom: 4px; }
+  }
+</style>

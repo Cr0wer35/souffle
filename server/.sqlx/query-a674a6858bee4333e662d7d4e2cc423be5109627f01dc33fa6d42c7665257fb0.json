@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM windows_waitlist WHERE leave_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a674a6858bee4333e662d7d4e2cc423be5109627f01dc33fa6d42c7665257fb0"
+}

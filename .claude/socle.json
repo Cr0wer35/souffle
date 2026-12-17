@@ -21,15 +21,47 @@
         "scripts/make-dmg.sh",
         "Sources/SouffleCore/SyntheticEvent.swift",
         "Sources/SouffleCore/LiveCorrection/AcceptKeyRule.swift",
-        "Sources/SouffleCore/LiveCorrection/TapHealth.swift"
+        "Sources/SouffleCore/LiveCorrection/TapHealth.swift",
+        "Sources/Souffle/LiveCorrection/KeyGate/**",
+        "Sources/Souffle/LiveCorrection/CorrectionInserter.swift",
+        "Sources/Souffle/System/AnthropicClient.swift"
       ]
     },
     {
       "name": "design",
       "dir": "packages/design",
       "remote": "Cr0wer35/souffle",
-      "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift",
-      "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift"
+      "test": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift ../../apps/web/src/styles/tokens.css ../../apps/admin/src/styles/tokens.css",
+      "ci": "python3 generate.py && git diff --exit-code -- ../../apps/macos/Sources/Souffle/Brand/Theme.swift ../../apps/web/src/styles/tokens.css ../../apps/admin/src/styles/tokens.css"
+    },
+    {
+      "name": "server",
+      "dir": "server",
+      "remote": "Cr0wer35/souffle",
+      "test": "cargo test '{pattern}'",
+      "ci": "cargo fmt --check && cargo clippy --all-targets -- -D warnings && SQLX_OFFLINE=true cargo build --release && cargo test",
+      "sensitive": [
+        "src/auth/**",
+        "src/relay/**",
+        "src/usage/**",
+        "src/admin/**",
+        "src/billing/**",
+        "migrations/**"
+      ]
+    },
+    {
+      "name": "web",
+      "dir": "apps/web",
+      "remote": "Cr0wer35/souffle",
+      "test": "bun --bun run test",
+      "ci": "bun install --frozen-lockfile && bun --bun run test"
+    },
+    {
+      "name": "admin",
+      "dir": "apps/admin",
+      "remote": "Cr0wer35/souffle",
+      "test": "bun --bun run test",
+      "ci": "bun install --frozen-lockfile && bun --bun run test"
     }
   ]
 }

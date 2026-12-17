@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT offer AS \"offer!\", state AS \"state!\", ends_at AS \"ends_at!\" FROM customers\n           WHERE account_id = $1 AND offer IS NOT NULL AND lifetime_at IS NULL\n             AND (paid_until > now() OR state = 'card_refused')",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "offer!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "offer"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ends_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "customers",
+            "name": "ends_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "93c94b9485ba31a69f858e0bc2cdfb3fd4c8ef2d498a103fc32be66694876cc4"
+}

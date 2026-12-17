@@ -9,6 +9,8 @@ enum PrivacyPrompt: Identifiable, Equatable {
     /// Ne plus garder le texte alors que des textes sont gardés : garder les anciens, ou les effacer.
     case stopTexts(count: Int)
     case resetProgress
+    /// Les réunions comptées au clic : exactement celles que la confirmation efface.
+    case deleteMeetings(ids: Set<UUID>)
 
     var id: String {
         switch self {
@@ -16,6 +18,7 @@ enum PrivacyPrompt: Identifiable, Equatable {
         case .clearHistory: "clear-history"
         case .stopTexts: "stop-texts"
         case .resetProgress: "reset-progress"
+        case .deleteMeetings: "delete-meetings"
         }
     }
 
@@ -25,6 +28,7 @@ enum PrivacyPrompt: Identifiable, Equatable {
         case .clearHistory(let count): "Effacer \(Self.dictations(count)) ?"
         case .stopTexts: "Ne plus garder le texte des dictées ?"
         case .resetProgress: "Remettre la progression à zéro ?"
+        case .deleteMeetings(let ids): "Supprimer \(Self.meetings(ids.count)) ?"
         }
     }
 
@@ -38,7 +42,13 @@ enum PrivacyPrompt: Identifiable, Equatable {
             "Les prochaines dictées seront gardées sans leur texte. Vous pouvez garder le texte des \(Self.dictations(count)) déjà enregistrées, ou l’effacer."
         case .resetProgress:
             "Niveau, série, objectif du jour et badges repartent de zéro. L’historique n’est pas touché."
+        case .deleteMeetings:
+            "Transcriptions, notes et noms des voix sont effacés de ce Mac et ne pourront pas être récupérés. Vos dictées ne sont pas touchées."
         }
+    }
+
+    static func meetings(_ count: Int) -> String {
+        count == 1 ? "1 réunion" : "\(count) réunions"
     }
 
     static func dictations(_ count: Int) -> String {

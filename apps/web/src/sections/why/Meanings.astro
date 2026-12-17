@@ -1,0 +1,58 @@
+---
+// « Souffler » says three things in French, and the product does the three.
+import RestingMascot from "../../components/mascot/RestingMascot.astro";
+import Swap from "../../components/Swap.astro";
+---
+
+<section class="sec panel">
+  <h2>Souffler, en français, ça veut dire trois choses.</h2>
+  <div class="meanings">
+    <article>
+      <div class="scene" data-slides><span class="breath">pssst</span><span class="breath">pssst</span></div>
+      <h3>Parler tout bas.</h3>
+      <p>Pas besoin de déclamer. Parlez comme à quelqu’un assis à côté de vous.</p>
+    </article>
+    <article>
+      <div class="scene hint"><Swap wrong="sa va" right="ça va" /></div>
+      <h3>Donner la réponse.</h3>
+      <p>Comme le copain du rang d’à côté, celui qui savait comment ça s’écrit.</p>
+    </article>
+    <article>
+      <div class="scene rest"><RestingMascot height={250} /></div>
+      <h3>Faire une pause.</h3>
+      <p>Le temps que vous ne passez plus à taper et à relire. Il est à vous.</p>
+    </article>
+  </div>
+</section>
+
+<style>
+  section { background: var(--lime-400); }
+  h2 { max-width: 1000px; margin-bottom: 60px; }
+  .meanings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; }
+  h3 { margin: 30px 0 10px; font-size: 42px; font-weight: 800; line-height: 0.98; letter-spacing: -0.036em; text-wrap: balance; }
+  p { margin: 0; max-width: 340px; font-size: 20px; line-height: 1.5; }
+
+  .scene { position: relative; display: flex; align-items: center; justify-content: center; height: 300px; border-radius: 36px; background: #fff; overflow: hidden; }
+  .rest :global(svg) { position: absolute; bottom: -74px; }
+  .hint { font-family: var(--display); font-weight: 750; font-size: 84px; letter-spacing: -0.035em; }
+  .breath { position: absolute; left: 36px; top: 150px; font-family: var(--display); font-weight: 650; font-size: 52px; letter-spacing: -0.02em; color: var(--lime-950); animation: breath 5s infinite both; }
+  .breath + .breath { animation-delay: -2.5s; }
+  @keyframes breath {
+    0% { opacity: 0; transform: translate(-30px, 30px) scale(0.4); animation-timing-function: ease-out; }
+    25% { opacity: 1; }
+    100% { opacity: 0; transform: translate(190px, -90px) scale(1.5) rotate(-8deg); }
+  }
+
+  @media (max-width: 1000px) {
+    h2 { margin-bottom: 34px; }
+    .meanings { grid-template-columns: 1fr; gap: 38px; }
+    .scene { height: 230px; border-radius: 30px; }
+    h3 { margin: 20px 0 4px; font-size: 34px; line-height: 1; }
+    p { font-size: 18px; }
+    .hint { font-size: 72px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .breath + .breath { display: none; }
+  }
+</style>

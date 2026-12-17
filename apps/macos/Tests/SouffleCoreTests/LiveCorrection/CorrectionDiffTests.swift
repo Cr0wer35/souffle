@@ -9,7 +9,7 @@ struct CorrectionDiffTests {
         let diff = CorrectionDiff(original: "Rien à corriger ici.", corrected: "Rien à corriger ici.")
         #expect(diff.isEmpty)
         #expect(diff.covering == nil)
-        #expect(diff.changedWordRatio == 0)
+        #expect(!diff.isRewrite)
     }
 
     @Test("One wrong word: one change, on that word only")
@@ -64,13 +64,38 @@ struct CorrectionDiffTests {
         #expect(diff.changes == [TextEdit(utf16Range: 10..<15, replacement: "faux")])
     }
 
-    @Test("A rewrite touches most words: high ratio")
-    func rewrite() {
-        let diff = CorrectionDiff(original: "je vais au marché demain matin",
-                                  corrected: "demain, j'irai faire les courses tôt")
-        #expect(diff.changedWordRatio > 0.5)
-        let typo = CorrectionDiff(original: "je vais au marcher demain matin", corrected: "je vais au marché demain matin")
-        #expect(typo.changedWordRatio < 0.2)
+    /// Une ligne courte où presque chaque mot a une faute. La première : essai en direct dans Notes, 2026-12-13.
+    static let corrections = [
+        ("les enfant sont aller a la plage", "Les enfants sont allés à la plage"),
+        ("acheter du pian", "Acheter du pain"),
+        ("sa va etre domage", "Ça va être dommage"),
+        ("jai pas compri se quil di", "J'ai pas compris ce qu'il dit"),
+        ("je sui ariver a lecole", "Je suis arrivé à l'école"),
+        ("esque tu vien", "Est-ce que tu viens"),
+        ("bjr jesper ke vs alé bi1", "Bjr, j'espère que vous allez bien"),
+    ]
+
+    @Test("Many typos on a short line are a correction, not a rewrite", arguments: corrections)
+    func correction(typed: String, corrected: String) {
+        #expect(!CorrectionDiff(original: typed, corrected: corrected).isRewrite)
+    }
+
+    static let rewrites = [
+        ("je vais au marché demain matin", "demain, j'irai faire les courses tôt"),
+        ("c'est nul ce truc", "ce produit est décevant"),
+        ("merci pour ton aide", "Je vous remercie de votre aide"),
+        ("on se voit quand", "Quand pourrions-nous nous rencontrer ?"),
+        ("les enfants sont à la plage", "The children are at the beach"),
+        // Les mots laissés tels quels ne comptent pas : une longue ligne en partie réécrite reste une réécriture.
+        ("Bonjour Claire, le devis est prêt depuis hier, je te le balance ce soir et on voit ça après",
+         "Bonjour Claire, le devis est prêt depuis hier, vous le recevrez dans la soirée afin d'en discuter ensuite"),
+        ("le chat mange la souris", "la souris mange le chat"),
+        ("j'ai pas le temps de faire ça", "je n'ai pas le temps de m'en occuper"),
+    ]
+
+    @Test("Other words, or another language: a rewrite", arguments: rewrites)
+    func rewrite(typed: String, corrected: String) {
+        #expect(CorrectionDiff(original: typed, corrected: corrected).isRewrite)
     }
 
     @Test("Shifting an edit moves it into the field")

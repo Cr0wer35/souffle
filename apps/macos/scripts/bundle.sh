@@ -8,8 +8,14 @@ APP="${APP_PATH:-$ROOT/dist/Souffle.app}"
 
 cd "$ROOT"
 # The default build system fails with the Command Line Tools alone; the native one works.
-swift build -c release --build-system native
-BIN_DIR="$(swift build -c release --build-system native --show-bin-path)"
+BUILD_FLAGS=(-c release --build-system native)
+# LIVE_CORRECTION_PROBE=1 compiles the live-correction stress probe in (tasks/live-correction/plan.md).
+# Never shipped: make-dmg.sh refuses such a binary.
+if [[ "${LIVE_CORRECTION_PROBE:-}" == "1" ]]; then
+  BUILD_FLAGS+=(-Xswiftc -DLIVE_CORRECTION_PROBE)
+fi
+swift build "${BUILD_FLAGS[@]}"
+BIN_DIR="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)"
 BIN="$BIN_DIR/Souffle"
 
 rm -rf "$APP"

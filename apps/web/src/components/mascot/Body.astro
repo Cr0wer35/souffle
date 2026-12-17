@@ -1,0 +1,12 @@
+---
+// The body of the mascot: the text cursor itself, and the light on it. In the slot, what swells under the light.
+---
+
+<rect x="-32" y="0" width="64" height="150" rx="32"></rect>
+<slot />
+<ellipse cx="-16" cy="26" rx="6" ry="13"></ellipse>
+
+<style>
+  rect { fill: var(--lime-400); }
+  ellipse { fill: #fff; opacity: 0.45; }
+</style>

@@ -1,0 +1,94 @@
+---
+// Why they stay: the streak, the badges, the year filling up.
+const BADGES = [
+  { name: "Premier souffle", why: "votre première dictée", tilt: -5 },
+  { name: "Lève-tôt", why: "une dictée avant 8 h", tilt: 4 },
+  { name: "Moulin à paroles", why: "10 000 mots dictés", tilt: -3 },
+  { name: "Cent fois sur le métier", why: "100 dictées", tilt: 3 },
+  { name: "Plume d’or", why: "30 jours d’affilée", tilt: -4 },
+];
+const WEEKS = 34;
+const DAYS = WEEKS * 7;
+const STREAK = 30;
+const SHADES = ["--lime-200", "--lime-300", "--lime-400", "--lime-600"] as const;
+
+/** Un tirage fixe : des jours vides au début, de moins en moins, puis la série entière. */
+const days = Array.from({ length: DAYS }, (_, i) => {
+  const empty = i < DAYS - STREAK && (i * 7919 + 31) % 97 > 22 + i / 2.4;
+  return { week: Math.floor(i / 7), shade: empty ? "--day-empty" : SHADES[(i * 31) % SHADES.length] };
+});
+---
+
+<section>
+  <div class="streak">
+    <svg class="flame" viewBox="0 0 48 60" height="124" aria-hidden="true">
+      <path d="M25 1c3 11 18 18 18 35a19 19 0 0 1-38 0c0-9 5-13 7-20 3 3 5 5 6 8 4-6 7-13 7-23z"></path>
+      <path class="heart" d="M25 27c2 6 9 9 9 17a10 10 0 0 1-20 0c0-5 3-7 4-11 2 1 3 3 3 4 2-3 4-6 4-10z"></path>
+    </svg>
+    <b class="days" style={`--count:${STREAK}`}></b><span>jours<br />d’affilée</span>
+  </div>
+  <div class="why">
+    <h2>On y prend goût.</h2>
+    <p>Un jour, deux jours, et la série est lancée. Des badges tombent, la mascotte fait la fête, et vous voyez le temps gagné grimper.</p>
+  </div>
+  <div class="year">{days.map(({ week, shade }) => <i style={`--shade-of-day:var(${shade});--week:${week}`} />)}</div>
+  <ul>{BADGES.map(({ name, why, tilt }, i) => <li style={`--tilt:${tilt}deg;--rank:${i}`}><b>{name}</b>{why}</li>)}</ul>
+</section>
+
+<style>
+  section { display: grid; grid-template-columns: auto 1fr; column-gap: 88px; align-items: center; margin: 0 24px; padding: 84px 64px 88px; border-radius: 56px; background: var(--surface); }
+
+  .streak { display: flex; align-items: center; gap: 20px; font-family: var(--display); font-weight: 700; font-size: 30px; line-height: 1.05; letter-spacing: -0.02em; }
+  .days { counter-reset: days var(--count); min-width: 256px; text-align: right; font-size: 210px; font-weight: 800; line-height: 0.8; letter-spacing: -0.05em; animation: days 14s infinite both; }
+  .days::after { content: counter(days); }
+  @keyframes days {
+    0% { --count: 1; }
+    70%, 100% { --count: 30; }
+  }
+  .flame { overflow: visible; transform-box: fill-box; transform-origin: 50% 100%; animation: flame 1.1s ease-in-out infinite alternate; }
+  .flame path { fill: var(--flame); }
+  .flame .heart { fill: var(--flame-heart); }
+  @keyframes flame {
+    0% { transform: scale(1, 0.94) rotate(-3deg); }
+    100% { transform: scale(0.95, 1.08) rotate(3deg); }
+  }
+
+  h2 { font-size: 86px; white-space: nowrap; }
+  p { margin: 22px 0 0; max-width: 580px; font-size: 22px; line-height: 1.5; }
+
+  .year { grid-column: 1 / 3; display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 1fr); grid-auto-columns: 1fr; gap: 7px; margin: 64px 0 0; }
+  .year i { aspect-ratio: 1; border-radius: 8px; background: var(--shade-of-day); animation: day 14s infinite both; animation-delay: calc(var(--week) * 0.28s); }
+  @keyframes day {
+    0% { background: var(--day-asleep); transform: scale(0.7); animation-timing-function: cubic-bezier(0.3, 1.8, 0.5, 1); }
+    4%, 66% { background: var(--shade-of-day); transform: none; }
+    72%, 100% { background: var(--day-asleep); transform: scale(0.7); }
+  }
+
+  ul { grid-column: 1 / 3; list-style: none; margin: -34px 0 0; padding: 0; display: flex; justify-content: space-between; }
+  li {
+    padding: 18px 24px 20px; border-radius: 24px; background: var(--lime-950); color: var(--on-green); font-size: 16px; rotate: var(--tilt);
+    box-shadow: 0 18px 36px -14px rgb(var(--shade) / 0.55); animation: badge 14s infinite both; animation-delay: calc(var(--rank) * 1.5s - 1s);
+  }
+  li b { display: block; font-family: var(--display); font-size: 23px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; color: var(--lime-400); }
+  @keyframes badge {
+    0% { opacity: 0; transform: translateY(-90px) scale(1.5) rotate(18deg); animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1); }
+    4%, 50% { opacity: 1; transform: none; }
+    54%, 100% { opacity: 0; transform: none; }
+  }
+
+  @media (max-width: 1000px) {
+    section { display: block; margin: 0 10px; padding: 40px 20px 44px; border-radius: 36px; }
+    .streak { font-size: 23px; gap: 12px; }
+    .days { font-size: min(132px, 34vw); min-width: min(162px, 41.6vw); }
+    .flame { height: 84px; }
+    h2 { font-size: 44px; margin-top: 34px; }
+    p { font-size: 18px; margin-top: 12px; }
+    /* Les vingt dernières semaines seulement. */
+    .year { gap: 4px; margin-top: 34px; }
+    .year i { border-radius: 4px; animation-delay: calc((var(--week) - 14) * 0.28s); }
+    .year i:nth-child(-n + 98) { display: none; }
+    ul { flex-wrap: wrap; justify-content: flex-start; gap: 10px 12px; margin-top: -12px; }
+    li { padding: 10px 13px 12px; border-radius: 17px; font-size: 13px; }
+    li b { font-size: 17px; }
+  }
+</style>

@@ -1,0 +1,17 @@
+---
+// The icon of an app Souffle writes in. One file per app, whatever the size it is shown at.
+import { getImage } from "astro:assets";
+import { APPS, type App } from "./apps";
+
+interface Props {
+  app: App;
+  size: number;
+  class?: string;
+}
+
+const { app, size, ...rest } = Astro.props;
+const { name, picture } = APPS[app];
+const { src } = await getImage({ src: picture, format: "webp", quality: 92 });
+---
+
+<img src={src} width={size} height={size} alt={name} loading="lazy" decoding="async" {...rest} />

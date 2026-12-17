@@ -1,0 +1,143 @@
+/* Souffle's tokens dressed as shadcn's variables: the components of `components/ui` speak Souffle without knowing it. */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * `--border` and `--muted` already belong to Souffle (tokens.css). shadcn's `--border` is the same thing and is left alone;
+ * shadcn's `--muted` (a ground) is not Souffle's (a grey for text), so the ground is mapped below, in `@theme`, to `--surface`.
+ */
+:root {
+  --red-ground: #fde7e4;
+  --red-text: #a3261a;
+  --sun-ground: #fff0d6;
+  --sun-text: #7a4b00;
+
+  --background: #fff;
+  --foreground: var(--ink);
+  --card: #fff;
+  --card-foreground: var(--ink);
+  --popover: #fff;
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #fff;
+  --secondary: var(--surface);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--secondary-text);
+  --accent: var(--surface);
+  --accent-foreground: var(--ink);
+  --destructive: var(--red-text);
+  --input: var(--border);
+  --ring: var(--lime-600);
+  --chart-1: var(--lime-300);
+  --chart-2: var(--lime-600);
+  --chart-3: var(--lime-800);
+  --chart-4: var(--lime-400);
+  --chart-5: var(--lime-950);
+  /* 16 px: cards at 22 px (`rounded-xl`), buttons and fields at 13 px (`rounded-md`), as in the Mac app. */
+  --radius: 1rem;
+  --sidebar: var(--surface);
+  --sidebar-foreground: var(--secondary-text);
+  --sidebar-primary: var(--ink);
+  --sidebar-primary-foreground: #fff;
+  --sidebar-accent: #fff;
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--lime-600);
+}
+
+@theme inline {
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), var(--font-inter), sans-serif;
+  /* Souffle's lime, not Tailwind's. */
+  --color-lime-50: var(--lime-50);
+  --color-lime-100: var(--lime-100);
+  --color-lime-200: var(--lime-200);
+  --color-lime-300: var(--lime-300);
+  --color-lime-400: var(--lime-400);
+  --color-lime-500: var(--lime-500);
+  --color-lime-600: var(--lime-600);
+  --color-lime-700: var(--lime-700);
+  --color-lime-800: var(--lime-800);
+  --color-lime-900: var(--lime-900);
+  --color-lime-950: var(--lime-950);
+  --color-red-ground: var(--red-ground);
+  --color-red-text: var(--red-text);
+  --color-sun-ground: var(--sun-ground);
+  --color-sun-text: var(--sun-text);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-faint: var(--muted);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--surface);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-background text-foreground text-sm;
+  }
+  ::selection {
+    background: var(--lime-200);
+    color: var(--lime-950);
+  }
+  :focus-visible {
+    outline: 2px solid var(--lime-600);
+    outline-offset: 2px;
+  }
+  /* The figures of a column, a tile or a chart always line up. */
+  table, svg, [data-figure] {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Charts take their colours from here, never from a <style> written at runtime. */
+[data-chart] {
+  --color-people: var(--lime-300);
+  --color-today: var(--lime-600);
+  --color-median: var(--lime-600);
+}

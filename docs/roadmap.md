@@ -14,7 +14,7 @@ Decided with Mathis on 2026-12-11:
 - **Local first.** Native Swift on macOS. Everything (history, snippets, meeting notes) is stored on the Mac.
 - **Ready to scale, not built for it yet.** The repo is laid out as a monorepo so that a server (accounts, roles,
   billing, sync) and a Windows app can be added later without moving the Mac app again.
-- **Bring your own keys** until a server exists.
+- **A Souffle account, or your own keys**: own keys win when both are there (`ServiceAccess`).
 
 ## How we work
 
@@ -25,7 +25,8 @@ Decided with Mathis on 2026-12-11:
 5. **Merge.** Mathis merges. Plans go to `validated: yes` only with his agreement.
 
 Rules that never bend: Souffle never intercepts the keyboard on the main thread (an active event tap froze the Mac
-on 2026-12-11); nothing is read from or dictated into a password field; no content in logs.
+on 2026-12-11), and the only key it may ever swallow is plain Tab for live correction, through the isolated tap of
+`docs/architecture.md` decision 7, once its stress test has passed; nothing is read from or dictated into a password field; no content in logs.
 
 ## The beta (validated by Mathis on 2026-12-12)
 
@@ -63,7 +64,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | `./scripts/test.sh`, release build and DMG work from the new layout; the app looks identical (screens compared). |
 | Size | 1 day. Only after #7 and #8 are merged (otherwise every file conflicts). |
 
-## Step 3 — Correction en direct (live correction while typing)
+## Step 3 — Correction en direct (live correction while typing) — built, to check live (`tasks/complet/tests.md` part 3); web fields such as Slack wait for `web-fields`
 
 | | |
 |---|---|
@@ -74,7 +75,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | Typing 10 minutes in Notes, Slack, Mail and Orca with live correction on: no lag, no lost key, corrections accepted with Tab; `CGGetEventTapList` shows the tap healthy. |
 | Size | 1 to 2 weeks. |
 
-## Step 4 — Notetaker, local
+## Step 4 — Notetaker, local — built and tried on a bench of fake meetings, no real call yet (`tests.md` part 5)
 
 | | |
 |---|---|
@@ -83,7 +84,7 @@ correction ship in the code behind flags that stay off, and come as the next ver
 | Done when | A 30-minute call recorded, transcribed and summarised; audio and notes stay on the Mac; deleting a meeting deletes its files. |
 | Size | 2 to 3 weeks. |
 
-## Step 5 — Scale: Rust API, Windows app, sovereign models
+## Step 5 — Scale: Rust API, Windows app, sovereign models — accounts, keyless dictation, trial and deployment built, never deployed; billing, Windows and sovereign models are plans not validated
 
 Decided with Mathis on 2026-12-12: Souffle is shown publicly only once these three exist, so that the public
 version is the multi-platform, sovereign one.

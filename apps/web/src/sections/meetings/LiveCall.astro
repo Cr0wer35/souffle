@@ -1,0 +1,116 @@
+---
+// A call being lived on the left, its notes writing themselves on the right.
+import Mascot from "../../components/mascot/Mascot.astro";
+import { moves, type Step } from "../../components/moves";
+
+const CALL = 15; // seconds
+const PEOPLE = [
+  { name: "Claire", ground: "--lime-200" },
+  { name: "Karim", ground: "--surface" },
+  { name: "Vous", ground: "--face-you" },
+];
+const LINES = [
+  { who: "Claire", said: "Le 15, ça va être juste. Et si on décalait d’une semaine ?", from: 0.4, to: 3.2 },
+  { who: "Vous", said: "D’accord. On vise le 22.", from: 3.4, to: 5.6 },
+  { who: "Karim", said: "Alors j’écris aux invités demain matin.", from: 5.8, to: 8.4 },
+  { who: "Claire", said: "Et pour la salle, on fait comment ?", from: 8.6, to: 10.8 },
+];
+const NOTES = [
+  { title: "Décidé", text: "La fête passe au 22.", at: 5.2 },
+  { title: "À faire", text: "Écrire aux invités.", who: "Karim, demain", at: 8.2 },
+  { title: "À trancher", text: "Qui réserve la salle ?", at: 10.6 },
+];
+
+const ring = (width: string) => `box-shadow:inset 0 0 0 ${width} var(--lime-600)`;
+
+/** The ring of a face shows while its person speaks. */
+function speaking(name: string): Step[] {
+  const turns = LINES.filter(({ who }) => who === name).flatMap(({ from, to }): Step[] => [
+    [from, ring("0")],
+    [from + 0.2, ring("7px")],
+    [to - 0.2, ring("7px")],
+    [to, ring("0")],
+  ]);
+  return [[0, ring("0")], ...turns, [CALL, ring("0")]];
+}
+
+const css = [
+  ...PEOPLE.map(({ name }, i) => moves(`call-face${i}`, CALL, speaking(name))),
+  ...LINES.map(({ from, to }, i) =>
+    moves(`call-line${i}`, CALL, [
+      [0, "opacity:0;transform:translateY(14px)"],
+      [from, "opacity:0;transform:translateY(14px);animation-timing-function:cubic-bezier(.16,1,.3,1)"],
+      [from + 0.4, "opacity:1;transform:none"],
+      [to - 0.2, "opacity:1;transform:none"],
+      [to, "opacity:0;transform:translateY(-10px)"],
+      [CALL, "opacity:0;transform:none"],
+    ]),
+  ),
+  ...NOTES.map(({ at }, i) =>
+    moves(`call-note${i}`, CALL, [
+      [0, "opacity:0;clip-path:inset(0 100% 0 0)"],
+      [at, "opacity:0;clip-path:inset(0 100% 0 0)"],
+      [at + 0.05, "opacity:1;clip-path:inset(0 100% 0 0);animation-timing-function:cubic-bezier(.3,0,.2,1)"],
+      [at + 1, "opacity:1;clip-path:inset(0 0 0 0)"],
+      [14.3, "opacity:1;clip-path:inset(0 0 0 0)"],
+      [14.8, "opacity:0;clip-path:inset(0 0 0 0)"],
+      [CALL, "opacity:0;clip-path:inset(0 100% 0 0)"],
+    ]),
+  ),
+].join("");
+---
+
+<div class="call" role="img" aria-label="Trois personnes en appel parlent. À côté, les notes s’écrivent toutes seules.">
+  <div class="room">
+    <div class="faces">
+      {PEOPLE.map(({ name, ground }, i) => <div class="face" style={`background:var(${ground});animation:call-face${i} ${CALL}s linear infinite both`}><span>{name.slice(0, 1)}</span><b>{name}</b></div>)}
+    </div>
+    <div class="words">{LINES.map(({ who, said }, i) => <p style={`animation:call-line${i} ${CALL}s infinite both`}><b>{who}</b> {said}</p>)}</div>
+  </div>
+  <div class="sheet">
+    <div class="title"><Mascot height={58} /><b>La fête de juin</b></div>
+    <ul>{NOTES.map(({ title, text, who }, i) => <li style={`animation:call-note${i} ${CALL}s infinite both`}><b>{title}</b>{text}{who && <> <em>{who}</em></>}</li>)}</ul>
+  </div>
+</div>
+<style is:inline set:html={css}></style>
+
+<style>
+  .call { position: relative; display: grid; grid-template-columns: 1.5fr 1fr; gap: 24px; padding: 0 88px 88px; }
+  .room { padding: 28px; border-radius: 40px; background: #fff; box-shadow: 0 40px 80px -40px rgb(var(--shade) / 0.45); }
+  .faces { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .face { position: relative; height: 290px; border-radius: 28px; display: grid; place-items: center; }
+  .face span {
+    display: grid; place-items: center; width: 112px; height: 112px; border-radius: 56px; background: #fff;
+    font-family: var(--display); font-size: 54px; font-weight: 750;
+  }
+  .face b { position: absolute; left: 20px; bottom: 16px; font-size: 17px; font-weight: 600; }
+  .words { display: grid; align-items: center; height: 104px; }
+  .words p { grid-area: 1 / 1; margin: 0; padding: 18px 8px 0; font-size: 26px; letter-spacing: -0.016em; white-space: nowrap; opacity: 0; }
+  .words b { margin-right: 8px; color: var(--right); }
+
+  .sheet { padding: 34px 38px; border-radius: 40px; background: var(--lime-950); color: #fff; }
+  .title { display: flex; align-items: center; gap: 16px; font-family: var(--display); font-size: 27px; letter-spacing: -0.02em; }
+  ul { list-style: none; margin: 26px 0 0; padding: 0; }
+  li { margin-bottom: 22px; font-size: 22px; line-height: 1.35; }
+  li b { display: block; margin-bottom: 3px; font-size: 16px; color: var(--lime-400); }
+  em { display: block; font-style: normal; font-size: 17px; color: var(--on-green); }
+
+  @media (max-width: 1000px) {
+    .call { grid-template-columns: 1fr; gap: 12px; padding: 0 20px 20px; }
+    .room { padding: 12px; border-radius: 28px; }
+    .faces { gap: 8px; }
+    .face { height: 128px; border-radius: 20px; }
+    .face span { width: 58px; height: 58px; margin-bottom: 14px; font-size: 28px; }
+    .face b { left: 12px; bottom: 9px; font-size: 14px; }
+    .words { height: 82px; }
+    .words p { padding: 10px 8px 0; font-size: 18px; line-height: 1.35; white-space: normal; }
+    .sheet { padding: 22px 24px 8px; border-radius: 28px; }
+    li { font-size: 20px; margin-bottom: 17px; }
+  }
+
+  /* La première phrase, et toutes les notes. */
+  @media (prefers-reduced-motion: reduce) {
+    .words p { opacity: 1; }
+    .words p ~ p { display: none; }
+  }
+</style>

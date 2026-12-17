@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Le champ de recherche commun aux onglets (Historique, Réunions) : même forme, même raccourci ⌘F partout.
 /// ⌘F le met au premier plan ; Échap efface, puis rend la main ; « ⌘F » s'affiche tant qu'il est au repos.
-/// ⌘K reste à la recherche partout (`PaletteController`).
+/// ⌘K reste à la recherche dans tout Souffle (`PaletteController`).
 struct SearchField: View {
     let placeholder: String
     @Binding var text: String
@@ -12,8 +12,7 @@ struct SearchField: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .semibold))
+            LineIconView(icon: .search, weight: 2.2)
                 .foregroundStyle(focused ? Theme.lime600 : Theme.secondaryText)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
@@ -38,7 +37,7 @@ struct SearchField: View {
                     .font(AppFont.font(12)).foregroundStyle(Theme.secondaryText).lineLimit(1)
             }
             Button { text = "" } label: {
-                Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.secondaryText)
+                LineIconView(icon: .close, size: 14, weight: 2.4).foregroundStyle(Theme.secondaryText).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Effacer la recherche")

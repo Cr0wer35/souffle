@@ -1,0 +1,19 @@
+---
+// The few words above a page's title that say what the page is about, in the words people search for.
+interface Props {
+  class?: string;
+}
+
+const { class: className } = Astro.props;
+---
+
+<p class:list={["kicker", className]}><slot /></p>
+
+<style>
+  /* Like the subject above a card's title: small, bold, green; a dark ground sets --kicker. */
+  .kicker { margin: 0 0 18px; font-size: 20px; font-weight: 650; line-height: 1.3; letter-spacing: -0.005em; color: var(--kicker, var(--subject)); text-wrap: balance; }
+
+  @media (max-width: 1000px) {
+    .kicker { margin-bottom: 12px; font-size: 16px; }
+  }
+</style>

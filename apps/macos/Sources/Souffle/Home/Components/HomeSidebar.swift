@@ -11,7 +11,10 @@ struct HomeSidebar: View {
 
     var body: some View {
         let collapsed = model.sidebarCollapsed
-        VStack(alignment: .leading, spacing: 24) {
+        // La carte de la semaine et la ligne de mise à jour ne tiennent pas ensemble dans la plus petite fenêtre : la carte
+        // laisse alors son bouton, qui reste dans Réglages, Compte.
+        let isCrowded = !collapsed && UpdateNotice.shared.version != nil && model.freeWeek != nil
+        VStack(alignment: .leading, spacing: !collapsed && model.freeWeek != nil ? 18 : 24) {
             HStack(spacing: 10) {
                 Image(nsImage: LogoImage.appIcon(size: 64)).resizable().frame(width: 34, height: 34)
                 if !collapsed {
@@ -22,17 +25,28 @@ struct HomeSidebar: View {
             .padding(.horizontal, 6)
 
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(HomeModel.Tab.primary, id: \.self) { tab in
+                ForEach(model.visibleTabs, id: \.self) { tab in
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            Spacer()
+            Spacer(minLength: 0)
+            if !collapsed, model.isCardRefused {
+                CardRefusedCard(billing: model.billing).transition(.opacity)
+            } else if !collapsed, let week = model.freeWeek {
+                FreeWeekCard(week: week, seeOffers: model.billing.isOpen && !isCrowded ? { model.offers.open(.asked) } : nil).transition(.opacity)
+            }
             VStack(alignment: .leading, spacing: 2) {
+                if let version = UpdateNotice.shared.version {
+                    UpdateRow(version: version, collapsed: collapsed, hoveredRow: $model.hoveredRow, open: UpdateNotice.shared.openPage)
+                        .padding(.bottom, 4).transition(.opacity)
+                }
+                row("Votre avis", selected: false, collapsed: collapsed, action: model.feedback.open) {
+                    LineIconView(icon: .bubble, size: 20)
+                }
                 ForEach(HomeModel.Tab.secondary, id: \.self) { tab in
                     tabButton(tab, collapsed: collapsed)
                 }
             }
-            ShortcutChip(key: model.dictationKey, collapsed: collapsed) { model.tab = .settings }
         }
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
@@ -43,16 +57,22 @@ struct HomeSidebar: View {
 
     private func tabButton(_ tab: HomeModel.Tab, collapsed: Bool) -> some View {
         let selected = model.tab == tab
-        let bubble = collapsed && model.hoveredTab == tab
-        return Button {
-            model.tab = tab
-        } label: {
+        return row(tab.title, selected: selected, collapsed: collapsed) {
+            model.open(tab)
+        } icon: {
+            // L'icône rebondit et se remplit de citron quand on choisit l'onglet.
+            AnimationView(animation: tab.icon, playback: .toggle(on: selected))
+        }
+    }
+
+    private func row(_ title: String, selected: Bool, collapsed: Bool, action: @escaping () -> Void,
+                     @ViewBuilder icon: () -> some View) -> some View {
+        let bubble = collapsed && model.hoveredRow == title
+        return Button(action: action) {
             HStack(spacing: 10) {
-                // L'icône rebondit et se remplit de citron quand on choisit l'onglet.
-                AnimationView(animation: tab.icon, playback: .toggle(on: selected))
-                    .frame(width: 22, height: 22)
+                icon().frame(width: 22, height: 22)
                 if !collapsed {
-                    Text(tab.title).lineLimit(1).transition(.opacity)
+                    Text(title).lineLimit(1).transition(.opacity)
                 }
             }
                 .font(AppFont.font(14, selected ? .semibold : .medium))
@@ -65,24 +85,24 @@ struct HomeSidebar: View {
         }
         .buttonStyle(.plain)
         .onHover { inside in
-            if inside { model.hoveredTab = tab } else if model.hoveredTab == tab { model.hoveredTab = nil }
+            if inside { model.hoveredRow = title } else if model.hoveredRow == title { model.hoveredRow = nil }
         }
         // Barre repliée : le nom de l'onglet glisse dans une petite bulle, à droite de l'icône, tout de suite.
         .overlay(alignment: .leading) {
             if bubble {
-                TabBubble(title: tab.title)
+                TabBubble(title: title)
                     .offset(x: 52)
                     .transition(.opacity.combined(with: .offset(x: -6)))
             }
         }
         .animation(.spring(duration: 0.25, bounce: 0.2), value: bubble)
         .zIndex(bubble ? 1 : 0)
-        .accessibilityLabel(tab.title)
+        .accessibilityLabel(title)
     }
 }
 
 /// Le nom d'un onglet, dans une bulle sombre, quand la barre est repliée.
-private struct TabBubble: View {
+struct TabBubble: View {
     let title: String
 
     var body: some View {
@@ -97,30 +117,6 @@ private struct TabBubble: View {
     }
 }
 
-/// En bas de la barre : la touche de dictée. Un clic ouvre les Réglages, où elle se change.
-private struct ShortcutChip: View {
-    let key: DictationKey
-    let collapsed: Bool
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 8) {
-                Keycap(label: key.label)
-                if !collapsed {
-                    Text("maintenir pour dicter").font(AppFont.font(12)).foregroundStyle(Theme.secondaryText)
-                        .lineLimit(1).transition(.opacity)
-                }
-            }
-            .padding(.horizontal, 6).padding(.vertical, 4)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help("Touche de dictée : maintenez-la pour dicter. Cliquez pour la changer.")
-        .accessibilityLabel("Touche de dictée : \(key.label). Ouvrir les réglages.")
-    }
-}
-
 /// Bouton à côté des boutons de la fenêtre : replie ou déplie la barre latérale (⌃⌘S, le raccourci de macOS).
 struct SidebarToggle: View {
     @Bindable var model: HomeModel
@@ -129,8 +125,7 @@ struct SidebarToggle: View {
         Button {
             withAnimation(.spring(duration: 0.4, bounce: 0.18)) { model.sidebarCollapsed.toggle() }
         } label: {
-            Image(systemName: "sidebar.left")
-                .font(.system(size: 14, weight: .medium))
+            LineIconView(icon: .sidebar, size: 18)
                 .foregroundStyle(Theme.secondaryText)
                 .frame(width: 28, height: 24)
                 .contentShape(Rectangle())

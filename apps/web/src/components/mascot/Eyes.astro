@@ -1,0 +1,20 @@
+---
+// The eyes of the mascot. They blink; `--eyes: none` keeps them open.
+---
+
+<g class="eyes">
+  <ellipse cx="-12" cy="50" rx="6.5" ry="9"></ellipse>
+  <ellipse cx="12" cy="50" rx="6.5" ry="9"></ellipse>
+  <circle cx="-10" cy="46" r="2.3"></circle>
+  <circle cx="14" cy="46" r="2.3"></circle>
+</g>
+
+<style>
+  ellipse { fill: var(--ink); }
+  circle { fill: #fff; }
+  ellipse, circle { transform-box: fill-box; transform-origin: 50% 50%; animation: var(--eyes, blink 4.8s infinite); }
+  @keyframes blink {
+    0%, 30%, 34%, 88%, 92%, 100% { transform: none; }
+    32%, 90% { transform: scaleY(0.1); }
+  }
+</style>

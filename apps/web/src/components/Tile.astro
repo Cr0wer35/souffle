@@ -1,0 +1,23 @@
+---
+// The icon of a product, drawn by the app itself (`icons.ts`): the same in the menu, on its panel and in the app.
+import { ICONS, type IconName } from "./icons";
+
+interface Props {
+  icon: IconName;
+}
+
+const { lines, piece } = ICONS[Astro.props.icon];
+---
+
+<span class="tile">
+  <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+    {piece.map((d) => <path class="piece" d={d} />)}
+    {lines.map((d) => <path class="line" d={d} />)}
+  </svg>
+</span>
+
+<style>
+  .tile { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; background: var(--tile, var(--lime-200)); }
+  .piece { fill: var(--lime-400); }
+  .line { fill: none; stroke: var(--lime-950); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+</style>

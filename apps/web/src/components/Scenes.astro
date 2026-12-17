@@ -1,0 +1,201 @@
+---
+// Le défilement mis en scène, comme un film : il est adouci (Lenis), les titres montent ligne par ligne, le reste arrive par
+// vagues, les panneaux s'approchent comme une caméra (GSAP, ScrollTrigger, SplitText). Sans script, ou pour qui a demandé
+// moins de mouvement, tout est déjà là et le défilement est celui du système. Seulement sur l'accueil et les pages de
+// l'app : le blog, les articles et les pages légales se lisent sans rien qui bouge.
+//
+// Le haut de la page s'ouvre en CSS, sans attendre aucun script : le titre et son texte sont peints dès la première image
+// (ils montent depuis leur bord, déjà lisibles), les morceaux autour arrivent en moins d'une seconde, la mascotte est déjà là.
+import "lenis/dist/lenis.css";
+---
+
+<style is:global>
+  @media (prefers-reduced-motion: no-preference) {
+    /* Each sentence of the title rises from behind its bottom edge, by less than its descenders: readable from the first frame,
+       even when it takes two lines on a phone. */
+    main > :first-child h1 :is(.clause),
+    main > :first-child h1:not(:has(.clause)) {
+      animation: souffle-opening-line 0.8s var(--out) backwards;
+    }
+    main > :first-child h1 .clause + .clause {
+      animation-delay: 0.08s;
+    }
+    /* The words around the title move a little, never hidden. */
+    main > :first-child :is(.kicker, .lead p) {
+      animation: souffle-opening-words 0.8s var(--out) backwards;
+    }
+    /* The pieces around it arrive together, barely apart. On the home page the mascot and its ribbons are already there, and
+       the words and cards fly in on their own (sections/home/LooseWords.astro). */
+    main > :first-child > :not(.lead, hgroup, .mascot, .wide, .phone),
+    main > :first-child .lead .downloads {
+      animation: souffle-opening-piece 0.7s var(--out) 0.12s backwards;
+    }
+  }
+
+  @keyframes souffle-opening-line {
+    from {
+      transform: translateY(0.24em);
+      clip-path: inset(-0.12em -0.08em 0.24em -0.08em);
+    }
+    to {
+      transform: none;
+      clip-path: inset(-0.12em -0.08em -0.08em -0.08em);
+    }
+  }
+
+  @keyframes souffle-opening-words {
+    from {
+      transform: translateY(14px);
+    }
+  }
+
+  @keyframes souffle-opening-piece {
+    from {
+      opacity: 0;
+      transform: translateY(20px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+</style>
+
+<script>
+  import { gsap } from "gsap";
+  import { ScrollTrigger } from "gsap/ScrollTrigger";
+  import { SplitText } from "gsap/SplitText";
+  import Lenis from "lenis";
+
+  gsap.registerPlugin(ScrollTrigger, SplitText);
+
+  /** One way of arriving for the whole site: a confident deceleration, the same everywhere. */
+  const EASE = "expo.out";
+  const TITLES = "h1, h2";
+  const GROUPS = new Set(["DIV", "UL", "OL", "SECTION", "HEADER", "FIGURE"]);
+  /** A group of more than this many pieces (a year of days, a row of icons) arrives whole, never one by one. */
+  const CROWD = 8;
+  /** What the script set, and only that, is taken off at the end: a piece keeps its own inline style. GSAP writes the
+      single transform properties too, which would otherwise hold a tilted sticker straight. */
+  const OURS = "opacity,transform,translate,rotate,scale";
+
+  /** A piece that already moves (its own CSS animation) or stands tilted: GSAP would fight it, so its group carries it. */
+  function movesOnItsOwn(element: Element): boolean {
+    const style = getComputedStyle(element);
+    return style.animationName !== "none" || style.rotate !== "none" || style.translate !== "none" || style.scale !== "none";
+  }
+
+  /** What arrives on its own: the inside of a group rather than the group, a few levels down. Titles and reading text apart;
+      a group whose pieces move on their own, or too many of them, arrives whole; one holding a title is always opened. */
+  function pieces(element: Element, depth: number): HTMLElement[] {
+    if (!(element instanceof HTMLElement) || element.matches(TITLES) || element.tagName === "ARTICLE") return [];
+    if (movesOnItsOwn(element)) return [];
+    const children = [...element.children];
+    const isGroup = GROUPS.has(element.tagName) && children.length >= 2;
+    const holdsTitle = element.querySelector(TITLES) !== null;
+    if (!isGroup) return holdsTitle ? children.flatMap((child) => pieces(child, depth)) : [element];
+    const whole = children.length > CROWD || children.some(movesOnItsOwn);
+    if (!holdsTitle && (depth === 0 || whole)) return [element];
+    return children.flatMap((child) => pieces(child, depth - 1));
+  }
+
+  /** Marked for the tools that photograph a page whole (scripts/compare.mjs): they show what still waits. */
+  function waiting<T extends HTMLElement>(elements: T[]): T[] {
+    elements.forEach((element) => (element.dataset.arriving = ""));
+    return elements;
+  }
+
+  const isBelow = (element: Element) => element.getBoundingClientRect().top > innerHeight;
+
+  /** Lenis smooths the wheel and the trackpad (a lerp of 0.14, closer to the system's feel than its 0.1); touch stays native. */
+  function smoothScroll() {
+    const lenis = new Lenis({ autoRaf: false, anchors: true, lerp: 0.14 });
+    lenis.on("scroll", ScrollTrigger.update);
+    gsap.ticker.add((time) => lenis.raf(time * 1000));
+    gsap.ticker.lagSmoothing(0);
+  }
+
+  /** The line breaks of a title as the browser draws it (balanced), written as <br>: SplitText measures words one by one and
+      would break the lines elsewhere, and the title would jump when it is joined again. */
+  function breakAsDrawn(title: HTMLElement) {
+    /** The box a piece of text flows in: a line that starts a new one (a .clause) is already broken. */
+    const flowOf = (node: Node) => {
+      let element = node.parentElement!;
+      while (element !== title && getComputedStyle(element).display.startsWith("inline")) element = element.parentElement!;
+      return element;
+    };
+    const lineHeight = parseFloat(getComputedStyle(title).lineHeight) || parseFloat(getComputedStyle(title).fontSize);
+    const range = document.createRange();
+    const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT);
+    const breaks: [Text, number][] = [];
+    let last: [Text, number, number] | null = null;
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      for (let i = 0; i < node.data.length; i++) {
+        if (/\s/.test(node.data.charAt(i))) continue;
+        range.setStart(node, i);
+        range.setEnd(node, i + 1);
+        const top = range.getBoundingClientRect().top;
+        if (last && top > last[2] + lineHeight / 2) {
+          range.setStart(last[0], last[1]);
+          if (!range.cloneContents().querySelector("br") && flowOf(node) === flowOf(last[0])) breaks.push([node, i]);
+        }
+        last = [node, i, top];
+      }
+    }
+    for (const [node, at] of breaks.reverse()) node.parentNode!.insertBefore(document.createElement("br"), node.splitText(at));
+  }
+
+  /** A title rises line by line from behind its own edge. It is cut into lines only for that, and joined again, exactly as it
+      was, once it stands. */
+  function riseLines(title: HTMLElement, duration = 0.9) {
+    gsap.set(title, { clearProps: OURS });
+    const original = title.innerHTML;
+    breakAsDrawn(title);
+    const split = SplitText.create(title, { type: "lines", mask: "lines" });
+    // Each line's mask reaches a little past its line box, without taking any room: an accent on a capital (É, À) or a
+    // descender (ç, p) is never cut while it rises, so nothing pops in when the title is joined again.
+    gsap.set(split.masks, { overflow: "visible", clipPath: "inset(-0.12em -0.08em -0.08em)" });
+    const joined = () => {
+      split.revert();
+      title.innerHTML = original;
+    };
+    return gsap.from(split.lines, { yPercent: 130, duration, ease: EASE, stagger: 0.08, onComplete: joined });
+  }
+
+  /** A wave never lasts long, however many pieces come in together. */
+  const wave = (count: number) => Math.min(0.06, 0.3 / Math.max(count - 1, 1));
+
+  /** Lower down: each title when it comes in, the other pieces in short waves, the panels moving closer as they enter.
+      Hidden by opacity only: a link still waiting stays in the tab order, and shows at once when it gets the focus. */
+  function scenes(blocks: HTMLElement[]) {
+    const titles = waiting(blocks.flatMap((block) => [...block.querySelectorAll<HTMLElement>(TITLES)]).filter(isBelow));
+    gsap.set(titles, { opacity: 0 });
+    titles.forEach((title) => ScrollTrigger.create({ trigger: title, start: "top 92%", once: true, onEnter: () => riseLines(title) }));
+    const below = waiting(blocks.flatMap((block) => [...block.children].flatMap((child) => pieces(child, 3))).filter(isBelow));
+    gsap.set(below, { opacity: 0, y: 36 });
+    ScrollTrigger.batch(below, {
+      start: "top 94%",
+      once: true,
+      onEnter: (batch) => gsap.to(batch, { opacity: 1, y: 0, duration: 0.9, ease: EASE, stagger: wave(batch.length), clearProps: OURS }),
+    });
+    document.addEventListener("focusin", ({ target }) => {
+      const piece = target instanceof Element ? target.closest<HTMLElement>("[data-arriving]") : null;
+      if (piece && Number(getComputedStyle(piece).opacity) < 1) gsap.to(piece, { opacity: 1, y: 0, duration: 0.2, clearProps: OURS, overwrite: true });
+    });
+    document.querySelectorAll<HTMLElement>("main .panel").forEach((panel) =>
+      gsap.from(panel, {
+        scale: 0.94,
+        ease: "none",
+        clearProps: "transform,scale",
+        scrollTrigger: { trigger: panel, start: "top bottom", end: "top 65%", scrub: true }, // full size well before it fills the screen
+      }),
+    );
+  }
+
+  gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
+    smoothScroll();
+    // The top of the page opens in CSS (above); the script stages what comes after it.
+    const [, ...rest] = [...document.querySelectorAll<HTMLElement>("main > *")];
+    document.fonts.ready.then(() => scenes(rest));
+  });
+</script>

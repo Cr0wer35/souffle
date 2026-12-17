@@ -10,12 +10,16 @@ public enum AcceptKeyRule {
     /// ⇧ ⌃ ⌥ ⌘ et fn (`kCGEventFlagMaskShift`, `Control`, `Alternate`, `Command`, `SecondaryFn`). Verr. Maj ne compte pas.
     static let modifierMask: UInt64 = 0x0002_0000 | 0x0004_0000 | 0x0008_0000 | 0x0010_0000 | 0x0080_0000
 
+    /// Tab sans ⇧ ⌃ ⌥ ⌘ ni fn : la seule touche que le tap peut avaler, et que l'observateur passif ignore.
+    public static func isPlainTab(keyCode: Int64, flags: UInt64) -> Bool {
+        keyCode == tabKeyCode && flags & modifierMask == 0
+    }
+
     /// Avale seulement un Tab sans modificateur, pas une répétition, pas posté par Souffle, pendant le bail.
     /// `nowNanos` et `armedUntilNanos` : même horloge (`CLOCK_UPTIME_RAW`).
     public static func decide(keyCode: Int64, flags: UInt64, isAutorepeat: Bool, sourceUserData: Int64,
                               nowNanos: UInt64, armedUntilNanos: UInt64) -> Decision {
-        guard keyCode == tabKeyCode,
-              flags & modifierMask == 0,
+        guard isPlainTab(keyCode: keyCode, flags: flags),
               !isAutorepeat,
               sourceUserData != SyntheticEvent.marker,
               nowNanos < armedUntilNanos else { return .pass }

@@ -5,7 +5,7 @@ Voice typing for macOS. Hold `fn`, speak, release: the text is formatted for the
 
 ## Design
 
-Mock-ups (Claude Design canvas): https://claude.ai/artifact/KbwC7KK16FmENcbZyvb32w
+Mock-ups (Claude Design canvas): https://claude.ai/artifact/21vuNdv2GrkNwX6WuiSZmM
 
 ## How it works (V1)
 

@@ -148,4 +148,50 @@ def privacy():
     )
 
 
-ALL = [home, history, insights, dictionary, snippets, style, settings, privacy]
+
+def correction():
+    """Une phrase dont un mot est souligné en pointillé ; sélectionné, ce mot se surligne en citron, comme la
+    correction appliquée dans la carte."""
+    first_line = poly((4, 7.5), (20, 7.5))
+    before = poly((4, 13), (8, 13))
+    word = poly((12, 13), (20, 13))
+    dots = [poly((x, 17.5), (x + 0.4, 17.5)) for x in (12.2, 15.8, 19.4)]
+    highlight = rounded(10, 10, 12, 6, 2.5)
+    return icon("correction", [first_line, before, word, *dots], [highlight], (16, 13))
+
+
+def meetings():
+    def bubble():
+        return path(
+            [[7, 4], [17, 4], [20, 7], [20, 13], [17, 16], [11, 16], [7, 20], [7, 16], [4, 13], [4, 7]],
+            [[-1.7, 0], [0, 0], [0, -1.7], [0, 0], [1.7, 0], [0, 0], [0, 0], [0, 0], [0, 1.7], [0, 0]],
+            [[0, 0], [1.7, 0], [0, 0], [0, 1.7], [0, 0], [0, 0], [0, 0], [-1.7, 0], [0, 0], [0, -1.7]],
+            closed=True,
+        )
+
+    lines = [poly((8, 8.5), (16, 8.5)), poly((8, 12), (13, 12))]
+    return icon("meetings", [bubble(), *lines], [bubble()], (12, 11))
+
+
+def dictation():
+    """Un micro : la capsule se remplit."""
+    cup = path([[6, 11.5], [12, 17.5], [18, 11.5]], [[0, 0], [-3.3, 0], [0, 3.3]], [[0, 3.3], [3.3, 0], [0, 0]])
+    foot = [poly((12, 17.5), (12, 20.5)), poly((9, 20.5), (15, 20.5))]
+    return icon("dictation", [rounded(9, 3.5, 6, 11, 3), cup, *foot], [rounded(9, 3.5, 6, 11, 3)], (12, 9))
+
+
+def account():
+    """Une personne : la tête se remplit."""
+    shoulders = path([[4.5, 20], [12, 13.8], [19.5, 20]], [[0, 0], [-4.4, 0], [-0.6, -3.6]], [[0.6, -3.6], [4.4, 0], [0, 0]])
+    return icon("account", [circle(12, 7.5, 3.7), shoulders], [circle(12, 7.5, 3.7)], (12, 7.5))
+
+
+def key():
+    """Une clé : l'anneau se remplit."""
+    shaft = poly((11.2, 12.8), (19.5, 4.5))
+    teeth = [poly((16, 8), (18.5, 10.5)), poly((19.5, 4.5), (20.5, 5.5))]
+    return icon("key", [circle(8, 16, 4.3), shaft, *teeth], [circle(8, 16, 4.3)], (8, 16))
+
+
+ALL = [home, history, meetings, insights, dictionary, snippets, style, settings, privacy, correction, dictation,
+       account, key]

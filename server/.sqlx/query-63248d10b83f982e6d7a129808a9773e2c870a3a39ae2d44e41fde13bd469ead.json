@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY duration_ms))::bigint AS median,\n                round(percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::bigint AS slowest\n         FROM usage_events\n         WHERE status = 'ok' AND model LIKE $3\n             AND at >= $1::date::timestamp AT TIME ZONE 'Europe/Paris'\n             AND at < ($2::date + 1)::timestamp AT TIME ZONE 'Europe/Paris'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "median",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "slowest",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Date",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "63248d10b83f982e6d7a129808a9773e2c870a3a39ae2d44e41fde13bd469ead"
+}

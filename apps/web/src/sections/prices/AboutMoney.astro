@@ -1,0 +1,41 @@
+---
+import Questions from "../../components/Questions.astro";
+
+const QUESTIONS = [
+  {
+    question: "Et après les 15 jours offerts ?",
+    answer: "C’est vous qui choisissez. Si vous ne faites rien, vous passez à la formule gratuite, et vos textes restent à vous.",
+  },
+  {
+    question: "Je peux arrêter quand je veux ?",
+    answer: "Oui, depuis l’app, en deux clics. Vous gardez Souffle jusqu’à la date déjà payée, puis vous repassez à la formule gratuite.",
+  },
+  {
+    question: "Et si ça ne me plaît pas ?",
+    answer: "Vous avez 14 jours après le paiement pour changer d’avis. On vous rembourse, formule à vie comprise.",
+  },
+  {
+    question: "« Sans compter », vraiment ?",
+    answer: "Pour une personne, oui. Il existe un garde-fou contre les robots et les comptes partagés, bien au-dessus de ce qu’on peut dire dans une journée.",
+  },
+  {
+    question: "Pourquoi ce n’est pas entièrement gratuit ?",
+    answer: "Chaque phrase que vous dictez nous coûte un peu. Vous payez pour ce service, et c’est tout : ni publicité, ni revente de vos données.",
+  },
+  {
+    question: "Il reste des places à vie ?",
+    answer: "Il y en a 100 en tout. Quand elles sont prises, l’offre s’arrête, et elle ne reviendra pas.",
+  },
+  { question: "Je change de Mac, je repaie ?", answer: "Non. Votre formule suit votre adresse e-mail. Connectez-vous, elle est là." },
+];
+---
+
+<Questions class="sec money" title="Parlons argent" questions={QUESTIONS} />
+
+<style>
+  .money { padding-top: 140px; }
+
+  @media (max-width: 1000px) {
+    .money { padding-bottom: 84px; padding-top: 84px; }
+  }
+</style>

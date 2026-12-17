@@ -1,0 +1,26 @@
+---
+// Signs and the keys that write them, checked on the « Français » layout of macOS.
+import Key from "../../../components/Key.astro";
+
+interface Props {
+  /** The sign first, then its keys. */
+  list: [string, ...string[]][];
+}
+
+const { list } = Astro.props;
+---
+
+<ul class="signs">{list.map(([sign, ...keys]) => <li><b>{sign}</b><span>{keys.map((key) => <Key class="small">{key}</Key>)}</span></li>)}</ul>
+
+<style>
+  .signs { list-style: none; max-width: none; margin: 0 0 34px; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); column-gap: 56px; }
+  .signs li { display: flex; margin: 0; justify-content: space-between; align-items: center; padding: 18px 0; border-top: 1.5px solid var(--border); }
+  b { font-family: var(--display); font-weight: 750; font-size: 52px; line-height: 1; }
+  li .small { min-width: 58px; height: 52px; margin-left: 9px; border-radius: 15px; font-size: 23px; background: var(--surface); box-shadow: 0 4px 0 var(--key-edge); }
+
+  @media (max-width: 1000px) {
+    .signs { grid-template-columns: 1fr; }
+    .signs li { padding: 13px 0; }
+    b { font-size: 42px; }
+  }
+</style>

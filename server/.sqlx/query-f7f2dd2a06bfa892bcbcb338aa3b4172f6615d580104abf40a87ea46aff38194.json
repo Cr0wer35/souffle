@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE leaving_links SET used_for = NULL WHERE token_hash = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f7f2dd2a06bfa892bcbcb338aa3b4172f6615d580104abf40a87ea46aff38194"
+}

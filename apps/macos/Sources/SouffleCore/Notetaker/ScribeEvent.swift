@@ -20,6 +20,8 @@ public struct ScribeWord: Equatable, Sendable {
 public enum ScribeFailure: Equatable, Sendable {
     case keyRejected
     case quotaReached
+    /// Trop de transcriptions en même temps pour le compte, ou service saturé : cela passe en quelques secondes.
+    case busy
     case server(type: String, message: String)
 }
 
@@ -32,7 +34,7 @@ public enum ScribeEvent: Equatable, Sendable {
     /// Envoyé après `committed` quand `include_timestamps=true`.
     case committedWithTimestamps(text: String, words: [ScribeWord])
     /// Envoyé après chaque `committed` quand `diarize=true`, même si aucun locuteur n'a été reconnu.
-    case diarized(segmentIndex: Int, words: [ScribeWord])
+    case diarized(segmentIndex: Int, text: String, words: [ScribeWord])
     case failure(ScribeFailure)
     /// Message sans effet sur la transcription (mots-clés mis à jour, type inconnu, JSON illisible).
     case ignored
@@ -56,7 +58,7 @@ public enum ScribeEventDecoder {
             return .committedWithTimestamps(text: text, words: words(in: object))
         case "diarized_transcript":
             guard let index = object["segment_index"] as? Int else { return .ignored }
-            return .diarized(segmentIndex: index, words: words(in: object))
+            return .diarized(segmentIndex: index, text: text, words: words(in: object))
         default:
             return failure(type: type, object: object).map(ScribeEvent.failure) ?? .ignored
         }
@@ -67,8 +69,10 @@ public enum ScribeEventDecoder {
         switch type {
         case "auth_error":
             return .keyRejected
-        case "quota_exceeded", "rate_limited":
+        case "quota_exceeded":
             return .quotaReached
+        case "rate_limited", "queue_overflow", "resource_exhausted":
+            return .busy
         case _ where type.hasSuffix("_error") || type == "unaccepted_terms" || type.hasSuffix("_limit_exceeded"):
             let message = (object["error"] as? String) ?? (object["message"] as? String) ?? type
             return .server(type: type, message: message)

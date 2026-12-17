@@ -49,7 +49,7 @@ public actor SQLiteDictationStore {
     /// Retire le texte de chaque dictée (le reste est gardé) et de l'index ; rien ne reste lisible sur le disque.
     public func eraseTexts() throws {
         try connection.transaction {
-            try connection.run("UPDATE dictations SET text = NULL, updated_at_ms = ? WHERE text IS NOT NULL",
+            try connection.run("UPDATE dictations SET text = NULL, heard = NULL, updated_at_ms = ? WHERE text IS NOT NULL",
                                [StorageFormat.milliseconds(Date())])
             try connection.execute("DELETE FROM dictations_fts")
         }
@@ -74,23 +74,23 @@ public actor SQLiteDictationStore {
     private static func insert(_ record: DictationRecord, into connection: SQLiteConnection) throws {
         let key = StorageFormat.key(record.id)
         try connection.run("""
-            INSERT OR IGNORE INTO dictations (id, created_at_ms, app_name, words, latency_ms, speaking_ms, text, updated_at_ms)
-            SELECT ?, ?, ?, ?, ?, ?, ?, ?
+            INSERT OR IGNORE INTO dictations (id, created_at_ms, app_name, words, latency_ms, speaking_ms, text, heard, updated_at_ms)
+            SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?
             WHERE NOT EXISTS (SELECT 1 FROM deleted_dictations WHERE id = ?1)
             """, [key, StorageFormat.milliseconds(record.date), record.appName, record.words, record.latencyMs,
-                  record.speakingMs, record.text, StorageFormat.milliseconds(Date())])
+                  record.speakingMs, record.text, record.heard, StorageFormat.milliseconds(Date())])
         guard connection.changes == 1, let text = record.text else { return }
         try connection.run("INSERT INTO dictations_fts (dictation_id, text) VALUES (?, ?)", [key, text])
     }
 
     private static func readAll(_ connection: SQLiteConnection) throws -> [DictationRecord] {
         try connection.rows("""
-            SELECT id, created_at_ms, app_name, words, latency_ms, speaking_ms, text FROM dictations
+            SELECT id, created_at_ms, app_name, words, latency_ms, speaking_ms, text, heard FROM dictations
             ORDER BY created_at_ms, rowid
             """) { row in
             guard let id = UUID(uuidString: row.text(0)) else { throw SQLiteError.invalidValue(column: "dictations.id") }
             return DictationRecord(id: id, date: StorageFormat.date(row.int(1)), appName: row.optionalText(2), words: row.int(3),
-                                   latencyMs: row.optionalInt(4), speakingMs: row.optionalInt(5), text: row.optionalText(6))
+                                   latencyMs: row.optionalInt(4), speakingMs: row.optionalInt(5), text: row.optionalText(6), heard: row.optionalText(7))
         }
     }
 }

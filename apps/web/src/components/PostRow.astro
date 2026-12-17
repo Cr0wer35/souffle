@@ -1,0 +1,34 @@
+---
+// A row of article cards under a title: « À lire ensuite » under an article, the articles of a subject on its page.
+// Without an article, nothing.
+import PostCard from "./PostCard.astro";
+import type { Post } from "./posts";
+
+interface Props {
+  title: string;
+  posts: Post[];
+}
+
+const { title, posts } = Astro.props;
+---
+
+{
+  posts.length > 0 && (
+    <section class="sec">
+      <h2>{title}</h2>
+      <div>{posts.map((post) => <PostCard post={post} />)}</div>
+    </section>
+  )
+}
+
+<style>
+  section { padding: 130px 48px 0; }
+  h2 { margin: 0 0 44px; font-size: 68px; }
+  div { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+
+  @media (max-width: 1000px) {
+    section { padding: 84px 12px 0; }
+    h2 { margin: 0 8px 28px; font-size: 44px; }
+    div { grid-template-columns: 1fr; gap: 44px; }
+  }
+</style>
