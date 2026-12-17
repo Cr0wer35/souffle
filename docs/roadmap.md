@@ -14,7 +14,8 @@ Decided with Mathis on 2026-12-11:
 - **Local first.** Native Swift on macOS. Everything (history, snippets, meeting notes) is stored on the Mac.
 - **Ready to scale, not built for it yet.** The repo is laid out as a monorepo so that a server (accounts, roles,
   billing, sync) and a Windows app can be added later without moving the Mac app again.
-- **A Souffle account, or your own keys**: own keys win when both are there (`ServiceAccess`).
+- **One way in: a Souffle account** (`ServiceAccess`). Own ElevenLabs and Anthropic keys are no longer used (Mathis, 2026-12-17,
+  `tasks/thin-app/plan.md`).
 
 ## How we work
 

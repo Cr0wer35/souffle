@@ -104,7 +104,7 @@ struct SouffleAPIErrorTests {
         #expect(SouffleAPIError.invalidLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.expiredLink.message.contains("Demandez un nouveau lien"))
         #expect(SouffleAPIError.invalidCode.message.contains("code du dernier e-mail"))
-        #expect(SouffleAPIError.accountBlocked.message.contains("vos propres clés"), "it says what still works")
+        #expect(SouffleAPIError.accountBlocked.message == "Votre compte Souffle est bloqué. Écrivez-nous.", "it says what is left to do")
         #expect(SouffleAPIError.freeBudgetReached.message.contains("Revenez demain"))
         #expect(SouffleAPIError.offline.localizedDescription == SouffleAPIError.offline.message)
         for error in SouffleAPIError.allCases {

@@ -227,7 +227,7 @@ The address is first, the removal of the keys is last.
 - [ ] Texts: `PrivacyPane`, `SignInStep`, « Ajoutez vos clés API » of `SouffleServer`, « Clés API » of `OnboardingModel`, the blocked account of
       `SouffleAPIError`, confidentialite.md, `docs/install.md`, `docs/architecture.md` decisions 3 and 8, `docs/roadmap.md`; `conditions.md` as
       the prototype is judged
-- [ ] `POST /v1/feedback` without an account stays (older apps, and someone not signed in yet); only its comments change
+- [x] `POST /v1/feedback` without an account stays (older apps, and someone not signed in yet); only its comments change
 - [ ] Last: own keys removed (Réglages › Avancé, onboarding, the branches). The keys themselves stay in the Keychain, unused, until phase 5:
       going back to the former app finds them again. « Effacer mes clés de ce Mac » under the screen, for who wants it now
 States: the screen: shown once, until accepted; « Pas maintenant »: nothing leaves, and the next dictation shows it again; without a session:

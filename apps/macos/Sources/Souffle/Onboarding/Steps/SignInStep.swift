@@ -1,24 +1,10 @@
 import SwiftUI
 
-/// De quoi dicter, le plus simplement possible : une adresse, et c'est tout. Tant que Souffle n'a pas de serveur, ses
-/// propres clés.
+/// De quoi dicter, le plus simplement possible : une adresse, et c'est tout.
 struct SignInStep: View {
     let model: OnboardingModel
 
     var body: some View {
-        if model.offersAccount {
-            account
-        } else {
-            VStack(alignment: .leading, spacing: 24) {
-                StepHeader(title: "Vos clés API",
-                           text: "L’audio part chez ElevenLabs, le texte chez Anthropic. Vos clés restent dans le Trousseau de ce Mac.")
-                OwnKeysForm(keys: model.keys).frame(maxWidth: 640)
-                if model.isDone(.signIn) { continueButton }
-            }
-        }
-    }
-
-    private var account: some View {
         VStack(alignment: .leading, spacing: 22) {
             AnimationView(animation: model.isDone(.signIn) ? .mascotHappy : .mascotIdle).frame(width: 96, height: 96)
                 .padding(.leading, -14)

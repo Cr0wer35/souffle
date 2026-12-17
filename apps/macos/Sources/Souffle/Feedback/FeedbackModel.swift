@@ -28,7 +28,7 @@ final class FeedbackModel {
         self.client = client
     }
 
-    /// Sans compte (ses propres clés), l'avis part quand même au serveur, sans adresse : personne à qui répondre.
+    /// Sans compte (pas encore connecté), l'avis part quand même au serveur, sans adresse : personne à qui répondre.
     var canBeAnswered: Bool { account.hasSession }
 
     private var feedback: Feedback {

@@ -72,7 +72,7 @@ struct PrivacyContent: View {
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     RowDivider()
-                    SettingRow(title: model.offersAccount ? "Votre connexion et vos clés" : "Vos clés",
+                    SettingRow(title: "Votre connexion",
                                detail: "Dans le Trousseau de macOS, jamais dans un fichier.") { EmptyView() }
                 }
             }
@@ -90,26 +90,17 @@ struct PrivacyContent: View {
 
     // MARK: - Lignes
 
-    /// Ce que voient nos serveurs : rien avec ses propres clés, les textes de passage avec un compte, et le compte
-    /// lui-même dès qu'il y en a un.
+    /// Ce que voient nos serveurs : les textes de passage, et le compte.
     @ViewBuilder
     private var serverRows: some View {
-        let usesOwnKeys = model.keys.areInUse || !model.offersAccount
-        if usesOwnKeys {
-            infoRow(.key, "Avec vos propres clés",
-                    "Rien de ce que vous dictez ou tapez ne passe par nos serveurs\u{00A0}: tout part directement chez les prestataires ci-dessous.")
-        } else {
-            infoRow(.server, "Vos textes, par le serveur de Souffle",
-                    "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés, avec le numéro tiré au hasard de votre compte, jamais votre adresse. Votre voix n’y passe pas.")
-        }
-        if model.offersAccount, !usesOwnKeys || model.account.hasSession {
-            RowDivider()
-            infoRow(.person, "Votre compte, chez Souffle",
-                    "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
-        }
+        infoRow(.server, "Vos textes, par le serveur de Souffle",
+                "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés, avec le numéro tiré au hasard de votre compte, jamais votre adresse. Votre voix n’y passe pas.")
+        RowDivider()
+        infoRow(.person, "Votre compte, chez Souffle",
+                "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
     }
 
-    /// Le seul endroit, hors clés personnelles, qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
+    /// Le seul endroit, avec `KeysRetired`, qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
     /// 3.2) demandent de dire que le son et le texte passent par elle, ses filiales et ses prestataires.
     private var providersRow: some View {
         infoRow(.map, "Qui les traite",

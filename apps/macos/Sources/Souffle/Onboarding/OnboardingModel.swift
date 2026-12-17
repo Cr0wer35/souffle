@@ -238,9 +238,9 @@ final class OnboardingModel {
 }
 
 extension OnboardingStep {
-    func title(offersAccount: Bool) -> String {
+    var title: String {
         switch self {
-        case .signIn: offersAccount ? "Compte" : "Clés API"
+        case .signIn: "Compte"
         case .microphone: "Micro"
         case .accessibility: "Accessibilité"
         case .dictationKey: "Touche"
@@ -249,9 +249,9 @@ extension OnboardingStep {
         }
     }
 
-    func subtitle(dictationKey: DictationKey, offersAccount: Bool) -> String {
+    func subtitle(dictationKey: DictationKey) -> String {
         switch self {
-        case .signIn: offersAccount ? "Un lien par e-mail" : "ElevenLabs et Anthropic"
+        case .signIn: "Un lien par e-mail"
         case .microphone: "Pour entendre votre voix"
         case .accessibility: "Pour écrire partout"
         case .dictationKey: "À maintenir pour parler"
