@@ -186,6 +186,10 @@ check "install.sh runs twice" "$(cat "$work/known_hosts")" "$(tail -n 1 "$work/o
 # Souffle's own disk: a filesystem of a fixed size, where Postgres's data and the dumps live and nothing else.
 check "install.sh makes Souffle's own disk, of the size it was told" yes \
   "$(vps "df -Pm /var/lib/souffle | awk 'NR == 2 { print (\$2 > 440 && \$2 <= 512) ? \"yes\" : \$2 }'")"
+taken() { vps 'echo $(($(stat -c %s /var/lib/souffle.img) / 1048576 - $(du -m /var/lib/souffle.img | cut -f1)))'; } # MiB missing
+check "  its space is taken, not only promised" yes "$(is "$(taken)" -le 0)"
+vps 'fstrim --listed-in /etc/fstab --quiet-unsupported'
+check "  and the weekly fstrim leaves it" yes "$(is "$(taken)" -le 0)"
 check "  once: run again, it is the same one" 1 "$(vps 'grep -c " /var/lib/souffle ext4 " /etc/fstab')"
 check "  the other projects' line of fstab is as it was, and the whole file is read" "1 1 0" \
   "$(vps "grep -cxF '$others' /etc/fstab; findmnt --fstab -n /mnt/other | wc -l; findmnt --verify >/dev/null; echo \$?" | tr '\n' ' ' | sed 's/ $//')"

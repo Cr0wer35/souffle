@@ -97,15 +97,19 @@ if ! mountpoint -q "$store"; then
     # Under another name until it holds a filesystem: what was cut on the way is never mounted.
     fallocate -l "${store_mib}M" "$store_image.new" || { rm -f "$store_image.new"; die "$store_mib MiB could not be set aside in $store_image"; }
     chmod 600 "$store_image.new"
-    mkfs.ext4 -q -F -m 0 -L souffle "$store_image.new"
+    mkfs.ext4 -q -F -m 0 -E nodiscard -L souffle "$store_image.new" # else it gives the space back at once
     mv "$store_image.new" "$store_image"
   fi
   install -d -o root -g root -m 755 "$store"
   # Before Docker at each start: Postgres's volume is a folder of it. « nofail »: a VPS that starts without it stays
   # reachable, and nothing of Souffle writes then (data-volume.sh and backup.sh both check where they write).
-  add_to_fstab "$store_image $store ext4 loop,nofail,x-systemd.before=docker.service 0 2"
+  # « X-fstrim.notrim »: Ubuntu's weekly fstrim would give back to the VPS what is free in this disk.
+  add_to_fstab "$store_image $store ext4 loop,nofail,X-fstrim.notrim,x-systemd.before=docker.service 0 2"
   mount "$store"
 fi
+# Every block of it is Souffle's, at each run: a hole is space another project may take, and a write there then fails
+# under Postgres. What the disk holds is not touched.
+fallocate -l "$(stat -c %s "$store_image")" "$store_image" || die "the whole of $store_image could not be set aside"
 install -d -o root -g root -m 755 "$store/postgres"
 install -d -o root -g root -m 700 "$store/backups" "$backups"
 if ! mountpoint -q "$backups"; then
