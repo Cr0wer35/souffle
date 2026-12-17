@@ -201,7 +201,8 @@ dump leaves out what any role may write beside the tables (large objects, and wh
 
 At the very worst (Postgres restarted twice, a dump, a start, then the start of the image before) the api's deploy ends
 within 51 minutes (each limit, its 10 s to kill, and the questions to Postgres); the deploy job waits 75, so that it is
-the VPS that takes a deploy back, never a job cut half-way.
+the VPS that takes a deploy back, never a job cut half-way. And when nobody reads
+it any more (a run cancelled, a machine of GitHub's lost, a network cut), the image before comes back: send it again.
 
 ## Souffle's own disk
 

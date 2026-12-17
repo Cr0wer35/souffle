@@ -76,7 +76,7 @@ write to us and the back office were added on top, at Mathis's request: one merg
 - Run: `apps/macos/scripts/test.sh` → 0, 901 tests; `swift build --build-system native -c release` → 0;
   `cargo test` → 0, 421 tests against PostgreSQL; `server/deploy/test.sh` → 216 checks; `server/deploy/test-coolify.sh`
   behind a real Traefik → 42.
-- Run: the deployment against a real Docker, with builds that try to block it, to read or to keep something (`deploy/vps/test.sh`, 396 checks, on both
+- Run: the deployment against a real Docker, with builds that try to block it, to read or to keep something (`deploy/vps/test.sh`, 399 checks, on both
   ways Docker stores images; `test-image.sh`, 232; `test-guard.sh`, 54; `test-watch.sh`, 21).
 - Run: the real server with the real ElevenLabs and Anthropic keys, on a Mac (2026-12-16): sign-in by code, then six dictations of one
   sentence, all right, 0.7 to 1.1 s after release; no dictated word and no key in its log. It found that ElevenLabs refuses a request

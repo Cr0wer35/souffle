@@ -77,7 +77,17 @@ work="$(mktemp -d /var/tmp/souffle-deploy.XXXXXXXX)"
 # How it ended, for souffle-status: « <when> <target> <tag> <status> ».
 readonly target="$1" tag_sent="$2"
 ended=0
-trap 'ended=$?; rm -rf "$work" "$admin_dir.new" "$site_dir.new"
+# The api is stopped and nothing has taken its place yet. Whatever ends this script meanwhile (its next word when nobody
+# reads it any more: a run cancelled, a network cut; a command that fails where none should), the one before comes back.
+api_away=no api_before=""
+bring_back_api() {
+  exec >/dev/null 2>&1 # nobody may be there to read
+  set +e               # whatever does not go back, the api is started
+  stop_api || true
+  roll_back_api "$api_before"
+}
+trap 'ended=$?; [ "$api_away" = no ] || { ended=1; bring_back_api; }
+  rm -rf "$work" "$admin_dir.new" "$site_dir.new"
   echo "$(date -u +%Y-%m-%dT%H:%MZ) $target $tag_sent $ended" >"$state/last"' EXIT
 payload="$work/payload.tar"
 
@@ -315,6 +325,7 @@ deploy_api() {
     return 0
   fi
   echo "running until now: souffle-api:${previous:-none}" # dit avant : si la suite échoue, c'est elle qu'on remet
+  api_away=yes api_before="$previous"
   if ! stop_api || ! kept backup.log "$backup_seconds" ./backup.sh; then
     roll_back_api "$previous"
     echo "ERROR: no backup, so $image was not started; back to: souffle-api:${previous:-none} ($state/backup.log on the VPS)" >&2
@@ -326,6 +337,7 @@ deploy_api() {
   # container holds: the answer is not kept, what it prints all the same is kept on the VPS as well, within kept's
   # bound, and it is cut if it does not end.
   if start_api && kept api.log "$answer_seconds" docker compose exec -T souffle-api curl -fsS -o /dev/null http://127.0.0.1:8080/health; then
+    api_away=no
     echo "running $image, before it: souffle-api:${previous:-none}"
     # The same tag sent again changes nothing: the image before it is still the way back.
     [ "$tag" = "$previous" ] || forget_older_images "$tag" "$previous"
@@ -407,6 +419,7 @@ roll_back_api() { # roll_back_api <previous tag>: the files, the tag, and what r
   put_files_back
   [ -z "$1" ] || sed -i "s/^SOUFFLE_API_TAG=.*/SOUFFLE_API_TAG=$1/" .env
   start_api || echo "ERROR: souffle-api:${1:-none} does not start either" >&2
+  api_away=no
 }
 
 # The disk is shared: of the api's images, the one that runs and the one before stay (the way back), the older go.

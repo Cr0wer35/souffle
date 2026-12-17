@@ -252,6 +252,9 @@ test first:
   too), four in `server/deploy/test.sh`. At 91fc5d2: 396 checks with each image store, `server/deploy/test.sh` 216,
   `test-coolify.sh` 42, the site's 57, `test-image.sh` 232, `test-guard.sh` 54, `test-watch.sh` 21, `cargo test` 421. Not seen
   failing before: the refusal of `restore.sh`.
+- The recheck of 749d6c1 (two reviewers, blind to each other) found one thing, the same: a deploy nobody reads any more (a run cancelled, a
+  network cut) died with the api stopped. Whatever ends `apply.sh` while the api is away now brings the one before back; the cut is played
+  over a real SSH in `deploy/vps/test.sh` (red before). 399 checks with each image store.
 
 Verification: `deploy/vps/test.sh` passes with both image stores (as it is, then `SOUFFLE_TEST_IMAGE_STORE=containerd`:
 install, refusals, the three deploys, roll-backs, sudo, forged images); `deploy/vps/test-image.sh`; `actionlint` and

@@ -572,6 +572,21 @@ check "  compose's own words are not in the output" no "$(holds 'Container ')"
 check "  they stay on the VPS, for root alone" "600 yes" \
   "$(vps 'stat -c %a /var/lib/souffle-deploy/api.log && grep -q "Container " /var/lib/souffle-deploy/api.log && echo yes' | tr '\n' ' ' | sed 's/ $//')"
 
+# A run of GitHub cancelled, its machine lost, the network cut: nobody reads the deploy any more once the api is stopped.
+# The one before comes back by itself, or the api would stay down until somebody looks.
+ssh_to souffle-deploy@127.0.0.1 "api $api1" <"$work/api-$api1.tar" >"$work/out" 2>&1 &
+reader=$!
+for _ in $(seq 600); do
+  if [ "$(holds 'running until now')" = yes ]; then break; fi
+  sleep 0.1
+done
+pkill -9 -P "$reader" # ssh itself, not the shell that waits for it
+wait "$reader" 2>/dev/null || true
+check "a deploy whose reader goes away once the api is stopped" "yes no" "$(holds 'running until now') $(holds 'backup done')"
+vps 'flock -w 300 /run/souffle-deploy.lock true'
+check "  the one before comes back" "souffle-api:$api2 healthy" "$(running /opt/souffle/deploy souffle-api)"
+check "  and souffle-status will say it failed" "api $api1 1" "$(vps 'cut -d " " -f 2- /var/lib/souffle-deploy/last')"
+
 # The back office's container holds the folder of the pages: it serves a deploy at once, and no longer what a build left.
 admin_served() { served /opt/souffle/deploy souffle-admin "$@"; }
 check "the back office serves what a build once left" x "$(admin_served /_astro/run.js)"
