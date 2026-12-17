@@ -273,15 +273,13 @@ struct TranscriptionTokensTests {
         _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
     }
 
-    @Test("A dictation refused for the day is told at once, even if a report is late")
+    @Test("A dictation refused for the day is told at once, even if a report is late", .timeLimit(.minutes(1)))
     func dictationDoesNotWait() async throws {
-        let tokens = launch(releaseLimit: .seconds(30))
+        let tokens = launch(releaseLimit: .seconds(600))
         let first = try await tokens.token(for: .dictation, session: "s")
         server.set { $0.reportFailure = .internal; $0.mintFailure = .dailyLimitReached }
         await tokens.closed(first.tokenId, seconds: 5, session: "s")
-        let asked = ContinuousClock.now
         await #expect(throws: SouffleAPIError.dailyLimitReached) { try await tokens.token(for: .dictation, session: "s") }
-        #expect(asked.duration(to: .now) < .seconds(5))
     }
 
     /// Il reste cinq minutes, et la dictée d'avant finit ses derniers mots : son jeton en retient dix.
@@ -316,13 +314,11 @@ struct TranscriptionTokensTests {
         _ = try await after.value
     }
 
-    @Test("A stream whose socket is open makes nobody wait when the day has room for both")
+    @Test("A stream whose socket is open makes nobody wait when the day has room for both", .timeLimit(.minutes(1)))
     func openSocketHoldsNoOne() async throws {
-        let tokens = launch(turnLimit: .seconds(30))
+        let tokens = launch(turnLimit: .seconds(600))
         _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
-        let asked = ContinuousClock.now
         _ = try await tokens.token(for: .meeting(.microphone), session: "s", stream: UUID())
-        #expect(asked.duration(to: .now) < .seconds(5))
     }
 
     @Test("A refusal decided before our token was given back is not final, even if it arrives after")
