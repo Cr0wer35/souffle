@@ -14,7 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    # Whether a pull request touches what the Mac job checks. GitHub often has no Mac to lend: one that changes only the
+    # server or a page does not wait for it.
+    name: What changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      mac: ${{ steps.mac.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # « no » only when git is sure of it. A push to main is always checked whole.
+      - name: Anything for the Mac job?
+        id: mac
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE...HEAD" -- apps/macos packages/design apps/web/deploy apps/web/src/styles/tokens.css \
+            apps/admin/src/styles/tokens.css .github/workflows/ci.yml; then echo "mac=no" >> "$GITHUB_OUTPUT"; fi
+
   build-and-test:
+    # Skipped, it counts as passed for the rule of main; so it is skipped on a clear « no » only, never because the job
+    # before it failed.
+    needs: scope
+    if: ${{ !cancelled() && needs.scope.outputs.mac != 'no' }}
     # macos-latest = macOS 26 on Apple Silicon, Xcode 26.x by default (Swift Testing included).
     runs-on: macos-latest
     timeout-minutes: 20
