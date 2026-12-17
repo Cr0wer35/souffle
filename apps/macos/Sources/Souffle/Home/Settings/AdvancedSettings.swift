@@ -30,7 +30,8 @@ struct AdvancedSettings: View {
                         .buttonStyle(SecondaryButtonStyle(size: .row))
                 }
             } else {
-                SettingToggle(title: title, isOn: Binding(get: { launch.status == .on }, set: launch.set))
+                // Passer la fonction sans accolades fait planter le compilateur Swift 6.3.3 (celui de la CI).
+                SettingToggle(title: title, isOn: Binding(get: { launch.status == .on }, set: { launch.set($0) }))
             }
         }
         // Changé dans Réglages Système : relu au retour dans Souffle.
