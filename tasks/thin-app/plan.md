@@ -190,12 +190,29 @@ and the `keyterms` of the dictionary; the bench puts its own host in its copy of
 The address is first, the removal of the keys is last.
 - [x] `load.mjs` made able to run on the VPS: a binary or an image given to it instead of `cargo build`; a database elsewhere than
       localhost only with an explicit « throwaway » flag, still refused if not empty; processor time read as `[[DD-]HH:]MM:SS` (Linux
-      prints hours, read as minutes today); tenths of a millisecond (it rounds to one today); the three routes in turn
+      prints hours, read as minutes today); tenths of a millisecond (it rounds to one today); the three routes in turn.
+      Done with two changes: on Linux that time comes from `/proc`, in hundredths, since `ps` there says whole seconds; each way has its own
+      api, so its processor time is measured in the same run instead of one route at a time
 - [x] Server: `Server-Timing` on the two existing routes, deployed first: the baseline needs it (written on 2026-12-17; the deployment waits for the
       server to be online, and is the first step of the baseline)
 - [ ] Baseline, before any other change, written here with its spread: 20 dictations through the online server and 20 with own keys; `Server-Timing`
       of both existing routes; `load.mjs` on the VPS, run by Mathis at night, fake providers, throwaway database, at paces that leave the
-      other project alone
+      other project alone.
+      **Local figures, not the baseline** (2026-12-17, the M-series Mac, busy, load average 10 to 18): the server of 54af548 against
+      the one that gives `Server-Timing` and the settings, 3 runs of 40 s at each pace, the three ways in turn (67 dictations each
+      at 5 a second, 667 at 50). Medians, the lowest and the highest of the 3 runs:
+
+      | What the server adds, ms | Old | Old again | New | Old again − old | New − old |
+      |---|---|---|---|---|---|
+      | Token, 5 a second | 5.8 to 8.3 | 5.4 to 8.2 | 5.3 to 8.3 | −0.3 to 0.2 | −0.5 to 0.1 |
+      | Token, 50 a second | 5.3 to 9.0 | 5.6 to 9.2 | 5.6 to 9.1 | 0.1 to 0.2 | 0.0 to 0.3 |
+      | Text, 5 a second | 8.4 to 12.0 | 8.7 to 13.1 | 7.5 to 11.9 | −0.4 to 1.0 | −0.9 to −0.1 |
+      | Text, 50 a second | 7.4 to 13.4 | 7.7 to 12.5 | 7.7 to 12.6 | −0.9 to 0.3 | −0.9 to 0.3 |
+      | Processor time of a dictation | 2.3 to 3.0 | 2.4 to 3.0 | 2.4 to 3.0 | 0.0 to 0.2 | −0.3 to 0.2 |
+
+      From one run to the next a median moves by 3 to 6 ms; inside a run the two old ones never differ by more than 1.0 ms, so the
+      gate's two limits (1 and 2 ms) hold here, and only within a run. The 95th percentiles say nothing: 9 to 47 ms at 5 a second, 31 to
+      503 ms at 50, on the three ways alike, the whole Mac stalling now and then
 - [x] Server: the settings; the same ones as `ElevenLabsRequest` for each purpose, from fixtures
 - [ ] App: connects with the settings it is given; `ElevenLabsRequest` keeps the host, the purpose and the audio message;
       `meeting-bench`'s fake server gives the settings with the token
