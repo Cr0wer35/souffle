@@ -19,14 +19,37 @@ enum Credentials {
     private static let bundleAccount = "api-keys"
     private static var cache: APIKeyBundle?
 
-    /// Avec quoi transcrire et mettre en forme, relu à chaque usage : les clés de l'utilisateur, sinon sa session.
+    /// Avec quoi transcrire et mettre en forme, relu à chaque usage : la session, si rien n'attend de réponse.
     static var access: ServiceAccess {
-        loaded().map(ServiceAccess.init) ?? .missing
+        access(with: loaded())
     }
 
     /// Le même, sans jamais lire le Trousseau : à interroger en boucle sans rouvrir une demande macOS refusée.
     static var loadedAccess: ServiceAccess {
-        cache.map(ServiceAccess.init) ?? .missing
+        access(with: cache)
+    }
+
+    private static func access(with bundle: APIKeyBundle?) -> ServiceAccess {
+        bundle.map { ServiceAccess($0, keysAnswer: Preferences.keysAnswer) } ?? .missing
+    }
+
+    // MARK: - Les clés ne servent plus (`KeysRetirement`)
+
+    /// Cette personne avait ses deux clés et n'a pas encore accepté notre serveur. Ne lit pas le Trousseau.
+    static var awaitsKeysAnswer: Bool {
+        cache?.awaitsAnswer(Preferences.keysAnswer) ?? false
+    }
+
+    /// Il reste une clé à effacer. Ne lit pas le Trousseau.
+    static var holdsKeys: Bool {
+        cache.map { $0 != $0.erasingKeys() } ?? false
+    }
+
+    /// Efface les clés, et elles seules. Renvoie false si le Trousseau a refusé.
+    static func eraseKeys() -> Bool {
+        guard store("api-keys", { $0.erasingKeys() }) else { return false }
+        // Ceux d'avant le paquet, si leur migration n'avait pas pu finir.
+        return Key.allCases.allSatisfy { delete(account: $0.rawValue) == errSecSuccess }
     }
 
     static func preload() {

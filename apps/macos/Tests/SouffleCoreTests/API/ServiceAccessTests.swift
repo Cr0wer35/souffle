@@ -6,35 +6,41 @@ import Testing
 struct ServiceAccessTests {
     private let bothKeys = APIKeyBundle(keys: ["elevenlabs-api-key": "sk_eleven", "anthropic-api-key": "sk-ant-x"])
 
-    @Test("Own keys win, with or without a session")
-    func ownKeysWin() {
-        let own = ServiceAccess.ownKeys(transcription: "sk_eleven", anthropic: "sk-ant-x")
-        #expect(ServiceAccess(bothKeys) == own)
-        #expect(ServiceAccess(bothKeys.settingSession("s")) == own)
-    }
-
-    @Test("Without both keys, the session is used: one key alone never mixes the two")
-    func session() {
-        #expect(ServiceAccess(APIKeyBundle().settingSession("s")) == .souffle(session: "s"))
-        for name in ["elevenlabs-api-key", "anthropic-api-key"] {
-            let oneKey = APIKeyBundle(keys: [name: "k"])
-            #expect(ServiceAccess(oneKey.settingSession("s")) == .souffle(session: "s"))
-            #expect(ServiceAccess(oneKey) == .missing)
+    @Test("Both keys and no answer give no access, with or without a session")
+    func keysWithoutAnswer() {
+        for bundle in [bothKeys, bothKeys.settingSession("s")] {
+            #expect(bundle.awaitsAnswer(nil))
+            #expect(ServiceAccess(bundle, keysAnswer: nil) == .missing)
         }
     }
 
-    @Test("Removing the keys goes back to the session; signing out leaves the keys in use")
-    func changes() {
-        let everything = bothKeys.settingSession("s")
-        #expect(ServiceAccess(everything.setting("", for: "elevenlabs-api-key")) == .souffle(session: "s"))
-        #expect(ServiceAccess(everything.settingSession(nil)).isReady)
+    @Test("Once accepted, the session is used, and the keys never: without a session there is nothing")
+    func accepted() {
+        #expect(!bothKeys.awaitsAnswer(.accepted))
+        #expect(ServiceAccess(bothKeys.settingSession("s"), keysAnswer: .accepted) == .souffle(session: "s"))
+        #expect(ServiceAccess(bothKeys, keysAnswer: .accepted) == .missing)
     }
 
-    @Test("Ready with keys or a session, not with nothing")
-    func ready() {
-        #expect(ServiceAccess(bothKeys).isReady)
+    /// Effacer ses clés n'est pas accepter que ses textes passent par notre serveur.
+    @Test("Keys erased before an answer still give no access until it is given")
+    func erasedWithoutAnswer() {
+        let erased = bothKeys.settingSession("s").erasingKeys()
+        #expect(erased == APIKeyBundle().settingSession("s"), "the session stays")
+        #expect(erased.awaitsAnswer(.owed))
+        #expect(ServiceAccess(erased, keysAnswer: .owed) == .missing)
+        #expect(ServiceAccess(erased, keysAnswer: .accepted) == .souffle(session: "s"))
+    }
+
+    @Test("Without both keys nothing is asked: the session, or nothing")
+    func session() {
+        let others = [APIKeyBundle()] + ["elevenlabs-api-key", "anthropic-api-key"].map { APIKeyBundle(keys: [$0: "k"]) }
+        for bundle in others {
+            #expect(!bundle.awaitsAnswer(nil))
+            #expect(ServiceAccess(bundle.settingSession("s"), keysAnswer: nil) == .souffle(session: "s"))
+            #expect(ServiceAccess(bundle, keysAnswer: nil) == .missing)
+        }
         #expect(ServiceAccess.souffle(session: "s").isReady)
-        #expect(!ServiceAccess(APIKeyBundle()).isReady)
+        #expect(!ServiceAccess.missing.isReady)
     }
 }
 

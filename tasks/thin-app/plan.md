@@ -219,7 +219,7 @@ The address is first, the removal of the keys is last.
 - [ ] **Prototype of the last version** (« À vie », decided below), on a branch, two routes only: `souffle-api local`, two keys, no account, no limits, no
       database, on 127.0.0.1, started by a signed app on a Mac that has never seen Souffle. It dictates: written here, with what it
       took and what is missing. Too costly: written here too, and the promise goes
-- [ ] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
+- [x] The screen, shown to whoever has both keys in the Keychain, session or not, before anything leaves through our server (dictation, live
       correction, meetings): « Vos clés ne servent plus. Vos textes passent maintenant par notre serveur, puis par Anthropic, sans y
       être gardés. Votre voix va toujours directement chez ElevenLabs. Les limites de votre formule s'appliquent. »
       « Continuer avec mon compte », « Pas maintenant »

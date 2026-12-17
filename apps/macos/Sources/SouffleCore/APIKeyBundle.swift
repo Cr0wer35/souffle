@@ -32,6 +32,22 @@ public struct APIKeyBundle: Equatable, Sendable {
         return copy
     }
 
+    // MARK: - Les clés ne servent plus
+
+    /// Il faut encore demander à cette personne si ses textes peuvent passer par notre serveur.
+    public func awaitsAnswer(_ answer: KeysAnswer?) -> Bool {
+        switch answer {
+        case .accepted: false
+        case .owed: true
+        case nil: APIKeyKind.allCases.allSatisfy { keys[$0.rawValue] != nil }
+        }
+    }
+
+    /// Le même paquet sans les clés ; la session reste.
+    public func erasingKeys() -> APIKeyBundle {
+        APIKeyKind.allCases.reduce(self) { $0.setting("", for: $1.rawValue) }
+    }
+
     // MARK: - Session du compte
 
     public static let sessionName = "souffle-session"
@@ -42,4 +58,11 @@ public struct APIKeyBundle: Equatable, Sendable {
     public func settingSession(_ token: String?) -> APIKeyBundle {
         setting(token ?? "", for: Self.sessionName)
     }
+}
+
+/// Ce qu'a répondu, sur ce Mac, qui avait ses deux clés ; rien tant qu'il n'a ni répondu ni effacé ses clés.
+public enum KeysAnswer: String, Sendable {
+    /// Clés effacées sans avoir répondu : plus rien d'autre ne dit qu'il faut encore demander.
+    case owed
+    case accepted
 }
