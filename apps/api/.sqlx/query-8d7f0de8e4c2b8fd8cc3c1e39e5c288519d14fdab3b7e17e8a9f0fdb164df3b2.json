@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE payments_owed SET paid_cents = $2 WHERE payment = $1 AND paid_cents IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8d7f0de8e4c2b8fd8cc3c1e39e5c288519d14fdab3b7e17e8a9f0fdb164df3b2"
+}

@@ -133,8 +133,8 @@ impl Stripe {
         };
         let refunds = match &charge.refunds {
             Some(said) if !said.has_more => said.data.clone(),
-            // Plus qu'il n'en dit d'un coup : leur liste, lue juste après. Un de plus qu'à l'instant du reste n'est alors
-            // retiré d'aucun dû qu'il n'a pas déjà diminué : au pire Stripe a moins que ce qui est dû, et le dit.
+            // Plus qu'il n'en dit d'un coup : leur liste, lue juste après. Un de plus qu'à l'instant du reste compte
+            // comme les autres : il a bien été rendu.
             Some(_) => self.refunds_of(payment).await?,
             None => return Err(StripeFailure::Unreadable),
         };
@@ -210,7 +210,8 @@ impl Stripe {
     /// That much of the payment, said: without an amount Stripe gives back all that is left of it, which may be more
     /// than what is owed once a part went back another way. Asked again under the same key, Stripe answers what it
     /// answered the first time, for a day at least, an error included; with another request under that key, it refuses.
-    /// It carries our name: one whose answer was lost is known as ours when it is read again.
+    /// It carries our name, to tell it in the dashboard from one made by hand there; nothing here reads it, but the
+    /// request under a key never changes.
     pub async fn refund(&self, payment: &str, cents: i64, key: &str) -> Result<Refund, StripeFailure> {
         let request = self.client.post(format!("{}/v1/refunds", self.base_url));
         let request = request.header("Idempotency-Key", key);
@@ -373,18 +374,9 @@ pub struct Refund {
     pub id: String,
     pub amount: i64,
     status: Option<String>,
-    /// Stripe says `null` or nothing for one that has none.
-    #[serde(default)]
-    metadata: Option<HashMap<String, String>>,
 }
 
 impl Refund {
-    /// Asked by us for that payment owed: it says so itself (`Stripe::refund`).
-    pub fn is_ours_for(&self, payment: &str) -> bool {
-        let named = self.metadata.as_ref().and_then(|metadata| metadata.get(OWED));
-        named.is_some_and(|named| named == payment)
-    }
-
     pub fn fate(&self) -> Fate {
         match self.status.as_deref() {
             Some("succeeded") => Fate::Succeeded,
@@ -735,7 +727,7 @@ impl CompletedPage {
 }
 
 /// A payment read by itself (`Stripe::payment`), and every refund Stripe has of it, ours or made by hand, the last one
-/// first: said in the same answer as what is left of it.
+/// first, whatever became of each: said in the same answer as what is left of it.
 #[derive(Debug, Clone)]
 pub struct PaymentRead {
     pub payment: Payment,
@@ -743,7 +735,7 @@ pub struct PaymentRead {
 }
 
 impl PaymentRead {
-    /// The refunds (`re_…`) already out of what is left of it.
+    /// The refunds (`re_…`) Stripe has of it at that instant.
     pub fn refund_ids(&self) -> Vec<String> {
         self.refunds.iter().map(|refund| refund.id.clone()).collect()
     }
@@ -754,7 +746,10 @@ impl PaymentRead {
 pub struct Payment {
     pub id: String,
     pub paid_at: i64,
-    /// What is still ours, in cents, as the charge says: a part may have been given back by hand.
+    /// All that was paid, in cents.
+    pub paid: i64,
+    /// What is still ours of it, as the charge says: what was given back is out of it, by us or by hand, a refund that
+    /// waits included, one that failed not (read at Stripe in test mode, 2026-12-17).
     pub left: i64,
     pub money: Money,
     pub disputes: Disputes,
@@ -779,6 +774,7 @@ impl PaymentIntent {
         Some(Payment {
             id: self.id.clone(),
             paid_at: charge.created,
+            paid: charge.amount_captured,
             left: charge.amount_captured - charge.amount_refunded,
             money: match (charge.refunded, disputes.worst.takes_back()) {
                 (true, _) => Money::GivenBack,

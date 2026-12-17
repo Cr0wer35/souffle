@@ -1,7 +1,9 @@
-//! Money given back, the only place that asks Stripe for it: payment by payment (`owed`), each refund kept (`refunds`)
-//! and followed until the money arrives. A refund that left can come back weeks later, when the card was closed; one that
-//! waits on our balance can wait 45 days, then fail. A payment whose refunds failed twice, or that Stripe refuses to give
-//! back, is blocked: ours to settle by hand, and never asked of Stripe again unless we say so.
+//! Money given back, the only place that asks Stripe for it: payment by payment (`owed`). What is owed is all that was
+//! paid: a payment is settled once Stripe has nothing left of it, beyond what the bank took back and what was settled
+//! by hand. Every refund Stripe has of it is kept (`refunds`), whoever asked for it and whenever, and followed until
+//! the money arrives. A refund that left can come back weeks later, when the card was closed; one that waits on our
+//! balance can wait 45 days, then fail: its amount is owed again. A payment whose refunds failed twice, or that Stripe
+//! refuses to give back, is blocked: ours to settle by hand, and never asked of Stripe again unless we say so.
 
 use sqlx::PgPool;
 use time::Duration;
@@ -36,8 +38,8 @@ pub enum Standing {
 
 /// One turn for one payment. It is read first, in one answer of Stripe: what is left of it, its refunds, its dispute.
 /// A turn that could not read it writes nothing at all, no block and no dispute: nothing is known of it, so nothing is
-/// settled by hand, and it leaves by itself once it is read again. A turn that read it keeps what Stripe did, then asks
-/// for a refund if nothing is on its way and the payment is not blocked; one Stripe refuses for good, or that finds the
+/// settled by hand, and it leaves by itself once it is read again. A turn that read it keeps what Stripe says of it,
+/// then asks for a refund if nothing is on its way and the payment is not blocked; one Stripe refuses for good, or that finds the
 /// refund stuck, blocks the payment: from then on the api never asks Stripe for it again by itself, it only reads and
 /// tells.
 pub async fn give_back(state: &BillingState, owed: &Owed) -> Result<Standing, BillingError> {
@@ -67,7 +69,7 @@ async fn once_read(state: &BillingState, owed: &Owed, read: &PaymentRead) -> Res
     let paid = &read.payment;
     let is_held = paid.disputes.worst == Disputed::Open;
     owed::disputed(&state.pool, &owed.payment, is_held).await?;
-    adopt(state, owed, &read.refunds).await?;
+    keep_all(state, owed, read).await?;
     if paid.disputes.lost_cents > 0 {
         // Ce que la banque a rendu, pour son montant seulement : le reste est encore à nous de le rendre.
         owed::taken_back(&state.pool, &owed.payment, paid.disputes.lost_cents).await?;
@@ -100,22 +102,16 @@ async fn known(pool: &PgPool, owed: &Owed) -> Result<Option<Standing>, sqlx::Err
     })
 }
 
-/// What Stripe gave back of the payment since it is owed, kept here: ours, known by their name even when their answer
-/// was lost, and those made by hand in the dashboard since. Never what Stripe had already given back in the answer the
-/// amount owed comes from: that is not in what is owed. No clock tells them apart.
-async fn adopt(state: &BillingState, owed: &Owed, refunds: &[Refund]) -> Result<(), sqlx::Error> {
-    let was_before = |refund: &Refund| match &owed.refunds_before {
-        Some(before) => before.contains(&refund.id),
-        // Écrit avant que ce soit gardé : rien ne dit qu'il n'était pas déjà rendu. Au pire il reste dû plus que Stripe
-        // n'a : le remboursement s'arrête, bloqué, et nous le savons.
-        None => true,
-    };
-    for refund in refunds {
-        if refund.is_ours_for(&owed.payment) || !was_before(refund) {
-            keep(state, owed, refund).await?;
-        }
+/// What Stripe says of the payment, kept here: every refund it has of it, ours (one whose answer was lost too), made
+/// by hand in the dashboard, made before it was owed, each as it stands now; then all that was paid. From then on what
+/// is owed is all that was paid, and the refunds table says what went back of it: one made before that fails is owed
+/// again like any other. The refunds first: until what was paid is written, what is owed stays what the reading it was
+/// written from had left of it.
+async fn keep_all(state: &BillingState, owed: &Owed, read: &PaymentRead) -> Result<(), sqlx::Error> {
+    for refund in &read.refunds {
+        keep(state, owed, refund).await?;
     }
-    Ok(())
+    owed::paid(&state.pool, &owed.payment, read.payment.paid).await
 }
 
 /// For that amount, said: what is still owed, never all that Stripe has left of the payment. A new key after an error
@@ -182,7 +178,8 @@ async fn keep(state: &BillingState, owed: &Owed, refund: &Refund) -> Result<Fate
 }
 
 /// Read again: those that wait, and those that left lately, since Stripe may bring them back for 30 days and keeps one
-/// waiting for 45. For one customer, after an event of Stripe; for everybody, at night.
+/// waiting for 45; for 60 days from the turn that first kept each, the ones made before the payment was owed too. For
+/// one customer, after an event of Stripe; for everybody, at night.
 pub async fn follow(state: &BillingState, stripe_id: Option<&str>) {
     let followed = match to_follow(&state.pool, stripe_id).await {
         Ok(followed) => followed,
@@ -204,7 +201,7 @@ pub async fn follow(state: &BillingState, stripe_id: Option<&str>) {
 
 async fn to_follow(pool: &PgPool, stripe_id: Option<&str>) -> Result<Vec<(String, Owed)>, sqlx::Error> {
     let rows = sqlx::query!(
-        "SELECT r.refund, o.payment, o.departure_id, o.offer, o.since, o.refunds_before
+        "SELECT r.refund, o.payment, o.departure_id, o.offer, o.since
          FROM refunds r JOIN payments_owed o USING (payment)
          WHERE r.status <> 'failed' AND r.created_at > now() - interval '60 days'
            AND ($1::text IS NULL OR o.stripe_id = $1)",
@@ -218,7 +215,6 @@ async fn to_follow(pool: &PgPool, stripe_id: Option<&str>) -> Result<Vec<(String
             departure_id: row.departure_id,
             offer: row.offer,
             since: row.since,
-            refunds_before: row.refunds_before,
         };
         (row.refund, owed)
     });

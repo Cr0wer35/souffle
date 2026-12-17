@@ -1584,11 +1584,11 @@ async fn a_part_given_back_and_never_read_before_a_request_made_without_stripe_c
     assert_eq!(mails(&api, OWED).len(), 0, "no transfer is asked for what was received");
 }
 
-/// Un paiement dont on ne sait pas ce que Stripe en avait rendu avant (écrit avant que ce soit gardé) : seuls les nôtres
-/// comptent, reconnus à leur nom même quand leur réponse s'est perdue. Un remboursement du tableau de bord ne compte
-/// pas : au pire il reste dû plus que Stripe n'a, c'est bloqué, et nous le savons.
+/// Un paiement dont on ne sait pas ce que Stripe en avait rendu avant (écrit avant que ce soit gardé) : tout ce qui a
+/// été payé est dû, et tout ce que Stripe en a rendu compte, le nôtre même quand sa réponse s'est perdue. Rien n'est
+/// bloqué, et aucun virement n'est demandé pour ce que la personne a reçu.
 #[sqlx::test]
-async fn a_payment_whose_refunds_of_before_are_not_known_counts_only_ours(pool: PgPool) {
+async fn a_payment_whose_refunds_of_before_are_not_known_counts_all_that_stripe_gave_back(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = subscriber(&pool, &api).await;
     sql(&pool, "UPDATE withdrawable SET refunds_before = NULL").await;
@@ -1603,17 +1603,21 @@ async fn a_payment_whose_refunds_of_before_are_not_known_counts_only_ours(pool: 
     next_day(&pool).await;
     every_night(&api.billing).await;
 
-    assert_eq!(asked_of_stripe(&api), 1, "ours is known by its name: never asked twice");
-    assert_eq!(api.stripe.given_back("pi_month"), 899);
-    let given = "SELECT COALESCE(sum(cents), 0)::bigint FROM refunds WHERE status = 'succeeded'";
-    assert_eq!(count(&pool, given).await, 599, "ours, not the one of the dashboard");
-    let blocked = "SELECT count(*) FROM payments_owed WHERE blocked_at IS NOT NULL";
     assert_eq!(
-        count(&pool, blocked).await,
+        asked_of_stripe(&api),
         1,
-        "more is owed than Stripe has left: told, never silent"
+        "ours is read with the payment: never asked twice"
     );
-    assert!(!mails(&api, OWED).is_empty());
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    let unsettled = "SELECT count(*) FROM payments_owed_standing WHERE NOT is_settled";
+    assert_eq!(count(&pool, unsettled).await, 0);
+    let blocked = "SELECT count(*) FROM payments_owed WHERE blocked_at IS NOT NULL";
+    assert_eq!(count(&pool, blocked).await, 0, "Stripe has nothing left of it");
+    let told = mails(&api, OWED);
+    assert!(
+        told.iter().all(|told| !told.text.contains("pour payer autrement")),
+        "the lost answer is told, no transfer is asked for what was received"
+    );
 }
 
 /// Bloqué : avant tout virement, l'alerte fait regarder chez Stripe ce qui a déjà été rendu en tout, et ne promet pas
@@ -1631,6 +1635,7 @@ async fn a_blocked_payment_is_told_to_be_checked_at_stripe_before_any_transfer(p
     let settle = told.find("support.sh settle").expect(told);
     assert!(check < settle, "{told}");
     assert!(told.contains("ne virez rien"), "{told}");
+    assert!(told.contains("sans compter ceux qui ont échoué"), "{told}");
     assert!(!told.contains("est reconnu la nuit suivante"), "{told}");
 }
 
@@ -1677,4 +1682,235 @@ async fn refunds_stripe_does_not_say_with_the_payment_are_read_from_their_list(p
     assert_eq!(retry_by_hand(&pool, "pi_month").await, 1);
     every_night(&api.billing).await;
     assert_eq!(api.stripe.given_back("pi_month"), 899);
+}
+
+/// 3 € rendus dans le tableau de bord avant la demande, les 5,99 € restants par nous ; puis le remboursement d'avant
+/// échoue (carte fermée). Tout ce qui a été payé est dû : ses 3 € sont redemandés, nous le savons, et « parti » redit
+/// ce qui est vraiment parti.
+#[sqlx::test]
+async fn a_refund_made_before_the_request_that_fails_later_is_owed_again(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    let done = withdraw(&api, &session).await;
+    assert_eq!(done.body["refunded_cents"], 599, "{}", done.body);
+    let first = &sent(&api, DONE, 1).await[0];
+    assert!(
+        first.text.contains("5,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        first.text
+    );
+
+    api.stripe.refund_fails("re_1");
+    refund_changed(&api, "refund.failed", "pi_month").await;
+
+    assert_eq!(
+        api.stripe.given_back("pi_month"),
+        899,
+        "the 3 € that came back are asked again"
+    );
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    let amounts: Vec<Option<&str>> = asked.iter().map(|asked| asked.field("amount")).collect();
+    assert_eq!(amounts, [Some("599"), Some("300")]);
+    let told = &sent(&api, OWED, 1).await[0];
+    assert!(told.text.contains("est revenu"), "{}", told.text);
+    let again = &sent(&api, DONE, 2).await[1];
+    assert!(
+        again.text.contains("8,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        again.text
+    );
+}
+
+/// La même chose pour un paiement bloqué : ce que « settle » affiche est tout ce qui a été payé, rien n'est arrivé.
+#[sqlx::test]
+async fn a_refund_made_before_the_request_that_fails_on_a_blocked_payment_is_to_settle_too(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    let left = "SELECT left_cents FROM payments_owed_standing WHERE can_settle";
+    assert_eq!(count(&pool, left).await, 599, "3 € are at Stripe's, held");
+
+    api.stripe.refund_fails("re_1");
+    refund_changed(&api, "refund.failed", "pi_month").await;
+
+    assert_eq!(count(&pool, left).await, 899);
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+    let by_hand = "SELECT by_hand_cents FROM payments_owed WHERE payment = 'pi_month'";
+    assert_eq!(count(&pool, by_hand).await, 899, "all that was paid is to transfer");
+}
+
+/// La carte est fermée : le remboursement d'avant et les nôtres échouent tous. Deux échecs bloquent, et « settle »
+/// affiche tout ce qui a été payé.
+#[sqlx::test]
+async fn every_refund_of_a_closed_card_comes_back_and_all_that_was_paid_is_to_settle(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    withdraw(&api, &session).await;
+    for refund in ["re_2", "re_1", "re_3"] {
+        api.stripe.refund_fails(refund);
+        refund_changed(&api, "refund.failed", "pi_month").await;
+    }
+
+    assert_eq!(api.stripe.given_back("pi_month"), 0, "nothing reached the person");
+    assert_eq!(asked_of_stripe(&api), 2, "two failures: asked no more");
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+    let by_hand = "SELECT by_hand_cents FROM payments_owed WHERE payment = 'pi_month'";
+    assert_eq!(count(&pool, by_hand).await, 899);
+}
+
+/// 3 € rendus dans le tableau de bord avant la demande, qui attendent encore (notre solde ne suffit pas) : le reste
+/// part aussitôt, sans les attendre, et la demande est faite. Ils échouent ensuite : ils sont dus à leur tour.
+#[sqlx::test]
+async fn a_refund_made_before_the_request_that_waits_holds_nothing_and_is_owed_once_it_fails(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    api.stripe.refund_waits("re_1");
+
+    let done = withdraw(&api, &session).await;
+
+    assert_eq!(done.body["refunded_cents"], 599, "{}", done.body);
+    assert_eq!(done.body["withdrawal"]["state"], "sent", "{}", done.body);
+    assert_eq!(asked_of_stripe(&api), 1);
+    let waiting = "SELECT before_cents FROM payments_owed_standing WHERE is_settled AND NOT waits";
+    assert_eq!(count(&pool, waiting).await, 300);
+
+    api.stripe.refund_fails("re_1");
+    refund_changed(&api, "refund.failed", "pi_month").await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    assert_eq!(asked.last().unwrap().field("amount"), Some("300"));
+}
+
+/// 3 € rendus avant la dernière lecture, puis une demande faite sans Stripe : ce que la demande doit et ce qui était
+/// déjà parti viennent de cette lecture (`withdrawable.refunds_before`). Ce qui est dit est ce que la demande rend, pas
+/// ce que le tableau de bord avait rendu avant elle.
+#[sqlx::test]
+async fn a_request_made_without_stripe_says_what_it_gives_back_itself(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.was_refunded_in_part("pi_month", 300);
+    assert_eq!(tell(&api, "cus_1").await, StatusCode::OK);
+    api.stripe.goes_down(true);
+    let done = withdraw(&api, &session).await;
+    api.stripe.goes_down(false);
+    assert_eq!(done.body["refunded_cents"], 599, "{}", done.body);
+    let before: Vec<String> = sqlx::query_scalar("SELECT refunds_before FROM payments_owed")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before, ["re_1"]);
+
+    every_night(&api.billing).await;
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    let amounts: Vec<Option<&str>> = asked.iter().map(|asked| asked.field("amount")).collect();
+    assert_eq!(amounts, [Some("599")]);
+    assert_eq!(mails(&api, OWED).len(), 0);
+    let written = &sent(&api, DONE, 1).await[0];
+    assert!(
+        written.text.contains("5,99\u{a0}€ vous sont remboursés"),
+        "{}",
+        written.text
+    );
+}
+
+/// Bloqué, puis Stripe refuse de montrer le paiement : l'alerte ne dit pas que « settle » le refuse, il l'accepte
+/// encore ; elle fait regarder le paiement chez Stripe d'abord, et n'accuse pas la clé (un 401 ou un 403 n'arrive
+/// jamais là).
+#[sqlx::test]
+async fn a_blocked_payment_stripe_then_hides_is_not_said_refused_by_settle(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    sent(&api, OWED, 1).await;
+    api.stripe.hides_payment(Some("pi_month"));
+    next_day(&pool).await;
+
+    every_night(&api.billing).await;
+
+    let told = &sent(&api, OWED, 2).await[1].text;
+    assert!(told.contains("Stripe refuse de montrer ce paiement"), "{told}");
+    assert!(!told.contains("ne laisse rien régler à la main"), "{told}");
+    assert!(!told.contains("la clé"), "{told}");
+    assert!(told.contains("tableau de bord de Stripe"), "{told}");
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+}
+
+/// Bloqué, puis 3 € rendus dans le tableau de bord : ils comptent dès que Stripe le dit, et « settle » affiche le
+/// reste.
+#[sqlx::test]
+async fn a_dashboard_refund_of_a_blocked_payment_counts_from_stripe_s_word(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = subscriber(&pool, &api).await;
+    api.stripe.refuses_refunds(true);
+    withdraw(&api, &session).await;
+    api.stripe
+        .refunded_by_hand("pi_month", 300, time::OffsetDateTime::now_utc());
+
+    refund_changed(&api, "charge.refunded", "pi_month").await;
+
+    assert_eq!(settle_by_hand(&pool, "pi_month").await, 1);
+    let by_hand = "SELECT by_hand_cents FROM payments_owed WHERE payment = 'pi_month'";
+    assert_eq!(count(&pool, by_hand).await, 599);
+}
+
+/// Un second abonnement payé pour rien, dont Stripe a plus de remboursements qu'il n'en dit avec le paiement : leur
+/// liste est lue, le reste est rendu et l'abonnement arrêté.
+#[sqlx::test]
+async fn a_second_subscription_with_more_refunds_than_stripe_says_at_once_is_given_back(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut bought = lifetime("cus_1", "paid", false);
+    bought["created"] = json!(days_ago(30).unix_timestamp());
+    api.stripe.has_pages(vec![bought]);
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    api.stripe.says_few_refunds_with_a_payment(1);
+    api.stripe.was_refunded_in_part("pi_month", 100);
+    api.stripe.was_refunded_in_part("pi_month", 100);
+
+    assert_eq!(tell(&api, "cus_1").await, StatusCode::OK);
+
+    assert_eq!(api.stripe.given_back("pi_month"), 899);
+    let asked = api.stripe.received(Method::POST, "/v1/refunds");
+    assert_eq!(asked.last().unwrap().field("amount"), Some("699"));
+    assert_eq!(api.stripe.subscription("sub_month")["status"], "canceled");
+    let unsettled = "SELECT count(*) FROM payments_owed_standing WHERE NOT is_settled";
+    assert_eq!(count(&pool, unsettled).await, 0);
+}
+
+/// Le même, et Stripe refuse leur liste : le paiement n'a pas pu être lu, rien n'en est écrit, et l'abonnement n'est
+/// pas arrêté sans que son paiement soit dû. Stripe redit l'événement.
+#[sqlx::test]
+async fn a_second_subscription_whose_refunds_cannot_be_listed_is_not_stopped_unowed(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    after_the_trial(&pool, &api).await;
+    let mut bought = lifetime("cus_1", "paid", false);
+    bought["created"] = json!(days_ago(30).unix_timestamp());
+    api.stripe.has_pages(vec![bought]);
+    api.stripe
+        .has_subscriptions(vec![subscription("cus_1", "active", "month")]);
+    api.stripe.says_few_refunds_with_a_payment(1);
+    api.stripe.was_refunded_in_part("pi_month", 100);
+    api.stripe.was_refunded_in_part("pi_month", 100);
+    api.stripe.refuses_to_list_refunds(true);
+
+    let told = tell(&api, "cus_1").await;
+
+    assert_ne!(told, StatusCode::OK, "Stripe says the event again");
+    assert_eq!(count(&pool, "SELECT count(*) FROM payments_owed").await, 0);
+    assert_eq!(
+        api.stripe.subscription("sub_month")["status"],
+        "active",
+        "never stopped while nothing says its payment is owed"
+    );
+    assert_eq!(asked_of_stripe(&api), 0);
 }

@@ -60,7 +60,7 @@ pub enum RefundTrouble {
     Stuck,
     /// Stripe did not answer tonight.
     Unanswered,
-    /// Stripe refuses for good to show the payment: nothing is known of it, nothing is asked or settled.
+    /// Stripe refuses for good to show the payment (400, 402 or 404): nothing is known of it, nothing is asked.
     Hidden,
     /// The customer's bank disputes the payment.
     Disputed,
@@ -86,9 +86,11 @@ impl RefundTrouble {
             }
             Self::Unanswered => "Stripe n’a pas répondu cette nuit",
             Self::Hidden => {
-                "Stripe refuse de montrer ce paiement (la clé de l’api ou ses droits, ou un paiement qu’elle ne trouve \
-                 plus)\u{a0}: tant qu’il n’est pas relu, Souffle ne sait ni ce qui en est parti ni si la banque le tient, ne \
-                 demande rien et ne laisse rien régler à la main. Relu, il repart tout seul"
+                "Stripe refuse de montrer ce paiement (il ne le trouve plus, ou refuse la demande)\u{a0}: tant qu’il n’est \
+                 pas relu, Souffle ne sait ni ce qui en est parti ni si la banque le tient, et ne demande rien. Relu, il \
+                 repart tout seul. D’ici là, regardez ce paiement dans le tableau de bord de Stripe avant tout \
+                 virement\u{a0}: «\u{a0}support.sh settle\u{a0}» accepte encore un paiement bloqué avant, d’après ce que \
+                 Souffle en savait alors"
             }
             Self::Disputed => {
                 "la banque du client conteste le paiement\u{a0}: Stripe conseille d’accepter le litige plutôt que de rembourser, \
@@ -139,8 +141,10 @@ fn by_hand(about: &str, troubles: &[RefundTrouble]) -> String {
     format!(
         "Souffle ne redemandera plus rien à Stripe pour ce paiement sans vous. Avant tout virement, regardez dans le \
          tableau de bord de Stripe ce qui a déjà été rendu sur ce paiement, en tout, remboursements faits à la main \
-         compris\u{a0}: si cela atteint ce qui avait été payé, ne virez rien, la personne a tout reçu \
-         («\u{a0}support.sh refunds\u{a0}» montre ce que Souffle en compte, et ce que Stripe avait déjà rendu avant). \
+         compris, sans compter ceux qui ont échoué\u{a0}: si cela atteint ce qui avait été payé, ne virez rien, la \
+         personne a tout reçu. «\u{a0}support.sh refunds\u{a0}» montre ce que Souffle en compte\u{a0}: ce qui a été \
+         payé, ce que Stripe en avait rendu avant la demande, ce qu’il a rendu depuis et ce qui reste\u{a0}; si Stripe en \
+         montre plus, attendez que Souffle l’ait relu (à la nouvelle de Stripe, ou la nuit) avant «\u{a0}settle\u{a0}». \
          Sinon, pour payer autrement, dans cet ordre\u{a0}: d’abord «\u{a0}support.sh settle {about} \"<raison>\"\u{a0}», \
          qui affiche ce qui reste et le compte comme rendu\u{a0}; ensuite seulement le virement, de ce montant. L’e-mail \
          «\u{a0}parti\u{a0}» part la nuit suivante, ou au redémarrage de l’api. Si Stripe peut de nouveau rembourser (la \
