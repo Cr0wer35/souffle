@@ -33,6 +33,7 @@ struct MeetingSilenceTests {
         silence.keepRecording(at: 200)
         #expect(run(&silence, from: 201, to: 1_100) == [1_100: .ask(stopsAlone: true)])
         silence.keepRecording(at: 1_100)
+        #expect(run(&silence, from: 1_101, to: 1_200).isEmpty)
         #expect(silence.activity(at: 1_200) == nil)
         #expect(run(&silence, from: 1_201, to: 1_380) == [1_380: .ask(stopsAlone: true)])
     }
@@ -43,6 +44,18 @@ struct MeetingSilenceTests {
         #expect(run(&silence, from: 1, to: 3_000, mayStop: false) == [180: .ask(stopsAlone: false)])
         // La carte n'a pas annoncé d'arrêt : il n'y en a pas, même si plus rien ne le retient.
         #expect(run(&silence, from: 3_001, to: 6_000).isEmpty)
+    }
+
+    @Test("The Mac asleep is neither silence nor time to answer")
+    func asleep() {
+        var silence = MeetingSilence(at: 0)
+        #expect(run(&silence, from: 1, to: 190) == [180: .ask(stopsAlone: true)])
+        // Capot fermé dix minutes, la question affichée : au réveil elle part, et l'attente recommence.
+        #expect(run(&silence, from: 790, to: 969) == [790: .withdraw])
+        #expect(run(&silence, from: 970, to: 1_270) == [970: .ask(stopsAlone: true), 1_270: .stop])
+        var quiet = MeetingSilence(at: 0)
+        #expect(run(&quiet, from: 1, to: 100).isEmpty)
+        #expect(run(&quiet, from: 700, to: 879).isEmpty)
     }
 
     @Test("What was announced waits if the meeting turns out to go on")

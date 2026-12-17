@@ -63,6 +63,8 @@ struct CallDetectorTests {
         #expect(CallDetector.platform(in: "Google Meet") == nil)
         #expect(CallDetector.platform(in: "Google Meet - Wikipédia") == nil)
         #expect(CallDetector.platform(in: "Meetup - Paris") == nil)
+        #expect(CallDetector.platform(in: "Meet-up du jeudi | Eventbrite") == nil)
+        #expect(CallDetector.platform(in: "meet-cute — Wikipedia") == nil)
     }
 
     @Test func callCapableAppsAreCallAppsBrowsersAndTheirHelpers() {

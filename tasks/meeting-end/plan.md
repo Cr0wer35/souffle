@@ -18,6 +18,8 @@ Mathis, 2026-12-17, after a 49-minute call: « une fois qu'il est terminé, on p
 - A word spoken, or a note typed, takes the card away (Claude, same day).
 - It never stops alone while a recognised call is still going, or when the sound of the others does not reach it: it only asks. Nothing
   counts as silence while a transcription reconnects or during a pause (Claude, same day).
+- The Mac asleep is neither silence nor time to answer: at wake the card goes and the wait starts again (review, same day: without it,
+  opening the lid stopped a live meeting).
 - « Continuer » leaves it alone for 15 minutes, or until someone speaks again (Claude, same day).
 - A Meet tab is recognised by its title « Meet - <name> » too (Mathis, same day).
 - Ships with 0.2.0, on the same branch (Mathis, same day).

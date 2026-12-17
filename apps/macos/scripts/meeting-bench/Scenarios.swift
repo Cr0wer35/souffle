@@ -316,6 +316,15 @@ struct Scenario {
             b.expect(b.recorder.endQuestion == nil && b.recorder.status == .recording, "« Continuer » leaves it alone")
             await b.stop()
         },
+        // Capot fermé pendant que la question attend : au réveil, la réunion continue.
+        Scenario(name: "quiet-asleep", expected: .init(gaps: 600...604)) { b in
+            b.recorder.silenceTiming = .init(askAfter: 5, answerWithin: 20)
+            await b.start(); await b.wait(7); FakeMac.shared.silence(both)
+            await b.until("asked", within: 12) { b.recorder.endQuestion != nil }
+            FakeMac.shared.silence([])
+            await FakeMac.shared.sleep(for: 600); await b.wait(10)
+            b.expect(b.recorder.status == .recording, "still recording after the lid opens"); await b.stop()
+        },
         // Un appel reconnu dure encore : la question, jamais l'arrêt.
         Scenario(name: "quiet-in-call") { b in
             b.recorder.silenceTiming = .init(askAfter: 5, answerWithin: 3)

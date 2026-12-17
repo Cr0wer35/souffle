@@ -91,7 +91,7 @@ public enum CallDetector {
     private static let meetCodePattern = #"(meet\.google\.com/|meet\s*[-–]\s*)[a-z]{3}-[a-z]{4}-[a-z]{3}"#
 
     /// Une réunion de l'agenda montre son nom à la place : « Meet - Point hebdo ». Seulement en tête du titre.
-    private static let meetNamePattern = #"^meet\s*[-–—]\s*\S"#
+    private static let meetNamePattern = #"^meet\s+[-–—]\s+\S"#
 
     private static let webPatterns: [(platform: CallPlatform, markers: [String])] = [
         (.teams, ["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"]),

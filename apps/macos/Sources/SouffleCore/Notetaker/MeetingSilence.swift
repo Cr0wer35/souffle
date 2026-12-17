@@ -20,12 +20,17 @@ public struct MeetingSilence: Sendable {
     }
 
     private let timing: Timing
+    /// Au-delà, entre deux lectures d'une par seconde, le Mac dormait : ni silence, ni temps pour répondre.
+    private static let asleepAfter = 10.0
+
     private var askAt: Double
+    private var lastTick: Double
     private var question: (askedAt: Double, stopsAlone: Bool)?
 
     public init(at seconds: Double, timing: Timing = Timing()) {
         self.timing = timing
         askAt = seconds + timing.askAfter
+        lastTick = seconds
     }
 
     /// Un mot entendu, une note tapée.
@@ -44,6 +49,9 @@ public struct MeetingSilence: Sendable {
 
     /// `mayStop` : rien ne dit que la réunion dure encore. Jamais d'arrêt que la carte n'a pas annoncé.
     public mutating func tick(at seconds: Double, mayStop: Bool) -> Action? {
+        let wasAsleep = seconds - lastTick > Self.asleepAfter
+        lastTick = seconds
+        if wasAsleep { return activity(at: seconds) }
         guard let question else {
             guard seconds >= askAt else { return nil }
             self.question = (seconds, mayStop)

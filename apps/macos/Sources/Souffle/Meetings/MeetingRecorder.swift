@@ -281,7 +281,10 @@ final class MeetingRecorder {
             onChunk[source] = { [weak self, dictating] chunk in
                 if source == .system, !systemSoundSeen.withLock({ $0 }), !chunk.isExactlySilent,
                    systemSoundSeen.withLock({ seen in defer { seen = true }; return !seen }) {
-                    Task { @MainActor in Self.note(.soundCaptured) }
+                    Task { @MainActor in
+                        Self.note(.soundCaptured)
+                        meeting.missesOthers = false
+                    }
                 }
                 let arrivedAtMs = Int(((RecordingClock.now - startUptime) * 1000).rounded())
                 // Du silence de la même durée, pas un trou : la session de transcription continue.
@@ -398,7 +401,7 @@ final class MeetingRecorder {
         endQuestion = nil
     }
 
-    /// Chaque seconde, sauf en pause et pendant une reconnexion, où aucun mot ne peut arriver. Écrire ses notes, c'est être
+    /// Chaque seconde, sauf en pause et pendant une reconnexion. Écrire ses notes, c'est être
     /// encore en réunion.
     private func watchSilence(of meeting: ActiveMeeting) {
         guard meeting === active, status == .recording else { return }
