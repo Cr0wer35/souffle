@@ -41,9 +41,10 @@ jobs:
           }
           # asks <host> <path> <a line that only ours answers>. Tried for five minutes: a deploy stops the api for the time
           # of a dump and a start, a minute or two. Longer (apply.sh allows it), this run fails and the next one tells. What is answered is never printed: this log is public and the api is a build's.
+          # --no-sessionid: a try that takes up the session of the one before is shown no certificate, and its end cannot be read.
           asks() {
             local address="https://$1$2" certificate status=0
-            certificate="$(curl -fs --max-time 15 --max-filesize 5000000 --retry 10 --retry-delay 30 --retry-all-errors \
+            certificate="$(curl -fs --max-time 15 --max-filesize 5000000 --retry 10 --retry-delay 30 --retry-all-errors --no-sessionid \
               -o "$RUNNER_TEMP/answer" -w '%{certs}' "$address")" || status=$?
             if [ "$status" != 0 ]; then
               wrong "$address does not answer (curl ended with $status)"
