@@ -38,6 +38,9 @@ write to us and the back office were added on top, at Mathis's request: one merg
 - **macos, after the trial**: a window says what is left and offers the subscription or the lifetime access; the free part goes on (8
   minutes of dictation and 30 of meeting a week). A dictation under way is never cut.
 - **macos, « Votre avis »**: a word to us, or « cette dictée est fausse », whose texts are shown before they leave.
+- **macos, dictation**: an opening « non », « si » or « finalement » stays, an order dictated to somebody (« traduis ce document… ») is written, not
+  followed, and the model's reasoning is never pasted over a selection. On 40 sentences kept aside, five times each: 191 right of 200 before,
+  199 after, as fast (`apps/macos/scripts/dictation-bench/`).
 - **macos, opening with the Mac**: a setting, offered on the last welcome page.
 - **macos, search**: ⌘K opens it inside Souffle only; other apps keep their own.
 - **macos, models**: meeting reports, answers and « Soignée » use Sonnet 5.5 instead of Opus 5.5, as right on our three recordings for half the price.
@@ -67,15 +70,18 @@ write to us and the back office were added on top, at Mathis's request: one merg
 - **design**: one canvas drawn from the real app, site and back office (`make canvas`).
 
 ### Tests
-- Run: `apps/macos/scripts/test.sh` → 0, 896 tests; `swift build --build-system native -c release` → 0;
-  `cargo test` → 0, 218 tests against PostgreSQL; `server/deploy/test.sh` → 76 checks; `server/deploy/test-coolify.sh`
-  behind a real Traefik → all pass.
+- Run: `apps/macos/scripts/test.sh` → 0, 901 tests; `swift build --build-system native -c release` → 0;
+  `cargo test` → 0, 421 tests against PostgreSQL; `server/deploy/test.sh` → 216 checks; `server/deploy/test-coolify.sh`
+  behind a real Traefik → 42.
+- Run: the deployment against a real Docker, with builds that try to block it, to read or to keep something (`deploy/vps/test.sh`, 396 checks, on both
+  ways Docker stores images; `test-image.sh`, 232; `test-guard.sh`, 54; `test-watch.sh`, 21).
 - Run: the real server with the real ElevenLabs and Anthropic keys, on a Mac (2026-12-16): sign-in by code, then six dictations of one
   sentence, all right, 0.7 to 1.1 s after release; no dictated word and no key in its log. It found that ElevenLabs refuses a request
   that does not say its length (411), which the fake provider let pass: both fixed.
 - Run: `bun run test` in `apps/web` and `apps/admin`; `apps/web/scripts/compare.sh`, 13 pages at 8 widths → nothing leaves the screen, no block
   changes height; `apps/web/deploy/test.sh` behind a real Traefik → all pass.
-- Not run: anything against the real Stripe, only a fake one; the site on a real iPhone.
+- Run: how the real Stripe, in test mode, shows refunds, failed refunds and lost disputes (2026-12-17).
+- Not run: a whole purchase on the real Stripe, only on a fake one; the site on a real iPhone.
 - Run: `make meeting-bench`, a fake meeting against a fake transcription server, 32 scenarios of cuts → all pass. 86 stops and
   silent captures at moments close to each other (`run.sh moments`) → all pass; 25 were red before the last corrections.
 - Run: one hour with random cuts (62 of them) on 6d2bb4d, strict verdict, Mac awake throughout → pass: 53 s lost per side
@@ -108,6 +114,6 @@ Turn the feature off in Réglages, or revert the merge. Going back to an older a
 `souffle.db`: it does not open format 7.
 
 ### Next
-Before the first real payment: a purchase, a stop and a withdrawal in Stripe's test mode, the mediator's name in the terms, and the live
-key allowed in the code. Before many people: ElevenLabs holds 15 to 45 live transcriptions at once depending on the plan, a meeting takes
+Before the first real payment: a purchase, a stop and a withdrawal in Stripe's test mode, the mediator's name in the terms, a dashboard refund that fails after
+it was counted (branch `fix/refund-failed-later`, written, under review), and the live key allowed in the code. Before many people: ElevenLabs holds 15 to 45 live transcriptions at once depending on the plan, a meeting takes
 two. Apple's developer account, to open the app without a warning. A French transcription engine and Windows are plans, not code.
