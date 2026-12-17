@@ -1,15 +1,16 @@
-/// Où en est l'essai « changez un texte à la voix » : le texte d'exemple a-t-il été réécrit ?
+/// Où en est l'essai « changez un texte à la voix ». Le texte seul ne dit pas s'il a été réécrit : des mots ajoutés au milieu,
+/// ou tapés, le changent aussi. C'est la dictée qui le dit (`rewrote`), juste avant que le texte collé arrive.
 public enum RewriteTrial: Equatable, Sendable {
     case waiting
     case rewritten
-    /// Le texte n'était plus sélectionné : ce qu'on a dit s'est ajouté à lui, ou il a été effacé.
+    /// Le texte a changé autrement.
     case missed
 
-    public init(sample: String, text: String) {
+    public init(sample: String, text: String, rewrote: Bool) {
         if text == sample {
             self = .waiting
         } else {
-            self = text.allSatisfy(\.isWhitespace) || text.contains(sample) ? .missed : .rewritten
+            self = rewrote && !text.allSatisfy(\.isWhitespace) ? .rewritten : .missed
         }
     }
 }

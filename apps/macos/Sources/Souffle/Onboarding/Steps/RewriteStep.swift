@@ -20,6 +20,10 @@ struct RewriteStep: View {
                 }
             }
             TrialField(text: $model.rewriteText, selectsAll: model.rewrite == .waiting)
+            if model.rewritingIsOff {
+                SettingWarning(message: "La mise en forme est éteinte : rallumez-la dans Réglages, Dictée, pour réécrire un texte.")
+                    .standingAlone.frame(maxWidth: 640)
+            }
             HStack(spacing: 16) {
                 Button(model.leaveTitle) { model.next(from: .rewrite) }.buttonStyle(PrimaryButtonStyle())
                 switch model.rewrite {
@@ -28,7 +32,7 @@ struct RewriteStep: View {
                     SuccessLine(words: "C’est réécrit.")
                     again
                 case .missed:
-                    Text("Le texte n’était plus sélectionné.").font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
+                    Text("Le texte n’a pas été réécrit.").font(AppFont.font(14)).foregroundStyle(Theme.secondaryText)
                     again
                 }
             }
@@ -37,6 +41,6 @@ struct RewriteStep: View {
     }
 
     private var again: some View {
-        Button("Remettre le texte") { model.rewriteText = OnboardingModel.rewriteSample }.buttonStyle(SecondaryButtonStyle(size: .row))
+        Button("Remettre le texte", action: model.putSampleBack).buttonStyle(SecondaryButtonStyle(size: .row))
     }
 }

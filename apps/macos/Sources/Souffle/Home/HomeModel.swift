@@ -200,7 +200,8 @@ final class HomeModel {
     var discoveries: Discoveries {
         sampleDiscoveries ?? Discoveries(hasRewritten: hasRewritten, correctionOn: liveCorrectionEnabled,
                                          hasMeeting: storedMeetings.count > 0,
-                                         hasWords: !dictionaryWords.isEmpty || !snippets.isEmpty, dismissed: discoveriesDismissed)
+                                         hasWords: !dictionaryWords.isEmpty || !snippets.isEmpty, dismissed: discoveriesDismissed,
+                                         canRecordMeetings: Preferences.canRecordMacSound)
     }
 
     func rewroteByVoice() {

@@ -22,4 +22,12 @@ struct DiscoveriesTests {
         #expect(discoveries(all).isComplete)
         #expect(!discoveries([], dismissed: true).isShown)
     }
+
+    @Test("Complete without a meeting on a Mac that cannot record one")
+    func withoutMeetings() {
+        let discoveries = Discoveries(hasRewritten: true, correctionOn: true, hasMeeting: false, hasWords: true, dismissed: false,
+                                      canRecordMeetings: false)
+        #expect(discoveries.items == [.rewrite, .correct, .words])
+        #expect(discoveries.isComplete)
+    }
 }

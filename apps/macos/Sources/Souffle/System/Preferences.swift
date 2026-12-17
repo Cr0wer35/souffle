@@ -17,7 +17,7 @@ enum Preferences {
     }
 
     /// Le son des autres participants ne se capte que depuis macOS 14.4.
-    private static var canRecordMacSound: Bool {
+    static var canRecordMacSound: Bool {
         if #available(macOS 14.4, *) { true } else { false }
     }
 

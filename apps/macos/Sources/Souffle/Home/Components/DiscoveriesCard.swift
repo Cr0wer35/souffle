@@ -11,7 +11,7 @@ struct DiscoveriesCard: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 8) {
                 Text("À découvrir").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.lime950)
-                Text("\(discoveries.done.count) sur \(Discoveries.Item.allCases.count)")
+                Text("\(discoveries.done.count) sur \(discoveries.items.count)")
                     .font(AppFont.font(13)).foregroundStyle(Theme.lime950.opacity(0.75))
                 Spacer()
                 Button(action: dismiss) {
@@ -23,7 +23,7 @@ struct DiscoveriesCard: View {
                 .accessibilityLabel("Ne plus afficher")
             }
             HStack(spacing: 10) {
-                ForEach(Discoveries.Item.allCases, id: \.self) { item in
+                ForEach(discoveries.items, id: \.self) { item in
                     DiscoveryTile(item: item, isDone: discoveries.done.contains(item)) { open(item) }
                 }
             }

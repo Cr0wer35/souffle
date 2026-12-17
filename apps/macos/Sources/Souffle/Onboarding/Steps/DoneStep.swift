@@ -15,7 +15,7 @@ struct DoneStep: View {
             }
             .frame(maxWidth: 640)
             HStack(spacing: 14) {
-                card(.iconMeetings, "Réunions", "Souffle écoute et écrit le compte rendu.")
+                if Preferences.canRecordMacSound { card(.iconMeetings, "Réunions", "Souffle écoute et écrit le compte rendu.") }
                 card(.iconStyle, "Plume", "Vos mots, vos raccourcis, votre ton.")
                 card(.iconInsights, "Progression", "Votre série, vos badges.")
             }

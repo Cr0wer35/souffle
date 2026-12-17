@@ -139,11 +139,11 @@ enum ScreenRenderer {
         try writeOnboarding(onboarding, name: "onboarding-4-written", to: directory)
         onboarding.spokenText = ""
         onboarding.showForRendering(.rewrite)
-        onboarding.rewriteText = "Salut Claire, je ne pourrai pas venir demain. On décale la réunion à jeudi ?"
+        onboarding.showRewriteForRendering("Salut Claire, je ne pourrai pas venir demain. On décale la réunion à jeudi ?", rewrote: true)
         try writeOnboarding(onboarding, name: "onboarding-5-rewritten", to: directory)
-        onboarding.rewriteText = OnboardingModel.rewriteSample + " Plus court."
+        onboarding.showRewriteForRendering(OnboardingModel.rewriteSample + " Plus court.", rewrote: false)
         try writeOnboarding(onboarding, name: "onboarding-5-missed", to: directory)
-        onboarding.rewriteText = OnboardingModel.rewriteSample
+        onboarding.putSampleBack()
         onboarding.showForRendering(.correct)
         onboarding.showCorrectionForRendering(on: true)
         try writeOnboarding(onboarding, name: "onboarding-6-on", to: directory)

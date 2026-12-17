@@ -15,6 +15,10 @@ final class OnboardingWindowController {
         self.account = account
     }
 
+    func rewroteByVoice() {
+        model?.rewroteByVoice()
+    }
+
     /// `step` : cette étape seule, depuis « À découvrir » ; son bouton referme la fenêtre.
     func show(only step: OnboardingStep? = nil) {
         let reopening = !(window?.isVisible ?? false)
@@ -30,7 +34,7 @@ final class OnboardingWindowController {
             }
             self.window = window
         }
-        if reopening || step != nil { model?.prepareForDisplay(only: step) }
+        if reopening || step != nil || model?.hasLostSomething == true { model?.prepareForDisplay(only: step) }
         window?.show()
     }
 }
