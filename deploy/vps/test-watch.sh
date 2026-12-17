@@ -53,8 +53,11 @@ class Answer(http.server.BaseHTTPRequestHandler):
         host = self.headers["Host"]
         body = {"api.souffle.test/health": health, "souffle.test/": home}.get(host + self.path)
         self.send_response(503 if refused else 200 if body else 404)
+        # Sans sa longueur, la réponse finit avec la connexion : le curl de Linux (OpenSSL) y voit une coupure, celui du Mac non.
+        said = (body or "").encode()
+        self.send_header("Content-Length", str(len(said)))
         self.end_headers()
-        self.wfile.write((body or "").encode())
+        self.wfile.write(said)
     def log_message(self, *_):
         pass
 
