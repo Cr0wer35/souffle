@@ -22,7 +22,7 @@ check() { # check <what> <expected> <actual>
 holds() { grep -qF -- "$1" "$work/out" && echo yes || echo no; }
 
 docker rm -f "$name" >/dev/null 2>&1 || true
-docker run -d --name "$name" --network none ubuntu:24.04 sleep 3600 >/dev/null
+docker run -d --name "$name" --network none --tmpfs /var/lib/souffle-guard:size=256k ubuntu:24.04 sleep 3600 >/dev/null
 box 'mkdir -p /usr/local/lib/souffle /opt/souffle/deploy /opt/souffle/web /fake/containers /fake/away /var/backups/souffle /var/lib/souffle/postgres /var/lib/souffle-deploy'
 docker cp -q facts.sh "$name:/usr/local/lib/souffle/facts.sh"
 docker cp -q guard.sh "$name:/usr/local/sbin/souffle-guard"
@@ -94,9 +94,11 @@ check "  how much, and where to read what to do" 1 "$(box 'grep -c "plein à 70 
 check "  not told again an hour later" "0 " "$(look)"
 later 24
 check "  told again the next day" "0 le disque de Souffle est plein à plus de 70 %" "$(look)"
-box 'echo 69 >/fake/used-var-lib-souffle' && look >/dev/null
+box 'echo 40 >/fake/used-var-lib-souffle' && look >/dev/null
 box 'echo 70 >/fake/used-var-lib-souffle'
 check "  gone for one look and back: the same problem, no e-mail" "0 " "$(look)"
+box 'echo 66 >/fake/used-var-lib-souffle' && look >/dev/null
+check "  just under the limit, look after look: not over yet" "0 " "$(look)"
 box 'echo 40 >/fake/used-var-lib-souffle; touch /fake/mail-is-down' && look >/dev/null
 check "over, but the mail service does not answer: said as failed" "1 " "$(look)"
 box 'rm /fake/mail-is-down'
@@ -155,11 +157,27 @@ dump '5 hours ago' /fake/away && look >/dev/null
 check "a copy of 5 hours ends it" "0 c’est fini, aucune copie récente des sauvegardes hors du VPS" "$(look)"
 box 'touch /fake/rclone-is-down'
 check "the storage does not answer" "0 la copie des sauvegardes hors du VPS ne répond pas" "$(look)"
-box 'rm /fake/rclone-is-down; rm /var/backups/souffle/*' && look >/dev/null && look >/dev/null
+box 'mkdir /fake/kept && mv /var/backups/souffle/* /fake/kept/'
+check "no dump here any more: the copy is not looked at, so nothing says it is over" "0 aucune sauvegarde sur le VPS;0 " "$(look);$(look)"
+box 'mv /fake/kept/* /var/backups/souffle/; rm /fake/rclone-is-down' && look >/dev/null
+check "  both back: each is over, once" "0 c’est fini, la copie des sauvegardes hors du VPS ne répond pas;c’est fini, aucune sauvegarde sur le VPS" "$(look)"
+box 'rm /var/backups/souffle/*' && look >/dev/null
 dump '27 hours ago' /var/backups/souffle
 box 'touch /var/backups/souffle/souffle-2999-01-01T000000Z.dump; echo x >/var/backups/souffle/souffle-2999-01-01T000000Z.dump.partial' && later 24
 check "a dump of 27 hours; an empty file and one half written are no dump" "0 la dernière sauvegarde a plus de 26 heures" "$(look)"
 check "nothing else was asked of Docker" "" "$(box 'cat /fake/unexpected 2>/dev/null || true')"
+
+# --- The VPS's own disk full: nothing can be noted there ------------------------------------------------------------
+
+box 'echo 100 >/fake/used-; dd if=/dev/zero of=/var/lib/souffle-guard/filling bs=1k 2>/dev/null || true'
+check "the VPS's disk is full: told once" "0 le disque du VPS est plein à plus de 85 %" "$(look)"
+check "  not at every look, nor what was told before" "0 " "$(look)"
+check "  status reads the look just made" yes \
+  "$(box 'souffle-status' >"$work/out" 2>&1; holds "$(box 'cat /run/souffle-guard/last-look')")"
+box 'rm /var/lib/souffle-guard/filling /run/souffle-guard/filling; echo 30 >/fake/used-'
+check "room again: what was noted meanwhile is known" "0 " "$(look)"
+check "  and it is over, once" "0 c’est fini, le disque du VPS est plein à plus de 85 %;0 " "$(look);$(look)"
+check "  noted on the disk again" "no" "$(box '[ -e /run/souffle-guard ] && echo yes || echo no')"
 
 # --- status.sh ------------------------------------------------------------------------------------------------------
 
@@ -167,6 +185,9 @@ box "printf '2026-12-16T20:11Z api 0123456789ab 0\n' >/var/lib/souffle-deploy/la
 box 'cat >/fake/logs' <<'EOS'
 2026-12-16T20:00:01.123456Z ERROR souffle_api::billing::refund: cus_secret camille@example.fr
 [2m2026-12-16T21:00:01.123456Z[0m [31mERROR[0m [2msouffle_api::billing::refund[0m[2m:[0m a dictated text
+2026-12-16T22:00:01.123456Z ERROR request{method=GET route=/v1/me account_id=0b0e8f1a-0000-4000-8000-000000000001}: souffle_api::http::error: a word of somebody
+[2m2026-12-16T22:10:01.123456Z[0m [31mERROR[0m [1mrequest[0m[1m{[0m[3mmethod[0m[2m=[0mPOST [3mroute[0m[2m=[0m/v1/admin/feedback/{id}[1m}[0m[2m:[0m [2msouffle_api::http::error[0m[2m:[0m a word of somebody
+2026-12-16T22:20:01.123456Z ERROR request{method=GET route=/a-route-of-anybody-}: not_ours::module: souffle_api::fake: no error of ours
 2026-12-16T21:30:01.123456Z  INFO souffle_api: ERROR souffle_api::fake: no error
 ::error::owned ERROR souffle_api::billing: not a line of ours
 EOS
@@ -178,7 +199,9 @@ check "  the containers, their memory" yes "$(holds 'running, health healthy, 0 
 check "  the age of the last dump and of its copy" "yes yes" "$(holds 'the newest is 27 h old') $(holds 'the newest is 5 h old')"
 check "  what the guard found" yes "$(holds 'dump ')"
 check "  the errors by module and hour" yes "$(holds '2 times          souffle_api::billing::refund, last at 2026-12-16T21:00Z')"
-check "  never their words, nor a line of another shape" "no no no no" "$(holds cus_secret) $(holds example.fr) $(holds dictated) $(holds owned)"
+check "  those said inside a request too" yes "$(holds '2 times          souffle_api::http::error, last at 2026-12-16T22:10Z')"
+check "  never their words, nor a line of another shape" "no no no no no no" \
+  "$(holds cus_secret) $(holds example.fr) $(holds dictated) $(holds owned) $(holds somebody) $(holds anybody)"
 box 'touch /fake/docker-is-down'
 check "status with Docker away still answers" "0 yes" "$(box souffle-status >"$work/out" 2>&1 && echo 0) $(holds 'does not answer')"
 echo "all good"

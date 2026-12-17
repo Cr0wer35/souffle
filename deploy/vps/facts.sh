@@ -6,6 +6,7 @@ readonly config=/etc/souffle-deploy.conf
 readonly state=/var/lib/souffle-deploy
 readonly api_dir=/opt/souffle/deploy web_dir=/opt/souffle/web
 readonly store=/var/lib/souffle # Souffle's own disk (install.sh)
+readonly notes_on_disk=/var/lib/souffle-guard notes_in_memory=/run/souffle-guard # of guard.sh; the second while the disk is full
 
 value() { # value <file> <name>: the last NAME= of a file, empty without it or without the file
   { sed -n "s/^$2=//p" "$1" 2>/dev/null || true; } | tail -n 1

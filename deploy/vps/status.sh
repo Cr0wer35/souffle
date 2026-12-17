@@ -59,18 +59,20 @@ dumps() {
 }
 
 guard() {
-  local open
-  row "last look" "$(cat /var/lib/souffle-guard/last-look 2>/dev/null || echo never)"
-  open="$(find /var/lib/souffle-guard/told -type f -printf '%f ' 2>/dev/null)"
+  local open notes="$notes_on_disk"
+  [ ! -d "$notes_in_memory" ] || notes="$notes_in_memory"
+  row "last look" "$(cat "$notes/last-look" 2>/dev/null || echo never)"
+  open="$(find "$notes/told" -type f -printf '%f ' 2>/dev/null)"
   row "open problems" "${open:-none}"
 }
 
-# The api's own lines: « <hour> ERROR <module>: <words> ». The words stay on the VPS (docker compose logs), and so does
+# The api's own lines: « <hour> ERROR <module>: <words> », with « request{method=… route=… account_id=…}: » before the
+# module inside a request. The words stay on the VPS (docker compose logs), and so does
 # any line that is not shaped so: a bad build prints what it wants there.
 errors() {
   local found
-  found="$(ask_compose "$api_dir" logs --no-color --no-log-prefix --since 24h souffle-api | head -c 20000000 | tr -d '\033' |
-    sed -nE 's/^(\[[0-9;]*m)*([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}):[0-9.]+Z(\[[0-9;]*m| )* *ERROR(\[[0-9;]*m| )+(souffle_api[a-z_:]{0,80}[a-z])(\[[0-9;]*m)*:.*/\2 \5/p')"
+  found="$(ask_compose "$api_dir" logs --no-color --no-log-prefix --since 24h souffle-api | head -c 20000000 | sed -E 's/\x1b\[[0-9;]*m//g' |
+    sed -nE 's/^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}):[0-9.]+Z +ERROR (request\{method=[^ ]+ route=[^ ]+( account_id=[^ ]+)?\}: )?(souffle_api[a-z_:]{0,80}[a-z]): .*/\1 \4/p')"
   [ -n "$found" ] || { row "none" "" && return; }
   awk '{ count[$2]++; last[$2] = $1 } END { for (module in count) print count[module], module, last[module] }' <<<"$found" |
     sort -rn | head -n 10 | while read -r count module last; do row "$count times" "$module, last at ${last}Z"; done
