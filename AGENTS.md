@@ -9,10 +9,10 @@ lands at the cursor. Simple, playful (a cursor mascot, streaks, badges), never i
 |---|---|---|
 | `apps/macos/` | The Mac app: SwiftPM package, Swift 6, Command Line Tools only (no Xcode) | Live |
 | `packages/design/` | Brand tokens (`tokens.json`, DTCG format, `make tokens` writes the Swift `Theme` and the `tokens.css` of both web apps), the web fonts (`fonts/`) and the Lottie generator for the mascot, celebrations and icons (`animations/`, `make animations`) | Live |
-| `apps/web/` | Public site (Astro, static pages); `deploy/` to put it online | Live on this Mac only, not published |
+| `apps/web/` | Public site (Astro, static pages); `deploy/` to put it online | Live at `trysouffle.com` (the version of 2026-12-15) |
 | `apps/admin/` | Back office (Astro, static pages over `/v1/admin`): what people wrote, the day's numbers | Live on this Mac only, not published |
 | `server/` | Souffle's API in Rust (axum, sqlx, PostgreSQL): accounts, sign-in by e-mail link; `deploy/` for Docker Compose | Live |
-| `deploy/` | `vps/`: what lets GitHub Actions deploy on the VPS and nothing more (`.github/workflows/deploy.yml`, approved by Mathis for each run) | Ready, not installed on the VPS |
+| `deploy/` | `vps/`: what lets GitHub Actions deploy on the VPS and nothing more (`.github/workflows/deploy.yml`, approved by Mathis for each run) | Installed on the VPS on 2026-12-17 |
 | `apps/windows/` | Windows app | Reserved, not created |
 | `docs/` | Architecture, roadmap, install guide, research | |
 | `tasks/<slug>/` | One folder per chantier: `plan.md`, `explore.md`, review | |

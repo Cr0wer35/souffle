@@ -218,7 +218,9 @@ an ext4 filesystem, mounted in `/var/lib/souffle`. Past it a write fails, there 
 **Why a file and not a quota.** A quota needs the VPS's own filesystem to have been made or mounted for it (ext4's
 project quota is set on an unmounted filesystem, XFS's at mount), on a VPS that is other projects' too. A file works
 on any of them, and its bound is the kernel's. The space is taken when it is made, not as it fills: Souffle is sure
-of it, and the other projects see it gone from the start. `install.sh` refuses when there is not room for it, for the swap file (2 GB) and for 1 GB more: 13 GB
+of it, and the other projects see it gone from the start (`du -m /var/lib/souffle.img` says 10,240 or a little more). Neither
+`mkfs` (`nodiscard`) nor Ubuntu's weekly `fstrim` (`X-fstrim.notrim` in `/etc/fstab`) may give it back: the first install,
+on 2026-12-17, held 69 MB of its 10 GB. Each run of `install.sh` takes again what would be missing. `install.sh` refuses when there is not room for it, for the swap file (2 GB) and for 1 GB more: 13 GB
 the first time.
 
 **What counts in it.** Everything of that filesystem: Postgres's data, its WAL (`max_wal_size`, 1 GB by default, which
