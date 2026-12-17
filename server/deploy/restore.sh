@@ -16,15 +16,22 @@ as_superuser() { in_postgres psql -U postgres -d postgres -X -v ON_ERROR_STOP=1 
 new_database() { in_postgres /docker-entrypoint-initdb.d/souffle-roles.sh database "$1"; } # owned as postgres-init.sh says
 
 docker compose up -d --wait postgres
+# What the api's role left in the database is in the dump under its name, where the owner's role may not put it back. It
+# owns no table: all a dump of ours holds of it is rights said in advance (DEFAULT ACL), left aside and said. Anything
+# else is refused, rather than lost. The last word of each line of the list is the owner.
+listing="$(in_postgres pg_restore -l <"$dump")"
+left="$(grep '^[0-9].* souffle$' <<<"$listing" || true)"
+if grep -vE '^([0-9]+; [0-9]+ [0-9]+ DEFAULT ACL .*)?$' <<<"$left" >&2; then
+  echo "ERROR: not restored, the live database is unchanged: in this dump the api's role owns the above" >&2
+  exit 1
+fi
+[ -z "$left" ] || printf "left aside, made by the api's role:\n%s\n" "$left"
 in_postgres dropdb -U postgres --if-exists souffle_restoring
 new_database souffle_restoring
 # The api may run until the swap, and its role enters the live database only: not this one yet, nor the one the swap puts
 # aside, where a session of it would outlive what a deploy clears.
 as_superuser -q -c 'REVOKE CONNECT ON DATABASE souffle_restoring FROM souffle'
-# Of the dump, nothing the api's role made: it owns no table, and what any role may leave in a database (privileges said in
-# advance, a large object) is in the dump under its name, where the owner's role may not put it back. The last word of
-# each line of the list is the owner.
-in_postgres pg_restore -l <"$dump" | grep -v ' souffle$' | in_postgres sh -c 'cat >/tmp/restore.toc'
+grep -v ' souffle$' <<<"$listing" | in_postgres sh -c 'cat >/tmp/restore.toc'
 in_postgres pg_restore -U souffle_owner -d souffle_restoring --no-owner --exit-on-error -L /tmp/restore.toc <"$dump"
 in_postgres rm /tmp/restore.toc
 accounts="$(in_postgres psql -U souffle_owner -d souffle_restoring -X -tAc 'SELECT count(*) FROM accounts')"
