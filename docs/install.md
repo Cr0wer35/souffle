@@ -1,12 +1,16 @@
 # Installing Souffle (for friends)
 
-Souffle is not notarised by Apple yet, so macOS asks for one extra confirmation the first time.
-About two minutes, start to finish.
+About two minutes, start to finish. A Mac with an Apple chip, macOS 14 or later.
 
 ## 1. Install
-1. Open `Souffle-<version>.dmg`, drag **Souffle** onto **Applications**.
-2. Open Souffle from Applications. macOS says it cannot verify the developer: click **Done**.
-3. Open **System Settings › Privacy & Security**, scroll down, click **Open Anyway** next to Souffle, confirm with your password.
+1. Open **Terminal** (`⌘ Space`, type « Terminal », Return).
+2. Paste this line, then Return: `curl -fsSL https://trysouffle.com/install.sh | bash`
+
+It downloads the latest version, checks that it is signed by us, puts it in Applications and opens it. No password is asked.
+
+Why the Terminal: Souffle is not notarised by Apple yet, and macOS blocks such an app when a browser downloaded it. With the
+DMG from a browser, macOS says it cannot verify the developer: click **Done**, then **System Settings › Privacy & Security ›
+Open Anyway**, and confirm with your password.
 
 ## 2. Guided setup (in Souffle)
 1. **E-mail**: Souffle sends you a link. Open it on this Mac, or type the 6-digit code from the same e-mail.
@@ -26,7 +30,7 @@ System Settings › Keyboard › "Press 🌐 key to": **Do Nothing**.
 If macOS Dictation starts too: Keyboard › Dictation › change its shortcut.
 
 ## Updates
-Replace Souffle in Applications with the new version. Permissions stay granted.
+Paste the same line again, with Souffle closed. Permissions stay granted.
 macOS may ask once more for the Keychain: **Always Allow**.
 
 ## Uninstall

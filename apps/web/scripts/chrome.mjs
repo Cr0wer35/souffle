@@ -10,6 +10,9 @@ export async function openChrome() {
   const profile = await mkdtemp(join(tmpdir(), "souffle-compare-"));
   const flags = ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--allow-file-access-from-files", "--remote-debugging-port=0"];
   const chrome = spawn(CHROME, [...flags, `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+  // Never left behind: macOS takes an invisible Chrome for the person's own, which then no longer opens (2026-12-17).
+  process.once("exit", () => chrome.kill("SIGKILL"));
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.once(signal, () => process.exit(1));
   const socket = new WebSocket(await address(chrome));
   await new Promise((resolve, reject) => Object.assign(socket, { onopen: resolve, onerror: reject }));
   const call = caller(socket);

@@ -1,0 +1,54 @@
+---
+// The one line that installs Souffle, pasted in the Terminal, and its « Copier » button.
+import { INSTALL_COMMAND } from "./installer";
+
+interface Props {
+  /** What the command installs: the VPS reads it in the page, and refuses the page when it does not have that file. */
+  file: string;
+}
+
+const { file } = Astro.props;
+---
+
+<div class="command" data-installs={file}>
+  <code>{INSTALL_COMMAND}</code>
+  <button type="button" data-copy={INSTALL_COMMAND}>
+    <span class="labels"><span class="ask">Copier</span><span class="copied" role="status" hidden>Copié !</span></span>
+  </button>
+</div>
+
+<style>
+  .command { display: inline-flex; align-items: center; gap: 26px; padding: 14px 14px 14px 34px; border-radius: 999px; background: var(--lime-950); text-align: left; }
+  code { font: 500 20px ui-monospace, "SF Mono", Menlo, monospace; color: var(--lime-200); white-space: nowrap; user-select: all; }
+  button { padding: 18px 30px; border: 0; border-radius: 999px; background: var(--lime-400); color: var(--lime-950); font: 600 19px var(--font-inter); cursor: pointer; transition: transform 0.25s var(--out), background 0.2s; }
+  button:hover { transform: scale(1.03); background: var(--lime-300); }
+  button:active { transform: scale(0.96); transition-duration: 0.08s; }
+  /* One above the other: the button keeps its size when its words change. */
+  .labels { display: grid; justify-items: center; }
+  .labels > * { grid-area: 1 / 1; }
+  .ask:has(+ .copied:not([hidden])) { visibility: hidden; }
+
+  /* A Mac whose window is narrow: the command on several lines, its button below. */
+  @media (max-width: 1000px) {
+    .command { flex-direction: column; gap: 16px; padding: 22px; border-radius: 28px; }
+    code { font-size: 16px; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+    button { padding: 14px 26px; font-size: 17px; }
+  }
+</style>
+
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy!);
+      } catch {
+        // Le presse-papiers refuse : la commande est sélectionnée, il reste à faire Commande + C.
+        getSelection()?.selectAllChildren(button.previousElementSibling!);
+        return;
+      }
+      const copied = button.querySelector<HTMLElement>(".copied")!;
+      copied.hidden = false;
+      setTimeout(() => (copied.hidden = true), 2500);
+    });
+  }
+</script>

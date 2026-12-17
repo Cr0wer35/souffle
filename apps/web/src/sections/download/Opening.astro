@@ -1,9 +1,10 @@
 ---
-// The file itself. It starts alone for who comes from a « Télécharger » of the site, on a computer; the button is for the
-// others, and for a second try.
+// The command to paste in the Terminal, as long as Apple has not checked the app. Then the file itself: it starts alone for
+// who comes from a « Télécharger » of the site, on a computer; the button is for the others, and for a second try.
 import Button from "../../components/Button.astro";
 import Glyph from "../../components/Glyph.astro";
-import type { INSTALLER } from "../../components/installer";
+import InstallCommand from "../../components/InstallCommand.astro";
+import { IS_NOTARISED, type INSTALLER } from "../../components/installer";
 import SendLink from "../../components/SendLink.astro";
 
 interface Props {
@@ -18,10 +19,20 @@ const { installer } = Astro.props;
   {
     installer ? (
       <>
-        <p>Trois gestes, deux minutes.</p>
-        <Button href={installer.file} class="wide" download data-installer><Glyph name="apple" size={24} />Télécharger Souffle</Button>
+        <p>{IS_NOTARISED ? "Deux gestes, deux minutes." : "Une ligne à coller, deux minutes."}</p>
+        {IS_NOTARISED ? (
+          <Button href={installer.file} class="wide" download data-installer><Glyph name="apple" size={24} />Télécharger Souffle</Button>
+        ) : (
+          <div class="computer-only"><InstallCommand file={installer.file} /></div>
+        )}
         <SendLink class="phone-only" />
         <small>Version {installer.version}. Pour Mac avec puce Apple, macOS 14 ou plus récent.</small>
+        {!IS_NOTARISED && (
+          <div class="why">
+            <h2>Pourquoi le Terminal ?</h2>
+            <p>Apple n’a pas encore vérifié Souffle : téléchargée depuis le navigateur, l’app serait bloquée par votre Mac à la première ouverture. Le téléchargement en un clic arrive bientôt.</p>
+          </div>
+        )}
       </>
     ) : (
       <p>L’app arrive bientôt ici. En attendant, voyez ce qu’elle sait faire.</p>
@@ -33,13 +44,23 @@ const { installer } = Astro.props;
   header { padding-top: 150px; text-align: center; }
   p { margin: 34px auto; }
   small { display: block; text-wrap: balance; margin-top: 22px; font-size: 17px; color: var(--secondary-text); }
+  .why { max-width: 620px; margin: 44px auto 0; }
+  .why h2 { margin: 0; font: 600 18px var(--font-inter); letter-spacing: normal; }
+  .why p { margin: 8px 0 0; font-size: 17px; line-height: 1.5; color: var(--secondary-text); text-wrap: balance; }
   .phone-only { display: none; }
 
   @media (max-width: 1000px) {
     header { padding: 104px 20px 0; }
     p { margin: 20px auto 26px; }
     small { font-size: 15px; }
+    .why { margin-top: 30px; }
+    .why p { margin: 8px 0 0; font-size: 16px; }
+  }
+
+  /* By the finger, not by the width alone: a narrow window on a Mac still has its Terminal. */
+  @media (max-width: 1000px) and (pointer: coarse) {
     .phone-only { display: inline-flex; }
+    .computer-only { display: none; }
   }
 </style>
 

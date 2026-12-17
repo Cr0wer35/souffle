@@ -35,6 +35,11 @@ jobs:
         working-directory: .
         run: python3 packages/design/generate.py && git diff --exit-code -- apps/macos/Sources/Souffle/Brand/Theme.swift apps/web/src/styles/tokens.css apps/admin/src/styles/tokens.css
 
+      # What the download page has people run in their Terminal, on a Mac and its own bash.
+      - name: The installer of the download page
+        working-directory: .
+        run: apps/web/deploy/install-test.sh
+
       - name: Test (SouffleCore)
         run: ./scripts/test.sh
 
