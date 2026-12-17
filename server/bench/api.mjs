@@ -13,8 +13,9 @@ function command(api, name, settings, ...args) {
 }
 
 export async function migrate(api, settings) {
-  const { cmd, env } = command(api, "souffle-load-migrate", settings, "migrate");
-  const run = Bun.spawn(cmd, { env, stdout: "ignore", stderr: "inherit" });
+  // An image from before `migrate` would serve instead: not to the whole world, and not for ever.
+  const { cmd, env } = command(api, "souffle-load-migrate", { ...settings, SOUFFLE_BIND: "127.0.0.1:0" }, "migrate");
+  const run = Bun.spawn(cmd, { env, stdout: "ignore", stderr: "inherit", timeout: 60_000 });
   if ((await run.exited) !== 0) throw new Error(`${api}: the migrations failed`);
 }
 
@@ -49,7 +50,7 @@ async function cpuOfContainer(name) {
 /** `[[DD-]HH:]MM:SS[.cc]`, as `ps` says it. */
 function ofClock(text) {
   const [clock, days = "0"] = text.trim().split("-").reverse();
-  return clock.split(":").reduce((sum, part) => sum * 60 + Number(part), Number(days) * 24);
+  return Number(days) * 86_400 + clock.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
 }
 
 /** Linux: in hundredths of a second, where its `ps` only says whole seconds, as much as a thousand dictations take. */

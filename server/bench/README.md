@@ -21,6 +21,7 @@ only; it must be there already, and know `souffle-api migrate`.
 
 ```sh
 docker run -d --rm --name load-pg -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:55432:5432 postgres:17
+until docker exec load-pg pg_isready -q -h 127.0.0.1; do sleep 1; done
 bun load.mjs postgres://postgres:postgres@127.0.0.1:55432/postgres 5 --seconds 60 --old souffle-api:<before> --new souffle-api:<after>
 docker stop load-pg
 ```
