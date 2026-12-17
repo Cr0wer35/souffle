@@ -27,11 +27,15 @@ final class OnboardingModel {
     let account: AccountModel
     var tryText = ""
     var dictationKey = Preferences.dictationKey {
-        didSet { Preferences.dictationKey = dictationKey }
+        didSet {
+            Preferences.dictationKey = dictationKey
+            macDictationConflicts = MacKeyboardConflicts.macDictationStarts(with: dictationKey)
+        }
     }
     /// fn déclenche aussi une action macOS.
     private(set) var globeKeyHasAction = MacKeyboardConflicts.globeKeyHasAction
-    private(set) var macDictationEnabled = MacKeyboardConflicts.macDictationEnabled
+    /// La Dictée de macOS part avec la même touche.
+    private(set) var macDictationConflicts = false
     /// Vrai quand l'Accessibilité a été demandée il y a plusieurs secondes sans prendre effet.
     var showAccessibilityRepair = false
     @ObservationIgnored private var accessibilityRequestedAt: Date?
@@ -138,7 +142,9 @@ final class OnboardingModel {
         Permissions.repairAccessibility()
     }
 
-    func next() {
+    /// `pressed` : l'étape du bouton. Celle qui s'efface reçoit encore les clics : son deuxième ne compte pas.
+    func next(from pressed: Step) {
+        guard pressed == step, progress.mayLeave(pressed) else { return }
         if let following = progress.step(after: step) {
             step = following
         } else {
@@ -168,6 +174,11 @@ final class OnboardingModel {
         account.tell(answer)
     }
 
+    /// Pour le rendu des écrans : les deux avertissements de la touche, le pire cas.
+    func showKeyConflictsForRendering(_ shown: Bool) {
+        (globeKeyHasAction, macDictationConflicts) = (shown, shown)
+    }
+
     /// Pour le rendu des écrans : une réponse choisie, sans rien envoyer.
     func showHeardFromForRendering(_ source: HeardFrom.Source?, words: String = "") {
         (heardFrom, heardFromWords) = (source, words)
@@ -193,10 +204,10 @@ final class OnboardingModel {
         // et l'onboarding entier se redessinait chaque seconde.
         let current = Self.currentProgress(access: Credentials.loadedAccess)
         let globe = MacKeyboardConflicts.globeKeyHasAction
-        let macDictation = MacKeyboardConflicts.macDictationEnabled
+        let macDictation = MacKeyboardConflicts.macDictationStarts(with: dictationKey)
         if current != progress { progress = current }
         if globe != globeKeyHasAction { globeKeyHasAction = globe }
-        if macDictation != macDictationEnabled { macDictationEnabled = macDictation }
+        if macDictation != macDictationConflicts { macDictationConflicts = macDictation }
 
         let needsRepair = !accessibilityGranted
             && (accessibilityRequestedAt.map { Date().timeIntervalSince($0) > Self.repairDelay } ?? false)
@@ -211,8 +222,7 @@ final class OnboardingModel {
         lastCompleted = completed
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(900))
-            guard let self, self.step == completed else { return }
-            self.next()
+            self?.next(from: completed)
         }
     }
 }

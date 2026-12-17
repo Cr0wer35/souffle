@@ -19,13 +19,10 @@ struct KeyChoiceStep: View {
                     }
                 }
                 if model.dictationKey == .fn, model.globeKeyHasAction { SettingWarning.globeKey }
-                if model.macDictationEnabled {
-                    SettingWarning(message: "La Dictée de macOS est activée. Si elle se lance en même temps que Souffle, changez son raccourci.",
-                                   button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
-                }
+                if model.macDictationConflicts { SettingWarning.macDictation }
             }
             .frame(maxWidth: 640)
-            Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
+            Button("Continuer") { model.next(from: .dictationKey) }.buttonStyle(PrimaryButtonStyle())
         }
     }
 }

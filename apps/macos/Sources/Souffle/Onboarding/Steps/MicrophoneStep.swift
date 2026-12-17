@@ -14,7 +14,7 @@ struct MicrophoneStep: View {
                 granted: model.microphoneGranted
             ) {
                 if model.microphoneGranted {
-                    Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
+                    Button("Continuer") { model.next(from: .microphone) }.buttonStyle(PrimaryButtonStyle())
                 } else {
                     Button("Autoriser le micro", action: model.requestMicrophone).buttonStyle(PrimaryButtonStyle())
                 }

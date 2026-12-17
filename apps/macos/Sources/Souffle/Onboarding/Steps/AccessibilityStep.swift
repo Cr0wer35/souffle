@@ -17,7 +17,7 @@ struct AccessibilityStep: View {
                             CheckBadge()
                             Text("Accessibilité accordée").font(AppFont.font(15, .semibold)).foregroundStyle(Theme.lime700)
                         }
-                        Button("Continuer", action: model.next).buttonStyle(PrimaryButtonStyle())
+                        Button("Continuer") { model.next(from: .accessibility) }.buttonStyle(PrimaryButtonStyle())
                     } else {
                         Button("Autoriser l’Accessibilité", action: model.requestAccessibility)
                             .buttonStyle(PrimaryButtonStyle())

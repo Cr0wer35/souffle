@@ -26,4 +26,10 @@ extension SettingWarning {
         SettingWarning(message: "fn ouvre aussi un panneau de macOS (emoji ou langue). Réglez «\u{00A0}Appuyer sur la touche 🌐\u{00A0}» sur «\u{00A0}Ne rien faire\u{00A0}», ou choisissez ⌥\u{00A0}droite.",
                        button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
     }
+
+    /// La Dictée de macOS part avec la touche choisie (`MacKeyboardConflicts.macDictationStarts`).
+    static var macDictation: SettingWarning {
+        SettingWarning(message: "Votre Mac a sa propre dictée, sur cette même touche. Pour qu’elle ne s’ouvre pas en même temps que Souffle, changez son raccourci : Clavier, puis Dictée.",
+                       button: ("Ouvrir les réglages Clavier", MacKeyboardConflicts.openKeyboardSettings))
+    }
 }
