@@ -78,10 +78,9 @@ final class AccountModel {
 
     // MARK: - Connexion
 
-    /// Au lancement : une session gardée est vérifiée auprès du serveur, qui donne l'adresse du compte. Pas tant que la
-    /// question de `KeysRetired` attend : rien n'atteint notre serveur avant la réponse.
+    /// Au lancement : une session gardée est vérifiée auprès du serveur, qui donne l'adresse du compte.
     func restore() {
-        guard phase == .signedOut || phase == .unreachable, Credentials.access.isReady else { return }
+        guard phase == .signedOut || phase == .unreachable, Credentials.session != nil else { return }
         phase = .restoring
         error = nil
         Task { await readAccount() }

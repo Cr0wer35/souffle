@@ -155,7 +155,6 @@ final class OnboardingModel {
     /// d'abord.
     func acceptRetiredKeys() {
         retirement.accept()
-        account.restore()
         UserDefaults.standard.set(true, forKey: Self.completedKey)
         progress = Self.currentProgress(access: Credentials.access)
         if isDone(.signIn) { next() }

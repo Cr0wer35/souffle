@@ -76,7 +76,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         setUpStatusItem()
         Credentials.preload()
         account.restore()
-        if case .souffle(let session) = Credentials.access {
+        if let session = Credentials.session {
             Task { await SouffleServer.transcriptionTokens.reportPending(session: session) }
         }
         storedMeetings.markInterruptedAtLaunch()
