@@ -388,7 +388,8 @@ role, would have left (a trigger, a function, a policy). As root, in `/opt/souff
    migrations than those in `/opt/souffle/migrations`, and says which. Then put that commit's migrations in place,
    from the Mac: `git archive <that commit>:apps/api/migrations | ssh <host> "sudo -n sh -c 'find
    /opt/souffle/migrations -mindepth 1 -delete && tar -xf - --no-same-owner -C /opt/souffle/migrations'"`
-   (`server/migrations` for a commit from before the move to `apps/api`). If the image is gone, send it again (COOLIFY.md, « Update ») and stop the api again.
+   (`server/migrations` for a commit from before the move to `apps/api`). If the image is gone, send it again
+   (COOLIFY.md, « Update ») and stop the api again.
 4. A new password for the api's role: the bad build read it. The owner's never reached a build.
 
    ```sh
