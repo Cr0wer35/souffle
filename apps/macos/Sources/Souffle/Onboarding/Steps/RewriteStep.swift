@@ -21,7 +21,7 @@ struct RewriteStep: View {
             }
             TrialField(text: $model.rewriteText, selectsAll: model.rewrite == .waiting)
             HStack(spacing: 16) {
-                Button("Continuer") { model.next(from: .rewrite) }.buttonStyle(PrimaryButtonStyle())
+                Button(model.leaveTitle) { model.next(from: .rewrite) }.buttonStyle(PrimaryButtonStyle())
                 switch model.rewrite {
                 case .waiting: EmptyView()
                 case .rewritten:

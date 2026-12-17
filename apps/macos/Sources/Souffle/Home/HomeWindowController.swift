@@ -25,6 +25,15 @@ final class HomeWindowController {
         model.setLiveCorrectionEnabled(true)
     }
 
+    /// Une étape de la configuration guidée, ouverte depuis « À découvrir ».
+    func onboardingStep(_ open: @escaping (OnboardingStep) -> Void) {
+        model.openOnboardingStep = open
+    }
+
+    func rewroteByVoice() {
+        model.rewroteByVoice()
+    }
+
     /// La touche de correction : ce que fait l'interrupteur de Tab, et si macOS a refusé la combinaison.
     func correctionTab(_ apply: @escaping (Bool) -> Void) {
         model.onCorrectionTab = apply

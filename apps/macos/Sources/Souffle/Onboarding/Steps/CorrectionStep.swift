@@ -16,7 +16,7 @@ struct CorrectionStep: View {
             demo
             HStack(spacing: 12) {
                 if model.correctionIsOn {
-                    Button("Continuer") { model.next(from: .correct) }.buttonStyle(PrimaryButtonStyle())
+                    Button(model.leaveTitle) { model.next(from: .correct) }.buttonStyle(PrimaryButtonStyle())
                     SuccessLine(words: "C’est activé, dans vos apps.").padding(.leading, 4)
                 } else {
                     Button("Activer la correction", action: model.turnOnCorrection).buttonStyle(PrimaryButtonStyle())

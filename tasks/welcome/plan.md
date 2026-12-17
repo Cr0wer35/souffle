@@ -36,6 +36,10 @@ What the code says (read 2026-12-17):
   rewrite and the cross are stored, as two preferences, never with any text (Claude, 2026-12-17).
 - A tile opens the thing itself: rewrite and correct reopen their onboarding step alone, meetings opens « Réunions », words opens « Plume »
   (Claude, 2026-12-17).
+- Meetings are on by default (Mathis, 2026-12-17: « pareil pour la réunion […] je veux que par défaut il s'active »). On, Souffle only offers
+  to take notes when a call starts: nothing is recorded and no permission is asked without a click. Turned off in the Settings, it stays off.
+- The third example is « traduis en anglais », not « en anglais »: the fallback that copies a selection only knows the first (Claude,
+  2026-12-17).
 - Version 0.2.0: new screens. 0.1.1 is already public (Mathis, 2026-12-17).
 
 ## Hypotheses
@@ -53,16 +57,18 @@ and `KeyChoiceStep`), `RewriteStep`, `CorrectionStep`; `Onboarding/Components/Tr
 steps depend on `OnboardingModel`, never on the home page.
 Interfaces: `OnboardingStep`: `signIn, microphone, accessibility, speak, rewrite, correct, done`, each with its `chapter`;
 `OnboardingModel.turnOnCorrection: () -> Void`, given by `AppDelegate`, calls the home model's `setLiveCorrectionEnabled(true)`.
-- [ ] Check the hypothesis on a throwaway build: a selected text in a Souffle field, « plus court »; write the result here
-- [ ] `OnboardingProgress`: the new steps, chapters, first pending step; tests changed first
-- [ ] Sidebar in two titled chapters and the last step; the progress segments go away, the sidebar says it
-- [ ] « Parler »: field with the keyboard, key choice on the same line, the two warnings under it only when they apply, success line
-- [ ] « Réécrire »: sample text, selected as soon as the step appears and again when the window comes back; three examples to say; once the
+- [ ] Check the hypothesis with Mathis's voice: a selected text in a Souffle field, « plus court »; write the result here. Known so far
+      (2026-12-17): the sample is selected on arrival, when the window comes back and after « Remettre le texte », and a paste replaces it
+      (hidden window); if the field cannot be read, the existing copy of the selection takes over for the three examples
+- [x] `OnboardingProgress`: the new steps, chapters, first pending step; tests changed first
+- [x] Sidebar in two titled chapters and the last step; the progress segments go away, the sidebar says it
+- [x] « Parler »: field with the keyboard, key choice on the same line, the two warnings under it only when they apply, success line
+- [x] « Réécrire »: sample text, selected as soon as the step appears and again when the window comes back; three examples to say; once the
       text has changed, success line and « Remettre le texte »; « Continuer » always available
-- [ ] « Corriger »: the demo, « Activer la correction », « Plus tard », what is sent; already on: « C’est activé » and « Continuer »
-- [ ] « C’est prêt »: three cards, the question « Comment avez-vous connu Souffle ? », « Commencer »
-- [ ] Someone who had finished the old onboarding does not see it again
-- [ ] Delete `ProposedOnboarding.swift`, `TryStep`, `KeyChoiceStep`, `ProgressSegments` and what only they used; every step and state drawn by
+- [x] « Corriger »: the demo, « Activer la correction », « Plus tard », what is sent; already on: « C’est activé » and « Continuer »
+- [x] « C’est prêt »: three cards, the question « Comment avez-vous connu Souffle ? », « Commencer »
+- [x] Someone who had finished the old onboarding does not see it again
+- [x] Delete `ProposedOnboarding.swift`, `TryStep`, `KeyChoiceStep`, `ProgressSegments` and what only they used; every step and state drawn by
       `ScreenRenderer`, which stops when one is taller than the window
 States: « Réécrire »: waiting (text selected), done (success line); a refused or failed dictation is told by the pill, as everywhere,
 and the text stays. « Corriger »: off, on.
@@ -79,11 +85,12 @@ Structure: `SouffleCore/Discoveries`: pure, which tiles are done and whether the
 Interfaces: `Discoveries(hasRewritten:correctionOn:hasMeeting:hasWords:dismissed:)` with `done`, `isShown`;
 `OnboardingWindowController.show(only: OnboardingStep)`, which closes after that step; `DictationPipeline` reports a rewrite through
 `onRewritten`, after the paste.
-- [ ] `Discoveries` and its tests: none, some, all done, dismissed
-- [ ] The card between the figures and « Récemment »: « 1 sur 4 », four tiles, a tick on those done, the cross
-- [ ] Each tile opens its thing; the first rewrite, by dictation or with ctrl, ticks its tile, after the paste
-- [ ] Drawn in the renderer: one done, all but one, window at its smallest and large; a board for the canvas
-- [ ] Version 0.2.0 in `Info.plist`
+- [x] `Discoveries` and its tests: none, some, all done, dismissed
+- [x] The card between the figures and « Récemment »: « 1 sur 4 », four tiles, a tick on those done, the cross
+- [x] Each tile opens its thing; the first rewrite, by dictation or with ctrl, ticks its tile, after the paste
+- [x] Meetings on by default, off kept for who turned them off
+- [x] Drawn in the renderer: one done, all but one, window at its smallest and large; a board for the canvas
+- [x] Version 0.2.0 in `Info.plist`
 States: at least one left: shown; all done or dismissed: gone, and it does not come back.
 Verification: `./scripts/test.sh` passes; on a test build: turn correction on from its tile → ticked at once; rewrite a text in Notes → ticked;
 add a word → ticked; the cross → gone after a relaunch.

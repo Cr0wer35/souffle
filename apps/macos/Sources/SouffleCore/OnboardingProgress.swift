@@ -33,8 +33,11 @@ public struct OnboardingProgress: Equatable, Sendable {
         self.completed = completed
     }
 
+    /// Il manque un compte ou une permission : rien ne peut s'essayer.
+    public var isMissingSomething: Bool { firstMissing != nil }
+
     /// Il manque de quoi dicter, ou un nouvel utilisateur ne l'a pas finie.
-    public var isNeeded: Bool { firstMissing != nil || !completed }
+    public var isNeeded: Bool { isMissingSomething || !completed }
 
     /// Rouvrir la configuration ne refait pas ce qui est déjà réglé.
     public var firstPendingStep: OnboardingStep {

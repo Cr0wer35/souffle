@@ -37,6 +37,7 @@ enum ScreenRenderer {
         // Tout allumé : la barre latérale est la même sur tous les écrans.
         home.meetings = MeetingsModel.preview(MeetingSamples.records())
         home.notetakerEnabled = true
+        home.sampleDiscoveries = sampleDiscoveries(dismissed: true)
         for tab in home.visibleTabs + HomeModel.Tab.secondary {
             home.tab = tab
             home.revealedTab = tab
@@ -65,6 +66,15 @@ enum ScreenRenderer {
         home.sidebarCollapsed = true
         try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
                   name: "home-collapsed", to: directory)
+        // « À découvrir » : un Accueil plus haut, pour la voir en entier avec ce qui la suit ; puis à la plus petite taille.
+        home.sidebarCollapsed = false
+        home.sampleDiscoveries = sampleDiscoveries(rewritten: true)
+        try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: 860), name: "home-discoveries", to: directory)
+        try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
+                  name: "home-discoveries-smallest", to: directory)
+        home.sampleDiscoveries = sampleDiscoveries(rewritten: true, correctionOn: true, hasWords: true)
+        try write(HomeView(model: home).frame(width: largeSize.width, height: largeSize.height), name: "home-discoveries-large", to: directory)
+        home.sampleDiscoveries = sampleDiscoveries(dismissed: true)
         home.sidebarCollapsed = wasCollapsed
         // Confidentialité est aussi rendue en entier, sans défiler. Notetaker éteint
         // sans réunion, éteint avec des réunions gardées (deux que la purge n'a pas pu supprimer), puis allumé (son du
@@ -106,6 +116,11 @@ enum ScreenRenderer {
         try renderTrial(home, to: directory)
         try renderFeedback(home, to: directory)
         try renderSuggestions(to: directory)
+    }
+
+    private static func sampleDiscoveries(rewritten: Bool = false, correctionOn: Bool = false, hasWords: Bool = false,
+                                          dismissed: Bool = false) -> Discoveries {
+        Discoveries(hasRewritten: rewritten, correctionOn: correctionOn, hasMeeting: false, hasWords: hasWords, dismissed: dismissed)
     }
 
     /// Chaque étape, avec la connexion dans ses états : adresse, code attendu, code faux, connecté. Le choix de la touche

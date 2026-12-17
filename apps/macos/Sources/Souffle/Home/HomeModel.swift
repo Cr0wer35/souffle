@@ -190,6 +190,42 @@ final class HomeModel {
 
     /// Ouvre la configuration guidée (compte, permissions, essai).
     @ObservationIgnored var openOnboarding: () -> Void = {}
+    /// Ouvre une seule de ses étapes, depuis « À découvrir ».
+    @ObservationIgnored var openOnboardingStep: (OnboardingStep) -> Void = { _ in }
+
+    private var hasRewritten = Preferences.hasRewritten
+    private var discoveriesDismissed = Preferences.discoveriesDismissed
+    /// Pour le rendu des écrans : un état posé, sans lire ni écrire les réglages.
+    var sampleDiscoveries: Discoveries?
+    var discoveries: Discoveries {
+        sampleDiscoveries ?? Discoveries(hasRewritten: hasRewritten, correctionOn: liveCorrectionEnabled,
+                                         hasMeeting: storedMeetings.count > 0,
+                                         hasWords: !dictionaryWords.isEmpty || !snippets.isEmpty, dismissed: discoveriesDismissed)
+    }
+
+    func rewroteByVoice() {
+        guard !hasRewritten else { return }
+        hasRewritten = true
+        Preferences.hasRewritten = true
+    }
+
+    func dismissDiscoveries() {
+        guard sampleDiscoveries == nil, !discoveriesDismissed else { return }
+        discoveriesDismissed = true
+        Preferences.discoveriesDismissed = true
+    }
+
+    func open(_ discovery: Discoveries.Item) {
+        switch discovery {
+        case .rewrite: openOnboardingStep(.rewrite)
+        case .correct: openOnboardingStep(.correct)
+        // Notetaker éteint, l'onglet Réunions n'existe pas : c'est dans les Réglages qu'il s'allume.
+        case .meeting: if meetings == nil { openSettings(.meetings) } else { open(.meetings) }
+        case .words:
+            plumeSection = .words
+            tab = .plume
+        }
+    }
 
     init(history: HistoryStore, progress: ProgressStore, account: AccountModel,
          meetings: MeetingsModel? = nil, storedMeetings: StoredMeetings = .preview(count: 0)) {

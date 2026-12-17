@@ -16,10 +16,15 @@ enum Preferences {
         set { UserDefaults.standard.set(newValue, forKey: "trialEndAnnounced") }
     }
 
-    /// Prise de notes des réunions (expérimental), allumée dans les Réglages. Éteinte par défaut : rien ne démarre,
-    /// rien n'est créé sur disque.
+    /// Le son des autres participants ne se capte que depuis macOS 14.4.
+    private static var canRecordMacSound: Bool {
+        if #available(macOS 14.4, *) { true } else { false }
+    }
+
+    /// Prise de notes des réunions (expérimental). Allumée par défaut (17/12) : elle propose de prendre des notes au début
+    /// d'un appel ; rien ne s'enregistre et aucune permission n'est demandée sans un clic. Éteinte dans les Réglages, elle le reste.
     static var notetakerEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: "notetakerEnabled") }
+        get { UserDefaults.standard.object(forKey: "notetakerEnabled") as? Bool ?? canRecordMacSound }
         set { UserDefaults.standard.set(newValue, forKey: "notetakerEnabled") }
     }
 
@@ -101,6 +106,18 @@ enum Preferences {
 
     static func setTone(_ tone: Tone, for style: AppStyle) {
         UserDefaults.standard.set(tone.rawValue, forKey: "tone.\(style.rawValue)")
+    }
+
+    /// « À découvrir » : un premier texte a été réécrit à la voix. Le fait seul, jamais le texte.
+    static var hasRewritten: Bool {
+        get { UserDefaults.standard.bool(forKey: "hasRewritten") }
+        set { UserDefaults.standard.set(newValue, forKey: "hasRewritten") }
+    }
+
+    /// « À découvrir » : fermée avec la croix, ou tout a été essayé. Elle ne revient pas.
+    static var discoveriesDismissed: Bool {
+        get { UserDefaults.standard.bool(forKey: "discoveriesDismissed") }
+        set { UserDefaults.standard.set(newValue, forKey: "discoveriesDismissed") }
     }
 
     /// Correction en direct : désactivée par défaut. Désactivée, rien n'est créé : ni moniteur, ni tap, ni requête.

@@ -63,6 +63,11 @@ final class OnboardingModel {
     /// La dernière réponse partie : la même ne repart pas.
     @ObservationIgnored private var heardFromSent: HeardFrom?
 
+    /// L'étape ouverte seule, depuis « À découvrir ».
+    private var onlyStep: Step?
+    /// Le bouton qui quitte l'étape.
+    var leaveTitle: String { step == onlyStep ? "Terminer" : "Continuer" }
+
     /// Dernière étape validée, pour l'animation de réussite.
     var lastCompleted: Step?
 
@@ -99,13 +104,17 @@ final class OnboardingModel {
 
     /// Met l'écran dans son état réel avant de l'afficher (permissions, première étape à faire), sans rien
     /// animer : à l'ouverture, rien ne glisse ni ne rebondit. Seuls les changements faits ensuite sont animés.
-    func prepareForDisplay() {
+    ///
+    /// `only` : une étape d'essai ouverte seule ; sans compte ou sans permission, ce qui manque passe d'abord.
+    func prepareForDisplay(only: Step? = nil) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             progress = Self.currentProgress(access: Credentials.access)
             reached = progress.firstPendingStep
             step = reached
+            onlyStep = progress.isMissingSomething ? nil : only
+            if let onlyStep { (reached, step) = (.done, onlyStep) }
             dictationKey = Preferences.dictationKey
             correctionIsOn = Preferences.liveCorrectionEnabled
             (spokenText, rewriteText) = ("", Self.rewriteSample)
@@ -163,6 +172,10 @@ final class OnboardingModel {
     /// `pressed` : l'étape du bouton. Celle qui s'efface reçoit encore les clics : son deuxième ne compte pas.
     func next(from pressed: Step) {
         guard pressed == step, progress.mayLeave(pressed) else { return }
+        guard pressed != onlyStep else {
+            stopPolling()
+            return onFinish()
+        }
         if let following = progress.step(after: step) {
             step = following
         } else {

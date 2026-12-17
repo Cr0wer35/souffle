@@ -18,6 +18,15 @@ struct DictationPipeline {
     let progress: ProgressStore
     /// Le texte qui vient d'être collé, pour que la correction en direct sache qu'il n'a pas été tapé.
     var onPasted: (String) -> Void = { _ in }
+    /// Un texte sélectionné vient d'être réécrit à la voix.
+    var onRewritten: () -> Void = {}
+
+    /// Ce qui sera collé. `refusal` : pourquoi le texte n'est pas mis en forme.
+    private struct Written {
+        let text: String
+        var refusal: SouffleAPIError?
+        var isRewrite = false
+    }
 
     func process(_ session: DictationSession) async -> Outcome {
         var timeline = session.timeline
@@ -36,9 +45,10 @@ struct DictationPipeline {
                 return .secureField
             }
 
-            let (text, refusal) = session.isCommand
-                ? (try await command(transcript, context: context), nil)
+            let written = session.isCommand
+                ? try await command(transcript, context: context)
                 : try await dictation(transcript, context: context)
+            let text = written.text
             timeline.markFormatted()
 
             await PasteInserter.insert(text, keepingInClipboard: Preferences.keepsDictationInClipboard)
@@ -51,8 +61,9 @@ struct DictationPipeline {
                                            latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text, heard: transcript))
             // Après le collage : le jeu ne retarde jamais le texte.
             progress.record(words: spokenWords, appName: context.appName, style: AppStyle.forApp(bundleID: context.bundleID))
+            if written.isRewrite { onRewritten() }
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
-            return .pasted(words: words, unformatted: refusal)
+            return .pasted(words: words, unformatted: written.refusal)
         } catch {
             // Détail complet (cas et cause) dans les logs ; le contrôleur affiche le message court.
             Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")
@@ -64,7 +75,7 @@ struct DictationPipeline {
     /// snippets, raccord avec le texte avant le curseur. Sur un texte sélectionné, une consigne le réécrit. Refusée par le serveur de Souffle (budget du jour, essai, panne),
     /// la mise en forme est sautée : le texte, déjà transcrit, est collé comme il a été dit plutôt que perdu ;
     /// une consigne dite sur une sélection, elle, ne colle rien : elle effacerait le texte à réécrire.
-    private func dictation(_ transcript: String, context original: FocusedTextContext) async throws -> (text: String, refusal: SouffleAPIError?) {
+    private func dictation(_ transcript: String, context original: FocusedTextContext) async throws -> Written {
         let spoken = SpokenCommands.apply(transcript)
         let context = await withHiddenSelection(original, transcript: transcript)
         var formatted = spoken
@@ -84,7 +95,7 @@ struct DictationPipeline {
                 case .rewrite(let rewritten):
                     // La réponse est toute la sélection réécrite : ni raccord, ni snippets.
                     Log.dictation.info("Selection rewritten")
-                    return (rewritten, nil)
+                    return Written(text: rewritten, isRewrite: true)
                 case .dictation(let claude):
                     formatted = SpokenCommands.restoringEdgeBreaks(of: spoken, in: claude)
                 }
@@ -97,12 +108,12 @@ struct DictationPipeline {
         }
         // Raccord d'abord, snippets ensuite : le texte d'un snippet est collé tel quel, majuscules comprises.
         let text = SnippetExpander.expand(Typography.fit(formatted, after: context.textBefore), with: Preferences.snippets)
-        return (text, refusal)
+        return Written(text: text, refusal: refusal)
     }
 
     /// Mode commande : Claude applique la consigne à la sélection, qui est remplacée au collage ;
     /// sans sélection, il écrit le texte demandé au curseur.
-    private func command(_ instruction: String, context original: FocusedTextContext) async throws -> String {
+    private func command(_ instruction: String, context original: FocusedTextContext) async throws -> Written {
         var context = original
         if hidesSelection(context) { context.selectedText = await PasteInserter.copySelection() }
         let style = AppStyle.forApp(bundleID: context.bundleID)
@@ -113,7 +124,9 @@ struct DictationPipeline {
             tone: style.toneFamily.map(Preferences.tone(for:)),
             dictionary: Preferences.dictionary
         ) else { throw FormattingError.declined }
-        return context.selectedText.isEmpty ? Typography.fit(result, after: context.textBefore) : result
+        return context.selectedText.isEmpty
+            ? Written(text: Typography.fit(result, after: context.textBefore))
+            : Written(text: result, isRewrite: true)
     }
 
     /// « Améliore ce texte » dicté sans ctrl, dans une app qui ne montre pas son champ.

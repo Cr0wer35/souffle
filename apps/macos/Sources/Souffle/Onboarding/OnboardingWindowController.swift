@@ -1,4 +1,5 @@
 import AppKit
+import SouffleCore
 
 @MainActor
 final class OnboardingWindowController {
@@ -14,7 +15,8 @@ final class OnboardingWindowController {
         self.account = account
     }
 
-    func show() {
+    /// `step` : cette étape seule, depuis « À découvrir » ; son bouton referme la fenêtre.
+    func show(only step: OnboardingStep? = nil) {
         let reopening = !(window?.isVisible ?? false)
         if window == nil {
             let model = OnboardingModel(account: account)
@@ -28,7 +30,7 @@ final class OnboardingWindowController {
             }
             self.window = window
         }
-        if reopening { model?.prepareForDisplay() }
+        if reopening || step != nil { model?.prepareForDisplay(only: step) }
         window?.show()
     }
 }

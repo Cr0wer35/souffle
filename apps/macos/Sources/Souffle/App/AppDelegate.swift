@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.onLiveCorrectionChanged = { [weak self] in self?.liveCorrectionSettingsChanged() }
         window.correctionTab { [weak self] in self?.setAcceptTap(on: $0) }
         window.notetakerToggle { [weak self] in self?.setNotetaker(enabled: $0) }
+        window.onboardingStep { [weak self] in self?.onboardingWindow.show(only: $0) }
         window.recordingTabSize { [weak self] in self?.notetaker?.setTabSize($0) }
         return window
     }()
@@ -94,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let controller = DictationController(history: history, progress: progress, openSettings: { [weak self] in self?.openSettings() })
         controller.onActiveChanged = { [weak self] active in self?.liveCorrection?.dictationActiveChanged(active) }
         controller.onPasted = { [weak self] in self?.liveCorrection?.dictated($0) }
+        controller.onRewritten = { [weak self] in self?.homeWindow.rewroteByVoice() }
         controller.onRefused = { [weak self] in self?.dictationRefused($0) }
         controller.onListeningChanged = { [weak self] in self?.notetaker?.setDictating($0) }
         controller.isMeetingRecording = { [weak self] in self?.notetaker?.isRecording ?? false }

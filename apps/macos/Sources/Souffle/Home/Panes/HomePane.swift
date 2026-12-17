@@ -8,17 +8,29 @@ struct HomePane: View {
     var body: some View {
         let stats = model.stats
         let shown = model.revealedTab == .home
-        VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
-            if let title = model.plan.trialTitle { TrialBanner(title: title) }
-            ProgressHeader(progress: model.progress, dictationKey: model.dictationKey, shown: shown)
-            HStack(spacing: PaneLayout.cardSpacing) {
-                WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)
-                WeekBarsCard(days: stats.days, shown: shown).reveal(shown, order: 2)
-                LatencyCard(medianMs: stats.medianLatencyMs, dictationKey: model.dictationKey).reveal(shown, order: 3)
+        // Avec « À découvrir », plus haut que la plus petite fenêtre.
+        ScrollIfLive {
+            VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
+                if let title = model.plan.trialTitle { TrialBanner(title: title) }
+                ProgressHeader(progress: model.progress, dictationKey: model.dictationKey, shown: shown)
+                HStack(spacing: PaneLayout.cardSpacing) {
+                    WordsCard(words: stats.wordsThisWeek, dictations: stats.dictationsThisWeek, shown: shown).reveal(shown, order: 1)
+                    WeekBarsCard(days: stats.days, shown: shown).reveal(shown, order: 2)
+                    LatencyCard(medianMs: stats.medianLatencyMs, dictationKey: model.dictationKey).reveal(shown, order: 3)
+                }
+                .frame(height: 170)
+                if model.discoveries.isShown {
+                    DiscoveriesCard(discoveries: model.discoveries, open: model.open) {
+                        withAnimation(.easeOut(duration: 0.25)) { model.dismissDiscoveries() }
+                    }
+                    .reveal(shown, order: 4)
+                }
+                RecentList(records: model.recent, dictationKey: model.dictationKey, shown: shown) { model.tab = .history }
             }
-            .frame(height: 170)
-            RecentList(records: model.recent, dictationKey: model.dictationKey, shown: shown) { model.tab = .history }
+            .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        // Tout essayé : elle ne revient pas, même si une réunion est supprimée plus tard.
+        .onChange(of: model.discoveries.isComplete, initial: true) { _, complete in if complete { model.dismissDiscoveries() } }
     }
 }
 
