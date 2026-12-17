@@ -13,7 +13,7 @@ struct WordsSection: View {
             if !model.dictionaryWords.isEmpty { words(shown) }
             HeardThenWritten(heard: "On passe à cube ernétesse avec maison verre dié",
                              written: "On passe à *Kubernetes* avec *Maison Verdier*").reveal(shown, order: 2)
-            Text("La liste reste sur ce Mac. Elle part avec chaque dictée pour bien écrire vos mots\u{00A0}; les \(PersonalDictionary.maxKeyterms) premiers aident aussi à les reconnaître à l’oreille\(model.keys.areInUse ? ", facturés en plus sur votre clé" : "").")
+            Text("La liste reste sur ce Mac. Elle part avec chaque dictée pour bien écrire vos mots\u{00A0}; les \(PersonalDictionary.maxKeyterms) premiers aident aussi à les reconnaître à l’oreille.")
                 .font(AppFont.font(12.5)).foregroundStyle(Theme.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }

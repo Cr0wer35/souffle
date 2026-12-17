@@ -54,6 +54,6 @@ struct AnthropicStreamTests {
         #expect(events("data: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"Overloaded\"}}\n")
             == [.failed(.overloaded, apiMessage: "Overloaded")])
         #expect(events("data: {\"type\":\"error\",\"error\":{\"type\":\"api_error\",\"message\":\"\"}}\n")
-            == [.failed(.server(status: 500), apiMessage: "")])
+            == [.failed(.interrupted, apiMessage: "")])
     }
 }

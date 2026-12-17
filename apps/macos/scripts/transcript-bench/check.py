@@ -19,16 +19,21 @@ received = []
 
 
 class FakeAfter(http.server.BaseHTTPRequestHandler):
-    """Answers what « others » said, whatever the sound."""
+    """Gives a token to each live socket, and answers what « others » said, whatever the sound."""
 
     def do_POST(self):
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path.startswith("/v1/single-use-token/realtime_scribe?"):
+            return self.reply({"token": "check"})
         fields = {part.split(b'name="')[1].split(b'"')[0].decode(): part.split(b"\r\n\r\n", 1)[1][:-2]
                   for part in body.split(b"--" + self.headers["Content-Type"].split("boundary=")[1].encode()) if b'name="' in part}
         received.append({name: value.decode() if name != "file" else value[:4] for name, value in fields.items()})
         words = [{"text": text, "type": "word", "start": i * 0.4, "end": i * 0.4 + 0.3, "speaker_id": "speaker_0", "logprob": 0}
                  for i, text in enumerate(SENTENCES["013"].split())]
-        reply = json.dumps({"language_code": "fr", "text": "", "words": words}).encode()
+        self.reply({"language_code": "fr", "text": "", "words": words})
+
+    def reply(self, answer):
+        reply = json.dumps(answer).encode()
         self.send_response(200)
         self.send_header("Content-Length", str(len(reply)))
         self.end_headers()
@@ -63,7 +68,7 @@ def main(bench, folder):
         old.unlink()
     after = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeAfter)
     threading.Thread(target=after.serve_forever, daemon=True).start()
-    port = after.server_port + 1 if after.server_port < 65535 else 18998
+    port = 18998  # below those macOS hands out: the next one after `after` is often taken before the fake listens
     local = {**os.environ, "ELEVENLABS_API_KEY": "check", "ROWS_URL": rows(folder), "BENCH_PORT": str(port),
              "BENCH_LIVE": f"ws://127.0.0.1:{port}", "BENCH_AFTER": f"http://127.0.0.1:{after.server_port}"}
     live = subprocess.Popen([bench, "fake", str(folder)], env=local)

@@ -4,8 +4,8 @@ import SwiftUI
 /// prennent la couleur du texte autour. Jamais de symbole de macOS dans l'app (pour en ajouter une : `LineIcon+Drawing`).
 enum LineIcon: String, CaseIterable {
     case report, text, pen, feather, bubble, voice, microphone, speaker, cursor, mail, code, grid
-    case person, people, key, lock, server, map
-    case copy, clipboard, check, close, trash, more, retry, search, wand, sidebar, sliders, pin
+    case person, people, lock, server, map
+    case copy, check, close, trash, more, retry, search, wand, sidebar, sliders, pin
     case arrowUp, arrowDown, arrowRight, back, forward, down, goTo
     case pause, play, stop, record, minus
     case bold, italic, bullets, numbers, checklist

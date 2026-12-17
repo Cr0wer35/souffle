@@ -6,25 +6,19 @@ import os
 /// Doc : https://elevenlabs.io/docs/api-reference/speech-to-text/v-1-speech-to-text-realtime
 struct ElevenLabsTranscriber: StreamingTranscriber {
     let connector: ScribeConnector
-    /// Code langue ISO (« fr », « en »…) ; nil = détection automatique.
-    let languageCode: String?
-    /// Mots du dictionnaire personnel vers lesquels orienter la transcription (facturés en plus s'il y en a).
+    let needs: TranscriptionNeeds
+    /// Mots du dictionnaire personnel (`ElevenLabsRequest.urlRequest`).
     var keyterms: [String] = []
-    /// Retirer hésitations et faux départs côté ElevenLabs, quand Claude ne repasse pas derrière.
-    var removesFillers = false
-    var modelID = "scribe_v3_live"
     var finalTimeout: Duration = .seconds(10)
     /// Le jeton du socket est presque épuisé (quota du jour, 10 minutes au plus) : la dictée doit finir maintenant,
     /// sinon ce qui a été dit serait perdu.
     var onTokenNearlyUsedUp: @Sendable () -> Void = {}
 
     func transcribe(audio: AsyncStream<Data>) async throws -> String {
-        let request = ElevenLabsRequest(purpose: .dictation, languageCode: languageCode, keyterms: keyterms,
-                                        removesFillers: removesFillers, modelID: modelID)
         for tries in 0... {
             let hasStarted = OSAllocatedUnfairLock(initialState: false)
             do {
-                return try await transcribe(audio, request, onStart: { hasStarted.withLock { $0 = true } })
+                return try await transcribe(audio, onStart: { hasStarted.withLock { $0 = true } })
             } catch let error as TranscriptionError {
                 // Rien n'a encore été lu de l'audio : la session suivante l'aura en entier.
                 guard !hasStarted.withLock({ $0 }), let delay = error.retryDelay(after: tries) else { throw error }
@@ -35,8 +29,8 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
         throw TranscriptionError.busy
     }
 
-    private func transcribe(_ audio: AsyncStream<Data>, _ request: ElevenLabsRequest, onStart: @Sendable () -> Void) async throws -> String {
-        try await connector.withSocket(request) { socket in
+    private func transcribe(_ audio: AsyncStream<Data>, onStart: @Sendable () -> Void) async throws -> String {
+        try await connector.withSocket(needs, keyterms: keyterms) { socket in
             onStart()
             // Une coupure réseau en pleine dictée remonte en erreur système brute : on la ramène à un message court.
             do {
@@ -72,12 +66,10 @@ struct ElevenLabsTranscriber: StreamingTranscriber {
                 try await Task.sleep(for: finalTimeout)
                 throw TranscriptionError.timedOut
             }
-            if let token = socket.token {
-                group.addTask { [onTokenNearlyUsedUp] in
-                    try await Task.sleep(for: token.dictationLimit)
-                    if !commitSent.withLock({ $0 }) { onTokenNearlyUsedUp() }
-                    return nil
-                }
+            group.addTask { [onTokenNearlyUsedUp] in
+                try await Task.sleep(for: socket.token.dictationLimit)
+                if !commitSent.withLock({ $0 }) { onTokenNearlyUsedUp() }
+                return nil
             }
 
             while let result = try await group.next() {

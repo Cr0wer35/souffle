@@ -1,0 +1,20 @@
+[
+  {"purpose":"dictation","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"]]},
+  {"purpose":"dictation","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["no_verbatim","true"]]},
+  {"language":"fr","purpose":"dictation","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"]]},
+  {"language":"fr","purpose":"dictation","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"],["no_verbatim","true"]]},
+  {"language":"en","purpose":"dictation","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"]]},
+  {"language":"en","purpose":"dictation","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"],["no_verbatim","true"]]},
+  {"purpose":"meeting_mic","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"purpose":"meeting_mic","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["no_verbatim","true"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"language":"fr","purpose":"meeting_mic","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"language":"fr","purpose":"meeting_mic","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"],["no_verbatim","true"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"language":"en","purpose":"meeting_mic","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"language":"en","purpose":"meeting_mic","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"],["no_verbatim","true"],["commit_strategy","vad"],["include_timestamps","true"]]},
+  {"purpose":"meeting_system","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["commit_strategy","vad"],["diarize","true"]]},
+  {"purpose":"meeting_system","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["no_verbatim","true"],["commit_strategy","vad"],["diarize","true"]]},
+  {"language":"fr","purpose":"meeting_system","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"],["commit_strategy","vad"],["diarize","true"]]},
+  {"language":"fr","purpose":"meeting_system","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","fr"],["no_verbatim","true"],["commit_strategy","vad"],["diarize","true"]]},
+  {"language":"en","purpose":"meeting_system","removes_fillers":false,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"],["commit_strategy","vad"],["diarize","true"]]},
+  {"language":"en","purpose":"meeting_system","removes_fillers":true,"settings":[["model_id","scribe_v3_live"],["audio_format","pcm_16000"],["language_code","en"],["no_verbatim","true"],["commit_strategy","vad"],["diarize","true"]]}
+]

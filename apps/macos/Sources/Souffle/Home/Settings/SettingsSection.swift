@@ -2,11 +2,6 @@
 enum SettingsSection: CaseIterable, PageSection {
     case dictation, correction, meetings, account, advanced
 
-    /// Compte seulement quand Souffle a un serveur. Seule source pour la page et la recherche, jamais `allCases`.
-    static func available(account: Bool) -> [SettingsSection] {
-        allCases.filter { $0 != .account || account }
-    }
-
     var title: String {
         switch self {
         case .dictation: "Dictée"
@@ -34,7 +29,7 @@ enum SettingsSection: CaseIterable, PageSection {
         case .correction: ["correction en direct", "orthographe", "fautes", "souligné"]
         case .meetings: ["notes", "compte rendu", "Meet", "Zoom", "Teams", "son du Mac"]
         case .account: ["e-mail", "connexion", "essai", "abonnement"]
-        case .advanced: ["clés", "API", "ElevenLabs", "Anthropic", "permissions", "Accessibilité", "démarrage", "ouverture", "allumage", "version"]
+        case .advanced: ["permissions", "Accessibilité", "démarrage", "ouverture", "allumage", "version"]
         }
     }
 }

@@ -116,7 +116,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .withdrawClosed:
             "Les 14\u{00A0}jours pour changer d’avis sont passés, ou votre achat vous a déjà été remboursé."
         case .accountBlocked:
-            "Votre compte Souffle est bloqué. Écrivez-nous, ou continuez avec vos propres clés."
+            "Votre compte Souffle est bloqué. Écrivez-nous."
         case .dailyLimitReached:
             "Vous avez atteint la limite du jour. Elle repart à zéro à minuit, heure de Paris."
         case .freeBudgetReached:

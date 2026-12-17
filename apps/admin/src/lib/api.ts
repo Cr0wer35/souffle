@@ -41,7 +41,7 @@ export interface Feedback {
   os_version: string;
   /** The account's, or the one given without an account; null when none was given. */
   email: string | null;
-  /** Null without an account (own keys). */
+  /** Null without an account: not signed in yet, or an older app used with own keys. */
   plan: Plan | null;
   trial_ends_at: string | null;
   created_at: string;

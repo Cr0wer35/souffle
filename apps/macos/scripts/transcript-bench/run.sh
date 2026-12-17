@@ -24,7 +24,9 @@ for file in Meetings/Transcription/MeetingTranscriber Meetings/Transcription/Scr
             Dictation/Transcription/ScribeSocket System/Log; do
   rsync -a "$app/Sources/Souffle/$file.swift" "$work/Sources/TranscriptBench/"
 done
-# The stand-in for Souffle's server (no token is asked with one's own key), and the fake ElevenLabs of `check`.
+# The fake ElevenLabs of `check`. In place of Souffle's server, `OwnKeyTokens` asks for the tokens with the key, and gives the
+# server's settings.
+export SCRIBE_SETTINGS="$app/../../server/fixtures/scribe_session/cases.json"
 rsync -a "$app/scripts/meeting-bench/FakeServers.swift" "$here"/*.swift "$work/Sources/TranscriptBench/"
 sed -i '' 's#"com.cr0wer35.souffle"#"com.cr0wer35.souffle.bench"#' "$work/Sources/TranscriptBench/Log.swift"
 request="$work/Sources/SouffleCore/Notetaker/ElevenLabsRequest.swift"

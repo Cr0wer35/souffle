@@ -1,10 +1,10 @@
 //! `/v1/messages`: the checks before a text call.
 
-use axum::Json;
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::HeaderMap;
 use axum::response::Response;
+use axum::{Extension, Json};
 use serde_json::Value;
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -14,6 +14,7 @@ use super::allowlist::{self, AllowedRequest};
 use super::answer_usage;
 use super::caller::Caller;
 use super::error::RelayError;
+use super::server_timing::ProviderTime;
 use super::standing::{self, Standing};
 use super::text_call::TextCall;
 use crate::usage::quota;
@@ -22,6 +23,7 @@ use crate::usage::record::{self, Status};
 pub async fn relay(
     State(state): State<RelayState>,
     caller: Caller,
+    Extension(provider): Extension<ProviderTime>,
     headers: HeaderMap,
     payload: Result<Json<Value>, JsonRejection>,
 ) -> Result<Response, RelayError> {
@@ -52,6 +54,7 @@ pub async fn relay(
         id,
         pool: state.pool,
         anthropic: state.anthropic,
+        provider,
         request,
         slot,
     };

@@ -10,7 +10,9 @@ struct LiveMeasure {
     private static let chunkMs = 100
 
     func run() async throws {
-        let connector = ScribeConnector(access: .ownKeys(transcription: apiKey, anthropic: ""))
+        // Aucun serveur de Souffle ici : chaque jeton vient d'ElevenLabs, avec la clé tapée. La session n'est lue par personne.
+        let tokens = TranscriptionTokens(server: OwnKeyTokens(apiKey: apiKey), saved: [:]) { _ in }
+        let connector = ScribeConnector(access: .souffle(session: "bench"), tokens: tokens)
         let session = ScribeLiveSession(connector: connector, languageCode: "fr", keyterms: [])
         async let others = outputs(of: "others.wav", as: .system, by: session)
         async let me = outputs(of: "me.wav", as: .microphone, by: session)

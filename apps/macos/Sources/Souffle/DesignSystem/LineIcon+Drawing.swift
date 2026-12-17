@@ -126,10 +126,6 @@ extension LineIcon {
                 path.arc(9, 20, 6.2, from: 180, to: 360)
                 path.arc(15, 8.5, 3.5, from: -80, to: 80)
                 path.arc(15, 20, 6.2, from: -62, to: 0)
-            case .key:
-                path.circle(8, 16, 4.5)
-                path.trace([(11.2, 12.8), (20, 4)])
-                path.trace([(16.5, 7.5), (19.5, 10.5)])
             case .lock:
                 path.rounded(5, 10.5, 14, 10, 3)
                 path.move(to: CGPoint(x: 8, y: 10.5))
@@ -145,9 +141,6 @@ extension LineIcon {
                 path.trace([(3.5, 6), (9, 4), (15, 6), (20.5, 4), (20.5, 18), (15, 20), (9, 18), (3.5, 20)], closed: true)
                 path.trace([(9, 4), (9, 18)])
                 path.trace([(15, 6), (15, 20)])
-            case .clipboard:
-                path.rounded(5, 5, 14, 16, 2.5)
-                path.rounded(9, 3, 6, 4, 1.4)
             case .search:
                 path.circle(10.5, 10.5, 6.5)
                 path.trace([(15.3, 15.3), (20.5, 20.5)])

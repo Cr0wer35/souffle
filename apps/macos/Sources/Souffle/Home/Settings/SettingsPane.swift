@@ -8,7 +8,7 @@ struct SettingsPane: View {
         let shown = model.revealedTab == .settings
         VStack(alignment: .leading, spacing: PaneLayout.headerSpacing) {
             PaneHeader(title: "Réglages", subtitle: "Souffle, à votre façon.").reveal(shown)
-            SectionSwitcher(sections: SettingsSection.available(account: model.offersAccount),
+            SectionSwitcher(sections: SettingsSection.allCases,
                             selection: $model.settingsSection)
                 .reveal(shown, order: 1)
             ScrollIfLive {
@@ -40,7 +40,7 @@ struct SettingsContent: View {
                     AccountSection(model: model.account, withdrawable: withdrawable,
                                    isRefundPending: model.billing.billing?.refund?.isPending == true)
                 }
-            case .advanced: AdvancedSettings(model: model, keys: model.keys)
+            case .advanced: AdvancedSettings(model: model)
             }
         }
         .frame(maxWidth: PaneLayout.formWidth, alignment: .leading)

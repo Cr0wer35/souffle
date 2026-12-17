@@ -3,9 +3,8 @@ import Foundation
 import SouffleCore
 
 /// Une capture en cours : micro, porte audio, transcription en streaming, contexte lu en arrière-plan.
-/// Avec les clés de l'utilisateur, la connexion de transcription s'ouvre dès l'appui ; l'audio n'y part qu'à l'ouverture
-/// de la porte. Par le serveur de Souffle, elle attend cette ouverture : chaque tap sur Globe ou fn+flèche demanderait
-/// sinon un des jetons comptés du jour.
+/// La connexion de transcription attend l'ouverture de la porte audio : chaque tap sur Globe ou fn+flèche demanderait sinon
+/// un des jetons comptés du jour.
 @MainActor
 struct DictationSession {
     let id = UUID()
@@ -20,10 +19,11 @@ struct DictationSession {
 
     /// Raisons de ne pas démarrer, connues dès l'appui ; affichées seulement si l'appui est confirmé.
     enum Refusal: Error {
-        case notSignedIn, microphoneDenied, secureInput, microphoneUnavailable
+        case keysRetired, notSignedIn, microphoneDenied, secureInput, microphoneUnavailable
 
         var message: String {
             switch self {
+            case .keysRetired: "Vos clés ne servent plus"
             case .notSignedIn: SouffleServer.signInMessage
             case .microphoneDenied: "Autorisez le micro"
             case .secureInput: "Champ protégé\u{00A0}: dictée désactivée"
@@ -32,7 +32,7 @@ struct DictationSession {
         }
 
         /// La configuration guidée sait réparer ce cas.
-        var opensSetup: Bool { self == .notSignedIn || self == .microphoneDenied }
+        var opensSetup: Bool { self == .keysRetired || self == .notSignedIn || self == .microphoneDenied }
     }
 
     /// Démarre la capture, ou dit pourquoi c'est impossible.
@@ -45,7 +45,7 @@ struct DictationSession {
         onTokenNearlyUsedUp: @escaping @Sendable () -> Void
     ) -> Result<DictationSession, Refusal> {
         let access = Credentials.access
-        guard access.isReady else { return .failure(.notSignedIn) }
+        guard access.isReady else { return .failure(Credentials.awaitsKeysAnswer ? .keysRetired : .notSignedIn) }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else { return .failure(.microphoneDenied) }
         // Saisie sécurisée active (champ mot de passe) : on n'ouvre ni le micro ni la connexion.
         guard !PasteInserter.isSecureInputActive else { return .failure(.secureInput) }
@@ -69,18 +69,15 @@ struct DictationSession {
 
         let transcriber = ElevenLabsTranscriber(
             connector: ScribeConnector(access: access),
-            languageCode: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
+            needs: TranscriptionNeeds(purpose: .dictation, language: Preferences.languageCode.isEmpty ? nil : Preferences.languageCode,
+                                      removesFillers: !Preferences.formatsWithClaude),
             keyterms: PersonalDictionary.keyterms(from: Preferences.dictionary),
-            removesFillers: !Preferences.formatsWithClaude,
             onTokenNearlyUsedUp: onTokenNearlyUsedUp
         )
-        let connectsAtOnce = if case .ownKeys = access { true } else { false }
         return .success(DictationSession(
             context: Task { await FocusedTextReader.read() },
             transcription: Task {
-                if !connectsAtOnce {
-                    guard await gate.waitUntilOpen() else { throw CancellationError() }
-                }
+                guard await gate.waitUntilOpen() else { throw CancellationError() }
                 return try await transcriber.transcribe(audio: stream)
             },
             audio: audio,

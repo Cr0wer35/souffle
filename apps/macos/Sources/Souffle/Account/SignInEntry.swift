@@ -79,7 +79,7 @@ struct CodeEntry: View {
     }
 }
 
-/// Champ de saisie du compte, de la même forme que celui des clés.
+/// Champ de saisie du compte.
 private struct AccountField: ViewModifier {
     let onCard: Bool
     var monospaced = false

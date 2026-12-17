@@ -107,7 +107,8 @@ class App:
         for i, title in enumerate(steps):
             following = {f"04-{slug[j]}.dc.html": (18, 70 + 58 * j, 214, 54) for j in range(6)}
             boards.append(screen(self.p, f"04-{slug[i]}.dc.html", f"{i + 1} · {title}", f"onboarding-{i + 1}", following))
-        states = [("Envoi", "Envoi du lien", "sending"), ("Lien", "Lien envoyé", "sent"), ("Code-faux", "Code faux", "wrong-code"), ("Connecte", "Connecté", "signed-in")]
+        states = [("Envoi", "Envoi du lien", "sending"), ("Lien", "Lien envoyé", "sent"), ("Code-faux", "Code faux", "wrong-code"), ("Connecte", "Connecté", "signed-in"),
+                  ("Cles", "Vos clés ne servent plus", "keys-retired")]
         return [boards[:3], boards[3:], [self.plain(f"04-Etat-{f}.dc.html", f"Compte · {t}", f"onboarding-1-{n}") for f, t, n in states]]
 
     def dictate(self) -> list[list[Board]]:
@@ -187,8 +188,7 @@ class App:
                  self.plain("11-Reunions-facon.dc.html", "Réunions, « À ma façon »", "settings-meetings-custom-content"),
                  self.pieces("11-Choix.dc.html", "Un choix ouvert", "minmax(0,1fr)", [("select-menu", "Garder les réunions", "Le même menu partout", DESK)], size=(400, 360))],
                 [self.window("11-Avance.dc.html", "Avancé", "settings-advanced", SETTINGS),
-                 self.plain("11-Correction-entiere.dc.html", "Correction, page entière", "settings-correction-content"),
-                 self.plain("11-Avance-entier.dc.html", "Avancé, avec vos propres clés", "settings-advanced-own-keys-content")]]
+                 self.plain("11-Correction-entiere.dc.html", "Correction, page entière", "settings-correction-content")]]
 
     def account(self) -> list[list[Board]]:
         state = lambda file, title, name: self.plain(f"12-{file}.dc.html", title, f"account-{name}")

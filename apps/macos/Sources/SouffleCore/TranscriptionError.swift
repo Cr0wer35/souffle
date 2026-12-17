@@ -3,9 +3,6 @@ import Foundation
 /// Pourquoi une transcription a échoué, pour la dictée comme pour les réunions. Messages courts, affichés dans la
 /// pastille ; le détail technique part dans les logs.
 public enum TranscriptionError: LocalizedError, Equatable {
-    /// Avec les clés de l'utilisateur seulement.
-    case keyRejected
-    case quotaReached
     /// Trop de monde en même temps chez ElevenLabs : rien n'est perdu, il faut attendre un instant.
     case busy
     case connectionRefused(status: Int?)
@@ -17,8 +14,6 @@ public enum TranscriptionError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .keyRejected: "Clé ElevenLabs refusée"
-        case .quotaReached: "Quota ElevenLabs atteint"
         case .busy: "Trop de monde, réessayez"
         case .connectionRefused: "Transcription injoignable"
         case .server: "Erreur de transcription"
@@ -28,20 +23,19 @@ public enum TranscriptionError: LocalizedError, Equatable {
         }
     }
 
-    /// Refus annoncé par ElevenLabs. Par Souffle, la clé et le quota sont les nôtres : l'utilisateur n'a rien à régler.
-    public init(_ failure: ScribeFailure, access: ServiceAccess) {
+    /// Refus annoncé par ElevenLabs. La clé et le quota sont les nôtres : l'utilisateur n'a rien à régler.
+    public init(_ failure: ScribeFailure) {
         switch failure {
-        case .keyRejected: self = access.isRelayed ? .souffle(.upstreamUnavailable) : .keyRejected
-        case .quotaReached: self = access.isRelayed ? .souffle(.upstreamUnavailable) : .quotaReached
+        case .keyRejected, .quotaReached: self = .souffle(.upstreamUnavailable)
         case .busy: self = .busy
         case .server(let type, _): self = .server(type)
         }
     }
 
     /// Erreur de connexion WebSocket → cause lisible, d'après le code HTTP de la poignée de main.
-    public static func connection(status: Int?, access: ServiceAccess) -> TranscriptionError {
+    public static func connection(status: Int?) -> TranscriptionError {
         switch status {
-        case 401, 403: TranscriptionError(.keyRejected, access: access)
+        case 401, 403: TranscriptionError(.keyRejected)
         case 429: .busy
         default: .connectionRefused(status: status)
         }
@@ -65,10 +59,9 @@ public enum TranscriptionError: LocalizedError, Equatable {
         }
     }
 
-    /// Rien ne sert de se reconnecter : la clé, le quota ou le compte ne le permettent pas.
+    /// Rien ne sert de se reconnecter : le compte ne le permet pas.
     public var endsTheMeeting: Bool {
         switch self {
-        case .keyRejected, .quotaReached: true
         case .souffle(let error): !error.mayPassOnRetry
         case .busy, .connectionRefused, .server, .timedOut, .unexpectedClose: false
         }
@@ -79,12 +72,5 @@ public enum TranscriptionError: LocalizedError, Equatable {
     public func retryDelay(after tries: Int) -> Duration? {
         guard self == .busy, tries < 3 else { return nil }
         return .milliseconds(400 << tries)
-    }
-}
-
-private extension ServiceAccess {
-    var isRelayed: Bool {
-        if case .souffle = self { return true }
-        return false
     }
 }

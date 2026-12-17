@@ -5,8 +5,8 @@ import SouffleCore
 /// La capture vit dans `DictationSession`, le traitement dans `DictationPipeline`.
 ///
 /// Avant `confirm` (maintien au-delà d'un tap, ou mains libres) : ni pastille, ni alerte, ni audio envoyé.
-/// Le micro démarre quand même à l'appui, pour la rapidité, et la connexion aussi avec les clés de l'utilisateur : sur
-/// un tap Globe ou fn+flèche, l'indicateur micro de macOS clignote brièvement et une connexion s'ouvre puis se ferme.
+/// Le micro démarre quand même à l'appui, pour la rapidité : sur un tap Globe ou fn+flèche, l'indicateur micro de macOS
+/// clignote brièvement.
 @MainActor
 final class DictationController {
     private static let silenceCheckDelay: Duration = .milliseconds(1500)
@@ -183,7 +183,7 @@ final class DictationController {
         }
     }
 
-    /// La transcription est déjà perdue (semaine gratuite utilisée, limite du jour, serveur injoignable, clé refusée) : le dire tout de
+    /// La transcription est déjà perdue (semaine gratuite utilisée, limite du jour, serveur injoignable) : le dire tout de
     /// suite, au lieu de laisser parler pour rien jusqu'au relâchement.
     private func stopIfTranscriptionFails(_ session: DictationSession) {
         Task { @MainActor in

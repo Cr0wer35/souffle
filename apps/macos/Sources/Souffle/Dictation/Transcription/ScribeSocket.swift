@@ -2,8 +2,8 @@ import Foundation
 import SouffleCore
 import os
 
-/// Ouvre les sockets de transcription, pour la dictée comme pour les réunions : avec la clé de l'utilisateur, ou avec un
-/// jeton à usage unique demandé au serveur de Souffle (un par socket), dont les secondes sont déclarées à la fermeture.
+/// Ouvre les sockets de transcription, pour la dictée comme pour les réunions, avec un jeton à usage unique demandé au
+/// serveur de Souffle (un par socket, avec ses réglages), dont les secondes sont déclarées à la fermeture.
 struct ScribeConnector: Sendable {
     let access: ServiceAccess
     var tokens = SouffleServer.transcriptionTokens
@@ -13,45 +13,33 @@ struct ScribeConnector: Sendable {
     /// Une réunion n'attend pas une connexion muette : elle en ouvre une autre, tant que l'audio retenu la couvre.
     private static let meetingOpenLimit: Duration = .seconds(8)
 
-    /// Chaque socket prend un jeton à la journée du compte ; avec ses propres clés, aucun.
-    var usesTokens: Bool { if case .souffle = access { true } else { false } }
-
     /// Le flux `stream` n'ouvrira plus de socket : il rend sa place dans la file des jetons.
     func leave(_ stream: UUID) async { await tokens.leave(stream) }
 
     /// Ouvre un socket, attend que la session commence, le donne à `body`, puis le ferme quoi qu'il arrive.
     /// `stream` : voir `TranscriptionTokens.token`.
-    func withSocket<Value: Sendable>(_ request: ElevenLabsRequest, stream: UUID? = nil,
+    func withSocket<Value: Sendable>(_ needs: TranscriptionNeeds, keyterms: [String], stream: UUID? = nil,
                                      _ body: (ScribeSocket) async throws -> Value) async throws -> Value {
-        switch access {
-        case .missing:
-            throw TranscriptionError.souffle(.signedOut)
-        case .ownKeys(let apiKey, _):
-            let socket = ScribeSocket(request.urlRequest(apiKey: apiKey), purpose: request.purpose, access: access, token: nil)
-            defer { socket.close() }
-            try await Self.waitForStart(of: socket, request.purpose)
-            return try await body(socket)
-        case .souffle(let session):
-            let token = try await mint(for: request.purpose, session: session, stream: stream)
-            let socket = ScribeSocket(request.urlRequest(token: token.token), purpose: request.purpose, access: access, token: token)
-            let progress = Task { [tokens] in
-                while !Task.isCancelled {
-                    try await Task.sleep(for: Self.progressInterval)
-                    await tokens.progressed(token.tokenId, seconds: socket.sentSeconds)
-                }
+        guard case .souffle(let session) = access else { throw TranscriptionError.souffle(.signedOut) }
+        let token = try await mint(for: needs, session: session, stream: stream)
+        let socket = ScribeSocket(token, keyterms: keyterms, purpose: needs.purpose)
+        let progress = Task { [tokens] in
+            while !Task.isCancelled {
+                try await Task.sleep(for: Self.progressInterval)
+                await tokens.progressed(token.tokenId, seconds: socket.sentSeconds)
             }
-            let result: Result<Value, any Error>
-            do {
-                try await Self.waitForStart(of: socket, request.purpose)
-                result = .success(try await body(socket))
-            } catch {
-                result = .failure(error)
-            }
-            progress.cancel()
-            socket.close()
-            await tokens.closed(token.tokenId, seconds: socket.sentSeconds, session: session)
-            return try result.get()
         }
+        let result: Result<Value, any Error>
+        do {
+            try await Self.waitForStart(of: socket, needs.purpose)
+            result = .success(try await body(socket))
+        } catch {
+            result = .failure(error)
+        }
+        progress.cancel()
+        socket.close()
+        await tokens.closed(token.tokenId, seconds: socket.sentSeconds, session: session)
+        return try result.get()
     }
 
     private static func waitForStart(of socket: ScribeSocket, _ purpose: ElevenLabsRequest.Purpose) async throws {
@@ -67,11 +55,11 @@ struct ScribeConnector: Sendable {
         }
     }
 
-    private func mint(for purpose: ElevenLabsRequest.Purpose, session: String, stream: UUID?) async throws(TranscriptionError) -> TranscriptionToken {
-        let log = ScribeSocket.log(for: purpose)
+    private func mint(for needs: TranscriptionNeeds, session: String, stream: UUID?) async throws(TranscriptionError) -> TranscriptionToken {
+        let log = ScribeSocket.log(for: needs.purpose)
         let started = ContinuousClock.now
         do {
-            let token = try await tokens.token(for: purpose, session: session, stream: stream)
+            let token = try await tokens.token(for: needs, session: session, stream: stream)
             log.info("Transcription token, mint_ms=\(started.elapsedMilliseconds, privacy: .public)")
             return token
         } catch {
@@ -83,11 +71,9 @@ struct ScribeConnector: Sendable {
 
 /// Un socket ouvert chez ElevenLabs. Compte l'audio envoyé : c'est lui que le quota mesure.
 final class ScribeSocket: Sendable {
-    /// Nil avec les clés de l'utilisateur : rien ne limite la durée du socket.
-    let token: TranscriptionToken?
+    let token: TranscriptionToken
     private let task: URLSessionWebSocketTask
     private let purpose: ElevenLabsRequest.Purpose
-    private let access: ServiceAccess
     private let openedAt = ContinuousClock.now
     private let traffic = OSAllocatedUnfairLock(initialState: Traffic())
 
@@ -110,11 +96,10 @@ final class ScribeSocket: Sendable {
     /// Commun à tous les sockets : ce qu'un serveur fait des pings ne change pas d'une session à l'autre.
     private static let pongs = OSAllocatedUnfairLock(initialState: PongHabit())
 
-    init(_ request: URLRequest, purpose: ElevenLabsRequest.Purpose, access: ServiceAccess, token: TranscriptionToken?) {
+    init(_ token: TranscriptionToken, keyterms: [String], purpose: ElevenLabsRequest.Purpose) {
         self.token = token
         self.purpose = purpose
-        self.access = access
-        task = URLSession.shared.webSocketTask(with: request)
+        task = URLSession.shared.webSocketTask(with: ElevenLabsRequest.urlRequest(token: token, keyterms: keyterms))
         task.resume()
     }
 
@@ -134,7 +119,7 @@ final class ScribeSocket: Sendable {
 
     /// La coupure vient de la limite de son jeton : un nouveau socket prend la suite, rien n'est en panne.
     var usedUpItsToken: Bool {
-        token?.wasUsedUp(after: openedAt.duration(to: .now)) ?? false
+        token.wasUsedUp(after: openedAt.duration(to: .now))
     }
 
     func send(_ pcm: Data, commit: Bool = false) async throws {
@@ -224,10 +209,10 @@ final class ScribeSocket: Sendable {
         } catch let error as TranscriptionError {
             throw error
         } catch {
-            // Poignée de main refusée : le code HTTP dit pourquoi (clé, quota…), le message système non.
+            // Poignée de main refusée : le code HTTP dit pourquoi, le message système non.
             let status = (task.response as? HTTPURLResponse)?.statusCode
             Self.log(for: purpose).error("Transcription connection failed, HTTP \(status ?? 0, privacy: .public): \(error.localizedDescription, privacy: .public)")
-            throw TranscriptionError.connection(status: status, access: access)
+            throw TranscriptionError.connection(status: status)
         }
     }
 
@@ -241,7 +226,7 @@ final class ScribeSocket: Sendable {
         if case .server(let type, let message) = failure {
             Self.log(for: purpose).error("Transcription server message \(type, privacy: .public): \(message, privacy: .private)")
         }
-        return TranscriptionError(failure, access: access)
+        return TranscriptionError(failure)
     }
 
     fileprivate static func log(for purpose: ElevenLabsRequest.Purpose) -> Logger {

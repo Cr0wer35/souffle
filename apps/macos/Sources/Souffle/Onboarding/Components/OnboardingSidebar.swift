@@ -14,8 +14,8 @@ struct OnboardingSidebar: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(OnboardingModel.Step.allCases, id: \.self) { step in
-                    StepRow(step: step, title: step.title(offersAccount: model.offersAccount),
-                            subtitle: step.subtitle(dictationKey: model.dictationKey, offersAccount: model.offersAccount),
+                    StepRow(step: step, title: step.title,
+                            subtitle: step.subtitle(dictationKey: model.dictationKey),
                             isCurrent: model.step == step, isDone: model.isDone(step)) {
                         model.open(step)
                     }

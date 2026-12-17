@@ -15,7 +15,6 @@ enum ScreenRenderer {
         Credentials.disableKeychainForTools()
         AppFont.registerBundledFonts()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let keys = APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "")
         // Fichier et réglages jetables : le rendu ne touche jamais l'historique ni les préférences réels.
         let suite = "souffle-render-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
@@ -31,11 +30,10 @@ enum ScreenRenderer {
             server: SouffleAPIClient(api: SouffleAPIRequest(baseURL: URL(string: "https://api.souffle.invalid")!, appVersion: "0.0.0")),
             deviceName: "Mac"
         ))
-        let home = HomeModel(history: history, progress: progress, keys: keys, account: account)
+        let home = HomeModel(history: history, progress: progress, account: account)
         home.animatesReveal = false
         // Jamais les vrais mots de l'utilisateur dans une image.
         (home.dictionaryWords, home.snippets) = ([], [])
-        home.offersAccount = true
         // Tout allumé : la barre latérale est la même sur tous les écrans.
         home.meetings = MeetingsModel.preview(MeetingSamples.records())
         home.notetakerEnabled = true
@@ -77,10 +75,9 @@ enum ScreenRenderer {
         try write(PrivacyContent(model: home).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content", to: directory)
         home.notetakerEnabled = wasEnabled
         let records = MeetingSamples.records()
-        let kept = HomeModel(history: history, progress: progress, keys: keys, account: account,
+        let kept = HomeModel(history: history, progress: progress, account: account,
                              storedMeetings: .preview(count: records.count, failure: .purge(failed: 2)))
         kept.notetakerEnabled = false
-        kept.offersAccount = true
         kept.meetingRetention = RetentionPolicy(days: 90)
         try write(PrivacyContent(model: kept).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-off-kept", to: directory)
         kept.notetakerEnabled = true
@@ -102,10 +99,10 @@ enum ScreenRenderer {
         home.hoveredActivityDay = nil
         try renderRecordingTab(to: directory)
         try renderCallWindow(to: directory)
-        try renderMeetings(history: history, progress: progress, keys: keys, account: account, to: directory)
+        try renderMeetings(history: history, progress: progress, account: account, to: directory)
         try renderAccount(account, to: directory)
         try renderPalette(history: history, to: directory)
-        try renderOnboarding(account, keys: keys, to: directory)
+        try renderOnboarding(account, to: directory)
         try renderTrial(home, to: directory)
         try renderFeedback(home, to: directory)
         try renderSuggestions(to: directory)
@@ -113,17 +110,19 @@ enum ScreenRenderer {
 
     /// Chaque étape, avec la connexion dans ses états : adresse, code attendu, code faux, connecté. Le choix de la touche
     /// n'est pas touché : il écrit dans les réglages.
-    private static func renderOnboarding(_ account: AccountModel, keys: APIKeysForm, to directory: URL) throws {
-        let onboarding = OnboardingModel(account: account, keys: keys)
-        // Tant que Souffle n'a pas de serveur : la première étape demande les clés.
-        onboarding.offersAccount = false
-        onboarding.showForRendering(.signIn)
-        try write(OnboardingView(model: onboarding), name: "onboarding-1-no-server", to: directory)
-        onboarding.offersAccount = true
+    private static func renderOnboarding(_ account: AccountModel, to directory: URL) throws {
+        let onboarding = OnboardingModel(account: account)
         for step in OnboardingStep.allCases {
             onboarding.showForRendering(step)
             try write(OnboardingView(model: onboarding), name: "onboarding-\(step.rawValue + 1)", to: directory)
         }
+        // À la place de la première étape, pour qui avait ses clés : avant, puis une fois effacées.
+        onboarding.showForRendering(.signIn)
+        for (keys, name) in [(KeysRetirement.Keys.kept, "keys-retired"), (.erased, "keys-retired-erased")] {
+            onboarding.retirement.showForRendering(keys)
+            try write(OnboardingView(model: onboarding), name: "onboarding-1-\(name)", to: directory)
+        }
+        onboarding.retirement.showForRendering(nil)
         let states: [(String, AccountModel.Phase, SouffleAPIError?)] = [
             ("sending", .sendingLink(email: "claire@exemple.fr"), nil), ("sent", .linkSent(sampleLink), nil),
             ("wrong-code", .linkSent(sampleLink), .invalidCode), ("signed-in", .signedIn(sampleAccount(daysLeft: 15)), nil),
@@ -146,7 +145,7 @@ enum ScreenRenderer {
         account.email = ""
     }
 
-    /// L'essai dans l'Accueil (12 jours, dernier jour), et les pages qui changent avec ses propres clés.
+    /// L'essai dans l'Accueil (12 jours, dernier jour), une version plus récente et la formule gratuite.
     private static func renderTrial(_ home: HomeModel, to directory: URL) throws {
         func render(_ name: String) throws {
             try write(HomeView(model: home).frame(width: HomeView.minimumSize.width, height: HomeView.minimumSize.height),
@@ -171,20 +170,6 @@ enum ScreenRenderer {
         UpdateNotice.shared.showForRendering(nil)
         try renderFreePart(home, to: directory)
         home.account.showForRendering(.signedOut)
-
-        let own = HomeModel(history: home.history, progress: home.progress,
-                            keys: APIKeysForm(transcriptionKey: "sk_example", anthropicKey: "sk-ant-example", areInUse: true),
-                            account: home.account)
-        own.offersAccount = true
-        own.animatesReveal = false
-        home.account.showForRendering(.signedIn(sampleAccount(daysLeft: 12)))
-        own.settingsSection = .advanced
-        try write(settingsContent(own), name: "settings-advanced-own-keys-content", to: directory)
-        try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-own-keys", to: directory)
-        home.account.showForRendering(.signedOut)
-        own.offersAccount = false
-        try renderSettingsPage(own, name: "settings-no-server", to: directory)
-        try write(PrivacyContent(model: own).frame(width: 700).padding(40).background(Color.white), name: "home-privacy-content-no-server", to: directory)
     }
 
     /// Le panneau de la correction en direct, avec chacun des deux gestes d'acceptation, et l'avis « Copié ».
@@ -225,10 +210,9 @@ enum ScreenRenderer {
 
     /// L'onglet Réunions, Notetaker allumé, sur les réunions d'exemple : la liste, vide et remplie, et le compte
     /// rendu, les notes et la transcription, à la taille minimale de la fenêtre et en grand (transcription à côté).
-    private static func renderMeetings(history: HistoryStore, progress: ProgressStore, keys: APIKeysForm,
-                                       account: AccountModel, to directory: URL) throws {
+    private static func renderMeetings(history: HistoryStore, progress: ProgressStore, account: AccountModel, to directory: URL) throws {
         func render(_ meetings: MeetingsModel, _ name: String, size: CGSize = HomeView.minimumSize) throws {
-            let home = HomeModel(history: history, progress: progress, keys: keys, account: account, meetings: meetings)
+            let home = HomeModel(history: history, progress: progress, account: account, meetings: meetings)
             home.animatesReveal = false
             home.tab = .meetings
             home.revealedTab = .meetings

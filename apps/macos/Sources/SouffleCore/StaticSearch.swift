@@ -3,7 +3,7 @@ public struct StaticSearchEntry<ID: Hashable & Sendable>: Equatable, Sendable {
     public let id: ID
     /// Ce que la palette affiche.
     public let title: String
-    /// D'autres mots qui doivent la trouver (« clé », « API » pour « Clé ElevenLabs »).
+    /// D'autres mots qui doivent la trouver (« essai », « abonnement » pour « Réglages Compte »).
     public let keywords: [String]
 
     public init(id: ID, title: String, keywords: [String] = []) {

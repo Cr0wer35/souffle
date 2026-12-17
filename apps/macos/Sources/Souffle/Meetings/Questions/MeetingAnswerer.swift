@@ -33,11 +33,8 @@ extension AnthropicError {
     /// Libellé court, gardé avec la réunion quand c'est son compte rendu qui manque : jamais le message de l'API.
     var meetingReason: String {
         switch self {
-        case .keyRejected, .noCredit, .overloaded, .souffle:
-            FormattingError.anthropic(self).errorDescription ?? "Souffle n’a pas pu répondre"
-        case .offline: "Connexion impossible"
-        case .timeout: "La réponse n’est pas arrivée à temps"
-        case .server, .invalidRequest: "Souffle n’a pas pu répondre"
+        case .overloaded, .souffle: FormattingError.anthropic(self).errorDescription ?? "Souffle n’a pas pu répondre"
+        case .interrupted: "Souffle n’a pas pu répondre"
         }
     }
 }
