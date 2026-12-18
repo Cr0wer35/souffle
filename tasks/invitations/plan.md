@@ -91,5 +91,7 @@ Rewards for inviting, codes typed in the app, public promo codes.
 The routes and the page can stay unused; `free_until` already given stays until its date, as with `support.sh free`.
 
 ## Open questions
+- The site allows five short scripts and no other (`apps/web/AGENTS.md`). The page needs a sixth, a few lines that copy the code
+  after `#` into the form. Recommended: allow it, written in `apps/web/AGENTS.md`.
 - Mathis types the friend's address himself in the back office instead of the friend on the page? Simpler (no public form), but he must
   ask each friend for it. Recommended: the friend gives it on the page, as above.
