@@ -104,3 +104,8 @@ Ship allowed: no
 | minor: interface words beyond the validated ones | to Mathis, unchanged | none |
 | minor: 90-day id memory | accepted | none |
 | (Claude) after a deletion, progress kept aside for an earlier account is stranded when it signs in again, lost at the next switch | to decide | none |
+
+### After the second fix pass (Claude, 2026-12-18)
+- The open blocker of the pass (an account's batches kept aside, then another account deleted: they stayed aside) is fixed: signing in
+  to that account takes them back, and what was dictated since goes with it in batches of its own (test `asideAfterADeletion`).
+- The five interface sentences were validated by Mathis on 2026-12-18 (« oui »), with « des nombres et des dates, jamais un texte ».
