@@ -76,8 +76,8 @@ extension ProgressPane {
                 : "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte à votre prochaine connexion."
         }
         return isWithAccount(model)
-            ? "Votre progression est gardée avec votre compte\u{00A0}: seulement des nombres, jamais vos textes."
-            : "Votre progression reste sur ce Mac\u{00A0}: seulement des nombres, jamais vos textes."
+            ? "Votre progression est gardée avec votre compte\u{00A0}: des nombres et des dates, jamais un texte."
+            : "Votre progression reste sur ce Mac\u{00A0}: des nombres et des dates, jamais un texte."
     }
 
     static func duration(_ minutes: Int) -> String {
