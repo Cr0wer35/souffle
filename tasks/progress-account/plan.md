@@ -57,7 +57,7 @@ Interfaces:
   `{error: "progress_reset", epoch}` when the epoch is not the account's; a batch already received → 200 with the total, nothing added.
 - `DELETE /v1/me/progress` `{epoch}` → 200 `{epoch}` (the new one): empties the total, raises the epoch.
 - 401 without a session, as the other `/v1/me` routes. Body at most 64 KB.
-- [ ] Tables (one migration): `progress_accounts (account_id PK, epoch, salt, words, dictations)`, `progress_days`, `progress_styles`,
+- [x] Tables (one migration): `progress_accounts (account_id PK, epoch, salt, words, dictations)`, `progress_days`, `progress_styles`,
       `progress_apps`, `progress_badges`, `progress_batches (account_id, id, received_at)`; all `ON DELETE CASCADE` on the account;
       bounded: a day is a date, counts are non-negative, at most 1 000 apps, 100 badges, 50 styles per account, keys `^[a-z0-9-]{1,40}$`
 - [ ] `shape.rs`: a batch refused when a count is negative or too large, a day is later than UTC today + 2 or before 2020, more than
