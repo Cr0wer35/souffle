@@ -59,7 +59,7 @@ Interfaces:
 - `GET /v1/admin/invitations` → `[{id, for_whom, created_at, expires_at, accepted_at, used_at}]`.
 - `POST /v1/invitations` (site form: `code`, `email`, honeypot) → 303 to `/invitation#merci|adresse|plus-tard|lien`.
 - `HistoryKey::keyed(prefix, bytes)` public; `open_session` applies a waiting invitation in both branches (account found, made).
-- [ ] Migration `invitations` (digest, for_whom, made_by, created_at, expires_at, accepted_at, address hash, used_at, account_id `ON
+- [x] Migration `invitations` (digest, for_whom, made_by, created_at, expires_at, accepted_at, address hash, used_at, account_id `ON
       DELETE SET NULL`, end_warned_for); bounded text
 - [ ] Making and accepting, tests first: one use; 30 days to accept, 30 more to sign in; an unknown, used or expired code all give
       `#lien`; another address may be given until used; the e-mail to the typed address, counted by `FormLimits`
