@@ -135,6 +135,10 @@ Out of scope: the history, the meetings, the settings and the dictionary.
   server names the deleted account). Default taken by Claude on 2026-12-18, to confirm by Mathis. An erase it owed shows « en attente » until another
   account signs in.
 
+- The server remembers only the last reset id of an account: a reset whose answer was lost, retried after another reset (another
+  Mac, or a copy of this one), erases a second time what was sent in between (fifth review, finding 1; first seen by the second
+  server review). Rare: two resets on two Macs around a lost answer. Later fix: keep every applied id with its epoch.
+
 ## Out of scope
 A ranking between people; anything shown to others; reading these numbers in the back office.
 

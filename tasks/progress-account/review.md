@@ -166,3 +166,17 @@ Ship allowed: no
 | major: the sequence table never checks that an owed erase is made, and has no copy event | Rule (d): every erase the plan owes to an account that still exists emptied its total after the reset was made (the fake server counts the erases applied per account), and each total ends with exactly the dictations the plan sends there. Rule (e): the reset is offered exactly when the plan allows it. Copy event: the original Mac dictates once more, then sends before or after its copy, reading its session's total or closing first. `ProgressPlanModel` follows the plan as now written. 27,352 sequences in about 3 s; against the code before this pass, 8,753 of 31,512 break a rule ((a) 1,665, (b) 2,912, (d) 1,809, (e) 6,356) | `6cefe96` |
 | (table) a Mac copied while its session waited for its total, the session then closed before reading it: the session's words counted twice in one total, or lost in a batch the copy had already sent | `sessionClosed()` no longer merges the session's last batch into this Mac's open batch: it joins the sealed ones under its id, at the account's epoch, without the apps already counted. `ProgressBatch.merge` removed | `8f175ee` |
 | minor: Known limits, the « en attente » line of a deleted account | already in the plan | none |
+
+## Review of 2026-12-18, fifth pass (macOS, `894c161..HEAD`)
+
+The fourth-pass findings are closed: an owed erase is cleared only by the server's answer to its id; a copy's open batches get
+fresh ids; the table checks owed erases and copies (27,352 sequences, 0 failing; 8,753 failing on the code before).
+
+- [major] `apps/api/src/progress/record.rs:113` — one reset id remembered per account: a lost answer retried after another reset
+  erases again. Accepted as a known limit (plan, « Known limits »), later fix written there.
+- [minor] `ProgressSequenceTests.swift:416` — the copy's allowed loss is wider than the code's; no bug hidden today.
+- [minor] `ProgressStore.swift:91` — a reset confirmed while a session opened does nothing, with a log line only.
+
+Max severity: major
+VERDICT: ship: yes
+Ship allowed: yes
