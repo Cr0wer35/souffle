@@ -106,8 +106,8 @@ struct ProgressAccountsTests {
         ledger.sessionOpened()
         ledger.received(Fixture.total(Fixture.accountA, words: 5, dictations: 1, apps: 1))
         let bodies = ledger.sendAll(answering: Fixture.total(Fixture.accountA))
-        #expect(bodies.map(\.words) == [9], "nothing lost at the next sign-in")
-        #expect(bodies.first?.apps == [], "Notes is already counted for this account")
+        #expect(bodies.map(\.words) == [7, 2], "nothing lost at the next sign-in, the session's batch under its own id")
+        #expect(bodies.flatMap(\.apps) == [], "Notes is already counted for this account")
     }
 
     @Test("The account deleted: its progress leaves this Mac too, its batches, its total and its waiting erase")

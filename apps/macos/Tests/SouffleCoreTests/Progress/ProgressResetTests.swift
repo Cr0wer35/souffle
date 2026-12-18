@@ -270,6 +270,27 @@ struct ProgressResetTests {
         #expect(copy.map(\.words).sorted() == [2, 4, 5])
     }
 
+    @Test("Copied before its session's total, both Macs signed out before reading it: that session's batch keeps its id on both")
+    func copiedNewcomersBothSignedOut() throws {
+        var ledger = signedIn()
+        ledger.checkMachine(number: "HARDWARE-1", salt: Fixture.salt)
+        ledger.sessionOpened()
+        dictate(&ledger, 2)
+        var original = ledger
+
+        #expect(ledger.checkMachine(number: "HARDWARE-2", salt: Fixture.salt) == .copied)
+        original.sessionClosed()
+        ledger.sessionClosed()
+        original.sessionOpened()
+        original.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        let sent = original.sendAll(answering: Fixture.total(epoch: 2))
+        let copy = ledger.sendAll(answering: Fixture.total(epoch: 2))
+        #expect(sent.map(\.words).sorted() == [2, 5])
+        #expect(Set(copy.map(\.id)) == Set(sent.map(\.id)), "moved to another batch on one Mac, its words would count twice")
+    }
+
     @Test("A copy of a Mac never signed in keeps its progress for the first account, the same batch on both")
     func copiedNeverSent() throws {
         var ledger = ProgressLedger()

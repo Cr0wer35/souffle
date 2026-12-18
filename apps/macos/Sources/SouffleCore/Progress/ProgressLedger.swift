@@ -108,14 +108,17 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     }
 
     /// La connexion est fermée (déconnexion, session refusée par le serveur) : ce qui s'y est dicté avant que son total
-    /// ait dit son compte va au lot ouvert de ce Mac, celui du compte d'avant, ou jamais envoyé. Comme toute dictée faite
-    /// déconnecté. Les lots fermés par une copie du Mac gardent leur identifiant, celui que les deux Mac partagent. Une
-    /// remise à zéro faite pour ce compte inconnu n'attend plus : elle a vidé ce Mac, et rien ne dira plus quel compte
-    /// effacer.
+    /// ait dit son compte va à la progression de ce Mac, celle du compte d'avant, comme toute dictée faite déconnecté :
+    /// au numéro de ce compte, sans les apps déjà comptées pour lui. Chaque lot y entre fermé, avec son identifiant :
+    /// une dictée ne change jamais de lot, car une copie de ce Mac garde peut-être le même, que le serveur ne compte
+    /// qu'une fois. Une remise à zéro faite pour ce compte inconnu n'attend plus : elle a vidé ce Mac, et rien ne dira
+    /// plus quel compte effacer.
     public mutating func sessionClosed() {
-        held.sealed += newcomers.dropLast().filter { !$0.isEmpty }
-        if let last = newcomers.last { held.open.merge(last) }
-        held.open.forget(apps: held.sentApps)
+        for var batch in newcomers where !batch.isEmpty {
+            batch.epoch = held.open.epoch
+            batch.forget(apps: held.sentApps)
+            held.sealed.append(batch)
+        }
         newcomers = []
         eraseOnArrival = nil
     }

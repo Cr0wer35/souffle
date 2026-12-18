@@ -65,15 +65,6 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
         apps.subtract(counted)
     }
 
-    /// Les dictées d'un autre lot, ajoutées à celles-ci ; un badge garde sa première date.
-    mutating func merge(_ other: ProgressBatch) {
-        counts = counts + other.counts
-        days.merge(other.days, uniquingKeysWith: +)
-        styles.merge(other.styles, uniquingKeysWith: +)
-        apps.formUnion(other.apps)
-        badges.merge(other.badges, uniquingKeysWith: min)
-    }
-
     mutating func earn(_ badge: Achievement, at date: Date) {
         badges[badge] = date
     }
