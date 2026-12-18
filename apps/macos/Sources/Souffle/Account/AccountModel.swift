@@ -49,6 +49,8 @@ final class AccountModel {
     @ObservationIgnored private let client: AccountClient
     /// Le compte est lu : `newSession` après une connexion faite ici, faux pour une session gardée (au lancement).
     @ObservationIgnored var onSignedIn: ((_ newSession: Bool) -> Void)?
+    /// La session est oubliée sur ce Mac : déconnexion, session refusée par le serveur, compte supprimé.
+    @ObservationIgnored var onSessionClosed: (() -> Void)?
     /// Le compte est supprimé du serveur.
     @ObservationIgnored var onAccountDeleted: (() -> Void)?
 
@@ -285,6 +287,7 @@ final class AccountModel {
         if !Credentials.setSession(nil) {
             Log.account.error("Session could not be removed from the Keychain")
         }
+        onSessionClosed?()
     }
 
     /// Le code d'erreur va dans le journal (jamais l'adresse, le jeton ni le code saisi), la phrase sous le champ.

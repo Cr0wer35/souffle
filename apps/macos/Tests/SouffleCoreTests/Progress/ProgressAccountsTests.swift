@@ -93,6 +93,23 @@ struct ProgressAccountsTests {
         #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountB)).map(\.words) == [2])
     }
 
+    @Test("Signed out before the account was known: that session's dictations stay with this Mac's progress")
+    func newcomersAtSignOut() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA))
+        dictate(&ledger, 5)
+        _ = ledger.sendAll(answering: Fixture.total(Fixture.accountA, words: 5, dictations: 1, apps: 1))
+        ledger.sessionOpened()
+        dictate(&ledger, 7)
+        ledger.sessionClosed()
+        dictate(&ledger, 2)
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(Fixture.accountA, words: 5, dictations: 1, apps: 1))
+        let bodies = ledger.sendAll(answering: Fixture.total(Fixture.accountA))
+        #expect(bodies.map(\.words) == [9], "nothing lost at the next sign-in")
+        #expect(bodies.first?.apps == [], "Notes is already counted for this account")
+    }
+
     @Test("The account deleted: its progress leaves this Mac too, its batches, its total and its waiting erase")
     func accountDeleted() throws {
         var ledger = ProgressLedger()

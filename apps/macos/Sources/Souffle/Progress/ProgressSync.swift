@@ -36,6 +36,7 @@ final class ProgressSync {
         if check == .copied { Log.account.notice("Progress copied from another Mac: its open batches are sealed") }
         store.onErasedEverywhere = { [weak self] in self?.sync(readFirst: false) }
         account.onSignedIn = { [weak self] newSession in self?.signedIn(newSession: newSession) }
+        account.onSessionClosed = { [weak self] in self?.store.update { $0.sessionClosed() } }
         account.onAccountDeleted = { [weak self] in self?.store.accountDeleted() }
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }

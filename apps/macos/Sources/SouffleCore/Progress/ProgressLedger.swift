@@ -94,12 +94,20 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// lequel. Une progression jamais envoyée n'attend pas : elle va au premier compte, quel qu'il soit. Ce qui attendait
     /// le compte d'une connexion d'avant ne va jamais à celui-ci, ni sa remise à zéro.
     public mutating func sessionOpened() {
-        // Celles d'une connexion remplacée avant que son compte soit connu sont perdues : quelques dictées au plus, plutôt
-        // que de les donner au compte d'une autre connexion.
-        newcomers = []
+        // Une connexion remplacée sans avoir été fermée ici : ses dictées restent à ce Mac, jamais au compte de celle-ci.
+        sessionClosed()
         eraseOnArrival = nil
         guard owner != .nobody else { return }
         newcomers = [ProgressBatch(epoch: nil)]
+    }
+
+    /// La connexion est fermée (déconnexion, session refusée par le serveur) : ce qui s'y est dicté avant que son total
+    /// ait dit son compte va au lot ouvert de ce Mac, celui du compte d'avant, ou jamais envoyé. Comme toute dictée faite
+    /// déconnecté.
+    public mutating func sessionClosed() {
+        for batch in newcomers { held.open.merge(batch) }
+        held.open.forget(apps: held.sentApps)
+        newcomers = []
     }
 
     // MARK: - Dictées
