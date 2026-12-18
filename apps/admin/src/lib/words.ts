@@ -118,15 +118,15 @@ export function account({ plan, trial_ends_at, free_until }: { plan: Plan; trial
   return `essai, ${days} jour${days > 1 ? "s" : ""}`;
 }
 
-/** Where an invitation stands, and the tone of its tag. */
-export function invitationState({ accepted_at, used_at, expires_at }: Invitation, now = Date.now()): { label: string; tone: "lime" | "sun" | "" } {
-  if (used_at) return { label: `utilisée le ${shortDay.format(new Date(used_at))}`, tone: "lime" };
-  if (Date.parse(expires_at) <= now) return { label: "expirée", tone: "" };
-  if (accepted_at) return { label: "adresse donnée", tone: "sun" };
-  return { label: "pas encore ouverte", tone: "sun" };
-}
-
 const longDay = new Intl.DateTimeFormat("fr-FR", { timeZone: ZONE, day: "numeric", month: "long" });
 
 /** « 17 janvier ». */
 export const longDate = (instant: string) => longDay.format(new Date(instant));
+
+/** Where an invitation stands, and the tone of its tag. */
+export function invitationState({ accepted_at, used_at, expires_at }: Invitation, now = Date.now()): { label: string; tone: "lime" | "sun" | "" } {
+  if (used_at) return { label: `utilisée le ${longDate(used_at)}`, tone: "lime" };
+  if (Date.parse(expires_at) <= now) return { label: "expirée", tone: "" };
+  if (accepted_at) return { label: "adresse donnée", tone: "sun" };
+  return { label: "pas encore ouverte", tone: "sun" };
+}

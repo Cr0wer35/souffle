@@ -10,7 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { readPeople, type Person } from "@/lib/api";
 import { useReading } from "@/lib/reading";
 import { account, count, euros, people as named, PLAN_TONES, when } from "@/lib/words";
-import { Invitations } from "./people/Invitations";
+import { InviteButton } from "./people/Invitations";
 
 export default function People() {
   const reading = useReading(readPeople);
@@ -21,9 +21,8 @@ export default function People() {
   const among = everyone && total > everyone.length ? ` Les ${count(everyone.length)} dernières à s’en être servi sont ici.` : "";
 
   return (
-    <Office title="Personnes" here="people" state={reading.state} onRetry={reading.retry} beside={<Search value={asked} onChange={setAsked} />}>
-      <Invitations />
-      <Panel className="mt-4 p-0 @min-[640px]/inset:p-0">
+    <Office title="Personnes" here="people" state={reading.state} onRetry={reading.retry} beside={<Beside asked={asked} onAsk={setAsked} />}>
+      <Panel className="p-0 @min-[640px]/inset:p-0">
         <div role="region" aria-label="Personnes" tabIndex={0} className="overflow-x-auto rounded-xl focus-visible:ring-2 focus-visible:ring-lime-600 focus-visible:outline-none">
           <Table className="table-fixed text-[14px]">
             <TableHeader className="[&_tr]:border-b">
@@ -54,6 +53,16 @@ export default function People() {
         {reading.data ? `${named(total)}.${among}` : <Hold className="h-3 w-24" />} Jamais ce que les gens dictent&nbsp;: seulement quand, et combien.
       </p>
     </Office>
+  );
+}
+
+/** The search, and « Inviter » beside it. */
+function Beside({ asked, onAsk }: { asked: string; onAsk: (value: string) => void }) {
+  return (
+    <div className="flex gap-2">
+      <Search value={asked} onChange={onAsk} />
+      <InviteButton />
+    </div>
   );
 }
 
