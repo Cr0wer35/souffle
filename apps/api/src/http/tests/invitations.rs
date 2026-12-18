@@ -9,11 +9,10 @@ use time::format_description::well_known::Rfc3339;
 
 use super::back_office::{FROM_US, browse, cookie, json_of, read};
 use super::windows::{FORM, form, landed};
-use super::{Answer, Api, SITE_URL, count, session_body, sql};
-use crate::auth::address::Address;
+use super::{Answer, Api, SITE_URL, count, session_body, sql, until};
 use crate::auth::site_form::{MAILS_PER_MAILBOX_PER_DAY, POSTS_PER_NETWORK_PER_HOUR};
 use crate::auth::trial_history::HistoryKey;
-use crate::auth::{account, invitation, secret};
+use crate::auth::{invitation, secret};
 use crate::email::Email;
 
 const INVITATIONS: &str = "/v1/admin/invitations";
@@ -70,10 +69,6 @@ async fn kept(pool: &PgPool) -> String {
 
 async fn is_true(pool: &PgPool, query: &'static str) -> bool {
     sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
-}
-
-fn key() -> HistoryKey {
-    HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap()
 }
 
 async fn plan(api: &Api, session: &str) -> Value {
@@ -509,27 +504,39 @@ async fn two_sign_ins_at_once_apply_it_once(pool: PgPool) {
     assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
 }
 
-/// The address is given while the account is being made: neither side sees the other's write before its own is
-/// recorded. The sign-in looks again once it is.
+/// The address is given while the account is being made: the sign-in found nothing waiting, the form cannot see the
+/// account yet. The sign-in looks again once it is recorded.
 #[sqlx::test]
 async fn the_account_made_while_its_address_is_given_gets_them(pool: PgPool) {
     let (api, code) = invited(&pool).await;
-    let address = Address::parse("camille@example.fr").unwrap();
-    let mut signing_in = pool.begin().await.unwrap();
-    let made = account::create(&mut signing_in, &key(), &address).await.unwrap();
+    api.request_link("camille@example.fr").await;
+    let (token, _) = api.last_secrets();
+    // La connexion s'arrête juste avant d'ouvrir sa session : compte fait, rien d'enregistré.
+    let mut holding = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE sessions IN SHARE MODE")
+        .execute(&mut *holding)
+        .await
+        .unwrap();
+    let body = session_body(json!({ "token": token }));
+    let signing_in = tokio::spawn(api.send_owned(api.request(Method::POST, "/v1/auth/session", None, Some(body))));
+    until("the sign-in waits on its session", async || {
+        count(
+            &pool,
+            "SELECT count(*) FROM pg_locks WHERE NOT granted AND relation = 'sessions'::regclass
+             AND database = (SELECT oid FROM pg_database WHERE datname = current_database())",
+        )
+        .await
+            > 0
+    })
+    .await;
 
     assert_eq!(
         landed(&api.give(&code, "camille@example.fr").await),
         "/invitation#merci"
     );
-    signing_in.commit().await.unwrap();
-    assert!(
-        !has_three_months(&pool, "camille@example.fr").await,
-        "not seen by the form"
-    );
+    holding.commit().await.unwrap();
 
-    invitation::apply_once_recorded(&pool, &key(), made.id, &made.mailbox).await;
-
+    assert_eq!(signing_in.await.unwrap(), StatusCode::OK);
     assert!(has_three_months(&pool, "camille@example.fr").await);
     assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
 }

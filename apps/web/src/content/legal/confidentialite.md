@@ -85,6 +85,7 @@ Votre abonnement est d’abord arrêté, sans remboursement des jours déjà pay
 - une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. Une fois votre compte supprimé, elle est effacée trois ans après la fin de votre essai, ou de votre blocage s’il est plus tardif.
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous. Ce même numéro reste avec l’empreinte de votre adresse, et dans le journal technique jusqu’à ce qu’il s’efface ;
 - si vous avez ouvert la page de paiement, votre numéro de client chez Stripe, pour retrouver une formule à vie si vous revenez. Stripe garde les factures et les reçus aussi longtemps que la loi l’impose ;
+- si l’on vous a invité, le prénom sous lequel l’invitation a été faite, sans plus aucun lien avec votre compte, effacé douze mois après qu’elle a servi ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours environ.
 
 ## Sur quoi nous nous appuyons
