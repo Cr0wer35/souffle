@@ -50,8 +50,9 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     }
 
     /// Au lancement. `ledger` : progress-ledger.json, écrit par cette version ; une erreur s'il est illisible.
-    /// `legacy` : progress.json, lu une seule fois pour migrer et jamais réécrit (une version plus ancienne le lit
-    /// intact). Sans l'un ni l'autre, l'historique, sans rien célébrer.
+    /// `legacy` : progress.json, lu une seule fois pour migrer et jamais réécrit (une version plus ancienne le relit,
+    /// tant qu'une remise à zéro ou la suppression du compte ne l'a pas effacé). Sans l'un ni l'autre, l'historique, sans
+    /// rien célébrer.
     public static func loaded(ledger: Data?, legacy: Data?, history: [DictationRecord],
                               calendar: Calendar, now: Date) throws -> ProgressLedger {
         if let ledger { return try JSONDecoder().decode(Self.self, from: ledger) }

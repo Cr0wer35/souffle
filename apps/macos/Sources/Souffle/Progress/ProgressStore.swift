@@ -5,7 +5,8 @@ import SouffleCore
 /// La progression du jeu (mots, jours, apps, badges), dans son propre fichier : vider l'historique la garde. Le seul à
 /// écrire ~/Library/Application Support/Souffle/progress-ledger.json, qui garde aussi le dernier total du compte et ce
 /// qui n'est pas encore envoyé (`ProgressLedger`). progress.json, celui des versions d'avant, n'est que lu, une fois,
-/// pour migrer : une version plus ancienne relancée le retrouve intact. Aucun texte dicté n'y est écrit.
+/// pour migrer, jamais réécrit : une version plus ancienne relancée le retrouve tel quel, sauf après une remise à zéro
+/// ou la suppression du compte, qui l'effacent. Aucun texte dicté n'y est écrit.
 @MainActor
 @Observable
 final class ProgressStore {
@@ -75,8 +76,9 @@ final class ProgressStore {
 
     /// « Remettre à zéro » : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. `sessionOpen` :
     /// une connexion existe, même si le compte n'est pas encore relu. Le fichier vide reste : sans lui, le prochain
-    /// lancement repartirait de l'historique ; celui des versions d'avant part, pour qu'aucune ne retrouve l'ancienne
-    /// progression.
+    /// lancement repartirait de l'historique. Celui des versions d'avant part : aucune ne relit l'ancienne progression
+    /// telle quelle. Une version d'avant relancée repart pourtant de l'historique des dictées, comme à son premier
+    /// lancement : effacer ce fichier ne l'empêche pas.
     func eraseEverywhere(sessionOpen: Bool) {
         update { $0.eraseEverywhere(sessionOpen: sessionOpen) }
         pending = []
