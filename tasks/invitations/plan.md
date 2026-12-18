@@ -68,7 +68,7 @@ Interfaces:
       the account accepted while being created gets it (checked again after recording)
 - [x] The e-mail a week before the end, only for access given by an invitation, once per end date (as `billing/renewal.rs`); the
       nightly purge (address hashes, then rows after twelve months)
-- [ ] `confidentialite.md` and the words of both e-mails: to Mathis before the merge
+- [x] `confidentialite.md` and the words of both e-mails: to Mathis before the merge — validated (Mathis, 2026-12-18)
 Verification: `cargo test` passes with these cases; clippy and fmt clean; against a local server: make one by the admin route, post
 the form with an address, sign in with it → `accounts.free_until` three months ahead and the `admin_actions` line in the database.
 
