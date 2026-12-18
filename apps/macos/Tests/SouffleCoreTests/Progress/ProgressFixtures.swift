@@ -1,5 +1,6 @@
 import Foundation
 import SouffleCore
+import Testing
 
 /// Dates, jours et totaux des suites de la progression envoyée au compte.
 enum Fixture {
@@ -40,6 +41,11 @@ extension ProgressLedger {
     mutating func nextBody() -> ProgressBatchBody? {
         if case .send(let body) = nextStep() { return body }
         return nil
+    }
+
+    mutating func requireBody() throws -> ProgressBatchBody {
+        let body = nextBody()
+        return try #require(body)
     }
 
     /// Envoie tout, le serveur répondant `total` à chaque lot.

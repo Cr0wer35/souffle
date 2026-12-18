@@ -55,6 +55,11 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
         if let app { apps.insert(app) }
     }
 
+    /// Des apps comptées par un autre lot pendant que celui-ci était ouvert.
+    mutating func forget(apps counted: Set<String>) {
+        apps.subtract(counted)
+    }
+
     mutating func earn(_ badge: Achievement, at date: Date) {
         badges[badge] = date
     }

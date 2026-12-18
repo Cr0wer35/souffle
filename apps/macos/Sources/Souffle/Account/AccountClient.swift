@@ -76,6 +76,19 @@ struct AccountClient: Sendable {
         try await server.send(api.urlRequest(.post, "v1/billing/\(action)", session: session, body: body, timeout: 60))
     }
 
+    // MARK: - Progression
+
+    /// `GET /v1/me/progress` : le total du compte, tous Mac réunis.
+    func progress(session: String) async throws(SouffleAPIError) -> ProgressTotal {
+        try server.decode(ProgressTotal.self, from: await server.send(api.urlRequest(.get, "v1/me/progress", session: session)))
+    }
+
+    /// `POST /v1/me/progress/batches` : un lot déjà reçu n'est pas compté deux fois.
+    func send(_ batch: ProgressBatchBody, session: String) async throws(SouffleAPIError) -> ProgressTotal {
+        let request = api.urlRequest(.post, "v1/me/progress/batches", session: session, body: try server.encode(batch))
+        return try server.decode(ProgressTotal.self, from: await server.send(request))
+    }
+
     /// `DELETE /v1/session` : cette session ne vaut plus rien côté serveur.
     func signOut(session: String) async throws(SouffleAPIError) {
         try await server.send(api.urlRequest(.delete, "v1/session", session: session))

@@ -85,7 +85,7 @@ Interfaces: phase 1's; `Account` unchanged (the account id comes with the total)
 - [x] Reading an existing `progress.json`: everything in it becomes the first batch, for the first account signed in (tests first)
 - [x] The merge: streak over the days of the total and of the batch, level on all the words, a badge reached on the total is earned
       once and celebrated once, `Tour du Mac` on the count of apps of the total plus the new ones (tests first)
-- [ ] `ProgressSync`: after sign-in, at launch, at most hourly; nothing while signed out; another account signed in → the batch of the
+- [x] `ProgressSync`: after sign-in, at launch, at most hourly; nothing while signed out; another account signed in → the batch of the
       first is kept aside for it, the screens show the new account's total
 - [ ] The copy check (hardware hash), the reset everywhere and without network, the 409 (tests first for the decisions, with the clock,
       the hardware number and the answers given)

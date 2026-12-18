@@ -51,6 +51,14 @@ final class ProgressStore {
         if change.goalJustReached { pending.append(.goal) }
     }
 
+    /// Les changements venus du serveur (`ProgressSync`) : le fichier et les écrans suivent.
+    @discardableResult
+    func update<Result>(_ change: (inout ProgressLedger) -> Result) -> Result {
+        let result = change(&ledger)
+        changed()
+        return result
+    }
+
     /// La prochaine célébration, retirée de la file.
     func popCelebration() -> Celebration? {
         pending.isEmpty ? nil : pending.removeFirst()

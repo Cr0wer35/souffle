@@ -20,9 +20,16 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         case erased
     }
 
+    /// Au plus un envoi par heure quand quelque chose a changé ; et toujours au lancement et après une connexion.
+    public static let sendInterval: TimeInterval = 60 * 60
+
     public private(set) var owner = Owner.nobody
     /// Ce que ce Mac garde pour `owner`.
     private(set) var held = ProgressAccount()
+    /// Les dictées faites depuis une connexion, tant que le total n'a pas dit de quel compte il s'agit.
+    private(set) var newcomer: ProgressBatch?
+    /// Ce que ce Mac garde pour les autres comptes connectés ici avant : envoyé quand chacun revient.
+    private(set) var aside: [UUID: ProgressAccount] = [:]
 
     public init() {}
 
@@ -33,7 +40,22 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     public var state: State {
         if owner == .nobody { return .neverSent }
-        return held.hasUnsent ? .waitingForTheNetwork : .upToDate
+        return held.hasUnsent || newcomer?.isEmpty == false ? .waitingForTheNetwork : .upToDate
+    }
+
+    /// `lastAttempt` : le dernier envoi tenté depuis le lancement.
+    public func sendDue(lastAttempt: Date?, now: Date) -> Bool {
+        guard state != .upToDate else { return false }
+        return lastAttempt.map { now.timeIntervalSince($0) >= Self.sendInterval } ?? true
+    }
+
+    // MARK: - Connexion
+
+    /// Une connexion vient de s'ouvrir, peut-être à un autre compte : ce qui se dicte ensuite attend le total, qui dit
+    /// lequel. Une progression jamais envoyée n'attend pas : elle va au premier compte, quel qu'il soit.
+    public mutating func sessionOpened() {
+        guard owner != .nobody, newcomer == nil else { return }
+        newcomer = ProgressBatch(epoch: nil)
     }
 
     // MARK: - Dictées
@@ -47,7 +69,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     /// Ce que les écrans montrent : le dernier total et ce qui n'est pas encore envoyé.
     public func view(calendar: Calendar) -> ProgressView {
-        ProgressView(total: held.total, batches: held.batches, calendar: calendar)
+        ProgressView(total: held.total, batches: held.batches + (newcomer.map { [$0] } ?? []), calendar: calendar)
     }
 
     /// Compte une dictée. `app` : son nom, gardé sur ce Mac jusqu'à l'envoi, qui ne le fait partir qu'en empreinte.
@@ -56,15 +78,22 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     public mutating func record(words: Int, app: String?, style: AppStyle, at date: Date, calendar: Calendar,
                                 goal: Int = DailyGoal.defaultTarget) -> Change {
         let before = view(calendar: calendar)
-        let app = app.flatMap { $0.isEmpty || held.sentApps.contains($0) ? nil : $0 }
-        held.open.add(words: words, app: app, style: style, day: DayKey(date, calendar: calendar))
+        let day = DayKey(date, calendar: calendar)
+        if newcomer != nil {
+            newcomer?.add(words: words, app: app.flatMap { $0.isEmpty ? nil : $0 }, style: style, day: day)
+        } else {
+            held.open.add(words: words, app: app.flatMap { $0.isEmpty || held.sentApps.contains($0) ? nil : $0 },
+                          style: style, day: day)
+        }
         let after = view(calendar: calendar)
         let streak = after.streak(now: date, calendar: calendar)
         let hour = calendar.component(.hour, from: date)
         let earned = Achievement.allCases.filter {
             after.unlocked[$0] == nil && $0.isEarned(by: after, streak: streak, dictationHour: hour)
         }
-        earned.forEach { held.open.earn($0, at: date) }
+        earned.forEach { badge in
+            if newcomer != nil { newcomer?.earn(badge, at: date) } else { held.open.earn(badge, at: date) }
+        }
         let reached = { (progress: ProgressView) in
             DailyGoal(wordsToday: progress.wordsToday(now: date, calendar: calendar), target: goal).isReached
         }
@@ -76,9 +105,21 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     // MARK: - Réponses du serveur
 
     /// Le total du compte connecté (`GET`, ou la réponse à un lot). Le premier compte qui le lit prend la progression
-    /// jamais envoyée.
+    /// jamais envoyée ; un autre compte que celui de ce Mac met la sienne de côté, et retrouve celle gardée pour lui.
+    /// Arriver ne fait rien célébrer : seule une dictée le fait.
     public mutating func received(_ total: ProgressTotal) {
-        if owner == .nobody { owner = .account(total.account) }
+        switch owner {
+        case .nobody:
+            owner = .account(total.account)
+        case .account(let current) where current != total.account:
+            aside[current] = held
+            held = aside.removeValue(forKey: total.account) ?? ProgressAccount()
+            owner = .account(total.account)
+        case .account:
+            break
+        }
+        if let newcomer, !newcomer.isEmpty { held.sealed.append(newcomer) }
+        newcomer = nil
         held.take(total)
     }
 
@@ -88,12 +129,18 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         received(total)
     }
 
+    /// Le serveur dit le lot `id` mal formé : c'est un défaut de l'app, le renvoyer donnerait la même réponse.
+    public mutating func rejected(_ id: UUID) {
+        held.sealed.removeAll { $0.id == id }
+    }
+
     // MARK: - Le prochain appel
 
-    /// Lire le total tant que le compte, son sel ou son total ne sont pas connus ; sinon envoyer le prochain lot.
+    /// Lire le total tant que le compte, son sel ou son total ne sont pas connus ; sinon envoyer le prochain lot. Le lot
+    /// ouvert n'est fermé qu'une fois les lots déjà fermés comptés.
     public mutating func nextStep() -> ProgressSyncStep {
-        guard owner != .nobody, let server = held.server else { return .read }
-        held.seal()
+        guard owner != .nobody, newcomer == nil, let server = held.server else { return .read }
+        if held.sealed.isEmpty { held.seal() }
         if let batch = held.sealed.first { return .send(batch.body(epoch: batch.epoch ?? server.epoch, salt: server.salt)) }
         return held.total == nil ? .read : .done
     }
@@ -148,13 +195,15 @@ struct ProgressAccount: Codable, Equatable, Sendable {
 
     mutating func remove(_ id: UUID) {
         guard let index = sealed.firstIndex(where: { $0.id == id }) else { return }
-        sentApps.formUnion(sealed.remove(at: index).apps)
+        let counted = sealed.remove(at: index).apps
+        sentApps.formUnion(counted)
+        open.forget(apps: counted)
     }
 }
 
 extension ProgressLedger {
     private enum CodingKeys: String, CodingKey {
-        case owner, held
+        case owner, held, newcomer, aside
     }
 
     /// Un fichier d'avant les comptes n'a que la progression : elle devient le premier lot.
@@ -167,5 +216,7 @@ extension ProgressLedger {
         self.init()
         owner = try container.decode(Owner.self, forKey: .owner)
         held = try container.decode(ProgressAccount.self, forKey: .held)
+        newcomer = try container.decodeIfPresent(ProgressBatch.self, forKey: .newcomer)
+        aside = try container.decodeIfPresent([UUID: ProgressAccount].self, forKey: .aside) ?? [:]
     }
 }

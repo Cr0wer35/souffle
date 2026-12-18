@@ -14,6 +14,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var progress = ProgressStore(seed: history.records)
     /// Le compte Souffle ; créé au premier usage, qui peut être un lien `souffle://` ouvert au lancement.
     private lazy var account = AccountModel(client: SouffleServer.accountClient())
+    /// La progression envoyée au compte, et retrouvée sur un autre Mac.
+    private lazy var progressSync = ProgressSync(store: progress, account: account, client: SouffleServer.accountClient())
     private lazy var onboardingWindow = OnboardingWindowController(account: account)
     /// Prise de notes des réunions : seulement quand le drapeau est allumé.
     private var notetaker: Notetaker? {
@@ -76,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         startLiveCorrectionKeyGate()
         setUpStatusItem()
         Credentials.preload()
+        progressSync.start()
         account.restore()
         if let session = Credentials.session {
             Task { await SouffleServer.transcriptionTokens.reportPending(session: session) }

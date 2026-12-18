@@ -47,6 +47,8 @@ final class AccountModel {
     var confirmsDeletion = false
 
     @ObservationIgnored private let client: AccountClient
+    /// Le compte est lu : `newSession` après une connexion faite ici, faux pour une session gardée (au lancement).
+    @ObservationIgnored var onSignedIn: ((_ newSession: Bool) -> Void)?
 
     init(client: AccountClient) {
         self.client = client
@@ -188,6 +190,7 @@ final class AccountModel {
                 code = ""
                 phase = .signedIn(response.account)
                 Log.account.info("Signed in")
+                onSignedIn?(true)
             } catch {
                 fail(error, back: back, action: "Session opening")
             }
@@ -201,6 +204,7 @@ final class AccountModel {
         }
         do throws(SouffleAPIError) {
             phase = .signedIn(try await client.account(session: session))
+            onSignedIn?(false)
         } catch .signedOut {
             forgetSession()
             fail(.signedOut, back: .signedOut, action: "Account read")
