@@ -181,6 +181,13 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
             owner = .account(total.account)
             if total.dictations > 0 { held.sealed.removeAll { historyBatches.contains($0.id) } }
             historyBatches = []
+            // Gardé de côté pour ce compte avant la suppression d'un autre : il le retrouve, et ce qui s'est dicté
+            // depuis part avec, en lots à lui. Sauf remise à zéro en attente : ce qui était de côté date d'avant elle.
+            if let kept = aside.removeValue(forKey: total.account), eraseOnArrival == nil {
+                let since = held.batches.filter { !$0.isEmpty }
+                held = kept
+                held.sealed += since
+            }
             return false
         case .account(let current) where current != total.account:
             aside[current] = held

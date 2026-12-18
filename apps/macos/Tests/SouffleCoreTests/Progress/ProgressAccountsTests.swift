@@ -128,6 +128,18 @@ struct ProgressAccountsTests {
                 "only what was dictated since, for the next account")
     }
 
+    @Test("Kept aside for an account, then another account deleted: signing in to the first sends both, nothing lost")
+    func asideAfterADeletion() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA))
+        dictate(&ledger, 6)
+        ledger.received(Fixture.total(Fixture.accountB))
+        ledger.accountDeleted()
+        dictate(&ledger, 4)
+        ledger.received(Fixture.total(Fixture.accountA))
+        #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountA)).map(\.words).reduce(0, +) == 10)
+    }
+
     @Test("Progress never sent goes to the first account, whatever the sign-ins before")
     func neverSentGoesToTheFirst() throws {
         var ledger = ProgressLedger()
