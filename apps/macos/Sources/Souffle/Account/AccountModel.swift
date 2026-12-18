@@ -51,7 +51,7 @@ final class AccountModel {
     @ObservationIgnored var onSignedIn: ((_ newSession: Bool) -> Void)?
     /// La session est oubliée sur ce Mac : déconnexion, session refusée par le serveur, compte supprimé.
     @ObservationIgnored var onSessionClosed: (() -> Void)?
-    /// Le compte est supprimé du serveur.
+    /// Le compte est supprimé du serveur ; appelé avant `onSessionClosed`.
     @ObservationIgnored var onAccountDeleted: (() -> Void)?
 
     init(client: AccountClient) {
@@ -264,10 +264,11 @@ final class AccountModel {
         Task {
             do throws(SouffleAPIError) {
                 try await client.deleteAccount(session: session)
+                // Avant d'oublier la session : la progression sait encore si le compte supprimé était le sien.
+                onAccountDeleted?()
                 forgetSession()
                 phase = .signedOut
                 Log.account.info("Account deleted")
-                onAccountDeleted?()
             } catch .signedOut {
                 forgetSession()
                 fail(.signedOut, back: .signedOut, action: "Account deletion")

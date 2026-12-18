@@ -77,6 +77,9 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// serveur.
     public var belongsToAnAccount: Bool { owner != .nobody }
 
+    /// Le total a dit le compte de la connexion : c'est celui de ce Mac.
+    private var sessionAccountKnown: Bool { owner != .nobody && newcomers.isEmpty }
+
     public var state: State {
         if held.pendingErase != nil || eraseOnArrival != nil { return .erasePending }
         if owner == .nobody { return .neverSent }
@@ -235,7 +238,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// déconnecté : rien à effacer ailleurs.
     public mutating func eraseEverywhere(sessionOpen: Bool) {
         let id = UUID()
-        let accountKnown = owner != .nobody && newcomers.isEmpty
+        let accountKnown = sessionAccountKnown
         newcomers = newcomers.isEmpty ? [] : [ProgressBatch(epoch: nil)]
         historyBatches = []
         held.empty(at: held.server?.epoch)
@@ -250,15 +253,23 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     // MARK: - Compte supprimé
 
-    /// Le compte de la connexion est supprimé, et sa progression avec lui : ce Mac n'en garde plus rien, ni lots, ni
-    /// total, ni effacement qui attend. Ce qui se dicte ensuite ira au premier compte connecté. Ce qui est gardé de côté
-    /// pour d'autres comptes reste.
-    public mutating func accountDeleted() {
+    /// Le compte de la connexion est supprimé, appelé avant que la connexion soit fermée. Si le total a dit que c'était
+    /// celui de ce Mac, sa progression part avec lui : ni lots, ni total, ni effacement qui attend ; ce qui se dicte
+    /// ensuite ira au premier compte connecté. Vrai dans ce cas seulement. Ce qui est gardé de côté pour d'autres comptes
+    /// reste.
+    @discardableResult
+    public mutating func accountDeleted() -> Bool {
+        guard sessionAccountKnown else {
+            // Le total n'a pas dit le compte de la connexion : ce qui attendait de le savoir part avec lui, la
+            // progression de ce Mac reste à son compte, ou au premier.
+            newcomers = []
+            eraseOnArrival = nil
+            return false
+        }
         owner = .nobody
         held = ProgressAccount()
-        newcomers = []
-        eraseOnArrival = nil
         historyBatches = []
+        return true
     }
 
     // MARK: - Mac copié

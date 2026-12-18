@@ -87,9 +87,10 @@ final class ProgressStore {
         onErasedEverywhere?()
     }
 
-    /// Le compte de la connexion vient d'être supprimé : sa progression part de ce Mac aussi, comme à la remise à zéro.
+    /// Le compte de la connexion vient d'être supprimé, la session pas encore oubliée : si c'était celui de cette
+    /// progression, elle part de ce Mac aussi, comme à la remise à zéro.
     func accountDeleted() {
-        update { $0.accountDeleted() }
+        guard update({ $0.accountDeleted() }) else { return }
         pending = []
         removeLegacyFile()
         Log.history.info("Progress emptied: account deleted")

@@ -117,7 +117,9 @@ struct ProgressAccountsTests {
         dictate(&ledger, 5)
         ledger.eraseEverywhere(sessionOpen: true)
         dictate(&ledger, 3)
-        ledger.accountDeleted()
+        let wiped = ledger.accountDeleted()
+        #expect(wiped)
+        ledger.sessionClosed()
         #expect(ledger.owner == .nobody)
         #expect(!ledger.belongsToAnAccount)
         #expect(ledger.state == .neverSent)
@@ -128,6 +130,39 @@ struct ProgressAccountsTests {
                 "only what was dictated since, for the next account")
     }
 
+    @Test("An account deleted before its total named it: this Mac's batches and its waiting erase stay for their account")
+    func deletedBeforeItsTotal() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
+        dictate(&ledger, 5)
+        ledger.eraseEverywhere(sessionOpen: false)
+        dictate(&ledger, 3)
+        ledger.sessionOpened()
+        dictate(&ledger, 7)
+        let wiped = ledger.accountDeleted()
+        #expect(!wiped, "not this Mac's account as far as it knows")
+        ledger.sessionClosed()
+        #expect(ledger.owner == .account(Fixture.accountA))
+        #expect(ledger.state == .erasePending, "A's erase still waits")
+        #expect(words(ledger) == 3, "the deleted session's dictation is gone, A's stays")
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
+        ledger.answerErase(epoch: 3)
+        #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountA, epoch: 3)).map(\.words) == [3])
+    }
+
+    @Test("An account deleted before its total named it: progress never sent stays for the first account")
+    func neverSentAfterADeletionBeforeItsTotal() throws {
+        var ledger = ProgressLedger()
+        dictate(&ledger, 5)
+        ledger.sessionOpened()
+        let wiped = ledger.accountDeleted()
+        #expect(!wiped)
+        ledger.sessionClosed()
+        #expect(ledger.state == .neverSent)
+        #expect(words(ledger) == 5)
+    }
+
     @Test("Kept aside for an account, then another account deleted: signing in to the first sends both, nothing lost")
     func asideAfterADeletion() throws {
         var ledger = ProgressLedger()
@@ -135,6 +170,7 @@ struct ProgressAccountsTests {
         dictate(&ledger, 6)
         ledger.received(Fixture.total(Fixture.accountB))
         ledger.accountDeleted()
+        ledger.sessionClosed()
         dictate(&ledger, 4)
         ledger.received(Fixture.total(Fixture.accountA))
         #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountA)).map(\.words).reduce(0, +) == 10)
