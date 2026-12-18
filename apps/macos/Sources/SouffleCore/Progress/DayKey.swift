@@ -36,14 +36,26 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }
 
+    /// « 2026-12-11 », comme le fichier de progression et le serveur l'écrivent ; nil pour tout autre texte.
+    public init?(text: String) {
+        let parts = text.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        self.init(year: parts[0], month: parts[1], day: parts[2])
+    }
+
+    /// Ce jour et les `count - 1` suivants.
+    func run(of count: Int, calendar: Calendar) -> [DayKey] {
+        let noon = noon(calendar: calendar)
+        return (0..<max(0, count)).map { DayKey(calendar.date(byAdding: .day, value: $0, to: noon) ?? noon, calendar: calendar) }
+    }
+
     // Codé en chaîne « AAAA-MM-JJ » : lisible dans le fichier de progression.
     public init(from decoder: Decoder) throws {
         let text = try decoder.singleValueContainer().decode(String.self)
-        let parts = text.split(separator: "-").compactMap { Int($0) }
-        guard parts.count == 3 else {
+        guard let day = DayKey(text: text) else {
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "Bad day \(text)"))
         }
-        self.init(year: parts[0], month: parts[1], day: parts[2])
+        self = day
     }
 
     public func encode(to encoder: Encoder) throws {

@@ -1,0 +1,110 @@
+import CryptoKit
+import Foundation
+
+/// Ce qui s'est passé sur ce Mac depuis le dernier envoi, avec l'identifiant tiré à son ouverture : un lot envoyé deux
+/// fois ne compte qu'une. Une fois fermé pour l'envoi, il ne change plus. Les apps y sont par leur nom ; elles ne partent
+/// qu'en empreintes salées (`body`).
+public struct ProgressBatch: Codable, Equatable, Sendable {
+    /// Ce que le serveur accepte d'un lot ; la limite des apps tient le corps sous les 64 Ko.
+    static let mostDays = 400
+    static let mostApps = 500
+
+    public let id: UUID
+    /// Le numéro de remise à zéro du compte à l'ouverture du lot ; nil tant qu'il n'est pas connu (le premier lot, ou les
+    /// dictées faites juste après une connexion).
+    public internal(set) var epoch: Int?
+    public private(set) var counts = ProgressCounts.zero
+    public private(set) var days: [DayKey: ProgressCounts] = [:]
+    public private(set) var styles: [AppStyle: ProgressCounts] = [:]
+    /// Les apps nouvelles pour le compte depuis ce Mac.
+    public private(set) var apps: Set<String> = []
+    public private(set) var badges: [Achievement: Date] = [:]
+
+    public init(id: UUID = UUID(), epoch: Int?) {
+        self.id = id
+        self.epoch = epoch
+    }
+
+    /// Le fichier d'avant les comptes : tout ce qu'il garde devient le premier lot. Un jour actif dont rien n'est connu
+    /// part en `[0, 0]`, un jour sans compte des dictées en `[mots, 0]`.
+    public init(legacy: ProgressSnapshot) {
+        self.init(epoch: nil)
+        counts = ProgressCounts(words: legacy.words, dictations: legacy.dictations)
+        let known = legacy.activeDays.union(legacy.wordsByDay.keys).union(legacy.dictationsByDay.keys)
+        days = Dictionary(uniqueKeysWithValues: known.map {
+            ($0, ProgressCounts(words: legacy.wordsByDay[$0] ?? 0, dictations: legacy.dictationsByDay[$0] ?? 0))
+        })
+        let legacyStyles = Set(legacy.wordsByStyle.keys).union(legacy.dictationsByStyle.keys)
+        styles = Dictionary(uniqueKeysWithValues: legacyStyles.map {
+            ($0, ProgressCounts(words: legacy.wordsByStyle[$0] ?? 0, dictations: legacy.dictationsByStyle[$0] ?? 0))
+        })
+        apps = legacy.apps
+        badges = legacy.unlocked
+    }
+
+    public var isEmpty: Bool {
+        counts == .zero && days.isEmpty && styles.isEmpty && apps.isEmpty && badges.isEmpty
+    }
+
+    /// Une dictée. `app` : nil quand elle est déjà comptée pour ce compte.
+    mutating func add(words: Int, app: String?, style: AppStyle, day: DayKey) {
+        let dictation = ProgressCounts(words: max(0, words), dictations: 1)
+        counts = counts + dictation
+        days[day] = (days[day] ?? .zero) + dictation
+        styles[style] = (styles[style] ?? .zero) + dictation
+        if let app { apps.insert(app) }
+    }
+
+    mutating func earn(_ badge: Achievement, at date: Date) {
+        badges[badge] = date
+    }
+
+    /// Fermé pour l'envoi, en lots que le serveur accepte : le premier garde l'identifiant, les compteurs, les styles et
+    /// les badges ; les suivants n'ont que des jours et des apps.
+    func split() -> [ProgressBatch] {
+        let dayChunks = chunks(days.keys.sorted(), of: Self.mostDays)
+        let appChunks = chunks(apps.sorted(), of: Self.mostApps)
+        return (0..<max(1, dayChunks.count, appChunks.count)).map { index in
+            var part = index == 0 ? self : ProgressBatch(epoch: epoch)
+            part.days = Dictionary(uniqueKeysWithValues: (index < dayChunks.count ? dayChunks[index] : []).map { ($0, days[$0] ?? .zero) })
+            part.apps = Set(index < appChunks.count ? appChunks[index] : [])
+            return part
+        }
+    }
+
+    /// Ce qui part : des nombres, des jours, des badges datés en RFC 3339, et chaque app en `sha256(sel ‖ nom)`.
+    public func body(epoch: Int, salt: Data) -> ProgressBatchBody {
+        ProgressBatchBody(
+            id: id,
+            epoch: epoch,
+            words: counts.words,
+            dictations: counts.dictations,
+            days: Dictionary(uniqueKeysWithValues: days.map { ($0.key.description, $0.value) }),
+            styles: Dictionary(uniqueKeysWithValues: styles.map { ($0.key.rawValue, $0.value) }),
+            apps: apps.map { saltedHash($0, salt: salt) }.sorted(),
+            badges: Dictionary(uniqueKeysWithValues: badges.map { ($0.key.rawValue, $0.value.formatted(.iso8601)) })
+        )
+    }
+}
+
+/// `POST /v1/me/progress/batches`.
+public struct ProgressBatchBody: Encodable, Equatable, Sendable {
+    public let id: UUID
+    public let epoch: Int
+    public let words: Int
+    public let dictations: Int
+    public let days: [String: ProgressCounts]
+    public let styles: [String: ProgressCounts]
+    public let apps: [String]
+    public let badges: [String: String]
+}
+
+/// `sha256(salt ‖ texte)` en hexadécimal minuscule : l'empreinte d'une app pour le serveur, celle du numéro du Mac pour
+/// ce Mac seul.
+func saltedHash(_ text: String, salt: Data) -> String {
+    SHA256.hash(data: salt + Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+private func chunks<Element>(_ items: [Element], of size: Int) -> [[Element]] {
+    stride(from: 0, to: items.count, by: size).map { Array(items[$0..<min($0 + size, items.count)]) }
+}
