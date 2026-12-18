@@ -151,7 +151,7 @@ struct StyleCountTests {
         progress.record(words: 3, app: nil, style: .neutral, at: noon, calendar: paris)
         #expect(progress.view.usage.shares.map(\.count) == [2, 1, 1])
         progress.received(ProgressTotal(account: UUID(), epoch: 0, salt: Data(count: 32)))
-        guard case .send(let body) = progress.nextStep() else {
+        guard case .send(let body, _) = progress.nextStep(now: Fixture.now) else {
             Issue.record("a batch to send")
             return
         }

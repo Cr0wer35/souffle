@@ -255,12 +255,15 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     // MARK: - Le prochain appel
 
     /// Lire le total tant que le compte, son sel ou son total ne sont pas connus ; sinon envoyer le prochain lot. Le lot
-    /// ouvert n'est fermé qu'une fois les lots déjà fermés comptés.
-    public mutating func nextStep() -> ProgressSyncStep {
+    /// ouvert n'est fermé qu'une fois les lots déjà fermés comptés. `now` : pour les jours que le serveur accepte.
+    public mutating func nextStep(now: Date) -> ProgressSyncStep {
         guard owner != .nobody, newcomers.isEmpty, let server = held.server else { return .read }
         if let id = held.pendingErase { return .erase(id: id) }
         if held.sealed.isEmpty { held.seal() }
-        if let batch = held.sealed.first { return .send(batch.body(epoch: batch.epoch ?? server.epoch, salt: server.salt)) }
+        if let batch = held.sealed.first {
+            let sent = batch.body(epoch: batch.epoch ?? server.epoch, salt: server.salt, now: now)
+            return .send(sent.body, leftOut: sent.leftOut)
+        }
         return held.total == nil ? .read : .done
     }
 }
@@ -271,8 +274,9 @@ public enum ProgressSyncStep: Equatable, Sendable {
     case read
     /// `DELETE /v1/me/progress`, avec l'identifiant de la remise à zéro.
     case erase(id: UUID)
-    /// `POST /v1/me/progress/batches`.
-    case send(ProgressBatchBody)
+    /// `POST /v1/me/progress/batches`. `leftOut` : les jours, styles et badges laissés hors du lot, que le serveur
+    /// refuserait.
+    case send(ProgressBatchBody, leftOut: Int)
     case done
 }
 

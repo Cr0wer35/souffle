@@ -20,7 +20,7 @@ struct ProgressFirstBatchTests {
         var ledger = try legacyLedger()
         #expect(ledger.owner == .nobody)
         #expect(ledger.state == .neverSent)
-        #expect(ledger.nextStep() == .read, "the account and its salt come from the total")
+        #expect(ledger.nextStep(now: Fixture.now) == .read, "the account and its salt come from the total")
         ledger.received(Fixture.total(epoch: 3))
         #expect(ledger.owner == .account(Fixture.accountA))
     }
@@ -95,7 +95,7 @@ struct ProgressFirstBatchTests {
         #expect(bodies.map(\.dictations) == [450, 0])
         #expect(Set(bodies.map(\.id)).count == 2)
         #expect(bodies[1].styles.isEmpty && bodies[1].badges.isEmpty)
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
         #expect(ledger.state == .upToDate)
     }
 
@@ -133,7 +133,7 @@ struct ProgressFirstBatchTests {
         var ledger = try launch()
         ledger.received(Fixture.total(words: 300, dictations: 20))
         #expect(ledger.view.words == 300, "counted already, from this Mac or another")
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
     }
 
     @Test("A batch seeded from the history is sent to an account that holds nothing yet")

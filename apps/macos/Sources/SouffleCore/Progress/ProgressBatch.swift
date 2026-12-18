@@ -82,9 +82,15 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
         }
     }
 
-    /// Ce qui part : des nombres, des jours, des badges datés en RFC 3339, et chaque app en `sha256(sel ‖ nom)`.
-    public func body(epoch: Int, salt: Data) -> ProgressBatchBody {
-        ProgressBatchBody(
+    /// Ce qui part : des nombres, des jours, des badges datés en RFC 3339, et chaque app en `sha256(sel ‖ nom)`. Un jour,
+    /// un style ou un badge que le serveur refuserait reste ici (`leftOut` : combien) : un seul ferait refuser tout le
+    /// lot. Les mots et les dictées partent entiers.
+    func body(epoch: Int, salt: Data, now: Date) -> (body: ProgressBatchBody, leftOut: Int) {
+        let bounds = ServerBounds(now: now)
+        let days = days.filter { bounds.holds($0.key) }
+        let styles = styles.filter { ServerBounds.holds(key: $0.key.rawValue) }
+        let badges = badges.filter { ServerBounds.holds(key: $0.key.rawValue) && bounds.holds($0.value) }
+        let body = ProgressBatchBody(
             id: id,
             epoch: epoch,
             words: counts.words,
@@ -94,6 +100,42 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
             apps: apps.map { saltedHash($0, salt: salt) }.sorted(),
             badges: Dictionary(uniqueKeysWithValues: badges.map { ($0.key.rawValue, $0.value.formatted(.iso8601)) })
         )
+        let leftOut = (self.days.count - days.count) + (self.styles.count - styles.count) + (self.badges.count - badges.count)
+        return (body, leftOut)
+    }
+}
+
+/// Les jours et les clés que le serveur accepte d'un lot (`apps/api/src/progress/shape.rs`) : des jours UTC du
+/// 1er janvier 2020 à aujourd'hui + 2, un badge par le jour UTC de sa date, des clés de 1 à 40 de a-z, 0-9 et -.
+struct ServerBounds {
+    private static let firstDay = DayKey(year: 2020, month: 1, day: 1)
+    private static let daysAhead = 2
+    private static let utc: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        return calendar
+    }()
+
+    private let lastDay: DayKey
+
+    init(now: Date) {
+        lastDay = DayKey(now, calendar: Self.utc).run(of: Self.daysAhead + 1).last!
+    }
+
+    func holds(_ day: DayKey) -> Bool {
+        day.run(of: 1) == [day] && Self.firstDay <= day && day <= lastDay
+    }
+
+    func holds(_ date: Date) -> Bool {
+        holds(DayKey(date, calendar: Self.utc))
+    }
+
+    static func holds(key: String) -> Bool {
+        let allowed = { (byte: UInt8) in
+            (UInt8(ascii: "a")...UInt8(ascii: "z")).contains(byte) || (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(byte)
+                || byte == UInt8(ascii: "-")
+        }
+        return (1...40).contains(key.utf8.count) && key.utf8.allSatisfy(allowed)
     }
 }
 

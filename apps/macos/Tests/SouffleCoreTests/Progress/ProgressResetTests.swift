@@ -30,15 +30,15 @@ struct ProgressResetTests {
         #expect(ledger.view.unlocked.isEmpty)
         #expect(ledger.state == .erasePending)
         dictate(&ledger, 3)
-        let erase = ledger.nextStep()
+        let erase = ledger.nextStep(now: Fixture.now)
         guard case .erase = erase else { Issue.record("an erase first, got \(erase)"); return }
-        #expect(ledger.nextStep() == erase, "no answer, no network: the same id, still first")
+        #expect(ledger.nextStep(now: Fixture.now) == erase, "no answer, no network: the same id, still first")
         ledger.erased(epoch: 3)
         let body = try ledger.requireBody()
         #expect(body.epoch == 3, "made after the reset, it counts in the new epoch")
         #expect(body.words == 3)
         ledger.sent(body.id, total: Fixture.total(epoch: 3, words: 3, dictations: 1))
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
         #expect(words(ledger) == 3)
     }
 
@@ -46,9 +46,9 @@ struct ProgressResetTests {
     func twoResets() {
         var ledger = signedIn()
         ledger.eraseEverywhere(sessionOpen: true)
-        let first = ledger.nextStep()
+        let first = ledger.nextStep(now: Fixture.now)
         ledger.eraseEverywhere(sessionOpen: true)
-        #expect(ledger.nextStep() != first)
+        #expect(ledger.nextStep(now: Fixture.now) != first)
     }
 
     @Test("Signed out, progress already with an account: emptied here, erased on the server at the next sign-in, first")
@@ -58,13 +58,13 @@ struct ProgressResetTests {
         ledger.eraseEverywhere(sessionOpen: false)
         #expect(words(ledger) == 0)
         #expect(ledger.state == .erasePending)
-        let erase = ledger.nextStep()
+        let erase = ledger.nextStep(now: Fixture.now)
         ledger.sessionOpened()
         dictate(&ledger, 3)
-        #expect(ledger.nextStep() == .read)
+        #expect(ledger.nextStep(now: Fixture.now) == .read)
         ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
         #expect(words(ledger) == 3, "the total waiting to be erased is not shown again")
-        #expect(ledger.nextStep() == erase)
+        #expect(ledger.nextStep(now: Fixture.now) == erase)
         ledger.erased(epoch: 3)
         #expect(try ledger.requireBody().epoch == 3)
     }
@@ -86,10 +86,10 @@ struct ProgressResetTests {
         ledger.eraseEverywhere(sessionOpen: true)
         #expect(ledger.state == .erasePending)
         dictate(&ledger, 3)
-        #expect(ledger.nextStep() == .read, "whose account it is comes from the total")
+        #expect(ledger.nextStep(now: Fixture.now) == .read, "whose account it is comes from the total")
         ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
         #expect(words(ledger) == 3)
-        guard case .erase = ledger.nextStep() else { Issue.record("the account is erased first"); return }
+        guard case .erase = ledger.nextStep(now: Fixture.now) else { Issue.record("the account is erased first"); return }
         ledger.erased(epoch: 3)
         let body = try ledger.requireBody()
         #expect(body.epoch == 3)
@@ -105,7 +105,7 @@ struct ProgressResetTests {
         #expect(words(ledger) == 0)
         dictate(&ledger, 2)
         ledger.received(Fixture.total(Fixture.accountB, epoch: 4, words: 40, dictations: 4))
-        guard case .erase = ledger.nextStep() else { Issue.record("B is erased first"); return }
+        guard case .erase = ledger.nextStep(now: Fixture.now) else { Issue.record("B is erased first"); return }
         ledger.erased(epoch: 5)
         #expect(try ledger.requireBody().words == 2)
         ledger.sessionOpened()
@@ -117,11 +117,11 @@ struct ProgressResetTests {
     func resetElsewhereFirst() throws {
         var ledger = signedIn()
         ledger.eraseEverywhere(sessionOpen: true)
-        let erase = ledger.nextStep()
+        let erase = ledger.nextStep(now: Fixture.now)
         dictate(&ledger, 4)
         ledger.received(Fixture.total(epoch: 3, words: 8, dictations: 1))
         #expect(ledger.state == .erasePending)
-        #expect(ledger.nextStep() == erase, "the server erases what the other Mac sent since")
+        #expect(ledger.nextStep(now: Fixture.now) == erase, "the server erases what the other Mac sent since")
         #expect(words(ledger) == 4, "the total waiting to be erased is not shown")
         ledger.erased(epoch: 4)
         let body = try ledger.requireBody()
@@ -138,10 +138,10 @@ struct ProgressResetTests {
         dictate(&ledger, 2)
         ledger.refused(epoch: 3)
         #expect(words(ledger) == 0)
-        #expect(ledger.nextStep() == .read)
+        #expect(ledger.nextStep(now: Fixture.now) == .read)
         ledger.received(Fixture.total(epoch: 3, words: 7, dictations: 1))
         #expect(words(ledger) == 7)
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
         dictate(&ledger, 4)
         #expect(try ledger.requireBody().epoch == 3)
     }
@@ -151,7 +151,7 @@ struct ProgressResetTests {
         var ledger = signedIn()
         ledger.received(Fixture.total(epoch: 3, words: 1, dictations: 1))
         #expect(words(ledger) == 1)
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
     }
 
     @Test("The server's answer to a batch: counted, or refused with the account's epoch")

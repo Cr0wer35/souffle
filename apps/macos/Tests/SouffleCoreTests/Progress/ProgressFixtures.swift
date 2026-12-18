@@ -54,7 +54,7 @@ enum Fixture {
 extension ProgressLedger {
     /// Le corps du prochain lot à envoyer ; nil si le prochain pas n'est pas un envoi.
     mutating func nextBody() -> ProgressBatchBody? {
-        if case .send(let body) = nextStep() { return body }
+        if case .send(let body, _) = nextStep(now: Fixture.now) { return body }
         return nil
     }
 

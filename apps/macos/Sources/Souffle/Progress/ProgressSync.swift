@@ -83,9 +83,12 @@ final class ProgressSync {
     /// Jusqu'à ce que tout soit envoyé, au premier échec, ou à un changement de session : le reste attend le prochain
     /// essai.
     private func run(readFirst: Bool, session: String) async {
-        var step = readFirst ? ProgressSyncStep.read : store.update { $0.nextStep() }
+        var step = readFirst ? ProgressSyncStep.read : store.update { $0.nextStep(now: Date()) }
         // Une autre session : la connexion qui l'a ouverte relance l'envoi avec elle (`readAgain`).
         while step != .done, isCurrent(session) {
+            if case .send(_, let leftOut) = step, leftOut > 0 {
+                Log.account.error("Progress batch: \(leftOut, privacy: .public) days, styles or badges the server refuses left out")
+            }
             do throws(SouffleAPIError) {
                 try await perform(step, session: session)
             } catch {
@@ -93,7 +96,7 @@ final class ProgressSync {
                     // Un défaut de l'app ou du chemin : l'effacement reste en tête et bloque les lots jusqu'à sa correction.
                     Log.account.error("Progress erase refused as malformed")
                 }
-                guard case .send(let batch) = step, error == .invalidRequest else {
+                guard case .send(let batch, _) = step, error == .invalidRequest else {
                     Log.account.notice("Progress not sent: \(error.rawValue, privacy: .public)")
                     return
                 }
@@ -101,7 +104,7 @@ final class ProgressSync {
                 Log.account.error("Progress batch refused as malformed, dropped")
                 store.update { $0.rejected(batch.id) }
             }
-            step = store.update { $0.nextStep() }
+            step = store.update { $0.nextStep(now: Date()) }
         }
         Log.account.info("Progress \(String(describing: self.store.ledger.state), privacy: .public)")
     }
@@ -118,7 +121,7 @@ final class ProgressSync {
         case .erase(let id):
             let raised = try await client.resetProgress(id: id, session: session)
             if isCurrent(session) { store.update { $0.erased(epoch: raised) } }
-        case .send(let batch):
+        case .send(let batch, _):
             let answer = try await client.send(batch, session: session)
             guard isCurrent(session) else { return }
             switch answer {

@@ -36,7 +36,7 @@ struct ProgressAccountsTests {
         dictate(&ledger)
         let body = try ledger.requireBody()
         ledger.rejected(body.id)
-        #expect(ledger.nextStep() == .done)
+        #expect(ledger.nextStep(now: Fixture.now) == .done)
     }
 
     @Test("Another account signed in: the first one's batch is kept aside, the screens show the new account's total")
@@ -45,11 +45,11 @@ struct ProgressAccountsTests {
         ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
         dictate(&ledger, 5)
         ledger.sessionOpened()
-        #expect(ledger.nextStep() == .read, "whose account it is comes from the total")
+        #expect(ledger.nextStep(now: Fixture.now) == .read, "whose account it is comes from the total")
         ledger.received(Fixture.total(Fixture.accountB, words: 40, dictations: 4))
         #expect(ledger.owner == .account(Fixture.accountB))
         #expect(words(ledger) == 40)
-        #expect(ledger.nextStep() == .done, "A's batch is not B's")
+        #expect(ledger.nextStep(now: Fixture.now) == .done, "A's batch is not B's")
         dictate(&ledger, 3)
 
         ledger.sessionOpened()
