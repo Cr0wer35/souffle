@@ -70,7 +70,7 @@ Interfaces:
       older epoch is refused with the new one; badges keep their first date; gone with the account (`progress_*` added to
       `nothing_that_names_the_person_is_kept`)
 - [x] `confidentialite.md`: what the server keeps of the progress, « si vous êtes connecté », how to erase it; line 72 no longer lists the
-      progress as staying on the Mac only. The exact words go to Mathis before the PR is merged.
+      progress as staying on the Mac only. Words validated by Mathis on 2026-12-18.
 Verification: `cargo test` passes, these cases included; `cargo clippy --all-targets -- -D warnings`; `bun --bun run test` in `apps/web`.
 
 ### Phase 2: the app sends it, and finds it back
