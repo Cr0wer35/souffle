@@ -70,7 +70,10 @@ extension ProgressPane {
     /// à zéro qui attend le serveur le dit à la place.
     static func whereKept(_ model: HomeModel) -> String {
         if model.progress.erasePending {
-            return "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte dès que Souffle pourra joindre le serveur."
+            // Déconnecté, l'effacement attend la prochaine connexion à ce compte, pas seulement le réseau.
+            return model.account.hasSession
+                ? "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte dès que Souffle pourra joindre le serveur."
+                : "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte à votre prochaine connexion."
         }
         return isWithAccount(model)
             ? "Votre progression est gardée avec votre compte\u{00A0}: seulement des nombres, jamais vos textes."

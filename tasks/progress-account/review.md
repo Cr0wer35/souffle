@@ -60,6 +60,7 @@ Ship allowed: no
 | major: erase waiting not shown | one line in Confidentialité and Progression | `a43a605` |
 | minor: lock comment, caps tests | comment says what takes the lock; tests for 50 styles, 100 badges | `7c95c7c` |
 | minor: `DAY_FORMAT` duplicated | left: no neutral module for such helpers in `src/` | none |
-| minor: newcomer batch of B goes to C | never to another session's account; kept unclaimed, never sent | `a43a605` |
+| minor: newcomer batch of B goes to C | never to another session's account: dropped (a few dictations at most) | `a43a605`, next |
+| (Claude) the pending-erase line, signed out | says it applies at the next sign-in | next |
 | minor: reset signed in before the first read | erases the account the next total names | `a43a605` |
 | minor: `progress.record` before the check mark | counted after the check mark, next main-thread turn | `da0e299` |

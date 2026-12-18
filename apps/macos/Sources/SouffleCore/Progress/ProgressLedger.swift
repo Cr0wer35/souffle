@@ -29,9 +29,6 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// Les dictées faites depuis une connexion, tant que le total n'a pas dit de quel compte il s'agit ; vide quand il
     /// l'a dit. Le dernier lot reçoit les dictées ; ceux d'avant ont été fermés par une copie du Mac.
     private(set) var newcomers: [ProgressBatch] = []
-    /// Les dictées d'une connexion remplacée avant que son compte soit connu : jamais données au compte d'une autre
-    /// connexion, ni montrées, ni envoyées.
-    private(set) var unclaimed: [ProgressBatch] = []
     /// Ce que ce Mac garde pour les autres comptes connectés ici avant : envoyé quand chacun revient.
     private(set) var aside: [UUID: ProgressAccount] = [:]
     /// L'empreinte du numéro du matériel de ce Mac, pour reconnaître une copie.
@@ -94,7 +91,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// lequel. Une progression jamais envoyée n'attend pas : elle va au premier compte, quel qu'il soit. Ce qui attendait
     /// le compte d'une connexion d'avant ne va jamais à celui-ci, ni sa remise à zéro.
     public mutating func sessionOpened() {
-        unclaimed += newcomers.filter { !$0.isEmpty }
+        // Celles d'une connexion remplacée avant que son compte soit connu sont perdues : quelques dictées au plus, plutôt
+        // que de les donner au compte d'une autre connexion.
         newcomers = []
         eraseOnArrival = nil
         guard owner != .nobody else { return }
@@ -218,7 +216,6 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         let id = UUID()
         let accountKnown = owner != .nobody && newcomers.isEmpty
         newcomers = newcomers.isEmpty ? [] : [ProgressBatch(epoch: nil)]
-        unclaimed = []
         historyBatches = []
         held.empty(at: held.server?.epoch)
         held.pendingErase = nil
@@ -370,7 +367,7 @@ struct ProgressAccount: Codable, Equatable, Sendable {
 
 extension ProgressLedger {
     private enum CodingKeys: String, CodingKey {
-        case owner, held, newcomers, unclaimed, aside, machine, eraseOnArrival, historyBatches
+        case owner, held, newcomers, aside, machine, eraseOnArrival, historyBatches
     }
 
     /// Un fichier d'avant les comptes n'a que la progression : elle devient le premier lot.
@@ -384,7 +381,6 @@ extension ProgressLedger {
         owner = try container.decode(Owner.self, forKey: .owner)
         held = try container.decode(ProgressAccount.self, forKey: .held)
         newcomers = try container.decodeIfPresent([ProgressBatch].self, forKey: .newcomers) ?? []
-        unclaimed = try container.decodeIfPresent([ProgressBatch].self, forKey: .unclaimed) ?? []
         aside = try container.decodeIfPresent([UUID: ProgressAccount].self, forKey: .aside) ?? [:]
         machine = try container.decodeIfPresent(MachineMark.self, forKey: .machine)
         eraseOnArrival = try container.decodeIfPresent(UUID.self, forKey: .eraseOnArrival)
