@@ -1,5 +1,6 @@
-//! The back office: what people wrote and aggregates over accounts and usage, for the admins. It changes nobody's
-//! account: it settles a feedback, and answers it by e-mail. Depends on `auth`, `usage` and `email`; nothing depends on it.
+//! The back office: what people wrote and aggregates over accounts and usage, for the admins. It changes no account by
+//! itself: it settles a feedback, answers it by e-mail, and makes invitations, which `auth::invitation` applies. Depends on
+//! `auth`, `usage` and `email`; nothing depends on it.
 
 pub mod access;
 pub mod error;

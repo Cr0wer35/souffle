@@ -66,7 +66,7 @@ Interfaces:
 - [x] Applying, tests first: a new account and an existing one get three months from that day; a longer `free_until`, a subscription or
       a lifetime offer are kept; another address gets nothing; used once; two sign-ins at once apply it once; the `admin_actions` line;
       the account accepted while being created gets it (checked again after recording)
-- [ ] The e-mail a week before the end, only for access given by an invitation, once per end date (as `billing/renewal.rs`); the
+- [x] The e-mail a week before the end, only for access given by an invitation, once per end date (as `billing/renewal.rs`); the
       nightly purge (address hashes, then rows after twelve months)
 - [ ] `confidentialite.md` and the words of both e-mails: to Mathis before the merge
 Verification: `cargo test` passes with these cases; clippy and fmt clean; against a local server: make one by the admin route, post

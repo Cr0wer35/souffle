@@ -186,6 +186,8 @@ struct Api {
     stripe: FakeStripe,
     /// What the nightly reading uses.
     billing: BillingState,
+    /// What the nightly work on invitations uses.
+    auth: AuthState,
 }
 
 struct Answer {
@@ -276,7 +278,7 @@ impl Api {
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
         let services = Services {
-            auth,
+            auth: auth.clone(),
             relay,
             billing: billing.clone(),
             feedback,
@@ -292,6 +294,7 @@ impl Api {
             upstream,
             stripe,
             billing,
+            auth,
         }
     }
 

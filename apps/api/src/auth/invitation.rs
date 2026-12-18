@@ -4,13 +4,15 @@
 
 use serde::Serialize;
 use sqlx::{PgConnection, PgPool};
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::AuthState;
 use super::account;
 use super::address::Address;
 use super::secret;
 use super::trial_history::HistoryKey;
+use crate::email::invitation::end_email;
 
 /// To accept it, from the day it is made.
 const DAYS_TO_ACCEPT: i32 = 30;
@@ -21,6 +23,10 @@ const MONTHS_GIVEN: i32 = 3;
 /// The line it leaves in `admin_actions`, under the name of the admin who made it.
 const ACTION: &str = "invitation";
 const REASON: &str = "trois mois offerts";
+/// The word before the end of what it gave, so many days ahead.
+const DAYS_BEFORE_THE_END: i32 = 7;
+/// Written in the privacy notice: after use or expiry. One day less here, for a purge once a day.
+const KEPT_MONTHS: i32 = 12;
 /// Of its mailbox hashes: one table's hashes tell nothing about another's.
 const PREFIX: &str = "invitation:";
 /// A first name, for the admin.
@@ -146,4 +152,102 @@ pub async fn apply_once_recorded(pool: &PgPool, key: &HistoryKey, account_id: Uu
     if let Err(error) = applied.await {
         tracing::error!(%error, "a waiting invitation was not looked for after a sign-in");
     }
+}
+
+/// Every night: the word a week before the end of what an invitation gave, then what is no longer kept.
+pub async fn every_night(state: &AuthState) {
+    match ending(&state.pool).await {
+        Ok(ending) => {
+            for end in ending {
+                if let Err(error) = warn(state, &end).await {
+                    tracing::error!(invitation = %end.id, %error, "the end of an invitation was not told: tried again tomorrow");
+                }
+            }
+        }
+        Err(error) => tracing::error!(%error, "the ends of invitations were not read"),
+    }
+    match forget(&state.pool).await {
+        Ok((addresses, rows)) => tracing::info!(addresses, rows, "expired invitations forgotten"),
+        Err(error) => tracing::error!(%error, "expired invitations not forgotten"),
+    }
+}
+
+/// The end of the access an invitation gave, still as it gave it.
+struct Ending {
+    id: Uuid,
+    email: String,
+    ends_at: OffsetDateTime,
+    /// In Paris.
+    ends_on: Date,
+    warned_for: Option<OffsetDateTime>,
+}
+
+/// Only what the invitation gave: `free_until` still three months after its use (one statement wrote both), so neither a
+/// longer one it left as it was nor one the support moved since. Not who pays, nor who is blocked.
+async fn ending(pool: &PgPool) -> Result<Vec<Ending>, sqlx::Error> {
+    sqlx::query_as!(
+        Ending,
+        r#"SELECT i.id, a.email, a.free_until AS "ends_at!",
+                  (a.free_until AT TIME ZONE 'Europe/Paris')::date AS "ends_on!", i.end_warned_for AS warned_for
+           FROM invitations i JOIN accounts a ON a.id = i.account_id
+           WHERE a.free_until = i.used_at + make_interval(months => $1)
+             AND a.free_until > now() AND a.free_until <= now() + make_interval(days => $2)
+             AND a.blocked_at IS NULL AND i.end_warned_for IS DISTINCT FROM a.free_until
+             AND NOT EXISTS (SELECT FROM customers c WHERE c.account_id = a.id
+                             AND (c.lifetime_at IS NOT NULL OR c.paid_until > now()))"#,
+        MONTHS_GIVEN,
+        DAYS_BEFORE_THE_END
+    )
+    .fetch_all(pool)
+    .await
+}
+
+/// Once per end: taken before it leaves, given back when it did not. Not a word the law wants: one of the day's e-mails,
+/// or tomorrow.
+async fn warn(state: &AuthState, end: &Ending) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if state.limits.mail().is_err() {
+        return Ok(());
+    }
+    let taken = sqlx::query!(
+        "UPDATE invitations SET end_warned_for = $2 WHERE id = $1 AND end_warned_for IS NOT DISTINCT FROM $3",
+        end.id,
+        end.ends_at,
+        end.warned_for
+    )
+    .execute(&state.pool)
+    .await?;
+    if taken.rows_affected() == 0 {
+        return Ok(());
+    }
+    let sent = state
+        .mailer
+        .send(&end_email(&end.email, end.ends_on, &state.site_url))
+        .await;
+    if sent.is_err() {
+        sqlx::query!(
+            "UPDATE invitations SET end_warned_for = $2 WHERE id = $1",
+            end.id,
+            end.warned_for
+        )
+        .execute(&state.pool)
+        .await?;
+    }
+    Ok(sent?)
+}
+
+/// The addresses of the expired ones, then the rows twelve months after use or expiry. How many of each went.
+async fn forget(pool: &PgPool) -> Result<(u64, u64), sqlx::Error> {
+    let addresses = sqlx::query!(
+        "UPDATE invitations SET mailbox_hash = NULL WHERE mailbox_hash IS NOT NULL AND expires_at <= now()"
+    )
+    .execute(pool)
+    .await?;
+    let rows = sqlx::query!(
+        "DELETE FROM invitations
+         WHERE COALESCE(used_at, expires_at) < now() - make_interval(months => $1) + interval '1 day'",
+        KEPT_MONTHS
+    )
+    .execute(pool)
+    .await?;
+    Ok((addresses.rows_affected(), rows.rows_affected()))
 }

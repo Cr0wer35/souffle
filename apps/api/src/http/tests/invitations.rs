@@ -533,3 +533,160 @@ async fn the_account_made_while_its_address_is_given_gets_them(pool: PgPool) {
     assert!(has_three_months(&pool, "camille@example.fr").await);
     assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
 }
+
+fn end_notices(api: &Api) -> Vec<Email> {
+    let sent = api.mailer.sent.lock().unwrap();
+    let notices = sent
+        .iter()
+        .filter(|email| email.subject.starts_with("Vos trois mois de Souffle finissent"));
+    notices.cloned().collect()
+}
+
+/// Camille signed in with the address she gave; her three months end in `days`.
+async fn ending_in(pool: &PgPool, days: i32) -> Api {
+    let (api, code) = invited(pool).await;
+    api.give(&code, "camille@example.fr").await;
+    api.sign_in("camille@example.fr").await;
+    end_in(pool, days).await;
+    api
+}
+
+/// As if the invitation had been used three months before that end.
+async fn end_in(pool: &PgPool, days: i32) {
+    sqlx::query(
+        "WITH moved AS (
+             UPDATE invitations SET used_at = now() - interval '3 months' + make_interval(days => $1)
+             RETURNING account_id, used_at
+         )
+         UPDATE accounts a SET free_until = moved.used_at + interval '3 months' FROM moved WHERE a.id = moved.account_id",
+    )
+    .bind(days)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test]
+async fn a_week_before_the_end_the_friend_is_told_once_per_end(pool: PgPool) {
+    let api = ending_in(&pool, 8).await;
+    invitation::every_night(&api.auth).await;
+    assert!(end_notices(&api).is_empty(), "too early");
+
+    end_in(&pool, 6).await;
+    invitation::every_night(&api.auth).await;
+    invitation::every_night(&api.auth).await;
+
+    let notices = end_notices(&api);
+    assert_eq!(notices.len(), 1);
+    assert_eq!(notices[0].to, "camille@example.fr");
+    let ends_on: String =
+        sqlx::query_scalar("SELECT to_char((free_until AT TIME ZONE 'Europe/Paris')::date, 'FMDD') FROM accounts")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(
+        notices[0].subject.contains(&format!("le {ends_on}")),
+        "{}",
+        notices[0].subject
+    );
+    assert!(
+        notices[0].text.contains("https://site.test/tarifs"),
+        "{}",
+        notices[0].text
+    );
+
+    end_in(&pool, 5).await;
+    invitation::every_night(&api.auth).await;
+    assert_eq!(end_notices(&api).len(), 2, "another end");
+}
+
+#[sqlx::test]
+async fn only_an_end_given_by_an_invitation_is_told(pool: PgPool) {
+    let api = ending_in(&pool, 6).await;
+    for (change, why) in [
+        (
+            "UPDATE accounts SET free_until = free_until + interval '1 day'",
+            "moved by the support since",
+        ),
+        ("UPDATE accounts SET blocked_at = now()", "blocked"),
+    ] {
+        sql(&pool, "UPDATE accounts SET blocked_at = NULL").await;
+        end_in(&pool, 6).await;
+        sqlx::query(change).execute(&pool).await.unwrap();
+        invitation::every_night(&api.auth).await;
+        assert!(end_notices(&api).is_empty(), "{why}");
+    }
+    sql(&pool, "UPDATE accounts SET blocked_at = NULL").await;
+    end_in(&pool, 6).await;
+    sql(
+        &pool,
+        "INSERT INTO customers (stripe_id, account_id, offer, state, ends_at, paid_until)
+         SELECT 'cus_1', id, 'month', 'active', now() + interval '20 days', now() + interval '20 days' FROM accounts",
+    )
+    .await;
+    invitation::every_night(&api.auth).await;
+    assert!(end_notices(&api).is_empty(), "a subscriber");
+
+    api.sign_in("testeur@example.fr").await;
+    sql(
+        &pool,
+        "UPDATE accounts SET free_until = now() + interval '5 days' WHERE email = 'testeur@example.fr'",
+    )
+    .await;
+    invitation::every_night(&api.auth).await;
+    assert!(end_notices(&api).is_empty(), "free_until given by the support");
+}
+
+#[sqlx::test]
+async fn an_end_notice_that_did_not_leave_is_sent_the_next_night(pool: PgPool) {
+    let api = ending_in(&pool, 6).await;
+    api.mailer.down.store(true, std::sync::atomic::Ordering::Relaxed);
+    invitation::every_night(&api.auth).await;
+    assert!(is_true(&pool, "SELECT end_warned_for IS NULL FROM invitations").await);
+
+    api.mailer.down.store(false, std::sync::atomic::Ordering::Relaxed);
+    invitation::every_night(&api.auth).await;
+
+    assert_eq!(end_notices(&api).len(), 1);
+    assert!(
+        is_true(
+            &pool,
+            "SELECT i.end_warned_for = a.free_until FROM invitations i JOIN accounts a ON a.id = i.account_id"
+        )
+        .await
+    );
+}
+
+#[sqlx::test]
+async fn the_night_forgets_addresses_then_rows(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let cookie = cookie(&api).await;
+    let mut codes = Vec::new();
+    for for_whom in ["waiting", "expired", "used long ago", "used", "never accepted"] {
+        codes.push(code_of(&make(&api, &cookie, for_whom).await));
+    }
+    for (n, code) in codes.iter().enumerate() {
+        api.give(code, &format!("ami{n}@example.fr")).await;
+    }
+    sqlx::raw_sql(
+        "UPDATE invitations SET expires_at = now() - interval '1 hour' WHERE for_whom = 'expired';
+         UPDATE invitations SET used_at = now() - interval '12 months' - interval '1 day', mailbox_hash = NULL
+             WHERE for_whom = 'used long ago';
+         UPDATE invitations SET used_at = now() - interval '11 months', mailbox_hash = NULL WHERE for_whom = 'used';
+         UPDATE invitations SET expires_at = now() - interval '13 months', accepted_at = NULL, mailbox_hash = NULL
+             WHERE for_whom = 'never accepted'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    invitation::every_night(&api.auth).await;
+
+    let left: Vec<(String, bool)> =
+        sqlx::query_as("SELECT for_whom, mailbox_hash IS NOT NULL FROM invitations ORDER BY for_whom")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let left: Vec<(&str, bool)> = left.iter().map(|(name, hash)| (name.as_str(), *hash)).collect();
+    assert_eq!(left, [("expired", false), ("used", false), ("waiting", true)]);
+}
