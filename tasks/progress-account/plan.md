@@ -33,7 +33,9 @@ and the notes stay on the Mac: they are text, and this plan never touches them.
     number, and the Mac that sent it empties its own. The reset carries an id drawn by the Mac and kept until the server answers: the
     same id again erases nothing more, any other id erases, even from a Mac that had not heard of a reset made since (fix of
     2026-12-18). Without network, the Mac empties at once and erases on the server at the next connection, before sending anything;
-    signed in before the account is known, the account the next total names is erased.
+    signed in before the account is known, « Remettre à zéro » is disabled until the first total names it (Claude, 2026-12-18,
+    after three failed fixes, see « Tried and failed »). A session closed before its total keeps its dictations as a batch of their
+    own, never merged into another (fourth fix pass).
   - **At most 200 new batches a day per account**; past that, 429 `rate_limited`, and the Mac keeps everything for its next send. A
     batch already received is never refused (fix of 2026-12-18).
   - **Badges, level and goal are reached on the total** (this Mac's open batch added to the last total received). The total is kept on
