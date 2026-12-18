@@ -14,7 +14,7 @@ public struct ProgressView: Equatable, Sendable {
     public let unlocked: [Achievement: Date]
     let styles: [AppStyle: ProgressCounts]
 
-    public init(total: ProgressTotal?, batches: [ProgressBatch], calendar: Calendar) {
+    public init(total: ProgressTotal?, batches: [ProgressBatch]) {
         var days = Self.days(of: total)
         var styles = Dictionary(uniqueKeysWithValues: (total?.styles ?? [:]).compactMap { key, counts in
             AppStyle(rawValue: key).map { ($0, counts) }
@@ -28,7 +28,7 @@ public struct ProgressView: Equatable, Sendable {
             unlocked.merge(batch.badges, uniquingKeysWith: min)
         }
         let older = (total?.olderDays ?? []).flatMap { run in
-            DayKey(text: run.first).map { $0.run(of: run.length, calendar: calendar) } ?? []
+            DayKey(text: run.first).map { $0.run(of: run.length) } ?? []
         }
         let counts = batches.map(\.counts).reduce(ProgressCounts(words: total?.words ?? 0, dictations: total?.dictations ?? 0), +)
         words = counts.words

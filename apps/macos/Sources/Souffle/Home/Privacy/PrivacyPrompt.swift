@@ -8,8 +8,8 @@ enum PrivacyPrompt: Identifiable, Equatable {
     case clearHistory(count: Int)
     /// Ne plus garder le texte alors que des textes sont gardés : garder les anciens, ou les effacer.
     case stopTexts(count: Int)
-    /// Connecté, elle est remise à zéro sur tous les Mac du compte ; sinon sur ce Mac seul.
-    case resetProgress(signedIn: Bool)
+    /// Gardée avec un compte, elle est remise à zéro sur tous ses Mac ; sinon, elle n'est que sur ce Mac.
+    case resetProgress(withAccount: Bool)
     /// Les réunions comptées au clic : exactement celles que la confirmation efface.
     case deleteMeetings(ids: Set<UUID>)
 
@@ -41,8 +41,8 @@ enum PrivacyPrompt: Identifiable, Equatable {
             "Elles ne pourront pas être récupérées. Votre progression et vos badges sont gardés."
         case .stopTexts(let count):
             "Les prochaines dictées seront gardées sans leur texte. Vous pouvez garder le texte des \(Self.dictations(count)) déjà enregistrées, ou l’effacer."
-        case .resetProgress(let signedIn):
-            "Niveau, série, objectif du jour et badges repartent de zéro\(signedIn ? ", sur tous vos Mac" : ""). L’historique n’est pas touché."
+        case .resetProgress(let withAccount):
+            "Niveau, série, objectif du jour et badges repartent de zéro\(withAccount ? ", sur tous vos Mac" : ""). L’historique n’est pas touché."
         case .deleteMeetings:
             "Transcriptions, notes et noms des voix sont effacés de ce Mac et ne pourront pas être récupérés. Vos dictées ne sont pas touchées."
         }

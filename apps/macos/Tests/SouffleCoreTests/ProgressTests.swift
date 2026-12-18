@@ -24,7 +24,7 @@ struct StreakTests {
         var progress = ProgressLedger()
         progress.record(words: 5, app: "Notes", style: .neutral, at: date("2026-12-10T23:59:00"), calendar: paris)
         progress.record(words: 5, app: "Notes", style: .neutral, at: date("2026-12-11T00:01:00"), calendar: paris)
-        #expect(progress.view(calendar: paris).streak(now: date("2026-12-11T09:00:00"), calendar: paris) == 2)
+        #expect(progress.view.streak(now: date("2026-12-11T09:00:00"), calendar: paris) == 2)
     }
 
     @Test("Yesterday's streak still counts until today ends, and the mascot waits")
@@ -33,9 +33,9 @@ struct StreakTests {
         progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-09T10:00:00"), calendar: paris)
         progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-10T10:00:00"), calendar: paris)
         let now = date("2026-12-11T18:00:00")
-        #expect(progress.view(calendar: paris).streak(now: now, calendar: paris) == 2)
-        #expect(Streak.isWaiting(progress.view(calendar: paris).activeDays, now: now, calendar: paris))
-        #expect(progress.view(calendar: paris).streak(now: date("2026-12-12T08:00:00"), calendar: paris) == 0)
+        #expect(progress.view.streak(now: now, calendar: paris) == 2)
+        #expect(Streak.isWaiting(progress.view.activeDays, now: now, calendar: paris))
+        #expect(progress.view.streak(now: date("2026-12-12T08:00:00"), calendar: paris) == 0)
     }
 
     @Test("Across the spring daylight-saving change, days stay consecutive")
@@ -44,7 +44,7 @@ struct StreakTests {
         for day in ["2027-03-27", "2027-03-28", "2027-03-29"] {
             progress.record(words: 1, app: nil, style: .neutral, at: date("\(day)T12:00:00"), calendar: paris)
         }
-        #expect(progress.view(calendar: paris).streak(now: date("2027-03-29T20:00:00"), calendar: paris) == 3)
+        #expect(progress.view.streak(now: date("2027-03-29T20:00:00"), calendar: paris) == 3)
     }
 
     @Test("A day recorded in Paris keeps its date after moving to New York")
@@ -54,7 +54,7 @@ struct StreakTests {
         // 22:00 à Paris le 10 = 16:00 à New York le 10 ; le lendemain à New York, la série continue.
         let newYork = calendar("America/New_York")
         progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-11T10:00:00", "America/New_York"), calendar: newYork)
-        #expect(progress.view(calendar: newYork).streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
+        #expect(progress.view.streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
     }
 
     @Test("The week runs from six days ago to today, active days marked")
@@ -62,7 +62,7 @@ struct StreakTests {
         var progress = ProgressLedger()
         progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-05T12:00:00"), calendar: paris)
         progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-11T12:00:00"), calendar: paris)
-        let week = Streak.week(progress.view(calendar: paris).activeDays, now: date("2026-12-11T18:00:00"), calendar: paris)
+        let week = Streak.week(progress.view.activeDays, now: date("2026-12-11T18:00:00"), calendar: paris)
         #expect(week.map(\.day.description) == ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"])
         #expect(week.map(\.active) == [true, false, false, false, false, false, true])
     }
@@ -102,9 +102,9 @@ struct GameTests {
         #expect(!progress.record(words: 200, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
         #expect(progress.record(words: 150, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
         #expect(!progress.record(words: 50, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
-        #expect(progress.view(calendar: paris).wordsToday(now: noon, calendar: paris) == 400)
+        #expect(progress.view.wordsToday(now: noon, calendar: paris) == 400)
         // Le lendemain, on repart de zéro.
-        #expect(progress.view(calendar: paris).wordsToday(now: date("2026-12-12T09:00:00"), calendar: paris) == 0)
+        #expect(progress.view.wordsToday(now: date("2026-12-12T09:00:00"), calendar: paris) == 0)
     }
 
     @Test("Levels follow the thresholds; the last level is full")
@@ -149,7 +149,7 @@ struct StyleCountTests {
         progress.record(words: 5, app: "Slack", style: .message, at: noon, calendar: paris)
         progress.record(words: 7, app: "Mail", style: .mail, at: noon, calendar: paris)
         progress.record(words: 3, app: nil, style: .neutral, at: noon, calendar: paris)
-        #expect(progress.view(calendar: paris).usage.shares.map(\.count) == [2, 1, 1])
+        #expect(progress.view.usage.shares.map(\.count) == [2, 1, 1])
         progress.received(ProgressTotal(account: UUID(), epoch: 0, salt: Data(count: 32)))
         guard case .send(let body) = progress.nextStep() else {
             Issue.record("a batch to send")
@@ -174,7 +174,7 @@ struct StyleCountTests {
         #expect(progress.dictationsByStyle.isEmpty)
         #expect(progress.dictationsByDay.isEmpty)
         let ledger = try JSONDecoder().decode(ProgressLedger.self, from: Data(saved.utf8))
-        #expect(ledger.view(calendar: paris).wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
+        #expect(ledger.view.wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
     }
 
     @Test("Dictations are counted per day, and the calendar shows them; unknown days stay unknown")
@@ -183,7 +183,7 @@ struct StyleCountTests {
         progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-10T09:00:00"), calendar: paris)
         progress.record(words: 7, app: nil, style: .neutral, at: date("2026-12-11T09:00:00"), calendar: paris)
         progress.record(words: 3, app: nil, style: .neutral, at: date("2026-12-11T23:59:00"), calendar: paris)
-        let grid = progress.view(calendar: paris).activity(weeks: 1, now: date("2026-12-11T18:00:00"), calendar: paris)
+        let grid = progress.view.activity(weeks: 1, now: date("2026-12-11T18:00:00"), calendar: paris)
         #expect(grid.weeks.flatMap { $0 }.map(\.dictations) == [nil, nil, nil, 1, 2])
     }
 }

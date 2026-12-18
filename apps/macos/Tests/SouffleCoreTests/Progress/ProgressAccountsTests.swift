@@ -10,7 +10,7 @@ struct ProgressAccountsTests {
         ledger.record(words: words, app: app, style: .neutral, at: Fixture.at("2026-12-11T12:00:00"), calendar: paris)
     }
 
-    private func words(_ ledger: ProgressLedger) -> Int { ledger.view(calendar: paris).words }
+    private func words(_ ledger: ProgressLedger) -> Int { ledger.view.words }
 
     @Test("A batch whose answer was lost goes again with the same id; a dictation during the send waits for the next")
     func inFlight() throws {

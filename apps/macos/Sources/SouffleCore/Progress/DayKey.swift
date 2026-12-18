@@ -43,10 +43,31 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
         self.init(year: parts[0], month: parts[1], day: parts[2])
     }
 
-    /// Ce jour et les `count - 1` suivants.
-    func run(of count: Int, calendar: Calendar) -> [DayKey] {
-        let noon = noon(calendar: calendar)
-        return (0..<max(0, count)).map { DayKey(calendar.date(byAdding: .day, value: $0, to: noon) ?? noon, calendar: calendar) }
+    /// Ce jour et les `count - 1` suivants, du calendrier grégorien comme le serveur les compte. En arithmétique
+    /// entière : des années de jours se déroulent à chaque dictée, après le collage.
+    func run(of count: Int) -> [DayKey] {
+        let first = dayNumber
+        return (0..<max(0, count)).map { DayKey(dayNumber: first + $0) }
+    }
+
+    /// Jours depuis le 1er mars de l'an 0 (algorithme « days from civil » de Howard Hinnant).
+    private var dayNumber: Int {
+        let year = month <= 2 ? self.year - 1 : self.year
+        let era = (year >= 0 ? year : year - 399) / 400
+        let yearOfEra = year - era * 400
+        let dayOfYear = (153 * (month + (month > 2 ? -3 : 9)) + 2) / 5 + day - 1
+        return era * 146_097 + yearOfEra * 365 + yearOfEra / 4 - yearOfEra / 100 + dayOfYear
+    }
+
+    private init(dayNumber: Int) {
+        let era = (dayNumber >= 0 ? dayNumber : dayNumber - 146_096) / 146_097
+        let dayOfEra = dayNumber - era * 146_097
+        let yearOfEra = (dayOfEra - dayOfEra / 1_460 + dayOfEra / 36_524 - dayOfEra / 146_096) / 365
+        let dayOfYear = dayOfEra - (365 * yearOfEra + yearOfEra / 4 - yearOfEra / 100)
+        let shiftedMonth = (5 * dayOfYear + 2) / 153
+        let month = shiftedMonth + (shiftedMonth < 10 ? 3 : -9)
+        self.init(year: yearOfEra + era * 400 + (month <= 2 ? 1 : 0), month: month,
+                  day: dayOfYear - (153 * shiftedMonth + 2) / 5 + 1)
     }
 
     // Codé en chaîne « AAAA-MM-JJ » : lisible dans le fichier de progression.

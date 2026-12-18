@@ -52,7 +52,7 @@ struct ProgressContent: View {
             .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
             AchievementsRow(unlocked: progress.view.unlocked, shown: shown).reveal(shown, order: 5)
-            Text(ProgressPane.whereKept(signedIn: model.account.hasSession))
+            Text(ProgressPane.whereKept(withAccount: ProgressPane.isWithAccount(model)))
                 .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
                 .reveal(shown, order: 5)
         }
@@ -61,9 +61,15 @@ struct ProgressContent: View {
 }
 
 extension ProgressPane {
+    /// Connecté, ou déjà envoyée à un compte : la progression est gardée avec lui.
+    static func isWithAccount(_ model: HomeModel) -> Bool {
+        model.account.hasSession || model.progress.belongsToAnAccount
+    }
+
     /// Où la progression est gardée, en une ligne : la Progression et Confidentialité disent la même chose.
-    static func whereKept(signedIn: Bool) -> String {
-        signedIn
+    /// `withAccount` : connecté, ou déjà envoyée à un compte.
+    static func whereKept(withAccount: Bool) -> String {
+        withAccount
             ? "Votre progression est gardée avec votre compte\u{00A0}: seulement des nombres, jamais vos textes."
             : "Votre progression reste sur ce Mac\u{00A0}: seulement des nombres, jamais vos textes."
     }

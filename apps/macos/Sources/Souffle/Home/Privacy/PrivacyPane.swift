@@ -64,8 +64,8 @@ struct PrivacyContent: View {
                             .disabled(model.history.records.isEmpty)
                     }
                     RowDivider()
-                    SettingRow(title: "Progression", detail: ProgressPane.whereKept(signedIn: model.account.hasSession)) {
-                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress(signedIn: model.account.hasSession) }
+                    SettingRow(title: "Progression", detail: ProgressPane.whereKept(withAccount: ProgressPane.isWithAccount(model))) {
+                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress(withAccount: ProgressPane.isWithAccount(model)) }
                             .buttonStyle(SecondaryButtonStyle(size: .row))
                             .disabled(model.progress.view.dictations == 0)
                     }
@@ -214,10 +214,8 @@ struct PrivacyContent: View {
                 history.keepsText = false
                 eraseTexts()
             }
-        case .resetProgress(let signedIn):
-            Button("Remettre à zéro", role: .destructive) {
-                if signedIn { model.progress.eraseEverywhere() } else { model.progress.eraseHere() }
-            }
+        case .resetProgress:
+            Button("Remettre à zéro", role: .destructive) { model.progress.eraseEverywhere() }
         case .deleteMeetings(let ids):
             Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {
                 // Exactement les réunions comptées : un enregistrement lancé pendant la question n'en fait pas partie,

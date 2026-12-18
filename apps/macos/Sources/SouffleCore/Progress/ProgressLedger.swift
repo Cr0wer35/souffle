@@ -40,6 +40,10 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         held.open = ProgressBatch(legacy: legacy)
     }
 
+    /// La progression de ce Mac est gardée avec un compte, même déconnecté : la remettre à zéro l'efface aussi sur le
+    /// serveur.
+    public var belongsToAnAccount: Bool { owner != .nobody }
+
     public var state: State {
         if owner == .nobody { return .neverSent }
         if held.erasing { return .erased }
@@ -71,8 +75,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     }
 
     /// Ce que les écrans montrent : le dernier total et ce qui n'est pas encore envoyé.
-    public func view(calendar: Calendar) -> ProgressView {
-        ProgressView(total: held.total, batches: held.batches + (newcomer.map { [$0] } ?? []), calendar: calendar)
+    public var view: ProgressView {
+        ProgressView(total: held.total, batches: held.batches + (newcomer.map { [$0] } ?? []))
     }
 
     /// Compte une dictée. `app` : son nom, gardé sur ce Mac jusqu'à l'envoi, qui ne le fait partir qu'en empreinte.
@@ -80,7 +84,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     @discardableResult
     public mutating func record(words: Int, app: String?, style: AppStyle, at date: Date, calendar: Calendar,
                                 goal: Int = DailyGoal.defaultTarget) -> Change {
-        let before = view(calendar: calendar)
+        let before = view
         let day = DayKey(date, calendar: calendar)
         if newcomer != nil {
             newcomer?.add(words: words, app: app.flatMap { $0.isEmpty ? nil : $0 }, style: style, day: day)
@@ -88,7 +92,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
             held.open.add(words: words, app: app.flatMap { $0.isEmpty || held.sentApps.contains($0) ? nil : $0 },
                           style: style, day: day)
         }
-        let after = view(calendar: calendar)
+        let after = view
         let streak = after.streak(now: date, calendar: calendar)
         let hour = calendar.component(.hour, from: date)
         let earned = Achievement.allCases.filter {
@@ -153,17 +157,13 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     // MARK: - Remettre à zéro
 
-    /// Connecté : tout se vide ici tout de suite, et le total du compte est effacé sur le serveur avant tout envoi,
-    /// maintenant ou à la prochaine connexion. Une progression jamais envoyée n'a rien à effacer ailleurs.
+    /// Tout se vide ici tout de suite ; le total du compte à qui va cette progression est effacé sur le serveur avant
+    /// tout envoi, maintenant ou à la prochaine connexion à ce compte. Une progression jamais envoyée n'a rien à effacer
+    /// ailleurs.
     public mutating func eraseEverywhere() {
-        eraseHere()
-        held.erasing = held.server != nil
-    }
-
-    /// Sans connexion : ce Mac seul. Le compte garde son total, retrouvé à la prochaine connexion.
-    public mutating func eraseHere() {
         newcomer = nil
         held.empty(at: held.server?.epoch)
+        held.erasing = held.server != nil
     }
 
     // MARK: - Mac copié

@@ -10,7 +10,7 @@ struct ProgressResetTests {
         ledger.record(words: words, app: app, style: .neutral, at: Fixture.at("2026-12-11T12:00:00"), calendar: paris)
     }
 
-    private func words(_ ledger: ProgressLedger) -> Int { ledger.view(calendar: paris).words }
+    private func words(_ ledger: ProgressLedger) -> Int { ledger.view.words }
 
     /// Un compte au numéro 2 avec 100 mots, et 5 mots de ce Mac pas encore envoyés.
     private func signedIn() -> ProgressLedger {
@@ -27,7 +27,7 @@ struct ProgressResetTests {
         var ledger = signedIn()
         ledger.eraseEverywhere()
         #expect(words(ledger) == 0)
-        #expect(ledger.view(calendar: paris).unlocked.isEmpty)
+        #expect(ledger.view.unlocked.isEmpty)
         #expect(ledger.state == .erased)
         dictate(&ledger, 3)
         #expect(ledger.nextStep() == .erase(epoch: 2))
@@ -41,19 +41,28 @@ struct ProgressResetTests {
         #expect(words(ledger) == 3)
     }
 
-    @Test("Signed out: only this Mac is emptied")
-    func eraseHere() {
+    @Test("Signed out, progress already with an account: emptied here, erased on the server at the next sign-in, first")
+    func eraseWhileSignedOut() throws {
         var ledger = signedIn()
-        ledger.eraseHere()
+        #expect(ledger.belongsToAnAccount)
+        ledger.eraseEverywhere()
         #expect(words(ledger) == 0)
-        #expect(ledger.state != .erased)
+        #expect(ledger.state == .erased)
+        ledger.sessionOpened()
+        dictate(&ledger, 3)
         #expect(ledger.nextStep() == .read)
+        ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        #expect(words(ledger) == 3, "the total waiting to be erased is not shown again")
+        #expect(ledger.nextStep() == .erase(epoch: 2))
+        ledger.erased(epoch: 3)
+        #expect(try ledger.requireBody().epoch == 3)
     }
 
     @Test("Never sent: emptied here, nothing to erase on a server")
     func eraseNeverSent() {
         var ledger = ProgressLedger()
         dictate(&ledger)
+        #expect(!ledger.belongsToAnAccount)
         ledger.eraseEverywhere()
         #expect(words(ledger) == 0)
         #expect(ledger.state == .neverSent)
