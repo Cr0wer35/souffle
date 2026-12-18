@@ -42,10 +42,10 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// Le fichier d'avant les comptes, écrit dans `calendar` : fermé tout de suite, il part tel quel, même depuis une copie
-    /// de ce Mac.
-    private init(legacy: ProgressSnapshot, calendar: Calendar, now: Date) {
-        held.open = ProgressBatch(legacy: legacy, writtenIn: calendar, now: now)
+    /// Le fichier d'avant les comptes, `file`, écrit dans `calendar` : fermé tout de suite, il part tel quel. Son
+    /// identifiant vient de ses octets : deux Mac copiés avant cette version l'envoient une fois.
+    private init(legacy: ProgressSnapshot, file: Data, calendar: Calendar, now: Date) {
+        held.open = ProgressBatch(legacy: legacy, id: UUID(hashOf: file), writtenIn: calendar, now: now)
         held.seal()
     }
 
@@ -56,7 +56,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
                               calendar: Calendar, now: Date) throws -> ProgressLedger {
         if let ledger { return try JSONDecoder().decode(Self.self, from: ledger) }
         if let legacy, let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: legacy) {
-            return ProgressLedger(legacy: snapshot, calendar: calendar, now: now)
+            return ProgressLedger(legacy: snapshot, file: legacy, calendar: calendar, now: now)
         }
         return seeded(from: history, calendar: calendar)
     }

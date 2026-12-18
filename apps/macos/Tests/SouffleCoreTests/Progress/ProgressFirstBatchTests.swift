@@ -67,6 +67,39 @@ struct ProgressFirstBatchTests {
         #expect(body.words == 42 && body.dictations == 3, "the counts stay whole")
     }
 
+    @Test("The first batch's id comes from the file's bytes: two Macs copied before this version send it once")
+    func idFromTheFile() throws {
+        var one = try legacyLedger()
+        var other = try legacyLedger()
+        one.received(Fixture.total())
+        other.received(Fixture.total())
+        let id = try one.requireBody().id
+        #expect(try other.requireBody().id == id)
+        #expect(Array(id.uuidString)[14] == "5", "a version 5 UUID")
+        #expect("89AB".contains(Array(id.uuidString)[19]), "the RFC variant")
+        var changed = try Fixture.migrated(legacyFile.replacingOccurrences(of: #""words":42"#, with: #""words":43"#))
+        changed.received(Fixture.total())
+        #expect(try changed.requireBody().id != id)
+    }
+
+    @Test("A first batch of more than 400 days: each part's id comes from the file and the part's place")
+    func idsOfTheParts() throws {
+        let start = DayKey(text: "2025-01-01")!
+        let days = (0..<450).map { offset -> String in
+            let day = Fixture.paris.date(byAdding: .day, value: offset, to: start.noon(calendar: Fixture.paris))!
+            return "\"\(DayKey(day, calendar: Fixture.paris))\""
+        }
+        let file = #"{"activeDays":["# + days.joined(separator: ",")
+            + #"],"apps":[],"dictations":450,"unlocked":[],"words":900,"wordsByDay":[]}"#
+        var one = try Fixture.migrated(file)
+        var other = try Fixture.migrated(file)
+        one.received(Fixture.total())
+        other.received(Fixture.total())
+        let ids = one.sendAll(answering: Fixture.total()).map(\.id)
+        #expect(ids.count == 2 && Set(ids).count == 2)
+        #expect(other.sendAll(answering: Fixture.total()).map(\.id) == ids)
+    }
+
     @Test("Apps leave as sha256 of the account's salt and the name, never the name")
     func appsAreHashed() throws {
         var ledger = try legacyLedger()

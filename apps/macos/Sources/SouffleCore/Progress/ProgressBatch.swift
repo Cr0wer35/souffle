@@ -29,8 +29,8 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
     /// part en `[0, 0]`, un jour sans compte des dictées en `[mots, 0]`. Ses jours sont écrits dans `calendar`, celui de
     /// la Région du Mac : ils partent en grégorien, dans l'ère de `now` (elle n'était pas gardée) ; un jour qui ne s'y
     /// convertit pas est laissé seul.
-    init(legacy: ProgressSnapshot, writtenIn calendar: Calendar, now: Date) {
-        self.init(epoch: nil)
+    init(legacy: ProgressSnapshot, id: UUID, writtenIn calendar: Calendar, now: Date) {
+        self.init(id: id, epoch: nil)
         counts = ProgressCounts(words: legacy.words, dictations: legacy.dictations)
         let era = calendar.component(.era, from: now)
         let known = legacy.activeDays.union(legacy.wordsByDay.keys).union(legacy.dictationsByDay.keys)
@@ -79,12 +79,12 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
     }
 
     /// Fermé pour l'envoi, en lots que le serveur accepte : le premier garde l'identifiant, les compteurs, les styles et
-    /// les badges ; les suivants n'ont que des jours et des apps.
+    /// les badges ; les suivants n'ont que des jours et des apps, et un identifiant tiré de celui-ci et de leur place.
     func split() -> [ProgressBatch] {
         let dayChunks = chunks(days.keys.sorted(), of: Self.mostDays)
         let appChunks = chunks(apps.sorted(), of: Self.mostApps)
         return (0..<max(1, dayChunks.count, appChunks.count)).map { index in
-            var part = index == 0 ? self : ProgressBatch(epoch: epoch)
+            var part = index == 0 ? self : ProgressBatch(id: UUID(hashOf: Data("\(id.uuidString)/\(index)".utf8)), epoch: epoch)
             part.days = Dictionary(uniqueKeysWithValues: (index < dayChunks.count ? dayChunks[index] : []).map { ($0, days[$0] ?? .zero) })
             part.apps = Set(index < appChunks.count ? appChunks[index] : [])
             return part
@@ -164,6 +164,17 @@ public struct ProgressBatchBody: Encodable, Equatable, Sendable {
 /// ce Mac seul.
 func saltedHash(_ text: String, salt: Data) -> String {
     SHA256.hash(data: salt + Data(text.utf8)).map { String(format: "%02x", $0) }.joined()
+}
+
+extension UUID {
+    /// Les 16 premiers octets de `sha256(data)`, marqués comme un UUID de version 5 : les mêmes octets, le même
+    /// identifiant.
+    init(hashOf data: Data) {
+        var bytes = Array(SHA256.hash(data: data).prefix(16))
+        bytes[6] = bytes[6] & 0x0F | 0x50
+        bytes[8] = bytes[8] & 0x3F | 0x80
+        self.init(uuid: bytes.withUnsafeBytes { $0.load(as: uuid_t.self) })
+    }
 }
 
 private func chunks<Element>(_ items: [Element], of size: Int) -> [[Element]] {
