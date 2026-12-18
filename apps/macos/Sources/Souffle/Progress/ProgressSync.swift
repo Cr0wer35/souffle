@@ -6,7 +6,8 @@ import SouffleCore
 /// quand elle a changé. Dès qu'une session existe, que le compte soit relu ou non (un lancement hors ligne le laisse
 /// « injoignable ») : le total dit lui-même de quel compte il s'agit. Rien sans session, rien en quittant, rien sur le
 /// chemin d'une dictée : les appels se font à part, l'un après l'autre. Les décisions sont dans `ProgressLedger` ; `ProgressStore` reste le seul à écrire le fichier.
-/// Le journal garde des codes et des états, jamais un nombre de la progression.
+/// Le journal garde des codes, des états et combien d'entrées un lot a laissées de côté, jamais un nombre ni une valeur de
+/// la progression.
 @MainActor
 final class ProgressSync {
     /// Le temps entre deux regards sur l'heure du prochain envoi ; et entre deux essais de lire le total, tant qu'il n'a

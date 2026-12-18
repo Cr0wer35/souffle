@@ -103,3 +103,4 @@ Ship allowed: no
 | minor: downgrade comment overstates | says an older version still re-seeds from the history | `0c3cbcc` |
 | minor: interface words beyond the validated ones | to Mathis, unchanged | none |
 | minor: 90-day id memory | accepted | none |
+| (Claude) after a deletion, progress kept aside for an earlier account is stranded when it signs in again, lost at the next switch | to decide | none |
