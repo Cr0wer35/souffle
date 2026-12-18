@@ -1,6 +1,6 @@
 # Words of the invitations, to validate by Mathis
 
-Draft of 2026-12-18. Nothing here is online. Both e-mails and the privacy section: validated by Mathis on 2026-12-18; the page: still a draft. Non-breaking spaces are put in when the words go into the code.
+Draft of 2026-12-18. Nothing here is online. Both e-mails, the privacy section and the page: validated by Mathis on 2026-12-18. The page's « lien » state has no button: the install line stays below it. Non-breaking spaces are put in when the words go into the code.
 
 ## The page `/invitation`
 

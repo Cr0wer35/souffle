@@ -81,7 +81,7 @@ components already there.
 Interfaces: phase 1's.
 - [x] The page: who invites, three months offered, the address to give, then the install line and the short tour of Souffle from the
       home page; a link used or expired says so kindly and points to the normal trial. Mock-up first in the design canvas.
-- [ ] The words of the page go to Mathis before the merge.
+- [x] The words of the page go to Mathis before the merge — validated (Mathis, 2026-12-18)
 - [x] Back office: « Inviter » with a first name, the link shown once with « Copier », the list with its states.
 Verification: `bun --bun run test` in `apps/web` and `apps/admin`; the page drawn at phone and laptop widths and looked at; end to end
 against a local server: invite from the back office, open the link, give an address, sign in by the API → three months.
