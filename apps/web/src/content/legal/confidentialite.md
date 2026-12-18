@@ -17,6 +17,7 @@ Souffle est édité par Mathis Fumel, entrepreneur individuel, que vous pouvez j
 - **Le texte sélectionné**, quand vous dictez par-dessus : c’est ce qui permet de dire « améliore ce texte ». Ou quand vous le faites corriger avec la touche de correction, avec vos consignes de correction s’il y en a.
 - **Le paragraphe que vous tapez**, seulement si la correction en direct est allumée, après une pause ou quand vous le demandez.
 - **Vos réunions**, seulement pendant un enregistrement que vous avez lancé : votre micro et le son du Mac. Puis la transcription et vos notes, pour écrire le compte rendu et répondre à vos questions.
+- **Votre progression**, si vous êtes connecté : des nombres et des dates, jamais un texte. Le détail plus bas.
 - **Une question par jour**, posée à ce site : « quelle est la dernière version ? » Elle ne dit rien de vous, ni de votre Mac.
 
 Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
@@ -30,6 +31,8 @@ Les e-mails de connexion, ceux de votre abonnement, ceux de Souffle sur Windows,
 ## Ce que garde notre serveur
 
 Votre adresse e-mail, le nom de votre Mac, la version de l’app et la date de fin de votre essai. Pour chaque usage, des nombres : la date, son genre (dictée, micro ou son d’une réunion, texte), s’il a abouti ou été refusé, les secondes de transcription, le modèle, la longueur des textes, le temps de réponse et le coût. Donc quand et combien, jamais quoi.
+
+Votre progression, si vous êtes connecté : vos mots et vos dictées, chaque jour et par genre d’app (messages, e-mails…), vos badges et leur date, et combien d’apps différentes vous avez utilisées, sous une forme qui ne dit pas lesquelles. Jamais un texte, jamais le nom d’une app. C’est ce qui vous la rend sur un nouveau Mac et additionne vos Mac. Elle s’efface avec « Remettre à zéro » dans l’app, ou avec votre compte.
 
 Votre réponse à « Comment avez-vous connu Souffle ? », si vous en donnez une : elle est facultative, gardée avec votre compte et effacée avec lui.
 
@@ -69,11 +72,11 @@ Si vous passez par ce site, nous envoyons un lien valable une heure à l’adres
 
 ## Ce qui reste sur votre Mac
 
-L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. L’historique, votre progression et vos réunions s’effacent depuis la page « Confidentialité » de l’app, votre dictionnaire depuis la page « Plume ». Supprimer l’app ne les efface pas : ils restent dans le dossier Bibliothèque de votre Mac, et votre connexion dans le Trousseau.
+L’historique de vos dictées, vos réunions, votre dictionnaire et vos réglages. L’historique, votre progression et vos réunions s’effacent depuis la page « Confidentialité » de l’app (votre progression aussi sur notre serveur), votre dictionnaire depuis la page « Plume ». Supprimer l’app ne les efface pas : ils restent dans le dossier Bibliothèque de votre Mac, et votre connexion dans le Trousseau.
 
 ## Quand vous supprimez votre compte
 
-Votre abonnement est d’abord arrêté, sans remboursement des jours déjà payés. Puis votre adresse, vos connexions, vos avis et nos notes sur votre compte sont effacés tout de suite. Il reste :
+Votre abonnement est d’abord arrêté, sans remboursement des jours déjà payés. Puis votre adresse, vos connexions, vos avis, votre progression et nos notes sur votre compte sont effacés tout de suite. Il reste :
 
 - une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. Une fois votre compte supprimé, elle est effacée trois ans après la fin de votre essai, ou de votre blocage s’il est plus tardif.
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous. Ce même numéro reste avec l’empreinte de votre adresse, et dans le journal technique jusqu’à ce qu’il s’efface ;
