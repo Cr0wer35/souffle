@@ -64,3 +64,28 @@ Ship allowed: no
 | (Claude) the pending-erase line, signed out | says it applies at the next sign-in | next |
 | minor: reset signed in before the first read | erases the account the next total names | `a43a605` |
 | minor: `progress.record` before the check mark | counted after the check mark, next main-thread turn | `da0e299` |
+
+## Review of 2026-12-18, second pass
+
+Server and web: `ship: yes` (minors: comments fixed in `434dada`; one reset id remembered, a 90-day id memory: accepted, both in the
+plan's terms; `DAY_FORMAT` duplicated: left). macOS: `ship: no`; every finding of the first pass confirmed closed.
+
+### critical
+- `apps/macos/Sources/SouffleCore/Progress/ProgressBatch.swift:30` — old `progress.json` days were written in the Region's calendar; a
+  non-Gregorian one (Buddhist, Japanese…) gives years the server refuses, and the 400 drops the whole first batch.
+
+### major
+- `apps/macos/Sources/Souffle/Account/AccountModel.swift:255` — deleting the account leaves the ledger owned by it: the screens keep
+  saying it is kept with the account, and a pending erase waits for ever.
+
+### minor
+- `ProgressLedger.swift:93` — dictations made signed out after a failed first read are dropped at the next sign-in.
+- `ProgressPane.swift:76`, `:79` — interface words beyond the validated ones: to Mathis.
+- `ProgressStore.swift:77` — comment on downgrade overstates.
+- A Mac copied before this version sends its old file twice (two random ids).
+- 90-day id memory against an old Time Machine restore (accepted).
+- `ProgressLedger.swift:192` — the answer of one reset clears another's pending id.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
