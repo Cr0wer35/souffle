@@ -92,8 +92,10 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
     }
 
     /// Ce qui part : des nombres, des jours, des badges datés en RFC 3339, et chaque app en `sha256(sel ‖ nom)`. Un jour,
-    /// un style ou un badge que le serveur refuserait reste ici (`leftOut` : combien) : un seul ferait refuser tout le
-    /// lot. Les mots et les dictées partent entiers.
+    /// un style ou un badge que le serveur refuserait est laissé hors du corps (`leftOut` : combien), car un seul ferait
+    /// refuser tout le lot ; il quitte ce Mac avec le lot, une fois celui-ci compté. Les mots et les dictées partent
+    /// entiers. Les bornes se prennent à l'horloge de ce Mac : fausse, elle peut encore valoir un 400, et le lot est
+    /// abandonné.
     func body(epoch: Int, salt: Data, now: Date) -> (body: ProgressBatchBody, leftOut: Int) {
         let bounds = ServerBounds(now: now)
         let days = days.filter { bounds.holds($0.key) }
@@ -116,6 +118,7 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
 
 /// Les jours et les clés que le serveur accepte d'un lot (`apps/api/src/progress/shape.rs`) : des jours UTC du
 /// 1er janvier 2020 à aujourd'hui + 2, un badge par le jour UTC de sa date, des clés de 1 à 40 de a-z, 0-9 et -.
+/// « Aujourd'hui » est celui de l'horloge de ce Mac ; le serveur prend la sienne.
 struct ServerBounds {
     private static let firstDay = DayKey(year: 2020, month: 1, day: 1)
     private static let daysAhead = 2

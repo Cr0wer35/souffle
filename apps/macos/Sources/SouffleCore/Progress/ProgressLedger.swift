@@ -43,7 +43,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     public init() {}
 
     /// Le fichier d'avant les comptes, `file`, écrit dans `calendar` : fermé tout de suite, il part tel quel. Son
-    /// identifiant vient de ses octets : deux Mac copiés avant cette version l'envoient une fois.
+    /// identifiant vient de ses octets : deux Mac copiés avant cette version l'envoient une fois, tant qu'aucun des deux
+    /// n'a dicté sous l'ancienne version après la copie (son fichier n'est alors plus le même, ni son identifiant).
     private init(legacy: ProgressSnapshot, file: Data, calendar: Calendar, now: Date) {
         held.open = ProgressBatch(legacy: legacy, id: UUID(hashOf: file), writtenIn: calendar, now: now)
         held.seal()
@@ -96,9 +97,11 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     /// Une connexion vient de s'ouvrir, peut-être à un autre compte : ce qui se dicte ensuite attend le total, qui dit
     /// lequel. Une progression jamais envoyée n'attend pas : elle va au premier compte, quel qu'il soit. Ce qui attendait
-    /// le compte d'une connexion d'avant ne va jamais à celui-ci, ni sa remise à zéro.
+    /// le compte d'une connexion d'avant va à la progression de ce Mac, comme à une déconnexion ; sa remise à zéro est
+    /// oubliée.
     public mutating func sessionOpened() {
-        // Une connexion remplacée sans avoir été fermée ici : ses dictées restent à ce Mac, jamais au compte de celle-ci.
+        // Une connexion remplacée sans avoir été fermée ici : ses dictées vont au compte de ce Mac, celui de la nouvelle
+        // connexion seulement si c'est le même.
         sessionClosed()
         guard owner != .nobody else { return }
         newcomers = [ProgressBatch(epoch: nil)]
