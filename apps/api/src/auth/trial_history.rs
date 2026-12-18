@@ -79,3 +79,18 @@ pub async fn forget_old(pool: &sqlx::PgPool) -> Result<u64, sqlx::Error> {
     .await?;
     Ok(deleted.rows_affected())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::HistoryKey;
+
+    /// The hashes already kept must stay the same: another value gives every deleted account a new trial.
+    #[test]
+    fn a_mailbox_hashes_as_it_always_did() {
+        let key = HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap();
+        assert_eq!(
+            hex::encode(key.hash("camille@example.fr")),
+            "7488b8d665c16271e5534bd02dfc2be5679c21b65685d774c39fb507b9002b8a"
+        );
+    }
+}

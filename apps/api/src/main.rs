@@ -97,6 +97,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         limits: limits.clone(),
         allowances: allowances.clone(),
         eur_per_usd: config.eur_per_usd,
+        site_url: config.site_url.as_str().into(),
     };
     let feedback = FeedbackState {
         pool: pool.clone(),
@@ -145,7 +146,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         alerts.clone(),
         limits.clone(),
         config.public_url.as_str().into(),
-        config.site_url.into(),
+        config.site_url.as_str().into(),
     );
     let auth = AuthState {
         pool,
@@ -155,6 +156,8 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         limits,
         history_key: config.history_key,
         allowances,
+        site_url: config.site_url.as_str().into(),
+        invitation_form: Default::default(),
     };
     let services = http::Services {
         auth,

@@ -17,6 +17,7 @@ use super::AdminState;
 use super::access::Admin;
 use super::error::AdminError;
 use super::feedback::{self, Inbox};
+use super::invitations;
 use super::people::{self, People};
 use super::performance::{self, Performance};
 use super::reply::{self, Reply};
@@ -38,6 +39,7 @@ pub fn api(state: AdminState) -> Router {
         .route("/admin/feedback", get(inbox))
         .route("/admin/feedback/{id}/settle", post(settle))
         .route("/admin/feedback/{id}/reply", post(send_reply))
+        .route("/admin/invitations", get(invitations::list).post(invitations::make))
         .layer(from_fn_with_state(state.clone(), web_session::guard))
         .with_state(state)
 }

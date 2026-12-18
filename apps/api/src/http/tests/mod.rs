@@ -14,6 +14,7 @@ mod deletion;
 mod feedback;
 mod free_part;
 mod income;
+mod invitations;
 mod leaving_site;
 mod leaving_stripe;
 mod logs;
@@ -227,6 +228,7 @@ impl Api {
             limits: limits.clone(),
             allowances: allowances.clone(),
             eur_per_usd: 0.5,
+            site_url: SITE_URL.into(),
         };
         let feedback = FeedbackState {
             pool: pool.clone(),
@@ -269,6 +271,8 @@ impl Api {
             limits,
             history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
             allowances,
+            site_url: SITE_URL.into(),
+            invitation_form: Default::default(),
         };
         let peer: SocketAddr = "192.0.2.10:50000".parse().unwrap();
         let services = Services {

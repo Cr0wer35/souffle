@@ -61,7 +61,7 @@ Interfaces:
 - `HistoryKey::keyed(prefix, bytes)` public; `open_session` applies a waiting invitation in both branches (account found, made).
 - [x] Migration `invitations` (digest, for_whom, made_by, created_at, expires_at, accepted_at, address hash, used_at, account_id `ON
       DELETE SET NULL`, end_warned_for); bounded text
-- [ ] Making and accepting, tests first: one use; 30 days to accept, 30 more to sign in; an unknown, used or expired code all give
+- [x] Making and accepting, tests first: one use; 30 days to accept, 30 more to sign in; an unknown, used or expired code all give
       `#lien`; another address may be given until used; the e-mail to the typed address, counted by `FormLimits`
 - [ ] Applying, tests first: a new account and an existing one get three months from that day; a longer `free_until`, a subscription or
       a lifetime offer are kept; another address gets nothing; used once; two sign-ins at once apply it once; the `admin_actions` line;

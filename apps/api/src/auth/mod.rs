@@ -4,6 +4,8 @@
 pub mod account;
 pub mod address;
 pub mod error;
+pub mod invitation;
+pub mod invitation_form;
 pub mod limits;
 pub mod magic_link;
 pub mod open_page;
@@ -26,6 +28,7 @@ use crate::alert::Alerts;
 use crate::email::Mailer;
 use crate::usage::access::Allowances;
 use limits::SignInLimits;
+use site_form::FormLimits;
 use trial_history::HistoryKey;
 
 #[derive(Clone)]
@@ -39,6 +42,9 @@ pub struct AuthState {
     pub history_key: HistoryKey,
     /// Shown by `GET /v1/me`.
     pub allowances: Arc<Allowances>,
+    /// Where a visitor of the invitation form is sent back (the public site), without a trailing slash.
+    pub site_url: Arc<str>,
+    pub invitation_form: FormLimits,
 }
 
 impl FromRef<AuthState> for PgPool {

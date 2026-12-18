@@ -5,6 +5,7 @@ pub mod access;
 pub mod error;
 mod feedback;
 mod income;
+mod invitations;
 mod newcomers;
 mod people;
 mod performance;
@@ -38,6 +39,8 @@ pub struct AdminState {
     pub allowances: Arc<Allowances>,
     /// Euros for one dollar, for the estimated cost (`SOUFFLE_EUR_PER_USD`).
     pub eur_per_usd: f64,
+    /// The public site, where an invitation's link leads, without a trailing slash.
+    pub site_url: Arc<str>,
 }
 
 impl FromRef<AdminState> for PgPool {

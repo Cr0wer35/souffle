@@ -5,6 +5,7 @@ pub mod billing;
 pub mod brevo;
 pub mod console;
 pub mod french;
+pub mod invitation;
 mod letter;
 pub mod reply;
 pub mod sign_in;
