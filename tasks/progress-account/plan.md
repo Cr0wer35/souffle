@@ -118,6 +118,10 @@ Out of scope: the history, the meetings, the settings and the dictionary.
   newcomers, so it could not tell whether the deleted account was the owner; deleting an account whose total was never read wiped
   another account's batches, its pending erase and `progress.json` (third review, critical). Retry only with the deletion called
   before the session is forgotten and a wipe limited to an owner known to be that account.
+- Reset before the account is known (`eraseOnArrival`), attempts 1 to 3 (second to fourth review): dropped at the next sign-in,
+  then at sign-out, then overwritten by a second reset; each fix opened another path where an owed erase never reached the server.
+  Redo: no reset while signed in and the account not yet named; « Remettre à zéro » waits for the first total (button disabled, no
+  new words). An existing pending erase is never cleared by a new reset; it is replaced by the new id, which erases as well.
 - Lesson: these were sequence bugs the unit tests could not see; the third attempt comes with a table of event sequences and
   invariants.
 
@@ -126,7 +130,8 @@ Out of scope: the history, the meetings, the settings and the dictionary.
   never erases them (third review, finding 2; a distinct server code would be a new interface, left for later).
 - An account deleted on this Mac before its first total was read (the read failed, then « Supprimer mon compte »): the Mac cannot
   tell it was its own account, so its progress stays owned by it, as in the case above (third fix pass; same later fix: the
-  server names the deleted account). Default taken by Claude on 2026-12-18, to confirm by Mathis.
+  server names the deleted account). Default taken by Claude on 2026-12-18, to confirm by Mathis. An erase it owed shows « en attente » until another
+  account signs in.
 
 ## Out of scope
 A ranking between people; anything shown to others; reading these numbers in the back office.

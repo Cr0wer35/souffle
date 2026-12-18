@@ -143,3 +143,16 @@ Ship allowed: no
 | minor: comments that overstate (bounds and clock, left-out entries, legacy ids, replaced sessions) | rewritten | `cf0192a` |
 | (plan, « Tried and failed ») a table of event sequences | `ProgressSequenceTests`: 16,148 sequences (up to 5 events, 4 starting states) against a fake server; on the code before this pass it found the critical and the major above | `004846b` |
 | (table) an account deleted on this Mac before its total named it, when it was this Mac's own account | not fixed: the Mac cannot tell (`Account` carries no id); its progress stays with the deleted account and an erase it owed stays « en attente » until another account signs in. To decide | none |
+
+## Review of 2026-12-18, fourth pass (macOS, `1e701cd..HEAD`)
+
+The deletion critical is closed. New:
+- [critical] `ProgressLedger.swift:251`, `:120` — an erase owed to a known account dropped: a second reset before the total clears
+  the first, then sign-out clears the second; or one reset while the read failed, then sign-out.
+- [major] `ProgressLedger.swift:296` — a copy keeps the original's empty open batch id: one Mac's dictations lost or counted twice.
+- [major] the sequence table never checks that an owed erase is made, and has no copy event.
+- [minor] plan, Known limits: the « en attente » line of a deleted account.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
