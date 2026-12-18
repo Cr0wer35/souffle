@@ -64,9 +64,8 @@ struct PrivacyContent: View {
                             .disabled(model.history.records.isEmpty)
                     }
                     RowDivider()
-                    SettingRow(title: "Progression",
-                               detail: "Mots, jours, apps et badges, sans aucun texte.") {
-                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
+                    SettingRow(title: "Progression", detail: ProgressPane.whereKept(signedIn: model.account.hasSession)) {
+                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress(signedIn: model.account.hasSession) }
                             .buttonStyle(SecondaryButtonStyle(size: .row))
                             .disabled(model.progress.view.dictations == 0)
                     }
@@ -215,9 +214,9 @@ struct PrivacyContent: View {
                 history.keepsText = false
                 eraseTexts()
             }
-        case .resetProgress:
+        case .resetProgress(let signedIn):
             Button("Remettre à zéro", role: .destructive) {
-                if model.account.hasSession { model.progress.eraseEverywhere() } else { model.progress.eraseHere() }
+                if signedIn { model.progress.eraseEverywhere() } else { model.progress.eraseHere() }
             }
         case .deleteMeetings(let ids):
             Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {

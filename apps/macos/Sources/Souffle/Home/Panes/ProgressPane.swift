@@ -52,12 +52,22 @@ struct ProgressContent: View {
             .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
             AchievementsRow(unlocked: progress.view.unlocked, shown: shown).reveal(shown, order: 5)
+            Text(ProgressPane.whereKept(signedIn: model.account.hasSession))
+                .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                .reveal(shown, order: 5)
         }
         .padding(.bottom, 24)
     }
 }
 
 extension ProgressPane {
+    /// Où la progression est gardée, en une ligne : la Progression et Confidentialité disent la même chose.
+    static func whereKept(signedIn: Bool) -> String {
+        signedIn
+            ? "Votre progression est gardée avec votre compte\u{00A0}: seulement des nombres, jamais vos textes."
+            : "Votre progression reste sur ce Mac\u{00A0}: seulement des nombres, jamais vos textes."
+    }
+
     static func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
     }

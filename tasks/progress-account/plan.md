@@ -89,7 +89,7 @@ Interfaces: phase 1's; `Account` unchanged (the account id comes with the total)
       first is kept aside for it, the screens show the new account's total
 - [x] The copy check (hardware hash), the reset everywhere and without network, the 409 (tests first for the decisions, with the clock,
       the hardware number and the answers given)
-- [ ] « Confidentialité » in the app and the page Progression: where it is kept, in one line
+- [x] « Confidentialité » in the app and the page Progression: where it is kept, in one line
 States: never sent, up to date, waiting for the network, erased.
 Verification: `./scripts/test.sh` passes; with a test build on a scratch account against the local server: dictate, quit, put
 `progress.json` aside, reopen and sign in → words, streak and badges are back; « Remettre à zéro » on one copy → the other copy is empty
