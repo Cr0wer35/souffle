@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE progress_accounts SET epoch = epoch + 1, words = 0, dictations = 0 WHERE account_id = $1\n         RETURNING epoch",
+  "query": "UPDATE progress_accounts SET epoch = epoch + 1, words = 0, dictations = 0, last_reset_id = $2\n         WHERE account_id = $1\n         RETURNING epoch",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -24,5 +25,5 @@
       false
     ]
   },
-  "hash": "78598d455b7bede19f5a36ac06c03ed0cbb6af458c3ad2fa221b80391ea0c415"
+  "hash": "b49ee565690aa65f60dcd6e406552f53accb112da1efac0b1a79d66b333cc634"
 }

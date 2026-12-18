@@ -6,6 +6,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
+use uuid::Uuid;
 
 use super::record::{self, Sent, Total};
 use super::shape::{self, BatchBody};
@@ -40,14 +41,21 @@ async fn add(
     let Json(body) = payload?;
     let today = today();
     let batch = shape::check(body, today).map_err(ProgressError::InvalidRequest)?;
-    match record::add(&state.pool, signed_in.account_id, &batch, today).await? {
+    match record::add(&state.pool, &state.history_key, signed_in.account_id, &batch, today).await? {
         Sent::Total(total) => Ok(Json(total)),
         Sent::Reset { epoch } => Err(ProgressError::Reset { epoch }),
+        Sent::Limited => Err(ProgressError::RateLimited),
     }
 }
 
-/// The epoch the reset was made from, then the account's after it.
-#[derive(Deserialize, Serialize)]
+/// Drawn by the Mac when the person resets, the same on each retry.
+#[derive(Deserialize)]
+struct ResetBody {
+    id: Uuid,
+}
+
+/// The account's epoch after the reset.
+#[derive(Serialize)]
 struct Epoch {
     epoch: i32,
 }
@@ -55,9 +63,9 @@ struct Epoch {
 async fn reset(
     State(state): State<ProgressState>,
     signed_in: SignedIn,
-    payload: Result<Json<Epoch>, JsonRejection>,
+    payload: Result<Json<ResetBody>, JsonRejection>,
 ) -> Result<Json<Epoch>, ProgressError> {
-    let Json(Epoch { epoch }) = payload?;
-    let epoch = record::reset(&state.pool, signed_in.account_id, epoch).await?;
+    let Json(ResetBody { id }) = payload?;
+    let epoch = record::reset(&state.pool, signed_in.account_id, id).await?;
     Ok(Json(Epoch { epoch }))
 }

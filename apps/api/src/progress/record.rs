@@ -1,5 +1,6 @@
 //! The progress tables: one total per account, the batches already counted, the reset.
-//! Every write takes the lock of the account's row first: two Macs sending at once are counted one after the other.
+//! Reading the total, adding a batch and the reset take the lock of the account's row first: two Macs sending at once
+//! are counted one after the other. The nightly purge of old batch ids does not: it changes no total.
 
 use std::collections::BTreeMap;
 
@@ -13,11 +14,16 @@ use uuid::Uuid;
 
 use super::shape::{Batch, Counts, DAY_FORMAT, MOST_APPS, MOST_BADGES, MOST_STYLES};
 use crate::auth::secret;
+use crate::auth::trial_history::HistoryKey;
 
 /// The days the total gives one by one, today included; the active days before them come as runs.
 const RECENT_DAYS: i64 = 371;
 /// A batch sent again after that is counted again: a Mac sends within the hour, or at its next launch.
 const BATCHES_KEPT_DAYS: i32 = 90;
+/// New batches an account may send in 24 hours: a Mac sends about one an hour, a few more after a sign-in.
+pub const MOST_BATCHES_A_DAY: i64 = 200;
+/// Puts the keyed hashes of apps apart from any other use of the key.
+const APP_PREFIX: &[u8] = b"progress-app:";
 
 /// What the server holds of an account's progress, as the app reads it.
 #[derive(Debug, Serialize)]
@@ -43,6 +49,8 @@ pub enum Sent {
     Total(Total),
     /// Made before the account's last reset: nothing is added, the account's epoch is given.
     Reset { epoch: i32 },
+    /// A new batch past `MOST_BATCHES_A_DAY`: nothing is added, the Mac sends it later.
+    Limited,
 }
 
 /// The first read of an account draws its salt.
@@ -54,33 +62,64 @@ pub async fn total(pool: &PgPool, account_id: Uuid, today: Date) -> Result<Total
     Ok(total)
 }
 
-pub async fn add(pool: &PgPool, account_id: Uuid, batch: &Batch, today: Date) -> Result<Sent, sqlx::Error> {
+/// A batch already received is never refused nor counted again; a new one counts against the day's limit.
+pub async fn add(
+    pool: &PgPool,
+    key: &HistoryKey,
+    account_id: Uuid,
+    batch: &Batch,
+    today: Date,
+) -> Result<Sent, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let epoch = lock(&mut tx, account_id).await?;
     if batch.epoch != epoch {
         return Ok(Sent::Reset { epoch });
     }
-    let received = sqlx::query!(
-        "INSERT INTO progress_batches (account_id, id) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+    let known = sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM progress_batches WHERE account_id = $1 AND id = $2) AS "known!""#,
         account_id,
         batch.id
     )
-    .execute(&mut *tx)
+    .fetch_one(&mut *tx)
     .await?;
-    if received.rows_affected() == 1 {
-        count(&mut tx, account_id, batch).await?;
+    if !known {
+        let today_batches = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM progress_batches
+               WHERE account_id = $1 AND received_at > now() - interval '24 hours'"#,
+            account_id
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if today_batches >= MOST_BATCHES_A_DAY {
+            return Ok(Sent::Limited);
+        }
+        sqlx::query!(
+            "INSERT INTO progress_batches (account_id, id) VALUES ($1, $2)",
+            account_id,
+            batch.id
+        )
+        .execute(&mut *tx)
+        .await?;
+        count(&mut tx, key, account_id, batch).await?;
     }
     let total = read(&mut tx, account_id, today).await?;
     tx.commit().await?;
     Ok(Sent::Total(total))
 }
 
-/// Empties the total and raises the epoch while `epoch` is still the account's: a reset sent again, or made before
-/// another one, erases nothing more. The account's epoch after it.
-pub async fn reset(pool: &PgPool, account_id: Uuid, epoch: i32) -> Result<i32, sqlx::Error> {
+/// Empties the total and raises the epoch. `id`, drawn by the Mac when the person resets, is kept until the server
+/// answers: the same id as the last reset erases nothing more (its answer was lost); any other erases, even from a Mac
+/// that had not heard of a reset made since. The account's epoch after it.
+pub async fn reset(pool: &PgPool, account_id: Uuid, id: Uuid) -> Result<i32, sqlx::Error> {
     let mut tx = pool.begin().await?;
     let current = lock(&mut tx, account_id).await?;
-    if epoch != current {
+    let last = sqlx::query_scalar!(
+        "SELECT last_reset_id FROM progress_accounts WHERE account_id = $1",
+        account_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if last == Some(id) {
         tx.commit().await?;
         return Ok(current);
     }
@@ -100,9 +139,11 @@ pub async fn reset(pool: &PgPool, account_id: Uuid, epoch: i32) -> Result<i32, s
         .execute(&mut *tx)
         .await?;
     let raised = sqlx::query_scalar!(
-        "UPDATE progress_accounts SET epoch = epoch + 1, words = 0, dictations = 0 WHERE account_id = $1
+        "UPDATE progress_accounts SET epoch = epoch + 1, words = 0, dictations = 0, last_reset_id = $2
+         WHERE account_id = $1
          RETURNING epoch",
-        account_id
+        account_id,
+        id
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -137,7 +178,7 @@ async fn lock(conn: &mut PgConnection, account_id: Uuid) -> Result<i32, sqlx::Er
     .await
 }
 
-async fn count(conn: &mut PgConnection, account_id: Uuid, batch: &Batch) -> Result<(), sqlx::Error> {
+async fn count(conn: &mut PgConnection, key: &HistoryKey, account_id: Uuid, batch: &Batch) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "UPDATE progress_accounts SET words = words + $2, dictations = dictations + $3 WHERE account_id = $1",
         account_id,
@@ -192,7 +233,7 @@ async fn count(conn: &mut PgConnection, account_id: Uuid, batch: &Batch) -> Resu
          LIMIT GREATEST(0, $3 - (SELECT count(*) FROM progress_apps WHERE account_id = $1))
          ON CONFLICT DO NOTHING",
         account_id,
-        &batch.apps,
+        &kept_apps(key, account_id, &batch.apps),
         MOST_APPS as i64
     )
     .execute(&mut *conn)
@@ -218,6 +259,15 @@ async fn count(conn: &mut PgConnection, account_id: Uuid, batch: &Batch) -> Resu
     .execute(conn)
     .await?;
     Ok(())
+}
+
+/// What is kept of each app: the Mac sends `sha256(salt ‖ name)` in hex, and the salt is in the database; that hex
+/// text, keyed with a secret kept out of it and with the account, cannot be matched to a list of app names from a dump.
+/// The same app always gives the same value for an account, so it still counts once.
+fn kept_apps(key: &HistoryKey, account_id: Uuid, sent: &[String]) -> Vec<String> {
+    sent.iter()
+        .map(|hash| hex::encode(key.mac(&[APP_PREFIX, account_id.as_bytes(), hash.as_bytes()].concat())))
+        .collect()
 }
 
 fn columns<K: Clone>(rows: &[(K, Counts)]) -> (Vec<K>, Vec<i64>, Vec<i64>) {

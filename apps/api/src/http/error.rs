@@ -288,6 +288,7 @@ impl From<ProgressError> for ApiError {
         let code = match &error {
             ProgressError::InvalidRequest(_) => ErrorCode::InvalidRequest,
             ProgressError::Reset { epoch } => ErrorCode::ProgressReset { epoch: *epoch },
+            ProgressError::RateLimited => ErrorCode::RateLimited,
             ProgressError::Database(_) => ErrorCode::Internal,
         };
         Self::logged(code, &error)

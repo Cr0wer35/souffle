@@ -23,10 +23,16 @@ impl HistoryKey {
         (key.len() >= Self::MIN_CHARS).then(|| Self(key.as_bytes().to_vec()))
     }
 
-    fn hash(&self, mailbox: &str) -> Vec<u8> {
+    /// `HMAC-SHA256(key, message)`: what another module keeps out of reach of a stolen dump. Each use puts its own
+    /// prefix in `message`, so two uses never give the same value.
+    pub fn mac(&self, message: &[u8]) -> [u8; 32] {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).expect("HMAC takes a key of any length");
-        mac.update(mailbox.as_bytes());
-        mac.finalize().into_bytes().to_vec()
+        mac.update(message);
+        mac.finalize().into_bytes().into()
+    }
+
+    fn hash(&self, mailbox: &str) -> Vec<u8> {
+        self.mac(mailbox.as_bytes()).to_vec()
     }
 }
 

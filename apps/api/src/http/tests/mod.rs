@@ -233,7 +233,10 @@ impl Api {
             alerts: alerts.clone(),
             anonymous: Arc::new(RateLimiter::per_hour(crate::feedback::record::ANONYMOUS_PER_HOUR)),
         };
-        let progress = ProgressState { pool: pool.clone() };
+        let progress = ProgressState {
+            pool: pool.clone(),
+            history_key: HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap(),
+        };
         let stripe = FakeStripe::start().await;
         let key = SecretKey::for_tests(stripe::KEY.to_owned()).filter(|_| setup.stripe_key);
         let billing = BillingState {

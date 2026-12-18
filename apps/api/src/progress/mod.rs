@@ -9,9 +9,13 @@ use axum::extract::FromRef;
 use axum::extract::rejection::JsonRejection;
 use sqlx::PgPool;
 
+use crate::auth::trial_history::HistoryKey;
+
 #[derive(Clone)]
 pub struct ProgressState {
     pub pool: PgPool,
+    /// Keys the hashes of apps before they are kept: the salt is in the database, the key is not.
+    pub history_key: HistoryKey,
 }
 
 impl FromRef<ProgressState> for PgPool {
@@ -28,6 +32,9 @@ pub enum ProgressError {
     /// The batch was made before the account's last reset; `epoch` is the account's.
     #[error("the progress was reset: its epoch is {epoch}")]
     Reset { epoch: i32 },
+    /// More batches in a day than a Mac sends: the Mac keeps them and sends them later.
+    #[error("too many batches today")]
+    RateLimited,
     #[error("database error: {0}")]
     Database(#[from] sqlx::Error),
 }

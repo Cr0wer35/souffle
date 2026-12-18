@@ -103,7 +103,10 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         alerts: alerts.clone(),
         anonymous: Arc::new(RateLimiter::per_hour(feedback::record::ANONYMOUS_PER_HOUR)),
     };
-    let progress = ProgressState { pool: pool.clone() };
+    let progress = ProgressState {
+        pool: pool.clone(),
+        history_key: config.history_key.clone(),
+    };
     let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),

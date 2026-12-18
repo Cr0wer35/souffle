@@ -1,7 +1,10 @@
 //! The progress of an account: one total, added up from the batches of its Macs, each counted once.
 
 use axum::http::{Method, StatusCode};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -44,8 +47,8 @@ async fn send(api: &Api, session: &str, batch: &Value) -> Answer {
         .await
 }
 
-async fn reset(api: &Api, session: &str, epoch: i64) -> Answer {
-    api.call(Method::DELETE, PROGRESS, Some(session), Some(json!({ "epoch": epoch })))
+async fn reset(api: &Api, session: &str, id: Uuid) -> Answer {
+    api.call(Method::DELETE, PROGRESS, Some(session), Some(json!({ "id": id })))
         .await
 }
 
@@ -142,7 +145,7 @@ async fn an_account_never_reads_adds_to_nor_erases_another(pool: PgPool) {
         sent.body["words"], 100,
         "the same id from another account is its own batch"
     );
-    assert_eq!(reset(&api, &dominique, 0).await.status, StatusCode::OK);
+    assert_eq!(reset(&api, &dominique, Uuid::new_v4()).await.status, StatusCode::OK);
 
     let mine = total(&api, &camille).await;
     assert_eq!(mine["words"], 100);
@@ -174,7 +177,7 @@ async fn a_batch_of_an_older_epoch_is_refused_with_the_new_one(pool: PgPool) {
     let other_mac = api.sign_in("camille@example.fr").await;
     send(&api, &one_mac, &batch(0)).await;
 
-    let reset = reset(&api, &other_mac, 0).await;
+    let reset = reset(&api, &other_mac, Uuid::new_v4()).await;
     assert_eq!(reset.status, StatusCode::OK, "{}", reset.body);
     assert_eq!(reset.body, json!({ "epoch": 1 }));
     let late = send(&api, &one_mac, &batch(0)).await;
@@ -199,17 +202,33 @@ async fn a_batch_of_an_older_epoch_is_refused_with_the_new_one(pool: PgPool) {
 #[sqlx::test]
 async fn a_reset_sent_again_erases_nothing_more(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let id = Uuid::new_v4();
+    reset(&api, &session, id).await;
+    send(&api, &session, &batch(1)).await;
+
+    // La réponse s'est perdue : le Mac renvoie la même remise à zéro.
+    let again = reset(&api, &session, id).await;
+
+    assert_eq!(again.status, StatusCode::OK, "{}", again.body);
+    assert_eq!(again.body, json!({ "epoch": 1 }));
+    assert_eq!(total(&api, &session).await["words"], 100);
+}
+
+#[sqlx::test]
+async fn a_reset_from_a_mac_that_knew_an_old_epoch_still_erases(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
     let one_mac = api.sign_in("camille@example.fr").await;
     let other_mac = api.sign_in("camille@example.fr").await;
-    reset(&api, &one_mac, 0).await;
+    reset(&api, &one_mac, Uuid::new_v4()).await;
     send(&api, &one_mac, &batch(1)).await;
 
-    // La réponse s'est perdue, ou l'autre Mac remet à zéro hors ligne avant de savoir.
-    let late = reset(&api, &other_mac, 0).await;
+    // L'autre Mac remet à zéro hors ligne, avant de savoir la première : la personne a voulu effacer.
+    let late = reset(&api, &other_mac, Uuid::new_v4()).await;
 
-    assert_eq!(late.status, StatusCode::OK);
-    assert_eq!(late.body, json!({ "epoch": 1 }));
-    assert_eq!(total(&api, &one_mac).await["words"], 100);
+    assert_eq!(late.status, StatusCode::OK, "{}", late.body);
+    assert_eq!(late.body, json!({ "epoch": 2 }));
+    assert_eq!(total(&api, &one_mac).await["words"], 0);
 }
 
 #[sqlx::test]
@@ -249,15 +268,17 @@ async fn a_batch_that_breaks_a_rule_writes_nothing(pool: PgPool) {
 async fn an_account_holds_at_most_1000_apps_and_the_rest_of_a_batch_still_counts(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
-    total(&api, &session).await;
+    send(&api, &session, &batch(0)).await;
     sql(
         &pool,
         "INSERT INTO progress_apps (account_id, hash) SELECT account_id, lpad(to_hex(n), 64, '0')
-         FROM progress_accounts, generate_series(1, 1000) AS n",
+         FROM progress_accounts, generate_series(1, 999) AS n",
     )
     .await;
+    let mut new_app = batch(0);
+    new_app["apps"] = json!(["b".repeat(64)]);
 
-    let one_more = send(&api, &session, &batch(0)).await;
+    let one_more = send(&api, &session, &new_app).await;
 
     assert_eq!(one_more.status, StatusCode::OK, "{}", one_more.body);
     assert_eq!(
@@ -265,14 +286,131 @@ async fn an_account_holds_at_most_1000_apps_and_the_rest_of_a_batch_still_counts
         1000,
         "the new app is left out"
     );
-    assert_ne!(total(&api, &session).await["words"], 0, "the rest of the batch counts");
-    let mut known = batch(0);
-    known["apps"] = json!([format!("{:064x}", 1)]);
+    assert_eq!(one_more.body["words"], 200, "the rest of the batch counts");
+    let known = send(&api, &session, &batch(0)).await;
+    assert_eq!(known.status, StatusCode::OK, "an app it holds");
+    assert_eq!(known.body["apps"], 1000);
+}
+
+#[sqlx::test]
+async fn an_account_holds_at_most_50_styles_and_the_rest_of_a_batch_still_counts(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    send(&api, &session, &batch(0)).await;
+    sql(
+        &pool,
+        "INSERT INTO progress_styles (account_id, style, words, dictations) SELECT account_id, 'style-' || n, 1, 1
+         FROM progress_accounts, generate_series(1, 49) AS n",
+    )
+    .await;
+    let mut new_style = batch(0);
+    new_style["styles"] = json!({ "a-style-of-2027": [7, 1], "mail": [93, 3] });
+
+    let one_more = send(&api, &session, &new_style).await;
+
+    assert_eq!(one_more.status, StatusCode::OK, "{}", one_more.body);
+    assert_eq!(count(&pool, "SELECT count(*) FROM progress_styles").await, 50);
     assert_eq!(
-        send(&api, &session, &known).await.status,
-        StatusCode::OK,
-        "an app it holds"
+        one_more.body["styles"].get("a-style-of-2027"),
+        None,
+        "the new style is left out"
     );
+    assert_eq!(
+        one_more.body["styles"]["mail"],
+        json!([193, 7]),
+        "a style it holds still adds"
+    );
+    assert_eq!(one_more.body["words"], 200, "the rest of the batch counts");
+}
+
+#[sqlx::test]
+async fn an_account_holds_at_most_100_badges_and_the_rest_of_a_batch_still_counts(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    send(&api, &session, &batch(0)).await;
+    sql(
+        &pool,
+        "INSERT INTO progress_badges (account_id, badge, earned_at) SELECT account_id, 'badge-' || n, now()
+         FROM progress_accounts, generate_series(1, 99) AS n",
+    )
+    .await;
+    let mut new_badge = batch(0);
+    new_badge["badges"] = json!({ "a-badge-of-2027": "2026-12-17T10:00:00Z", "first-breath": "2026-12-01T10:00:00Z" });
+
+    let one_more = send(&api, &session, &new_badge).await;
+
+    assert_eq!(one_more.status, StatusCode::OK, "{}", one_more.body);
+    assert_eq!(count(&pool, "SELECT count(*) FROM progress_badges").await, 100);
+    assert_eq!(
+        one_more.body["badges"].get("a-badge-of-2027"),
+        None,
+        "the new badge is left out"
+    );
+    assert_eq!(
+        one_more.body["badges"]["first-breath"], "2026-12-01T10:00:00Z",
+        "a badge it holds still takes its first date"
+    );
+    assert_eq!(one_more.body["words"], 200, "the rest of the batch counts");
+}
+
+#[sqlx::test]
+async fn apps_are_kept_under_a_key_outside_the_database(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let camille = api.sign_in("camille@example.fr").await;
+    let dominique = api.sign_in("dominique@example.fr").await;
+    let salt = STANDARD
+        .decode(total(&api, &camille).await["salt"].as_str().unwrap())
+        .unwrap();
+    // Ce que le Mac envoie : sha256(sel ‖ nom), que n'importe qui peut refaire avec le sel et une liste d'apps.
+    let mail = hex::encode(Sha256::digest([salt.as_slice(), b"Mail"].concat()));
+    let mut with_mail = batch(0);
+    with_mail["apps"] = json!([mail]);
+
+    send(&api, &camille, &with_mail).await;
+    let mut again = with_mail.clone();
+    again["id"] = json!(Uuid::new_v4());
+    let twice = send(&api, &camille, &again).await;
+    send(&api, &dominique, &with_mail).await;
+
+    assert_eq!(twice.body["apps"], 1, "the same app sent twice counts once");
+    let stored: Vec<String> = sqlx::query_scalar("SELECT hash FROM progress_apps ORDER BY account_id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(stored.len(), 2);
+    assert!(!stored.contains(&mail), "never the hash the Mac sent: {stored:?}");
+    assert_ne!(stored[0], stored[1], "each account its own");
+    assert!(stored.iter().all(|hash| hash.len() == 64));
+}
+
+#[sqlx::test]
+async fn at_most_200_batches_a_day_then_a_resend_still_answers(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let session = api.sign_in("camille@example.fr").await;
+    let first = batch(0);
+    send(&api, &session, &first).await;
+    sql(
+        &pool,
+        "INSERT INTO progress_batches (account_id, id, received_at)
+         SELECT account_id, gen_random_uuid(), now() - interval '1 hour' FROM progress_accounts, generate_series(1, 198)
+         UNION ALL
+         SELECT account_id, gen_random_uuid(), now() - interval '25 hours' FROM progress_accounts, generate_series(1, 50)",
+    )
+    .await;
+
+    let two_hundredth = send(&api, &session, &batch(0)).await;
+    let over = send(&api, &session, &batch(0)).await;
+    let resent = send(&api, &session, &first).await;
+
+    assert_eq!(two_hundredth.status, StatusCode::OK, "{}", two_hundredth.body);
+    assert_eq!(over.status, StatusCode::TOO_MANY_REQUESTS, "{}", over.body);
+    assert_eq!(over.body["code"], "rate_limited");
+    assert_eq!(
+        resent.status,
+        StatusCode::OK,
+        "a batch already counted is never refused"
+    );
+    assert_eq!(resent.body["words"], 200, "nothing added by the batch refused");
 }
 
 #[sqlx::test]
@@ -282,7 +420,7 @@ async fn without_a_session_nothing_is_read_or_written(pool: PgPool) {
     for (method, path, body) in [
         (Method::GET, PROGRESS, None),
         (Method::POST, BATCHES, Some(batch(0))),
-        (Method::DELETE, PROGRESS, Some(json!({ "epoch": 0 }))),
+        (Method::DELETE, PROGRESS, Some(json!({ "id": Uuid::new_v4() }))),
     ] {
         let answer = api.call(method, path, None, body).await;
         assert_eq!(answer.status, StatusCode::UNAUTHORIZED, "{path}");

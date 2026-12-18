@@ -11,7 +11,9 @@ CREATE TABLE progress_accounts (
     -- 32 random bytes drawn once, the same on every Mac of the account: the apps are hashed with it.
     salt bytea NOT NULL CHECK (octet_length(salt) <= 64),
     words bigint NOT NULL DEFAULT 0 CHECK (words >= 0),
-    dictations bigint NOT NULL DEFAULT 0 CHECK (dictations >= 0)
+    dictations bigint NOT NULL DEFAULT 0 CHECK (dictations >= 0),
+    -- Drawn by the Mac for its last reset: the same id sent again erases nothing more.
+    last_reset_id uuid
 );
 
 -- A day that is here was active, even with no count (the Mac kept only the dates of its oldest days).
@@ -32,7 +34,8 @@ CREATE TABLE progress_styles (
     PRIMARY KEY (account_id, style)
 );
 
--- SHA-256 of an app's name with the account's salt, in hex: counts the different apps across Macs, names none.
+-- The Mac's SHA-256 of an app's name with the account's salt, keyed again by the api with a secret kept out of the
+-- database (HMAC-SHA256, in hex): counts the different apps across Macs, and a dump cannot name them.
 CREATE TABLE progress_apps (
     account_id uuid NOT NULL REFERENCES progress_accounts (account_id) ON DELETE CASCADE,
     hash text NOT NULL CHECK (octet_length(hash) <= 128 AND hash ~ '^[0-9a-f]{64}$'),
@@ -47,7 +50,7 @@ CREATE TABLE progress_badges (
     PRIMARY KEY (account_id, badge)
 );
 
--- The batches already counted, forgotten after 90 days by the nightly purge.
+-- The batches already counted, forgotten after 90 days by the nightly purge; at most 200 new ones a day per account.
 CREATE TABLE progress_batches (
     account_id uuid NOT NULL REFERENCES progress_accounts (account_id) ON DELETE CASCADE,
     id uuid NOT NULL,
