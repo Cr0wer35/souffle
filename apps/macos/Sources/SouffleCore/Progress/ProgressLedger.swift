@@ -283,8 +283,9 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// Au lancement. `number` : le numéro du matériel, nil s'il ne se lit pas ; `salt` : tiré au hasard, pour une
     /// nouvelle empreinte. Un autre numéro que celui gardé : ce fichier a été copié d'un autre Mac (assistant de
     /// migration, Time Machine). Les lots copiés gardent leur identifiant : celui que les deux Mac envoient ne compte
-    /// qu'une fois, et rien n'est perdu si l'autre Mac n'envoie plus. Les lots ouverts sont fermés ici : les dictées de
-    /// cette copie vont dans des lots à elle.
+    /// qu'une fois, et rien n'est perdu si l'autre Mac n'envoie plus. Les lots ouverts sont fermés ici, et chaque lot
+    /// qui s'ouvre à leur place tire son identifiant sur cette copie, même quand il n'y avait rien à fermer : ce qui se
+    /// dicte sur la copie ne part jamais sous un identifiant où l'autre Mac dicte encore.
     @discardableResult
     public mutating func checkMachine(number: String?, salt: Data) -> MachineCheck {
         guard let number else { return .unknown }
@@ -293,8 +294,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
             return .firstSeen
         }
         if machine.isOf(number) { return .same }
-        held.seal()
-        for account in aside.keys { aside[account]?.seal() }
+        held.closeForACopy()
+        for account in aside.keys { aside[account]?.closeForACopy() }
         if !newcomers.isEmpty { newcomers.append(ProgressBatch(epoch: nil)) }
         self.machine = MachineMark(number: number, salt: salt)
         return .copied
@@ -410,6 +411,14 @@ struct ProgressAccount: Codable, Equatable, Sendable {
         guard !open.isEmpty else { return }
         sealed += open.split()
         open = ProgressBatch(epoch: server?.epoch)
+    }
+
+    /// Ce fichier vient d'un autre Mac : le lot ouvert se ferme avec son identifiant, que les deux Mac partagent, et
+    /// celui qui le remplace en tire un ici. Vide, il n'est pas gardé, mais il est remplacé aussi : l'autre Mac y dicte
+    /// encore.
+    mutating func closeForACopy() {
+        seal()
+        open = ProgressBatch(epoch: open.epoch)
     }
 
     mutating func remove(_ id: UUID) {

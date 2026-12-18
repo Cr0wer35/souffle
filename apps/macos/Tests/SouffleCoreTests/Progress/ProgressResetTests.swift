@@ -287,6 +287,33 @@ struct ProgressResetTests {
         #expect(copy[0] == (try original.requireBody()))
     }
 
+    @Test("A copy with nothing waiting to be sent: its dictations still go in batches of its own, never under the original's ids")
+    func copiedWithNothingOpen() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA))
+        ledger.checkMachine(number: "HARDWARE-1", salt: Fixture.salt)
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(Fixture.accountB))
+        var original = ledger
+
+        #expect(ledger.checkMachine(number: "HARDWARE-2", salt: Fixture.salt) == .copied)
+        dictate(&ledger, 4)
+        dictate(&original, 2)
+        let copy = try ledger.requireBody()
+        let sent = try original.requireBody()
+        #expect(copy.id != sent.id, "one id for both would count one Mac's dictation and drop the other's")
+        ledger.sent(copy.id, total: Fixture.total(Fixture.accountB))
+        original.sent(sent.id, total: Fixture.total(Fixture.accountB))
+
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(Fixture.accountA))
+        dictate(&ledger, 3)
+        original.sessionOpened()
+        original.received(Fixture.total(Fixture.accountA))
+        dictate(&original, 1)
+        #expect(try ledger.requireBody().id != (try original.requireBody().id), "nor in what was kept aside for another account")
+    }
+
     @Test("No hardware number: no copy check, nothing dropped")
     func unknownNumber() {
         var ledger = signedIn()
