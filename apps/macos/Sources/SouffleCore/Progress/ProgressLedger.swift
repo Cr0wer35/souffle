@@ -230,6 +230,19 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         }
     }
 
+    // MARK: - Compte supprimé
+
+    /// Le compte de la connexion est supprimé, et sa progression avec lui : ce Mac n'en garde plus rien, ni lots, ni
+    /// total, ni effacement qui attend. Ce qui se dicte ensuite ira au premier compte connecté. Ce qui est gardé de côté
+    /// pour d'autres comptes reste.
+    public mutating func accountDeleted() {
+        owner = .nobody
+        held = ProgressAccount()
+        newcomers = []
+        eraseOnArrival = nil
+        historyBatches = []
+    }
+
     // MARK: - Mac copié
 
     /// Au lancement. `number` : le numéro du matériel, nil s'il ne se lit pas ; `salt` : tiré au hasard, pour une

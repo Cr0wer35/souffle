@@ -93,6 +93,24 @@ struct ProgressAccountsTests {
         #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountB)).map(\.words) == [2])
     }
 
+    @Test("The account deleted: its progress leaves this Mac too, its batches, its total and its waiting erase")
+    func accountDeleted() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
+        dictate(&ledger, 5)
+        ledger.eraseEverywhere(sessionOpen: true)
+        dictate(&ledger, 3)
+        ledger.accountDeleted()
+        #expect(ledger.owner == .nobody)
+        #expect(!ledger.belongsToAnAccount)
+        #expect(ledger.state == .neverSent)
+        #expect(words(ledger) == 0)
+        dictate(&ledger, 4)
+        ledger.received(Fixture.total(Fixture.accountB))
+        #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountB)).map(\.words) == [4],
+                "only what was dictated since, for the next account")
+    }
+
     @Test("Progress never sent goes to the first account, whatever the sign-ins before")
     func neverSentGoesToTheFirst() throws {
         var ledger = ProgressLedger()

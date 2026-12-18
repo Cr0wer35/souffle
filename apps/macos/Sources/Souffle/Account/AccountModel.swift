@@ -49,6 +49,8 @@ final class AccountModel {
     @ObservationIgnored private let client: AccountClient
     /// Le compte est lu : `newSession` après une connexion faite ici, faux pour une session gardée (au lancement).
     @ObservationIgnored var onSignedIn: ((_ newSession: Bool) -> Void)?
+    /// Le compte est supprimé du serveur.
+    @ObservationIgnored var onAccountDeleted: (() -> Void)?
 
     init(client: AccountClient) {
         self.client = client
@@ -263,6 +265,7 @@ final class AccountModel {
                 forgetSession()
                 phase = .signedOut
                 Log.account.info("Account deleted")
+                onAccountDeleted?()
             } catch .signedOut {
                 forgetSession()
                 fail(.signedOut, back: .signedOut, action: "Account deletion")

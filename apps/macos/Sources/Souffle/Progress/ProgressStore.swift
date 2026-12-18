@@ -80,15 +80,17 @@ final class ProgressStore {
     func eraseEverywhere(sessionOpen: Bool) {
         update { $0.eraseEverywhere(sessionOpen: sessionOpen) }
         pending = []
-        if FileManager.default.fileExists(atPath: legacyURL.path) {
-            do {
-                try FileManager.default.removeItem(at: legacyURL)
-            } catch {
-                Log.history.error("Old progress file not removed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
+        removeLegacyFile()
         Log.history.info("Progress reset")
         onErasedEverywhere?()
+    }
+
+    /// Le compte de la connexion vient d'être supprimé : sa progression part de ce Mac aussi, comme à la remise à zéro.
+    func accountDeleted() {
+        update { $0.accountDeleted() }
+        pending = []
+        removeLegacyFile()
+        Log.history.info("Progress emptied: account deleted")
     }
 
     // MARK: - Lecture pour l'interface
@@ -109,6 +111,15 @@ final class ProgressStore {
         belongsToAnAccount = ledger.belongsToAnAccount
         erasePending = ledger.state == .erasePending
         save()
+    }
+
+    private func removeLegacyFile() {
+        guard FileManager.default.fileExists(atPath: legacyURL.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: legacyURL)
+        } catch {
+            Log.history.error("Old progress file not removed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func save() {
