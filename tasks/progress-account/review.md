@@ -109,3 +109,25 @@ Ship allowed: no
 - The open blocker of the pass (an account's batches kept aside, then another account deleted: they stayed aside) is fixed: signing in
   to that account takes them back, and what was dictated since goes with it in batches of its own (test `asideAfterADeletion`).
 - The five interface sentences were validated by Mathis on 2026-12-18 (« oui »), with « des nombres et des dates, jamais un texte ».
+
+## Review of 2026-12-18, third pass (macOS, `a05aedd..HEAD`)
+
+Every second-pass finding is closed. New ones:
+
+### critical
+- `ProgressLedger.swift:256` — `accountDeleted()` runs after `forgetSession()` merged the newcomers: deleting an account whose
+  total was never read wipes another account's batches, its pending erase and `progress.json`.
+
+### major
+- `AccountModel.swift:110`, `:213` — an account deleted from another Mac is only a refused session here (accepted: plan, « Known limits »).
+- `ProgressLedger.swift:100` — a reset made before the first total, then a sign-out: the line promises it for the next sign-in,
+  which drops it.
+
+### minor
+- `ProgressLedger.swift:109` — a copied Mac merges the sealed copied newcomers into its open batch: counted twice.
+- `ProgressBatch.swift:130`, `:95`; `ProgressLedger.swift:45`, `:98` — comments that overstate (wrong clock, left-out entries,
+  legacy ids, newcomers).
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no

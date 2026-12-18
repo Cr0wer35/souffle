@@ -112,6 +112,19 @@ Verification: `./scripts/test.sh` passes; with a test build on a scratch account
 after its next send.
 Out of scope: the history, the meetings, the settings and the dictionary.
 
+## Tried and failed
+- Account deletion, attempt 1 (second review, 2026-12-18): nothing done on deletion; the ledger stayed owned by the deleted account.
+- Account deletion, attempt 2 (`ce96455`): `accountDeleted()` wiped the ledger after `forgetSession()` had already merged the
+  newcomers, so it could not tell whether the deleted account was the owner; deleting an account whose total was never read wiped
+  another account's batches, its pending erase and `progress.json` (third review, critical). Retry only with the deletion called
+  before the session is forgotten and a wipe limited to an owner known to be that account.
+- Lesson: these were sequence bugs the unit tests could not see; the third attempt comes with a table of event sequences and
+  invariants.
+
+## Known limits
+- An account deleted from another Mac: this Mac only sees its session refused (401), keeps its batches aside for that account and
+  never erases them (third review, finding 2; a distinct server code would be a new interface, left for later).
+
 ## Out of scope
 A ranking between people; anything shown to others; reading these numbers in the back office.
 
