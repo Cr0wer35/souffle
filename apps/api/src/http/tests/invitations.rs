@@ -9,10 +9,11 @@ use time::format_description::well_known::Rfc3339;
 
 use super::back_office::{FROM_US, browse, cookie, json_of, read};
 use super::windows::{FORM, form, landed};
-use super::{Answer, Api, SITE_URL, count, sql};
-use crate::auth::secret;
+use super::{Answer, Api, SITE_URL, count, session_body, sql};
+use crate::auth::address::Address;
 use crate::auth::site_form::{MAILS_PER_MAILBOX_PER_DAY, POSTS_PER_NETWORK_PER_HOUR};
 use crate::auth::trial_history::HistoryKey;
+use crate::auth::{account, invitation, secret};
 use crate::email::Email;
 
 const INVITATIONS: &str = "/v1/admin/invitations";
@@ -69,6 +70,46 @@ async fn kept(pool: &PgPool) -> String {
 
 async fn is_true(pool: &PgPool, query: &'static str) -> bool {
     sqlx::query_scalar(query).fetch_one(pool).await.unwrap()
+}
+
+fn key() -> HistoryKey {
+    HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap()
+}
+
+async fn plan(api: &Api, session: &str) -> Value {
+    api.call(Method::GET, "/v1/me", Some(session), None).await.body["plan"].clone()
+}
+
+/// The account's `free_until` is three months from the use of its invitation, and that use was just now.
+async fn has_three_months(pool: &PgPool, email: &str) -> bool {
+    sqlx::query_scalar(
+        "SELECT a.free_until = i.used_at + interval '3 months' AND i.used_at > now() - interval '1 minute'
+         FROM accounts a JOIN invitations i ON i.account_id = a.id WHERE a.email = $1",
+    )
+    .bind(email)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+    .unwrap_or(false)
+}
+
+/// `(action, reason, done_by)` of the support's lines on that account.
+async fn actions_on(pool: &PgPool, email: &str) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT l.action, l.reason, l.done_by FROM admin_actions l JOIN accounts a ON a.id = l.account_id
+         WHERE a.email = $1",
+    )
+    .bind(email)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+/// What `POST /v1/auth/session` answers for the last link sent.
+async fn open_session(api: &Api) -> Answer {
+    let (token, _) = api.last_secrets();
+    let body = session_body(json!({ "token": token }));
+    api.call(Method::POST, "/v1/auth/session", None, Some(body)).await
 }
 
 #[sqlx::test]
@@ -309,4 +350,186 @@ async fn what_is_not_a_small_form_gets_the_api_error(pool: PgPool) {
     assert_eq!(answer.status, StatusCode::BAD_REQUEST);
     let big = api.post_raw("/v1/invitations", Some(FORM), "a".repeat(5000)).await;
     assert_eq!(big.status, StatusCode::PAYLOAD_TOO_LARGE);
+}
+
+#[sqlx::test]
+async fn a_new_account_gets_three_months_from_its_first_sign_in(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    api.give(&code, "camille@example.fr").await;
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM invitations WHERE used_at IS NOT NULL").await,
+        0
+    );
+
+    api.request_link("Camille+mac@example.fr").await;
+    let answer = open_session(&api).await;
+
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.body);
+    assert_eq!(answer.body["account"]["plan"], "friend");
+    assert!(has_three_months(&pool, "camille+mac@example.fr").await);
+    assert!(is_true(&pool, "SELECT mailbox_hash IS NULL FROM invitations").await);
+    let line = (
+        "invitation".to_owned(),
+        "trois mois offerts".to_owned(),
+        "mathis@example.fr".to_owned(),
+    );
+    assert_eq!(actions_on(&pool, "camille+mac@example.fr").await, [line]);
+}
+
+#[sqlx::test]
+async fn an_existing_account_gets_them_as_soon_as_its_address_is_given(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    let session = api.sign_in("camille@example.fr").await;
+    assert_eq!(plan(&api, &session).await, "trial");
+
+    assert_eq!(
+        landed(&api.give(&code, "camille@example.fr").await),
+        "/invitation#merci"
+    );
+
+    assert_eq!(plan(&api, &session).await, "friend");
+    assert!(has_three_months(&pool, "camille@example.fr").await);
+    assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
+}
+
+#[sqlx::test]
+async fn a_longer_free_until_a_subscription_or_a_lifetime_offer_are_kept(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let cookie = cookie(&api).await;
+    let mut sessions = Vec::new();
+    for email in ["ami@example.fr", "abonne@example.fr", "avie@example.fr"] {
+        sessions.push(api.sign_in(email).await);
+    }
+    sql(
+        &pool,
+        "UPDATE accounts SET free_until = now() + interval '1 year' WHERE email = 'ami@example.fr'",
+    )
+    .await;
+    sql(
+        &pool,
+        "INSERT INTO customers (stripe_id, account_id, offer, state, ends_at, paid_until, lifetime_at)
+         SELECT stripe_id, a.id, offer, state, ends_at, paid_until, lifetime_at FROM accounts a JOIN (VALUES
+             ('abonne@example.fr', 'cus_1', 'month', 'active', now() + interval '9 days', now() + interval '9 days', NULL),
+             ('avie@example.fr', 'cus_2', NULL, NULL, NULL, NULL, now())
+         ) AS c (email, stripe_id, offer, state, ends_at, paid_until, lifetime_at) ON c.email = a.email",
+    )
+    .await;
+
+    for email in ["ami@example.fr", "abonne@example.fr", "avie@example.fr"] {
+        let code = code_of(&make(&api, &cookie, "Ami").await);
+        assert_eq!(landed(&api.give(&code, email).await), "/invitation#merci");
+    }
+
+    assert!(
+        is_true(
+            &pool,
+            "SELECT free_until > now() + interval '364 days' FROM accounts WHERE email = 'ami@example.fr'"
+        )
+        .await
+    );
+    let plans = [
+        plan(&api, &sessions[0]).await,
+        plan(&api, &sessions[1]).await,
+        plan(&api, &sessions[2]).await,
+    ];
+    assert_eq!(plans, ["friend", "subscriber", "lifetime"]);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM invitations WHERE used_at IS NOT NULL").await,
+        3
+    );
+}
+
+#[sqlx::test]
+async fn another_address_gets_nothing(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    api.give(&code, "camille@example.fr").await;
+
+    let session = api.sign_in("dominique@example.fr").await;
+
+    assert_eq!(plan(&api, &session).await, "trial");
+    assert!(
+        is_true(
+            &pool,
+            "SELECT used_at IS NULL AND mailbox_hash IS NOT NULL FROM invitations"
+        )
+        .await
+    );
+    assert!(actions_on(&pool, "dominique@example.fr").await.is_empty());
+}
+
+#[sqlx::test]
+async fn it_is_used_once(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    api.give(&code, "camille@example.fr").await;
+    api.sign_in("camille@example.fr").await;
+    sql(&pool, "UPDATE accounts SET free_until = now() + interval '1 day'").await;
+
+    api.sign_in("camille@example.fr").await;
+    assert_eq!(landed(&api.give(&code, "camille@example.fr").await), "/invitation#lien");
+    assert_eq!(
+        landed(&api.give(&code, "dominique@example.fr").await),
+        "/invitation#lien"
+    );
+    api.sign_in("dominique@example.fr").await;
+
+    assert!(
+        is_true(
+            &pool,
+            "SELECT free_until < now() + interval '2 days' FROM accounts WHERE email = 'camille@example.fr'"
+        )
+        .await
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM accounts WHERE free_until IS NOT NULL").await,
+        1
+    );
+    assert_eq!(count(&pool, "SELECT count(*) FROM admin_actions").await, 1);
+}
+
+#[sqlx::test]
+async fn two_sign_ins_at_once_apply_it_once(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    api.give(&code, "camille@example.fr").await;
+    let mut tokens = Vec::new();
+    for _ in 0..2 {
+        api.request_link("camille@example.fr").await;
+        tokens.push(api.last_secrets().0);
+    }
+
+    let mut opening = tokio::task::JoinSet::new();
+    for token in tokens {
+        let body = session_body(json!({ "token": token }));
+        opening.spawn(api.send_owned(api.request(Method::POST, "/v1/auth/session", None, Some(body))));
+    }
+
+    for status in opening.join_all().await {
+        assert_eq!(status, StatusCode::OK);
+    }
+    assert!(has_three_months(&pool, "camille@example.fr").await);
+    assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
+}
+
+/// The address is given while the account is being made: neither side sees the other's write before its own is
+/// recorded. The sign-in looks again once it is.
+#[sqlx::test]
+async fn the_account_made_while_its_address_is_given_gets_them(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    let address = Address::parse("camille@example.fr").unwrap();
+    let mut signing_in = pool.begin().await.unwrap();
+    let made = account::create(&mut signing_in, &key(), &address).await.unwrap();
+
+    assert_eq!(
+        landed(&api.give(&code, "camille@example.fr").await),
+        "/invitation#merci"
+    );
+    signing_in.commit().await.unwrap();
+    assert!(
+        !has_three_months(&pool, "camille@example.fr").await,
+        "not seen by the form"
+    );
+
+    invitation::apply_once_recorded(&pool, &key(), made.id, &made.mailbox).await;
+
+    assert!(has_three_months(&pool, "camille@example.fr").await);
+    assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
 }

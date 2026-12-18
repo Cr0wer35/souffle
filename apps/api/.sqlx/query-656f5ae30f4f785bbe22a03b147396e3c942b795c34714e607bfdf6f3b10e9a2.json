@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH used AS (\n               UPDATE invitations SET used_at = now(), account_id = $1, mailbox_hash = NULL\n               WHERE mailbox_hash = $2 AND used_at IS NULL AND expires_at > now()\n               RETURNING made_by\n           ), given AS (\n               UPDATE accounts SET free_until = greatest(free_until, now() + make_interval(months => $3))\n               WHERE id = $1 AND EXISTS (SELECT FROM used)\n               RETURNING free_until\n           ), noted AS (\n               INSERT INTO admin_actions (account_id, action, reason, done_by)\n               SELECT $1, $4, $5, made_by FROM used\n           )\n           SELECT free_until AS \"free_until!\" FROM given",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "free_until!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "free_until"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "656f5ae30f4f785bbe22a03b147396e3c942b795c34714e607bfdf6f3b10e9a2"
+}

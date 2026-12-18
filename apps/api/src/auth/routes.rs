@@ -17,7 +17,7 @@ use super::limits::{ClientIp, LinkRefusal};
 use super::magic_link::{self, Proof};
 use super::session::{self, NewSession, SignedIn};
 use super::source::{self, Source};
-use super::{AuthState, open_page, secret};
+use super::{AuthState, invitation, open_page, secret};
 use crate::alert::Alert;
 use crate::email::sign_in::sign_in_email;
 
@@ -130,13 +130,17 @@ async fn open_session(
     // Hors transaction : un code faux doit rester compté même si la suite échoue.
     let address = magic_link::redeem(&state.pool, &proof).await?;
     let mut tx = state.pool.begin().await?;
-    let account = match account::find_by_mailbox(&mut *tx, &address.mailbox).await? {
+    let mut account = match account::find_by_mailbox(&mut *tx, &address.mailbox).await? {
         Some(account) => account,
         None if state.limits.new_account(ip) => account::create(&mut tx, &state.history_key, &address).await?,
         None => return Err(AuthError::RateLimited),
     };
+    if let Some(free_until) = invitation::apply(&mut tx, &state.history_key, account.id, &account.mailbox).await? {
+        account.free_until = Some(free_until);
+    }
+    let (account_id, mailbox) = (account.id, account.mailbox.clone());
     let new_session = NewSession {
-        account_id: account.id,
+        account_id,
         device_name,
         app_version,
     };
@@ -145,6 +149,8 @@ async fn open_session(
         .shown(&mut tx, &state.allowances, OffsetDateTime::now_utc())
         .await?;
     tx.commit().await?;
+    // Une adresse donnée pendant que ce compte se créait n'était pas encore visible.
+    invitation::apply_once_recorded(&state.pool, &state.history_key, account_id, &mailbox).await;
     Ok(Json(SessionResponse { session, account }))
 }
 

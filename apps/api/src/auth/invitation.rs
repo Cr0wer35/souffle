@@ -3,10 +3,11 @@
 //! ahead. Only the code's digest is kept, and the mailbox only as a keyed hash, until the invitation is used or expires.
 
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::account;
 use super::address::Address;
 use super::secret;
 use super::trial_history::HistoryKey;
@@ -15,6 +16,11 @@ use super::trial_history::HistoryKey;
 const DAYS_TO_ACCEPT: i32 = 30;
 /// To sign in, from the first time an address was given.
 const DAYS_TO_SIGN_IN: i32 = 30;
+/// Given from the day it is used, unless the account already has more.
+const MONTHS_GIVEN: i32 = 3;
+/// The line it leaves in `admin_actions`, under the name of the admin who made it.
+const ACTION: &str = "invitation";
+const REASON: &str = "trois mois offerts";
 /// Of its mailbox hashes: one table's hashes tell nothing about another's.
 const PREFIX: &str = "invitation:";
 /// A first name, for the admin.
@@ -86,9 +92,58 @@ pub async fn accept(pool: &PgPool, key: &HistoryKey, code: &str, address: &Addre
     )
     .execute(pool)
     .await?;
-    Ok(accepted.rows_affected() == 1)
+    if accepted.rows_affected() == 0 {
+        return Ok(false);
+    }
+    // Revu une fois l'adresse enregistrée : un compte fait entre-temps, ou depuis longtemps, l'a tout de suite.
+    if let Some(account) = account::find_by_mailbox(pool, &address.mailbox).await? {
+        apply(&mut *pool.acquire().await?, key, account.id, &account.mailbox).await?;
+    }
+    Ok(true)
+}
+
+/// In one statement: the waiting invitation of that mailbox is used, `free_until` moves three months from now unless it
+/// is later already, and the admin who made it signs a line in `admin_actions`. Two at once apply it once: the second
+/// finds it used. The new `free_until` when one was applied.
+pub async fn apply(
+    conn: &mut PgConnection,
+    key: &HistoryKey,
+    account_id: Uuid,
+    mailbox: &str,
+) -> Result<Option<OffsetDateTime>, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"WITH used AS (
+               UPDATE invitations SET used_at = now(), account_id = $1, mailbox_hash = NULL
+               WHERE mailbox_hash = $2 AND used_at IS NULL AND expires_at > now()
+               RETURNING made_by
+           ), given AS (
+               UPDATE accounts SET free_until = greatest(free_until, now() + make_interval(months => $3))
+               WHERE id = $1 AND EXISTS (SELECT FROM used)
+               RETURNING free_until
+           ), noted AS (
+               INSERT INTO admin_actions (account_id, action, reason, done_by)
+               SELECT $1, $4, $5, made_by FROM used
+           )
+           SELECT free_until AS "free_until!" FROM given"#,
+        account_id,
+        hash(key, mailbox),
+        MONTHS_GIVEN,
+        ACTION,
+        REASON
+    )
+    .fetch_optional(conn)
+    .await
 }
 
 fn hash(key: &HistoryKey, mailbox: &str) -> Vec<u8> {
     key.keyed(PREFIX, mailbox.as_bytes())
+}
+
+/// After a sign-in is recorded: an address given while its account was being made is seen only now.
+/// Nothing is lost when it fails: the invitation still waits for the next sign-in.
+pub async fn apply_once_recorded(pool: &PgPool, key: &HistoryKey, account_id: Uuid, mailbox: &str) {
+    let applied = async { apply(&mut *pool.acquire().await?, key, account_id, mailbox).await };
+    if let Err(error) = applied.await {
+        tracing::error!(%error, "a waiting invitation was not looked for after a sign-in");
+    }
 }

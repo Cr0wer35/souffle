@@ -63,7 +63,7 @@ Interfaces:
       DELETE SET NULL`, end_warned_for); bounded text
 - [x] Making and accepting, tests first: one use; 30 days to accept, 30 more to sign in; an unknown, used or expired code all give
       `#lien`; another address may be given until used; the e-mail to the typed address, counted by `FormLimits`
-- [ ] Applying, tests first: a new account and an existing one get three months from that day; a longer `free_until`, a subscription or
+- [x] Applying, tests first: a new account and an existing one get three months from that day; a longer `free_until`, a subscription or
       a lifetime offer are kept; another address gets nothing; used once; two sign-ins at once apply it once; the `admin_actions` line;
       the account accepted while being created gets it (checked again after recording)
 - [ ] The e-mail a week before the end, only for access given by an invitation, once per end date (as `billing/renewal.rs`); the
