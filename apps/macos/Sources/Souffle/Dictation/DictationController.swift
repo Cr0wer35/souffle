@@ -19,6 +19,7 @@ final class DictationController {
 
     private let openSettings: () -> Void
     private var pipeline: DictationPipeline
+    private let progress: ProgressStore
     private let pill = PillPanel()
     private let outputMuter = OutputMuter()
     private lazy var hotkey = DictationKeyMonitor { [weak self] actions in self?.handle(actions) }
@@ -49,7 +50,8 @@ final class DictationController {
     var isMeetingRecording: () -> Bool = { false }
 
     init(history: HistoryStore, progress: ProgressStore, openSettings: @escaping () -> Void) {
-        pipeline = DictationPipeline(history: history, progress: progress)
+        pipeline = DictationPipeline(history: history)
+        self.progress = progress
         self.openSettings = openSettings
     }
 
@@ -279,9 +281,12 @@ final class DictationController {
 
     private func show(_ outcome: DictationPipeline.Outcome) {
         switch outcome {
-        case .pasted(let words, nil): pill.flash(.inserted(words: words), for: .seconds(1.2))
-        case .pasted(_, let refusal?):
+        case .pasted(let words, nil, let counted):
+            pill.flash(.inserted(words: words), for: .seconds(1.2))
+            count(counted)
+        case .pasted(_, let refusal?, let counted):
             pill.flash(.warning(refusal.pastedAsIsMessage), for: .seconds(2.5))
+            count(counted)
             // Une fenêtre de Souffle ouverte tout de suite recevrait le ⌘V à la place de l'app visée.
             Task { @MainActor [weak self] in
                 try? await Task.sleep(for: Self.pasteSettles)
@@ -292,6 +297,14 @@ final class DictationController {
         case .failed(let error):
             pill.flash(.warning(error.localizedDescription), for: .seconds(3))
             if let refusal = SouffleAPIError(in: error) { onRefused?(refusal) }
+        }
+    }
+
+    /// Le jeu, son fichier et ses célébrations viennent après la coche : rien de neuf entre le collage et elle. Au tour
+    /// suivant du fil principal, la coche déjà demandée ; dans l'ordre des dictées.
+    private func count(_ counted: DictationPipeline.Counted) {
+        Task { @MainActor [progress] in
+            progress.record(words: counted.words, appName: counted.appName, style: counted.style)
         }
     }
 }
