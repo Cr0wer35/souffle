@@ -46,8 +46,9 @@ the fix. Never roll back to an image from before the `settings` of `POST /v1/tra
 
 ## Support
 
-`support.sh` acts on one account, as root on the VPS. No HTTP route can do any of this. Every change asks for a reason and
-leaves a row in `admin_actions`, with who did it.
+`support.sh` acts on one account, as root on the VPS. No HTTP route can do any of this, with one exception: an invitation made in
+the back office gives three months of free access to the friend who uses it (`src/auth/invitation.rs`). Every change asks for a
+reason and leaves a row in `admin_actions`, with who did it.
 
 ```sh
 ./support.sh find camille                                   # accounts whose address holds this, and what was done

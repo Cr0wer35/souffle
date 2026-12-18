@@ -57,7 +57,7 @@ async fn invited(pool: &PgPool) -> (Api, String) {
 
 fn hash_of(mailbox: &str) -> Vec<u8> {
     let key = HistoryKey::new("a-key-for-the-tests-of-32-characters").unwrap();
-    key.keyed("invitation:", mailbox.as_bytes())
+    key.mac(format!("invitation:{mailbox}").as_bytes()).to_vec()
 }
 
 async fn kept(pool: &PgPool) -> String {

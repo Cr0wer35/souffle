@@ -58,7 +58,7 @@ Interfaces:
 - `POST /v1/admin/invitations` `{for_whom}` → `{link, expires_at}` (admin only; the link shown once).
 - `GET /v1/admin/invitations` → `[{id, for_whom, created_at, expires_at, accepted_at, used_at}]`.
 - `POST /v1/invitations` (site form: `code`, `email`, honeypot) → 303 to `/invitation#merci|adresse|plus-tard|lien`.
-- `HistoryKey::keyed(prefix, bytes)` public; `open_session` applies a waiting invitation in both branches (account found, made).
+- `HistoryKey::mac` (already public on main) with the prefix `invitation:`; `open_session` applies a waiting invitation in both branches (account found, made).
 - [x] Migration `invitations` (digest, for_whom, made_by, created_at, expires_at, accepted_at, address hash, used_at, account_id `ON
       DELETE SET NULL`, end_warned_for); bounded text
 - [x] Making and accepting, tests first: one use; 30 days to accept, 30 more to sign in; an unknown, used or expired code all give

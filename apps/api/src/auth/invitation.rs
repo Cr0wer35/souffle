@@ -142,7 +142,7 @@ pub async fn apply(
 }
 
 fn hash(key: &HistoryKey, mailbox: &str) -> Vec<u8> {
-    key.keyed(PREFIX, mailbox.as_bytes())
+    key.mac(format!("{PREFIX}{mailbox}").as_bytes()).to_vec()
 }
 
 /// After a sign-in is recorded: an address given while its account was being made is seen only now.
