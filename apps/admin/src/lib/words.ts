@@ -1,5 +1,5 @@
 // Numbers, dates and names as they are said in French. The days are those of Paris, like the server's.
-import type { Kind, Plan } from "./api";
+import type { Invitation, Kind, Plan } from "./api";
 
 const ZONE = "Europe/Paris";
 const DAY = 86_400_000;
@@ -117,3 +117,16 @@ export function account({ plan, trial_ends_at, free_until }: { plan: Plan; trial
   const days = Math.max(1, Math.ceil((Date.parse(trial_ends_at) - now) / DAY));
   return `essai, ${days} jour${days > 1 ? "s" : ""}`;
 }
+
+/** Where an invitation stands, and the tone of its tag. */
+export function invitationState({ accepted_at, used_at, expires_at }: Invitation, now = Date.now()): { label: string; tone: "lime" | "sun" | "" } {
+  if (used_at) return { label: `utilisée le ${shortDay.format(new Date(used_at))}`, tone: "lime" };
+  if (Date.parse(expires_at) <= now) return { label: "expirée", tone: "" };
+  if (accepted_at) return { label: "adresse donnée", tone: "sun" };
+  return { label: "pas encore ouverte", tone: "sun" };
+}
+
+const longDay = new Intl.DateTimeFormat("fr-FR", { timeZone: ZONE, day: "numeric", month: "long" });
+
+/** « 17 janvier ». */
+export const longDate = (instant: string) => longDay.format(new Date(instant));

@@ -1,4 +1,4 @@
-// « Personnes »: who uses Souffle, when and how much. Never what they dictate.
+// « Personnes »: who uses Souffle, when and how much, and the friends invited. Never what they dictate.
 import { useState } from "react";
 
 import { LineIcon } from "@/components/office/LineIcon";
@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { readPeople, type Person } from "@/lib/api";
 import { useReading } from "@/lib/reading";
 import { account, count, euros, people as named, PLAN_TONES, when } from "@/lib/words";
+import { Invitations } from "./people/Invitations";
 
 export default function People() {
   const reading = useReading(readPeople);
@@ -21,7 +22,8 @@ export default function People() {
 
   return (
     <Office title="Personnes" here="people" state={reading.state} onRetry={reading.retry} beside={<Search value={asked} onChange={setAsked} />}>
-      <Panel className="p-0 @min-[640px]/inset:p-0">
+      <Invitations />
+      <Panel className="mt-4 p-0 @min-[640px]/inset:p-0">
         <div role="region" aria-label="Personnes" tabIndex={0} className="overflow-x-auto rounded-xl focus-visible:ring-2 focus-visible:ring-lime-600 focus-visible:outline-none">
           <Table className="table-fixed text-[14px]">
             <TableHeader className="[&_tr]:border-b">
