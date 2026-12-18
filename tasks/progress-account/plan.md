@@ -108,7 +108,7 @@ States: never sent, up to date, waiting for the network, erase pending. What is 
 reste sur ce Mac » ; signed in or already sent, « Votre progression est gardée avec votre compte » ; erase pending, « Remise à zéro en
 attente : elle s’appliquera à votre compte dès que Souffle pourra joindre le serveur. » (Confidentialité and the foot of Progression).
 Verification: `./scripts/test.sh` passes; with a test build on a scratch account against the local server: dictate, quit, put
-`progress.json` aside, reopen and sign in → words, streak and badges are back; « Remettre à zéro » on one copy → the other copy is empty
+`progress-ledger.json` (and `progress.json`) aside, reopen and sign in → words, streak and badges are back; « Remettre à zéro » on one copy → the other copy is empty
 after its next send.
 Out of scope: the history, the meetings, the settings and the dictionary.
 
