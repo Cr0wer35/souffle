@@ -95,7 +95,9 @@ public enum ProgressSent: Equatable, Sendable {
     /// Fait avant la dernière remise à zéro du compte, dont voici le numéro : le lot ne compte pas.
     case reset(epoch: Int)
 
-    /// `status` et corps de la réponse ; toute autre erreur sort comme les autres appels au serveur.
+    /// `status` et corps de la réponse ; toute autre erreur sort comme les autres appels au serveur. Un refus
+    /// `rate_limited` (plus de lots en un jour qu'un Mac n'en envoie) sort comme une panne du réseau : tout est gardé, et
+    /// renvoyé à l'heure du prochain envoi.
     public static func read(status: Int, body: Data) throws(SouffleAPIError) -> ProgressSent {
         if (200..<300).contains(status) {
             do { return .counted(try SouffleAPIRequest.decode(ProgressTotal.self, from: body)) } catch { throw .unreadableAnswer }

@@ -22,16 +22,17 @@ struct ProgressResetTests {
 
     // MARK: - Remettre à zéro
 
-    @Test("Signed in: everything empties at once, and the server is erased before any batch")
+    @Test("Signed in: everything empties at once, and the server is erased by the reset's id before any batch")
     func eraseEverywhere() throws {
         var ledger = signedIn()
-        ledger.eraseEverywhere()
+        ledger.eraseEverywhere(sessionOpen: true)
         #expect(words(ledger) == 0)
         #expect(ledger.view.unlocked.isEmpty)
-        #expect(ledger.state == .erased)
+        #expect(ledger.state == .erasePending)
         dictate(&ledger, 3)
-        #expect(ledger.nextStep() == .erase(epoch: 2))
-        #expect(ledger.nextStep() == .erase(epoch: 2), "no answer, no network: still first")
+        let erase = ledger.nextStep()
+        guard case .erase = erase else { Issue.record("an erase first, got \(erase)"); return }
+        #expect(ledger.nextStep() == erase, "no answer, no network: the same id, still first")
         ledger.erased(epoch: 3)
         let body = try ledger.requireBody()
         #expect(body.epoch == 3, "made after the reset, it counts in the new epoch")
@@ -41,41 +42,91 @@ struct ProgressResetTests {
         #expect(words(ledger) == 3)
     }
 
+    @Test("Two resets draw two ids: the server erases twice")
+    func twoResets() {
+        var ledger = signedIn()
+        ledger.eraseEverywhere(sessionOpen: true)
+        let first = ledger.nextStep()
+        ledger.eraseEverywhere(sessionOpen: true)
+        #expect(ledger.nextStep() != first)
+    }
+
     @Test("Signed out, progress already with an account: emptied here, erased on the server at the next sign-in, first")
     func eraseWhileSignedOut() throws {
         var ledger = signedIn()
         #expect(ledger.belongsToAnAccount)
-        ledger.eraseEverywhere()
+        ledger.eraseEverywhere(sessionOpen: false)
         #expect(words(ledger) == 0)
-        #expect(ledger.state == .erased)
+        #expect(ledger.state == .erasePending)
+        let erase = ledger.nextStep()
         ledger.sessionOpened()
         dictate(&ledger, 3)
         #expect(ledger.nextStep() == .read)
         ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
         #expect(words(ledger) == 3, "the total waiting to be erased is not shown again")
-        #expect(ledger.nextStep() == .erase(epoch: 2))
+        #expect(ledger.nextStep() == erase)
         ledger.erased(epoch: 3)
         #expect(try ledger.requireBody().epoch == 3)
     }
 
-    @Test("Never sent: emptied here, nothing to erase on a server")
+    @Test("Never sent and signed out: emptied here, nothing to erase on a server")
     func eraseNeverSent() {
         var ledger = ProgressLedger()
         dictate(&ledger)
         #expect(!ledger.belongsToAnAccount)
-        ledger.eraseEverywhere()
+        ledger.eraseEverywhere(sessionOpen: false)
         #expect(words(ledger) == 0)
         #expect(ledger.state == .neverSent)
     }
 
-    @Test("A reset made elsewhere while an erase waits here: nothing more is erased")
-    func resetElsewhereFirst() {
+    @Test("Signed in before the first total: the account the total names is erased, what was dictated since is kept")
+    func eraseBeforeTheAccountIsKnown() throws {
+        var ledger = ProgressLedger()
+        dictate(&ledger, 5)
+        ledger.eraseEverywhere(sessionOpen: true)
+        #expect(ledger.state == .erasePending)
+        dictate(&ledger, 3)
+        #expect(ledger.nextStep() == .read, "whose account it is comes from the total")
+        ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        #expect(words(ledger) == 3)
+        guard case .erase = ledger.nextStep() else { Issue.record("the account is erased first"); return }
+        ledger.erased(epoch: 3)
+        let body = try ledger.requireBody()
+        #expect(body.epoch == 3)
+        #expect(body.words == 3)
+    }
+
+    @Test("Signed in to another account not yet known: that account is erased, not the one before it")
+    func eraseANewcomerAccount() throws {
         var ledger = signedIn()
-        ledger.eraseEverywhere()
+        ledger.sessionOpened()
+        dictate(&ledger, 7)
+        ledger.eraseEverywhere(sessionOpen: true)
+        #expect(words(ledger) == 0)
+        dictate(&ledger, 2)
+        ledger.received(Fixture.total(Fixture.accountB, epoch: 4, words: 40, dictations: 4))
+        guard case .erase = ledger.nextStep() else { Issue.record("B is erased first"); return }
+        ledger.erased(epoch: 5)
+        #expect(try ledger.requireBody().words == 2)
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
+        #expect(ledger.state != .erasePending, "A was not the account signed in")
+    }
+
+    @Test("A reset made elsewhere while an erase waits here: this Mac's erase still goes, by its id")
+    func resetElsewhereFirst() throws {
+        var ledger = signedIn()
+        ledger.eraseEverywhere(sessionOpen: true)
+        let erase = ledger.nextStep()
+        dictate(&ledger, 4)
         ledger.received(Fixture.total(epoch: 3, words: 8, dictations: 1))
-        #expect(ledger.state == .upToDate)
-        #expect(ledger.nextStep() == .done)
-        #expect(words(ledger) == 8)
+        #expect(ledger.state == .erasePending)
+        #expect(ledger.nextStep() == erase, "the server erases what the other Mac sent since")
+        #expect(words(ledger) == 4, "the total waiting to be erased is not shown")
+        ledger.erased(epoch: 4)
+        let body = try ledger.requireBody()
+        #expect(body.epoch == 4)
+        #expect(body.words == 4, "dictated after the reset, it counts")
     }
 
     // MARK: - Lots refusés
@@ -113,6 +164,10 @@ struct ProgressResetTests {
             try ProgressSent.read(status: 400, body: Data(#"{"code":"invalid_request","message":"days"}"#.utf8))
         }
         #expect(throws: SouffleAPIError.signedOut) { try ProgressSent.read(status: 401, body: Data()) }
+        #expect(throws: SouffleAPIError.rateLimited) {
+            try ProgressSent.read(status: 429, body: Data(#"{"code":"rate_limited","message":"too many batches today"}"#.utf8))
+        }
+        #expect(SouffleAPIError.rateLimited.mayPassOnRetry, "kept, and sent again at the next due time")
         #expect(SouffleAPIError(status: 409, body: refused) == .progressReset)
         #expect(!SouffleAPIError.progressReset.mayPassOnRetry)
     }
@@ -130,25 +185,49 @@ struct ProgressResetTests {
         #expect(words(ledger) == 105)
     }
 
-    @Test("Another hardware number: a copy; the batches carried over are dropped, the total kept")
+    @Test("Another hardware number: a copy; its batches keep their ids, the open one is sealed, nothing is dropped")
     func copied() throws {
         var ledger = signedIn()
         ledger.checkMachine(number: "HARDWARE-1", salt: Fixture.salt)
-        _ = try ledger.requireBody()
+        let sealed = try ledger.requireBody()
         dictate(&ledger, 2)
         ledger.sessionOpened()
         ledger.received(Fixture.total(Fixture.accountB))
         dictate(&ledger, 1)
         ledger.sessionOpened()
         ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        var original = ledger
 
         #expect(ledger.checkMachine(number: "HARDWARE-2", salt: Fixture.salt) == .copied)
-        #expect(words(ledger) == 100, "the total stays, the batches go: the Mac they came from sends them")
-        #expect(ledger.nextStep() == .done)
+        #expect(words(ledger) == 107, "nothing dropped")
+        dictate(&ledger, 4)
+        let copy = ledger.sendAll(answering: Fixture.total(epoch: 2))
+        let sent = original.sendAll(answering: Fixture.total(epoch: 2))
+        #expect(copy.map(\.words) == [5, 2, 4])
+        #expect(copy.prefix(2).map(\.id) == sent.map(\.id), "the same batches, the same ids: the server counts each once")
+        #expect(sent.map(\.words) == [5, 2])
+        #expect(!sent.map(\.id).contains(copy[2].id), "dictated on the copy, its own batch")
         ledger.sessionOpened()
         ledger.received(Fixture.total(Fixture.accountB))
-        #expect(ledger.nextStep() == .done, "the batches kept aside for another account go too")
+        #expect(try ledger.requireBody().words == 1, "the batch kept aside for another account goes too")
         #expect(ledger.checkMachine(number: "HARDWARE-2", salt: Fixture.salt) == .same)
+    }
+
+    @Test("A copy of a Mac never signed in keeps its progress for the first account, the same batch on both")
+    func copiedNeverSent() throws {
+        var ledger = ProgressLedger()
+        ledger.checkMachine(number: "HARDWARE-1", salt: Fixture.salt)
+        dictate(&ledger, 5)
+        var original = ledger
+
+        #expect(ledger.checkMachine(number: "HARDWARE-2", salt: Fixture.salt) == .copied)
+        #expect(ledger.owner == .nobody)
+        dictate(&ledger, 3)
+        ledger.received(Fixture.total())
+        original.received(Fixture.total())
+        let copy = ledger.sendAll(answering: Fixture.total())
+        #expect(copy.map(\.words) == [5, 3])
+        #expect(copy[0] == (try original.requireBody()))
     }
 
     @Test("No hardware number: no copy check, nothing dropped")

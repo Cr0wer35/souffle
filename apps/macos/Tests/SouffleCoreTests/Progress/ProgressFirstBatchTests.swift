@@ -73,6 +73,52 @@ struct ProgressFirstBatchTests {
         #expect(ledger.state == .upToDate)
     }
 
+    // MARK: - Au lancement
+
+    /// Deux dictées de l'historique, le 10 et le 11 décembre.
+    private let history = [
+        DictationRecord(date: Fixture.at("2026-12-10T09:00:00"), appName: "Mail", words: 12, latencyMs: nil),
+        DictationRecord(date: Fixture.at("2026-12-11T09:00:00"), appName: "Notes", words: 30, latencyMs: nil),
+    ]
+
+    private func launch(ledger: Data? = nil, legacy: Data? = nil) throws -> ProgressLedger {
+        try ProgressLedger.loaded(ledger: ledger, legacy: legacy, history: history, calendar: Fixture.paris)
+    }
+
+    @Test("progress.json is migrated once: once the ledger exists, it is no longer read")
+    func migratedOnce() throws {
+        var migrated = try launch(legacy: Data(legacyFile.utf8))
+        #expect(migrated.view.words == 42)
+        migrated.received(Fixture.total(words: 50, dictations: 5))
+        let ledger = try JSONEncoder().encode(migrated)
+        #expect(try launch(ledger: ledger, legacy: Data(legacyFile.utf8)) == migrated)
+    }
+
+    @Test("The history seeds the progress only when neither file exists")
+    func noReseed() throws {
+        #expect(try launch().view.words == 42)
+        let kept = try JSONEncoder().encode(ProgressLedger())
+        #expect(try launch(ledger: kept).view.words == 0, "a ledger, even empty, is never seeded again")
+        #expect(throws: DecodingError.self) { try launch(ledger: Data("{".utf8)) }
+    }
+
+    @Test("A batch seeded from the history is dropped when the account already holds dictations")
+    func historySeedDropped() throws {
+        var ledger = try launch()
+        ledger.received(Fixture.total(words: 300, dictations: 20))
+        #expect(ledger.view.words == 300, "counted already, from this Mac or another")
+        #expect(ledger.nextStep() == .done)
+    }
+
+    @Test("A batch seeded from the history is sent to an account that holds nothing yet")
+    func historySeedSent() throws {
+        var ledger = try launch()
+        ledger.received(Fixture.total())
+        let bodies = ledger.sendAll(answering: Fixture.total(words: 42, dictations: 2))
+        #expect(bodies.map(\.words) == [42])
+        #expect(bodies.first?.days == ["2026-12-10": Fixture.counts(12, 1), "2026-12-11": Fixture.counts(30, 1)])
+    }
+
     @Test("A file written by this version reads back the same")
     func roundTrip() throws {
         var ledger = try legacyLedger()

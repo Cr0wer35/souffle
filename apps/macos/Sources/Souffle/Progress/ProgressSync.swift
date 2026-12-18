@@ -3,18 +3,22 @@ import IOKit
 import SouffleCore
 
 /// Envoie la progression au compte et la retrouve : après une connexion, au lancement, puis au plus une fois par heure
-/// quand elle a changé. Rien sans connexion, rien en quittant, rien sur le chemin d'une dictée : les appels se font à
-/// part, l'un après l'autre. Les décisions sont dans `ProgressLedger` ; `ProgressStore` reste le seul à écrire le fichier.
+/// quand elle a changé. Dès qu'une session existe, que le compte soit relu ou non (un lancement hors ligne le laisse
+/// « injoignable ») : le total dit lui-même de quel compte il s'agit. Rien sans session, rien en quittant, rien sur le
+/// chemin d'une dictée : les appels se font à part, l'un après l'autre. Les décisions sont dans `ProgressLedger` ; `ProgressStore` reste le seul à écrire le fichier.
 /// Le journal garde des codes et des états, jamais un nombre de la progression.
 @MainActor
 final class ProgressSync {
-    /// Le temps entre deux regards sur l'heure du prochain envoi.
+    /// Le temps entre deux regards sur l'heure du prochain envoi ; et entre deux essais de lire le total, tant qu'il n'a
+    /// pas été lu pour la session.
     private static let checkInterval: TimeInterval = 5 * 60
 
     private let store: ProgressStore
     private let account: AccountModel
     private let client: AccountClient
     private var lastAttempt: Date?
+    /// La session dont un total a été reçu depuis le lancement.
+    private var readSession: String?
     private var running = false
     /// Une connexion arrivée pendant un envoi : le total est relu juste après.
     private var readAgain = false
@@ -29,20 +33,30 @@ final class ProgressSync {
     /// Au lancement, avant que le compte ne soit relu.
     func start() {
         let check = store.update { $0.checkMachine(number: Self.hardwareNumber(), salt: Self.newSalt()) }
-        if check == .copied { Log.account.notice("Progress copied from another Mac: its batches are left to it") }
+        if check == .copied { Log.account.notice("Progress copied from another Mac: its open batches are sealed") }
         store.onErasedEverywhere = { [weak self] in self?.sync(readFirst: false) }
         account.onSignedIn = { [weak self] newSession in self?.signedIn(newSession: newSession) }
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.sendIfDue() }
+            MainActor.assumeIsolated { self?.tick() }
         }
-    }
-
-    private func signedIn(newSession: Bool) {
-        if newSession { store.update { $0.sessionOpened() } }
         sync(readFirst: true)
     }
 
-    private func sendIfDue() {
+    /// `newSession` faux : le compte d'une session gardée vient d'être relu ; le total l'a souvent été déjà, au lancement.
+    private func signedIn(newSession: Bool) {
+        if newSession {
+            store.update { $0.sessionOpened() }
+        } else if running || readSession == Credentials.session {
+            return
+        }
+        sync(readFirst: true)
+    }
+
+    private func tick() {
+        if let session = Credentials.session, session != readSession {
+            sync(readFirst: true)
+            return
+        }
         guard store.ledger.sendDue(lastAttempt: lastAttempt, now: Date()) else { return }
         sync(readFirst: false)
     }
@@ -53,7 +67,7 @@ final class ProgressSync {
             readAgain = readAgain || readFirst
             return
         }
-        guard case .signedIn = account.phase, let session = Credentials.session else { return }
+        guard let session = Credentials.session else { return }
         running = true
         lastAttempt = Date()
         Task {
@@ -98,15 +112,18 @@ final class ProgressSync {
         switch step {
         case .read:
             let total = try await client.progress(session: session)
-            if isCurrent(session) { store.update { $0.received(total) } }
-        case .erase(let epoch):
-            let raised = try await client.resetProgress(from: epoch, session: session)
+            guard isCurrent(session) else { return }
+            readSession = session
+            store.update { $0.received(total) }
+        case .erase(let id):
+            let raised = try await client.resetProgress(id: id, session: session)
             if isCurrent(session) { store.update { $0.erased(epoch: raised) } }
         case .send(let batch):
             let answer = try await client.send(batch, session: session)
             guard isCurrent(session) else { return }
             switch answer {
             case .counted(let total):
+                readSession = session
                 store.update { $0.sent(batch.id, total: total) }
             case .reset(let epoch):
                 Log.account.notice("Progress reset on another Mac: this Mac's batches are dropped")

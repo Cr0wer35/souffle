@@ -3,8 +3,9 @@ import Observation
 import SouffleCore
 
 /// La progression du jeu (mots, jours, apps, badges), dans son propre fichier : vider l'historique la garde. Le seul à
-/// écrire ~/Library/Application Support/Souffle/progress.json, qui garde aussi le dernier total du compte et ce qui
-/// n'est pas encore envoyé (`ProgressLedger`). Aucun texte dicté n'y est écrit.
+/// écrire ~/Library/Application Support/Souffle/progress-ledger.json, qui garde aussi le dernier total du compte et ce
+/// qui n'est pas encore envoyé (`ProgressLedger`). progress.json, celui des versions d'avant, n'est que lu, une fois,
+/// pour migrer : une version plus ancienne relancée le retrouve intact. Aucun texte dicté n'y est écrit.
 @MainActor
 @Observable
 final class ProgressStore {
@@ -21,31 +22,33 @@ final class ProgressStore {
     private(set) var pending: [Celebration] = []
     /// Déjà envoyée à un compte : gardée avec lui, même déconnecté.
     private(set) var belongsToAnAccount: Bool
+    /// Remise à zéro ici ; l'effacement sur le compte attend le serveur.
+    private(set) var erasePending: Bool
 
     @ObservationIgnored private(set) var ledger: ProgressLedger
     /// Après « Remettre à zéro » : l'effacement part tout de suite s'il le peut.
     @ObservationIgnored var onErasedEverywhere: (() -> Void)?
     @ObservationIgnored private let fileURL: URL
+    @ObservationIgnored private let legacyURL: URL
     @ObservationIgnored private let calendar: Calendar
 
+    /// `seed` : l'historique, d'où part la progression quand aucun des deux fichiers n'existe.
     init(directory: URL = SouffleDatabase.defaultDirectory, seed: [DictationRecord] = [], calendar: Calendar = .current) {
-        fileURL = directory.appendingPathComponent("progress.json")
+        fileURL = directory.appendingPathComponent("progress-ledger.json")
+        legacyURL = directory.appendingPathComponent("progress.json")
         self.calendar = calendar
-        let loaded = Self.load(fileURL)
-        ledger = loaded ?? Self.seeded(from: seed, calendar: calendar)
+        let file = try? Data(contentsOf: fileURL)
+        do {
+            ledger = try .loaded(ledger: file, legacy: try? Data(contentsOf: legacyURL), history: seed, calendar: calendar)
+        } catch {
+            // Ni migration ni historique : ils ont déjà été comptés dans ce fichier, et le seraient deux fois.
+            Log.history.error("Progress unreadable, starting over: \(error.localizedDescription, privacy: .public)")
+            ledger = ProgressLedger()
+        }
         view = ledger.view
         belongsToAnAccount = ledger.belongsToAnAccount
-        if loaded == nil { save() }
-    }
-
-    /// Premier lancement avec le jeu : on part de l'historique existant, sans rien célébrer. L'historique ne garde pas le
-    /// style : ces dictées comptent comme neutres.
-    private static func seeded(from records: [DictationRecord], calendar: Calendar) -> ProgressLedger {
-        var ledger = ProgressLedger()
-        for record in records.sorted(by: { $0.date < $1.date }) {
-            ledger.record(words: record.words, app: record.appName, style: .neutral, at: record.date, calendar: calendar)
-        }
-        return ledger
+        erasePending = ledger.state == .erasePending
+        if file == nil { save() }
     }
 
     func record(words: Int, appName: String?, style: AppStyle, at date: Date = Date()) {
@@ -69,11 +72,20 @@ final class ProgressStore {
         pending.isEmpty ? nil : pending.removeFirst()
     }
 
-    /// « Remettre à zéro » : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. Le fichier vide
-    /// reste : sans lui, le prochain lancement repartirait de l'historique.
-    func eraseEverywhere() {
-        update { $0.eraseEverywhere() }
+    /// « Remettre à zéro » : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. `sessionOpen` :
+    /// une connexion existe, même si le compte n'est pas encore relu. Le fichier vide reste : sans lui, le prochain
+    /// lancement repartirait de l'historique ; celui des versions d'avant part, pour qu'aucune ne retrouve l'ancienne
+    /// progression.
+    func eraseEverywhere(sessionOpen: Bool) {
+        update { $0.eraseEverywhere(sessionOpen: sessionOpen) }
         pending = []
+        if FileManager.default.fileExists(atPath: legacyURL.path) {
+            do {
+                try FileManager.default.removeItem(at: legacyURL)
+            } catch {
+                Log.history.error("Old progress file not removed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
         Log.history.info("Progress reset")
         onErasedEverywhere?()
     }
@@ -90,21 +102,11 @@ final class ProgressStore {
 
     // MARK: - Fichier
 
-    /// Le fichier d'avant les comptes se lit aussi : il devient le premier lot du premier compte connecté.
-    private static func load(_ url: URL) -> ProgressLedger? {
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        do {
-            return try JSONDecoder().decode(ProgressLedger.self, from: data)
-        } catch {
-            Log.history.error("Progress unreadable, starting over: \(error.localizedDescription, privacy: .public)")
-            return nil
-        }
-    }
-
     /// Après chaque changement du registre : les écrans et le fichier suivent.
     private func changed() {
         view = ledger.view
         belongsToAnAccount = ledger.belongsToAnAccount
+        erasePending = ledger.state == .erasePending
         save()
     }
 

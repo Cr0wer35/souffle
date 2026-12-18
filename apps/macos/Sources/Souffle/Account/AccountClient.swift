@@ -91,10 +91,10 @@ struct AccountClient: Sendable {
         return try ProgressSent.read(status: status, body: body)
     }
 
-    /// `DELETE /v1/me/progress` : le total du compte est vidé, sur tous ses Mac. `epoch` : le numéro au moment de la
-    /// remise à zéro ; s'il n'est plus celui du compte, rien de plus n'est effacé. Rend le numéro du compte.
-    func resetProgress(from epoch: Int, session: String) async throws(SouffleAPIError) -> Int {
-        let body = try server.encode(ProgressEpoch(epoch: epoch))
+    /// `DELETE /v1/me/progress` : le total du compte est vidé, sur tous ses Mac. `id` : tiré à la remise à zéro, le même
+    /// à chaque nouvel essai ; le serveur n'efface qu'une fois pour un même identifiant. Rend le numéro du compte.
+    func resetProgress(id: UUID, session: String) async throws(SouffleAPIError) -> Int {
+        let body = try server.encode(ProgressReset(id: id))
         let request = api.urlRequest(.delete, "v1/me/progress", session: session, body: body)
         return try server.decode(ProgressEpoch.self, from: await server.send(request)).epoch
     }
@@ -111,7 +111,12 @@ struct AccountClient: Sendable {
     }
 }
 
-/// `{epoch}` : le corps de `DELETE /v1/me/progress` et sa réponse.
-private struct ProgressEpoch: Codable {
+/// `{id}` : le corps de `DELETE /v1/me/progress`.
+private struct ProgressReset: Encodable {
+    let id: UUID
+}
+
+/// `{epoch}` : la réponse de `DELETE /v1/me/progress`.
+private struct ProgressEpoch: Decodable {
     let epoch: Int
 }

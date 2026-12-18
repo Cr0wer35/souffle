@@ -80,6 +80,19 @@ struct ProgressAccountsTests {
         #expect(same.sendAll(answering: Fixture.total(Fixture.accountA)).map(\.words).reduce(0, +) == 12)
     }
 
+    @Test("Dictations of a session closed before its account was known never go to the next session's account")
+    func newcomerOfAClosedSession() throws {
+        var ledger = ProgressLedger()
+        ledger.received(Fixture.total(Fixture.accountA))
+        ledger.sessionOpened()
+        dictate(&ledger, 7)
+        ledger.sessionOpened()
+        dictate(&ledger, 2)
+        ledger.received(Fixture.total(Fixture.accountB))
+        #expect(words(ledger) == 2)
+        #expect(ledger.sendAll(answering: Fixture.total(Fixture.accountB)).map(\.words) == [2])
+    }
+
     @Test("Progress never sent goes to the first account, whatever the sign-ins before")
     func neverSentGoesToTheFirst() throws {
         var ledger = ProgressLedger()
