@@ -42,9 +42,10 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     public init() {}
 
-    /// Le fichier d'avant les comptes : fermé tout de suite, il part tel quel, même depuis une copie de ce Mac.
-    public init(legacy: ProgressSnapshot) {
-        held.open = ProgressBatch(legacy: legacy)
+    /// Le fichier d'avant les comptes, écrit dans `calendar` : fermé tout de suite, il part tel quel, même depuis une copie
+    /// de ce Mac.
+    private init(legacy: ProgressSnapshot, calendar: Calendar, now: Date) {
+        held.open = ProgressBatch(legacy: legacy, writtenIn: calendar, now: now)
         held.seal()
     }
 
@@ -52,9 +53,11 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// `legacy` : progress.json, lu une seule fois pour migrer et jamais réécrit (une version plus ancienne le lit
     /// intact). Sans l'un ni l'autre, l'historique, sans rien célébrer.
     public static func loaded(ledger: Data?, legacy: Data?, history: [DictationRecord],
-                              calendar: Calendar) throws -> ProgressLedger {
+                              calendar: Calendar, now: Date) throws -> ProgressLedger {
         if let ledger { return try JSONDecoder().decode(Self.self, from: ledger) }
-        if let legacy, let migrated = try? JSONDecoder().decode(Self.self, from: legacy) { return migrated }
+        if let legacy, let snapshot = try? JSONDecoder().decode(ProgressSnapshot.self, from: legacy) {
+            return ProgressLedger(legacy: snapshot, calendar: calendar, now: now)
+        }
         return seeded(from: history, calendar: calendar)
     }
 
@@ -370,13 +373,8 @@ extension ProgressLedger {
         case owner, held, newcomers, aside, machine, eraseOnArrival, historyBatches
     }
 
-    /// Un fichier d'avant les comptes n'a que la progression : elle devient le premier lot.
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        guard container.contains(.held) else {
-            self.init(legacy: try ProgressSnapshot(from: decoder))
-            return
-        }
         self.init()
         owner = try container.decode(Owner.self, forKey: .owner)
         held = try container.decode(ProgressAccount.self, forKey: .held)

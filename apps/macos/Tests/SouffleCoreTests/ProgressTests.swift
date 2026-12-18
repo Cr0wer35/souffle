@@ -173,7 +173,8 @@ struct StyleCountTests {
         #expect(progress.wordsByStyle.isEmpty)
         #expect(progress.dictationsByStyle.isEmpty)
         #expect(progress.dictationsByDay.isEmpty)
-        let ledger = try JSONDecoder().decode(ProgressLedger.self, from: Data(saved.utf8))
+        let ledger = try ProgressLedger.loaded(ledger: nil, legacy: Data(saved.utf8), history: [], calendar: paris,
+                                               now: date("2026-12-11T18:00:00"))
         #expect(ledger.view.wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
     }
 

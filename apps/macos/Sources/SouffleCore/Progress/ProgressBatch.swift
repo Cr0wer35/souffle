@@ -26,14 +26,19 @@ public struct ProgressBatch: Codable, Equatable, Sendable {
     }
 
     /// Le fichier d'avant les comptes : tout ce qu'il garde devient le premier lot. Un jour actif dont rien n'est connu
-    /// part en `[0, 0]`, un jour sans compte des dictées en `[mots, 0]`.
-    public init(legacy: ProgressSnapshot) {
+    /// part en `[0, 0]`, un jour sans compte des dictées en `[mots, 0]`. Ses jours sont écrits dans `calendar`, celui de
+    /// la Région du Mac : ils partent en grégorien, dans l'ère de `now` (elle n'était pas gardée) ; un jour qui ne s'y
+    /// convertit pas est laissé seul.
+    init(legacy: ProgressSnapshot, writtenIn calendar: Calendar, now: Date) {
         self.init(epoch: nil)
         counts = ProgressCounts(words: legacy.words, dictations: legacy.dictations)
+        let era = calendar.component(.era, from: now)
         let known = legacy.activeDays.union(legacy.wordsByDay.keys).union(legacy.dictationsByDay.keys)
-        days = Dictionary(uniqueKeysWithValues: known.map {
-            ($0, ProgressCounts(words: legacy.wordsByDay[$0] ?? 0, dictations: legacy.dictationsByDay[$0] ?? 0))
-        })
+        for written in known {
+            guard let day = DayKey(written: written, calendar: calendar, era: era) else { continue }
+            let counts = ProgressCounts(words: legacy.wordsByDay[written] ?? 0, dictations: legacy.dictationsByDay[written] ?? 0)
+            days[day] = (days[day] ?? .zero) + counts
+        }
         let legacyStyles = Set(legacy.wordsByStyle.keys).union(legacy.dictationsByStyle.keys)
         styles = Dictionary(uniqueKeysWithValues: legacyStyles.map {
             ($0, ProgressCounts(words: legacy.wordsByStyle[$0] ?? 0, dictations: legacy.dictationsByStyle[$0] ?? 0))

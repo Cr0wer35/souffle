@@ -12,7 +12,7 @@ struct ProgressFirstBatchTests {
     """#
 
     private func legacyLedger() throws -> ProgressLedger {
-        try JSONDecoder().decode(ProgressLedger.self, from: Data(legacyFile.utf8))
+        try Fixture.migrated(legacyFile)
     }
 
     @Test("An existing progress file is kept for the first account signed in, and nothing goes before it is known")
@@ -39,6 +39,32 @@ struct ProgressFirstBatchTests {
         #expect(body.styles == ["mail": Fixture.counts(42, 3)])
         #expect(body.apps.count == 2)
         #expect(body.badges == ["first-breath": "2026-12-10T06:30:00Z"])
+    }
+
+    @Test("Days written in a Buddhist calendar leave as Gregorian days, with their counts")
+    func buddhistDays() throws {
+        let file = #"""
+        {"activeDays":["2569-12-10","2569-12-11"],"apps":[],"dictations":2,"dictationsByDay":["2569-12-11",2],"unlocked":[],
+         "words":42,"wordsByDay":["2569-12-10",12,"2569-12-11",30]}
+        """#
+        var ledger = try Fixture.migrated(file, calendar: Fixture.calendar(.buddhist))
+        ledger.received(Fixture.total())
+        let body = try ledger.requireBody()
+        #expect(body.days == ["2026-12-10": Fixture.counts(12, 0), "2026-12-11": Fixture.counts(30, 2)])
+    }
+
+    @Test("Days written in the Japanese calendar are in the current era; a day that does not exist there is dropped alone")
+    func japaneseDays() throws {
+        // Reiwa 8 = 2026 ; Reiwa 1 commence le 1er mai 2019 : le 1er février de Reiwa 1 n'existe pas.
+        let file = #"""
+        {"activeDays":["0008-12-11","0001-02-01"],"apps":[],"dictations":3,"dictationsByDay":["0008-12-11",2],"unlocked":[],
+         "words":42,"wordsByDay":["0008-12-11",30,"0001-02-01",12]}
+        """#
+        var ledger = try Fixture.migrated(file, calendar: Fixture.calendar(.japanese))
+        ledger.received(Fixture.total())
+        let body = try ledger.requireBody()
+        #expect(body.days == ["2026-12-11": Fixture.counts(30, 2)])
+        #expect(body.words == 42 && body.dictations == 3, "the counts stay whole")
     }
 
     @Test("Apps leave as sha256 of the account's salt and the name, never the name")
@@ -82,7 +108,7 @@ struct ProgressFirstBatchTests {
     ]
 
     private func launch(ledger: Data? = nil, legacy: Data? = nil) throws -> ProgressLedger {
-        try ProgressLedger.loaded(ledger: ledger, legacy: legacy, history: history, calendar: Fixture.paris)
+        try ProgressLedger.loaded(ledger: ledger, legacy: legacy, history: history, calendar: Fixture.paris, now: Fixture.now)
     }
 
     @Test("progress.json is migrated once: once the ledger exists, it is no longer read")

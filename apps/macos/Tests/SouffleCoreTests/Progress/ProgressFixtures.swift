@@ -24,6 +24,21 @@ enum Fixture {
 
     static func day(_ text: String) -> DayKey { DayKey(text: text)! }
 
+    /// Le jour où les suites tournent : midi à Paris, le 18 décembre 2026.
+    static let now = at("2026-12-18T12:00:00")
+
+    /// Un calendrier de la Région du Mac, à l'heure de Paris.
+    static func calendar(_ identifier: Calendar.Identifier) -> Calendar {
+        var calendar = Calendar(identifier: identifier)
+        calendar.timeZone = paris.timeZone
+        return calendar
+    }
+
+    /// progress.json lu au lancement, sans fichier de registre ni historique.
+    static func migrated(_ file: String, calendar: Calendar = paris) throws -> ProgressLedger {
+        try ProgressLedger.loaded(ledger: nil, legacy: Data(file.utf8), history: [], calendar: calendar, now: now)
+    }
+
     static func total(_ account: UUID = accountA, epoch: Int = 0, words: Int = 0, dictations: Int = 0,
                       days: [String: ProgressCounts] = [:], olderDays: [ProgressTotal.Run] = [], apps: Int = 0,
                       badges: [String: Date] = [:]) -> ProgressTotal {

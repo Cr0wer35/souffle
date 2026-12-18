@@ -21,6 +21,18 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
         self.day = day
     }
 
+    /// Un jour écrit par une version d'avant dans `calendar` (bouddhiste, japonais…), en grégorien. L'ère n'était pas
+    /// gardée : `era`. Nil pour un jour qui n'existe pas dans ce calendrier et cette ère.
+    init?(written: DayKey, calendar: Calendar, era: Int) {
+        let parts = DateComponents(era: era, year: written.year, month: written.month, day: written.day, hour: 12)
+        guard let noon = calendar.date(from: parts) else { return nil }
+        let back = calendar.dateComponents([.era, .year, .month, .day], from: noon)
+        guard back.era == era, back.year == written.year, back.month == written.month, back.day == written.day else {
+            return nil
+        }
+        self.init(noon, calendar: calendar)
+    }
+
     /// Midi ce jour-là : une date sûre pour l'afficher ou compter des jours, loin des changements d'heure.
     public func noon(calendar: Calendar) -> Date {
         Self.gregorian(like: calendar).date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()

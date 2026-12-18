@@ -39,7 +39,8 @@ final class ProgressStore {
         self.calendar = calendar
         let file = try? Data(contentsOf: fileURL)
         do {
-            ledger = try .loaded(ledger: file, legacy: try? Data(contentsOf: legacyURL), history: seed, calendar: calendar)
+            ledger = try .loaded(ledger: file, legacy: try? Data(contentsOf: legacyURL), history: seed, calendar: calendar,
+                                  now: Date())
         } catch {
             // Ni migration ni historique : ils ont déjà été comptés dans ce fichier, et le seraient deux fois.
             Log.history.error("Progress unreadable, starting over: \(error.localizedDescription, privacy: .public)")
