@@ -1,5 +1,5 @@
 ---
-validated: no
+validated: yes (Mathis, 2026-12-18)
 track: full
 branch: feature/invitations
 services: server, web, admin
@@ -18,6 +18,9 @@ only way is `support.sh free <address> <days> <reason>` on the VPS, after the fr
 - One use, valid 30 days.
 - After the three months: the free offer, as after any trial; an e-mail a week before the end.
 - A friend who already has an account (trial running or over) can be invited too.
+- The page gets a sixth short script, which copies the code after `#` into the form; `apps/web/AGENTS.md` says so (Mathis, 2026-12-18).
+- The friend gives his address on the page; Mathis never types it in the back office (Mathis, 2026-12-18).
+- The words of the page and of both e-mails (`words.md`) are still drafts: Mathis validates the exact words before each merge.
 
 ## Proposed design (Claude, revised after the architect's review of 2026-12-18; validated with the plan)
 - **No change in the Mac app.** On the page the friend gives the address he will sign in with. A short e-mail goes to it at once:
@@ -91,7 +94,4 @@ Rewards for inviting, codes typed in the app, public promo codes.
 The routes and the page can stay unused; `free_until` already given stays until its date, as with `support.sh free`.
 
 ## Open questions
-- The site allows five short scripts and no other (`apps/web/AGENTS.md`). The page needs a sixth, a few lines that copy the code
-  after `#` into the form. Recommended: allow it, written in `apps/web/AGENTS.md`.
-- Mathis types the friend's address himself in the back office instead of the friend on the page? Simpler (no public form), but he must
-  ask each friend for it. Recommended: the friend gives it on the page, as above.
+None.
