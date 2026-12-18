@@ -64,11 +64,11 @@ struct PrivacyContent: View {
                             .disabled(model.history.records.isEmpty)
                     }
                     RowDivider()
-                    SettingRow(title: "Progression",
-                               detail: "Mots, jours, apps et badges, sans aucun texte.") {
-                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
+                    SettingRow(title: "Progression", detail: ProgressPane.whereKept(model)) {
+                        Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress(withAccount: ProgressPane.isWithAccount(model)) }
                             .buttonStyle(SecondaryButtonStyle(size: .row))
-                            .disabled(model.progress.snapshot.dictations == 0)
+                            .disabled(model.progress.view.dictations == 0
+                                      || !model.progress.canErase(sessionOpen: model.account.hasSession))
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     RowDivider()
@@ -97,7 +97,7 @@ struct PrivacyContent: View {
                 "Ils le traversent pour être mis en forme ou corrigés, sans y être gardés ni journalisés, avec le numéro tiré au hasard de votre compte, jamais votre adresse. Votre voix n’y passe pas.")
         RowDivider()
         infoRow(.person, "Votre compte, chez Souffle",
-                "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
+                "Votre e-mail, le nom de ce Mac et la version de Souffle.\nUn relevé de ce qui passe par votre compte\u{00A0}: date, durée des dictées et des réunions, modèle et taille des textes.\nLes avis que vous nous envoyez, gardés 12\u{00A0}mois. Une dictée que vous signalez comme fausse\u{00A0}: ses textes, effacés dès que c’est réglé, au plus tard 30\u{00A0}jours après.\nVotre progression, si vous êtes connecté\u{00A0}: des nombres et des dates, jamais un texte.\nLe compte est relu au lancement et à l’ouverture de la fenêtre.")
     }
 
     /// Le seul endroit qui nomme un prestataire : les conditions d'ElevenLabs (transcription,
@@ -216,7 +216,9 @@ struct PrivacyContent: View {
                 eraseTexts()
             }
         case .resetProgress:
-            Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
+            Button("Remettre à zéro", role: .destructive) {
+                model.progress.eraseEverywhere(sessionOpen: model.account.hasSession)
+            }
         case .deleteMeetings(let ids):
             Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {
                 // Exactement les réunions comptées : un enregistrement lancé pendant la question n'en fait pas partie,

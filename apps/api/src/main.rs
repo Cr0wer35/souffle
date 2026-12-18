@@ -9,6 +9,7 @@ mod db;
 mod email;
 mod feedback;
 mod http;
+mod progress;
 mod rate_limit;
 mod relay;
 mod usage;
@@ -31,6 +32,7 @@ use email::brevo::BrevoMailer;
 use email::console::ConsoleMailer;
 use feedback::FeedbackState;
 use http::version::AppVersion;
+use progress::ProgressState;
 use rate_limit::RateLimiter;
 use relay::RelayState;
 use relay::anthropic::{Anthropic, Patience};
@@ -101,6 +103,10 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         alerts: alerts.clone(),
         anonymous: Arc::new(RateLimiter::per_hour(feedback::record::ANONYMOUS_PER_HOUR)),
     };
+    let progress = ProgressState {
+        pool: pool.clone(),
+        history_key: config.history_key.clone(),
+    };
     let text_calls = Arc::new(InFlight::default());
     let relay = RelayState {
         pool: pool.clone(),
@@ -155,6 +161,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         relay,
         billing,
         feedback,
+        progress,
         admin,
         windows,
     };
@@ -225,6 +232,10 @@ async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
         match feedback::record::forget_old(&pool).await {
             Ok(deleted) => tracing::info!(deleted, "old feedback deleted"),
             Err(error) => tracing::error!(error = %error, "old feedback not deleted"),
+        }
+        match progress::record::forget_old_batches(&pool).await {
+            Ok(deleted) => tracing::info!(deleted, "ids of progress batches of over 90 days deleted"),
+            Err(error) => tracing::error!(error = %error, "ids of old progress batches not deleted"),
         }
         billing::every_night(&billing).await;
     }

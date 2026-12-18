@@ -47,6 +47,12 @@ final class AccountModel {
     var confirmsDeletion = false
 
     @ObservationIgnored private let client: AccountClient
+    /// Le compte est lu : `newSession` après une connexion faite ici, faux pour une session gardée (au lancement).
+    @ObservationIgnored var onSignedIn: ((_ newSession: Bool) -> Void)?
+    /// La session est oubliée sur ce Mac : déconnexion, session refusée par le serveur, compte supprimé.
+    @ObservationIgnored var onSessionClosed: (() -> Void)?
+    /// Le compte est supprimé du serveur ; appelé avant `onSessionClosed`.
+    @ObservationIgnored var onAccountDeleted: (() -> Void)?
 
     init(client: AccountClient) {
         self.client = client
@@ -188,6 +194,7 @@ final class AccountModel {
                 code = ""
                 phase = .signedIn(response.account)
                 Log.account.info("Signed in")
+                onSignedIn?(true)
             } catch {
                 fail(error, back: back, action: "Session opening")
             }
@@ -201,6 +208,7 @@ final class AccountModel {
         }
         do throws(SouffleAPIError) {
             phase = .signedIn(try await client.account(session: session))
+            onSignedIn?(false)
         } catch .signedOut {
             forgetSession()
             fail(.signedOut, back: .signedOut, action: "Account read")
@@ -256,6 +264,8 @@ final class AccountModel {
         Task {
             do throws(SouffleAPIError) {
                 try await client.deleteAccount(session: session)
+                // Avant d'oublier la session : la progression sait encore si le compte supprimé était le sien.
+                onAccountDeleted?()
                 forgetSession()
                 phase = .signedOut
                 Log.account.info("Account deleted")
@@ -278,6 +288,7 @@ final class AccountModel {
         if !Credentials.setSession(nil) {
             Log.account.error("Session could not be removed from the Keychain")
         }
+        onSessionClosed?()
     }
 
     /// Le code d'erreur va dans le journal (jamais l'adresse, le jeton ni le code saisi), la phrase sous le champ.

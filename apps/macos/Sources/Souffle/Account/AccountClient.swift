@@ -76,6 +76,29 @@ struct AccountClient: Sendable {
         try await server.send(api.urlRequest(.post, "v1/billing/\(action)", session: session, body: body, timeout: 60))
     }
 
+    // MARK: - Progression
+
+    /// `GET /v1/me/progress` : le total du compte, tous Mac réunis.
+    func progress(session: String) async throws(SouffleAPIError) -> ProgressTotal {
+        try server.decode(ProgressTotal.self, from: await server.send(api.urlRequest(.get, "v1/me/progress", session: session)))
+    }
+
+    /// `POST /v1/me/progress/batches` : un lot déjà reçu n'est pas compté deux fois ; un lot d'avant la dernière remise à
+    /// zéro est refusé avec le numéro du compte.
+    func send(_ batch: ProgressBatchBody, session: String) async throws(SouffleAPIError) -> ProgressSent {
+        let request = api.urlRequest(.post, "v1/me/progress/batches", session: session, body: try server.encode(batch))
+        let (status, body) = try await server.exchange(request)
+        return try ProgressSent.read(status: status, body: body)
+    }
+
+    /// `DELETE /v1/me/progress` : le total du compte est vidé, sur tous ses Mac. `id` : tiré à la remise à zéro, le même
+    /// à chaque nouvel essai ; le serveur n'efface qu'une fois pour un même identifiant. Rend le numéro du compte.
+    func resetProgress(id: UUID, session: String) async throws(SouffleAPIError) -> Int {
+        let body = try server.encode(ProgressReset(id: id))
+        let request = api.urlRequest(.delete, "v1/me/progress", session: session, body: body)
+        return try server.decode(ProgressEpoch.self, from: await server.send(request)).epoch
+    }
+
     /// `DELETE /v1/session` : cette session ne vaut plus rien côté serveur.
     func signOut(session: String) async throws(SouffleAPIError) {
         try await server.send(api.urlRequest(.delete, "v1/session", session: session))
@@ -86,4 +109,14 @@ struct AccountClient: Sendable {
         // Un abonnement est arrêté chez Stripe avant.
         try await server.send(api.urlRequest(.delete, "v1/me", session: session, timeout: 45))
     }
+}
+
+/// `{id}` : le corps de `DELETE /v1/me/progress`.
+private struct ProgressReset: Encodable {
+    let id: UUID
+}
+
+/// `{epoch}` : la réponse de `DELETE /v1/me/progress`.
+private struct ProgressEpoch: Decodable {
+    let epoch: Int
 }

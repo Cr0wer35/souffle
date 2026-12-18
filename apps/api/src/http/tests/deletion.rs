@@ -32,10 +32,30 @@ async fn nothing_that_names_the_person_is_kept(pool: PgPool) {
          FROM accounts",
     )
     .await;
+    let progress = serde_json::json!({
+        "id": uuid::Uuid::new_v4(), "epoch": 0, "words": 12, "dictations": 1,
+        "days": { "2026-12-17": [12, 1] }, "styles": { "mail": [12, 1] }, "apps": ["0".repeat(64)],
+        "badges": { "first-breath": "2026-12-17T09:30:00Z" },
+    });
+    let sent = api
+        .call(Method::POST, "/v1/me/progress/batches", Some(&session), Some(progress))
+        .await;
+    assert_eq!(sent.status, StatusCode::OK, "{}", sent.body);
 
     delete(&api, &session).await;
 
-    for table in ["accounts", "sessions", "login_tokens", "admin_actions"] {
+    for table in [
+        "accounts",
+        "sessions",
+        "login_tokens",
+        "admin_actions",
+        "progress_accounts",
+        "progress_days",
+        "progress_styles",
+        "progress_apps",
+        "progress_badges",
+        "progress_batches",
+    ] {
         let rows: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT count(*) FROM {table}")))
             .fetch_one(&pool)
             .await

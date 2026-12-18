@@ -4,9 +4,14 @@ use sha2::{Digest, Sha256};
 
 /// 256 random bits, hex-encoded: sign-in links and sessions.
 pub fn random_token() -> String {
+    hex::encode(random_bytes())
+}
+
+/// 256 random bits.
+pub fn random_bytes() -> [u8; 32] {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes).expect("the OS random generator is available");
-    hex::encode(bytes)
+    bytes
 }
 
 /// Six digits, uniform (draws above the last full million are discarded).

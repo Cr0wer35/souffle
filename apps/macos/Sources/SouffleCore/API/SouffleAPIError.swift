@@ -34,6 +34,9 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
     case dailyLimitReached = "daily_limit_reached"
     /// Ce que Souffle offre chaque jour à tous les comptes gratuits réunis est épuisé : cet utilisateur n'y est pour rien.
     case freeBudgetReached = "free_budget_reached"
+    /// Un lot de progression fait avant la dernière remise à zéro du compte : le corps donne le numéro du compte
+    /// (`resetEpoch(in:)`), ce Mac vide le sien. Jamais montré.
+    case progressReset = "progress_reset"
     case `internal` = "internal"
     /// Le serveur n'a pas pu être joint (hors ligne, serveur arrêté, adresse introuvable).
     case offline
@@ -64,6 +67,16 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         }
     }
 
+    /// Le numéro de remise à zéro du compte, dans le corps d'un refus `progress_reset` ; nil pour tout autre corps.
+    public static func resetEpoch(in body: Data) -> Int? {
+        struct Body: Decodable {
+            let code: String
+            let epoch: Int
+        }
+        guard let refusal = try? JSONDecoder().decode(Body.self, from: body), refusal.code == progressReset.rawValue else { return nil }
+        return refusal.epoch
+    }
+
     /// Échec du réseau : seul le délai dépassé se distingue, tout le reste revient à « injoignable ».
     public init(_ error: URLError) {
         self = error.code == .timedOut ? .timeout : .offline
@@ -83,7 +96,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .rateLimited, .upstreamUnavailable, .internal, .offline, .timeout: true
         case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .signedOut, .upgradeRequired,
              .weeklyLimitReached, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription, .offerUnavailable,
-             .withdrawClosed, .accountBlocked, .dailyLimitReached, .freeBudgetReached, .unreadableAnswer: false
+             .withdrawClosed, .accountBlocked, .dailyLimitReached, .freeBudgetReached, .progressReset, .unreadableAnswer: false
         }
     }
 
@@ -126,6 +139,8 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
             "Vous avez atteint la limite du jour. Elle repart à zéro à minuit, heure de Paris."
         case .freeBudgetReached:
             "La part gratuite de Souffle est épuisée pour aujourd’hui. Revenez demain."
+        case .progressReset:
+            "Votre progression a été remise à zéro sur un autre Mac."
         case .internal:
             "Une erreur est survenue de notre côté. Réessayez dans un instant."
         case .offline:
@@ -157,6 +172,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .accountBlocked: "Compte Souffle bloqué"
         case .dailyLimitReached: "Limite du jour atteinte"
         case .freeBudgetReached: "Complet pour aujourd’hui, revenez demain"
+        case .progressReset: "Progression remise à zéro"
         case .internal: "Erreur de Souffle, réessayez"
         case .offline, .timeout: "Serveur Souffle injoignable"
         case .unreadableAnswer: "Souffle en panne, réessayez plus tard"
@@ -177,7 +193,7 @@ public enum SouffleAPIError: String, Error, CaseIterable, Sendable {
         case .rateLimited: "trop de demandes"
         case .upstreamUnavailable: "service indisponible"
         case .invalidRequest, .invalidLink, .expiredLink, .invalidCode, .alreadyPaid, .cardRefused, .offerClosed, .noSubscription,
-             .offerUnavailable, .withdrawClosed, .internal, .unreadableAnswer:
+             .offerUnavailable, .withdrawClosed, .progressReset, .internal, .unreadableAnswer:
             "erreur de Souffle"
         }
         return "Collé tel quel\u{00A0}: \(reason)"

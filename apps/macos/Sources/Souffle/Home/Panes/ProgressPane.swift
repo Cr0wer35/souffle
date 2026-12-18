@@ -42,22 +42,44 @@ struct ProgressContent: View {
                         StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
                     }
                     HStack(spacing: PaneLayout.cardSpacing) {
-                        StatCard(label: "Mots dictés", number: progress.snapshot.words,
-                                 caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
-                        StatCard(label: "Apps", number: progress.snapshot.apps.count,
+                        StatCard(label: "Mots dictés", number: progress.view.words,
+                                 caption: "en \(progress.view.dictations.formatted()) dictées", shown: shown)
+                        StatCard(label: "Apps", number: progress.view.appCount,
                                  caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
                     }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
-            AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 5)
+            AchievementsRow(unlocked: progress.view.unlocked, shown: shown).reveal(shown, order: 5)
+            Text(ProgressPane.whereKept(model))
+                .font(AppFont.font(13)).foregroundStyle(Theme.secondaryText)
+                .reveal(shown, order: 5)
         }
         .padding(.bottom, 24)
     }
 }
 
 extension ProgressPane {
+    /// Connecté, ou déjà envoyée à un compte : la progression est gardée avec lui.
+    static func isWithAccount(_ model: HomeModel) -> Bool {
+        model.account.hasSession || model.progress.belongsToAnAccount
+    }
+
+    /// Où la progression est gardée, en une ligne : la Progression et Confidentialité disent la même chose. Une remise
+    /// à zéro qui attend le serveur le dit à la place.
+    static func whereKept(_ model: HomeModel) -> String {
+        if model.progress.erasePending {
+            // Déconnecté, l'effacement attend la prochaine connexion à ce compte, pas seulement le réseau.
+            return model.account.hasSession
+                ? "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte dès que Souffle pourra joindre le serveur."
+                : "Remise à zéro en attente\u{00A0}: elle s’appliquera à votre compte à votre prochaine connexion."
+        }
+        return isWithAccount(model)
+            ? "Votre progression est gardée avec votre compte\u{00A0}: des nombres et des dates, jamais un texte."
+            : "Votre progression reste sur ce Mac\u{00A0}: des nombres et des dates, jamais un texte."
+    }
+
     static func duration(_ minutes: Int) -> String {
         minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(String(format: "%02d", minutes % 60))"
     }

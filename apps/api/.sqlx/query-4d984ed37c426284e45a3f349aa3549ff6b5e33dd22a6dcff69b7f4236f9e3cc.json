@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT day, words, dictations FROM progress_days WHERE account_id = $1 ORDER BY day",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "progress_days",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "words",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_days",
+            "name": "words"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dictations",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_days",
+            "name": "dictations"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "4d984ed37c426284e45a3f349aa3549ff6b5e33dd22a6dcff69b7f4236f9e3cc"
+}

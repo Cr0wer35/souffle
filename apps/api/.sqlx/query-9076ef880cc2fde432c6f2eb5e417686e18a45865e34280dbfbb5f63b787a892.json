@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT last_reset_id FROM progress_accounts WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last_reset_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "last_reset_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "9076ef880cc2fde432c6f2eb5e417686e18a45865e34280dbfbb5f63b787a892"
+}

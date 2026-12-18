@@ -8,14 +8,21 @@ import SouffleCore
 struct DictationPipeline {
     enum Outcome {
         /// `unformatted` : pourquoi le texte a été collé sans sa mise en forme ; nil quand tout s'est bien passé.
-        case pasted(words: Int, unformatted: SouffleAPIError? = nil)
+        /// `counted` : ce que la dictée ajoute à la progression, une fois la coche montrée.
+        case pasted(words: Int, unformatted: SouffleAPIError? = nil, counted: Counted)
         case nothingHeard
         case secureField
         case failed(Error)
     }
 
+    /// Une dictée pour la progression : les mots dits, l'app et son style.
+    struct Counted {
+        let words: Int
+        let appName: String?
+        let style: AppStyle
+    }
+
     let history: HistoryStore
-    let progress: ProgressStore
     /// Le texte qui vient d'être collé, pour que la correction en direct sache qu'il n'a pas été tapé.
     var onPasted: (String) -> Void = { _ in }
     /// Un texte sélectionné vient d'être réécrit à la voix.
@@ -59,11 +66,10 @@ struct DictationPipeline {
             let spokenWords = transcript.split(whereSeparator: { $0.isWhitespace }).count
             history.append(DictationRecord(date: Date(), appName: context.appName, words: spokenWords,
                                            latencyMs: timeline.afterReleaseMs, speakingMs: timeline.speakingMs, text: text, heard: transcript))
-            // Après le collage : le jeu ne retarde jamais le texte.
-            progress.record(words: spokenWords, appName: context.appName, style: AppStyle.forApp(bundleID: context.bundleID))
             if written.isRewrite { onRewritten() }
             Log.dictation.info("Dictation pasted (\(words, privacy: .public) words) — \(timeline.summary, privacy: .public)")
-            return .pasted(words: words, unformatted: written.refusal)
+            let counted = Counted(words: spokenWords, appName: context.appName, style: AppStyle.forApp(bundleID: context.bundleID))
+            return .pasted(words: words, unformatted: written.refusal, counted: counted)
         } catch {
             // Détail complet (cas et cause) dans les logs ; le contrôleur affiche le message court.
             Log.dictation.error("Dictation failed: \(String(describing: error), privacy: .public)")

@@ -21,48 +21,48 @@ struct StreakTests {
 
     @Test("A dictation at 23:59 and one at 00:01 are two days in a row")
     func midnight() {
-        var progress = ProgressSnapshot()
-        progress.record(words: 5, appName: "Notes", at: date("2026-12-10T23:59:00"), calendar: paris)
-        progress.record(words: 5, appName: "Notes", at: date("2026-12-11T00:01:00"), calendar: paris)
-        #expect(progress.streak(now: date("2026-12-11T09:00:00"), calendar: paris) == 2)
+        var progress = ProgressLedger()
+        progress.record(words: 5, app: "Notes", style: .neutral, at: date("2026-12-10T23:59:00"), calendar: paris)
+        progress.record(words: 5, app: "Notes", style: .neutral, at: date("2026-12-11T00:01:00"), calendar: paris)
+        #expect(progress.view.streak(now: date("2026-12-11T09:00:00"), calendar: paris) == 2)
     }
 
     @Test("Yesterday's streak still counts until today ends, and the mascot waits")
     func waiting() {
-        var progress = ProgressSnapshot()
-        progress.record(words: 5, appName: nil, at: date("2026-12-09T10:00:00"), calendar: paris)
-        progress.record(words: 5, appName: nil, at: date("2026-12-10T10:00:00"), calendar: paris)
+        var progress = ProgressLedger()
+        progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-09T10:00:00"), calendar: paris)
+        progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-10T10:00:00"), calendar: paris)
         let now = date("2026-12-11T18:00:00")
-        #expect(progress.streak(now: now, calendar: paris) == 2)
-        #expect(Streak.isWaiting(progress.activeDays, now: now, calendar: paris))
-        #expect(progress.streak(now: date("2026-12-12T08:00:00"), calendar: paris) == 0)
+        #expect(progress.view.streak(now: now, calendar: paris) == 2)
+        #expect(Streak.isWaiting(progress.view.activeDays, now: now, calendar: paris))
+        #expect(progress.view.streak(now: date("2026-12-12T08:00:00"), calendar: paris) == 0)
     }
 
     @Test("Across the spring daylight-saving change, days stay consecutive")
     func daylightSaving() {
-        var progress = ProgressSnapshot()
+        var progress = ProgressLedger()
         for day in ["2027-03-27", "2027-03-28", "2027-03-29"] {
-            progress.record(words: 1, appName: nil, at: date("\(day)T12:00:00"), calendar: paris)
+            progress.record(words: 1, app: nil, style: .neutral, at: date("\(day)T12:00:00"), calendar: paris)
         }
-        #expect(progress.streak(now: date("2027-03-29T20:00:00"), calendar: paris) == 3)
+        #expect(progress.view.streak(now: date("2027-03-29T20:00:00"), calendar: paris) == 3)
     }
 
     @Test("A day recorded in Paris keeps its date after moving to New York")
     func timeZoneChange() {
-        var progress = ProgressSnapshot()
-        progress.record(words: 1, appName: nil, at: date("2026-12-10T22:00:00"), calendar: paris)
+        var progress = ProgressLedger()
+        progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-10T22:00:00"), calendar: paris)
         // 22:00 à Paris le 10 = 16:00 à New York le 10 ; le lendemain à New York, la série continue.
         let newYork = calendar("America/New_York")
-        progress.record(words: 1, appName: nil, at: date("2026-12-11T10:00:00", "America/New_York"), calendar: newYork)
-        #expect(progress.streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
+        progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-11T10:00:00", "America/New_York"), calendar: newYork)
+        #expect(progress.view.streak(now: date("2026-12-11T11:00:00", "America/New_York"), calendar: newYork) == 2)
     }
 
     @Test("The week runs from six days ago to today, active days marked")
     func week() {
-        var progress = ProgressSnapshot()
-        progress.record(words: 1, appName: nil, at: date("2026-12-05T12:00:00"), calendar: paris)
-        progress.record(words: 1, appName: nil, at: date("2026-12-11T12:00:00"), calendar: paris)
-        let week = Streak.week(progress.activeDays, now: date("2026-12-11T18:00:00"), calendar: paris)
+        var progress = ProgressLedger()
+        progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-05T12:00:00"), calendar: paris)
+        progress.record(words: 1, app: nil, style: .neutral, at: date("2026-12-11T12:00:00"), calendar: paris)
+        let week = Streak.week(progress.view.activeDays, now: date("2026-12-11T18:00:00"), calendar: paris)
         #expect(week.map(\.day.description) == ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-11"])
         #expect(week.map(\.active) == [true, false, false, false, false, false, true])
     }
@@ -83,10 +83,10 @@ struct StreakTests {
 
     @Test("Day keys survive a JSON round trip")
     func coding() throws {
-        var progress = ProgressSnapshot()
-        let change = progress.record(words: 12, appName: "Mail", at: date("2026-12-11T07:30:00"), calendar: paris)
+        var progress = ProgressLedger()
+        let change = progress.record(words: 12, app: "Mail", style: .neutral, at: date("2026-12-11T07:30:00"), calendar: paris)
         #expect(change.newAchievements == [.firstBreath, .earlyBird])
-        let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: JSONEncoder().encode(progress))
+        let decoded = try JSONDecoder().decode(ProgressLedger.self, from: JSONEncoder().encode(progress))
         #expect(decoded == progress)
     }
 }
@@ -97,14 +97,14 @@ struct GameTests {
 
     @Test("The goal is announced once, when it is crossed")
     func goalOnce() {
-        var progress = ProgressSnapshot()
+        var progress = ProgressLedger()
         let noon = date("2026-12-11T12:00:00")
-        #expect(!progress.record(words: 200, appName: nil, at: noon, calendar: paris).goalJustReached)
-        #expect(progress.record(words: 150, appName: nil, at: noon, calendar: paris).goalJustReached)
-        #expect(!progress.record(words: 50, appName: nil, at: noon, calendar: paris).goalJustReached)
-        #expect(progress.wordsToday(now: noon, calendar: paris) == 400)
+        #expect(!progress.record(words: 200, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
+        #expect(progress.record(words: 150, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
+        #expect(!progress.record(words: 50, app: nil, style: .neutral, at: noon, calendar: paris).goalJustReached)
+        #expect(progress.view.wordsToday(now: noon, calendar: paris) == 400)
         // Le lendemain, on repart de zéro.
-        #expect(progress.wordsToday(now: date("2026-12-12T09:00:00"), calendar: paris) == 0)
+        #expect(progress.view.wordsToday(now: date("2026-12-12T09:00:00"), calendar: paris) == 0)
     }
 
     @Test("Levels follow the thresholds; the last level is full")
@@ -119,57 +119,44 @@ struct GameTests {
 
     @Test("Each achievement unlocks once, at the dictation that earns it")
     func unlockOnce() {
-        var progress = ProgressSnapshot()
+        var progress = ProgressLedger()
         let noon = date("2026-12-11T12:00:00")
-        #expect(progress.record(words: 9_990, appName: "Slack", at: noon, calendar: paris).newAchievements == [.firstBreath])
-        #expect(progress.record(words: 10, appName: "Slack", at: noon, calendar: paris).newAchievements == [.chatterbox])
-        #expect(progress.record(words: 10, appName: "Slack", at: noon, calendar: paris).newAchievements.isEmpty)
+        #expect(progress.record(words: 9_990, app: "Slack", style: .neutral, at: noon, calendar: paris).newAchievements == [.firstBreath])
+        #expect(progress.record(words: 10, app: "Slack", style: .neutral, at: noon, calendar: paris).newAchievements == [.chatterbox])
+        #expect(progress.record(words: 10, app: "Slack", style: .neutral, at: noon, calendar: paris).newAchievements.isEmpty)
     }
 
     @Test("Ten different apps make a « Tour du Mac »; empty names do not count")
     func tourOfApps() {
-        var progress = ProgressSnapshot()
+        var progress = ProgressLedger()
         let noon = date("2026-12-11T12:00:00")
-        for index in 0..<9 { progress.record(words: 1, appName: "App \(index)", at: noon, calendar: paris) }
-        #expect(progress.record(words: 1, appName: "", at: noon, calendar: paris).newAchievements.isEmpty)
-        #expect(progress.record(words: 1, appName: "App 9", at: noon, calendar: paris).newAchievements == [.tourOfApps])
+        for index in 0..<9 { progress.record(words: 1, app: "App \(index)", style: .neutral, at: noon, calendar: paris) }
+        #expect(progress.record(words: 1, app: "", style: .neutral, at: noon, calendar: paris).newAchievements.isEmpty)
+        #expect(progress.record(words: 1, app: "App 9", style: .neutral, at: noon, calendar: paris).newAchievements == [.tourOfApps])
     }
 
-    @Test("Words are kept for 371 days; older days stay active days only")
-    func pruning() {
-        var progress = ProgressSnapshot()
-        let start = date("2026-01-01T12:00:00")
-        for offset in 0..<400 {
-            progress.record(words: 1, appName: nil, at: paris.date(byAdding: .day, value: offset, to: start)!, calendar: paris)
-        }
-        #expect(progress.wordsByDay.count == 371)
-        #expect(progress.wordsByDay.keys.min()?.description == "2026-01-30")
-        #expect(progress.activeDays.count == 400)
-    }
 }
 
 @Suite("Usage by kind of app")
 struct StyleCountTests {
     let paris = calendar("Europe/Paris")
 
-    @Test("Words and dictations are counted per style; no style counts as neutral")
+    @Test("Words and dictations are counted per style, and sent so")
     func countsPerStyle() {
-        var progress = ProgressSnapshot()
+        var progress = ProgressLedger()
         let noon = date("2026-12-11T12:00:00")
-        progress.record(words: 10, appName: "Slack", style: .message, at: noon, calendar: paris)
-        progress.record(words: 5, appName: "Slack", style: .message, at: noon, calendar: paris)
-        progress.record(words: 7, appName: "Mail", style: .mail, at: noon, calendar: paris)
-        progress.record(words: 3, appName: nil, at: noon, calendar: paris)
-        #expect(progress.wordsByStyle == [.message: 15, .mail: 7, .neutral: 3])
-        #expect(progress.dictationsByStyle == [.message: 2, .mail: 1, .neutral: 1])
-    }
-
-    @Test("Style counts survive a JSON round trip")
-    func roundTrip() throws {
-        var progress = ProgressSnapshot()
-        progress.record(words: 4, appName: "Terminal", style: .technical, at: date("2026-12-11T12:00:00"), calendar: paris)
-        let decoded = try JSONDecoder().decode(ProgressSnapshot.self, from: JSONEncoder().encode(progress))
-        #expect(decoded == progress)
+        progress.record(words: 10, app: "Slack", style: .message, at: noon, calendar: paris)
+        progress.record(words: 5, app: "Slack", style: .message, at: noon, calendar: paris)
+        progress.record(words: 7, app: "Mail", style: .mail, at: noon, calendar: paris)
+        progress.record(words: 3, app: nil, style: .neutral, at: noon, calendar: paris)
+        #expect(progress.view.usage.shares.map(\.count) == [2, 1, 1])
+        progress.received(ProgressTotal(account: UUID(), epoch: 0, salt: Data(count: 32)))
+        guard case .send(let body, _) = progress.nextStep(now: Fixture.now) else {
+            Issue.record("a batch to send")
+            return
+        }
+        #expect(body.styles == ["message": ProgressCounts(words: 15, dictations: 2), "mail": ProgressCounts(words: 7, dictations: 1),
+                                "neutral": ProgressCounts(words: 3, dictations: 1)])
     }
 
     @Test("A progress file written before the styles still reads, with empty style counts")
@@ -181,30 +168,24 @@ struct StyleCountTests {
         #expect(progress.dictations == 2)
         #expect(progress.activeDays.map(\.description).sorted() == ["2026-12-10", "2026-12-11"])
         #expect(progress.apps == ["Mail", "Slack"])
-        #expect(progress.wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
         #expect(progress.unlocked[.earlyBird] == Date(timeIntervalSinceReferenceDate: 818_577_000))
         #expect(Set(progress.unlocked.keys) == [.earlyBird, .firstBreath])
         #expect(progress.wordsByStyle.isEmpty)
         #expect(progress.dictationsByStyle.isEmpty)
         #expect(progress.dictationsByDay.isEmpty)
+        let ledger = try ProgressLedger.loaded(ledger: nil, legacy: Data(saved.utf8), history: [], calendar: paris,
+                                               now: date("2026-12-11T18:00:00"))
+        #expect(ledger.view.wordsToday(now: date("2026-12-11T18:00:00"), calendar: paris) == 30)
     }
 
     @Test("Dictations are counted per day, and the calendar shows them; unknown days stay unknown")
     func dictationsPerDay() {
-        var progress = ProgressSnapshot()
-        progress.record(words: 5, appName: nil, at: date("2026-12-10T09:00:00"), calendar: paris)
-        progress.record(words: 7, appName: nil, at: date("2026-12-11T09:00:00"), calendar: paris)
-        progress.record(words: 3, appName: nil, at: date("2026-12-11T23:59:00"), calendar: paris)
-        #expect(progress.dictationsByDay.mapKeys(\.description) == ["2026-12-10": 1, "2026-12-11": 2])
-        let grid = ActivityCalendar(words: progress.wordsByDay, dictations: progress.dictationsByDay, weeks: 1,
-                                    now: date("2026-12-11T18:00:00"), calendar: paris)
+        var progress = ProgressLedger()
+        progress.record(words: 5, app: nil, style: .neutral, at: date("2026-12-10T09:00:00"), calendar: paris)
+        progress.record(words: 7, app: nil, style: .neutral, at: date("2026-12-11T09:00:00"), calendar: paris)
+        progress.record(words: 3, app: nil, style: .neutral, at: date("2026-12-11T23:59:00"), calendar: paris)
+        let grid = progress.view.activity(weeks: 1, now: date("2026-12-11T18:00:00"), calendar: paris)
         #expect(grid.weeks.flatMap { $0 }.map(\.dictations) == [nil, nil, nil, 1, 2])
-    }
-}
-
-private extension Dictionary {
-    func mapKeys<T: Hashable>(_ transform: (Key) -> T) -> [T: Value] {
-        Dictionary<T, Value>(uniqueKeysWithValues: map { (transform($0.key), $0.value) })
     }
 }
 

@@ -10,6 +10,7 @@ use time::OffsetDateTime;
 use crate::admin::error::AdminError;
 use crate::auth::error::AuthError;
 use crate::billing::error::BillingError;
+use crate::progress::ProgressError;
 use crate::relay::error::RelayError;
 use crate::usage::quota::Refusal;
 
@@ -55,6 +56,10 @@ pub enum ErrorCode {
     FreeBudgetReached {
         resets_at: OffsetDateTime,
     },
+    /// A batch of progress made before the account's last reset. The body also carries the account's `epoch`.
+    ProgressReset {
+        epoch: i32,
+    },
     Internal,
 }
 
@@ -82,6 +87,7 @@ impl ErrorCode {
             Self::WeeklyLimitReached { .. } => "weekly_limit_reached",
             Self::DailyLimitReached { .. } => "daily_limit_reached",
             Self::FreeBudgetReached { .. } => "free_budget_reached",
+            Self::ProgressReset { .. } => "progress_reset",
             Self::Internal => "internal",
         }
     }
@@ -99,7 +105,8 @@ impl ErrorCode {
             | Self::OfferUnavailable
             | Self::WithdrawClosed
             | Self::OfferClosed
-            | Self::NoAddress => StatusCode::CONFLICT,
+            | Self::NoAddress
+            | Self::ProgressReset { .. } => StatusCode::CONFLICT,
             Self::SignedOut => StatusCode::UNAUTHORIZED,
             Self::Forbidden | Self::AccountBlocked => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
@@ -147,6 +154,8 @@ struct ErrorBody<'a> {
     message: &'a str,
     #[serde(skip_serializing_if = "Option::is_none", with = "time::serde::rfc3339::option")]
     resets_at: Option<OffsetDateTime>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    epoch: Option<i32>,
 }
 
 impl IntoResponse for ApiError {
@@ -157,10 +166,15 @@ impl IntoResponse for ApiError {
             | ErrorCode::FreeBudgetReached { resets_at } => Some(resets_at),
             _ => None,
         };
+        let epoch = match self.code {
+            ErrorCode::ProgressReset { epoch } => Some(epoch),
+            _ => None,
+        };
         let body = ErrorBody {
             code: self.code.as_str(),
             message: &self.message,
             resets_at,
+            epoch,
         };
         (self.code.status(), Json(body)).into_response()
     }
@@ -264,6 +278,24 @@ impl From<AdminError> for ApiError {
 }
 
 impl IntoResponse for AdminError {
+    fn into_response(self) -> Response {
+        ApiError::from(self).into_response()
+    }
+}
+
+impl From<ProgressError> for ApiError {
+    fn from(error: ProgressError) -> Self {
+        let code = match &error {
+            ProgressError::InvalidRequest(_) => ErrorCode::InvalidRequest,
+            ProgressError::Reset { epoch } => ErrorCode::ProgressReset { epoch: *epoch },
+            ProgressError::RateLimited => ErrorCode::RateLimited,
+            ProgressError::Database(_) => ErrorCode::Internal,
+        };
+        Self::logged(code, &error)
+    }
+}
+
+impl IntoResponse for ProgressError {
     fn into_response(self) -> Response {
         ApiError::from(self).into_response()
     }

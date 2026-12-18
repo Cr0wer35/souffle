@@ -11,13 +11,13 @@ public enum ProgressMood: Equatable, Sendable {
     /// En route vers l'objectif.
     case onTheWay(wordsLeft: Int)
 
-    public init(snapshot: ProgressSnapshot, goal: DailyGoal, now: Date, calendar: Calendar) {
-        if snapshot.dictations == 0 {
+    public init(progress: ProgressView, goal: DailyGoal, now: Date, calendar: Calendar) {
+        if progress.dictations == 0 {
             self = .firstTime
         } else if goal.isReached {
             self = .goalReached
-        } else if Streak.isWaiting(snapshot.activeDays, now: now, calendar: calendar) {
-            self = .streakWaiting(days: snapshot.streak(now: now, calendar: calendar))
+        } else if progress.isStreakWaiting(now: now, calendar: calendar) {
+            self = .streakWaiting(days: progress.streak(now: now, calendar: calendar))
         } else {
             self = .onTheWay(wordsLeft: goal.target - goal.wordsToday)
         }

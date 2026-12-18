@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT badge, earned_at FROM progress_badges WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "badge",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_badges",
+            "name": "badge"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "earned_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "progress_badges",
+            "name": "earned_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "985e16ee8db0785f259ee72e5f057241137865b0af44ec5d25bf6a58a9a8f8a9"
+}

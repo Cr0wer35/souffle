@@ -24,6 +24,8 @@ use crate::billing::routes as billing_routes;
 use crate::billing::{BillingState, leaving_site};
 use crate::feedback::FeedbackState;
 use crate::feedback::routes as feedback_routes;
+use crate::progress::ProgressState;
+use crate::progress::routes as progress_routes;
 use crate::relay::RelayState;
 use crate::relay::routes as relay_routes;
 use crate::windows::WindowsState;
@@ -37,6 +39,7 @@ pub struct Services {
     pub relay: RelayState,
     pub billing: BillingState,
     pub feedback: FeedbackState,
+    pub progress: ProgressState,
     pub admin: AdminState,
     pub windows: WindowsState,
 }
@@ -48,6 +51,7 @@ pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<Pro
         relay,
         billing,
         feedback,
+        progress,
         admin,
         windows,
     } = services;
@@ -58,6 +62,7 @@ pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<Pro
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
         .merge(feedback_routes::api(feedback))
+        .merge(progress_routes::api(progress))
         .merge(billing_routes::api(billing.clone()))
         .layer(from_fn_with_state(Arc::new(minimum_version), version::require_minimum))
         // Après la version : une page web n'est pas une version de l'app.

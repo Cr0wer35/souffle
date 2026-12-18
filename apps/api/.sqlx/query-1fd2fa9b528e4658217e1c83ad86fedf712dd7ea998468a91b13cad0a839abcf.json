@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT style, words, dictations FROM progress_styles WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "style",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "progress_styles",
+            "name": "style"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "words",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_styles",
+            "name": "words"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "dictations",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_styles",
+            "name": "dictations"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1fd2fa9b528e4658217e1c83ad86fedf712dd7ea998468a91b13cad0a839abcf"
+}

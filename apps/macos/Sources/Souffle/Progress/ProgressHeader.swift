@@ -10,7 +10,7 @@ struct ProgressHeader: View {
     var body: some View {
         let now = Date()
         let goal = progress.goal(now: now)
-        let mood = ProgressMood(snapshot: progress.snapshot, goal: goal, now: now, calendar: .current)
+        let mood = ProgressMood(progress: progress.view, goal: goal, now: now, calendar: .current)
         HStack(spacing: 18) {
             AnimationView(animation: mood.animation, playback: mood.playback)
                 .frame(width: 84, height: 84)
