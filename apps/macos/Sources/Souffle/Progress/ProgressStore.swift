@@ -26,7 +26,8 @@ final class ProgressStore {
     /// Remise à zéro ici ; l'effacement sur le compte attend le serveur.
     private(set) var erasePending: Bool
 
-    @ObservationIgnored private(set) var ledger: ProgressLedger
+    /// Observé : « Remettre à zéro » se rallume dès que le total a dit le compte de la connexion.
+    private(set) var ledger: ProgressLedger
     /// Après « Remettre à zéro » : l'effacement part tout de suite s'il le peut.
     @ObservationIgnored var onErasedEverywhere: (() -> Void)?
     @ObservationIgnored private let fileURL: URL
@@ -39,17 +40,19 @@ final class ProgressStore {
         legacyURL = directory.appendingPathComponent("progress.json")
         self.calendar = calendar
         let file = try? Data(contentsOf: fileURL)
+        let loaded: ProgressLedger
         do {
-            ledger = try .loaded(ledger: file, legacy: try? Data(contentsOf: legacyURL), history: seed, calendar: calendar,
-                                  now: Date())
+            loaded = try .loaded(ledger: file, legacy: try? Data(contentsOf: legacyURL), history: seed, calendar: calendar,
+                                 now: Date())
         } catch {
             // Ni migration ni historique : ils ont déjà été comptés dans ce fichier, et le seraient deux fois.
             Log.history.error("Progress unreadable, starting over: \(error.localizedDescription, privacy: .public)")
-            ledger = ProgressLedger()
+            loaded = ProgressLedger()
         }
-        view = ledger.view
-        belongsToAnAccount = ledger.belongsToAnAccount
-        erasePending = ledger.state == .erasePending
+        ledger = loaded
+        view = loaded.view
+        belongsToAnAccount = loaded.belongsToAnAccount
+        erasePending = loaded.state == .erasePending
         if file == nil { save() }
     }
 
@@ -74,13 +77,22 @@ final class ProgressStore {
         pending.isEmpty ? nil : pending.removeFirst()
     }
 
-    /// « Remettre à zéro » : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. `sessionOpen` :
-    /// une connexion existe, même si le compte n'est pas encore relu. Le fichier vide reste : sans lui, le prochain
-    /// lancement repartirait de l'historique. Celui des versions d'avant part : aucune ne relit l'ancienne progression
-    /// telle quelle. Une version d'avant relancée repart pourtant de l'historique des dictées, comme à son premier
-    /// lancement : effacer ce fichier ne l'empêche pas.
+    /// « Remettre à zéro » se peut maintenant (`ProgressLedger.canErase`). `sessionOpen` : une connexion existe, même
+    /// si le compte n'est pas encore relu.
+    func canErase(sessionOpen: Bool) -> Bool {
+        ledger.canErase(sessionOpen: sessionOpen)
+    }
+
+    /// « Remettre à zéro » : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. Rien, si ce
+    /// n'est plus possible (`canErase`) depuis que la confirmation s'est ouverte. Le fichier vide reste : sans lui, le
+    /// prochain lancement repartirait de l'historique. Celui des versions d'avant part : aucune ne relit l'ancienne
+    /// progression telle quelle. Une version d'avant relancée repart pourtant de l'historique des dictées, comme à son
+    /// premier lancement : effacer ce fichier ne l'empêche pas.
     func eraseEverywhere(sessionOpen: Bool) {
-        update { $0.eraseEverywhere(sessionOpen: sessionOpen) }
+        guard update({ $0.eraseEverywhere(sessionOpen: sessionOpen) }) else {
+            Log.history.notice("Progress not reset: the session's account is not known yet")
+            return
+        }
         pending = []
         removeLegacyFile()
         Log.history.info("Progress reset")

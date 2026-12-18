@@ -95,58 +95,61 @@ struct ProgressResetTests {
         #expect(ledger.state == .neverSent)
     }
 
-    @Test("Signed in before the first total: the account the total names is erased, what was dictated since is kept")
-    func eraseBeforeTheAccountIsKnown() throws {
-        var ledger = ProgressLedger()
-        dictate(&ledger, 5)
-        ledger.eraseEverywhere(sessionOpen: true)
-        #expect(ledger.state == .erasePending)
-        dictate(&ledger, 3)
-        #expect(ledger.nextStep(now: Fixture.now) == .read, "whose account it is comes from the total")
-        ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
-        #expect(words(ledger) == 3)
-        guard case .erase = ledger.nextStep(now: Fixture.now) else { Issue.record("the account is erased first"); return }
-        ledger.answerErase(epoch: 3)
-        let body = try ledger.requireBody()
-        #expect(body.epoch == 3)
-        #expect(body.words == 3)
-    }
-
-    @Test("Reset before the first total, then signed out: the erase was for that session's account, nothing waits")
-    func eraseBeforeTheAccountIsKnownThenSignedOut() {
+    @Test("Signed in before the total names the account: no reset, asked or not; possible again once it is named")
+    func noResetBeforeTheAccountIsKnown() {
         var never = ProgressLedger()
         dictate(&never, 5)
+        #expect(never.canErase(sessionOpen: false))
         never.sessionOpened()
+        #expect(!never.canErase(sessionOpen: true), "it will go to the account the total names: which one is not known")
+        let before = never
         never.eraseEverywhere(sessionOpen: true)
-        never.sessionClosed()
-        #expect(never.state == .neverSent)
+        #expect(never == before, "asked from a confirmation left open: nothing is erased, nothing waits")
+        never.received(Fixture.total())
+        #expect(never.canErase(sessionOpen: true))
 
         var known = signedIn()
+        #expect(known.canErase(sessionOpen: true))
         known.sessionOpened()
-        dictate(&known, 7)
+        #expect(!known.canErase(sessionOpen: true), "another session: its account may be another one")
+        let kept = known
         known.eraseEverywhere(sessionOpen: true)
+        #expect(known == kept)
         known.sessionClosed()
-        #expect(known.state == .upToDate)
-        known.sessionOpened()
-        known.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
-        #expect(known.nextStep(now: Fixture.now) == .done, "no erase goes to the next session's account")
+        #expect(known.canErase(sessionOpen: false), "signed out: the account of this Mac's progress is the one erased")
+        #expect(words(known) == 105)
     }
 
-    @Test("Signed in to another account not yet known: that account is erased, not the one before it")
-    func eraseANewcomerAccount() throws {
+    @Test("An erase owed to an account outlives a session closed before its total: the same erase, first, when the account is back")
+    func eraseOwedOutlivesASessionNeverNamed() {
         var ledger = signedIn()
+        ledger.sessionClosed()
+        ledger.eraseEverywhere(sessionOpen: false)
+        let erase = ledger.nextStep(now: Fixture.now)
+        guard case .erase = erase else { Issue.record("an erase waits, got \(erase)"); return }
         ledger.sessionOpened()
-        dictate(&ledger, 7)
         ledger.eraseEverywhere(sessionOpen: true)
-        #expect(words(ledger) == 0)
-        dictate(&ledger, 2)
+        ledger.sessionClosed()
+        #expect(ledger.state == .erasePending)
+        ledger.sessionOpened()
+        ledger.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        #expect(ledger.nextStep(now: Fixture.now) == erase)
+    }
+
+    @Test("An erase waiting for an account goes aside with it, and first when that account is back")
+    func eraseKeptAside() throws {
+        var ledger = signedIn()
+        ledger.eraseEverywhere(sessionOpen: true)
+        let erase = ledger.nextStep(now: Fixture.now)
+        ledger.sessionOpened()
         ledger.received(Fixture.total(Fixture.accountB, epoch: 4, words: 40, dictations: 4))
-        guard case .erase = ledger.nextStep(now: Fixture.now) else { Issue.record("B is erased first"); return }
-        ledger.answerErase(epoch: 5)
+        #expect(ledger.state != .erasePending, "B is not the account that was reset")
+        dictate(&ledger, 2)
         #expect(try ledger.requireBody().words == 2)
         ledger.sessionOpened()
         ledger.received(Fixture.total(Fixture.accountA, epoch: 2, words: 100, dictations: 10))
-        #expect(ledger.state != .erasePending, "A was not the account signed in")
+        #expect(ledger.state == .erasePending)
+        #expect(ledger.nextStep(now: Fixture.now) == erase)
     }
 
     @Test("A reset made elsewhere while an erase waits here: this Mac's erase still goes, by its id")

@@ -67,7 +67,8 @@ struct PrivacyContent: View {
                     SettingRow(title: "Progression", detail: ProgressPane.whereKept(model)) {
                         Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress(withAccount: ProgressPane.isWithAccount(model)) }
                             .buttonStyle(SecondaryButtonStyle(size: .row))
-                            .disabled(model.progress.view.dictations == 0)
+                            .disabled(model.progress.view.dictations == 0
+                                      || !model.progress.canErase(sessionOpen: model.account.hasSession))
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     RowDivider()

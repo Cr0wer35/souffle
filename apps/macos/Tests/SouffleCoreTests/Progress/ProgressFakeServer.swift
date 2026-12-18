@@ -3,11 +3,13 @@ import SouffleCore
 
 /// Le serveur de la progression, réduit à ses règles (`apps/api/src/progress/record.rs`) : un total par compte, un lot
 /// d'un autre numéro refusé avec celui du compte, un lot déjà reçu jamais recompté, une remise à zéro par son
-/// identifiant. Il note chaque dictée comptée, même effacée depuis : la dictée `i` pèse `10^i` mots, chaque chiffre
-/// des mots d'un lot dit combien de fois elle y est.
+/// identifiant, qui oublie les lots reçus. La dictée `i` pèse `10^i` mots : chaque chiffre des mots d'un lot ou d'un
+/// total dit combien de fois elle y est.
 struct ProgressFakeServer {
     enum Answer {
-        case counted(ProgressTotal)
+        /// `kept` : les mots que le compte garde sous l'identifiant de ce lot, les siens, ou ceux du premier lot reçu
+        /// avec cet identifiant.
+        case counted(ProgressTotal, kept: Int)
         case reset(epoch: Int)
     }
 
@@ -16,16 +18,17 @@ struct ProgressFakeServer {
         var epoch = 0
         var words = 0
         var dictations = 0
-        var batches: Set<UUID> = []
+        /// Les lots reçus depuis la dernière remise à zéro, avec leurs mots.
+        var batches: [UUID: Int] = [:]
         var lastReset: UUID?
     }
 
     private var accounts: [UUID: Account]
     private(set) var deleted: Set<UUID> = []
-    /// Pour chaque compte, combien de fois chaque dictée y a été comptée.
-    private(set) var counted: [UUID: [Int: Int]] = [:]
-    /// Les `DELETE` reçus, qu'ils aient effacé ou non.
-    private(set) var erasesAsked = 0
+    /// Les dictées qu'un total a tenues deux fois.
+    private(set) var countedTwice: Set<Int> = []
+    /// Les remises à zéro qui ont vidé un total, par compte.
+    private(set) var erasesApplied: [UUID: Int] = [:]
 
     init(accounts: [UUID]) {
         self.accounts = Dictionary(uniqueKeysWithValues: accounts.enumerated().map { index, account in
@@ -39,29 +42,35 @@ struct ProgressFakeServer {
                              dictations: row.dictations)
     }
 
+    /// Les dictées du total du compte ; nil s'il est supprimé.
+    func dictations(of account: UUID) -> Set<Int>? {
+        accounts[account].map { Self.dictations(in: $0.words) }
+    }
+
     mutating func post(_ body: ProgressBatchBody, to account: UUID) -> Answer {
         var row = accounts[account]!
         guard body.epoch == row.epoch else { return .reset(epoch: row.epoch) }
-        if row.batches.insert(body.id).inserted {
+        if row.batches[body.id] == nil {
+            row.batches[body.id] = body.words
             row.words += body.words
             row.dictations += body.dictations
-            note(words: body.words, for: account)
+            countedTwice.formUnion(Self.times(in: row.words).filter { $0.value > 1 }.keys)
         }
         accounts[account] = row
-        return .counted(total(account))
+        return .counted(total(account), kept: row.batches[body.id]!)
     }
 
     /// `effective` : le total a été vidé ; faux quand l'identifiant est celui de la dernière remise à zéro.
     mutating func erase(_ id: UUID, of account: UUID) -> (epoch: Int, effective: Bool) {
-        erasesAsked += 1
         var row = accounts[account]!
         guard row.lastReset != id else { return (row.epoch, false) }
         row.epoch += 1
         row.words = 0
         row.dictations = 0
-        row.batches = []
+        row.batches = [:]
         row.lastReset = id
         accounts[account] = row
+        erasesApplied[account, default: 0] += 1
         return (row.epoch, true)
     }
 
@@ -70,18 +79,21 @@ struct ProgressFakeServer {
         deleted.insert(account)
     }
 
-    /// Combien de fois la dictée `index` a été comptée, tous comptes réunis.
-    func timesCounted(_ index: Int) -> Int {
-        counted.values.reduce(0) { $0 + ($1[index] ?? 0) }
+    /// Les dictées que ces mots comptent.
+    static func dictations(in words: Int) -> Set<Int> {
+        Set(times(in: words).keys)
     }
 
-    private mutating func note(words: Int, for account: UUID) {
+    /// Combien de fois ces mots comptent chaque dictée.
+    private static func times(in words: Int) -> [Int: Int] {
+        var times: [Int: Int] = [:]
         var rest = words
         var index = 0
         while rest > 0 {
-            if rest % 10 > 0 { counted[account, default: [:]][index, default: 0] += rest % 10 }
+            if rest % 10 > 0 { times[index] = rest % 10 }
             rest /= 10
             index += 1
         }
+        return times
     }
 }

@@ -33,9 +33,6 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     private(set) var aside: [UUID: ProgressAccount] = [:]
     /// L'empreinte du numéro du matériel de ce Mac, pour reconnaître une copie.
     private(set) var machine: MachineMark?
-    /// Remis à zéro connecté, avant que le total ait dit le compte de la connexion : l'identifiant de la remise à zéro,
-    /// pour effacer le compte que le prochain total nomme ; oublié si la connexion se ferme avant.
-    private(set) var eraseOnArrival: UUID?
     /// Les lots tirés de l'historique au premier lancement : laissés de côté si le premier compte a déjà des dictées,
     /// venues de ce Mac avant ou d'un autre.
     private(set) var historyBatches: Set<UUID> = []
@@ -82,7 +79,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     private var sessionAccountKnown: Bool { owner != .nobody && newcomers.isEmpty }
 
     public var state: State {
-        if held.pendingErase != nil || eraseOnArrival != nil { return .erasePending }
+        if held.pendingErase != nil { return .erasePending }
         if owner == .nobody { return .neverSent }
         return held.hasUnsent || newcomers.contains { !$0.isEmpty } ? .waitingForTheNetwork : .upToDate
     }
@@ -97,8 +94,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     /// Une connexion vient de s'ouvrir, peut-être à un autre compte : ce qui se dicte ensuite attend le total, qui dit
     /// lequel. Une progression jamais envoyée n'attend pas : elle va au premier compte, quel qu'il soit. Ce qui attendait
-    /// le compte d'une connexion d'avant va à la progression de ce Mac, comme à une déconnexion ; sa remise à zéro est
-    /// oubliée.
+    /// le compte d'une connexion d'avant va à la progression de ce Mac, comme à une déconnexion.
     public mutating func sessionOpened() {
         // Une connexion remplacée sans avoir été fermée ici : ses dictées vont au compte de ce Mac, celui de la nouvelle
         // connexion seulement si c'est le même.
@@ -111,8 +107,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// ait dit son compte va à la progression de ce Mac, celle du compte d'avant, comme toute dictée faite déconnecté :
     /// au numéro de ce compte, sans les apps déjà comptées pour lui. Chaque lot y entre fermé, avec son identifiant :
     /// une dictée ne change jamais de lot, car une copie de ce Mac garde peut-être le même, que le serveur ne compte
-    /// qu'une fois. Une remise à zéro faite pour ce compte inconnu n'attend plus : elle a vidé ce Mac, et rien ne dira
-    /// plus quel compte effacer.
+    /// qu'une fois. Un effacement qui attend le compte de ce Mac attend toujours.
     public mutating func sessionClosed() {
         for var batch in newcomers where !batch.isEmpty {
             batch.epoch = held.open.epoch
@@ -120,7 +115,6 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
             held.sealed.append(batch)
         }
         newcomers = []
-        eraseOnArrival = nil
     }
 
     // MARK: - Dictées
@@ -170,45 +164,35 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     // MARK: - Réponses du serveur
 
     /// Le total du compte connecté (`GET`, ou la réponse à un lot). Le premier compte qui le lit prend la progression
-    /// jamais envoyée ; un autre compte que celui de ce Mac met la sienne de côté, et retrouve celle gardée pour lui.
-    /// Arriver ne fait rien célébrer : seule une dictée le fait.
+    /// jamais envoyée ; un autre compte que celui de ce Mac met la sienne de côté, et retrouve celle gardée pour lui,
+    /// avec l'effacement qui l'attendait. Arriver ne fait rien célébrer : seule une dictée le fait.
     public mutating func received(_ total: ProgressTotal) {
-        let cameBack = switchTo(total)
-        if let id = eraseOnArrival {
-            // Ce que ce Mac gardait pour ce compte date d'avant la remise à zéro ; ce qui s'est dicté depuis attend
-            // dans `newcomers`, ou dans le lot ouvert d'une progression jamais envoyée.
-            if cameBack { held.empty(at: nil) }
-            held.pendingErase = id
-            eraseOnArrival = nil
-        }
+        switchTo(total)
         held.sealed += newcomers.filter { !$0.isEmpty }
         newcomers = []
         held.take(total)
     }
 
-    /// Le compte du total devient celui de ce Mac. Vrai quand il retrouve ce qui était gardé de côté pour lui.
-    private mutating func switchTo(_ total: ProgressTotal) -> Bool {
+    /// Le compte du total devient celui de ce Mac.
+    private mutating func switchTo(_ total: ProgressTotal) {
         switch owner {
         case .nobody:
             owner = .account(total.account)
             if total.dictations > 0 { held.sealed.removeAll { historyBatches.contains($0.id) } }
             historyBatches = []
             // Gardé de côté pour ce compte avant la suppression d'un autre : il le retrouve, et ce qui s'est dicté
-            // depuis part avec, en lots à lui. Sauf remise à zéro en attente : ce qui était de côté date d'avant elle.
-            if let kept = aside.removeValue(forKey: total.account), eraseOnArrival == nil {
+            // depuis part avec, en lots à lui, après l'effacement s'il en attendait un.
+            if let kept = aside.removeValue(forKey: total.account) {
                 let since = held.batches.filter { !$0.isEmpty }
                 held = kept
                 held.sealed += since
             }
-            return false
         case .account(let current) where current != total.account:
             aside[current] = held
-            let kept = aside.removeValue(forKey: total.account)
-            held = kept ?? ProgressAccount()
+            held = aside.removeValue(forKey: total.account) ?? ProgressAccount()
             owner = .account(total.account)
-            return kept != nil
         case .account:
-            return false
+            break
         }
     }
 
@@ -241,23 +225,27 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     // MARK: - Remettre à zéro
 
-    /// Tout se vide ici tout de suite. Sur le serveur, avant tout envoi, par un identifiant tiré maintenant et gardé
-    /// jusqu'à la réponse : connecté, le compte de la connexion, dès que son total le nomme s'il ne l'a pas encore fait ;
-    /// déconnecté, le compte à qui va cette progression, à la prochaine connexion à ce compte. Jamais envoyée et
-    /// déconnecté : rien à effacer ailleurs.
-    public mutating func eraseEverywhere(sessionOpen: Bool) {
-        let id = UUID()
-        let accountKnown = sessionAccountKnown
-        newcomers = newcomers.isEmpty ? [] : [ProgressBatch(epoch: nil)]
+    /// « Remettre à zéro » se peut maintenant. Pas tant qu'une connexion attend que son total dise son compte : rien
+    /// ne dit encore quel compte effacer, et un effacement promis à un compte inconnu s'est perdu à chaque essai (plan,
+    /// « Tried and failed »). Déconnecté, c'est toujours possible : le compte est celui de ce Mac, ou aucun.
+    public func canErase(sessionOpen: Bool) -> Bool {
+        !sessionOpen || sessionAccountKnown
+    }
+
+    /// Tout se vide ici tout de suite. Sur le serveur, c'est le compte de ce Mac qui est effacé, avant tout envoi, par
+    /// un identifiant tiré maintenant et gardé jusqu'à la réponse du serveur à cet identifiant : il suit ce compte
+    /// s'il est mis de côté, et remplace celui d'une remise à zéro d'avant, que le serveur efface tout autant. Jamais
+    /// envoyée : rien à effacer ailleurs. Faux, et rien ne change, quand ce n'est pas possible (`canErase`) : la
+    /// connexion a pu s'ouvrir pendant que la confirmation était à l'écran.
+    @discardableResult
+    public mutating func eraseEverywhere(sessionOpen: Bool) -> Bool {
+        guard canErase(sessionOpen: sessionOpen) else { return false }
+        // Vide, sauf si la session a disparu du Trousseau sans que la connexion soit fermée ici.
+        newcomers = []
         historyBatches = []
         held.empty(at: held.server?.epoch)
-        held.pendingErase = nil
-        eraseOnArrival = nil
-        if sessionOpen, !accountKnown {
-            eraseOnArrival = id
-        } else if held.server != nil {
-            held.pendingErase = id
-        }
+        if owner != .nobody { held.pendingErase = UUID() }
+        return true
     }
 
     // MARK: - Compte supprimé
@@ -270,9 +258,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     public mutating func accountDeleted() -> Bool {
         guard sessionAccountKnown else {
             // Le total n'a pas dit le compte de la connexion : ce qui attendait de le savoir part avec lui, la
-            // progression de ce Mac reste à son compte, ou au premier.
+            // progression de ce Mac reste à son compte, ou au premier, avec l'effacement qui attend ce compte.
             newcomers = []
-            eraseOnArrival = nil
             return false
         }
         owner = .nobody
@@ -434,7 +421,7 @@ struct ProgressAccount: Codable, Equatable, Sendable {
 
 extension ProgressLedger {
     private enum CodingKeys: String, CodingKey {
-        case owner, held, newcomers, aside, machine, eraseOnArrival, historyBatches
+        case owner, held, newcomers, aside, machine, historyBatches
     }
 
     public init(from decoder: Decoder) throws {
@@ -445,7 +432,6 @@ extension ProgressLedger {
         newcomers = try container.decodeIfPresent([ProgressBatch].self, forKey: .newcomers) ?? []
         aside = try container.decodeIfPresent([UUID: ProgressAccount].self, forKey: .aside) ?? [:]
         machine = try container.decodeIfPresent(MachineMark.self, forKey: .machine)
-        eraseOnArrival = try container.decodeIfPresent(UUID.self, forKey: .eraseOnArrival)
         historyBatches = try container.decodeIfPresent(Set<UUID>.self, forKey: .historyBatches) ?? []
     }
 }
