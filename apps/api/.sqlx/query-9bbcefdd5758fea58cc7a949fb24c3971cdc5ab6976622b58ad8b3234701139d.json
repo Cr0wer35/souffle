@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO progress_apps (account_id, hash)\n         SELECT $1::uuid, hash FROM (SELECT DISTINCT unnest($2::text[]) AS hash) AS sent\n         WHERE NOT EXISTS (SELECT 1 FROM progress_apps held WHERE held.account_id = $1 AND held.hash = sent.hash)\n         ORDER BY hash\n         LIMIT GREATEST(0, $3 - (SELECT count(*) FROM progress_apps WHERE account_id = $1))\n         ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9bbcefdd5758fea58cc7a949fb24c3971cdc5ab6976622b58ad8b3234701139d"
+}

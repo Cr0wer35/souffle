@@ -54,7 +54,9 @@ Interfaces:
   [["2025-01-03", 12]], styles: {"mail": [words, dictations]}, apps, badges: {"first-breath": "<date>"}}`; `days` holds the last 371
   days, `older_days` the earlier active days as runs `[first day, length]`, `apps` a count.
 - `POST /v1/me/progress/batches` `{id, epoch, words, dictations, days, styles, apps: [hash], badges}` → 200 `Total`; 409
-  `{error: "progress_reset", epoch}` when the epoch is not the account's; a batch already received → 200 with the total, nothing added.
+  `{code: "progress_reset", message, epoch}` (the API's one error shape) when the epoch is not the account's; a batch already received
+  → 200 with the total, nothing added. An app, badge or kind of app past the account's limit is left out; the rest of the batch counts,
+  so a Mac never sends the same batch forever. A body that breaks a rule is a 400 `invalid_request`: a bug, never retried.
 - `DELETE /v1/me/progress` `{epoch}` → 200 `{epoch}` (the new one): empties the total, raises the epoch.
 - 401 without a session, as the other `/v1/me` routes. Body at most 64 KB.
 - [x] Tables (one migration): `progress_accounts (account_id PK, epoch, salt, words, dictations)`, `progress_days`, `progress_styles`,

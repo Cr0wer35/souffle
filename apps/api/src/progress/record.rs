@@ -43,8 +43,6 @@ pub enum Sent {
     Total(Total),
     /// Made before the account's last reset: nothing is added, the account's epoch is given.
     Reset { epoch: i32 },
-    /// The account would hold more apps, badges or styles than it may: nothing is added.
-    Full(&'static str),
 }
 
 /// The first read of an account draws its salt.
@@ -71,9 +69,6 @@ pub async fn add(pool: &PgPool, account_id: Uuid, batch: &Batch, today: Date) ->
     .await?;
     if received.rows_affected() == 1 {
         count(&mut tx, account_id, batch).await?;
-        if let Some(what) = over_bounds(&mut tx, account_id).await? {
-            return Ok(Sent::Full(what));
-        }
     }
     let total = read(&mut tx, account_id, today).await?;
     tx.commit().await?;
@@ -165,34 +160,60 @@ async fn count(conn: &mut PgConnection, account_id: Uuid, batch: &Batch) -> Resu
     .execute(&mut *conn)
     .await?;
     let (styles, style_words, style_dictations) = columns(&batch.styles);
+    // Une clé nouvelle n'entre que s'il reste de la place : le reste du lot compte quand même, sinon ce Mac
+    // renverrait le même lot sans fin.
     sqlx::query!(
-        "INSERT INTO progress_styles (account_id, style, words, dictations)
-         SELECT $1::uuid, * FROM UNNEST($2::text[], $3::int8[], $4::int8[])
+        "WITH sent AS (SELECT * FROM UNNEST($2::text[], $3::int8[], $4::int8[]) AS sent (style, words, dictations)),
+              kept AS (SELECT * FROM sent WHERE EXISTS
+                         (SELECT 1 FROM progress_styles held WHERE held.account_id = $1 AND held.style = sent.style)
+                       UNION ALL
+                       (SELECT * FROM sent WHERE NOT EXISTS
+                          (SELECT 1 FROM progress_styles held WHERE held.account_id = $1 AND held.style = sent.style)
+                        ORDER BY style
+                        LIMIT GREATEST(0, $5 - (SELECT count(*) FROM progress_styles WHERE account_id = $1))))
+         INSERT INTO progress_styles (account_id, style, words, dictations)
+         SELECT $1::uuid, style, words, dictations FROM kept
          ON CONFLICT (account_id, style) DO UPDATE
          SET words = progress_styles.words + excluded.words,
              dictations = progress_styles.dictations + excluded.dictations",
         account_id,
         &styles,
         &style_words,
-        &style_dictations
+        &style_dictations,
+        MOST_STYLES as i64
     )
     .execute(&mut *conn)
     .await?;
     sqlx::query!(
-        "INSERT INTO progress_apps (account_id, hash) SELECT $1::uuid, unnest($2::text[]) ON CONFLICT DO NOTHING",
+        "INSERT INTO progress_apps (account_id, hash)
+         SELECT $1::uuid, hash FROM (SELECT DISTINCT unnest($2::text[]) AS hash) AS sent
+         WHERE NOT EXISTS (SELECT 1 FROM progress_apps held WHERE held.account_id = $1 AND held.hash = sent.hash)
+         ORDER BY hash
+         LIMIT GREATEST(0, $3 - (SELECT count(*) FROM progress_apps WHERE account_id = $1))
+         ON CONFLICT DO NOTHING",
         account_id,
-        &batch.apps
+        &batch.apps,
+        MOST_APPS as i64
     )
     .execute(&mut *conn)
     .await?;
     let (badges, earned): (Vec<_>, Vec<_>) = batch.badges.iter().cloned().unzip();
     sqlx::query!(
-        "INSERT INTO progress_badges (account_id, badge, earned_at)
-         SELECT $1::uuid, * FROM UNNEST($2::text[], $3::timestamptz[])
+        "WITH sent AS (SELECT * FROM UNNEST($2::text[], $3::timestamptz[]) AS sent (badge, earned_at)),
+              kept AS (SELECT * FROM sent WHERE EXISTS
+                         (SELECT 1 FROM progress_badges held WHERE held.account_id = $1 AND held.badge = sent.badge)
+                       UNION ALL
+                       (SELECT * FROM sent WHERE NOT EXISTS
+                          (SELECT 1 FROM progress_badges held WHERE held.account_id = $1 AND held.badge = sent.badge)
+                        ORDER BY badge
+                        LIMIT GREATEST(0, $4 - (SELECT count(*) FROM progress_badges WHERE account_id = $1))))
+         INSERT INTO progress_badges (account_id, badge, earned_at)
+         SELECT $1::uuid, badge, earned_at FROM kept
          ON CONFLICT (account_id, badge) DO UPDATE SET earned_at = LEAST(progress_badges.earned_at, excluded.earned_at)",
         account_id,
         &badges,
-        &earned
+        &earned,
+        MOST_BADGES as i64
     )
     .execute(conn)
     .await?;
@@ -204,27 +225,6 @@ fn columns<K: Clone>(rows: &[(K, Counts)]) -> (Vec<K>, Vec<i64>, Vec<i64>) {
     let words = rows.iter().map(|(_, counts)| counts.words).collect();
     let dictations = rows.iter().map(|(_, counts)| counts.dictations).collect();
     (keys, words, dictations)
-}
-
-/// What the account would hold more of than it may.
-async fn over_bounds(conn: &mut PgConnection, account_id: Uuid) -> Result<Option<&'static str>, sqlx::Error> {
-    let held = sqlx::query!(
-        r#"SELECT (SELECT count(*) FROM progress_apps WHERE account_id = $1) AS "apps!",
-                  (SELECT count(*) FROM progress_badges WHERE account_id = $1) AS "badges!",
-                  (SELECT count(*) FROM progress_styles WHERE account_id = $1) AS "styles!""#,
-        account_id
-    )
-    .fetch_one(conn)
-    .await?;
-    let over = [
-        ("apps", held.apps, MOST_APPS),
-        ("badges", held.badges, MOST_BADGES),
-        ("styles", held.styles, MOST_STYLES),
-    ];
-    Ok(over
-        .into_iter()
-        .find(|&(_, held, most)| held > most as i64)
-        .map(|(what, _, _)| what))
 }
 
 async fn read(conn: &mut PgConnection, account_id: Uuid, today: Date) -> Result<Total, sqlx::Error> {

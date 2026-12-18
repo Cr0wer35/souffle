@@ -43,9 +43,6 @@ async fn add(
     match record::add(&state.pool, signed_in.account_id, &batch, today).await? {
         Sent::Total(total) => Ok(Json(total)),
         Sent::Reset { epoch } => Err(ProgressError::Reset { epoch }),
-        Sent::Full(what) => Err(ProgressError::InvalidRequest(format!(
-            "{what}: the account holds no more"
-        ))),
     }
 }
 

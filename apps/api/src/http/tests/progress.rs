@@ -246,7 +246,7 @@ async fn a_batch_that_breaks_a_rule_writes_nothing(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn an_account_holds_at_most_1000_apps(pool: PgPool) {
+async fn an_account_holds_at_most_1000_apps_and_the_rest_of_a_batch_still_counts(pool: PgPool) {
     let api = Api::new(pool.clone()).await;
     let session = api.sign_in("camille@example.fr").await;
     total(&api, &session).await;
@@ -259,9 +259,13 @@ async fn an_account_holds_at_most_1000_apps(pool: PgPool) {
 
     let one_more = send(&api, &session, &batch(0)).await;
 
-    assert_eq!(one_more.status, StatusCode::BAD_REQUEST, "{}", one_more.body);
-    assert_eq!(count(&pool, "SELECT count(*) FROM progress_apps").await, 1000);
-    assert_eq!(total(&api, &session).await["words"], 0, "nothing of the batch was kept");
+    assert_eq!(one_more.status, StatusCode::OK, "{}", one_more.body);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM progress_apps").await,
+        1000,
+        "the new app is left out"
+    );
+    assert_ne!(total(&api, &session).await["words"], 0, "the rest of the batch counts");
     let mut known = batch(0);
     known["apps"] = json!([format!("{:064x}", 1)]);
     assert_eq!(
