@@ -156,3 +156,13 @@ The deletion critical is closed. New:
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Fixes of the fourth pass
+
+| Finding | Fix | Commit |
+|---|---|---|
+| critical: an erase owed to a known account dropped (a second reset before the total, or a reset while the read failed, then sign-out) | `eraseOnArrival` and every path that used it removed. No reset while a session waits for its total: `ProgressLedger.canErase(sessionOpen:)`, « Remettre à zéro » disabled while it is false, `eraseEverywhere` does nothing if asked anyway (a confirmation left open). An erase is only owed to this Mac's account: kept with it when it goes aside, sent before any batch when it is back, cleared by the server's answer to its id alone; a new reset replaces the id. No French string changed | `6cefe96` |
+| major: a copy keeps the original's empty open batch id | `checkMachine` replaces every open batch, the account's and those kept aside, by one whose id is drawn on the copy, even when empty; sealed batches keep their ids; docstring rewritten | `07c9966` |
+| major: the sequence table never checks that an owed erase is made, and has no copy event | Rule (d): every erase the plan owes to an account that still exists emptied its total after the reset was made (the fake server counts the erases applied per account), and each total ends with exactly the dictations the plan sends there. Rule (e): the reset is offered exactly when the plan allows it. Copy event: the original Mac dictates once more, then sends before or after its copy, reading its session's total or closing first. `ProgressPlanModel` follows the plan as now written. 27,352 sequences in about 3 s; against the code before this pass, 8,753 of 31,512 break a rule ((a) 1,665, (b) 2,912, (d) 1,809, (e) 6,356) | `6cefe96` |
+| (table) a Mac copied while its session waited for its total, the session then closed before reading it: the session's words counted twice in one total, or lost in a batch the copy had already sent | `sessionClosed()` no longer merges the session's last batch into this Mac's open batch: it joins the sealed ones under its id, at the account's epoch, without the apps already counted. `ProgressBatch.merge` removed | `8f175ee` |
+| minor: Known limits, the « en attente » line of a deleted account | already in the plan | none |
