@@ -138,6 +138,7 @@ Ship allowed: no
 |---|---|---|
 | critical: deleting an account whose total was never read wiped another account's batches, its erase and `progress.json` | `AccountModel.deleteAccount` tells the progress before `forgetSession()`; `ProgressLedger.accountDeleted() -> Bool` wipes `held` and `owner` only when the session's account is known (`sessionAccountKnown`, shared with `eraseEverywhere`), otherwise drops only the newcomers and the erase on arrival; `ProgressStore` removes `progress.json` and the celebrations only on `true` | `1548bfc` |
 | major: a reset before the first total, then a sign-out, promised for the next sign-in | `sessionClosed()` forgets the erase on arrival; `erasePending` and the line follow from state, no string changed | `21c4d29` |
+| major: an account deleted from another Mac | accepted: plan, « Known limits » | none |
 | minor: a copied Mac merged its sealed newcomers into its open batch | at `sessionClosed()`, sealed newcomers keep their id in `held.sealed`; only the last is merged | `2ce3289` |
 | minor: comments that overstate (bounds and clock, left-out entries, legacy ids, replaced sessions) | rewritten | `cf0192a` |
 | (plan, « Tried and failed ») a table of event sequences | `ProgressSequenceTests`: 16,148 sequences (up to 5 events, 4 starting states) against a fake server; on the code before this pass it found the critical and the major above | `004846b` |
