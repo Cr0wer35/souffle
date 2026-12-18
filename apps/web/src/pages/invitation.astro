@@ -1,0 +1,11 @@
+---
+import Page from "../layouts/Page.astro";
+import Steps from "../sections/download/Steps.astro";
+import Welcome from "../sections/invitation/Welcome.astro";
+import { INSTALLER } from "../components/installer";
+---
+
+<Page title="Trois mois de Souffle offerts" description="Mathis vous offre trois mois de Souffle : votre adresse, l’app installée, et vous parlez.">
+  <Welcome installer={INSTALLER} />
+  {INSTALLER && <Steps />}
+</Page>

@@ -1,7 +1,7 @@
 # Souffle public site
 
-Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Five short scripts and
-no other: send the link to the Mac (`components/SendLink.astro`), copy the command that installs (`components/InstallCommand.astro`), start the download (`sections/download/Opening.astro`), play the film
+Astro, static pages in French. Animations are CSS, the menu on a phone and the questions are `<details>`. Six short scripts and
+no other: send the link to the Mac (`components/SendLink.astro`), copy the command that installs (`components/InstallCommand.astro`), start the download (`sections/download/Opening.astro`), put the code of an invitation's link in its form (`sections/invitation/Welcome.astro`, Mathis 2026-12-18), play the film
 of the home page (`sections/home/Film.astro`: by itself without sound once it is on screen, never with sound unasked), and
 stage the scroll like a film with GSAP, ScrollTrigger, SplitText and Lenis (`components/Scenes.astro`, Mathis 2026-12-15), only on
 the home page and the app's pages (`/dictee`, `/correction`, `/reunions`, `/tarifs`); the top of those pages opens in CSS, its title
@@ -76,7 +76,7 @@ paste in the Terminal (`deploy/install.sh`); `IS_NOTARISED` (`components/install
   repository: Remotion, in `dist/film-lancement/` on Mathis's Mac.
 - Nothing is loaded from another host: fonts are in `packages/design/fonts/`, pictures in `src/assets/`. No cookie, no counter.
 - No script written in a page (`is:inline`): the server refuses it (`deploy/Caddyfile`). Data for search engines is not a script.
-- Two forms, `/windows` and `/resilier`, post to the API (`components/MailForm.astro`, `components/api.ts`; `SOUFFLE_SITE_API=http://localhost:8090` at build for a local
+- Three forms, `/windows`, `/resilier` and `/invitation`, post to the API (`components/MailForm.astro`, `components/api.ts`; `SOUFFLE_SITE_API=http://localhost:8090` at build for a local
   API), which sends the visitor back with a fragment that `:target` shows. The API's address is also in `deploy/Caddyfile`
   (`form-action`), with `'self'` for that way back: browsers check it too.
 - Words: `tasks/site/plan.md`, « Decisions ». « Pourquoi Souffle ? » and « Confidentialité » only in the footer.
