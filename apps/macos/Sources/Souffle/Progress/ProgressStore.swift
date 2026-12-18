@@ -21,6 +21,8 @@ final class ProgressStore {
     private(set) var pending: [Celebration] = []
 
     @ObservationIgnored private(set) var ledger: ProgressLedger
+    /// Après « Remettre à zéro » connecté : l'effacement part tout de suite s'il le peut.
+    @ObservationIgnored var onErasedEverywhere: (() -> Void)?
     @ObservationIgnored private let fileURL: URL
     @ObservationIgnored private let calendar: Calendar
 
@@ -64,11 +66,21 @@ final class ProgressStore {
         pending.isEmpty ? nil : pending.removeFirst()
     }
 
-    /// Repart de zéro. Le fichier vide reste : sans lui, le prochain lancement repartirait de l'historique.
-    func reset() {
-        ledger = ProgressLedger()
+    /// « Remettre à zéro » connecté : ici tout de suite, et sur tous les Mac du compte dès que le serveur répond. Le
+    /// fichier vide reste : sans lui, le prochain lancement repartirait de l'historique.
+    func eraseEverywhere() {
+        erase { $0.eraseEverywhere() }
+        onErasedEverywhere?()
+    }
+
+    /// « Remettre à zéro » sans connexion : ce Mac seul.
+    func eraseHere() {
+        erase { $0.eraseHere() }
+    }
+
+    private func erase(_ change: (inout ProgressLedger) -> Void) {
+        update(change)
         pending = []
-        changed()
         Log.history.info("Progress reset")
     }
 

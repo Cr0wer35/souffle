@@ -30,6 +30,8 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     private(set) var newcomer: ProgressBatch?
     /// Ce que ce Mac garde pour les autres comptes connectés ici avant : envoyé quand chacun revient.
     private(set) var aside: [UUID: ProgressAccount] = [:]
+    /// L'empreinte du numéro du matériel de ce Mac, pour reconnaître une copie.
+    private(set) var machine: MachineMark?
 
     public init() {}
 
@@ -40,6 +42,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     public var state: State {
         if owner == .nobody { return .neverSent }
+        if held.erasing { return .erased }
         return held.hasUnsent || newcomer?.isEmpty == false ? .waitingForTheNetwork : .upToDate
     }
 
@@ -123,6 +126,20 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         held.take(total)
     }
 
+    /// Le serveur a refusé un lot fait avant la dernière remise à zéro du compte, faite sur un autre Mac : ce Mac vide son
+    /// lot et le total gardé, et prend le numéro du compte.
+    public mutating func refused(epoch: Int) {
+        held.empty(at: epoch)
+    }
+
+    /// Le total du compte est effacé sur le serveur : ce qui s'est dicté ici depuis la remise à zéro compte avec le
+    /// nouveau numéro.
+    public mutating func erased(epoch: Int) {
+        held.erasing = false
+        held.move(to: epoch)
+        held.total = nil
+    }
+
     /// Le lot `id` est compté.
     public mutating func sent(_ id: UUID, total: ProgressTotal) {
         held.remove(id)
@@ -134,12 +151,48 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         held.sealed.removeAll { $0.id == id }
     }
 
+    // MARK: - Remettre à zéro
+
+    /// Connecté : tout se vide ici tout de suite, et le total du compte est effacé sur le serveur avant tout envoi,
+    /// maintenant ou à la prochaine connexion. Une progression jamais envoyée n'a rien à effacer ailleurs.
+    public mutating func eraseEverywhere() {
+        eraseHere()
+        held.erasing = held.server != nil
+    }
+
+    /// Sans connexion : ce Mac seul. Le compte garde son total, retrouvé à la prochaine connexion.
+    public mutating func eraseHere() {
+        newcomer = nil
+        held.empty(at: held.server?.epoch)
+    }
+
+    // MARK: - Mac copié
+
+    /// Au lancement. `number` : le numéro du matériel, nil s'il ne se lit pas ; `salt` : tiré au hasard, pour une
+    /// nouvelle empreinte. Un autre numéro que celui gardé : ce fichier a été copié d'un autre Mac (assistant de
+    /// migration, Time Machine), qui enverra lui-même les lots qu'il porte ; ils sont oubliés ici, les totaux restent.
+    @discardableResult
+    public mutating func checkMachine(number: String?, salt: Data) -> MachineCheck {
+        guard let number else { return .unknown }
+        guard let machine else {
+            machine = MachineMark(number: number, salt: salt)
+            return .firstSeen
+        }
+        if machine.isOf(number) { return .same }
+        newcomer = nil
+        held.dropBatches()
+        for account in aside.keys { aside[account]?.dropBatches() }
+        self.machine = MachineMark(number: number, salt: salt)
+        return .copied
+    }
+
     // MARK: - Le prochain appel
 
     /// Lire le total tant que le compte, son sel ou son total ne sont pas connus ; sinon envoyer le prochain lot. Le lot
     /// ouvert n'est fermé qu'une fois les lots déjà fermés comptés.
     public mutating func nextStep() -> ProgressSyncStep {
         guard owner != .nobody, newcomer == nil, let server = held.server else { return .read }
+        if held.erasing { return .erase(epoch: server.epoch) }
         if held.sealed.isEmpty { held.seal() }
         if let batch = held.sealed.first { return .send(batch.body(epoch: batch.epoch ?? server.epoch, salt: server.salt)) }
         return held.total == nil ? .read : .done
@@ -150,9 +203,35 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 public enum ProgressSyncStep: Equatable, Sendable {
     /// `GET /v1/me/progress`.
     case read
+    /// `DELETE /v1/me/progress`, depuis ce numéro.
+    case erase(epoch: Int)
     /// `POST /v1/me/progress/batches`.
     case send(ProgressBatchBody)
     case done
+}
+
+/// Ce que `checkMachine` a trouvé.
+public enum MachineCheck: Equatable, Sendable {
+    case firstSeen
+    case same
+    case copied
+    /// Le numéro du matériel ne se lit pas : pas de vérification.
+    case unknown
+}
+
+/// `sha256(sel ‖ numéro du matériel)` : reconnaît ce Mac sans garder son numéro.
+struct MachineMark: Codable, Equatable, Sendable {
+    let salt: Data
+    let hash: String
+
+    init(number: String, salt: Data) {
+        self.salt = salt
+        hash = saltedHash(number, salt: salt)
+    }
+
+    func isOf(_ number: String) -> Bool {
+        saltedHash(number, salt: salt) == hash
+    }
 }
 
 /// Ce que ce Mac garde pour un compte : son dernier total, et ce qui n'est pas encore compté.
@@ -170,21 +249,49 @@ struct ProgressAccount: Codable, Equatable, Sendable {
     var open = ProgressBatch(epoch: nil)
     /// Les apps déjà comptées pour ce compte depuis ce Mac.
     var sentApps: Set<String> = []
+    /// Remis à zéro ici : le total du compte est à effacer sur le serveur, avant tout lot.
+    var erasing = false
 
     var hasUnsent: Bool { !sealed.isEmpty || !open.isEmpty }
 
     var batches: [ProgressBatch] { sealed + [open] }
 
+    /// Un autre numéro que celui connu : le compte a été remis à zéro ailleurs, ce qui a été fait avant ne compte plus,
+    /// et il n'y a plus rien à effacer.
     mutating func take(_ total: ProgressTotal) {
+        if let server, server.epoch != total.epoch {
+            sealed.removeAll { $0.epoch != nil }
+            if open.epoch != nil { open = ProgressBatch(epoch: total.epoch) }
+            sentApps = []
+            erasing = false
+        }
         server = Server(epoch: total.epoch, salt: total.salt)
-        stamp(total.epoch)
-        self.total = total
+        for index in sealed.indices where sealed[index].epoch == nil { sealed[index].epoch = total.epoch }
+        if open.epoch == nil { open.epoch = total.epoch }
+        self.total = erasing ? nil : total
     }
 
-    /// Les lots ouverts avant que le numéro soit connu le prennent.
-    private mutating func stamp(_ epoch: Int) {
-        for index in sealed.indices where sealed[index].epoch == nil { sealed[index].epoch = epoch }
-        if open.epoch == nil { open.epoch = epoch }
+    /// Plus rien de gardé pour ce compte, sauf son numéro, s'il est connu, et son sel.
+    mutating func empty(at epoch: Int?) {
+        sealed = []
+        open = ProgressBatch(epoch: epoch)
+        sentApps = []
+        total = nil
+        erasing = false
+        if let epoch { server?.epoch = epoch }
+    }
+
+    /// Tous les lots comptent avec ce numéro : ils ont été faits après la remise à zéro qui le donne.
+    mutating func move(to epoch: Int) {
+        server?.epoch = epoch
+        for index in sealed.indices { sealed[index].epoch = epoch }
+        open.epoch = epoch
+    }
+
+    /// Le total reste ; les lots partent.
+    mutating func dropBatches() {
+        sealed = []
+        open = ProgressBatch(epoch: server?.epoch)
     }
 
     mutating func seal() {
@@ -203,7 +310,7 @@ struct ProgressAccount: Codable, Equatable, Sendable {
 
 extension ProgressLedger {
     private enum CodingKeys: String, CodingKey {
-        case owner, held, newcomer, aside
+        case owner, held, newcomer, aside, machine
     }
 
     /// Un fichier d'avant les comptes n'a que la progression : elle devient le premier lot.
@@ -218,5 +325,6 @@ extension ProgressLedger {
         held = try container.decode(ProgressAccount.self, forKey: .held)
         newcomer = try container.decodeIfPresent(ProgressBatch.self, forKey: .newcomer)
         aside = try container.decodeIfPresent([UUID: ProgressAccount].self, forKey: .aside) ?? [:]
+        machine = try container.decodeIfPresent(MachineMark.self, forKey: .machine)
     }
 }

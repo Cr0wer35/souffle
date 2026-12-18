@@ -216,7 +216,9 @@ struct PrivacyContent: View {
                 eraseTexts()
             }
         case .resetProgress:
-            Button("Remettre à zéro", role: .destructive) { model.progress.reset() }
+            Button("Remettre à zéro", role: .destructive) {
+                if model.account.hasSession { model.progress.eraseEverywhere() } else { model.progress.eraseHere() }
+            }
         case .deleteMeetings(let ids):
             Button("Supprimer \(PrivacyPrompt.meetings(ids.count))", role: .destructive) {
                 // Exactement les réunions comptées : un enregistrement lancé pendant la question n'en fait pas partie,

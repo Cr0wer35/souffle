@@ -87,7 +87,7 @@ Interfaces: phase 1's; `Account` unchanged (the account id comes with the total)
       once and celebrated once, `Tour du Mac` on the count of apps of the total plus the new ones (tests first)
 - [x] `ProgressSync`: after sign-in, at launch, at most hourly; nothing while signed out; another account signed in → the batch of the
       first is kept aside for it, the screens show the new account's total
-- [ ] The copy check (hardware hash), the reset everywhere and without network, the 409 (tests first for the decisions, with the clock,
+- [x] The copy check (hardware hash), the reset everywhere and without network, the 409 (tests first for the decisions, with the clock,
       the hardware number and the answers given)
 - [ ] « Confidentialité » in the app and the page Progression: where it is kept, in one line
 States: never sent, up to date, waiting for the network, erased.

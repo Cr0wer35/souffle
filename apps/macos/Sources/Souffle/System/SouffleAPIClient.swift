@@ -10,18 +10,21 @@ struct SouffleAPIClient: Sendable {
 
     @discardableResult
     func send(_ request: URLRequest) async throws(SouffleAPIError) -> Data {
-        let data: Data
-        let response: URLResponse
+        let (status, data) = try await exchange(request)
+        guard (200..<300).contains(status) else { throw SouffleAPIError(status: status, body: data) }
+        return data
+    }
+
+    /// Le statut et le corps, refus compris, pour qui doit lire un refus (`ProgressSent`) ; seul le réseau échoue ici.
+    func exchange(_ request: URLRequest) async throws(SouffleAPIError) -> (status: Int, body: Data) {
         do {
-            (data, response) = try await transport.data(for: request)
+            let (data, response) = try await transport.data(for: request)
+            return ((response as? HTTPURLResponse)?.statusCode ?? 0, data)
         } catch let error as URLError {
             throw SouffleAPIError(error)
         } catch {
             throw .offline
         }
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw SouffleAPIError(status: status, body: data) }
-        return data
     }
 
     func encode(_ value: some Encodable) throws(SouffleAPIError) -> Data {

@@ -83,10 +83,20 @@ struct AccountClient: Sendable {
         try server.decode(ProgressTotal.self, from: await server.send(api.urlRequest(.get, "v1/me/progress", session: session)))
     }
 
-    /// `POST /v1/me/progress/batches` : un lot déjà reçu n'est pas compté deux fois.
-    func send(_ batch: ProgressBatchBody, session: String) async throws(SouffleAPIError) -> ProgressTotal {
+    /// `POST /v1/me/progress/batches` : un lot déjà reçu n'est pas compté deux fois ; un lot d'avant la dernière remise à
+    /// zéro est refusé avec le numéro du compte.
+    func send(_ batch: ProgressBatchBody, session: String) async throws(SouffleAPIError) -> ProgressSent {
         let request = api.urlRequest(.post, "v1/me/progress/batches", session: session, body: try server.encode(batch))
-        return try server.decode(ProgressTotal.self, from: await server.send(request))
+        let (status, body) = try await server.exchange(request)
+        return try ProgressSent.read(status: status, body: body)
+    }
+
+    /// `DELETE /v1/me/progress` : le total du compte est vidé, sur tous ses Mac. `epoch` : le numéro au moment de la
+    /// remise à zéro ; s'il n'est plus celui du compte, rien de plus n'est effacé. Rend le numéro du compte.
+    func resetProgress(from epoch: Int, session: String) async throws(SouffleAPIError) -> Int {
+        let body = try server.encode(ProgressEpoch(epoch: epoch))
+        let request = api.urlRequest(.delete, "v1/me/progress", session: session, body: body)
+        return try server.decode(ProgressEpoch.self, from: await server.send(request)).epoch
     }
 
     /// `DELETE /v1/session` : cette session ne vaut plus rien côté serveur.
@@ -99,4 +109,9 @@ struct AccountClient: Sendable {
         // Un abonnement est arrêté chez Stripe avant.
         try await server.send(api.urlRequest(.delete, "v1/me", session: session, timeout: 45))
     }
+}
+
+/// `{epoch}` : le corps de `DELETE /v1/me/progress` et sa réponse.
+private struct ProgressEpoch: Codable {
+    let epoch: Int
 }

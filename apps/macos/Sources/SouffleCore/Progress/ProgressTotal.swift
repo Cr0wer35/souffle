@@ -87,3 +87,21 @@ public struct ProgressTotal: Codable, Equatable, Sendable {
     }
 }
 
+
+/// Ce que le serveur répond à un lot.
+public enum ProgressSent: Equatable, Sendable {
+    /// Compté maintenant, ou déjà compté avant : rien n'est ajouté deux fois.
+    case counted(ProgressTotal)
+    /// Fait avant la dernière remise à zéro du compte, dont voici le numéro : le lot ne compte pas.
+    case reset(epoch: Int)
+
+    /// `status` et corps de la réponse ; toute autre erreur sort comme les autres appels au serveur.
+    public static func read(status: Int, body: Data) throws(SouffleAPIError) -> ProgressSent {
+        if (200..<300).contains(status) {
+            do { return .counted(try SouffleAPIRequest.decode(ProgressTotal.self, from: body)) } catch { throw .unreadableAnswer }
+        }
+        let failure = SouffleAPIError(status: status, body: body)
+        if failure == .progressReset, let epoch = SouffleAPIError.resetEpoch(in: body) { return .reset(epoch: epoch) }
+        throw failure
+    }
+}

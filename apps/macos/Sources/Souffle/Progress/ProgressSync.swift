@@ -1,4 +1,5 @@
 import Foundation
+import IOKit
 import SouffleCore
 
 /// Envoie la progression au compte et la retrouve : après une connexion, au lancement, puis au plus une fois par heure
@@ -27,6 +28,9 @@ final class ProgressSync {
 
     /// Au lancement, avant que le compte ne soit relu.
     func start() {
+        let check = store.update { $0.checkMachine(number: Self.hardwareNumber(), salt: Self.newSalt()) }
+        if check == .copied { Log.account.notice("Progress copied from another Mac: its batches are left to it") }
+        store.onErasedEverywhere = { [weak self] in self?.sync(readFirst: false) }
         account.onSignedIn = { [weak self] newSession in self?.signedIn(newSession: newSession) }
         timer = Timer.scheduledTimer(withTimeInterval: Self.checkInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.sendIfDue() }
@@ -87,11 +91,36 @@ final class ProgressSync {
         case .read:
             let total = try await client.progress(session: session)
             store.update { $0.received(total) }
+        case .erase(let epoch):
+            let raised = try await client.resetProgress(from: epoch, session: session)
+            store.update { $0.erased(epoch: raised) }
         case .send(let batch):
-            let total = try await client.send(batch, session: session)
-            store.update { $0.sent(batch.id, total: total) }
+            switch try await client.send(batch, session: session) {
+            case .counted(let total):
+                store.update { $0.sent(batch.id, total: total) }
+            case .reset(let epoch):
+                Log.account.notice("Progress reset on another Mac: this Mac's batches are dropped")
+                store.update { $0.refused(epoch: epoch) }
+            }
         case .done:
             break
         }
+    }
+
+    // MARK: - Ce Mac
+
+    /// Le numéro du matériel (IOPlatformUUID) ; nil s'il ne se lit pas. Il ne sert qu'à reconnaître une copie : jamais
+    /// envoyé, ni écrit tel quel.
+    private static func hardwareNumber() -> String? {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("IOPlatformExpertDevice"))
+        guard service != 0 else { return nil }
+        defer { IOObjectRelease(service) }
+        return IORegistryEntryCreateCFProperty(service, kIOPlatformUUIDKey as CFString, kCFAllocatorDefault, 0)?
+            .takeRetainedValue() as? String
+    }
+
+    private static func newSalt() -> Data {
+        var generator = SystemRandomNumberGenerator()
+        return Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
     }
 }
