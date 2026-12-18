@@ -75,16 +75,41 @@ struct ProgressMergeTests {
         #expect(progress.view.unlocked == [.firstBreath: earned])
     }
 
-    @Test("« Tour du Mac » counts the apps of the total and the new ones here; an app already sent counts once")
+    @Test("« Tour du Mac » with an account: on the total's count only, an app already sent by another Mac never twice")
     func tourOfApps() {
-        var progress = ledger(Fixture.total(words: 8, dictations: 8, apps: 8, badges: ["first-breath": Fixture.at("2026-12-01T10:00:00")]))
-        #expect(dictate(&progress, app: "Mail").newAchievements.isEmpty)
+        let first = ["first-breath": Fixture.at("2026-12-01T10:00:00")]
+        var progress = ledger(Fixture.total(words: 9, dictations: 9, apps: 9, badges: first))
+        #expect(dictate(&progress, app: "Mail").newAchievements.isEmpty, "Mail may be one of the nine, sent by another Mac")
+        #expect(progress.view.appCount == 9)
+        #expect(dictate(&progress, app: "Slack").newAchievements.isEmpty, "not counted before the server says so")
+        _ = progress.sendAll(answering: Fixture.total(words: 19, dictations: 11, apps: 9, badges: first))
+        #expect(dictate(&progress, app: "Slack").newAchievements.isEmpty, "Mail was one of the nine: still nine")
+        _ = progress.sendAll(answering: Fixture.total(words: 24, dictations: 12, apps: 10, badges: first))
+        #expect(dictate(&progress, app: "Notes").newAchievements == [.tourOfApps], "at the next dictation after the sync")
+    }
+
+    @Test("« Tour du Mac » never signed in: the apps of this Mac")
+    func tourOfAppsWithoutAnAccount() {
+        var progress = ProgressLedger()
+        for app in (1...9).map({ "App \($0)" }) { dictate(&progress, app: app) }
         #expect(dictate(&progress, app: "").newAchievements.isEmpty, "an empty name is no app")
-        #expect(dictate(&progress, app: "Slack").newAchievements == [.tourOfApps])
+        #expect(dictate(&progress, app: "App 1").newAchievements.isEmpty)
+        #expect(dictate(&progress, app: "App 10").newAchievements == [.tourOfApps])
         #expect(progress.view.appCount == 10)
-        _ = progress.sendAll(answering: Fixture.total(words: 23, dictations: 11, apps: 10))
-        dictate(&progress, app: "Mail")
-        #expect(progress.view.appCount == 10)
+    }
+
+    @Test("Days are Gregorian in the Mac's time zone, whatever calendar the Region settings choose")
+    func buddhistCalendar() throws {
+        var buddhist = Calendar(identifier: .buddhist)
+        buddhist.timeZone = paris.timeZone
+        let night = Fixture.at("2026-12-11T23:30:00")
+        #expect(DayKey(night, calendar: buddhist).description == "2026-12-11")
+        #expect(DayKey(night, calendar: buddhist).previous(calendar: buddhist).description == "2026-12-10")
+        var progress = ledger(Fixture.total(days: ["2026-12-10": Fixture.counts(10, 1)]))
+        progress.record(words: 5, app: nil, style: .neutral, at: night, calendar: buddhist)
+        #expect(progress.view.streak(now: night, calendar: buddhist) == 2)
+        #expect(progress.view.wordsToday(now: night, calendar: buddhist) == 5)
+        #expect(try progress.requireBody().days.keys.sorted() == ["2026-12-11"])
     }
 
     @Test("A day active with unknown counts shows as active in the calendar, its dictations unknown")

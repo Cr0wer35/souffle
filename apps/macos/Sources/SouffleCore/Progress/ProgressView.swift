@@ -9,7 +9,8 @@ public struct ProgressView: Equatable, Sendable {
     /// Les jours dont les nombres sont connus ; `[0, 0]` pour un jour actif sans compte connu.
     let days: [DayKey: ProgressCounts]
     public let activeDays: Set<DayKey>
-    /// Les apps du total, et celles que ce Mac n'a pas encore envoyées.
+    /// Avec un total, son nombre seul : une app de ce Mac peut déjà y être, envoyée par un autre, et seul le serveur le
+    /// sait ; elle compte au total suivant. Sans total, les apps de ce Mac.
     public let appCount: Int
     public let unlocked: [Achievement: Date]
     let styles: [AppStyle: ProgressCounts]
@@ -35,7 +36,7 @@ public struct ProgressView: Equatable, Sendable {
         dictations = counts.dictations
         self.days = days
         activeDays = Set(days.keys).union(older)
-        appCount = (total?.apps ?? 0) + batches.reduce(into: Set<String>()) { $0.formUnion($1.apps) }.count
+        appCount = total?.apps ?? batches.reduce(into: Set<String>()) { $0.formUnion($1.apps) }.count
         self.unlocked = unlocked
         self.styles = styles
     }

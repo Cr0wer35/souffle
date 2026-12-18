@@ -1,14 +1,15 @@
 import Foundation
 
 /// Un jour calendaire local, « 2026-12-11 ». Stocké tel quel : un jour où l'on a dicté reste ce jour-là, même si
-/// le fuseau horaire change ensuite.
+/// le fuseau horaire change ensuite. Toujours du calendrier grégorien, dans le fuseau du calendrier donné : un Mac réglé
+/// en calendrier bouddhiste ou japonais écrit les jours comme le serveur les compte.
 public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConvertible {
     public let year: Int
     public let month: Int
     public let day: Int
 
     public init(_ date: Date, calendar: Calendar) {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        let parts = Self.gregorian(like: calendar).dateComponents([.year, .month, .day], from: date)
         year = parts.year ?? 0
         month = parts.month ?? 0
         day = parts.day ?? 0
@@ -22,12 +23,21 @@ public struct DayKey: Hashable, Codable, Comparable, Sendable, CustomStringConve
 
     /// Midi ce jour-là : une date sûre pour l'afficher ou compter des jours, loin des changements d'heure.
     public func noon(calendar: Calendar) -> Date {
-        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
+        Self.gregorian(like: calendar).date(from: DateComponents(year: year, month: month, day: day, hour: 12)) ?? Date()
     }
 
     public func previous(calendar: Calendar) -> DayKey {
-        let noon = noon(calendar: calendar)
-        return DayKey(calendar.date(byAdding: .day, value: -1, to: noon) ?? noon, calendar: calendar)
+        let gregorian = Self.gregorian(like: calendar)
+        let noon = noon(calendar: gregorian)
+        return DayKey(gregorian.date(byAdding: .day, value: -1, to: noon) ?? noon, calendar: gregorian)
+    }
+
+    /// Le calendrier grégorien du fuseau de `calendar`.
+    private static func gregorian(like calendar: Calendar) -> Calendar {
+        guard calendar.identifier != .gregorian else { return calendar }
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        return gregorian
     }
 
     public var description: String { String(format: "%04d-%02d-%02d", year, month, day) }
