@@ -68,7 +68,7 @@ struct PrivacyContent: View {
                                detail: "Mots, jours, apps et badges, sans aucun texte.") {
                         Button("Remettre à zéro…") { model.privacyPrompt = .resetProgress }
                             .buttonStyle(SecondaryButtonStyle(size: .row))
-                            .disabled(model.progress.snapshot.dictations == 0)
+                            .disabled(model.progress.view.dictations == 0)
                     }
                     if model.notetakerEnabled || model.storedMeetings.count > 0 { meetingsRows }
                     RowDivider()

@@ -38,10 +38,39 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
 
     // MARK: - Dictées
 
+    /// Ce qu'une dictée a changé, pour célébrer au bon moment.
+    public struct Change: Equatable, Sendable {
+        public let newAchievements: [Achievement]
+        public let goalJustReached: Bool
+        public let levelUp: Bool
+    }
+
+    /// Ce que les écrans montrent : le dernier total et ce qui n'est pas encore envoyé.
+    public func view(calendar: Calendar) -> ProgressView {
+        ProgressView(total: held.total, batches: held.batches, calendar: calendar)
+    }
+
     /// Compte une dictée. `app` : son nom, gardé sur ce Mac jusqu'à l'envoi, qui ne le fait partir qu'en empreinte.
-    public mutating func record(words: Int, app: String?, style: AppStyle, at date: Date, calendar: Calendar) {
+    /// Les badges, le niveau et l'objectif se mesurent sur le total : un badge déjà au total n'est jamais regagné.
+    @discardableResult
+    public mutating func record(words: Int, app: String?, style: AppStyle, at date: Date, calendar: Calendar,
+                                goal: Int = DailyGoal.defaultTarget) -> Change {
+        let before = view(calendar: calendar)
         let app = app.flatMap { $0.isEmpty || held.sentApps.contains($0) ? nil : $0 }
         held.open.add(words: words, app: app, style: style, day: DayKey(date, calendar: calendar))
+        let after = view(calendar: calendar)
+        let streak = after.streak(now: date, calendar: calendar)
+        let hour = calendar.component(.hour, from: date)
+        let earned = Achievement.allCases.filter {
+            after.unlocked[$0] == nil && $0.isEarned(by: after, streak: streak, dictationHour: hour)
+        }
+        earned.forEach { held.open.earn($0, at: date) }
+        let reached = { (progress: ProgressView) in
+            DailyGoal(wordsToday: progress.wordsToday(now: date, calendar: calendar), target: goal).isReached
+        }
+        return Change(newAchievements: earned,
+                      goalJustReached: !reached(before) && reached(after),
+                      levelUp: Level(totalWords: after.words).number > Level(totalWords: before.words).number)
     }
 
     // MARK: - Réponses du serveur

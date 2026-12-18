@@ -32,14 +32,15 @@ public enum Achievement: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Vrai si la progression le mérite. `dictationHour` : heure locale de la dictée qui vient d'être faite.
-    func isEarned(by progress: ProgressSnapshot, streak: Int, dictationHour: Int?) -> Bool {
+    /// Vrai si la progression de tous les Mac du compte le mérite. `dictationHour` : heure locale de la dictée qui vient
+    /// d'être faite.
+    func isEarned(by progress: ProgressView, streak: Int, dictationHour: Int?) -> Bool {
         switch self {
         case .firstBreath: progress.dictations >= 1
         case .earlyBird: (dictationHour ?? 24) < 8
         case .hundredTimes: progress.dictations >= 100
         case .chatterbox: progress.words >= 10_000
-        case .tourOfApps: progress.apps.count >= 10
+        case .tourOfApps: progress.appCount >= 10
         case .goldenQuill: streak >= 30
         }
     }

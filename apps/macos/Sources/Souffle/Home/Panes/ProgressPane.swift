@@ -42,16 +42,16 @@ struct ProgressContent: View {
                         StatCard(label: "Vitesse", number: insights.wordsPerMinute, caption: "mots par minute", shown: shown)
                     }
                     HStack(spacing: PaneLayout.cardSpacing) {
-                        StatCard(label: "Mots dictés", number: progress.snapshot.words,
-                                 caption: "en \(progress.snapshot.dictations.formatted()) dictées", shown: shown)
-                        StatCard(label: "Apps", number: progress.snapshot.apps.count,
+                        StatCard(label: "Mots dictés", number: progress.view.words,
+                                 caption: "en \(progress.view.dictations.formatted()) dictées", shown: shown)
+                        StatCard(label: "Apps", number: progress.view.appCount,
                                  caption: insights.topApps.first.map { "\($0.name) en tête" } ?? "où vous dictez", shown: shown)
                     }
                 }
             }
             .fixedSize(horizontal: false, vertical: true)
             .reveal(shown, order: 4)
-            AchievementsRow(unlocked: progress.snapshot.unlocked, shown: shown).reveal(shown, order: 5)
+            AchievementsRow(unlocked: progress.view.unlocked, shown: shown).reveal(shown, order: 5)
         }
         .padding(.bottom, 24)
     }
