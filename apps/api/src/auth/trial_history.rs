@@ -23,8 +23,8 @@ impl HistoryKey {
         (key.len() >= Self::MIN_CHARS).then(|| Self(key.as_bytes().to_vec()))
     }
 
-    /// `HMAC-SHA256(key, message)`: what another module keeps out of reach of a stolen dump. Each use puts its own
-    /// prefix in `message`, so two uses never give the same value.
+    /// `HMAC-SHA256(key, message)`: what another module keeps out of reach of a stolen dump. The address of a trial
+    /// has no prefix (its values were made so); every newer use puts its own (`progress-app:`), so no two uses meet.
     pub fn mac(&self, message: &[u8]) -> [u8; 32] {
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.0).expect("HMAC takes a key of any length");
         mac.update(message);
