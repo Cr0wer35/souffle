@@ -112,6 +112,26 @@ struct ProgressResetTests {
         #expect(body.words == 3)
     }
 
+    @Test("Reset before the first total, then signed out: the erase was for that session's account, nothing waits")
+    func eraseBeforeTheAccountIsKnownThenSignedOut() {
+        var never = ProgressLedger()
+        dictate(&never, 5)
+        never.sessionOpened()
+        never.eraseEverywhere(sessionOpen: true)
+        never.sessionClosed()
+        #expect(never.state == .neverSent)
+
+        var known = signedIn()
+        known.sessionOpened()
+        dictate(&known, 7)
+        known.eraseEverywhere(sessionOpen: true)
+        known.sessionClosed()
+        #expect(known.state == .upToDate)
+        known.sessionOpened()
+        known.received(Fixture.total(epoch: 2, words: 100, dictations: 10))
+        #expect(known.nextStep(now: Fixture.now) == .done, "no erase goes to the next session's account")
+    }
+
     @Test("Signed in to another account not yet known: that account is erased, not the one before it")
     func eraseANewcomerAccount() throws {
         var ledger = signedIn()

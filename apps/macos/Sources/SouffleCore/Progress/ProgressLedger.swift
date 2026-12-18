@@ -34,7 +34,7 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     /// L'empreinte du numéro du matériel de ce Mac, pour reconnaître une copie.
     private(set) var machine: MachineMark?
     /// Remis à zéro connecté, avant que le total ait dit le compte de la connexion : l'identifiant de la remise à zéro,
-    /// pour effacer le compte que le prochain total nomme.
+    /// pour effacer le compte que le prochain total nomme ; oublié si la connexion se ferme avant.
     private(set) var eraseOnArrival: UUID?
     /// Les lots tirés de l'historique au premier lancement : laissés de côté si le premier compte a déjà des dictées,
     /// venues de ce Mac avant ou d'un autre.
@@ -100,18 +100,19 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
     public mutating func sessionOpened() {
         // Une connexion remplacée sans avoir été fermée ici : ses dictées restent à ce Mac, jamais au compte de celle-ci.
         sessionClosed()
-        eraseOnArrival = nil
         guard owner != .nobody else { return }
         newcomers = [ProgressBatch(epoch: nil)]
     }
 
     /// La connexion est fermée (déconnexion, session refusée par le serveur) : ce qui s'y est dicté avant que son total
     /// ait dit son compte va au lot ouvert de ce Mac, celui du compte d'avant, ou jamais envoyé. Comme toute dictée faite
-    /// déconnecté.
+    /// déconnecté. Une remise à zéro faite pour ce compte inconnu n'attend plus : elle a vidé ce Mac, et rien ne dira
+    /// plus quel compte effacer.
     public mutating func sessionClosed() {
         for batch in newcomers { held.open.merge(batch) }
         held.open.forget(apps: held.sentApps)
         newcomers = []
+        eraseOnArrival = nil
     }
 
     // MARK: - Dictées
