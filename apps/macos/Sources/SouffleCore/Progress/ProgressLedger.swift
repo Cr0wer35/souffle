@@ -198,9 +198,11 @@ public struct ProgressLedger: Codable, Equatable, Sendable {
         held.empty(at: epoch)
     }
 
-    /// Le total du compte est effacé sur le serveur : ce qui s'est dicté ici depuis la remise à zéro compte avec le
-    /// nouveau numéro.
-    public mutating func erased(epoch: Int) {
+    /// Le total du compte est effacé sur le serveur par la remise à zéro `id` : ce qui s'est dicté ici depuis compte avec
+    /// le nouveau numéro. La réponse à une autre remise à zéro que celle qui attend (une plus ancienne, ou celle d'un
+    /// autre compte) ne change rien : celle qui attend part encore.
+    public mutating func erased(id: UUID, epoch: Int) {
+        guard held.pendingErase == id else { return }
         held.pendingErase = nil
         held.move(to: epoch)
         held.total = nil

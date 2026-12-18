@@ -63,6 +63,15 @@ extension ProgressLedger {
         return try #require(body)
     }
 
+    /// Le serveur répond à l'effacement qui attend : le compte est au numéro `epoch`.
+    mutating func answerErase(epoch: Int) {
+        guard case .erase(let id) = nextStep(now: Fixture.now) else {
+            Issue.record("no erase waiting")
+            return
+        }
+        erased(id: id, epoch: epoch)
+    }
+
     /// Envoie tout, le serveur répondant `total` à chaque lot.
     mutating func sendAll(answering total: ProgressTotal) -> [ProgressBatchBody] {
         var bodies: [ProgressBatchBody] = []

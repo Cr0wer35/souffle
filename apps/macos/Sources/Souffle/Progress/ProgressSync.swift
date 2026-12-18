@@ -122,7 +122,7 @@ final class ProgressSync {
             store.update { $0.received(total) }
         case .erase(let id):
             let raised = try await client.resetProgress(id: id, session: session)
-            if isCurrent(session) { store.update { $0.erased(epoch: raised) } }
+            if isCurrent(session) { store.update { $0.erased(id: id, epoch: raised) } }
         case .send(let batch, _):
             let answer = try await client.send(batch, session: session)
             guard isCurrent(session) else { return }
