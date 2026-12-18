@@ -89,3 +89,17 @@ plan's terms; `DAY_FORMAT` duplicated: left). macOS: `ship: no`; every finding o
 Max severity: critical
 VERDICT: ship: no
 Ship allowed: no
+
+## Fixes of the second pass
+
+| Finding | Fix | Commit |
+|---|---|---|
+| critical: old days in another calendar | each old day rebuilt at noon in the Mac's calendar (current era for the Japanese one), taken in Gregorian; a day that does not convert is dropped alone | `990da79` |
+| critical (same): one bad entry drops the batch | the body leaves out days and badges outside 2020-01-01 … UTC today + 2 and keys the server refuses; the count is logged; the drop on a 400 stays | `df996d5` |
+| major: account deleted, ledger still owned by it | `accountDeleted()`: back to never sent, no batch, total nor erase; `progress.json` removed as at a reset; wired by `onAccountDeleted` | `ce96455` |
+| minor: newcomers of a signed-out session dropped | merged into this Mac's open batch when the session is forgotten (`onSessionClosed`), and when a session is replaced | `c6abfcb` |
+| minor: Mac copied before this version sends the old file twice | first batch id from the file's sha256 (v5-like UUID); later parts from that id and their place | `a2fc9de` |
+| minor: one reset's answer clears another's id | `erased(id:epoch:)`: another id changes nothing | `164e571` |
+| minor: downgrade comment overstates | says an older version still re-seeds from the history | `0c3cbcc` |
+| minor: interface words beyond the validated ones | to Mathis, unchanged | none |
+| minor: 90-day id memory | accepted | none |
