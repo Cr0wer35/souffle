@@ -88,17 +88,27 @@ pub async fn list(pool: &PgPool) -> Result<Vec<Invitation>, sqlx::Error> {
 /// the code is unknown, used or expired.
 pub async fn accept(pool: &PgPool, key: &HistoryKey, code: &str, address: &Address) -> Result<bool, sqlx::Error> {
     // Le délai pour se connecter part de la première adresse donnée : en donner une autre ne le prolonge pas.
-    let accepted = sqlx::query!(
-        "UPDATE invitations SET mailbox_hash = $2, accepted_at = COALESCE(accepted_at, now()),
-             expires_at = CASE WHEN accepted_at IS NULL THEN now() + make_interval(days => $3) ELSE expires_at END
-         WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()",
+    // Une seule invitation attend une boîte : une autre qui l'attendait déjà s'arrête là, sinon une connexion les
+    // utiliserait toutes (une ligne et un mot de fin chacune).
+    let accepted = sqlx::query_scalar!(
+        r#"WITH this AS (
+               UPDATE invitations SET mailbox_hash = $2, accepted_at = COALESCE(accepted_at, now()),
+                   expires_at = CASE WHEN accepted_at IS NULL THEN now() + make_interval(days => $3) ELSE expires_at END
+               WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()
+               RETURNING id
+           ), others AS (
+               UPDATE invitations SET mailbox_hash = NULL, expires_at = least(expires_at, now())
+               WHERE mailbox_hash = $2 AND used_at IS NULL AND id NOT IN (SELECT id FROM this)
+                 AND EXISTS (SELECT FROM this)
+           )
+           SELECT count(*) AS "accepted!" FROM this"#,
         secret::digest(code),
         hash(key, &address.mailbox),
         DAYS_TO_SIGN_IN
     )
-    .execute(pool)
+    .fetch_one(pool)
     .await?;
-    if accepted.rows_affected() == 0 {
+    if accepted == 0 {
         return Ok(false);
     }
     // Revu une fois l'adresse enregistrée : un compte fait entre-temps, ou depuis longtemps, l'a tout de suite.
@@ -146,7 +156,7 @@ fn hash(key: &HistoryKey, mailbox: &str) -> Vec<u8> {
 }
 
 /// After a sign-in is recorded: an address given while its account was being made is seen only now.
-/// Nothing is lost when it fails: the invitation still waits for the next sign-in.
+/// When it fails, the invitation still waits until it expires: the friend gets it by giving the address again on the page.
 pub async fn apply_once_recorded(pool: &PgPool, key: &HistoryKey, account_id: Uuid, mailbox: &str) {
     let applied = async { apply(&mut *pool.acquire().await?, key, account_id, mailbox).await };
     if let Err(error) = applied.await {
@@ -208,8 +218,13 @@ async fn warn(state: &AuthState, end: &Ending) -> Result<(), Box<dyn std::error:
     if state.limits.mail().is_err() {
         return Ok(());
     }
+    // Pris seulement si la fin lue est toujours la bonne : prolongé, payé ou bloqué entre-temps, rien ne part.
     let taken = sqlx::query!(
-        "UPDATE invitations SET end_warned_for = $2 WHERE id = $1 AND end_warned_for IS NOT DISTINCT FROM $3",
+        "UPDATE invitations i SET end_warned_for = $2 FROM accounts a
+         WHERE i.id = $1 AND i.end_warned_for IS NOT DISTINCT FROM $3 AND a.id = i.account_id
+           AND a.free_until = $2 AND a.blocked_at IS NULL
+           AND NOT EXISTS (SELECT FROM customers c WHERE c.account_id = a.id
+                           AND (c.lifetime_at IS NOT NULL OR c.paid_until > now()))",
         end.id,
         end.ends_at,
         end.warned_for

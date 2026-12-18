@@ -56,7 +56,7 @@ async fn accept(
     let Some(address) = form.email.as_deref().and_then(Address::parse) else {
         return land(landing::WRONG_ADDRESS);
     };
-    if !state.invitation_form.post(ip) || !state.invitation_form.mail_to(&address) {
+    if !state.invitation_form.post(ip) {
         return land(landing::LATER);
     }
     let Some(code) = form.code.filter(|code| secret::is_token(code)) else {
@@ -64,6 +64,10 @@ async fn accept(
     };
     if !invitation::accept(&state.pool, &state.history_key, &code, &address).await? {
         return land(landing::DEAD_LINK);
+    }
+    // Compté après un vrai code : qui connaît l'adresse d'un ami ne peut pas user ses e-mails du jour avec des codes faux.
+    if !state.invitation_form.mail_to(&address) {
+        return land(landing::LATER);
     }
     if state.limits.mail().is_err() {
         state.alerts.raise(Alert::NoMailLeft);

@@ -697,3 +697,70 @@ async fn the_night_forgets_addresses_then_rows(pool: PgPool) {
     let left: Vec<(&str, bool)> = left.iter().map(|(name, hash)| (name.as_str(), *hash)).collect();
     assert_eq!(left, [("expired", false), ("used", false), ("waiting", true)]);
 }
+
+#[sqlx::test]
+async fn two_links_for_one_address_give_one_line_and_one_end_notice(pool: PgPool) {
+    let api = Api::new(pool.clone()).await;
+    let cookie = cookie(&api).await;
+    let first = code_of(&make(&api, &cookie, "Camille").await);
+    let second = code_of(&make(&api, &cookie, "Camille, encore").await);
+    api.give(&first, "camille@example.fr").await;
+    assert_eq!(
+        landed(&api.give(&second, "camille@example.fr").await),
+        "/invitation#merci"
+    );
+
+    api.sign_in("camille@example.fr").await;
+
+    assert_eq!(actions_on(&pool, "camille@example.fr").await.len(), 1);
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM invitations WHERE used_at IS NOT NULL").await,
+        1
+    );
+    assert_eq!(
+        count(&pool, "SELECT count(*) FROM invitations WHERE mailbox_hash IS NOT NULL").await,
+        0,
+        "the first link gave its place to the second"
+    );
+    assert_eq!(
+        landed(&api.give(&first, "camille@example.fr").await),
+        "/invitation#lien"
+    );
+
+    end_in(&pool, 6).await;
+    invitation::every_night(&api.auth).await;
+    invitation::every_night(&api.auth).await;
+    assert_eq!(end_notices(&api).len(), 1);
+}
+
+#[sqlx::test]
+async fn codes_that_lead_nowhere_do_not_use_up_the_friends_e_mails(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    for _ in 0..MAILS_PER_MAILBOX_PER_DAY {
+        let junk = secret::random_token();
+        assert_eq!(landed(&api.give(&junk, "camille@example.fr").await), "/invitation#lien");
+    }
+
+    assert_eq!(
+        landed(&api.give(&code, "camille@example.fr").await),
+        "/invitation#merci"
+    );
+}
+
+#[sqlx::test]
+async fn an_account_that_used_an_invitation_can_still_be_deleted(pool: PgPool) {
+    let (api, code) = invited(&pool).await;
+    api.give(&code, "camille@example.fr").await;
+    let session = api.sign_in("camille@example.fr").await;
+
+    let deleted = api.call(Method::DELETE, "/v1/me", Some(&session), None).await;
+
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    assert!(
+        is_true(
+            &pool,
+            "SELECT account_id IS NULL AND used_at IS NOT NULL FROM invitations"
+        )
+        .await
+    );
+}

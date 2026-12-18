@@ -155,6 +155,34 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         .await;
     assert_eq!(answer.status, StatusCode::CREATED);
 
+    // An invitation: made in the back office, its code given back by the site's form with the friend's address.
+    let made = api
+        .call_with_headers(
+            Method::POST,
+            "/v1/admin/invitations",
+            None,
+            &headers,
+            Some(json!({ "for_whom": "Lemoine" })),
+        )
+        .await;
+    assert_eq!(made.status, StatusCode::CREATED);
+    let invitation_code = made.body["link"]
+        .as_str()
+        .unwrap()
+        .rsplit_once('#')
+        .unwrap()
+        .1
+        .to_owned();
+    let given = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri("/v1/invitations")
+        .header("content-type", "application/x-www-form-urlencoded")
+        .body(axum::body::Body::from(format!(
+            "code={invitation_code}&email=Lemoine.Invite%40example.fr&website="
+        )))
+        .unwrap();
+    assert_eq!(api.send(given).await.status, StatusCode::SEE_OTHER);
+
     // « Souffle sur Windows »: the address and the phone as typed, then refused, then the links of its e-mail.
     let windows = |fields: &str| {
         axum::http::Request::builder()
@@ -244,6 +272,8 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
     let logs = captured.text();
     assert!(logs.contains("route=/v1/windows"), "{logs}");
     assert!(logs.contains("route=/v1/leaving/withdraw"), "{logs}");
+    assert!(logs.contains("route=/v1/invitations"), "{logs}");
+    assert!(logs.contains("route=/v1/admin/invitations"), "{logs}");
     let account_id: uuid::Uuid = sqlx::query_scalar("SELECT id FROM accounts ORDER BY created_at LIMIT 1")
         .fetch_one(&pool)
         .await
@@ -276,6 +306,8 @@ async fn requests_are_logged_without_bodies_tokens_or_queries(pool: PgPool) {
         "Camille+",
         "camille%",
         &leaving_token,
+        &invitation_code,
+        "lemoine.invite",
         MINTED_TOKEN,
         ELEVENLABS_KEY,
         ANTHROPIC_KEY,
