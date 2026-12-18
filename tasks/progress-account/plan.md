@@ -124,6 +124,9 @@ Out of scope: the history, the meetings, the settings and the dictionary.
 ## Known limits
 - An account deleted from another Mac: this Mac only sees its session refused (401), keeps its batches aside for that account and
   never erases them (third review, finding 2; a distinct server code would be a new interface, left for later).
+- An account deleted on this Mac before its first total was read (the read failed, then « Supprimer mon compte »): the Mac cannot
+  tell it was its own account, so its progress stays owned by it, as in the case above (third fix pass; same later fix: the
+  server names the deleted account). Default taken by Claude on 2026-12-18, to confirm by Mathis.
 
 ## Out of scope
 A ranking between people; anything shown to others; reading these numbers in the back office.
