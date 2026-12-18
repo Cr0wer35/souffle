@@ -24,16 +24,28 @@ and the notes stay on the Mac: they are text, and this plan never touches them.
   accounts on one Mac mixed their rows. Instead:
   - **The server keeps one total per account.** A Mac sends only what happened since its last send, as a batch with a random id drawn
     when the batch opens: a batch sent twice counts once. Each send closes the batch.
-  - **A Mac copied to another** (migration assistant, Time Machine) carries the open batch with it. Beside the file, the Mac keeps a
-    hash of its hardware number (IOPlatformUUID, never sent). At launch, another number means a copy: the batch carried over is dropped,
-    since the Mac it came from sends it. What can be lost: at most the dictations of the last hour on a Mac that never comes back.
+  - **A Mac copied to another** (migration assistant, Time Machine) carries its batches with it. Beside the file, the Mac keeps a
+    hash of its hardware number (IOPlatformUUID, never sent). At launch, another number means a copy: the copy keeps every batch with
+    its id (the server counts an id once, whichever Mac sends it first) and seals its open batches, so its own dictations go in new
+    ones; nothing unsent is dropped (fix of 2026-12-18, after the review). What can be lost: dictations the original Mac adds to the
+    batch that was open at the copy, when the copy sends that batch first (its id is already counted).
   - **« Remettre à zéro »** raises the account's reset number and empties its total. A batch made before it is refused with that
-    number, and the Mac that sent it empties its own. Without network, the Mac empties at once and erases on the server at the next
-    connection, before sending anything.
+    number, and the Mac that sent it empties its own. The reset carries an id drawn by the Mac and kept until the server answers: the
+    same id again erases nothing more, any other id erases, even from a Mac that had not heard of a reset made since (fix of
+    2026-12-18). Without network, the Mac empties at once and erases on the server at the next connection, before sending anything;
+    signed in before the account is known, the account the next total names is erased.
+  - **At most 200 new batches a day per account**; past that, 429 `rate_limited`, and the Mac keeps everything for its next send. A
+    batch already received is never refused (fix of 2026-12-18).
   - **Badges, level and goal are reached on the total** (this Mac's open batch added to the last total received). The total is kept on
     the Mac, so a launch without network does not drop the streak.
-  - **Apps**: the server keeps a hash per app (salt drawn per account, given by the server, the same on every Mac), never a name, to
-    count different apps across Macs (badge « Tour du Mac »).
+  - **Apps**: the Mac sends `sha256(salt ‖ name)` (salt drawn per account, given by the server, the same on every Mac), never a name.
+    The server keeps `HMAC-SHA256(history key, "progress-app:" ‖ account ‖ that hash)`: the key stays out of the database, so a dump
+    holding the salt cannot name the apps by hashing a list of names (fix of 2026-12-18). It counts different apps across Macs; signed
+    in, « Tour du Mac » reads that count only, so a badge may come after the next sync.
+  - **Days are always Gregorian**, in the Mac's time zone, whatever calendar the Region settings choose (fix of 2026-12-18).
+  - **The ledger has a file of its own**, `progress-ledger.json`. `progress.json` is read once to migrate and never written again, so an
+    older app still reads it intact; « Remettre à zéro » deletes it. With neither file, the progress is seeded from the history as its
+    own batch, dropped if the first account read already holds dictations (fix of 2026-12-18).
   - **No send at quit**: `applicationWillTerminate` does no network today. Sent after sign-in, at launch, then at most once an hour
     when something changed.
   - **New badges or kinds of app** the server does not know yet are kept and added up, not refused: a new app version never has its
@@ -57,7 +69,9 @@ Interfaces:
   `{code: "progress_reset", message, epoch}` (the API's one error shape) when the epoch is not the account's; a batch already received
   → 200 with the total, nothing added. An app, badge or kind of app past the account's limit is left out; the rest of the batch counts,
   so a Mac never sends the same batch forever. A body that breaks a rule is a 400 `invalid_request`: a bug, never retried.
-- `DELETE /v1/me/progress` `{epoch}` → 200 `{epoch}` (the new one): empties the total, raises the epoch.
+- `DELETE /v1/me/progress` `{id}` (drawn by the Mac at the reset, the same on each retry) → 200 `{epoch}` (the account's after it):
+  empties the total and raises the epoch, unless `id` is the account's last reset.
+- More than 200 new batches in 24 hours → 429 `rate_limited`; a batch already received still gets 200.
 - 401 without a session, as the other `/v1/me` routes. Body at most 64 KB.
 - [x] Tables (one migration): `progress_accounts (account_id PK, epoch, salt, words, dictations)`, `progress_days`, `progress_styles`,
       `progress_apps`, `progress_badges`, `progress_batches (account_id, id, received_at)`; all `ON DELETE CASCADE` on the account;
@@ -79,8 +93,8 @@ Sensitive: yes
 Structure: `SouffleCore/Progress/ProgressTotal.swift` (the total as received, `Codable`); `SouffleCore/Progress/ProgressBatch.swift`
 (what happened since the last send, with its id); `SouffleCore/Progress/ProgressView` merges total and batch for the screens, the
 streak, the level and the badges (pure); `Souffle/Progress/ProgressSync.swift` (when to send, the reset, the account change, the copy
-check); `ProgressStore` stays the only writer of `progress.json`, which gains the total, the batch, the account it belongs to, the epoch
-and the hardware hash.
+check); `ProgressStore` is the only writer of `progress-ledger.json` (the total, the batches, the account they belong to, the epoch,
+the hardware hash), and reads `progress.json` once to migrate.
 Interfaces: phase 1's; `Account` unchanged (the account id comes with the total).
 - [x] Reading an existing `progress.json`: everything in it becomes the first batch, for the first account signed in (tests first)
 - [x] The merge: streak over the days of the total and of the batch, level on all the words, a badge reached on the total is earned
@@ -90,7 +104,9 @@ Interfaces: phase 1's; `Account` unchanged (the account id comes with the total)
 - [x] The copy check (hardware hash), the reset everywhere and without network, the 409 (tests first for the decisions, with the clock,
       the hardware number and the answers given)
 - [x] « Confidentialité » in the app and the page Progression: where it is kept, in one line
-States: never sent, up to date, waiting for the network, erased.
+States: never sent, up to date, waiting for the network, erase pending. What is rendered: signed out and never sent, « Votre progression
+reste sur ce Mac » ; signed in or already sent, « Votre progression est gardée avec votre compte » ; erase pending, « Remise à zéro en
+attente : elle s’appliquera à votre compte dès que Souffle pourra joindre le serveur. » (Confidentialité and the foot of Progression).
 Verification: `./scripts/test.sh` passes; with a test build on a scratch account against the local server: dictate, quit, put
 `progress.json` aside, reopen and sign in → words, streak and badges are back; « Remettre à zéro » on one copy → the other copy is empty
 after its next send.

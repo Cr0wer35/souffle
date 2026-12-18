@@ -1,0 +1,65 @@
+# Review: progress-account
+
+## Review of 2026-12-18
+
+Two reviewers in fresh contexts (Opus): one on `apps/api` with `apps/web`, one on `apps/macos`. Each returned `ship: no`.
+
+### critical
+- `apps/web/src/content/legal/confidentialite.md:35` with `apps/api/src/progress/record.rs` — the page says the apps are kept « sous une
+  forme qui ne dit pas lesquelles », but the server stores `sha256(salt ‖ app name)` beside the salt: a dump names every app by hashing a
+  list of Mac app names. Fix in code, not in the validated words: the server keys each hash with a secret kept outside the database
+  (`HistoryKey`, as the address fingerprint), domain-separated.
+- `apps/macos/Sources/SouffleCore/Progress/ProgressLedger.swift:182` — the copy check drops every batch of a copied file, including
+  progress never sent anywhere: lost for good when the old Mac never syncs. Fix: a copy keeps its batches with their ids (the server counts
+  an id once) and only seals the open batch.
+
+### major
+- `apps/api/src/progress/record.rs:80` — a reset from a Mac with an old epoch erases nothing, silently. Fix: `DELETE` carries a reset id;
+  the same id again erases nothing more, any other id erases.
+- `apps/api/src/progress/routes.rs:18` — no limit on batches per account: rows without bound. Fix: at most 200 batches a day per account,
+  then 429 `rate_limited`, which the Mac keeps and retries later.
+- `apps/macos/Sources/Souffle/Progress/ProgressSync.swift:56` — sync waits for the UI phase `.signedIn`; an offline launch leaves it
+  `.unreachable` for the whole session. Fix: sync on the session, and retry the account read on the timer.
+- `apps/macos/Sources/SouffleCore/Progress/ProgressView.swift:38` — « Tour du Mac » counts an app already sent by another Mac again.
+  Fix: signed in, the badge reads the total's count only.
+- `apps/macos/Sources/SouffleCore/Progress/DayKey.swift:10` — days from a non-Gregorian calendar are refused by the server and the batch
+  dropped. Fix: days always in the Gregorian calendar, in the Mac's time zone.
+- `apps/macos/Sources/Souffle/Progress/ProgressStore.swift:34` — a missing file re-seeds from the history and counts it again at
+  sign-in; an older app cannot read the new file and overwrites it. Fix: the ledger lives in a new file, `progress.json` is only read
+  once to migrate; a batch seeded from the history is dropped when the account already holds progress.
+- Phase 2 `States:` — an erase waiting for the network is not shown. Fix: one line in that state.
+
+### minor
+- `apps/api/src/progress/record.rs:2` — the comment on locks overstates; `apps/api/src/http/tests/progress.rs` — no test for the caps
+  on styles and badges; `apps/api/src/progress/shape.rs:13` — `DAY_FORMAT` duplicated from `admin/stats.rs`.
+- `ProgressLedger.swift:117` — a read between a counted batch and its resend shows it twice for up to an hour (accepted, documented).
+- `ProgressLedger.swift:63` — a newcomer batch of B goes to C after a failed read and a change of account.
+- `ProgressLedger.swift:163` and `PrivacyPane.swift:68` — a reset signed in before the first read does not erase the account.
+- `DictationPipeline.swift:63` — `progress.record` runs before the check mark, heavier now.
+- `SouffleAPIError.swift:142` — strings never shown, kept for exhaustive switches (accepted).
+
+### UNVERIFIED
+- Nothing was run by the reviewers (the suite runs once at ship); the live check against a local server is still to do.
+
+Max severity: critical
+VERDICT: ship: no
+Ship allowed: no
+
+## Fixes of 2026-12-18
+
+| Finding | Fix | Commit |
+|---|---|---|
+| critical: app hashes readable with the salt | kept as `HMAC-SHA256(HistoryKey, "progress-app:" ‖ account ‖ hash)` | `7c95c7c` |
+| critical: a copy drops unsent batches | the copy keeps its batches and ids, seals the open ones | `a43a605` |
+| major: a reset from an old epoch erases nothing | `DELETE {id}`, `last_reset_id`; the Mac holds the id until answered | `7c95c7c`, `a43a605` |
+| major: no bound on batches | 200 new batches a day, then 429; the Mac keeps them | `7c95c7c`, `a43a605` |
+| major: sync waits for `.signedIn` | sync on the session; the timer reads the total again until read | `a43a605` |
+| major: « Tour du Mac » counts twice | signed in, the total's count only | `0801782` |
+| major: non-Gregorian days | `DayKey` always Gregorian in the calendar's time zone | `0801782` |
+| major: re-seed, older app overwriting | `progress-ledger.json`; `progress.json` read once; history batch dropped if the account holds dictations | `a43a605` |
+| major: erase waiting not shown | one line in Confidentialité and Progression | `a43a605` |
+| minor: lock comment, caps tests | comment says what takes the lock; tests for 50 styles, 100 badges | `7c95c7c` |
+| minor: `DAY_FORMAT` duplicated | left: no neutral module for such helpers in `src/` | none |
+| minor: newcomer batch of B goes to C | never to another session's account; kept unclaimed, never sent | `a43a605` |
+| minor: reset signed in before the first read | erases the account the next total names | `a43a605` |
+| minor: `progress.record` before the check mark | counted after the check mark, next main-thread turn | `da0e299` |
