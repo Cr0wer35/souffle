@@ -60,7 +60,7 @@ Interfaces:
 - [x] Tables (one migration): `progress_accounts (account_id PK, epoch, salt, words, dictations)`, `progress_days`, `progress_styles`,
       `progress_apps`, `progress_badges`, `progress_batches (account_id, id, received_at)`; all `ON DELETE CASCADE` on the account;
       bounded: a day is a date, counts are non-negative, at most 1 000 apps, 100 badges, 50 styles per account, keys `^[a-z0-9-]{1,40}$`
-- [ ] `shape.rs`: a batch refused when a count is negative or too large, a day is later than UTC today + 2 or before 2020, more than
+- [x] `shape.rs`: a batch refused when a count is negative or too large, a day is later than UTC today + 2 or before 2020, more than
       400 days, an app hash is not 64 hex characters, a key does not match; tests first
 - [ ] `record.rs`: add a batch in one transaction (account locked, batch id unique), the total, the reset; batch ids forgotten after
       90 days by the existing nightly purge

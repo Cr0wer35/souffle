@@ -9,6 +9,7 @@ mod db;
 mod email;
 mod feedback;
 mod http;
+mod progress;
 mod rate_limit;
 mod relay;
 mod usage;
