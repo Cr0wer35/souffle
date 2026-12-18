@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE progress_accounts SET epoch = epoch + 1, words = 0, dictations = 0 WHERE account_id = $1\n         RETURNING epoch",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "epoch",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "epoch"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "78598d455b7bede19f5a36ac06c03ed0cbb6af458c3ad2fa221b80391ea0c415"
+}

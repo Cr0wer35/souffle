@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO progress_days (account_id, day, words, dictations)\n         SELECT $1::uuid, * FROM UNNEST($2::date[], $3::int8[], $4::int8[])\n         ON CONFLICT (account_id, day) DO UPDATE\n         SET words = progress_days.words + excluded.words, dictations = progress_days.dictations + excluded.dictations",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "DateArray",
+        "Int8Array",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "134a81a599bdb8e4e4813d67d8d54d3578c906676b8e98b060f1793741e0025f"
+}

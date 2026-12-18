@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT epoch, salt, words, dictations FROM progress_accounts WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "epoch",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "epoch"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "salt",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "salt"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "words",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "words"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "dictations",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "progress_accounts",
+            "name": "dictations"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9617c5684fb171a0c58adc89acb543f83118fbfee99bb91420855864c32fd9c7"
+}

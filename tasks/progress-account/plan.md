@@ -62,9 +62,9 @@ Interfaces:
       bounded: a day is a date, counts are non-negative, at most 1 000 apps, 100 badges, 50 styles per account, keys `^[a-z0-9-]{1,40}$`
 - [x] `shape.rs`: a batch refused when a count is negative or too large, a day is later than UTC today + 2 or before 2020, more than
       400 days, an app hash is not 64 hex characters, a key does not match; tests first
-- [ ] `record.rs`: add a batch in one transaction (account locked, batch id unique), the total, the reset; batch ids forgotten after
+- [x] `record.rs`: add a batch in one transaction (account locked, batch id unique), the total, the reset; batch ids forgotten after
       90 days by the existing nightly purge
-- [ ] Tests first: an account never reads, adds to nor erases another's; a batch sent twice counts once; two Macs add up; a batch of an
+- [x] Tests first: an account never reads, adds to nor erases another's; a batch sent twice counts once; two Macs add up; a batch of an
       older epoch is refused with the new one; badges keep their first date; gone with the account (`progress_*` added to
       `nothing_that_names_the_person_is_kept`)
 - [ ] `confidentialite.md`: what the server keeps of the progress, « si vous êtes connecté », how to erase it; line 72 no longer lists the

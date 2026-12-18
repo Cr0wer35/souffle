@@ -20,6 +20,7 @@ mod logs;
 mod messages;
 mod people;
 mod performance;
+mod progress;
 mod proxy;
 mod quota;
 mod refunds;
@@ -66,6 +67,7 @@ use crate::billing::stripe::{SecretKey, Stripe};
 use crate::billing::{BillingState, PAGES_PER_HOUR};
 use crate::email::{Email, MailError, Mailer};
 use crate::feedback::FeedbackState;
+use crate::progress::ProgressState;
 use crate::rate_limit::RateLimiter;
 use crate::relay::RelayState;
 use crate::relay::anthropic::{Anthropic, Patience};
@@ -231,6 +233,7 @@ impl Api {
             alerts: alerts.clone(),
             anonymous: Arc::new(RateLimiter::per_hour(crate::feedback::record::ANONYMOUS_PER_HOUR)),
         };
+        let progress = ProgressState { pool: pool.clone() };
         let stripe = FakeStripe::start().await;
         let key = SecretKey::for_tests(stripe::KEY.to_owned()).filter(|_| setup.stripe_key);
         let billing = BillingState {
@@ -270,6 +273,7 @@ impl Api {
             relay,
             billing: billing.clone(),
             feedback,
+            progress,
             admin,
             windows,
         };
