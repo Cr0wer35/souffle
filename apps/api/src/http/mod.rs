@@ -19,6 +19,7 @@ use tower_http::trace::TraceLayer;
 use crate::admin::AdminState;
 use crate::admin::routes as admin_routes;
 use crate::auth::AuthState;
+use crate::auth::invitation_form;
 use crate::auth::routes as auth_routes;
 use crate::billing::routes as billing_routes;
 use crate::billing::{BillingState, leaving_site};
@@ -59,6 +60,7 @@ pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<Pro
         .route("/health", get(health::check))
         .route("/live", get(health::live))
         .with_state(auth.pool.clone());
+    let invitations = invitation_form::api(auth.clone());
     let v1 = auth_routes::api(auth)
         .merge(relay_routes::api(relay))
         .merge(feedback_routes::api(feedback))
@@ -68,6 +70,7 @@ pub fn router(services: Services, minimum_version: AppVersion, proxy: Option<Pro
         // Après la version : une page web n'est pas une version de l'app.
         .merge(admin_routes::api(admin))
         .merge(windows_routes::api(windows))
+        .merge(invitations)
         .merge(leaving_site::api(billing.clone()));
     let trace = TraceLayer::new_for_http()
         .make_span_with(request_log::span)

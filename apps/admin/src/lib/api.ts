@@ -71,6 +71,22 @@ export interface Person {
   estimated_cost_eur: number;
 }
 
+/** A friend's link: made here, given on the site, used at the first sign-in. The link itself is never read back. */
+export interface Invitation {
+  id: string;
+  for_whom: string;
+  created_at: string;
+  /** To give an address, or once given, to sign in. */
+  expires_at: string;
+  accepted_at: string | null;
+  used_at: string | null;
+}
+
+export interface MadeLink {
+  link: string;
+  expires_at: string;
+}
+
 export interface Performance {
   median_ms: number | null;
   slowest_ms: number | null;
@@ -151,4 +167,13 @@ export async function settle(id: string): Promise<void> {
 /** Sent by e-mail to the person, then kept with the feedback; `no_address` without an account. */
 export async function reply(id: string, body: string): Promise<Reply> {
   return (await inside("POST", `feedback/${encodeURIComponent(id)}/reply`, { body })).json() as Promise<Reply>;
+}
+
+export async function readInvitations(): Promise<Invitation[]> {
+  return (await inside("GET", "invitations")).json() as Promise<Invitation[]>;
+}
+
+/** The link is in this answer only: the API keeps its digest. */
+export async function invite(forWhom: string): Promise<MadeLink> {
+  return (await inside("POST", "invitations", { for_whom: forWhom })).json() as Promise<MadeLink>;
 }

@@ -26,7 +26,7 @@ Souffle ne lit rien dans un champ de mot de passe, et n’y écrit rien.
 
 La voix et sa transcription passent par ElevenLabs, ses filiales et ses prestataires. Les textes passent par notre serveur, qui ne les garde pas, puis par un service d’intelligence artificielle, qui reçoit avec eux le numéro tiré au hasard de votre compte, jamais votre adresse. ElevenLabs et ce service sont deux sociétés américaines : vos données peuvent quitter l’Union européenne. Ce transfert est encadré par les clauses contractuelles types de la Commission européenne, que les contrats de ces deux sociétés reprennent ; ElevenLabs déclare aussi adhérer au cadre de protection des données UE–États-Unis (Data Privacy Framework). Le service d’intelligence artificielle efface les textes dans les 30 jours et ne s’en sert pas pour entraîner ses modèles. ElevenLabs garde l’audio et sa transcription et ne publie pas de durée de conservation pour un compte comme le nôtre.
 
-Les e-mails de connexion, ceux de votre abonnement, ceux de Souffle sur Windows, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
+Les e-mails de connexion, ceux de votre abonnement, ceux de Souffle sur Windows, ceux d’une invitation, et nos réponses à vos avis, qui citent votre message, partent par un service d’envoi français, qui note si l’e-mail est ouvert et si son lien est cliqué.
 
 ## Ce que garde notre serveur
 
@@ -36,7 +36,7 @@ Votre progression, si vous êtes connecté : vos mots et vos dictées, chaque j
 
 Votre réponse à « Comment avez-vous connu Souffle ? », si vous en donnez une : elle est facultative, gardée avec votre compte et effacée avec lui.
 
-Si nous devons intervenir sur votre compte (le bloquer, rendre un essai), nous notons ce que nous avons fait, quand, et pourquoi en quelques mots. Ces notes partent avec votre compte.
+Si nous devons intervenir sur votre compte (le bloquer, rendre un essai, appliquer une invitation), nous notons ce que nous avons fait, quand, et pourquoi en quelques mots. Ces notes partent avec votre compte.
 
 Chaque appel à notre serveur laisse une ligne dans son journal technique : l’heure, l’adresse appelée, la réponse, sa durée et le numéro tiré au hasard de votre compte. Jamais un texte. Ce journal s’efface de lui-même, par le plus ancien, une fois 50 Mo atteints.
 
@@ -44,7 +44,7 @@ Votre adresse IP sert à limiter les abus. Elle reste en mémoire jusqu’au pro
 
 ## Ce que nous voyons
 
-Dans un outil interne : votre adresse, l’état de votre compte, la date de votre dernier usage, le nombre de vos dictées et leur coût sur 30 jours.
+Dans un outil interne : votre adresse, l’état de votre compte, la date de votre dernier usage, le nombre de vos dictées et leur coût sur 30 jours. Pour une invitation, le prénom sous lequel elle a été faite et où elle en est.
 
 ## Quand vous nous écrivez
 
@@ -55,6 +55,10 @@ Si vous signalez une dictée fausse, ses textes nous arrivent aussi, et vous les
 ## Souffle sur Windows
 
 Si vous demandez à être prévenu, nous gardons votre adresse e-mail et, si vous le donnez, votre numéro de téléphone, avec votre accord et pour une seule chose : vous écrire le jour où Souffle existe sur Windows. Sans confirmation par le lien reçu, ils sont effacés sous 48 heures ; confirmés, au plus tard au bout de 24 mois. Chaque e-mail porte un lien pour quitter la liste, qui les efface aussitôt.
+
+## Quand on vous invite
+
+Sur la page d’une invitation, vous donnez l’adresse avec laquelle vous vous connecterez. Nous ne la gardons que sous forme d’empreinte, qui ne permet pas de la relire : elle sert seulement à reconnaître votre compte. Elle est effacée dès que l’invitation a servi, ou le lendemain de son expiration au plus tard. Nous gardons aussi le prénom sous lequel l’invitation a été faite et, une fois qu’elle a servi, le lien avec votre compte : ils sont effacés douze mois après qu’elle a servi ou expiré, et le lien dès que votre compte est supprimé.
 
 ## Quand vous payez
 
@@ -81,6 +85,7 @@ Votre abonnement est d’abord arrêté, sans remboursement des jours déjà pay
 - une empreinte de votre adresse, qui ne permet pas de la relire, avec la date de fin de votre essai et celle d’un éventuel blocage. Sans elle, supprimer son compte suffirait pour recommencer un essai. Une fois votre compte supprimé, elle est effacée trois ans après la fin de votre essai, ou de votre blocage s’il est plus tardif.
 - un numéro tiré au hasard sur vos usages des sept derniers jours, effacé au plus tard huit jours après. Les nombres restent ensuite sans aucun lien avec vous. Ce même numéro reste avec l’empreinte de votre adresse, et dans le journal technique jusqu’à ce qu’il s’efface ;
 - si vous avez ouvert la page de paiement, votre numéro de client chez Stripe, pour retrouver une formule à vie si vous revenez. Stripe garde les factures et les reçus aussi longtemps que la loi l’impose ;
+- si l’on vous a invité, le prénom sous lequel l’invitation a été faite, sans plus aucun lien avec votre compte, effacé douze mois après qu’elle a servi ;
 - les sauvegardes faites avant la suppression, effacées au bout de 14 jours environ.
 
 ## Sur quoi nous nous appuyons

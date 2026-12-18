@@ -2,7 +2,8 @@
 
 Where the addresses of `SOUFFLE_ADMIN_EMAILS` read what people wrote and how the day goes. Astro, built to plain files: the
 pages are empty shells, the numbers come from the Rust API at `/v1/admin` of the same address. It settles feedback, answers it by
-e-mail (sent by the API, kept with the feedback), and changes nobody's account (`apps/api/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
+e-mail (sent by the API, kept with the feedback), and makes the links that invite a friend (« Personnes »: three months
+offered at the friend's first sign-in, applied by the API). It changes no account otherwise (`apps/api/deploy/support.sh` does, and keeps a reason). Bun 1.4.5 or later: never npm, never node.
 
 ## Commands
 
@@ -18,7 +19,7 @@ e-mail (sent by the API, kept with the feedback), and changes nobody's account (
 ## Where things go
 
 React with Tailwind v4 on shadcn/ui (Base UI), one island per page. `src/pages/` (one `<Shell>` and one screen,
-`client:only="react"`) → `src/screens/*.tsx` (one screen per page) → `src/components/office/` (the frame: side bar, top bar,
+`client:only="react"`) → `src/screens/*.tsx` (one screen per page, its own pieces in `src/screens/<screen>/`) → `src/components/office/` (the frame: side bar, top bar,
 cards, empty states, mascot) and `src/components/ui/` (shadcn and Magic UI components, added with `bunx --bun shadcn@latest add`,
 then translated and fitted to the brand) → `src/lib/`: `api.ts` (the only file that calls the API, its types), `reading.ts`
 (reads a screen's numbers, the last answer wins), `words.ts` (numbers, dates and names in French). `src/styles/global.css` maps

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH this AS (\n               UPDATE invitations SET mailbox_hash = $2, accepted_at = COALESCE(accepted_at, now()),\n                   expires_at = CASE WHEN accepted_at IS NULL THEN now() + make_interval(days => $3) ELSE expires_at END\n               WHERE code_hash = $1 AND used_at IS NULL AND expires_at > now()\n               RETURNING id\n           ), others AS (\n               UPDATE invitations SET mailbox_hash = NULL, expires_at = least(expires_at, now())\n               WHERE mailbox_hash = $2 AND used_at IS NULL AND id NOT IN (SELECT id FROM this)\n                 AND EXISTS (SELECT FROM this)\n           )\n           SELECT count(*) AS \"accepted!\" FROM this",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "accepted!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Bytea",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "07915d67a95eb908acd7896b05defc397019d46a9867a434d8fa33b92515c19e"
+}

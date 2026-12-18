@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT i.id, a.email, a.free_until AS \"ends_at!\",\n                  (a.free_until AT TIME ZONE 'Europe/Paris')::date AS \"ends_on!\", i.end_warned_for AS warned_for\n           FROM invitations i JOIN accounts a ON a.id = i.account_id\n           WHERE a.free_until = i.used_at + make_interval(months => $1)\n             AND a.free_until > now() AND a.free_until <= now() + make_interval(days => $2)\n             AND a.blocked_at IS NULL AND i.end_warned_for IS DISTINCT FROM a.free_until\n             AND NOT EXISTS (SELECT FROM customers c WHERE c.account_id = a.id\n                             AND (c.lifetime_at IS NOT NULL OR c.paid_until > now()))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "ends_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "free_until"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "ends_on!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "warned_for",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "invitations",
+            "name": "end_warned_for"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "970c441a851303ea06751f7cf1f716c7bfa7737e65a8e164b24cced76a57999b"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM invitations\n         WHERE COALESCE(used_at, expires_at) < now() - make_interval(months => $1) + interval '1 day'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b2d635953a1cd3003599f163df26fff39af9e29cdd172059a233228d9babaab0"
+}

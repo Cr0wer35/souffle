@@ -97,6 +97,7 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         limits: limits.clone(),
         allowances: allowances.clone(),
         eur_per_usd: config.eur_per_usd,
+        site_url: config.site_url.as_str().into(),
     };
     let feedback = FeedbackState {
         pool: pool.clone(),
@@ -138,14 +139,13 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         leaving_form: Default::default(),
         turns: Default::default(),
     };
-    tokio::spawn(every_day(pool.clone(), billing.clone()));
     let windows = WindowsState::new(
         pool.clone(),
         mailer.clone(),
         alerts.clone(),
         limits.clone(),
         config.public_url.as_str().into(),
-        config.site_url.into(),
+        config.site_url.as_str().into(),
     );
     let auth = AuthState {
         pool,
@@ -155,7 +155,10 @@ async fn serve() -> Result<(), Box<dyn std::error::Error>> {
         limits,
         history_key: config.history_key,
         allowances,
+        site_url: config.site_url.as_str().into(),
+        invitation_form: Default::default(),
     };
+    tokio::spawn(every_day(billing.clone(), auth.clone()));
     let services = http::Services {
         auth,
         relay,
@@ -201,7 +204,8 @@ fn upstream_key(provider: &str, key: Option<String>) -> Option<String> {
 
 /// What must not be kept, and what Stripe says of everybody: once at start, then every 24 hours. A failure is logged and
 /// retried the next day.
-async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
+async fn every_day(billing: BillingState, auth: AuthState) {
+    let pool = auth.pool.clone();
     let mut every_day = tokio::time::interval(std::time::Duration::from_secs(24 * 3600));
     loop {
         every_day.tick().await;
@@ -237,6 +241,7 @@ async fn every_day(pool: sqlx::PgPool, billing: BillingState) {
             Ok(deleted) => tracing::info!(deleted, "ids of progress batches of over 90 days deleted"),
             Err(error) => tracing::error!(error = %error, "ids of old progress batches not deleted"),
         }
+        auth::invitation::every_night(&auth).await;
         billing::every_night(&billing).await;
     }
 }
