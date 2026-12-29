@@ -13,7 +13,8 @@ export interface Props {
 
 const { button = "ink" } = Astro.props;
 /** The page we are on (or one of its articles), underlined in the menu. */
-const path = Astro.url.pathname.replace(/\/$/, "");
+// Le fichier construit s’appelle dictee.html, la page /dictee (comme dans layouts/Meta.astro).
+const path = Astro.url.pathname.replace(/(\/index)?\.html$|\/$/, "");
 const here = (href: string) => (path === href || path.startsWith(`${href}/`) ? "page" : undefined);
 const PAGES = [
   { name: "Tarifs", href: "/tarifs" },
