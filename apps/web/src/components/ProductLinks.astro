@@ -4,7 +4,8 @@ import { PRODUCTS } from "./products";
 import Tile from "./Tile.astro";
 
 /** The product whose page this is, shown as already chosen. */
-const path = Astro.url.pathname.replace(/\/$/, "");
+// Le fichier construit s’appelle dictee.html, la page /dictee (comme dans layouts/Meta.astro).
+const path = Astro.url.pathname.replace(/(\/index)?\.html$|\/$/, "");
 ---
 
 {
