@@ -15,8 +15,7 @@ impl Address {
         let (local, domain) = email.split_once('@')?;
         let mailbox = mailbox(local, domain)?;
         let plausible = domain.contains('.')
-            && !domain.starts_with('.')
-            && !domain.ends_with('.')
+            && domain.split('.').all(|part| !part.is_empty())
             && !domain.contains('@')
             && email.len() <= 254
             // Permis entre guillemets seulement, que personne n'utilise : ici, une autre écriture de la même boîte, donc un autre essai.
@@ -90,6 +89,16 @@ mod tests {
             "a(b)@example.fr",
         ] {
             assert_eq!(Address::parse(raw), None, "{raw:?}");
+        }
+    }
+
+    #[test]
+    fn a_domain_with_an_empty_part_is_refused() {
+        for raw in ["a@b..fr", "a@b...fr", "a@b.c..fr", "a@..fr", "a@b.."] {
+            assert_eq!(Address::parse(raw), None, "{raw:?}");
+        }
+        for raw in ["a@b.fr", "a@b.c.fr"] {
+            assert_eq!(mailbox_of(raw).as_deref(), Some(raw));
         }
     }
 }
